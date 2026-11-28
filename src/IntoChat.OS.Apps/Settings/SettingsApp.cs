@@ -225,6 +225,8 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
         await FollowChild<IFormControl, Submitted>(SettingsControls.PairDevice);
         await FollowChild<IFormControl, Submitted>(SettingsControls.MunclyConnect);
+        await FollowChild<IFormControl, Submitted>(SettingsControls.FriendHandle);
+        await FollowChild<IFormControl, Submitted>(SettingsControls.FriendRedeem);
         if (ThisMachine is { Value.Length: > 0 } machine)
         {
             try
@@ -388,6 +390,8 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             SettingsControls.GitHubPat => ConnectGitHubAsync(Value("Repository"), Value("ConnectionSlug"), submitted.SecretRefs),
             SettingsControls.PairDevice => PairDevice(new SettingsPairDevice(Value("server"), Value("code"))),
             SettingsControls.MunclyConnect => ConnectMunclyAsync(Value("Url"), submitted.SecretRefs),
+            SettingsControls.FriendHandle => LookupHandle(new SettingsLookupHandle(Value("handle"))),
+            SettingsControls.FriendRedeem => RedeemFriendCode(new SettingsRedeemFriendCode(Value("code"))),
             _ => Task.CompletedTask,
         };
     }
@@ -438,7 +442,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         new("models", "AI", "ai models roles chat think fast hear speak talk embed image providers ollama foundry lm studio claude gpt gemini openai anthropic google xai openrouter local inference reasoning effort voice persona default model web search searxng brave tavily mcp servers microsoft learn tools connected client compute code sandbox icodesandbox device toggle", "os://window/settings?section=models", "sparkles", "Capabilities & Data"),
         new("keys", "API keys", "personal api key secrets token encryption vault anthropic openai openrouter xai grok groq mistral google brave tavily", "os://window/secure", "key-round", "Capabilities & Data"),
         new("variables", "Variables and secrets", "environment variables key value table sealed secret vault scope local brain system", "os://window/settings?section=variables", "braces", "Capabilities & Data"),
-        new("billing", "Billing", "tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
+        new("billing", "Billing & Usage", "usage tokens consumption credits balance auto top-up monthly spend limit payment invoices compute", "os://window/settings?section=billing", "credit-card", "Organization & System"),
         new("team", "Team and permissions", "teammates roster owner member guest invite person capability grants lfp circles", "os://window/settings?section=team", "users", "Organization & System"),
         new("notifications", "Notifications", "alerts approvals failed jobs mentions quiet hours schedule", "os://window/settings?section=notifications", "bell", "Organization & System"),
         new("keyboard", "Keyboard", "shortcuts hotkeys desktop conversation editor command palette", "os://window/settings?section=keyboard", "keyboard", "Organization & System"),

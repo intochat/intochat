@@ -19,4 +19,31 @@ void main() {
     expect(open('os://window/open?app=unknown-app'), isNull);
     expect(open('https://example.test/'), isNull);
   });
+
+  test('a folded app opens by id though the launcher does not list it', () {
+    final gate = knowsAppIn(known);
+    Map<String, dynamic>? openFolded(String arg) => IntentGate.check(
+      IntentNode(intentKind: IntentKind.openWindow, arg: arg),
+      knowsApp: gate,
+    );
+
+    expect(known.contains('usage'), isFalse);
+    expect(
+      openFolded('os://window/open?app=usage')?['uri'],
+      'os://window/open?app=usage',
+    );
+    expect(openFolded('os://window/open?app=tasks'), isNotNull);
+    expect(openFolded('os://window/open?app=unknown-app'), isNull);
+  });
+
+  test('the session admits a folded app without listing it as installed', () {
+    final session = BrainSessionController(
+      brainId: 'local',
+      installedApps: const ['tasks'],
+    );
+    expect(session.knowsApp('usage'), isTrue);
+    expect(session.installedApps.contains('usage'), isFalse);
+    expect(session.knowsApp('unknown-app'), isFalse);
+    session.dispose();
+  });
 }

@@ -460,7 +460,7 @@
               {
                 "kind": "navItem",
                 "key": "nav-billing",
-                "label": "Billing",
+                "label": "Billing & Usage",
                 "icon": "credit-card",
                 "action": "navigate:billing",
                 "selected": false,
@@ -472,7 +472,7 @@
                     "section": "billing"
                   }
                 },
-                "automationName": "Billing"
+                "automationName": "Billing & Usage"
               },
               {
                 "kind": "navItem",
