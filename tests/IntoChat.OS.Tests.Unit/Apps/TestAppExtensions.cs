@@ -97,6 +97,14 @@ public static class TestOsAppExtensions
     public static async Task<InstalledApp<TApp>> Install<TApp>(this TestOS os) where TApp : Neuron, IScreen
     {
         os.Register<TApp>();
+        if (typeof(TApp) == typeof(IntoChat.OS.Apps.Settings.SettingsApp))
+        {
+            os.Register<IntoChat.OS.Apps.Settings.GeneralAppearanceSettings>()
+                .Register<IntoChat.OS.Apps.Settings.DevicesSettings>()
+                .Register<IntoChat.OS.Apps.Settings.ConnectionsSettings>()
+                .Register<IntoChat.OS.Apps.Settings.ModelsBillingSettings>()
+                .Register<IntoChat.OS.Apps.Settings.WorkspacePrivacySettings>();
+        }
         // An app's views slot the shipped control neurons (the product registers them with the app assembly).
         os.Register<IntoChat.OS.Modules.UI.Controls.ToggleSwitchNeuron>().Register<IntoChat.OS.Modules.UI.Controls.ComboBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.FormNeuron>()
             .Register<IntoChat.OS.Modules.UI.Controls.ChatThreadNeuron>().Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>()

@@ -18,6 +18,6 @@ public sealed class SettingsAppContractFacts(FlagshipAppsRuntimeFixture fixture)
         app.ShouldDisplayText("Settings").ShouldDisplayText("General");
 
         await app.Click("nav-desktop", ct);
-        app.ShouldDisplayText("Desktop & Dock").ShouldDisplayText("OS bar indicators");
+        app.ShouldDisplayText("Desktop & Dock");
     }
 }

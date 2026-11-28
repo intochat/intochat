@@ -1,0 +1,140 @@
+using DigitalBrain;
+using IntoChat.OS.Modules.Flutter.Compute;
+
+namespace IntoChat.OS.Apps.Settings;
+
+[Signal("settings.open")]
+public sealed record SettingsOpen(string? Section = null) : Signal;
+
+[Signal("settings.read")]
+public sealed record SettingsRead : Signal;
+
+[Signal("settings.refresh-connections")]
+public sealed record SettingsRefreshConnections(string? ConnectionKey = null, string? FriendApp = null) : Signal;
+
+[Signal("settings.save-preferences")]
+public sealed record SettingsSavePreferences(
+    string? DisplayName = null,
+    string? Theme = null,
+    string? DefaultModel = null,
+    string? StylePreset = null,
+    string? BarLayout = null,
+    string? ThemeMode = null,
+    string? DesktopTone = null,
+    string? Language = null,
+    string? TimeZone = null,
+    string? DateFormat = null) : Signal;
+
+[Signal("settings.reload-preferences")]
+public sealed record SettingsReloadPreferences : Signal;
+
+[Signal("settings.reconcile-preferences")]
+public sealed record SettingsReconcilePreferences : Signal;
+
+[Signal("settings.navigate")]
+public sealed record SettingsNavigate(string? Section = "general", string? SubPage = null, string? Sheet = null, string? SearchQuery = null) : Signal;
+
+[Signal("settings.go-back")]
+public sealed record SettingsGoBack : Signal;
+
+[Signal("settings.clear-search")]
+public sealed record SettingsClearSearch : Signal;
+
+[Signal("settings.export-brain")]
+public sealed record SettingsExportBrain : Signal;
+
+[Signal("settings.import-brain")]
+public sealed record SettingsImportBrain(string? ArchiveJson = null) : Signal;
+
+[Signal("settings.set-variable")]
+public sealed record SettingsSetVariable(string? Key = null, string? Value = null) : Signal;
+
+[Signal("settings.set-budget")]
+public sealed record SettingsSetBudget(long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros) : Signal;
+
+[Signal("settings.connection-probe")]
+public sealed record SettingsProbeConnection(string ConnectorId = "", string ConnectionId = "") : Signal;
+
+[Signal("settings.connection-disconnect")]
+public sealed record SettingsDisconnectConnection(string ConnectorId = "", string ConnectionId = "") : Signal;
+
+[Signal("settings.device-flow-start")]
+public sealed record SettingsStartDeviceFlow(string ConnectorId = "github", string ConnectionId = "main", string AuthMethodId = "", string? Target = null) : Signal;
+
+[Signal("settings.device-flow-complete")]
+public sealed record SettingsCompleteDeviceFlow(string FlowId = "") : Signal;
+
+[Signal("settings.mcp-add")]
+public sealed record SettingsMcpAdd(string? Name = null, string? Url = null, string? Title = null) : Signal;
+
+[Signal("settings.mcp-remove")]
+public sealed record SettingsMcpRemove(string? Name = null) : Signal;
+
+[Signal("settings.launch-browser-pairing")]
+public sealed record SettingsLaunchBrowserPairing(string? CloudUrl = null) : Signal;
+
+[Signal("settings.toggle-manual-pairing")]
+public sealed record SettingsToggleManualPairing : Signal;
+
+[Signal("settings.pair-device")]
+public sealed record SettingsPairDevice(string? Server = null, string? Code = null) : Signal;
+
+[Signal("settings.disconnect-device")]
+public sealed record SettingsDisconnectDevice : Signal;
+
+[Signal("settings.mint-enrollment-code")]
+public sealed record SettingsMintEnrollmentCode(string? ServerUrl = null) : Signal;
+
+[Signal("settings.revoke-enrolled-device")]
+public sealed record SettingsRevokeEnrolledDevice(string MachineId = "") : Signal;
+
+[Signal("settings.confirm-pending-enrollment")]
+public sealed record SettingsConfirmPendingEnrollment : Signal;
+
+[Signal("settings.cancel-pending-enrollment")]
+public sealed record SettingsCancelPendingEnrollment : Signal;
+
+[Signal("settings.mint-friend-code")]
+public sealed record SettingsMintFriendCode : Signal;
+
+[Signal("settings.redeem-friend-code")]
+public sealed record SettingsRedeemFriendCode(string? Code = null) : Signal;
+
+[Signal("settings.unfriend")]
+public sealed record SettingsUnfriend(string? Account = null) : Signal;
+
+[Signal("settings.lookup-handle")]
+public sealed record SettingsLookupHandle(string? Handle = null) : Signal;
+
+[Signal("settings.set-friend-permission")]
+public sealed record SettingsSetFriendPermission(string? Account = null, string? Permission = null, bool Allowed = true) : Signal;
+
+[Signal("settings.subscreen-sync")]
+public sealed record SettingsSubScreenSync(
+    string Section = "general",
+    string? SubPage = null,
+    bool ResolveAutomaticModel = false) : Signal;
+
+[Signal("settings.subscreen-nav")]
+public sealed record SettingsSubScreenNavRequested(
+    string? Section = null,
+    string? SubPage = null,
+    string? Sheet = null,
+    bool GoBack = false,
+    string? Status = null) : Signal;
+
+[Signal("settings.subscreen-rejected")]
+public sealed record SettingsSubScreenRejected(
+    string Operation = "",
+    string[]? Rules = null,
+    string[]? Messages = null) : Signal;
+
+[Signal("settings.team-sync")]
+public sealed record SettingsTeamSynced(
+    string? ActiveFriendCode = null,
+    DateTimeOffset? ActiveFriendCodeExpiresAt = null,
+    string? RemovedAccount = null,
+    string? TeamError = null) : Signal;
+
+[Signal("settings.client-compute-consent")]
+public sealed record SettingsClientComputeConsentChanged(bool AllowClientCodeSandbox) : Signal;

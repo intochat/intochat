@@ -4,433 +4,41 @@ Role: Shell
 Shipped: true
 Operations: open, read, refresh-connections, save-preferences, reload-preferences, reconcile-preferences, navigate, go-back, export-brain, import-brain, set-variable, set-budget, connection-probe, connection-disconnect, device-flow-start, device-flow-complete, mcp-add, mcp-remove, mint-friend-code, redeem-friend-code, unfriend, lookup-handle, set-friend-permission
 
-Declarative macOS Sonoma-style System Settings application for IntoChat OS (`UK-16` / `INT-1364`).
-Owns the 13 settings sections, master-detail subpages (`AppPage`, `MemoryPage`, `ConnectionPage`,
-`PersonPage`, `LocalServerPage`), modal sheets, search index, navigation backstack, and pure immutable
-`SettingsAppState` DDD Aggregate projections (zero transient mutable grain fields!).
+Thin declarative System Settings navigation shell for IntoChat OS (`Item #642` Wave 1A).
+Composes 5 bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettings`, `DevicesSettings`,
+`ConnectionsSettings`, `ModelsBillingSettings`, `WorkspacePrivacySettings`) with <= 5 [Slot]s each,
+zero mutable grain fields, and pure UI navigation state (`SettingsAppState`).
 */
-using IntoChat.OS.Host.Apps;
-using System.Globalization;
+using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
-using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Kernel;
+using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Modules.UI.Controls;
-using IntoChat.OS.Modules.AI;
-using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Devices;
-using IntoChat.OS.Modules.Devices.Link;
-using IntoChat.OS.Modules.Flutter.Compute;
-using IntoChat.OS.Modules.Identity.Contracts.Connections;
-using IntoChat.OS.Modules.Identity.Contracts.Handles;
-using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Modules.Web;
+using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Visuals;
 
 namespace IntoChat.OS.Apps.Settings;
-
-[Signal("settings.open")]
-public sealed record SettingsOpen(string? Section = null) : Signal;
-
-[Signal("settings.read")]
-public sealed record SettingsRead : Signal;
-
-[Signal("settings.refresh-connections")]
-public sealed record SettingsRefreshConnections(string? ConnectionKey = null, string? FriendApp = null) : Signal;
-
-[Signal("settings.save-preferences")]
-public sealed record SettingsSavePreferences(
-    string? DisplayName = null,
-    string? Theme = null,
-    string? DefaultModel = null,
-    string? StylePreset = null,
-    string? BarLayout = null,
-    string? ThemeMode = null,
-    string? DesktopTone = null,
-    string? Language = null,
-    string? TimeZone = null,
-    string? DateFormat = null) : Signal;
-
-[Signal("settings.reload-preferences")]
-public sealed record SettingsReloadPreferences : Signal;
-
-[Signal("settings.reconcile-preferences")]
-public sealed record SettingsReconcilePreferences : Signal;
-
-[Signal("settings.navigate")]
-public sealed record SettingsNavigate(string? Section = "general", string? SubPage = null, string? Sheet = null, string? SearchQuery = null) : Signal;
-
-[Signal("settings.go-back")]
-public sealed record SettingsGoBack : Signal;
-
-[Signal("settings.clear-search")]
-public sealed record SettingsClearSearch : Signal;
-
-[Signal("settings.export-brain")]
-public sealed record SettingsExportBrain : Signal;
-
-[Signal("settings.import-brain")]
-public sealed record SettingsImportBrain(string? ArchiveJson = null) : Signal;
-
-[Signal("settings.set-variable")]
-public sealed record SettingsSetVariable(string? Key = null, string? Value = null) : Signal;
-
-[Signal("settings.set-budget")]
-public sealed record SettingsSetBudget(long MonthlyBudgetMicros = ComputeState.DefaultMonthlyBudgetMicros) : Signal;
-
-[Signal("settings.connection-probe")]
-public sealed record SettingsProbeConnection(string ConnectorId = "", string ConnectionId = "") : Signal;
-
-[Signal("settings.connection-disconnect")]
-public sealed record SettingsDisconnectConnection(string ConnectorId = "", string ConnectionId = "") : Signal;
-
-[Signal("settings.device-flow-start")]
-public sealed record SettingsStartDeviceFlow(string ConnectorId = "github", string ConnectionId = "main", string AuthMethodId = "", string? Target = null) : Signal;
-
-[Signal("settings.device-flow-complete")]
-public sealed record SettingsCompleteDeviceFlow(string FlowId = "") : Signal;
-
-[Signal("settings.mcp-add")]
-public sealed record SettingsMcpAdd(string? Name = null, string? Url = null, string? Title = null) : Signal;
-
-[Signal("settings.mcp-remove")]
-public sealed record SettingsMcpRemove(string? Name = null) : Signal;
-
-[Signal("settings.launch-browser-pairing")]
-public sealed record SettingsLaunchBrowserPairing(string? CloudUrl = null) : Signal;
-
-[Signal("settings.toggle-manual-pairing")]
-public sealed record SettingsToggleManualPairing : Signal;
-
-[Signal("settings.pair-device")]
-public sealed record SettingsPairDevice(string? Server = null, string? Code = null) : Signal;
-
-[Signal("settings.disconnect-device")]
-public sealed record SettingsDisconnectDevice : Signal;
-
-[Signal("settings.mint-enrollment-code")]
-public sealed record SettingsMintEnrollmentCode(string? ServerUrl = null) : Signal;
-
-[Signal("settings.revoke-enrolled-device")]
-public sealed record SettingsRevokeEnrolledDevice(string MachineId = "") : Signal;
-
-[Signal("settings.confirm-pending-enrollment")]
-public sealed record SettingsConfirmPendingEnrollment : Signal;
-
-[Signal("settings.cancel-pending-enrollment")]
-public sealed record SettingsCancelPendingEnrollment : Signal;
-
-[Signal("settings.mint-friend-code")]
-public sealed record SettingsMintFriendCode : Signal;
-
-[Signal("settings.redeem-friend-code")]
-public sealed record SettingsRedeemFriendCode(string? Code = null) : Signal;
-
-[Signal("settings.unfriend")]
-public sealed record SettingsUnfriend(string? Account = null) : Signal;
-
-[Signal("settings.lookup-handle")]
-public sealed record SettingsLookupHandle(string? Handle = null) : Signal;
-
-[Signal("settings.set-friend-permission")]
-public sealed record SettingsSetFriendPermission(string? Account = null, string? Permission = null, bool Allowed = true) : Signal;
 
 [Neuron("app.settings")]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
 public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "profile")] private partial IProfile Profile { get; }
-    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
-    [Slot(Key = "ino/synapses")] private partial ISynapseStudio SynapseStudio { get; }
-    [Slot(Key = "vault", Required = false)] private partial ISecretVault? Vault { get; }
-    [Slot(Key = "main", Required = false)] private partial IModelCatalog? ModelCatalog { get; }
-    [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? ConnectionCatalog { get; }
+    public const string DefaultWebhookBaseUrl = SettingsRules.DefaultWebhookBaseUrl;
+    public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
+    public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
+    public const string FriendGrantsVariable = SettingsRules.FriendGrantsVariable;
+
+    [Slot(Required = false)] private partial SlotCollection<IScreen> SubScreens { get; }
     [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
-    [Slot(Key = "approvals/index", Required = false)] private partial IApprovals? Approvals { get; }
-    [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
-    [Slot(Key = "device-link", Required = false)] private partial IDeviceLink? DeviceLink { get; }
-    [Slot(Key = "device-enrollment", Required = false)] private partial IDeviceEnrollment? DeviceEnrollment { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnectionInbound> ConnectionInbounds { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
-    [Slot(Required = false)] private partial SlotCollection<IDevice> Devices { get; }
-    [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
-    [Slot(Required = false)] private partial SlotCollection<IHandleDirectory> Handles { get; }
 
-    internal SettingsHostServices Services { get; }
-
-    private MachineId? ThisMachine => Services.ThisMachine;
-
-    public SettingsApp() : this(null) { }
-
-    [ActivatorUtilitiesConstructor]
-    public SettingsApp(IServiceProvider? services = null)
-    {
-        Services = SettingsHostServices.From(services);
-    }
-
-    public async Task OnNavigatedTo(NavigationArrival<SettingsNavArgs> arrival, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(arrival);
-        var normalizedTransition = ViewTransition.Normalize(arrival.Transition);
-        ActiveTransition = normalizedTransition;
-        var next = State.ApplyArrival(arrival.Args, normalizedTransition);
-        next = await RefreshSectionProjectionAsync(next);
-        await UpdateAsync(next);
-    }
-
-    public Rule CanNavigateFrom(NavigationDeparture departure)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return State.CanDepart(departure.Force);
-    }
-
-    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(departure);
-        return departure.Force && State.HasUnsavedChanges
-            ? UpdateAsync(State with { HasUnsavedChanges = false })
-            : Task.CompletedTask;
-    }
-
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        AppActivationScope.Notify(this);
-        await base.OnActivate(cancellationToken);
-        // Settings reacts to its control neurons through synapses: one wire per child, told apart by SignalChild.
-        foreach (var toggle in SettingsControls.Toggles) { await FollowChild<IToggleSwitchControl, Toggled>(toggle.Key); }
-        foreach (var combo in SettingsControls.Combos) { await FollowChild<IComboBoxControl, SelectionChanged>(combo.Key); }
-        await FollowChild<IFormControl, Submitted>(SettingsControls.Search);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.Regional);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.InstallModel);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.SearxngUrl);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.McpAddForm);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.PairDevice);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.MunclyConnect);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.FriendHandle);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.FriendRedeem);
-        if (ThisMachine is { Value.Length: > 0 } machine)
-        {
-            try
-            {
-                await Follow<IntoChat.OS.Modules.Devices.IDevice, IntoChat.OS.Modules.Devices.InstallChanged>($"devices/{machine.Value}");
-            }
-#pragma warning disable CA1031 // Devices module is optional in minimal test hosts.
-            catch (Exception ex)
-            {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For<SettingsApp>().LogDebug(ex, "Skipping IDevice InstallChanged follow in minimal test host.");
-            }
-#pragma warning restore CA1031
-        }
-    }
-
-    private SettingsChildren ChildBuilders => new(
-        Child<IToggleSwitchControl, ToggleSwitchProps>,
-        Child<IComboBoxControl, ComboBoxProps>,
-        Child<IFormControl, FormProps>);
-
-    [On]
-    public async Task OnToggled(Toggled toggled)
-    {
-        ArgumentNullException.ThrowIfNull(toggled);
-        if (SettingsControls.ToggleOf(SignalChild) is not { } toggle || toggle.Get(State) == toggled.IsOn)
-        {
-            return;
-        }
-        try
-        {
-            await UserSettings.SetVariable($"settings.toggle.{toggle.Key}", toggled.IsOn ? "true" : "false");
-        }
-#pragma warning disable CA1031 // Best-effort persistence when settings neuron is absent in unit tests.
-        catch (Exception ex)
-        {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For<SettingsApp>().LogDebug(ex, "Skipping toggle persistence in minimal test host.");
-        }
-#pragma warning restore CA1031
-
-        if (string.Equals(toggle.Key, SettingsControls.AllowClientCodeSandbox, StringComparison.Ordinal))
-        {
-            ClientComputeConsent?.Set(toggled.IsOn);
-            try
-            {
-                if (DeviceLink is { } link)
-                {
-                    await link.SetAllowClientCodeSandbox(toggled.IsOn);
-                }
-            }
-#pragma warning disable CA1031 // Device link neuron is optional in minimal test hosts.
-            catch (Exception ex)
-            {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For<SettingsApp>().LogDebug(ex, "Skipping IDeviceLink.SetAllowClientCodeSandbox in minimal test host.");
-            }
-#pragma warning restore CA1031
-        }
-        else if (string.Equals(toggle.Key, SettingsControls.AllowWindowsFolderGateway, StringComparison.Ordinal))
-        {
-            ClientResourceConsent?.SetAllowWindowsFolderGateway(toggled.IsOn);
-            try
-            {
-                if (DeviceLink is { } link)
-                {
-                    await link.SetAllowWindowsFolderGateway(toggled.IsOn);
-                }
-            }
-#pragma warning disable CA1031 // Device link neuron is optional in minimal test hosts.
-            catch (Exception ex)
-            {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For<SettingsApp>().LogDebug(ex, "Skipping IDeviceLink.SetAllowWindowsFolderGateway in minimal test host.");
-            }
-#pragma warning restore CA1031
-        }
-        else if (string.Equals(toggle.Key, SettingsControls.AllowConsole, StringComparison.Ordinal))
-        {
-            ClientResourceConsent?.SetAllowConsole(toggled.IsOn);
-            try
-            {
-                if (DeviceLink is { } link)
-                {
-                    await link.SetAllowConsole(toggled.IsOn);
-                }
-            }
-#pragma warning disable CA1031 // Device link neuron is optional in minimal test hosts.
-            catch (Exception ex)
-            {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For<SettingsApp>().LogDebug(ex, "Skipping IDeviceLink.SetAllowConsole in minimal test host.");
-            }
-#pragma warning restore CA1031
-        }
-        else if (string.Equals(toggle.Key, SettingsControls.AllowConnectedEngineering, StringComparison.Ordinal))
-        {
-            Services.ClientEngineeringConsent?.SetAllowConnectedEngineering(toggled.IsOn);
-            try
-            {
-                if (DeviceLink is { } link)
-                {
-                    await link.SetAllowConnectedEngineering(toggled.IsOn);
-                }
-            }
-#pragma warning disable CA1031 // Device link neuron is optional in minimal test hosts.
-            catch (Exception ex)
-            {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For<SettingsApp>().LogDebug(ex, "Skipping IDeviceLink.SetAllowConnectedEngineering in minimal test host.");
-            }
-#pragma warning restore CA1031
-        }
-
-        await UpdateAsync(toggle.Set(State, toggled.IsOn));
-    }
-
-    [On]
-    public Task OnSelectionChanged(SelectionChanged changed)
-    {
-        ArgumentNullException.ThrowIfNull(changed);
-        var key = SignalChild;
-        if (SettingsControls.RoleOf(key) is { } role)
-        {
-            return SetRoleAsync(role, changed.Id);
-        }
-
-        if (string.Equals(key, SettingsControls.WebSearchProvider, StringComparison.Ordinal))
-        {
-            return SetWebSearchProviderAsync(changed.Id);
-        }
-
-        if (string.Equals(key, SettingsControls.ReasoningEffort, StringComparison.Ordinal))
-        {
-            return SetReasoningEffortAsync(changed.Id);
-        }
-
-        if (string.Equals(key, SettingsControls.VoicePersona, StringComparison.Ordinal))
-        {
-            return SetVoicePersonaAsync(changed.Id);
-        }
-
-        SettingsSavePreferences? save = key switch
-        {
-            SettingsControls.ThemeMode when changed.Id != State.ThemeMode
-                => new SettingsSavePreferences(Theme: changed.Id is "light" or "dark" ? changed.Id : null, ThemeMode: changed.Id),
-            SettingsControls.BarLayout when changed.Id != State.BarLayout => new SettingsSavePreferences(BarLayout: changed.Id),
-            _ => null,
-        };
-        return save is null ? Task.CompletedTask : SavePreferences(save);
-    }
-
-    [On]
-    public Task OnSubmitted(Submitted submitted)
-    {
-        ArgumentNullException.ThrowIfNull(submitted);
-        string? Value(string field) => submitted.Values.TryGetValue(field, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
-        return SignalChild switch
-        {
-            SettingsControls.Search => UpdateAsync(State.Filter(Value("query") ?? "")),
-            SettingsControls.Regional => SavePreferences(new SettingsSavePreferences(
-                DisplayName: Value("displayName"), Language: Value("language"), TimeZone: Value("timeZone"), DateFormat: Value("dateFormat"))),
-            SettingsControls.InstallModel => InstallModelAsync(Value("model")),
-            SettingsControls.SearxngUrl => SetSearxngUrlAsync(Value("url") ?? ""),
-            SettingsControls.McpAddForm => McpAddAsync(Value("name"), Value("url"), submitted.SecretRefs),
-            SettingsControls.ApiKeys => SealApiKeysAsync(submitted.SecretRefs),
-            SettingsControls.GitHubPat => ConnectGitHubAsync(Value("Repository"), Value("ConnectionSlug"), submitted.SecretRefs),
-            SettingsControls.PairDevice => PairDevice(new SettingsPairDevice(Value("server"), Value("code"))),
-            SettingsControls.MunclyConnect => ConnectMunclyAsync(Value("Url"), submitted.SecretRefs),
-            SettingsControls.FriendHandle => LookupHandle(new SettingsLookupHandle(Value("handle"))),
-            SettingsControls.FriendRedeem => RedeemFriendCode(new SettingsRedeemFriendCode(Value("code"))),
-            _ => Task.CompletedTask,
-        };
-    }
-
-    [On]
-    public async Task OnInstallChanged(IntoChat.OS.Modules.Devices.InstallChanged? changed)
-    {
-        if (changed is null)
-        {
-            return;
-        }
-
-        var modelInfo = await TryReadModelCatalogAsync(State.DefaultModel);
-        await UpdateAsync(State with
-        {
-            Roles = modelInfo.Roles.Length > 0 ? modelInfo.Roles : State.Roles,
-            Providers = modelInfo.Providers.Length > 0 ? modelInfo.Providers : State.Providers,
-            LocalOllamaEndpoint = modelInfo.LocalEndpoint,
-            Device = modelInfo.Device ?? State.Device,
-        });
-    }
-
-    public ISecretVault? SecretVault { get => Services.SecretVault; set => Services.SecretVault = value; }
-    public BrainPreferenceStore? PreferenceStore { get => Services.PreferenceStore; set => Services.PreferenceStore = value; }
-    public IBrainObserver? Observer { get => Services.Observer; set => Services.Observer = value; }
-    public IOptions<WebModuleOptions>? WebOptions { get => Services.WebOptions; set => Services.WebOptions = value; }
-    public IOptions<McpModuleOptions>? McpOptions { get => Services.McpOptions; set => Services.McpOptions = value; }
-    public IClientCodeSandboxConsent? ClientComputeConsent { get => Services.ClientComputeConsent; set => Services.ClientComputeConsent = value; }
-    public IClientResourceConsent? ClientResourceConsent { get => Services.ClientResourceConsent; set => Services.ClientResourceConsent = value; }
-    public IConnectedComputeRouter? ConnectedComputeRouter { get => Services.ConnectedComputeRouter; set => Services.ConnectedComputeRouter = value; }
-    public IConfiguration? Configuration { get => Services.Configuration; set => Services.Configuration = value; }
-    public Action<Uri>? OpenBrowserAction { get => Services.OpenBrowserAction; set => Services.OpenBrowserAction = value; }
-    public IPendingDeviceEnrollmentStore? PendingEnrollmentStore { get => Services.PendingEnrollmentStore; set => Services.PendingEnrollmentStore = value; }
-    public IReadOnlyList<ConnectorDefinition>? Connectors { get => Services.Connectors; set => Services.Connectors = value; }
-    public ISecretVaultPort? SecretVaultPort { get => Services.SecretVaultPort; set => Services.SecretVaultPort = value; }
-    public IOAuthDeviceFlow? OAuthDeviceFlow { get => Services.OAuthDeviceFlow; set => Services.OAuthDeviceFlow = value; }
-    public IConnectionSecretBinder? ConnectionSecretBinder { get => Services.ConnectionSecretBinder; set => Services.ConnectionSecretBinder = value; }
-
-    private ILogger Log => GetLogger();
+    public SettingsApp() { }
 
     public static IReadOnlyList<SettingsSearchEntry> SearchIndex { get; } =
     [
@@ -478,107 +86,391 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         ]);
 
     public static string NormalizeSection(string? section) => SettingsAppState.NormalizeSection(section);
-
     public static IReadOnlyList<SettingsSearchEntry> FilterSections(string? query) => SettingsAppState.FilterSections(query);
 
     protected override string Title => State.Title;
-
-    [On]
-    public Task Open(SettingsOpen request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return RefreshFromNeuronsAsync(request.Section);
-    }
-
-    [On]
-    public Task Read(SettingsRead request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return RefreshFromNeuronsAsync();
-    }
-
-    [On]
-    public Task ReloadPreferences(SettingsReloadPreferences request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return RefreshFromNeuronsAsync();
-    }
-
-    [On]
-    public Task ReconcilePreferences(SettingsReconcilePreferences request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        return UpdateAsync(State with { Title = "Settings", Status = "Settings" });
-    }
-
-
-    private BrainPreferenceStore ResolvePreferenceStore()
-        => PreferenceStore is { } configured ? configured : new BrainPreferenceStore(UserSettings);
-
-    private string TryCurrentBrainId()
-        => ResolveBrainId(error => Log.LogDebug(error, "Settings brain id is unavailable during standalone test activation."))?.Value ?? string.Empty;
-    [On]
-    public async Task ImportBrain(SettingsImportBrain request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (Decision.Check("import-brain", State.HasPortableArchiveRule(request.ArchiveJson)) is { } rejected)
-        {
-            await ApplySettingsDecisionAsync(rejected);
-            return;
-        }
-
-        var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? State.ExportedArchiveJson! : request.ArchiveJson;
-        var snapshot = PortableBrainArchive.FromJson(archiveJson);
-        var settings = UserSettings;
-        await PortableBrainArchive.ImportAsync(snapshot, settings, Profile, SynapseStudio, Posts);
-        var user = await settings.Read();
-        var computeProjection = await ReadComputeSummaryAsync(State);
-        var approvals = await TryReadPendingApprovalsAsync();
-        var secrets = await InspectSecretStatusesAsync(user.Variables ?? []);
-        var deployedUnits = await TryReadDeployedUnitsAsync();
-        var teamRoster = await TryReadTeamRosterAsync();
-
-        await ApplyUserSettingsAsync(
-            user,
-            $"Restored portable brain archive from {snapshot.BrainId} ({snapshot.Units.Count} unit(s)).",
-            deployedUnits,
-            teamRoster,
-            section: "danger",
-            archiveJson: archiveJson,
-            baseline: computeProjection with
-            {
-                PendingApprovals = approvals,
-                SecretStatuses = secrets,
-            });
-    }
-    private BrainId? TryBrainOrNull()
-        => ResolveBrainId(error => Log.LogDebug(error, "Settings brain id is unavailable during detached preview."));
     public new SettingsAppState State => base.State;
-
     public new Rejected? LastRejection => State.LastRejection ?? base.LastRejection;
-
     public View Render() => PreviewView(State);
 
-    protected override Node Render(SettingsAppState state)
-        => SettingsViewRenderer.RenderRoot(state, ChildBuilders, state.LastRejection ?? base.LastRejection);
+    private ILogger Log => GetLogger();
 
-    // The controls are controlled: their values are props of this view, so a save re-renders them; nothing is pushed to them.
-    private Task UpdateAsync(SettingsAppState next) => Show(next with { LastRejection = null });
-
-    private async Task ApplySettingsDecisionAsync(Decision<SettingsAppState> decision)
+    protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(decision);
-        if (decision.IsRefused)
+        AppActivationScope.Notify(this);
+        await base.OnActivate(cancellationToken);
+        await FollowChild<IFormControl, Submitted>(SettingsControls.Search);
+        await TryFollowChildAsync<GeneralAppearanceSettings, SettingsSubScreenNavRequested>("general");
+        await TryFollowChildAsync<GeneralAppearanceSettings, SettingsSubScreenRejected>("general");
+        await TryFollowChildAsync<DevicesSettings, SettingsSubScreenNavRequested>("devices");
+        await TryFollowChildAsync<ConnectionsSettings, SettingsSubScreenNavRequested>("connections");
+        await TryFollowChildAsync<ConnectionsSettings, SettingsSubScreenRejected>("connections");
+        await TryFollowChildAsync<ModelsBillingSettings, SettingsSubScreenNavRequested>("models");
+        await TryFollowChildAsync<ModelsBillingSettings, SettingsSubScreenRejected>("models");
+        await TryFollowChildAsync<ModelsBillingSettings, SettingsClientComputeConsentChanged>("models");
+        await TryFollowChildAsync<WorkspacePrivacySettings, SettingsSubScreenNavRequested>("workspace");
+        await TryFollowChildAsync<WorkspacePrivacySettings, SettingsSubScreenRejected>("workspace");
+    }
+
+    private async Task TryFollowChildAsync<TChild, TSignal>(string key) where TChild : class where TSignal : Signal
+    {
+        try { await FollowChild<TChild, TSignal>(key); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await PublishEphemeral(decision.Rejection);
-            await Show(State with
-            {
-                LastRejection = decision.Rejection,
-                Status = string.Join(" ", decision.Rejection.Messages),
-            });
+            Log.LogDebug(ex, "Skipping FollowChild<{Child},{Signal}>('{Key}') in minimal test host.", typeof(TChild).Name, typeof(TSignal).Name, key);
+        }
+    }
+
+    public async Task OnNavigatedTo(NavigationArrival<SettingsNavArgs> arrival, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(arrival);
+        var transition = ViewTransition.Normalize(arrival.Transition);
+        ActiveTransition = transition;
+        var next = State.ApplyArrival(arrival.Args, transition);
+        await SyncActiveSubScreenAsync(next.Section, next.SubPage);
+        await UpdateAsync(next);
+    }
+
+    public Rule CanNavigateFrom(NavigationDeparture departure)
+    {
+        ArgumentNullException.ThrowIfNull(departure);
+        return State.CanDepart(departure.Force);
+    }
+
+    public Task OnNavigatedFrom(NavigationDeparture departure, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(departure);
+        return departure.Force && State.HasUnsavedChanges
+            ? UpdateAsync(State with { HasUnsavedChanges = false })
+            : Task.CompletedTask;
+    }
+
+    [On]
+    public async Task Open(SettingsOpen request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var section = string.IsNullOrWhiteSpace(request.Section) ? State.Section : NormalizeSection(request.Section);
+        var next = State with { Section = section, SubPage = null, Sheet = null, Title = "Settings", Status = "Settings" };
+        await SyncActiveSubScreenAsync(next.Section, next.SubPage, resolveAutomaticModel: true);
+        await UpdateAsync(next);
+    }
+
+    [On]
+    public async Task Read(SettingsRead request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await SyncActiveSubScreenAsync(State.Section, State.SubPage);
+        await UpdateAsync(State);
+    }
+
+    [On]
+    public async Task Navigate(SettingsNavigate request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var next = State.Navigate(request.Section, request.SubPage, request.Sheet, request.SearchQuery);
+        await SyncActiveSubScreenAsync(next.Section, next.SubPage);
+        await UpdateAsync(next);
+    }
+
+    [On]
+    public async Task GoBack(SettingsGoBack request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var next = State.GoBack();
+        await SyncActiveSubScreenAsync(next.Section, next.SubPage);
+        await UpdateAsync(next);
+    }
+
+    [On]
+    public Task ClearSearch(SettingsClearSearch request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return UpdateAsync(State.Filter(""));
+    }
+
+    [On]
+    public Task OnSubmitted(Submitted submitted)
+    {
+        ArgumentNullException.ThrowIfNull(submitted);
+        if (!string.Equals(SignalChild, SettingsControls.Search, StringComparison.Ordinal)) { return Task.CompletedTask; }
+        var query = submitted.Values.TryGetValue("query", out var v) ? v?.Trim() ?? "" : "";
+        return UpdateAsync(State.Filter(query));
+    }
+
+    [On]
+    public async Task OnSubScreenNav(SettingsSubScreenNavRequested nav)
+    {
+        ArgumentNullException.ThrowIfNull(nav);
+        var next = nav.GoBack ? State.GoBack() : State.Navigate(nav.Section, nav.SubPage, nav.Sheet);
+        await SyncActiveSubScreenAsync(next.Section, next.SubPage);
+        await UpdateAsync(string.IsNullOrWhiteSpace(nav.Status) ? next : next with { Status = nav.Status });
+    }
+
+    [On]
+    public Task OnChildRejected(SettingsSubScreenRejected rejected)
+    {
+        ArgumentNullException.ThrowIfNull(rejected);
+        var rules = rejected.Rules ?? [];
+        var messages = rejected.Messages ?? [];
+        if (rules.Length == 0 && messages.Length == 0) { return Task.CompletedTask; }
+        var domainRejection = new Rejected(rejected.Operation, rules, messages);
+        return Show(State with { LastRejection = domainRejection, Status = string.Join(" ", messages) });
+    }
+
+    [On]
+    public Task OnClientComputeConsentChanged(SettingsClientComputeConsentChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        return ForwardAsync("settings.devices", "devices", "settings.client-compute-consent", changed);
+    }
+
+    [On]
+    public async Task SavePreferences(SettingsSavePreferences req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        if (Decision.Check(
+                "apply-preferences",
+                SettingsRules.ValidDisplayNameRule(req.DisplayName),
+                SettingsRules.ValidThemeRule(req.Theme),
+                SettingsRules.ValidStylePresetRule(req.StylePreset),
+                SettingsRules.ValidBarLayoutRule(req.BarLayout),
+                SettingsRules.ValidThemeModeRule(req.ThemeMode),
+                SettingsRules.ValidDesktopToneRule(req.DesktopTone)) is { } refused)
+        {
+            await RejectAsync(refused.Rejection);
             return;
         }
 
-        await UpdateAsync(decision.Next);
+        await ForwardAsync("settings.general", "general", "settings.save-preferences", req);
+        await UpdateAsync(State with { Title = "Settings", Status = "Saved preferences." });
     }
+
+    [On] public Task ReloadPreferences(SettingsReloadPreferences req) => ForwardAsync("settings.general", "general", "settings.reload-preferences", req);
+    [On] public Task ReconcilePreferences(SettingsReconcilePreferences _) => UpdateAsync(State with { Title = "Settings", Status = "Settings" });
+
+    [On]
+    public async Task ExportBrain(SettingsExportBrain req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        await ForwardAsync("settings.general", "general", "settings.export-brain", req);
+        await UpdateAsync(State with { Section = "danger", Sheet = "export-archive", Status = "Exported portable brain archive." });
+    }
+
+    [On]
+    public async Task ImportBrain(SettingsImportBrain req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        if (string.IsNullOrWhiteSpace(req.ArchiveJson) && Decision.Check("import-brain", SettingsRules.HasPortableArchiveRule(req.ArchiveJson, null)) is { } refused)
+        {
+            await RejectAsync(refused.Rejection);
+            return;
+        }
+
+        await ForwardAsync("settings.general", "general", "settings.import-brain", req);
+        await UpdateAsync(State with { Section = "danger", Status = "Restored portable brain archive." });
+    }
+
+    [On] public Task LaunchBrowserPairing(SettingsLaunchBrowserPairing req) => ForwardAsync("settings.devices", "devices", "settings.launch-browser-pairing", req);
+    [On] public Task ToggleManualPairing(SettingsToggleManualPairing req) => ForwardAsync("settings.devices", "devices", "settings.toggle-manual-pairing", req);
+    [On] public Task PairDevice(SettingsPairDevice req) => ForwardAsync("settings.devices", "devices", "settings.pair-device", req);
+    [On] public Task DisconnectDevice(SettingsDisconnectDevice req) => ForwardAsync("settings.devices", "devices", "settings.disconnect-device", req);
+    [On] public Task MintEnrollmentCode(SettingsMintEnrollmentCode req) => ForwardAsync("settings.devices", "devices", "settings.mint-enrollment-code", req);
+    [On] public Task RevokeEnrolledDevice(SettingsRevokeEnrolledDevice req) => ForwardAsync("settings.devices", "devices", "settings.revoke-enrolled-device", req);
+    [On] public Task ConfirmPendingEnrollment(SettingsConfirmPendingEnrollment req) => ForwardAsync("settings.devices", "devices", "settings.confirm-pending-enrollment", req);
+    [On] public Task CancelPendingEnrollment(SettingsCancelPendingEnrollment req) => ForwardAsync("settings.devices", "devices", "settings.cancel-pending-enrollment", req);
+
+    [On]
+    public async Task RefreshConnections(SettingsRefreshConnections req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        if (req.ConnectionKey is not null && string.IsNullOrWhiteSpace(req.ConnectionKey) && string.IsNullOrWhiteSpace(req.FriendApp))
+        {
+            await RejectAsync(Decision.Check("register-connection", SettingsRules.ValidateConnectionKey(req.ConnectionKey))!.Rejection);
+            return;
+        }
+        await ForwardAsync("settings.connections", "connections", "settings.refresh-connections", req);
+    }
+
+    [On] public Task ProbeConnection(SettingsProbeConnection req) => ForwardAsync("settings.connections", "connections", "settings.connection-probe", req);
+    [On] public Task DisconnectConnection(SettingsDisconnectConnection req) => ForwardAsync("settings.connections", "connections", "settings.connection-disconnect", req);
+    [On] public Task StartDeviceFlow(SettingsStartDeviceFlow req) => ForwardAsync("settings.connections", "connections", "settings.device-flow-start", req);
+    [On] public Task CompleteDeviceFlow(SettingsCompleteDeviceFlow req) => ForwardAsync("settings.connections", "connections", "settings.device-flow-complete", req);
+    [On] public Task McpAdd(SettingsMcpAdd req) => ForwardAsync("settings.connections", "connections", "settings.mcp-add", req);
+    [On] public Task McpRemove(SettingsMcpRemove req) => ForwardAsync("settings.connections", "connections", "settings.mcp-remove", req);
+
+    [On]
+    public async Task SetBudget(SettingsSetBudget req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        if (Decision.Check("set-budget", SettingsRules.ValidateBudget(req.MonthlyBudgetMicros)) is { } refused)
+        {
+            await RejectAsync(refused.Rejection);
+            return;
+        }
+
+        await ForwardAsync("settings.models", "models", "settings.set-budget", req);
+        await UpdateAsync(State with { Section = "billing", Status = $"Updated monthly compute cap to {SettingsRules.FormatUsd(req.MonthlyBudgetMicros)}." });
+    }
+
+    [On]
+    public async Task SetVariable(SettingsSetVariable req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        if (Decision.Check("set-variable", SettingsRules.ValidateVariableKey(req.Key)) is { } refused)
+        {
+            await RejectAsync(refused.Rejection);
+            return;
+        }
+
+        await ForwardAsync("settings.workspace", "workspace", "settings.set-variable", req);
+        await UpdateAsync(State with { Section = "variables", Status = $"Saved variable {req.Key!.Trim()}." });
+    }
+
+    [On]
+    public async Task MintFriendCode(SettingsMintFriendCode _)
+    {
+        if (Friends is not { } friends)
+        {
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: "Friends directory is unavailable."));
+            return;
+        }
+
+        try
+        {
+            var code = await friends.Mint();
+            var expiresAt = Context.Time.GetUtcNow().AddHours(24);
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(ActiveFriendCode: code.Value, ActiveFriendCodeExpiresAt: expiresAt));
+            await UpdateAsync(State with { Section = "team", Status = "Minted 24h friend code." });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Failed to mint 24h friend code.");
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: ex.Message));
+        }
+    }
+
+    [On]
+    public async Task RedeemFriendCode(SettingsRedeemFriendCode req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        var raw = req.Code?.Trim();
+        if (string.IsNullOrWhiteSpace(raw) || !Code.TryParse(raw, out var code))
+        {
+            await RejectAsync(new Rejected("redeem-friend-code", ["invalid_code"], ["Enter a valid 24h friend code to redeem."]));
+            return;
+        }
+
+        if (Friends is not { } friends)
+        {
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: "Friends directory is unavailable."));
+            return;
+        }
+
+        try
+        {
+            var added = await friends.Redeem(code);
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced());
+            var label = string.IsNullOrWhiteSpace(added.Name) ? $"@{added.Account.Value}" : added.Name;
+            await UpdateAsync(State with { Section = "team", Status = $"Connected with {label}." });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Failed to redeem friend code.");
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: ex.Message));
+        }
+    }
+
+    [On]
+    public async Task Unfriend(SettingsUnfriend req)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        var account = req.Account?.Trim();
+        if (string.IsNullOrWhiteSpace(account))
+        {
+            await RejectAsync(new Rejected("unfriend", ["invalid_account"], ["Specify an account to remove."]));
+            return;
+        }
+
+        if (Friends is not { } friends)
+        {
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: "Friends directory is unavailable."));
+            return;
+        }
+
+        try
+        {
+            await friends.Unfriend(new AccountId(account));
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(RemovedAccount: account));
+            await UpdateAsync(State with
+            {
+                Section = "team",
+                SubPage = string.Equals(State.SubPage, account, StringComparison.OrdinalIgnoreCase) ? null : State.SubPage,
+                Status = $"Removed {account} from People & Team.",
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogWarning(ex, "Failed to unfriend account {Account}.", account);
+            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: ex.Message));
+        }
+    }
+
+    [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("settings.workspace", "workspace", "settings.lookup-handle", req);
+    [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("settings.workspace", "workspace", "settings.set-friend-permission", req);
+
+    protected override Node Render(SettingsAppState state)
+    {
+        var section = SettingsAppState.NormalizeSection(state.Section);
+        Node activeChild = section switch
+        {
+            "general" when string.Equals(state.SubPage, "devices", StringComparison.OrdinalIgnoreCase) => Child<DevicesSettings>("devices"),
+            "general" or "desktop" => Child<GeneralAppearanceSettings>("general"),
+            "connections" or "files" => Child<ConnectionsSettings>("connections"),
+            "models" or "billing" or "keys" => Child<ModelsBillingSettings>("models"),
+            _ => Child<WorkspacePrivacySettings>("workspace"),
+        };
+
+        return SettingsViewRenderer.RenderRoot(state, Child<IFormControl, FormProps>, activeChild, state.LastRejection ?? base.LastRejection);
+    }
+
+    private Task SyncActiveSubScreenAsync(string section, string? subPage, bool resolveAutomaticModel = false)
+    {
+        var normalized = SettingsAppState.NormalizeSection(section);
+        var (neuronType, childKey) = normalized switch
+        {
+            "general" when string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase) => ("settings.devices", "devices"),
+            "general" or "desktop" => ("settings.general", "general"),
+            "connections" or "files" => ("settings.connections", "connections"),
+            "models" or "billing" or "keys" => ("settings.models", "models"),
+            _ => ("settings.workspace", "workspace"),
+        };
+        return ForwardAsync(neuronType, childKey, "settings.subscreen-sync", new SettingsSubScreenSync(normalized, subPage, resolveAutomaticModel));
+    }
+
+    private async Task ForwardAsync<TSignal>(string neuronType, string childKey, string signalAlias, TSignal payload) where TSignal : Signal
+    {
+        if (ResolveBrainId(err => Log.LogDebug(err, "Settings brain id unavailable.")) is not { Value.Length: > 0 } brain)
+        {
+            return;
+        }
+
+        var childId = new NeuronId(brain, neuronType, ScreenExtensions.ChildAddress(Id, childKey));
+        try
+        {
+            var json = JsonSerializer.SerializeToElement(payload, RuntimeProtocol.OptionsFor(typeof(TSignal)));
+            await SubScreens[childId].Request(signalAlias, json);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogDebug(ex, "Sub-screen request '{Signal}' on '{Child}' skipped in minimal test host.", signalAlias, childKey);
+        }
+    }
+
+    private async Task RejectAsync(Rejected rejection)
+    {
+        await PublishEphemeral(rejection);
+        await Show(State with { LastRejection = rejection, Status = string.Join(" ", rejection.Messages) });
+    }
+
+    private Task UpdateAsync(SettingsAppState next) => Show(next with { LastRejection = null });
 }

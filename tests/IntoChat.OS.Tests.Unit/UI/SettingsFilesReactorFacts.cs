@@ -52,8 +52,11 @@ public sealed class SettingsFilesReactorFacts
             maxStates: 48).EnsureHealthy();
 
         Assert.True(graph.IsHealthy);
+        var modelsGraph = AggregateExplorer<ModelsBillingSettingsState>.ExploreScreen<ModelsBillingSettings>(
+            choices: choices,
+            maxStates: 24).EnsureHealthy();
         Assert.Contains(
-            graph.RejectedTransitions,
+            modelsGraph.RejectedTransitions,
             t => t.Command == "ApplyBudgetCap(0)" && t.BrokenRules.Contains("valid_monthly_budget", StringComparer.Ordinal));
 
         // Verify all 13 sections render cleanly without duplicate keys or monospace

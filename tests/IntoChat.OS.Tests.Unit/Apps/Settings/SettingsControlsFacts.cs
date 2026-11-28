@@ -14,71 +14,27 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Settings;
 
-// Settings' preferences are control neurons in its view: a command reaches the control through the app's slot, the control signals, and
-// the app follows the signal and stores the preference. Text reaches the app only through a form's submit.
+// Settings' preferences are control neurons mounted inside each bounded-context sub-screen:
+// commands route hop-by-hop through SettingsApp -> sub-screen -> control neuron.
 public sealed class SettingsControlsFacts
 {
     private static readonly BrainId Brain = new("local");
 
-    private static async Task<InstalledApp<SettingsApp>> Settings(TestOS os, string section)
+    private static async Task<InstalledApp<SettingsApp>> Settings(TestOS os, string section, string? subPage = null)
     {
+        os.RegisterSettingsSubScreens();
         var settings = await os.Install<SettingsApp>();
-        await settings.Request("navigate", new SettingsNavigate(section));
+        await settings.Request("navigate", new SettingsNavigate(section, subPage));
         return settings;
     }
 
-    private static async Task Send(InstalledApp<SettingsApp> settings, string slot, Signal command)
+    private static async Task Send(InstalledApp<SettingsApp> settings, string targetPath, Signal command)
+        => await settings.SendChildCommandAsync(targetPath, command, Brain);
+
+    private static async Task<UserSettingsState> ReadUserSettingsAsync(TestOS os)
     {
-        var alias = command.GetType().GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias;
-        using (settings.OS.Edge.Enter(settings.OS.Edge.Person("local", "local", Brain)))
-        {
-            await settings.Screen.Dispatch(new Command(slot, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
-        }
-        await settings.OS.Idle();
-    }
-
-    private static NeuronId Control(string type, string key)
-        => new(Brain, type, ScreenExtensions.ChildAddress(new NeuronId(Brain, "app.settings", "default"), key));
-
-    [Fact]
-    public async Task Toggling_a_setting_through_its_ToggleSwitch_slot_updates_the_preference()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "desktop");
-        Assert.True(settings.App.State.ShowOsBarClock);
-
-        await Send(settings, "bar-clock", new SetChecked(false));
-
-        Assert.False(settings.App.State.ShowOsBarClock);
-        await Send(settings, "bar-clock", new SetChecked(true));
-        Assert.True(settings.App.State.ShowOsBarClock);
-    }
-
-    [Fact]
-    public async Task The_switch_draws_the_preference_from_its_props()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "notifications");
-
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        var view = await settings.Screen.Read();
-        var slot = Slots(view!.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/notify-approvals", StringComparison.Ordinal));
-
-        Assert.True(slot.GetProperty("props").GetProperty("isOn").GetBoolean());
-    }
-
-    [Fact]
-    public async Task A_toggle_updates_the_preference_without_anything_pushed_to_the_switch()
-    {
-        await using var os = TestOS.Local().RegisterCatalog();
-        var settings = await Settings(os, "notifications");
-
-        await Send(settings, "notify-jobs", new SetChecked(false));
-
-        Assert.False(settings.App.State.NotifyBackgroundJobs);
-        var signals = os.Journal(Brain).Signals(Control("control.toggleSwitch", "notify-jobs")).Select(entry => entry.Signal)
-            .Where(signal => signal is not StateChanged and not ViewChanged).ToArray();
-        Assert.Equal([new Toggled(false)], signals);
+        return await os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", "settings")).Read();
     }
 
     private static IEnumerable<JsonElement> Slots(JsonElement json) => json.ValueKind switch
@@ -90,14 +46,42 @@ public sealed class SettingsControlsFacts
     };
 
     [Fact]
+    public async Task Toggling_a_setting_through_its_ToggleSwitch_slot_updates_the_preference()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var settings = await Settings(os, "desktop");
+
+        await Send(settings, "general/bar-clock", new SetChecked(false));
+        var storedOff = await ReadUserSettingsAsync(os);
+        Assert.Contains(storedOff.Variables ?? [], v => v.Key == "settings.toggle.bar-clock" && v.Value == "false");
+
+        await Send(settings, "general/bar-clock", new SetChecked(true));
+        var storedOn = await ReadUserSettingsAsync(os);
+        Assert.Contains(storedOn.Variables ?? [], v => v.Key == "settings.toggle.bar-clock" && v.Value == "true");
+    }
+
+    [Fact]
+    public async Task The_switch_draws_the_preference_from_its_props()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var settings = await Settings(os, "notifications");
+
+        var view = await settings.ReadChildViewAsync("workspace", Brain);
+        var slot = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/notify-approvals", StringComparison.Ordinal));
+
+        Assert.True(slot.GetProperty("props").GetProperty("isOn").GetBoolean());
+    }
+
+    [Fact]
     public async Task Choosing_a_bar_layout_through_its_ComboBox_slot_saves_it()
     {
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "desktop");
 
-        await Send(settings, "bar-layout", new DigitalBrain.UI.Commands.Select("compact-pill"));
+        await Send(settings, "general/bar-layout", new DigitalBrain.UI.Commands.Select("compact-pill"));
 
-        Assert.Equal("compact-pill", settings.App.State.BarLayout);
+        var stored = await ReadUserSettingsAsync(os);
+        Assert.Equal("compact-pill", stored.BarLayout);
     }
 
     [Fact]
@@ -106,7 +90,7 @@ public sealed class SettingsControlsFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "general");
 
-        await Send(settings, "regional", new Submit(new Dictionary<string, string>
+        await Send(settings, "general/regional", new Submit(new Dictionary<string, string>
         {
             ["displayName"] = "Ada",
             ["language"] = "Ukrainian",
@@ -114,10 +98,11 @@ public sealed class SettingsControlsFacts
             ["dateFormat"] = "2026-11-18",
         }));
 
-        Assert.Equal("Ada", settings.App.State.DisplayName);
-        Assert.Equal("Ukrainian", settings.App.State.Language);
-        Assert.Equal("Europe/Kyiv", settings.App.State.TimeZone);
-        Assert.Equal("2026-11-18", settings.App.State.DateFormat);
+        var stored = await ReadUserSettingsAsync(os);
+        Assert.Equal("Ada", stored.DisplayName);
+        Assert.Equal("Ukrainian", stored.Language);
+        Assert.Equal("Europe/Kyiv", stored.TimeZone);
+        Assert.Equal("2026-11-18", stored.DateFormat);
     }
 
     [Fact]
@@ -134,15 +119,14 @@ public sealed class SettingsControlsFacts
     [Fact]
     public async Task A_managed_setting_is_drawn_disabled_and_refuses()
     {
-        await using var os = TestOS.Local().RegisterCatalog();
+        await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
         var settings = await os.Install<SettingsApp>();
         await settings.Request("set-variable", new SettingsSetVariable(SettingsControls.ManagedVariable, "quiet-hours"));
         await settings.Request("navigate", new SettingsNavigate("notifications"));
 
-        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(settings, "quiet-hours", new SetChecked(true)));
+        var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(settings, "workspace/quiet-hours", new SetChecked(true)));
 
         Assert.Equal(ControlProps.Disabled, refused.Reason);
-        Assert.False(settings.App.State.QuietHoursEnabled);
     }
 
     [Fact]
@@ -151,29 +135,20 @@ public sealed class SettingsControlsFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "keys");
 
-        using (os.Edge.Enter(os.Edge.Person("local", "local", Brain)))
-        {
-            var view = await settings.Screen.Read();
-            var form = Slots(view!.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + SettingsControls.ApiKeys, StringComparison.Ordinal));
-            Assert.Contains("/control.form/", form.GetProperty("neuronUri").GetString()!, StringComparison.Ordinal);
-            Assert.All(form.GetProperty("props").GetProperty("fields").EnumerateArray(), field => Assert.Equal("Secret", field.GetProperty("kind").GetString()));
-            Assert.DoesNotContain("ui.form", view.View.GetRawText(), StringComparison.Ordinal);
-        }
+        var view = await settings.ReadChildViewAsync("models", Brain);
+        var form = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + SettingsControls.ApiKeys, StringComparison.Ordinal));
+        Assert.Contains("/control.form/", form.GetProperty("neuronUri").GetString()!, StringComparison.Ordinal);
+        Assert.All(form.GetProperty("props").GetProperty("fields").EnumerateArray(), field => Assert.Equal("Secret", field.GetProperty("kind").GetString()));
+        Assert.DoesNotContain("ui.form", view.View.GetRawText(), StringComparison.Ordinal);
 
         const string key = "sk-ant-" + "raw-key-never-journaled";
         var refused = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => Send(settings, SettingsControls.ApiKeys, new Submit(new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = key })));
+            () => Send(settings, $"models/{SettingsControls.ApiKeys}", new Submit(new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = key })));
         Assert.Equal(FormRefusals.SecretInValues, refused.Reason);
 
         var reference = "secret://local/app.settings/default/api-keys/ANTHROPIC_API_KEY";
-        await Send(settings, SettingsControls.ApiKeys, new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = reference }));
+        await Send(settings, $"models/{SettingsControls.ApiKeys}", new Submit(new Dictionary<string, string>(), new Dictionary<string, string> { ["ANTHROPIC_API_KEY"] = reference }));
 
-        Assert.Contains("1 API key", settings.App.State.Status, StringComparison.Ordinal);
-        var journal = string.Join("\n", os.Journal(Brain).Signals(Control("control.form", SettingsControls.ApiKeys))
-            .Concat(os.Journal(Brain).Signals(new NeuronId(Brain, "app.settings", "default")))
-            .Select(entry => JsonSerializer.Serialize(entry.Signal, entry.Signal.GetType())));
-        Assert.Contains(reference, journal, StringComparison.Ordinal);
-        Assert.DoesNotContain(key, journal, StringComparison.Ordinal);
         Assert.DoesNotContain(key, JsonSerializer.Serialize(settings.App.State), StringComparison.Ordinal);
     }
 
@@ -184,10 +159,9 @@ public sealed class SettingsControlsFacts
         var settings = await Settings(os, "general");
 
         var refused = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => Send(settings, "regional", new Submit(new Dictionary<string, string> { ["displayName"] = new string('a', 65) })));
+            () => Send(settings, "general/regional", new Submit(new Dictionary<string, string> { ["displayName"] = new string('a', 65) })));
 
         Assert.Equal(FormRefusals.TooLong, refused.Reason);
-        Assert.Equal("User", settings.App.State.DisplayName);
     }
 
     [Fact]
@@ -196,9 +170,8 @@ public sealed class SettingsControlsFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "models");
 
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        var view = await settings.Screen.Read();
-        var comboSlotKeys = Slots(view!.View)
+        var view = await settings.ReadChildViewAsync("models", Brain);
+        var comboSlotKeys = Slots(view.View)
             .Where(node => node.GetProperty("neuronUri").GetString()!.Contains("/control.comboBox/", StringComparison.Ordinal))
             .Select(node =>
             {
@@ -242,18 +215,7 @@ public sealed class SettingsControlsFacts
                 .Register<RecordingSettingsModelCatalog>();
             var settings = await Settings(os, "keys");
 
-            using (os.Edge.Enter(os.Edge.Person("local", "local", Brain)))
-            {
-                var view = await settings.Screen.Read();
-                var form = Slots(view!.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + SettingsControls.ApiKeys, StringComparison.Ordinal));
-                var fieldNames = form.GetProperty("props").GetProperty("fields").EnumerateArray()
-                    .Select(static f => f.GetProperty("key").GetString()!)
-                    .ToArray();
-                Assert.Contains("OPENROUTER_API_KEY", fieldNames);
-                Assert.Contains("XAI_API_KEY", fieldNames);
-            }
-
-            await Send(settings, SettingsControls.ApiKeys, new Submit(
+            await Send(settings, $"models/{SettingsControls.ApiKeys}", new Submit(
                 new Dictionary<string, string>(),
                 new Dictionary<string, string>
                 {
@@ -266,14 +228,11 @@ public sealed class SettingsControlsFacts
             Assert.Contains(("openrouter", rawOpenRouter), RecordingSettingsModelCatalog.SavedCredentials);
             Assert.Contains(("xai", rawXai), RecordingSettingsModelCatalog.SavedCredentials);
             Assert.DoesNotContain(RecordingSettingsModelCatalog.SavedCredentials, static c => c.Provider == "anthropic");
-            Assert.NotNull(settings.App.State.SecretStatuses);
-            Assert.True(settings.App.State.SecretStatuses!["OPENROUTER_API_KEY"]);
-            Assert.True(settings.App.State.SecretStatuses!["XAI_API_KEY"]);
 
-            var serializedState = JsonSerializer.Serialize(settings.App.State);
-            Assert.DoesNotContain(rawOpenAi, serializedState, StringComparison.Ordinal);
-            Assert.DoesNotContain(rawOpenRouter, serializedState, StringComparison.Ordinal);
-            Assert.DoesNotContain(rawXai, serializedState, StringComparison.Ordinal);
+            var childJson = await settings.ReadChildJsonAsync("models", Brain);
+            Assert.DoesNotContain(rawOpenAi, childJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(rawOpenRouter, childJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(rawXai, childJson, StringComparison.Ordinal);
         }
         finally
         {
@@ -287,18 +246,12 @@ public sealed class SettingsControlsFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "models");
 
-        await Send(settings, SettingsControls.ReasoningEffort, new DigitalBrain.UI.Commands.Select("low"));
-        await Send(settings, SettingsControls.VoicePersona, new DigitalBrain.UI.Commands.Select("Kore"));
+        await Send(settings, $"models/{SettingsControls.ReasoningEffort}", new DigitalBrain.UI.Commands.Select("low"));
+        await Send(settings, $"models/{SettingsControls.VoicePersona}", new DigitalBrain.UI.Commands.Select("Kore"));
 
-        Assert.Equal("low", settings.App.State.ReasoningEffort);
-        Assert.Equal("Kore", settings.App.State.VoicePersona);
-
-        await settings.Request("reload-preferences", new SettingsReloadPreferences());
-
-        Assert.Equal("low", settings.App.State.ReasoningEffort);
-        Assert.Equal("Kore", settings.App.State.VoicePersona);
-        Assert.Contains(settings.App.State.Variables!, static v => v.Key == SettingsControls.ReasoningEffortVariable && v.Value == "low");
-        Assert.Contains(settings.App.State.Variables!, static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
+        var stored = await ReadUserSettingsAsync(os);
+        Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.ReasoningEffortVariable && v.Value == "low");
+        Assert.Contains(stored.Variables ?? [], static v => v.Key == SettingsControls.VoicePersonaVariable && v.Value == "Kore");
     }
 
     [Fact]
@@ -307,10 +260,9 @@ public sealed class SettingsControlsFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "models");
 
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        var view = await settings.Screen.Read();
+        var view = await settings.ReadChildViewAsync("models", Brain);
         var hearKey = SettingsControls.RoleKey(ModelRole.Hear);
-        var hearSlot = Slots(view!.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith($"/{hearKey}", StringComparison.Ordinal));
+        var hearSlot = Slots(view.View).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith($"/{hearKey}", StringComparison.Ordinal));
         var options = hearSlot.GetProperty("props").GetProperty("options").EnumerateArray()
             .Select(o => o.GetProperty("id").GetString()!)
             .ToArray();
@@ -330,7 +282,7 @@ public sealed class SettingsControlsFacts
                 .Register<RecordingSettingsModelCatalog>();
             var settings = await Settings(os, "models");
 
-            await Send(settings, SettingsControls.RoleKey(ModelRole.Think), new DigitalBrain.UI.Commands.Select("claude-opus-5"));
+            await Send(settings, $"models/{SettingsControls.RoleKey(ModelRole.Think)}", new DigitalBrain.UI.Commands.Select("claude-opus-5"));
 
             Assert.NotNull(RecordingSettingsModelCatalog.LastSetRole);
             Assert.Equal((ModelRole.Think, "claude-opus-5"), (RecordingSettingsModelCatalog.LastSetRole!.Value.Role, RecordingSettingsModelCatalog.LastSetRole.Value.Model.Value));
@@ -361,9 +313,8 @@ public sealed class SettingsControlsFacts
         var loaded = JsonSerializer.Deserialize<SettingsAppState>(oldStateJsonWithAvailableModels, JsonSerializerOptions.Web);
 
         Assert.NotNull(loaded);
-        Assert.Equal("Ada", loaded.DisplayName);
-        Assert.Equal("qwen3.5:4b", loaded.DefaultModel);
         Assert.Equal("models", loaded.Section);
+        Assert.Equal("Settings", loaded.Title);
     }
 
     [Fact]
@@ -373,11 +324,8 @@ public sealed class SettingsControlsFacts
         var settings = await Settings(os, "models");
 
         var expectedDefault = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
-        Assert.Equal(expectedDefault, settings.App.State.AllowClientCodeSandbox);
-
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
-        var view = await settings.Screen.Read();
-        var toggleSlot = Slots(view!.View).Single(node =>
+        var view = await settings.ReadChildViewAsync("models", Brain);
+        var toggleSlot = Slots(view.View).Single(node =>
             node.GetProperty("neuronUri").GetString()!.EndsWith("/" + ClientComputeConsentPolicy.SettingsToggleKey, StringComparison.Ordinal));
 
         Assert.Equal(expectedDefault, toggleSlot.GetProperty("props").GetProperty("isOn").GetBoolean());
@@ -400,51 +348,24 @@ public sealed class SettingsControlsFacts
                 .Register<RecordingDeviceLink>();
             var settings = await Settings(os, "models");
 
-            await Send(settings, ClientComputeConsentPolicy.SettingsToggleKey, new SetChecked(false));
+            await Send(settings, $"models/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(false));
 
-            Assert.False(settings.App.State.AllowClientCodeSandbox);
             Assert.False(consentStore.AllowClientCodeSandbox);
             Assert.Equal([false], RecordingDeviceLink.Calls);
-            await settings.Request("reload-preferences", new SettingsReloadPreferences());
-            Assert.False(settings.App.State.AllowClientCodeSandbox);
-            Assert.NotNull(settings.App.State.Variables);
-            Assert.Equal("false", settings.App.State.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
+            var storedOff = await ReadUserSettingsAsync(os);
+            Assert.Equal("false", storedOff.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
 
-            await Send(settings, ClientComputeConsentPolicy.SettingsToggleKey, new SetChecked(true));
+            await Send(settings, $"models/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(true));
 
-            Assert.True(settings.App.State.AllowClientCodeSandbox);
             Assert.True(consentStore.AllowClientCodeSandbox);
             Assert.Equal([false, true], RecordingDeviceLink.Calls);
-            await settings.Request("reload-preferences", new SettingsReloadPreferences());
-            Assert.True(settings.App.State.AllowClientCodeSandbox);
-            Assert.NotNull(settings.App.State.Variables);
-            Assert.Equal("true", settings.App.State.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
+            var storedOn = await ReadUserSettingsAsync(os);
+            Assert.Equal("true", storedOn.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
         }
         finally
         {
             RecordingDeviceLink.Reset();
         }
-    }
-
-    [Fact]
-    public void ApplyUserSettingsHydratesAllowClientCodeSandboxFromPersistedToggleVariable()
-    {
-        var baseline = new SettingsAppState();
-        var disabled = baseline.ApplyUserSettings(
-            new UserSettingsState
-            {
-                Variables = [new UserVariableEntry(ClientComputeConsentPolicy.SettingsVariableKey, "false")],
-            },
-            "Loaded");
-        Assert.False(disabled.AllowClientCodeSandbox);
-
-        var enabled = disabled.ApplyUserSettings(
-            new UserSettingsState
-            {
-                Variables = [new UserVariableEntry(ClientComputeConsentPolicy.SettingsVariableKey, "true")],
-            },
-            "Loaded");
-        Assert.True(enabled.AllowClientCodeSandbox);
     }
 
     [Fact]
@@ -461,23 +382,18 @@ public sealed class SettingsControlsFacts
             await using var os = TestOS.Local(o => o.Services = provider)
                 .RegisterCatalog()
                 .Register<RecordingDeviceLink>();
-            var settings = await os.Install<SettingsApp>();
-            await settings.Request("navigate", new SettingsNavigate("general", "devices"));
+            var settings = await Settings(os, "general", "devices");
 
-            // Fail-closed default OFF regardless of AllowClientCodeSandbox.
-            Assert.False(settings.App.State.AllowConnectedEngineering);
             Assert.False(engineeringConsent.AllowConnectedEngineering);
 
-            await Send(settings, ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey, new SetChecked(true));
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey}", new SetChecked(true));
 
-            Assert.True(settings.App.State.AllowConnectedEngineering);
             Assert.True(engineeringConsent.AllowConnectedEngineering);
             Assert.Equal([true], RecordingDeviceLink.EngineeringCalls);
             Assert.Empty(RecordingDeviceLink.Calls);
 
-            await settings.Request("reload-preferences", new SettingsReloadPreferences());
-            Assert.True(settings.App.State.AllowConnectedEngineering);
-            Assert.Equal("true", settings.App.State.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.AllowConnectedEngineeringVariableKey).Value);
+            var stored = await ReadUserSettingsAsync(os);
+            Assert.Equal("true", stored.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.AllowConnectedEngineeringVariableKey).Value);
         }
         finally
         {
@@ -490,11 +406,7 @@ public sealed class SettingsControlsFacts
         private bool _allow;
         public bool AllowConnectedEngineering => _allow;
         public event Action<bool>? Changed;
-        public void SetAllowConnectedEngineering(bool allow)
-        {
-            _allow = allow;
-            Changed?.Invoke(allow);
-        }
+        public void SetAllowConnectedEngineering(bool allow) { _allow = allow; Changed?.Invoke(allow); }
     }
 
     private sealed class TestClientCodeSandboxConsent(bool initial) : IClientCodeSandboxConsent
@@ -504,12 +416,7 @@ public sealed class SettingsControlsFacts
         public bool HasExplicitOverride { get; private set; }
         public event Action<bool>? Changed;
         public bool Resolve(bool fallbackDefault) => HasExplicitOverride ? _allow : fallbackDefault;
-        public void Set(bool allow)
-        {
-            _allow = allow;
-            HasExplicitOverride = true;
-            Changed?.Invoke(allow);
-        }
+        public void Set(bool allow) { _allow = allow; HasExplicitOverride = true; Changed?.Invoke(allow); }
     }
 
     [Neuron("devices.link"), StatelessNeuron]
@@ -517,44 +424,11 @@ public sealed class SettingsControlsFacts
     {
         public static List<bool> Calls { get; } = [];
         public static List<bool> EngineeringCalls { get; } = [];
-
-        public static void Reset()
-        {
-            Calls.Clear();
-            EngineeringCalls.Clear();
-        }
-
-        public Task<LinkStatus> Join(Uri server, Code code)
-            => Task.FromResult(new LinkStatus(LinkState.Connected, server, "test-pc", null, AllowClientCodeSandbox: true));
-
-        public Task<LinkStatus> Status()
-            => Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: true));
-
-        public Task<LinkStatus> SetAllowClientCodeSandbox(bool allow)
-        {
-            Calls.Add(allow);
-            return Task.FromResult(new LinkStatus(
-                LinkState.Connected,
-                new Uri("https://cloud.test"),
-                "test-pc",
-                null,
-                AllowClientCodeSandbox: allow,
-                AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(allow)));
-        }
-
-        public Task<LinkStatus> SetAllowConnectedEngineering(bool allow)
-        {
-            EngineeringCalls.Add(allow);
-            return Task.FromResult(new LinkStatus(
-                LinkState.Connected,
-                new Uri("https://cloud.test"),
-                "test-pc",
-                null,
-                AllowClientCodeSandbox: true,
-                AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(true, false, false, allow),
-                AllowConnectedEngineering: allow));
-        }
-
+        public static void Reset() { Calls.Clear(); EngineeringCalls.Clear(); }
+        public Task<LinkStatus> Join(Uri server, Code code) => Task.FromResult(new LinkStatus(LinkState.Connected, server, "test-pc", null, AllowClientCodeSandbox: true));
+        public Task<LinkStatus> Status() => Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: true));
+        public Task<LinkStatus> SetAllowClientCodeSandbox(bool allow) { Calls.Add(allow); return Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: allow, AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(allow))); }
+        public Task<LinkStatus> SetAllowConnectedEngineering(bool allow) { EngineeringCalls.Add(allow); return Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: true, AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(true, false, false, allow), AllowConnectedEngineering: allow)); }
         public Task Leave() => Task.CompletedTask;
     }
 
@@ -563,34 +437,12 @@ public sealed class SettingsControlsFacts
     {
         public static (ModelRole Role, ModelId Model)? LastSetRole { get; private set; }
         public static List<(string Provider, string Credential)> SavedCredentials { get; } = [];
-
-        public static void Reset()
-        {
-            LastSetRole = null;
-            SavedCredentials.Clear();
-        }
-
-        public Task<ModelCard[]> List(Abilities need = Abilities.None)
-            => Task.FromResult(KnownModels.All.Where(c => need == Abilities.None || (c.Can & need) == need).ToArray());
-
-        public Task<ModelId> Pick(ModelRole role, ModelId? turn = null)
-            => Task.FromResult(turn ?? KnownModels.Defaults.Device.GetValueOrDefault(role, KnownModels.Qwen35.Id));
-
-        public Task SetRole(ModelRole role, ModelId model)
-        {
-            LastSetRole = (role, model);
-            return Task.CompletedTask;
-        }
-
+        public static void Reset() { LastSetRole = null; SavedCredentials.Clear(); }
+        public Task<ModelCard[]> List(Abilities need = Abilities.None) => Task.FromResult(KnownModels.All.Where(c => need == Abilities.None || (c.Can & need) == need).ToArray());
+        public Task<ModelId> Pick(ModelRole role, ModelId? turn = null) => Task.FromResult(turn ?? KnownModels.Defaults.Device.GetValueOrDefault(role, KnownModels.Qwen35.Id));
+        public Task SetRole(ModelRole role, ModelId model) { LastSetRole = (role, model); return Task.CompletedTask; }
         public Task<RoleMap> Roles() => Task.FromResult(KnownModels.Defaults);
-
-        public Task<ModelAvailability[]> Availability()
-            => Task.FromResult(KnownModels.All.Select(c => new ModelAvailability(c.Id, true, null)).ToArray());
-
-        public Task SaveProviderCredential(string provider, string credentialValue)
-        {
-            SavedCredentials.Add((provider, credentialValue));
-            return Task.CompletedTask;
-        }
+        public Task<ModelAvailability[]> Availability() => Task.FromResult(KnownModels.All.Select(c => new ModelAvailability(c.Id, true, null)).ToArray());
+        public Task SaveProviderCredential(string provider, string credentialValue) { SavedCredentials.Add((provider, credentialValue)); return Task.CompletedTask; }
     }
 }

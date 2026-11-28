@@ -200,12 +200,13 @@ public sealed class MunclyAppFacts
 
             // Prove Settings -> Connections sees the SAME connection/mcp/muncly-crm as Connected (2 tools)!
             var settings = await os.Install<SettingsApp>();
-            settings.App.Observer = os;
-            await settings.App.Navigate(new SettingsNavigate("connections"));
-            Assert.Contains(settings.App.State.ActiveConnections, c =>
-                c.Key == "connection/mcp/muncly-crm"
-                && c.Status == ConnectionStatus.Connected
-                && c.ToolCount == 2);
+            await settings.Request("navigate", new SettingsNavigate("connections"));
+            await settings.Request("refresh-connections", new SettingsRefreshConnections("connection/mcp/muncly-crm"));
+            var connChild = await settings.Screen.ReadChild("connections");
+            Assert.NotNull(connChild);
+            var connJson = connChild!.View.GetRawText();
+            Assert.Contains("connection/mcp/muncly-crm", connJson, StringComparison.Ordinal);
+            Assert.Contains("Connected", connJson, StringComparison.Ordinal);
 
             // Prove ZERO raw secrets in MunclyAppState, View, or journal
             var serializedState = JsonSerializer.Serialize(muncly.App.State);

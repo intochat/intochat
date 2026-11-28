@@ -12,15 +12,13 @@ public sealed class SettingsBrowserPairingFacts
     {
         await using var os = TestOS.Local().RegisterCatalog();
         var installed = await os.Install<SettingsApp>();
-        var app = installed.App;
-
-        await app.LaunchBrowserPairing(new SettingsLaunchBrowserPairing());
+        await installed.Request("navigate", new SettingsNavigate("devices"));
+        await installed.Request("launch-browser-pairing", new SettingsLaunchBrowserPairing());
 
         var expectedTarget = $"{DeviceEnrollUri.DefaultCloudUrl}/account/link-device";
-        Assert.Equal(DeviceEnrollUri.DefaultCloudUrl, app.State.CloudLinkUrl);
-        Assert.Equal($"Open {expectedTarget} in your browser to sign in and pair this PC.", app.State.DevicePairingFeedback);
-        Assert.False(app.State.DevicePairingFeedbackIsError);
-        Assert.Equal("Ready to pair in browser.", app.State.Status);
+        var devicesJson = await installed.ReadChildJsonAsync("devices");
+        Assert.Contains($"Open {expectedTarget} in your browser to sign in and pair this PC.", devicesJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"tone\":\"error\"", devicesJson, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -28,13 +26,11 @@ public sealed class SettingsBrowserPairingFacts
     {
         await using var os = TestOS.Local().RegisterCatalog();
         var installed = await os.Install<SettingsApp>();
-        var app = installed.App;
+        await installed.Request("navigate", new SettingsNavigate("devices"));
+        await installed.Request("launch-browser-pairing", new SettingsLaunchBrowserPairing("https://cloud.intochat.io/"));
 
-        await app.LaunchBrowserPairing(new SettingsLaunchBrowserPairing("https://cloud.intochat.io/"));
-
-        Assert.Equal("https://cloud.intochat.io", app.State.CloudLinkUrl);
-        Assert.Equal("Open https://cloud.intochat.io/account/link-device in your browser to sign in and pair this PC.", app.State.DevicePairingFeedback);
-        Assert.False(app.State.DevicePairingFeedbackIsError);
-        Assert.Equal("Ready to pair in browser.", app.State.Status);
+        var devicesJson = await installed.ReadChildJsonAsync("devices");
+        Assert.Contains("Open https://cloud.intochat.io/account/link-device in your browser to sign in and pair this PC.", devicesJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"tone\":\"error\"", devicesJson, StringComparison.Ordinal);
     }
 }

@@ -10,11 +10,11 @@ namespace IntoChat.OS.Apps.Settings;
 
 /// <summary>
 /// Bounded section renderer for AI Models, local runtimes, model roles,
-/// local server subpage, and Web &amp; Tools (search + MCP) subpage.
+/// local server subpage, and Web &amp; Tools subpage.
 /// </summary>
 internal static class SettingsModelsAndWebView
 {
-    public static Node RenderModelsSection(SettingsAppState state, string? subPage, SettingsChildren children)
+    public static Node RenderModelsSection(ModelsBillingSettingsState state, string? subPage, SettingsChildren children)
     {
         if (string.Equals(subPage, "web-tools", StringComparison.OrdinalIgnoreCase))
         {
@@ -37,25 +37,16 @@ internal static class SettingsModelsAndWebView
                 "Back to AI");
         }
 
-        var providers = state.Providers is { Length: > 0 }
-            ? state.Providers
-            : SettingsProviderProjection.DefaultProviders(state);
-        var hardwareLine = state.Device is { Hardware: { } hw }
-            ? SettingsProviderProjection.FormatHardwareLine(hw)
-            : null;
+        var providers = state.Providers is { Length: > 0 } ? state.Providers : SettingsProviderProjection.DefaultProviders(state);
+        var hardwareLine = state.Device is { Hardware: { } hw } ? SettingsProviderProjection.FormatHardwareLine(hw) : null;
         var providerChildren = new List<Node>(providers.Length + 1);
-        if (!string.IsNullOrWhiteSpace(hardwareLine))
-        {
-            providerChildren.Add(MutedText(hardwareLine).ToNode());
-        }
+        if (!string.IsNullOrWhiteSpace(hardwareLine)) { providerChildren.Add(MutedText(hardwareLine).ToNode()); }
         foreach (var provider in providers)
         {
             providerChildren.Add(HStack(Space.Sm)[
                 new TagPill(provider.Label, "neutral", provider.Icon),
                 FlexSpacer(),
-                StatusPill(
-                    provider.Status.StartsWith("Ready", StringComparison.Ordinal) ? StatusKind.Done : StatusKind.Idle,
-                    provider.Status)
+                StatusPill(provider.Status.StartsWith("Ready", StringComparison.Ordinal) ? StatusKind.Done : StatusKind.Idle, provider.Status)
             ]);
         }
 
@@ -80,28 +71,18 @@ internal static class SettingsModelsAndWebView
         }
         installChildren.Add(SettingsControls.InstallModelForm(children, state));
 
-        var rolesByKey = state.Roles.ToDictionary(static row => row.Role);
+        var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
         var roleControls = Enum.GetValues<ModelRole>()
             .Select(role =>
             {
-                var row = rolesByKey.TryGetValue(role, out var existing)
-                    ? existing
-                    : SettingsProviderProjection.DefaultRoleRow(role, state);
-                var options = row.Choices
-                    .Select(static opt =>
-                    {
-                        var label = !opt.Available && !string.IsNullOrWhiteSpace(opt.Reason)
-                            ? $"{opt.Label} · {opt.Reason}"
-                            : opt.Label;
-                        return new ComboBoxOption(opt.Id, label);
-                    })
-                    .ToArray();
-                return SettingsControls.ComboBox(
-                    children,
-                    state,
-                    SettingsControls.RoleKey(role),
-                    $"{role} — {RoleDescription(role)}",
-                    options);
+                var row = rolesByKey.TryGetValue(role, out var existing) ? existing : SettingsProviderProjection.DefaultRoleRow(role, state);
+                var options = row.Choices.Select(static opt =>
+                {
+                    var label = !opt.Available && !string.IsNullOrWhiteSpace(opt.Reason) ? $"{opt.Label} · {opt.Reason}" : opt.Label;
+                    return new ComboBoxOption(opt.Id, label);
+                }).ToArray();
+                var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
+                return SettingsControls.ComboBox(children, state.Variables, SettingsControls.RoleKey(role), $"{role} — {RoleDescription(role)}", selected, options);
             })
             .ToArray();
 
@@ -118,7 +99,7 @@ internal static class SettingsModelsAndWebView
                                 state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
                                 state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback")
                         ],
-                        VStack(Space.Sm, [.. SettingsControls.Toggles.Where(toggle => toggle.Section == "models").Select(toggle => SettingsControls.ToggleSwitch(children, state, toggle))])
+                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)
                     ]
                 ],
                 Card("Providers", "Local runtimes and cloud providers available to this brain")
@@ -136,7 +117,7 @@ internal static class SettingsModelsAndWebView
                 Card("Inference & Voice", "Tune reasoning effort for reasoning-capable models and choose your spoken voice persona")
                     .Style(OsMixStyles.Card())[
                     VStack(Space.Sm)[
-                        SettingsControls.ComboBox(children, state, SettingsControls.ReasoningEffort, "Reasoning effort",
+                        SettingsControls.ComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
                         [
                             new ComboBoxOption("default", "Default"),
                             new ComboBoxOption("none", "None"),
@@ -144,7 +125,7 @@ internal static class SettingsModelsAndWebView
                             new ComboBoxOption("medium", "Medium"),
                             new ComboBoxOption("high", "High"),
                         ]),
-                        SettingsControls.ComboBox(children, state, SettingsControls.VoicePersona, "Voice persona",
+                        SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state),
                         [
                             new ComboBoxOption("default", "Default"),
                             new ComboBoxOption("marin", "Marin (OpenAI)"),
@@ -183,52 +164,11 @@ internal static class SettingsModelsAndWebView
         ];
     }
 
-    private static Node RenderWebToolsSubPage(SettingsAppState state, SettingsChildren children)
+    private static Node RenderWebToolsSubPage(ModelsBillingSettingsState state, SettingsChildren children)
     {
         var selectedProvider = SettingsControls.ResolveWebSearchProvider(state);
-        var braveConfigured = SettingsProviderProjection.IsSecretConfigured(state, "BRAVE_API_KEY", "brave");
-        var tavilyConfigured = SettingsProviderProjection.IsSecretConfigured(state, "TAVILY_API_KEY", "tavily");
-
-        var servers = (state.McpServers ?? [])
-            .Where(static s => !string.IsNullOrWhiteSpace(s.Name))
-            .GroupBy(static s => s.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(static g => g.First())
-            .OrderBy(static s => s.Name, StringComparer.Ordinal)
-            .ToArray();
-
-        var mcpRows = servers
-            .Select(static s => (IReadOnlyList<string>)
-            [
-                string.IsNullOrWhiteSpace(s.Title) ? s.Name : s.Title,
-                s.Url,
-                s.Connected ? "Connected" : "Disconnected",
-                s.ToolCount.ToString(CultureInfo.InvariantCulture),
-                s.Error ?? "",
-            ])
-            .ToArray();
-
-        var mcpActionRows = servers
-            .Select(static server => (Node)HStack(Space.Sm)[
-                Text(string.IsNullOrWhiteSpace(server.Title) ? server.Name : server.Title),
-                MutedText(server.Url),
-                FlexSpacer(),
-                StatusPill(
-                    server.Connected
-                        ? StatusKind.Done
-                        : !string.IsNullOrWhiteSpace(server.Error)
-                            ? StatusKind.Error
-                            : StatusKind.Idle,
-                    server.Connected
-                        ? $"Connected · {server.ToolCount} tool(s)"
-                        : !string.IsNullOrWhiteSpace(server.Error)
-                            ? server.Error!
-                            : "Disconnected"),
-                DangerButton("Remove", Icons.Trash2)
-                    .Key($"mcp:{server.Name}")
-                    .Small()
-                    .Sends(new SettingsMcpRemove(server.Name))
-            ])
-            .ToArray();
+        var braveConfigured = SettingsProviderProjection.IsSecretConfigured(state, "BRAVE_API_KEY");
+        var tavilyConfigured = SettingsProviderProjection.IsSecretConfigured(state, "TAVILY_API_KEY");
 
         return Surface(SurfaceKind.Elevated, "AI / Web & tools", "Web search provider, search API keys, and connected MCP tool servers")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
@@ -236,7 +176,7 @@ internal static class SettingsModelsAndWebView
                 Card("Web search", "Choose how Ino searches the web. External pages and MCP results are fenced as untrusted content.")
                     .Style(OsMixStyles.Card())[
                     VStack(Space.Sm)[
-                        SettingsControls.ComboBox(children, state, SettingsControls.WebSearchProvider, "Web search provider",
+                        SettingsControls.ComboBox(children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
                         [
                             new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
                             new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),
@@ -264,21 +204,12 @@ internal static class SettingsModelsAndWebView
                             Button("API keys & vault", Icons.KeyRound)
                                 .Key("models:open-keys")
                                 .Small()
-                                .Sends(new SettingsNavigate("keys"))
+                                .Sends(new SettingsNavigate("keys")),
+                            Button("Manage MCP servers", "plug")
+                                .Key("models:open-connections")
+                                .Small()
+                                .Sends(new SettingsNavigate("connections"))
                         ]
-                    ]
-                ],
-                Card("MCP tool servers", "Streamable HTTP MCP servers whose tools reach Ino")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm)[
-                        servers.Length > 0
-                            ? Table("MCP servers", ["Title", "URL", "Status", "Tools", "Error"], mcpRows)
-                            : MutedText("No MCP servers configured yet.").ToNode(),
-                        mcpActionRows.Length > 0
-                            ? VStack(Space.Xs, mcpActionRows).ToNode()
-                            : null,
-                        Divider("Add MCP server"),
-                        SettingsControls.McpAddFormControl(children, state)
                     ]
                 ],
                 HStack(Space.Sm)[

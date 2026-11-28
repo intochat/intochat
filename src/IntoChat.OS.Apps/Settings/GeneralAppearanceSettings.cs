@@ -1,0 +1,333 @@
+using System.Text.Json.Serialization;
+using DigitalBrain;
+using DigitalBrain.Neurons;
+using DigitalBrain.Rules;
+using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
+using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.UI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Apps.Settings;
+
+public sealed record GeneralAppearanceState(
+    string Section = "general",
+    string DisplayName = "User",
+    string Theme = "dark",
+    string DefaultModel = "qwen3.5:4b",
+    string StylePreset = "fluent-acrylic",
+    string BarLayout = "floating-glass",
+    string ThemeMode = "auto",
+    string DesktopTone = "cream",
+    string Language = "English",
+    string TimeZone = "UTC",
+    string DateFormat = "17 Oct 2026",
+    bool ShowOsBarNotifications = true,
+    bool ShowOsBarComputeMeter = true,
+    bool ShowOsBarClock = true,
+    string? ExportedArchiveJson = null,
+    IReadOnlyList<UserVariableEntry>? Variables = null)
+{
+    public GeneralAppearanceState()
+        : this(DefaultModel: KnownModels.Defaults.Device[ModelRole.Chat].Value)
+    {
+    }
+
+    [Invariant("Display name and appearance tokens remain valid."), JsonIgnore]
+    public bool ValidAppearanceInvariant =>
+        !string.IsNullOrWhiteSpace(DisplayName)
+        && DisplayName.Length <= SettingsRules.MaxDisplayNameLength
+        && SettingsRules.SupportedThemes.Contains(Theme, StringComparer.Ordinal)
+        && SettingsRules.SupportedThemeModes.Contains(ThemeMode, StringComparer.Ordinal);
+
+    public Decision<GeneralAppearanceState> ApplyPreferences(
+        [Sample("Ada", "")] string? displayName = null,
+        [Sample("dark", "neon-invalid")] string? theme = null,
+        [Sample(nameof(KnownModels.Qwen35))] string? defaultModel = null,
+        [Sample("fluent-acrylic")] string? stylePreset = null,
+        [Sample("floating-glass")] string? barLayout = null,
+        [Sample("auto")] string? themeMode = null,
+        [Sample("cream")] string? desktopTone = null)
+    {
+        if (Decision.Check(
+                "apply-preferences",
+                SettingsRules.ValidDisplayNameRule(displayName),
+                SettingsRules.ValidThemeRule(theme),
+                SettingsRules.ValidStylePresetRule(stylePreset),
+                SettingsRules.ValidBarLayoutRule(barLayout),
+                SettingsRules.ValidThemeModeRule(themeMode),
+                SettingsRules.ValidDesktopToneRule(desktopTone)) is { } rejected)
+        {
+            return rejected;
+        }
+
+        return Decision.Accept(this with
+        {
+            DisplayName = displayName is null ? DisplayName : displayName.Trim(),
+            Theme = theme is null ? Theme : theme.Trim().ToLowerInvariant(),
+            DefaultModel = string.IsNullOrWhiteSpace(defaultModel) ? DefaultModel : defaultModel.Trim(),
+            StylePreset = stylePreset is null ? StylePreset : stylePreset.Trim().ToLowerInvariant(),
+            BarLayout = barLayout is null ? BarLayout : barLayout.Trim().ToLowerInvariant(),
+            ThemeMode = themeMode is null ? ThemeMode : themeMode.Trim().ToLowerInvariant(),
+            DesktopTone = desktopTone is null ? DesktopTone : desktopTone.Trim().ToLowerInvariant(),
+        });
+    }
+
+    [IgnoreExplore]
+    public GeneralAppearanceState HydrateFrom(UserSettingsState user, string? section = null, string? archiveJson = null)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        var trimmedName = user.DisplayName?.Trim();
+        var cleanName = string.IsNullOrWhiteSpace(trimmedName)
+            ? DisplayName
+            : trimmedName.Length <= SettingsRules.MaxDisplayNameLength ? trimmedName : trimmedName[..SettingsRules.MaxDisplayNameLength];
+        var cleanTheme = !string.IsNullOrWhiteSpace(user.Theme) && SettingsRules.SupportedThemes.Contains(user.Theme.Trim().ToLowerInvariant(), StringComparer.Ordinal)
+            ? user.Theme.Trim().ToLowerInvariant()
+            : Theme;
+        var cleanMode = !string.IsNullOrWhiteSpace(user.ThemeMode) && SettingsRules.SupportedThemeModes.Contains(user.ThemeMode.Trim().ToLowerInvariant(), StringComparer.Ordinal)
+            ? user.ThemeMode.Trim().ToLowerInvariant()
+            : ThemeMode;
+        var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
+
+        return this with
+        {
+            Section = string.IsNullOrWhiteSpace(section) ? Section : section,
+            DisplayName = cleanName,
+            Theme = cleanTheme,
+            DefaultModel = string.IsNullOrWhiteSpace(user.DefaultModel) ? DefaultModel : user.DefaultModel.Trim(),
+            StylePreset = string.IsNullOrWhiteSpace(user.StylePreset) ? StylePreset : user.StylePreset,
+            BarLayout = string.IsNullOrWhiteSpace(user.BarLayout) ? BarLayout : user.BarLayout,
+            ThemeMode = cleanMode,
+            DesktopTone = string.IsNullOrWhiteSpace(user.DesktopTone) ? DesktopTone : user.DesktopTone,
+            Language = string.IsNullOrWhiteSpace(user.Language) ? Language : user.Language,
+            TimeZone = string.IsNullOrWhiteSpace(user.TimeZone) ? TimeZone : user.TimeZone,
+            DateFormat = string.IsNullOrWhiteSpace(user.DateFormat) ? DateFormat : user.DateFormat,
+            ShowOsBarNotifications = SettingsRules.ResolveStoredBool(vars, "settings.toggle.bar-notifications", ShowOsBarNotifications),
+            ShowOsBarComputeMeter = SettingsRules.ResolveStoredBool(vars, "settings.toggle.bar-compute", ShowOsBarComputeMeter),
+            ShowOsBarClock = SettingsRules.ResolveStoredBool(vars, "settings.toggle.bar-clock", ShowOsBarClock),
+            ExportedArchiveJson = archiveJson ?? ExportedArchiveJson,
+            Variables = vars,
+        };
+    }
+}
+
+/// <summary>
+/// Bounded-context Settings sub-screen for General (Appearance &amp; Regional Preferences),
+/// Desktop &amp; Dock, and portable brain archive export/import.
+/// Binds directly to <see cref="IUserSettings"/> (<c>&lt;= 5 [Slot]</c>s, zero mutable grain fields).
+/// </summary>
+[Neuron("settings.general")]
+public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanceState>
+{
+    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
+    [Slot(Key = "profile", Required = false)] private partial IProfile? Profile { get; }
+    [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
+    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
+
+    public BrainPreferenceStore? PreferenceStore { get; }
+
+    public GeneralAppearanceSettings() : this(null) { }
+
+    [ActivatorUtilitiesConstructor]
+    public GeneralAppearanceSettings(BrainPreferenceStore? preferenceStore = null)
+    {
+        PreferenceStore = preferenceStore;
+    }
+
+    protected override string Title => State.Section == "desktop" ? "Desktop & Dock" : "General";
+
+    private ILogger Log => GetLogger();
+
+    private SettingsChildren ChildBuilders => new(
+        Child<IToggleSwitchControl, ToggleSwitchProps>,
+        Child<IComboBoxControl, ComboBoxProps>,
+        Child<IFormControl, FormProps>);
+
+    protected override async Task OnActivate(CancellationToken cancellationToken)
+    {
+        await base.OnActivate(cancellationToken);
+        foreach (var key in SettingsControls.DesktopToggleKeys) { await FollowChild<IToggleSwitchControl, Toggled>(key); }
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ThemeMode);
+        await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.BarLayout);
+        await FollowChild<IFormControl, Submitted>(SettingsControls.Regional);
+    }
+
+    [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage);
+    [On] public Task OnReloadPreferences(SettingsReloadPreferences _) => ReloadPreferences();
+    [On] public Task OnExportBrain(SettingsExportBrain _) => ExportBrain();
+    [On] public Task OnImportBrain(SettingsImportBrain req) => ImportBrain(req);
+
+    public async Task<SettingsActionResult> Sync(string section, string? subPage)
+    {
+        _ = subPage;
+        var user = await TryReadUserSettingsAsync();
+        var next = user is not null
+            ? State.HydrateFrom(user, section: section)
+            : State with { Section = section };
+        await Show(next);
+        return new SettingsActionResult($"Settings ({next.DisplayName} · {next.Theme} · {next.DefaultModel})");
+    }
+
+    public Task<SettingsActionResult> ReloadPreferences() => Sync(State.Section, null);
+
+    public Task<GeneralAppearanceState> ReadState() => Task.FromResult(State);
+
+    [On]
+    public Task OnSavePreferences(SettingsSavePreferences request) => SavePreferences(request);
+
+    public async Task<SettingsActionResult> SavePreferences(SettingsSavePreferences request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (new[]
+            {
+                request.DisplayName, request.Theme, request.DefaultModel, request.StylePreset, request.BarLayout,
+                request.ThemeMode, request.DesktopTone, request.Language, request.TimeZone, request.DateFormat,
+            }.All(static v => v is null))
+        {
+            return new SettingsActionResult("Nothing to save.");
+        }
+
+        var check = State.ApplyPreferences(
+            request.DisplayName,
+            request.Theme,
+            request.DefaultModel,
+            request.StylePreset,
+            request.BarLayout,
+            request.ThemeMode,
+            request.DesktopTone);
+        if (check.IsRefused)
+        {
+            await PublishEphemeral(check.Rejection!);
+            return new SettingsActionResult(string.Join(" ", check.Rejection!.Messages), check.Rejection);
+        }
+
+        if (new[]
+            {
+                request.DisplayName, request.Theme, request.DefaultModel, request.StylePreset, request.BarLayout,
+                request.ThemeMode, request.DesktopTone, request.Language, request.TimeZone, request.DateFormat,
+            }.All(string.IsNullOrWhiteSpace))
+        {
+            return new SettingsActionResult("Nothing to save.");
+        }
+
+        var store = PreferenceStore ?? new BrainPreferenceStore(UserSettings);
+        var updated = await store.SaveAsync(request, State);
+        var next = State.HydrateFrom(updated);
+        await Show(next);
+        return new SettingsActionResult($"Saved: {updated.DisplayName} ({updated.Theme}, {updated.DefaultModel}, {updated.StylePreset}, {updated.BarLayout})");
+    }
+
+    public async Task<SettingsActionResult> ExportBrain()
+    {
+        var brainId = ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable for export."))?.Value ?? string.Empty;
+        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, Profile!, SynapseStudio!, Posts);
+        var json = PortableBrainArchive.ToJson(snapshot);
+        await Show(State with { ExportedArchiveJson = json });
+        return new SettingsActionResult(
+            $"Exported portable brain archive ({snapshot.Units.Count} unit(s)).",
+            NavigateSection: "danger",
+            NavigateSheet: "export-archive");
+    }
+
+    public async Task<SettingsActionResult> ImportBrain(SettingsImportBrain request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Decision.Check("import-brain", SettingsRules.HasPortableArchiveRule(request.ArchiveJson, State.ExportedArchiveJson)) is { } refused)
+        {
+            await PublishEphemeral(refused.Rejection);
+            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+        }
+
+        var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? State.ExportedArchiveJson! : request.ArchiveJson;
+        var snapshot = PortableBrainArchive.FromJson(archiveJson);
+        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, Profile!, SynapseStudio!, Posts);
+        var user = await UserSettings.Read();
+        var next = State.HydrateFrom(user, archiveJson: archiveJson);
+        await Show(next);
+        return new SettingsActionResult(
+            $"Restored portable brain archive from {snapshot.BrainId} ({snapshot.Units.Count} unit(s)).",
+            NavigateSection: "danger");
+    }
+
+    [On]
+    public async Task OnToggled(Toggled toggled)
+    {
+        ArgumentNullException.ThrowIfNull(toggled);
+        var key = SignalChild;
+        var next = key switch
+        {
+            "bar-notifications" when State.ShowOsBarNotifications != toggled.IsOn => State with { ShowOsBarNotifications = toggled.IsOn },
+            "bar-compute" when State.ShowOsBarComputeMeter != toggled.IsOn => State with { ShowOsBarComputeMeter = toggled.IsOn },
+            "bar-clock" when State.ShowOsBarClock != toggled.IsOn => State with { ShowOsBarClock = toggled.IsOn },
+            _ => null,
+        };
+        if (next is null || string.IsNullOrEmpty(key))
+        {
+            return;
+        }
+
+        try
+        {
+            await UserSettings.SetVariable($"settings.toggle.{key}", toggled.IsOn ? "true" : "false");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogDebug(ex, "Skipping desktop toggle persistence in minimal test host.");
+        }
+
+        await Show(next);
+    }
+
+    [On]
+    public Task OnSelectionChanged(SelectionChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        SettingsSavePreferences? save = SignalChild switch
+        {
+            SettingsControls.ThemeMode when changed.Id != State.ThemeMode
+                => new SettingsSavePreferences(Theme: changed.Id is "light" or "dark" ? changed.Id : null, ThemeMode: changed.Id),
+            SettingsControls.BarLayout when changed.Id != State.BarLayout
+                => new SettingsSavePreferences(BarLayout: changed.Id),
+            _ => null,
+        };
+        return save is null ? Task.CompletedTask : SavePreferences(save);
+    }
+
+    [On]
+    public Task OnSubmitted(Submitted submitted)
+    {
+        ArgumentNullException.ThrowIfNull(submitted);
+        if (!string.Equals(SignalChild, SettingsControls.Regional, StringComparison.Ordinal))
+        {
+            return Task.CompletedTask;
+        }
+
+        string? Val(string field) => submitted.Values.TryGetValue(field, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
+        return SavePreferences(new SettingsSavePreferences(
+            DisplayName: Val("displayName"),
+            Language: Val("language"),
+            TimeZone: Val("timeZone"),
+            DateFormat: Val("dateFormat")));
+    }
+
+    protected override Node Render(GeneralAppearanceState state)
+        => state.Section == "desktop"
+            ? SettingsGeneralAndDevicesView.RenderDesktopSection(state, ChildBuilders)
+            : SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders);
+
+    private async Task<UserSettingsState?> TryReadUserSettingsAsync()
+    {
+        try
+        {
+            return await UserSettings.Read();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogDebug(ex, "IUserSettings is unavailable during detached preview.");
+            return null;
+        }
+    }
+}

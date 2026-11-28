@@ -1,7 +1,10 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
+using DigitalBrain.Components;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
@@ -26,6 +29,53 @@ public sealed class SettingsDecompositionCollection;
 [Collection(nameof(SettingsDecompositionFacts))]
 public sealed class SettingsDecompositionFacts
 {
+    private static readonly Type[] AllSettingsScreens =
+    [
+        typeof(SettingsApp),
+        typeof(GeneralAppearanceSettings),
+        typeof(DevicesSettings),
+        typeof(ConnectionsSettings),
+        typeof(ModelsBillingSettings),
+        typeof(WorkspacePrivacySettings),
+    ];
+
+    [Fact]
+    public void Wave1A_SettingsAppAndAllFiveBoundedSubScreensEnforceSlotBudgetZeroMutableFieldsAndRetiredGodTypes()
+    {
+        // 1. SettingsHostServices and SettingsApp.Snapshot are completely retired.
+        var appsAssembly = typeof(SettingsApp).Assembly;
+        Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.SettingsHostServices"));
+        Assert.Null(typeof(SettingsApp).GetMethod("RefreshSectionProjectionAsync", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
+
+        // 2. SettingsApp and each bounded sub-screen have <= 5 [Slot]s and zero mutable cached domain fields.
+        foreach (var screenType in AllSettingsScreens)
+        {
+            var slotCount = screenType
+                .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Count(p => p.IsDefined(typeof(SlotAttribute), inherit: false));
+            Assert.True(slotCount <= 5, $"{screenType.Name} declares {slotCount} [Slot]s (max 5).");
+
+            var mutableFields = screenType
+                .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                .Where(f => !f.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) && !f.IsInitOnly)
+                .ToArray();
+            Assert.True(mutableFields.Length == 0, $"{screenType.Name} has mutable instance fields: {string.Join(", ", mutableFields.Select(f => f.Name))}");
+        }
+
+        // 3. SettingsAppState is pure UI navigation state with ZERO denormalized domain shadow arrays.
+        string[] retiredShadowProps =
+        [
+            "McpServers", "ActiveConnections", "AvailableConnectors", "EnrolledDevices",
+            "Roles", "Providers", "Device", "TeamRoster", "PendingApprovals",
+            "SecretStatuses", "ComputeSpendUsd", "ComputeBudgetUsd", "MonthlyBudgetMicros",
+            "Variables", "DeployedUnits",
+        ];
+        foreach (var retired in retiredShadowProps)
+        {
+            Assert.Null(typeof(SettingsAppState).GetProperty(retired));
+        }
+    }
+
     [Fact]
     public async Task LazySectionProjection_DoesNotQueryInactiveDomainGrainsUntilNavigated()
     {
@@ -46,6 +96,7 @@ public sealed class SettingsDecompositionFacts
             var brain = new BrainId("local");
             using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
             await using var os = TestOS.Local(o => o.Services = services)
+                .RegisterSettingsSubScreens()
                 .Register<UserSettingsNeuron>()
                 .Register<CountingApprovalsNeuron>()
                 .Register<CountingSynapseStudioNeuron>()
@@ -133,7 +184,7 @@ public sealed class SettingsDecompositionFacts
             [new DeviceModel(KnownModels.Qwen35, RuntimeId.Ollama, InstallState.Ready, Fit.Good)],
             []);
 
-        var state = new SettingsAppState
+        var state = new ModelsBillingSettingsState
         {
             Device = deviceView,
             LocalOllamaEndpoint = "http://127.0.0.1:11434",
@@ -172,46 +223,46 @@ public sealed class SettingsDecompositionFacts
     }
 
     [Fact]
-    public void ExtractedSectionRenderers_PreserveWireKeysSubPagesAndModalSheetsAcrossAllBoundedContexts()
+    public void BoundedSubScreens_RenderAllSectionsSubPagesAndModalSheetsCleanly()
     {
-        (string Section, string? SubPage, string? Sheet, string ExpectedWireMarker)[] cases =
-        [
-            ("general", null, null, "Appearance \\u0026 Regional Preferences"),
-            ("general", "devices", null, "Connect this PC to IntoChat Cloud"),
-            ("desktop", null, null, "Desktop canvas tone"),
-            ("models", null, null, "Connected Client Compute"),
-            ("models", "local-server", null, "Ollama Local Server"),
-            ("models", "web-tools", null, "MCP tool servers"),
-            ("connections", null, null, "Active Connections"),
-            ("connections", "github", null, "ConnectionPage"),
-            ("files", null, null, "Mounted file roots"),
-            ("keys", null, null, "keys:open-vault"),
-            ("variables", null, null, "Variables and secrets"),
-            ("apps", null, null, "apps:inspect-ino"),
-            ("apps", "memory", null, "Ino Memory Store"),
-            ("billing", null, null, "billing-cap-50"),
-            ("team", null, null, "team:invite"),
-            ("team", "owner", null, "PersonPage"),
-            ("notifications", null, null, "No pending approvals"),
-            ("keyboard", null, null, "Keyboard shortcuts"),
-            ("danger", null, "confirm-delete", "Sheet \\u00B7 confirm-delete"),
-        ];
+        // Shell mounts the right child sub-screen for every section and modal sheet.
+        var shellState = new SettingsAppState().Navigate("danger", null, "confirm-delete");
+        var shellWire = JsonSerializer.Serialize(AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(shellState), RuntimeProtocol.OptionsFor(typeof(Node)));
+        Assert.Contains("\"key\":\"settings-shell\"", shellWire, StringComparison.Ordinal);
+        Assert.Contains("Sheet \\u00B7 confirm-delete", shellWire, StringComparison.Ordinal);
 
-        foreach (var (section, subPage, sheet, marker) in cases)
+        // Each bounded sub-screen renders its own sections directly.
+        AssertContainsMarker(AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState(Section: "general")), "Appearance \\u0026 Regional Preferences");
+        AssertContainsMarker(AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState(Section: "desktop")), "Desktop canvas tone");
+        AssertContainsMarker(AggregateExplorer<DevicesSettingsState>.PreviewNode<DevicesSettings>(new DevicesSettingsState()), "Connect this PC to IntoChat Cloud");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models")), "Connected Client Compute");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "local-server")), "Ollama Local Server");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools")), "Web search");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "keys")), "keys:open-vault");
+        AssertContainsMarker(AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState(Section: "billing")), "billing-cap-50");
+        AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections")), "Active Connections");
+        AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "connections", SubPage: "github")), "ConnectionPage");
+        AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "files")), "Mounted file roots");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "variables")), "Variables and secrets");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "apps")), "apps:inspect-ino");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "apps", SubPage: "memory")), "Ino Memory Store");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "team")), "team:invite");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "team", SubPage: "owner")), "PersonPage");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "notifications")), "No pending approvals");
+        AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "keyboard")), "Keyboard shortcuts");
+
+        static void AssertContainsMarker(Node node, string marker)
         {
-            var state = new SettingsAppState().Navigate(section, subPage, sheet);
-            var node = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(state);
             var wire = JsonSerializer.Serialize(node, RuntimeProtocol.OptionsFor(typeof(Node)));
             Assert.Contains(marker, wire, StringComparison.Ordinal);
-            Assert.Contains("\"key\":\"settings-shell\"", wire, StringComparison.Ordinal);
         }
     }
 
     [Fact]
-    public void SettingsHostServices_ResolvesOptionalCollaboratorsFromDiAndSupportsParameterlessCtor()
+    public void BoundedSubScreens_ResolveFocusedOptionalCollaboratorsFromDiAndSupportParameterlessCtor()
     {
         var vault = new MemorySecretVault(["OPENAI_API_KEY"]);
-        var tempPath = Path.Combine(Path.GetTempPath(), $"intochat-ui10-machine-{Guid.NewGuid():N}");
+        var tempPath = Path.Combine(Path.GetTempPath(), $"intochat-w1a-machine-{Guid.NewGuid():N}");
         var machine = new MachineId(Path.Combine(tempPath, "machine-id"));
         var sp = new ServiceCollection()
             .AddSingleton<ISecretVault>(vault)
@@ -220,13 +271,16 @@ public sealed class SettingsDecompositionFacts
 
         try
         {
-            var fromDi = ActivatorUtilities.CreateInstance<SettingsApp>(sp);
-            Assert.Same(vault, fromDi.SecretVault);
-            Assert.Same(machine, fromDi.Services.ThisMachine);
+            var modelsFromDi = ActivatorUtilities.CreateInstance<ModelsBillingSettings>(sp);
+            Assert.Same(vault, modelsFromDi.SecretVault);
 
-            var standalone = Activator.CreateInstance<SettingsApp>();
-            Assert.Null(standalone.SecretVault);
-            Assert.Null(standalone.Services.ThisMachine);
+            var connectionsFromDi = ActivatorUtilities.CreateInstance<ConnectionsSettings>(sp);
+            Assert.Same(vault, connectionsFromDi.SecretVault);
+
+            foreach (var screenType in AllSettingsScreens)
+            {
+                Assert.NotNull(Activator.CreateInstance(screenType));
+            }
         }
         finally
         {
@@ -237,18 +291,8 @@ public sealed class SettingsDecompositionFacts
     private sealed class CountingSecretVault : ISecretVault
     {
         public int StatusCalls { get; private set; }
-
-        public Task<bool> HasSecretAsync(string secretName, CancellationToken cancellationToken = default)
-        {
-            StatusCalls++;
-            return Task.FromResult(false);
-        }
-
-        public Task<string> GetSecretStatusAsync(string secretName, CancellationToken cancellationToken = default)
-        {
-            StatusCalls++;
-            return Task.FromResult("Not set");
-        }
+        public Task<bool> HasSecretAsync(string secretName, CancellationToken cancellationToken = default) { StatusCalls++; return Task.FromResult(false); }
+        public Task<string> GetSecretStatusAsync(string secretName, CancellationToken cancellationToken = default) { StatusCalls++; return Task.FromResult("Not set"); }
     }
 
     [Neuron("approvals"), StatelessNeuron]
@@ -256,12 +300,7 @@ public sealed class SettingsDecompositionFacts
     {
         public static int PendingCalls { get; private set; }
         public static void Reset() => PendingCalls = 0;
-
-        public Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default)
-        {
-            PendingCalls++;
-            return Task.FromResult<IReadOnlyList<Approval>>([]);
-        }
+        public Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default) { PendingCalls++; return Task.FromResult<IReadOnlyList<Approval>>([]); }
     }
 
     [Neuron("ino.synapses"), StatelessNeuron]
@@ -269,17 +308,12 @@ public sealed class SettingsDecompositionFacts
     {
         public static int ListCalls { get; private set; }
         public static void Reset() => ListCalls = 0;
-
         public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
         public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult(""));
         public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
             => Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, "h", new Dictionary<string, InstallOutcome>()));
         public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult(""));
-        public Task<DeployedSource[]> List()
-        {
-            ListCalls++;
-            return Task.FromResult<DeployedSource[]>([]);
-        }
+        public Task<DeployedSource[]> List() { ListCalls++; return Task.FromResult<DeployedSource[]>([]); }
         public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(new Dictionary<string, string>());
         public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(new Dictionary<string, string>());
         public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult("", Ok: true));
@@ -290,15 +324,8 @@ public sealed class SettingsDecompositionFacts
     {
         public static int ListCalls { get; private set; }
         public static void Reset() => ListCalls = 0;
-
-        public Task<ModelCard[]> List(Abilities need = Abilities.None)
-        {
-            ListCalls++;
-            return Task.FromResult(KnownModels.All.ToArray());
-        }
-
-        public Task<ModelId> Pick(ModelRole role, ModelId? turn = null)
-            => Task.FromResult(turn ?? KnownModels.Defaults.Device[ModelRole.Chat]);
+        public Task<ModelCard[]> List(Abilities need = Abilities.None) { ListCalls++; return Task.FromResult(KnownModels.All.ToArray()); }
+        public Task<ModelId> Pick(ModelRole role, ModelId? turn = null) => Task.FromResult(turn ?? KnownModels.Defaults.Device[ModelRole.Chat]);
         public Task SetRole(ModelRole role, ModelId model) => Task.CompletedTask;
         public Task<RoleMap> Roles() => Task.FromResult(KnownModels.Defaults);
         public Task<ModelAvailability[]> Availability() => Task.FromResult<ModelAvailability[]>([]);
@@ -310,13 +337,8 @@ public sealed class SettingsDecompositionFacts
     {
         public static int ReadCalls { get; private set; }
         public static void Reset() => ReadCalls = 0;
-
         public Task Subscribed() => Task.CompletedTask;
-        public Task<ConnectionCatalog> Read()
-        {
-            ReadCalls++;
-            return Task.FromResult(new ConnectionCatalog { Rows = [], Revision = 1 });
-        }
+        public Task<ConnectionCatalog> Read() { ReadCalls++; return Task.FromResult(new ConnectionCatalog { Rows = [], Revision = 1 }); }
     }
 
     [Neuron("ui.compute"), StatelessNeuron]
@@ -324,18 +346,9 @@ public sealed class SettingsDecompositionFacts
     {
         public static int ReadCalls { get; private set; }
         public static void Reset() => ReadCalls = 0;
-
-        public Task<ComputeState> Read()
-        {
-            ReadCalls++;
-            return Task.FromResult(new ComputeState(0, DateTimeOffset.UtcNow, [], ComputeState.DefaultMonthlyBudgetMicros));
-        }
-
-        public Task<ComputeState> Record(string key, long micros)
-            => Task.FromResult(new ComputeState(micros, DateTimeOffset.UtcNow, [], ComputeState.DefaultMonthlyBudgetMicros));
-
-        public Task<ComputeState> SetBudget(long monthlyBudgetMicros)
-            => Task.FromResult(new ComputeState(0, DateTimeOffset.UtcNow, [], monthlyBudgetMicros));
+        public Task<ComputeState> Read() { ReadCalls++; return Task.FromResult(new ComputeState(0, DateTimeOffset.UtcNow, [], ComputeState.DefaultMonthlyBudgetMicros)); }
+        public Task<ComputeState> Record(string key, long micros) => Task.FromResult(new ComputeState(micros, DateTimeOffset.UtcNow, [], ComputeState.DefaultMonthlyBudgetMicros));
+        public Task<ComputeState> SetBudget(long monthlyBudgetMicros) => Task.FromResult(new ComputeState(0, DateTimeOffset.UtcNow, [], monthlyBudgetMicros));
     }
 
     [Neuron("devices.link"), StatelessNeuron]
@@ -343,19 +356,9 @@ public sealed class SettingsDecompositionFacts
     {
         public static int StatusCalls { get; private set; }
         public static void Reset() => StatusCalls = 0;
-
-        public Task<LinkStatus> Join(Uri server, Code code)
-            => Task.FromResult(new LinkStatus(LinkState.Connected, server, "pc", null, AllowClientCodeSandbox: true));
-
-        public Task<LinkStatus> Status()
-        {
-            StatusCalls++;
-            return Task.FromResult(new LinkStatus(LinkState.NotJoined, null, "", null, AllowClientCodeSandbox: true));
-        }
-
-        public Task<LinkStatus> SetAllowClientCodeSandbox(bool allow)
-            => Task.FromResult(new LinkStatus(LinkState.NotJoined, null, "", null, AllowClientCodeSandbox: allow));
-
+        public Task<LinkStatus> Join(Uri server, Code code) => Task.FromResult(new LinkStatus(LinkState.Connected, server, "pc", null, AllowClientCodeSandbox: true));
+        public Task<LinkStatus> Status() { StatusCalls++; return Task.FromResult(new LinkStatus(LinkState.NotJoined, null, "", null, AllowClientCodeSandbox: true)); }
+        public Task<LinkStatus> SetAllowClientCodeSandbox(bool allow) => Task.FromResult(new LinkStatus(LinkState.NotJoined, null, "", null, AllowClientCodeSandbox: allow));
         public Task Leave() => Task.CompletedTask;
     }
 }

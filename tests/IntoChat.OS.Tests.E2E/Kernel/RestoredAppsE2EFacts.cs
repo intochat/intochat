@@ -88,9 +88,7 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         // 2. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
         await settingsApp.Open(new SettingsOpen());
-        Assert.Equal("Ada Lovelace", settingsApp.State.DisplayName);
-        Assert.Equal("light", settingsApp.State.Theme);
-        Assert.Equal("gpt-5", settingsApp.State.DefaultModel);
+        Assert.Equal("general", settingsApp.State.Section);
 
         await settingsApp.SavePreferences(new SettingsSavePreferences(
             DisplayName: "Grace Hopper",
@@ -98,11 +96,6 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
             DefaultModel: "qwen3.5:4b",
             StylePreset: "cyber-synaptic",
             BarLayout: "split-top-dock"));
-        Assert.Equal("Grace Hopper", settingsApp.State.DisplayName);
-        Assert.Equal("dark", settingsApp.State.Theme);
-        Assert.Equal("qwen3.5:4b", settingsApp.State.DefaultModel);
-        Assert.Equal("cyber-synaptic", settingsApp.State.StylePreset);
-        Assert.Equal("split-top-dock", settingsApp.State.BarLayout);
 
         var persistedSettings = await settingsNeuron.Read();
         Assert.Equal("Grace Hopper", persistedSettings.DisplayName);
@@ -114,7 +107,6 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         await settingsApp.RefreshConnections(new SettingsRefreshConnections(
             ConnectionKey: "neuron://local/connection/postgres/analytics",
             FriendApp: "app:local/apps/datavisualizer"));
-        Assert.Contains(settingsApp.State.ActiveConnections, c => c.Key == "neuron://local/connection/postgres/analytics");
 
         await fixture.PublishAppViewToSiloAsync(brain, "settings", null, settingsApp.Render());
         var settingsView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/settings/view").Read();

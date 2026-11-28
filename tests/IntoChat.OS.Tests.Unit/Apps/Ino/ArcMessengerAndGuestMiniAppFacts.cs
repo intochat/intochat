@@ -398,6 +398,7 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         using var person = TestEdge.Authority.Enter(TestEdge.Authority.Person("local", "local", new BrainId("local")));
         await using var os = TestOS.Local(o => o.Services = sp)
             .RegisterCatalog()
+            .Register<WorkspacePrivacySettings>()
             .Register(typeof(IntoChat.OS.Modules.Identity.Grants.GrantRules).Assembly);
         os.SeedStoredState(
             FriendsDefaults.Id("local"),
@@ -408,23 +409,26 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
 
         // Mint 24h friend code
         await settings.Request("mint-friend-code", new SettingsMintFriendCode());
-        Assert.True(string.IsNullOrEmpty(settings.App.State.TeamError), $"Unexpected TeamError: {settings.App.State.TeamError}");
-        Assert.False(string.IsNullOrWhiteSpace(settings.App.State.ActiveFriendCode));
-        Assert.NotNull(settings.App.State.ActiveFriendCodeExpiresAt);
+        var afterMint = (await settings.Screen.ReadChild("workspace"))!.View.GetRawText();
+        Assert.Contains("Active 24h friend code", afterMint, StringComparison.Ordinal);
 
         // @handle lookup falls back cleanly to roster
         await settings.Request("lookup-handle", new SettingsLookupHandle("@grace"));
-        Assert.Contains("@grace", settings.App.State.HandleLookupResult, StringComparison.Ordinal);
+        var afterLookup = (await settings.Screen.ReadChild("workspace"))!.View.GetRawText();
+        Assert.Contains("@grace", afterLookup, StringComparison.Ordinal);
 
         // Grant and revoke connection permission
         await settings.Request("set-friend-permission", new SettingsSetFriendPermission("grace", "rooms.edit", Allowed: true));
-        Assert.Contains("grace:rooms.edit", settings.App.State.FriendConnectionGrants);
+        var storedGranted = await os.Get<IUserSettings>(new NeuronId(new BrainId("local"), "os.settings", "settings")).Read();
+        Assert.Contains(storedGranted.Variables ?? [], v => v.Key == SettingsApp.FriendGrantsVariable && v.Value.Contains("grace:rooms.edit", StringComparison.Ordinal));
         await settings.Request("set-friend-permission", new SettingsSetFriendPermission("grace", "rooms.edit", Allowed: false));
-        Assert.DoesNotContain("grace:rooms.edit", settings.App.State.FriendConnectionGrants);
+        var storedRevoked = await os.Get<IUserSettings>(new NeuronId(new BrainId("local"), "os.settings", "settings")).Read();
+        Assert.DoesNotContain(storedRevoked.Variables ?? [], v => v.Key == SettingsApp.FriendGrantsVariable && v.Value.Contains("grace:rooms.edit", StringComparison.Ordinal));
 
         // Unfriend removes from roster
         await settings.Request("unfriend", new SettingsUnfriend("grace"));
-        Assert.DoesNotContain(settings.App.State.TeamRoster ?? [], f => f.Account.Value == "grace");
+        var afterUnfriend = (await settings.Screen.ReadChild("workspace"))!.View.GetRawText();
+        Assert.DoesNotContain("Grace Hopper (@grace)", afterUnfriend, StringComparison.Ordinal);
     }
 
     [Fact]

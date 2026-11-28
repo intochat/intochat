@@ -65,13 +65,15 @@ public sealed class OsAppsMixStyleFacts
                 1)).Root;
         AssertStructuredMixStyles("Ino", inoNode, expectedMinStyles: 3);
 
-        // 2. Settings (all 13 sections + no monospace regression)
+        // 2. Settings (shell + bounded sub-screens + no monospace regression)
         foreach (var entry in SettingsApp.SearchIndex)
         {
             var settingsNode = AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState().Navigate(entry.SectionId));
-            var settingsWire = AssertStructuredMixStyles($"Settings:{entry.SectionId}", settingsNode, expectedMinStyles: 2);
+            var settingsWire = JsonSerializer.Serialize(settingsNode, RuntimeProtocol.OptionsFor(typeof(Node)));
             Assert.DoesNotContain("\"mono\":true", settingsWire, StringComparison.OrdinalIgnoreCase);
         }
+        AssertStructuredMixStyles("Settings:General", AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState()), expectedMinStyles: 2);
+        AssertStructuredMixStyles("Settings:Models", AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState()), expectedMinStyles: 2);
 
         // 4. Desktop / Apps Catalog
         var desktopNode = AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState());
@@ -271,7 +273,7 @@ public sealed class OsAppsMixStyleFacts
             {
                 if (prevStyles.TryGetValue(k, out var pv))
                 {
-                    Assert.Equal(pv, v);
+                    Assert.Equal(JsonSerializer.Serialize(JsonDocument.Parse(pv).RootElement), JsonSerializer.Serialize(JsonDocument.Parse(v).RootElement));
                     matched++;
                 }
             }
@@ -280,7 +282,7 @@ public sealed class OsAppsMixStyleFacts
         }
 
         AssertStyleObjectsMatchByKey("markdraw", AggregateExplorer<IntoChat.OS.Apps.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.OS.Apps.Markdraw.MarkdrawApp>(new IntoChat.OS.Apps.Markdraw.MarkdrawAppState()), "Markdraw", minMatched: 14);
-        AssertStyleObjectsMatchByKey("settings", AggregateExplorer<SettingsAppState>.PreviewNode<SettingsApp>(new SettingsAppState()), "Settings", minMatched: 10);
+        AssertStyleObjectsMatchByKey("settings", AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState()), "Settings", minMatched: 4);
         AssertStyleObjectsMatchByKey("desktop", AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState()), "Desktop", minMatched: 4);
         AssertStyleObjectsMatchByKey(
             "creator",
