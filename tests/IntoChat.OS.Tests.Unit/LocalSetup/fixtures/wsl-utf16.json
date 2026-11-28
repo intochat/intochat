@@ -13,9 +13,9 @@
       "exit": 0,
       "stdout": "\r\nProtocol tcp Port Exclusion Ranges\r\n\r\nStart Port    End Port\r\n----------    --------\r\n     49752       49851\r\n\r\n* - Administered port exclusions.\r\n"
     },
-    "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader": {
+    "nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits": {
       "exit": 0,
-      "stdout": "NVIDIA GeForce RTX 4070, 12282 MiB"
+      "stdout": "NVIDIA GeForce RTX 4070, 12282"
     },
     "dotnet --version": {
       "exit": 0,

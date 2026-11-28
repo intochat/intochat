@@ -4,6 +4,7 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.DependencyInjection;

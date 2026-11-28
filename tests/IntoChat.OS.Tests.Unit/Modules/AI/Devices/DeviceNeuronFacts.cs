@@ -9,6 +9,7 @@ using DigitalBrain.Errors;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;

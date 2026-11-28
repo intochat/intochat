@@ -58,7 +58,7 @@ internal static class OrleansAotResponses
         AddEnum<IntoChat.OS.Modules.Devices.Link.EnrollErrorKind>(services);
         AddEnum<IntoChat.OS.Modules.Devices.Link.ProofError>(services);
         AddEnum<IntoChat.OS.Modules.Devices.InstallState>(services);
-        AddEnum<IntoChat.OS.Modules.Devices.Accelerator>(services);
+        AddEnum<IntoChat.OS.Accelerator>(services);
         AddEnum<IntoChat.OS.Modules.Devices.Fit>(services);
         AddEnum<IntoChat.OS.Modules.Flutter.Conversations.Visibility>(services);
         AddEnum<IntoChat.OS.Modules.Google.Gmail.GmailDraftOperationStatus>(services);

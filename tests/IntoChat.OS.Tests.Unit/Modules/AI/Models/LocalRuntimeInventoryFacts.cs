@@ -61,10 +61,10 @@ public sealed class LocalRuntimeInventoryFacts
 
         var inventory = new LocalRuntimeInventory([sherpa]);
 
-        var found = await inventory.FindInstalledRuntimeAsync(KnownModels.Kokoro82M.Id, logger: null, Ct);
+        var found = await inventory.FindInstalledRuntimeAsync(KnownModels.Kokoro82M.Id, Ct);
         Assert.Same(sherpa, found);
 
-        var missing = await inventory.FindInstalledRuntimeAsync(KnownModels.WhisperLargeV3Turbo.Id, logger: null, Ct);
+        var missing = await inventory.FindInstalledRuntimeAsync(KnownModels.WhisperLargeV3Turbo.Id, Ct);
         Assert.Null(missing);
     }
 

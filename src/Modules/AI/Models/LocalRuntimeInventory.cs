@@ -95,12 +95,7 @@ internal sealed class LocalRuntimeInventory
     private IDeviceChatRoute? DeviceRoute => _deviceRoute ?? _services?.GetService<IDeviceChatRoute>();
 
     internal ILocalRuntime[] ActiveRuntimes()
-    {
-        var registered = _localRuntimes ?? _services?.GetServices<ILocalRuntime>() ?? [];
-        return [.. registered
-            .OrderBy(static r => r.Id == RuntimeId.Ollama ? 0 : r.Id == RuntimeId.FoundryLocal ? 1 : 2)
-            .ThenBy(static r => r.Id.Value, StringComparer.Ordinal)];
-    }
+        => LocalRuntimeSurvey.Order(_localRuntimes ?? _services?.GetServices<ILocalRuntime>());
 
     internal async Task<LocalRuntimeSnapshot> ProbeAsync(CancellationToken ct)
     {
@@ -115,12 +110,7 @@ internal sealed class LocalRuntimeInventory
         var installedById = ImmutableDictionary.CreateBuilder<string, InstalledLocalModel>(StringComparer.OrdinalIgnoreCase);
         var providerProbes = ImmutableDictionary.CreateBuilder<AiProvider, ProviderProbeState>();
 
-        var runtimes = ActiveRuntimes();
-        var runtimeStates = runtimes.Length == 0
-            ? []
-            : await Task.WhenAll(runtimes.Select(runtime => ProbeAndCollectAsync(runtime, ct))).ConfigureAwait(false);
-
-        foreach (var (runtime, probe, installed) in runtimeStates)
+        foreach (var (runtime, probe, installed) in await LocalRuntimeSurvey.ReadAsync(ActiveRuntimes(), ct).ConfigureAwait(false))
         {
             var runtimeProvider = ProviderOf(runtime.Id);
 
@@ -223,7 +213,7 @@ internal sealed class LocalRuntimeInventory
 
         foreach (var candidate in matching)
         {
-            var installed = await CollectInstalledSafeAsync(candidate, ct).ConfigureAwait(false);
+            var installed = await LocalRuntimeSurvey.InstalledAsync(candidate, ct).ConfigureAwait(false);
             if (installed.Any(c => string.Equals(c.Id.Value, modelId, StringComparison.OrdinalIgnoreCase)))
             {
                 return candidate;
@@ -233,26 +223,17 @@ internal sealed class LocalRuntimeInventory
         return matching[0];
     }
 
-    internal async Task<ILocalRuntime?> FindInstalledRuntimeAsync(ModelId id, ILogger? logger, CancellationToken ct)
+    internal async Task<ILocalRuntime?> FindInstalledRuntimeAsync(ModelId id, CancellationToken ct)
     {
         foreach (var runtime in ActiveRuntimes())
         {
-            try
+            foreach (var installed in await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(false))
             {
-                await foreach (var installed in runtime.Installed(ct).ConfigureAwait(false))
+                if (string.Equals(installed.Id.Value, id.Value, StringComparison.OrdinalIgnoreCase)
+                    || KnownModels.Find(installed.Id.Value)?.Id == id)
                 {
-                    var canonical = KnownModels.Find(installed.Id.Value);
-                    if (string.Equals(installed.Id.Value, id.Value, StringComparison.OrdinalIgnoreCase)
-                        || (canonical is not null && canonical.Id == id))
-                    {
-                        return runtime;
-                    }
+                    return runtime;
                 }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                (logger ?? OsConsoleLog.For<LocalRuntimeInventory>())
-                    .LogSwallowed(error, $"checking installed models on runtime '{runtime.Id.Value}' for '{id.Value}'");
             }
         }
 
@@ -282,49 +263,5 @@ internal sealed class LocalRuntimeInventory
 
         var client = await route.Chat(new BrainId(brainId), deviceRef, ct).ConfigureAwait(false);
         return client is not null ? (client, null) : (null, "offline");
-    }
-
-    private static async Task<(ILocalRuntime Runtime, RuntimeStatus Probe, List<ModelCard> Installed)> ProbeAndCollectAsync(
-        ILocalRuntime runtime,
-        CancellationToken ct)
-    {
-        var probe = await SafeProbeAsync(runtime, ct).ConfigureAwait(false);
-        if (!probe.Reachable)
-        {
-            return (runtime, probe, []);
-        }
-
-        var installed = await CollectInstalledSafeAsync(runtime, ct).ConfigureAwait(false);
-        return (runtime, probe, installed);
-    }
-
-    private static async Task<RuntimeStatus> SafeProbeAsync(ILocalRuntime runtime, CancellationToken ct)
-    {
-        try
-        {
-            return await runtime.Probe(ct).ConfigureAwait(false);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<LocalRuntimeInventory>().LogSwallowed(error, $"probing local runtime '{runtime.Id.Value}'");
-            return new RuntimeStatus(runtime.Id, Reachable: false, Version: null, Endpoint: null);
-        }
-    }
-
-    private static async Task<List<ModelCard>> CollectInstalledSafeAsync(ILocalRuntime runtime, CancellationToken ct)
-    {
-        var list = new List<ModelCard>();
-        try
-        {
-            await foreach (var card in runtime.Installed(ct).ConfigureAwait(false))
-            {
-                list.Add(card);
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<LocalRuntimeInventory>().LogSwallowed(error, $"listing installed models on runtime '{runtime.Id.Value}'");
-        }
-        return list;
     }
 }

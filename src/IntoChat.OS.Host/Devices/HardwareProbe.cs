@@ -3,17 +3,15 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Logging;
 using Microsoft.Win32;
 
-namespace IntoChat.OS.Modules.Devices;
+namespace IntoChat.OS.Host.Devices;
 
 // Probes this machine's RAM, VRAM, and accelerators once per process without WMI (AOT-safe).
-internal sealed class HardwareProbe : IHardwareProbe
+public sealed class HardwareProbe : IHardwareProbe
 {
-    private const long MiB = 1024L * 1024L;
-    private const long GiB = 1024L * MiB;
+    private const long GiB = 1024L * NvidiaSmi.MiB;
     private const string DisplayAdapterClassKey = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
 
     private readonly Lazy<Hardware> _cached = new(ProbeOnce, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -30,25 +28,6 @@ internal sealed class HardwareProbe : IHardwareProbe
     }
 
     public void ReportNpu() => Interlocked.Exchange(ref _npuDetected, 1);
-
-    internal static long ParseNvidiaSmi(string? output)
-    {
-        if (string.IsNullOrWhiteSpace(output))
-        {
-            return 0;
-        }
-
-        long totalMiB = 0;
-        foreach (var rawLine in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var token = rawLine.Split(',', 2, StringSplitOptions.TrimEntries)[0];
-            if (long.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mib) && mib > 0)
-            {
-                totalMiB += mib;
-            }
-        }
-        return totalMiB * MiB;
-    }
 
     private static Hardware ProbeOnce()
     {
@@ -75,7 +54,7 @@ internal sealed class HardwareProbe : IHardwareProbe
         }
         else if (OperatingSystem.IsLinux())
         {
-            var nvidiaBytes = ProbeLinuxNvidiaSmi();
+            var nvidiaBytes = NvidiaSmi.Query(TimeSpan.FromMilliseconds(1_500)).Sum(static gpu => gpu.MemoryBytes);
             if (nvidiaBytes > 0)
             {
                 vramBytes = nvidiaBytes;
@@ -149,23 +128,6 @@ internal sealed class HardwareProbe : IHardwareProbe
         }
         NativeLibrary.Free(handle);
         return true;
-    }
-
-    private static long ProbeLinuxNvidiaSmi()
-    {
-        try
-        {
-            var result = HostProcess.Run(new HostProcessRequest("nvidia-smi", ["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
-            {
-                Timeout = TimeSpan.FromMilliseconds(1_500),
-            });
-            return result.ExitCode == 0 ? ParseNvidiaSmi(result.Output) : 0;
-        }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException)
-        {
-            OsConsoleLog.For<HardwareProbe>().LogSwallowed(error, "probing nvidia-smi for Linux GPU memory");
-            return 0;
-        }
     }
 
     private static long ProbeLinuxDrmVram()

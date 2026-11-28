@@ -1,4 +1,5 @@
 #pragma warning disable MEAI001
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
