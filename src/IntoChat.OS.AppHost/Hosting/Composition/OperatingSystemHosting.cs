@@ -52,9 +52,6 @@ public static class OperatingSystemHosting
     public const string KernelBinaryConfigurationKey = "IntoChatOS:KernelBinary";
     public const string KernelBinaryEnvironmentVariable = "INTOCHATOS__KERNEL_BINARY";
 
-    // DevUIHosting.AguiPath in the kernel: the AG-UI endpoint of Ino.
-    public const string KernelAgUiPath = "/agui/ino";
-
     public static IResourceBuilder<IResourceWithEndpoints>[] AddKernel(this IntoChatOSBuilder os, string projectPath)
     {
         ArgumentNullException.ThrowIfNull(os);
@@ -79,7 +76,7 @@ public static class OperatingSystemHosting
         return silos;
 
         // Allocate Orleans ports after the brain reference so isolated AppHosts can run side by side.
-        IResourceBuilder<IResourceWithEndpoints> Primary<T>(IResourceBuilder<T> silo) where T : IResourceWithEnvironment, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithArgs, IComputeResource
+        IResourceBuilder<IResourceWithEndpoints> Primary<T>(IResourceBuilder<T> silo) where T : IResourceWithEnvironment, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithArgs
         {
             // TLS negotiates HTTP/2 for the native shell through YARP, while HTTP remains for health and sandbox callbacks.
             // Projects and AddKernelExecutable compose ASPNETCORE_URLS from endpoints; an explicit port variable would bind
@@ -92,9 +89,6 @@ public static class OperatingSystemHosting
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/widgetbook/", DisplayText = "Widgetbook" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
-            // The kernel serves Ino over AG-UI (DevUIHosting.AguiPath): the dashboard's Invoke AG-UI command reaches it, behind the
-            // kernel's own sign-in.
-            silo.AsAgent(KernelAgUiPath, AgentProtocol.AgUi);
             // A local kernel may inspect this checkout as the "os" repository; a cloud one never learns where it is.
             if (!profile.Cloud)
             {

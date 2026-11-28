@@ -14,9 +14,9 @@ internal sealed class EphemeralSecretStore(Func<IBrainResidencyRegistry?> regist
     internal const int MaxValueLength = 16 * 1024;
 
     private readonly Lock gate = new();
-    private readonly Dictionary<string, Dictionary<string, Entry>> owners = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, GuestSecret>> owners = new(StringComparer.Ordinal);
 
-    internal sealed record Entry(string Name, string Label, string Value);
+    internal sealed record GuestSecret(string Name, string Label, string Value);
 
     // Whether owner is a live guest brain this store may hold secrets for.
     public bool Holds(string? owner)
@@ -67,7 +67,7 @@ internal sealed class EphemeralSecretStore(Func<IBrainResidencyRegistry?> regist
     }
 
     // Takes every entry of owner out of RAM, for promotion into the durable vault on claim.
-    public Entry[] Drain(string owner)
+    public GuestSecret[] Drain(string owner)
     {
         lock (gate)
         {

@@ -182,7 +182,8 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
     [Fact]
     public void TheImageBundlesExactlyTheCatalogsWebReleases()
     {
-        var dockerfile = File.ReadAllText(Path.Combine(RepoRoot(), "src", "IntoChat.OS.Kernel", "Dockerfile"));
+        var kernel = IntoChat.OS.Aspire.Hosting.Tests.Unit.DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel");
+        var dockerfile = File.ReadAllText(Path.Combine(Path.GetDirectoryName(kernel)!, "Dockerfile"));
         var bundled = Regex.Matches(dockerfile, "\"(?<app>[a-z]+craft):(?<version>[0-9.]+)\"")
             .Select(static m => (m.Groups["app"].Value, m.Groups["version"].Value)).Order().ToArray();
         var released = ArtCraftCatalog.All.Where(static d => d.WebReleaseVersion is not null)
@@ -221,13 +222,6 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
         var path = Path.Combine(Bundle, relative.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, content);
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Intochat.OS.slnx"))) { dir = dir.Parent; }
-        return dir?.FullName ?? throw new InvalidOperationException("Could not locate the repository root.");
     }
 
     private sealed class Env(string webRoot) : IWebHostEnvironment

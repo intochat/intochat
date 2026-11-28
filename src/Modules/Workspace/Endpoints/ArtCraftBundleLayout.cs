@@ -48,8 +48,9 @@ internal static partial class ArtCraftBundleLayout
             foreach (Match match in ImportPattern().Matches(File.ReadAllText(file)))
             {
                 var target = match.Groups["path"].Value;
-                var resolved = Normalize(folder + target[2..]);
-                if (resolved is null || Resolve(root, resolved) is null) { missing.Add($"{fromRoot} -> {target}"); }
+                // An import that climbs out with ../ is not one the endpoint serves either.
+                if (!IntoChat.OS.Host.Primitives.SafeRelativePath.TryParse(folder + target[2..], out var resolved) || Resolve(root, resolved.Value) is null)
+                { missing.Add($"{fromRoot} -> {target}"); }
             }
         }
         return missing;
@@ -99,23 +100,6 @@ internal static partial class ArtCraftBundleLayout
         var candidate = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
         var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
         return candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? candidate : null;
-    }
-
-    private static string? Normalize(string path)
-    {
-        var parts = new List<string>();
-        foreach (var part in path.Split('/'))
-        {
-            if (part is "" or ".") { continue; }
-            if (part == "..")
-            {
-                if (parts.Count == 0) { return null; }
-                parts.RemoveAt(parts.Count - 1);
-                continue;
-            }
-            parts.Add(part);
-        }
-        return parts.Count == 0 ? null : string.Join('/', parts);
     }
 
     // import x from './a.js'; import './a.js'; export * from './a.js'; import('./a.js'); <script src="./a.js">;
