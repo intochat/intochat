@@ -27,7 +27,7 @@ internal static partial class ArtCraftBundleLayout
 
     // A client-side route of the studio page: no file extension, no traversal. Anything else that is not on disk is a 404.
     public static bool IsDeepLink(string assetPath)
-        => !assetPath.Contains("..", StringComparison.Ordinal) && !assetPath.Contains('\\') &&!assetPath.Contains('%')
+        => !assetPath.Contains("..", StringComparison.Ordinal) && !assetPath.Contains('\\') && !assetPath.Contains('%')
             && !Path.GetFileName(assetPath.TrimEnd('/')).Contains('.');
 
     // A file whose name or folder carries a content hash never changes: it is cached for a year. Everything else (index.html,
