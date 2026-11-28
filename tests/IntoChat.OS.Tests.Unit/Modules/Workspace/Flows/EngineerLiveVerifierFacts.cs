@@ -122,7 +122,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     {
         // Case 1: Candidate throws a startup exception.
         using (var crashingVerifier = new EngineerLiveVerifier(
-            candidateVerifier: (_, _) => throw new InvalidOperationException("Candidate kernel crashed during boot: missing binding")))
+            candidateHostVerifier: new FakeEngineerCandidateHostVerifier((_, _) => throw new InvalidOperationException("Candidate kernel crashed during boot: missing binding"))))
         {
             var crashReport = await crashingVerifier.VerifyLiveAsync(
                 _worktree,
@@ -139,11 +139,9 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
 
         // Case 2: Candidate returns a report containing an error span (even if Succeeded was optimistically set).
         using (var errorSpanVerifier = new EngineerLiveVerifier(
-            candidateVerifier: (ctx, _) =>
+            candidateHostVerifier: new FakeEngineerCandidateHostVerifier((req, _) =>
             {
-                Assert.NotNull(ctx.VerificationPlan);
-                Assert.Equal("/health", ctx.VerificationPlan.HealthPath);
-                Assert.True(ctx.VerificationPlan.RequireZeroErrorSpans);
+                Assert.Equal("/health", req.HealthPath);
                 return Task.FromResult(new EngineerLiveReport(
                     Succeeded: false,
                     HostHealthy: true,
@@ -156,7 +154,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
                     Probes: [new EngineerLiveProbe("candidate-otel-spans", "otel", false, 500, "Error span 'calculator.divide' (DivideByZeroException)")],
                     TraceSummaries: ["span calculator.divide status=ERROR"],
                     Summary: "Candidate reported 1 error span: calculator.divide (DivideByZeroException)"));
-            }))
+            })))
         {
             var spanReport = await errorSpanVerifier.VerifyLiveAsync(
                 _worktree,
@@ -171,18 +169,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
 
         // Case 3: Candidate passes health/MCP, but a local OTel error span is captured on the same trace.
         using var localSpanVerifier = new EngineerLiveVerifier(
-            candidateVerifier: (_, _) => Task.FromResult(new EngineerLiveReport(
-                Succeeded: true,
-                HostHealthy: true,
-                McpProbesPassed: true,
-                PlaywrightPassed: true,
-                Http4xxCount: 0,
-                Http5xxCount: 0,
-                ErrorSpanCount: 0,
-                ErrorLogCount: 0,
-                Probes: [new EngineerLiveProbe("candidate-health", "host", true, 200, "GET /health -> 200")],
-                TraceSummaries: ["span candidate.health status=OK"],
-                Summary: "Candidate healthy")));
+            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy("Candidate healthy"));
 
         localSpanVerifier.ClearCapturedSpans();
         using (var errActivity = EngineerTelemetry.Source.StartActivity("engineer.candidate-probe-error"))
@@ -206,11 +193,11 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     [Fact]
     public async Task VerifyLiveAsync_WhenCandidatePassesHealthMcpAndZeroErrorSpans_Succeeds()
     {
-        EngineerVerificationPlan? observedPlan = null;
+        CandidateLiveVerificationRequest? observedRequest = null;
         using var verifier = new EngineerLiveVerifier(
-            candidateVerifier: (ctx, _) =>
+            candidateHostVerifier: new FakeEngineerCandidateHostVerifier((req, _) =>
             {
-                observedPlan = ctx.VerificationPlan;
+                observedRequest = req;
                 return Task.FromResult(new EngineerLiveReport(
                     Succeeded: true,
                     HostHealthy: true,
@@ -228,7 +215,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
                     ],
                     TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
                     Summary: "Candidate verified: /health 200, MCP ok, 0 error spans."));
-            });
+            }));
 
         verifier.ClearCapturedSpans();
         var report = await verifier.VerifyLiveAsync(
@@ -238,10 +225,10 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
             new EngineerLiveContext(TraceId: "trace-ok-cand"),
             Ct);
 
-        Assert.NotNull(observedPlan);
-        Assert.Equal("/health", observedPlan.HealthPath);
-        Assert.True(observedPlan.RequireZeroErrorSpans);
-        Assert.Contains(observedPlan.McpCalls, static c => c.Target == "app.calculator");
+        Assert.NotNull(observedRequest);
+        Assert.Equal("/health", observedRequest.HealthPath);
+        Assert.NotNull(observedRequest.McpCalls);
+        Assert.Contains(observedRequest.McpCalls, static c => c.Target == "app.calculator");
 
         Assert.True(report.Succeeded, report.Summary);
         Assert.True(report.HostHealthy);
@@ -255,18 +242,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     public async Task VerifyLiveAsync_CapturesErrorSpansFromComponentActivitySources()
     {
         using var verifier = new EngineerLiveVerifier(
-            candidateVerifier: (_, _) => Task.FromResult(new EngineerLiveReport(
-                Succeeded: true,
-                HostHealthy: true,
-                McpProbesPassed: true,
-                PlaywrightPassed: true,
-                Http4xxCount: 0,
-                Http5xxCount: 0,
-                ErrorSpanCount: 0,
-                ErrorLogCount: 0,
-                Probes: [new EngineerLiveProbe("candidate-health", "host", true, 200, "GET /health -> 200")],
-                TraceSummaries: ["span candidate.health status=OK"],
-                Summary: "Candidate healthy")));
+            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy("Candidate healthy"));
 
         verifier.ClearCapturedSpans();
         using var componentSource = new ActivitySource("IntoChat.SampleComponent");

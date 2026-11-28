@@ -37,10 +37,16 @@ public sealed class EngineerLiveEnvironmentFacts
     [Fact]
     public void A_candidate_verifier_in_the_services_is_a_configured_environment()
     {
-        static Task<EngineerLiveReport> Candidate(EngineerLiveContext context, CancellationToken ct) => Task.FromResult(new EngineerLiveReport());
-        using var services = new ServiceCollection().AddSingleton<Func<EngineerLiveContext, CancellationToken, Task<EngineerLiveReport>>>(Candidate).BuildServiceProvider();
+        using var services = new ServiceCollection().AddSingleton<IEngineerCandidateHostVerifier>(FakeEngineerCandidateHostVerifier.Healthy()).BuildServiceProvider();
         using var verifier = new EngineerLiveVerifier(services: services);
 
         Assert.True(verifier.Configured);
+
+        using var unconfiguredServices = new ServiceCollection()
+            .AddSingleton<IEngineerCandidateHostVerifier>(new FakeEngineerCandidateHostVerifier((_, _) => Task.FromResult(new EngineerLiveReport()), isConfigured: false))
+            .BuildServiceProvider();
+        using var unconfigured = new EngineerLiveVerifier(services: unconfiguredServices);
+
+        Assert.False(unconfigured.Configured);
     }
 }
