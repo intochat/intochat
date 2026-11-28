@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Testing;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -168,18 +169,18 @@ public sealed class AspireFacts
     {
         public List<RecordedCall> Calls { get; } = [];
 
-        public Task<ProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
         {
             Calls.Add(new RecordedCall(file, args));
             if (file == "docker" && args is ["inspect", "-f", "{{.State.Running}}", _])
             {
-                return Task.FromResult(new ProcessResult(0, "true\n", ""));
+                return Task.FromResult(new HostProcessResult(0, "true\n", ""));
             }
             if (file == "git" && args.Contains("rev-parse"))
             {
-                return Task.FromResult(new ProcessResult(0, "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4\n", ""));
+                return Task.FromResult(new HostProcessResult(0, "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4\n", ""));
             }
-            return Task.FromResult(new ProcessResult(0, "", ""));
+            return Task.FromResult(new HostProcessResult(0, "", ""));
         }
 
         public int Detach(string file, string[] args, string workingDirectory) => 1;

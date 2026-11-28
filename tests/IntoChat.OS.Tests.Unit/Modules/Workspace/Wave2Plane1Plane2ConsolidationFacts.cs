@@ -591,8 +591,8 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
 
     private sealed class NoOpProcessRunner : IProcessRunner
     {
-        public Task<ProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
-            => Task.FromResult(new ProcessResult(0, "", ""));
+        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+            => Task.FromResult(new HostProcessResult(0, "", ""));
 
         public int Detach(string file, string[] args, string workingDirectory) => 0;
     }

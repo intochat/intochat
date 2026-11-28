@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Microsoft.Azure;
 
 namespace IntoChat.OS.Kernel.Install;
@@ -136,37 +137,20 @@ public sealed partial record InstallConfig
 
     private static string? TryResolveAzCliSubscription()
     {
+        string[] args = OperatingSystem.IsWindows()
+            ? ["/c", "az account show --query id -o tsv"]
+            : ["account", "show", "--query", "id", "-o", "tsv"];
         try
         {
-            var psi = new System.Diagnostics.ProcessStartInfo
+            var result = HostProcess.Run(new HostProcessRequest(OperatingSystem.IsWindows() ? "cmd.exe" : "az", args)
             {
-                FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "az",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            if (OperatingSystem.IsWindows())
-            {
-                psi.ArgumentList.Add("/c");
-                psi.ArgumentList.Add("az account show --query id -o tsv");
-            }
-            else
-            {
-                psi.ArgumentList.Add("account");
-                psi.ArgumentList.Add("show");
-                psi.ArgumentList.Add("--query");
-                psi.ArgumentList.Add("id");
-                psi.ArgumentList.Add("-o");
-                psi.ArgumentList.Add("tsv");
-            }
-            using var process = System.Diagnostics.Process.Start(psi);
-            if (process is null) { return null; }
-            var output = process.StandardOutput.ReadToEnd().Trim();
-            process.WaitForExit(3000);
-            return process.ExitCode == 0 && Guid.TryParse(output, out _) ? output : null;
+                Forward = ChildEnvironmentPolicy.CloudCliVariables,
+                Timeout = TimeSpan.FromSeconds(3),
+            });
+            var output = result.Output.Trim();
+            return result.ExitCode == 0 && Guid.TryParse(output, out _) ? output : null;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or TimeoutException)
         {
             return null;
         }

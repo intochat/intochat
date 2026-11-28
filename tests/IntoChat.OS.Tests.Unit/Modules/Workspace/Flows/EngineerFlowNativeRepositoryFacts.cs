@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Testing;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -51,7 +51,7 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         using var tokenHandler = new FakeTokenMintHandler(mintedToken, repoId: 777);
         using var tokens = new GitHubInstallationTokens(registration, tokenHandler, TimeProvider.System);
 
-        ProcessStartInfo? capturedPsi = null;
+        HostProcessRequest? capturedPsi = null;
         var shouldFail = false;
         using var source = new GitHubRepositorySource(
             tokens,
@@ -79,24 +79,24 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         Assert.Equal(_tempDir, capturedPsi.WorkingDirectory);
 
         // Token must travel ONLY in ephemeral GIT_CONFIG_* process environment — NEVER in CLI args or URL.
-        Assert.DoesNotContain(capturedPsi.ArgumentList, arg => arg.Contains(mintedToken, StringComparison.Ordinal));
-        Assert.DoesNotContain(capturedPsi.ArgumentList, arg => arg.Contains(expectedBasic, StringComparison.Ordinal));
-        Assert.Contains("http.sslVerify=true", capturedPsi.ArgumentList);
-        Assert.Contains("http.proxy=", capturedPsi.ArgumentList);
-        Assert.Contains("http.https://github.com/.proxy=", capturedPsi.ArgumentList);
-        Assert.Contains("credential.helper=", capturedPsi.ArgumentList);
-        Assert.Contains("core.askPass=", capturedPsi.ArgumentList);
-        var separatorIndex = capturedPsi.ArgumentList.IndexOf("--");
-        var remoteIndex = capturedPsi.ArgumentList.IndexOf("https://github.com/intochat/intochat.git");
+        Assert.DoesNotContain(capturedPsi.Arguments!, arg => arg.Contains(mintedToken, StringComparison.Ordinal));
+        Assert.DoesNotContain(capturedPsi.Arguments!, arg => arg.Contains(expectedBasic, StringComparison.Ordinal));
+        Assert.Contains("http.sslVerify=true", capturedPsi.Arguments!);
+        Assert.Contains("http.proxy=", capturedPsi.Arguments!);
+        Assert.Contains("http.https://github.com/.proxy=", capturedPsi.Arguments!);
+        Assert.Contains("credential.helper=", capturedPsi.Arguments!);
+        Assert.Contains("core.askPass=", capturedPsi.Arguments!);
+        var separatorIndex = capturedPsi.Arguments!.ToList().IndexOf("--");
+        var remoteIndex = capturedPsi.Arguments!.ToList().IndexOf("https://github.com/intochat/intochat.git");
         Assert.True(separatorIndex > 0 && remoteIndex == separatorIndex + 1, "Expected '--' immediately before remoteUrl.");
-        Assert.Contains($"{sha}:refs/heads/ino/feat-cloud-pr", capturedPsi.ArgumentList);
+        Assert.Contains($"{sha}:refs/heads/ino/feat-cloud-pr", capturedPsi.Arguments!);
 
-        Assert.Equal("1", capturedPsi.Environment["GIT_CONFIG_COUNT"]);
-        Assert.Equal("http.https://github.com/.extraheader", capturedPsi.Environment["GIT_CONFIG_KEY_0"]);
-        Assert.Equal($"AUTHORIZATION: basic {expectedBasic}", capturedPsi.Environment["GIT_CONFIG_VALUE_0"]);
-        Assert.Equal("/dev/null", capturedPsi.Environment["GIT_CONFIG_GLOBAL"]);
-        Assert.Equal("1", capturedPsi.Environment["GIT_CONFIG_NOSYSTEM"]);
-        Assert.Equal("0", capturedPsi.Environment["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("1", capturedPsi.Environment!["GIT_CONFIG_COUNT"]);
+        Assert.Equal("http.https://github.com/.extraheader", capturedPsi.Environment!["GIT_CONFIG_KEY_0"]);
+        Assert.Equal($"AUTHORIZATION: basic {expectedBasic}", capturedPsi.Environment!["GIT_CONFIG_VALUE_0"]);
+        Assert.Equal("/dev/null", capturedPsi.Environment!["GIT_CONFIG_GLOBAL"]);
+        Assert.Equal("1", capturedPsi.Environment!["GIT_CONFIG_NOSYSTEM"]);
+        Assert.Equal("0", capturedPsi.Environment!["GIT_TERMINAL_PROMPT"]);
 
         // Failure messages must redact both raw token and base64 authorization value.
         shouldFail = true;
@@ -153,34 +153,6 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         var nonGitDir = Path.Combine(_tempDir, "not-a-repo");
         Directory.CreateDirectory(nonGitDir);
         Assert.Throws<ArgumentException>(() => GitCommandRunner.ValidateLocalWorktreePath(nonGitDir));
-    }
-
-    [Fact]
-    public async Task GitCommandRunner_ExecuteProcessAsync_KillsChildProcessOnTimeout()
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        if (OperatingSystem.IsWindows())
-        {
-            psi.ArgumentList.Add("/c");
-            psi.ArgumentList.Add("ping -n 10 127.0.0.1 >nul");
-        }
-        else
-        {
-            psi.ArgumentList.Add("-c");
-            psi.ArgumentList.Add("sleep 10");
-        }
-
-        var ex = await Assert.ThrowsAsync<TimeoutException>(() =>
-            GitCommandRunner.ExecuteProcessAsync(psi, TimeSpan.FromMilliseconds(150), logger: null, Ct));
-        Assert.Contains("timed out", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

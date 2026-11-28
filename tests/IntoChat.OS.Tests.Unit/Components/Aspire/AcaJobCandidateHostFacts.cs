@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -402,8 +403,8 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
 
     private sealed class NoopProcessRunner : IProcessRunner
     {
-        public Task<ProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
-            => Task.FromResult(new ProcessResult(0, "", ""));
+        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+            => Task.FromResult(new HostProcessResult(0, "", ""));
 
         public int Detach(string file, string[] args, string workingDirectory) => 1;
     }

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Text;
 using IntoChat.Aspire.Candidates;
 using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Integration.Components.Aspire;
 
@@ -217,7 +218,7 @@ public sealed class AgentDevSlotsCandidateHostIntegrationFacts : IDisposable
             }
         }
 
-        public async Task<ProcessResult> RunAsync(
+        public async Task<HostProcessResult> RunAsync(
             string file,
             string[] args,
             string workingDirectory,
@@ -236,13 +237,13 @@ public sealed class AgentDevSlotsCandidateHostIntegrationFacts : IDisposable
                     StartHealthEndpoint(name, hostPort);
                 }
 
-                return new ProcessResult(0, "container-id\n", "");
+                return new HostProcessResult(0, "container-id\n", "");
             }
 
             if (file == "docker" && args is ["inspect", "-f", "{{.State.Running}}", var inspectName])
             {
                 var running = _containers.ContainsKey(inspectName) || !inspectName.Contains("-candidate-", StringComparison.Ordinal);
-                return new ProcessResult(0, running ? "true\n" : "false\n", "");
+                return new HostProcessResult(0, running ? "true\n" : "false\n", "");
             }
 
             if (file == "docker" && args.Length > 0 && args[0] == "rm")
@@ -255,10 +256,10 @@ public sealed class AgentDevSlotsCandidateHostIntegrationFacts : IDisposable
                     }
                 }
 
-                return new ProcessResult(0, "", "");
+                return new HostProcessResult(0, "", "");
             }
 
-            return new ProcessResult(0, "", "");
+            return new HostProcessResult(0, "", "");
         }
 
         public int Detach(string file, string[] args, string workingDirectory) => 1;

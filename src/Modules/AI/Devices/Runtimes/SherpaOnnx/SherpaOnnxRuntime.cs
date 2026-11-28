@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Threading.Channels;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
@@ -411,25 +411,10 @@ internal sealed class SherpaOnnxRuntime : ILocalRuntime, IVoiceActivityDetector,
 
     private static async Task ExtractTarBz2Async(string archivePath, string destinationDir, CancellationToken ct)
     {
-        var psi = new ProcessStartInfo("tar")
+        var result = await HostProcess.RunAsync(new HostProcessRequest("tar", ["-xjf", archivePath, "-C", destinationDir]), ct).ConfigureAwait(false);
+        if (result.ExitCode != 0)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-        };
-        psi.ArgumentList.Add("-xjf");
-        psi.ArgumentList.Add(archivePath);
-        psi.ArgumentList.Add("-C");
-        psi.ArgumentList.Add(destinationDir);
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start OS tar executable.");
-        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
-        await proc.WaitForExitAsync(ct).ConfigureAwait(false);
-        var stderr = await stderrTask.ConfigureAwait(false);
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"tar -xjf exited with code {proc.ExitCode}: {stderr.Trim()}");
+            throw new InvalidOperationException($"tar -xjf exited with code {result.ExitCode}: {result.Error.Trim()}");
         }
     }
 

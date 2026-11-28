@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -156,32 +155,13 @@ internal sealed class HardwareProbe : IHardwareProbe
     {
         try
         {
-            var start = new ProcessStartInfo("nvidia-smi", "--query-gpu=memory.total --format=csv,noheader,nounits")
+            var result = HostProcess.Run(new HostProcessRequest("nvidia-smi", ["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
             {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
-            ChildEnvironmentPolicy.Scrub(start);
-            using var process = Process.Start(start);
-            if (process is null)
-            {
-                return 0;
-            }
-            var stdoutTask = process.StandardOutput.ReadToEndAsync();
-            if (!process.WaitForExit(1_500))
-            {
-                try { process.Kill(entireProcessTree: true); }
-                catch (Exception killError) when (killError is InvalidOperationException or NotSupportedException)
-                {
-                    OsConsoleLog.For<HardwareProbe>().LogSwallowed(killError, "stopping timed-out nvidia-smi probe");
-                }
-                return 0;
-            }
-            var stdout = stdoutTask.GetAwaiter().GetResult();
-            return process.ExitCode == 0 ? ParseNvidiaSmi(stdout) : 0;
+                Timeout = TimeSpan.FromMilliseconds(1_500),
+            });
+            return result.ExitCode == 0 ? ParseNvidiaSmi(result.Output) : 0;
         }
-        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
+        catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or TimeoutException)
         {
             OsConsoleLog.For<HardwareProbe>().LogSwallowed(error, "probing nvidia-smi for Linux GPU memory");
             return 0;

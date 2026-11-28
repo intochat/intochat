@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Integration.Components.Aspire;
 
@@ -122,8 +123,8 @@ public sealed class ProcessCandidateHostProcessFacts : IDisposable
 
     private sealed class StubProcessRunner : IProcessRunner
     {
-        public Task<ProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
-            => Task.FromResult(new ProcessResult(0, "", ""));
+        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+            => Task.FromResult(new HostProcessResult(0, "", ""));
 
         public int Detach(string file, string[] args, string workingDirectory) => 1;
     }

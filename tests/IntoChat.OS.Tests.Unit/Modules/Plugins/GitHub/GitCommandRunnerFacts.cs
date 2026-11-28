@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Text;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -41,15 +41,15 @@ public sealed class GitCommandRunnerFacts : IDisposable
         var sha = new string('c', 40);
         await File.WriteAllTextAsync(Path.Combine(_tempDir, ".git"), "gitdir: ./.git-real\n", Ct);
 
-        ProcessStartInfo? captured = null;
+        HostProcessRequest? captured = null;
         var exitCode = 0;
         var stdErr = "";
         var runner = new GitCommandRunner(
             new WorkTreeOptions(),
             NullLogger.Instance,
-            (psi, _) =>
+            (request, _) =>
             {
-                captured = psi;
+                captured = request;
                 return Task.FromResult((exitCode, "", stdErr));
             });
         var repo = new GitHubRepository("b/connection/github/main", 0, 0, 12345, "intochat", "os", "pat");
@@ -58,20 +58,20 @@ public sealed class GitCommandRunnerFacts : IDisposable
 
         Assert.NotNull(captured);
         Assert.Equal("git", captured.FileName);
-        Assert.Contains("--force", captured.ArgumentList);
-        Assert.Contains("--no-verify", captured.ArgumentList);
-        Assert.Contains("core.fsmonitor=false", captured.ArgumentList);
-        Assert.Contains("core.hooksPath=/dev/null", captured.ArgumentList);
-        Assert.Contains("protocol.file.allow=never", captured.ArgumentList);
-        Assert.DoesNotContain(captured.ArgumentList, arg => arg.Contains(token, StringComparison.Ordinal));
-        Assert.DoesNotContain(captured.ArgumentList, arg => arg.Contains(basicAuth, StringComparison.Ordinal));
-        Assert.Equal("1", captured.Environment["GIT_CONFIG_COUNT"]);
-        Assert.Equal("http.https://github.com/.extraheader", captured.Environment["GIT_CONFIG_KEY_0"]);
-        Assert.Equal($"AUTHORIZATION: basic {basicAuth}", captured.Environment["GIT_CONFIG_VALUE_0"]);
-        Assert.Equal("/dev/null", captured.Environment["GIT_CONFIG_GLOBAL"]);
-        Assert.Equal("1", captured.Environment["GIT_CONFIG_NOSYSTEM"]);
-        Assert.Equal("0", captured.Environment["GIT_TERMINAL_PROMPT"]);
-        Assert.Equal("never", captured.Environment["GCM_INTERACTIVE"]);
+        Assert.Contains("--force", captured.Arguments!);
+        Assert.Contains("--no-verify", captured.Arguments!);
+        Assert.Contains("core.fsmonitor=false", captured.Arguments!);
+        Assert.Contains("core.hooksPath=/dev/null", captured.Arguments!);
+        Assert.Contains("protocol.file.allow=never", captured.Arguments!);
+        Assert.DoesNotContain(captured.Arguments!, arg => arg.Contains(token, StringComparison.Ordinal));
+        Assert.DoesNotContain(captured.Arguments!, arg => arg.Contains(basicAuth, StringComparison.Ordinal));
+        Assert.Equal("1", captured.Environment!["GIT_CONFIG_COUNT"]);
+        Assert.Equal("http.https://github.com/.extraheader", captured.Environment!["GIT_CONFIG_KEY_0"]);
+        Assert.Equal($"AUTHORIZATION: basic {basicAuth}", captured.Environment!["GIT_CONFIG_VALUE_0"]);
+        Assert.Equal("/dev/null", captured.Environment!["GIT_CONFIG_GLOBAL"]);
+        Assert.Equal("1", captured.Environment!["GIT_CONFIG_NOSYSTEM"]);
+        Assert.Equal("0", captured.Environment!["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("never", captured.Environment!["GCM_INTERACTIVE"]);
 
         exitCode = 128;
         stdErr = $"fatal: authentication failed with {token} and {basicAuth}";

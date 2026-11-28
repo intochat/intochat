@@ -5,6 +5,7 @@ using IntoChat.Aspire.Candidates;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -150,7 +151,7 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
         public string ResolvedTargetSha { get; set; } = "abc1234567890abcdef1234567890abcdef12345";
         public string? ResolvedCurrentRef { get; set; }
 
-        public Task<ProcessResult> RunAsync(
+        public Task<HostProcessResult> RunAsync(
             string file,
             string[] args,
             string workingDirectory,
@@ -166,27 +167,27 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
                     Directory.CreateDirectory(args[pathIndex]);
                 }
 
-                return Task.FromResult(new ProcessResult(0, "", ""));
+                return Task.FromResult(new HostProcessResult(0, "", ""));
             }
 
             if (file == "git" && args.Contains("--short=7"))
             {
-                return Task.FromResult(new ProcessResult(0, shortSha + "\n", ""));
+                return Task.FromResult(new HostProcessResult(0, shortSha + "\n", ""));
             }
 
             if (file == "git" && args.Contains("rev-parse") && args.Contains("--quiet"))
             {
                 return ResolvedCurrentRef is not null
-                    ? Task.FromResult(new ProcessResult(0, ResolvedCurrentRef + "\n", ""))
-                    : Task.FromResult(new ProcessResult(1, "", ""));
+                    ? Task.FromResult(new HostProcessResult(0, ResolvedCurrentRef + "\n", ""))
+                    : Task.FromResult(new HostProcessResult(1, "", ""));
             }
 
             if (file == "git" && args.Contains("rev-parse") && args.Contains("--verify"))
             {
-                return Task.FromResult(new ProcessResult(0, ResolvedTargetSha + "\n", ""));
+                return Task.FromResult(new HostProcessResult(0, ResolvedTargetSha + "\n", ""));
             }
 
-            return Task.FromResult(new ProcessResult(0, "", ""));
+            return Task.FromResult(new HostProcessResult(0, "", ""));
         }
 
         public int Detach(string file, string[] args, string workingDirectory) => 1;

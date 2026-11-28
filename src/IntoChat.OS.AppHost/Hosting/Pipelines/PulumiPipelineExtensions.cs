@@ -1,7 +1,7 @@
 #pragma warning disable ASPIREPIPELINES001
-using System.Diagnostics;
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
+using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -116,7 +116,7 @@ public static class PulumiPipelineExtensions
         };
 
         await EnsurePulumiStackSelectedAsync(pulumiWorkDir, env, cancellationToken);
-        return await RunProcessAsync("pulumi", verbArgs, pulumiWorkDir, cancellationToken);
+        return await RunPulumiAsync(verbArgs, pulumiWorkDir, cancellationToken);
     }
 
     private static async Task RunPulumiStepAsync(IDistributedApplicationBuilder builder, string[] verbArgs, CancellationToken cancellationToken)
@@ -142,7 +142,7 @@ public static class PulumiPipelineExtensions
         }
 
         await EnsurePulumiStackSelectedAsync(pulumiWorkDir, env, cancellationToken);
-        var exitCode = await RunProcessAsync("pulumi", [.. verbArgs, "--stack", env], pulumiWorkDir, cancellationToken);
+        var exitCode = await RunPulumiAsync([.. verbArgs, "--stack", env], pulumiWorkDir, cancellationToken);
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"pulumi {string.Join(' ', verbArgs)} --stack {env} failed with exit code {exitCode}.");
@@ -188,7 +188,15 @@ public static class PulumiPipelineExtensions
             args.Add(manifestPath);
         }
 
-        var exitCode = await RunProcessAsync("dotnet", [.. args], repoRoot, cancellationToken);
+        // The synthesizer is the Kernel's own installer: the deploy secrets the operator set for it are handed over
+        // by name (AzureInstaller.DeploySecretsJsonVariable, AzureInstaller.MasterKeyVariable), nothing else of custody.
+        var masterKey = Environment.GetEnvironmentVariable("INTOCHATOS_MASTER_KEY");
+        var exitCode = await RunAsync(new HostProcessRequest("dotnet", [.. args])
+        {
+            WorkingDirectory = repoRoot,
+            Forward = [.. ChildEnvironmentPolicy.CloudCliVariables, "OS_DEPLOY_SECRETS_JSON"],
+            Environment = string.IsNullOrEmpty(masterKey) ? null : new Dictionary<string, string> { ["INTOCHATOS_MASTER_KEY"] = masterKey },
+        }, cancellationToken);
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"Failed to synthesize Pulumi workspace for '{env}'.");
@@ -197,38 +205,32 @@ public static class PulumiPipelineExtensions
 
     private static async Task EnsurePulumiStackSelectedAsync(string pulumiWorkDir, string stackName, CancellationToken cancellationToken)
     {
-        var whoamiExit = await RunProcessAsync("pulumi", ["whoami"], pulumiWorkDir, cancellationToken);
+        var whoamiExit = await RunPulumiAsync(["whoami"], pulumiWorkDir, cancellationToken);
         if (whoamiExit != 0)
         {
             var stateDir = Path.Combine(pulumiWorkDir, ".pulumi-state");
             Directory.CreateDirectory(stateDir);
-            var loginExit = await RunProcessAsync("pulumi", ["login", $"file://{stateDir.Replace('\\', '/')}"], pulumiWorkDir, cancellationToken);
+            var loginExit = await RunPulumiAsync(["login", $"file://{stateDir.Replace('\\', '/')}"], pulumiWorkDir, cancellationToken);
             if (loginExit != 0)
             {
                 throw new InvalidOperationException("Failed to initialize local Pulumi state backend.");
             }
         }
-        _ = await RunProcessAsync("pulumi", ["stack", "select", "--create", stackName], pulumiWorkDir, cancellationToken);
+        _ = await RunPulumiAsync(["stack", "select", "--create", stackName], pulumiWorkDir, cancellationToken);
     }
 
-    private static async Task<int> RunProcessAsync(string fileName, string[] args, string workingDirectory, CancellationToken cancellationToken)
-    {
-        var psi = new ProcessStartInfo
+    private static Task<int> RunPulumiAsync(string[] args, string workingDirectory, CancellationToken cancellationToken)
+        => RunAsync(new HostProcessRequest("pulumi", args)
         {
-            FileName = fileName,
             WorkingDirectory = workingDirectory,
-            UseShellExecute = false,
-        };
-        if (!psi.Environment.ContainsKey("PULUMI_CONFIG_PASSPHRASE"))
-        {
-            psi.Environment["PULUMI_CONFIG_PASSPHRASE"] = "";
-        }
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start '{fileName}'.");
-        await process.WaitForExitAsync(cancellationToken);
-        return process.ExitCode;
-    }
+            Forward = ChildEnvironmentPolicy.CloudCliVariables,
+            Environment = Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null
+                ? new Dictionary<string, string> { ["PULUMI_CONFIG_PASSPHRASE"] = "" }
+                : null,
+        }, cancellationToken);
+
+    // The operator watches pulumi and the synthesizer on this console; only the cloud credentials they
+    // authenticate with pass the child environment policy.
+    private static async Task<int> RunAsync(HostProcessRequest request, CancellationToken cancellationToken)
+        => (await HostProcess.RunAsync(request with { InheritConsole = true, CreateNoWindow = false }, cancellationToken)).ExitCode;
 }

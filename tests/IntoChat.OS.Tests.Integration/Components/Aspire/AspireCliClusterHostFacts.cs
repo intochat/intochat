@@ -2,6 +2,7 @@ using System.Net;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Deployment;
 using IntoChat.Aspire;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Integration.Components.Aspire;
 
@@ -311,10 +312,10 @@ public sealed class AspireCliClusterHostFacts : IDisposable
     {
         public List<string[]> Calls { get; } = [];
 
-        public Task<ProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
         {
             Calls.Add(args);
-            return Task.FromResult(new ProcessResult(0, output, ""));
+            return Task.FromResult(new HostProcessResult(0, output, ""));
         }
 
         public List<string[]> Detached { get; } = [];

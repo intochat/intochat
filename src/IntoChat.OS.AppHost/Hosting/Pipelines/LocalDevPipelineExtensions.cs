@@ -1,7 +1,7 @@
 #pragma warning disable ASPIREPIPELINES001
-using System.Diagnostics;
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 
@@ -44,27 +44,18 @@ public static class LocalDevPipelineExtensions
                 $"Building IntoChat Flutter Android APK ({mode})",
                 context.CancellationToken);
 
-            var psi = new ProcessStartInfo(flutterCommand)
-            {
-                WorkingDirectory = uiDir,
-                UseShellExecute = false,
-            };
-            psi.ArgumentList.Add("build");
-            psi.ArgumentList.Add("apk");
-            psi.ArgumentList.Add(isRelease ? "--release" : "--debug");
+            List<string> arguments = ["build", "apk", isRelease ? "--release" : "--debug"];
 
             var uiBase = builder.Configuration["Android:UiBase"];
             if (!string.IsNullOrWhiteSpace(uiBase))
             {
-                psi.ArgumentList.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
+                arguments.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
             }
 
-            using var process = Process.Start(psi)
-                ?? throw new InvalidOperationException($"Failed to start '{flutterCommand}'.");
-            await process.WaitForExitAsync(context.CancellationToken);
-            if (process.ExitCode != 0)
+            var exitCode = await RunFlutterAsync(flutterCommand, arguments, uiDir, context.CancellationToken);
+            if (exitCode != 0)
             {
-                throw new InvalidOperationException($"Flutter Android APK build failed with exit code {process.ExitCode}.");
+                throw new InvalidOperationException($"Flutter Android APK build failed with exit code {exitCode}.");
             }
 
             var apkPath = Path.Combine(uiDir, "build", "app", "outputs", "flutter-apk", $"app-{mode}.apk");
@@ -91,31 +82,22 @@ public static class LocalDevPipelineExtensions
                 $"Building IntoChat Flutter iOS app ({mode}{(codesign ? ", signed" : ", no-codesign")})",
                 context.CancellationToken);
 
-            var psi = new ProcessStartInfo(flutterCommand)
-            {
-                WorkingDirectory = uiDir,
-                UseShellExecute = false,
-            };
-            psi.ArgumentList.Add("build");
-            psi.ArgumentList.Add(isRelease && codesign ? "ipa" : "ios");
-            psi.ArgumentList.Add(isRelease ? "--release" : "--debug");
+            List<string> arguments = ["build", isRelease && codesign ? "ipa" : "ios", isRelease ? "--release" : "--debug"];
             if (!codesign)
             {
-                psi.ArgumentList.Add("--no-codesign");
+                arguments.Add("--no-codesign");
             }
 
             var uiBase = builder.Configuration["Ios:UiBase"] ?? flutterOptions.IosUiBase;
             if (!string.IsNullOrWhiteSpace(uiBase))
             {
-                psi.ArgumentList.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
+                arguments.Add($"--dart-define={ShellNames.UIBaseEnvironmentVariable}={uiBase}");
             }
 
-            using var process = Process.Start(psi)
-                ?? throw new InvalidOperationException($"Failed to start '{flutterCommand}'.");
-            await process.WaitForExitAsync(context.CancellationToken);
-            if (process.ExitCode != 0)
+            var exitCode = await RunFlutterAsync(flutterCommand, arguments, uiDir, context.CancellationToken);
+            if (exitCode != 0)
             {
-                throw new InvalidOperationException($"Flutter iOS build failed with exit code {process.ExitCode}.");
+                throw new InvalidOperationException($"Flutter iOS build failed with exit code {exitCode}.");
             }
 
             var artifactPath = isRelease && codesign
@@ -143,21 +125,12 @@ public static class LocalDevPipelineExtensions
                 $"Building IntoChat Flutter macOS app ({mode})",
                 context.CancellationToken);
 
-            var psi = new ProcessStartInfo(flutterCommand)
-            {
-                WorkingDirectory = uiDir,
-                UseShellExecute = false,
-            };
-            psi.ArgumentList.Add("build");
-            psi.ArgumentList.Add("macos");
-            psi.ArgumentList.Add(isRelease ? "--release" : "--debug");
+            List<string> arguments = ["build", "macos", isRelease ? "--release" : "--debug"];
 
-            using var process = Process.Start(psi)
-                ?? throw new InvalidOperationException($"Failed to start '{flutterCommand}'.");
-            await process.WaitForExitAsync(context.CancellationToken);
-            if (process.ExitCode != 0)
+            var exitCode = await RunFlutterAsync(flutterCommand, arguments, uiDir, context.CancellationToken);
+            if (exitCode != 0)
             {
-                throw new InvalidOperationException($"Flutter macOS build failed with exit code {process.ExitCode}.");
+                throw new InvalidOperationException($"Flutter macOS build failed with exit code {exitCode}.");
             }
 
             var folder = isRelease ? "Release" : "Debug";
@@ -167,4 +140,10 @@ public static class LocalDevPipelineExtensions
 
         return builder;
     }
+
+    // The developer watches the build on this console.
+    private static async Task<int> RunFlutterAsync(string flutterCommand, List<string> arguments, string uiDir, CancellationToken cancellationToken)
+        => (await HostProcess.RunAsync(
+            new HostProcessRequest(flutterCommand, arguments) { WorkingDirectory = uiDir, InheritConsole = true, CreateNoWindow = false },
+            cancellationToken)).ExitCode;
 }

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
@@ -29,7 +30,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         GitHubInstallationTokens tokens,
         HttpMessageHandler? handler,
         TimeProvider? time,
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string StdOut, string StdErr)>>? gitPushRunner = null)
+        Func<HostProcessRequest, CancellationToken, Task<(int ExitCode, string StdOut, string StdErr)>>? gitPushRunner = null)
     {
         _tokens = tokens;
         _time = time ?? TimeProvider.System;

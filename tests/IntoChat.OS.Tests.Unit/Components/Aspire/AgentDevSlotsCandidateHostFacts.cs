@@ -5,6 +5,7 @@ using IntoChat.Aspire.Candidates;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -465,7 +466,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         public bool DockerDaemonUnavailable { get; set; }
         public string ListedContainers { get; set; } = "";
 
-        public Task<ProcessResult> RunAsync(
+        public Task<HostProcessResult> RunAsync(
             string file,
             string[] args,
             string workingDirectory,
@@ -475,25 +476,25 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             _calls.Enqueue(new RecordedCall(file, args, environment));
             if (file == "docker" && DockerDaemonUnavailable && args is ["info", ..])
             {
-                return Task.FromResult(new ProcessResult(1, "", "Cannot connect to the Docker daemon."));
+                return Task.FromResult(new HostProcessResult(1, "", "Cannot connect to the Docker daemon."));
             }
 
             if (file == "docker" && FailCandidateRun && args.Contains("run") && args.Contains("--user"))
             {
-                return Task.FromResult(new ProcessResult(125, "", "simulated container launch error"));
+                return Task.FromResult(new HostProcessResult(125, "", "simulated container launch error"));
             }
 
             if (file == "docker" && args is ["inspect", "-f", "{{.State.Running}}", _])
             {
-                return Task.FromResult(new ProcessResult(0, "true\n", ""));
+                return Task.FromResult(new HostProcessResult(0, "true\n", ""));
             }
 
             if (file == "docker" && args is ["ps", "-a", ..])
             {
-                return Task.FromResult(new ProcessResult(0, ListedContainers, ""));
+                return Task.FromResult(new HostProcessResult(0, ListedContainers, ""));
             }
 
-            return Task.FromResult(new ProcessResult(0, "", ""));
+            return Task.FromResult(new HostProcessResult(0, "", ""));
         }
 
         public int Detach(string file, string[] args, string workingDirectory) => 1;
