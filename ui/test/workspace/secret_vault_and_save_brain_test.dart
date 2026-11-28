@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -57,6 +59,35 @@ void main() {
 
     expect(stored, ['openai|openai|sk-1']);
     expect(find.text('Saved as secret://alice/openai'), findsOneWidget);
+  });
+
+  testWidgets('closing the sheet while the vault answers is safe', (
+    tester,
+  ) async {
+    final answer = Completer<String>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: UiTheme.light('warm-paper'),
+        home: Scaffold(
+          body: SecretVaultSheet(
+            initialName: 'openai',
+            store: (name, label, value) => answer.future,
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('secret_vault_value')),
+      'sk-1',
+    );
+    await tester.tap(find.byKey(const ValueKey('secret_vault_save')));
+    await tester.pump();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    answer.complete('secret://alice/openai');
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a guest refusal asks for Save My Brain', (tester) async {

@@ -191,7 +191,9 @@ public sealed class MunclyAppFacts
             Assert.True(muncly.App.State.ShowToolsInspector);
 
             var connectedWire = JsonSerializer.Serialize(muncly.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
-            Assert.Contains("Open Muncly CRM in Browser", connectedWire, StringComparison.Ordinal);
+            Assert.Contains("Copy Muncly CRM link", connectedWire, StringComparison.Ordinal);
+            // The shell never follows an external URL from an OpenWindow intent; the link is copied instead.
+            Assert.DoesNotContain("\"OpenWindow\"", connectedWire, StringComparison.Ordinal);
             Assert.Contains("Connected CRM \\u0026 Live MCP Tools Inspector", connectedWire, StringComparison.Ordinal);
             Assert.Contains("list_contacts", connectedWire, StringComparison.Ordinal);
             Assert.Contains("create_deal", connectedWire, StringComparison.Ordinal);

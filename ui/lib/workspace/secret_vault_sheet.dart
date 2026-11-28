@@ -61,8 +61,9 @@ class _SecretVaultSheetState extends State<SecretVaultSheet> {
     try {
       final label = _label.text.trim().isEmpty ? name : _label.text.trim();
       final reference = await widget.store(name, label, value);
-      _value.clear();
+      // The sheet may have closed while the vault answered.
       if (!mounted) return;
+      _value.clear();
       setState(() {
         _busy = false;
         _saved = reference;

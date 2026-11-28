@@ -295,10 +295,10 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             StatusPill(statusKind, statusLabel),
             MutedText(state.CurrentUrl),
             FlexSpacer(),
-            PrimaryButton("Open Muncly CRM in Browser ↗", "external-link")
+            PrimaryButton("Copy Muncly CRM link", "copy")
                 .Key("muncly:open-browser")
                 .Small()
-                .WithIntent(IntentKind.OpenWindow, state.CurrentUrl),
+                .WithIntent(IntentKind.Copy, state.CurrentUrl),
             Button(state.ShowToolsInspector ? "Hide MCP Tools" : $"MCP Tools ({state.DiscoveredTools.Length})", "wrench")
                 .Key("muncly:toggle-inspector")
                 .Small()
@@ -352,15 +352,15 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 HStack(Space.Sm)[
                     StatusPill(statusKind, statusLabel),
                     FlexSpacer(),
-                    PrimaryButton("Open Muncly CRM ↗", "external-link")
+                    PrimaryButton("Copy Muncly CRM link", "copy")
                         .Key("muncly:dashboard-open")
                         .Small()
-                        .WithIntent(IntentKind.OpenWindow, state.CurrentUrl)
+                        .WithIntent(IntentKind.Copy, state.CurrentUrl)
                 ],
                 tools.Length > 0
                     ? HStack(Space.Xs, [.. tools.Take(12).Select(static tool => (Node)StatusPill(StatusKind.Idle, tool))])
                     : MutedText("No tools discovered yet. Re-probe once the CRM answers."),
-                MutedText("@Ino and your apps can use these tools in any chat. If the CRM below stays blank, your browser blocks embedding it: open it in its own tab.")
+                MutedText("@Ino and your apps can use these tools in any chat. If the CRM below stays blank, your browser blocks embedding it: copy its link and open it in a new tab.")
             ]
         ];
     }
@@ -371,15 +371,15 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             ? state.DiscoveredTools.Select(static t => (IReadOnlyList<string>)[t]).ToArray()
             : [["No MCP tools discovered yet"]];
 
-        return Card("Connected CRM & Live MCP Tools Inspector", "If your browser blocks embedded iframes (X-Frame-Options: DENY), launch Muncly CRM directly in a top-level tab.")
+        return Card("Connected CRM & Live MCP Tools Inspector", "If your browser blocks embedding the CRM, copy its link and open it in a new tab.")
             .Style(OsMixStyles.Card())[
             VStack(Space.Sm)[
                 HStack(Space.Sm)[
                     StatusPill(statusKind, statusLabel),
-                    PrimaryButton("Open Muncly CRM in Browser ↗", "external-link")
+                    PrimaryButton("Copy Muncly CRM link", "copy")
                         .Key("muncly:inspector-open-browser")
                         .Small()
-                        .WithIntent(IntentKind.OpenWindow, state.CurrentUrl)
+                        .WithIntent(IntentKind.Copy, state.CurrentUrl)
                 ],
                 Table(
                     "Connection details",
