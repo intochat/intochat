@@ -27,9 +27,6 @@ internal sealed record EngineerLiveContext(
     ITraceReader? TraceReader = null,
     IReadOnlyList<(string ScreenName, IScreen Screen)>? Screens = null,
     EngineerVerificationPlan? VerificationPlan = null,
-    string? WorktreePath = null,
-    string? Goal = null,
-    IReadOnlyList<string>? ChangedFiles = null,
     string? CommitSha = null,
     string? BrainId = null);
 

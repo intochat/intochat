@@ -8,6 +8,7 @@ using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Deployment;
 using IntoChat.OS;
 using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Mcp;
@@ -33,8 +34,7 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
     private readonly ICandidateHost? _candidateHost;
     private readonly IIntoChatOSBrains? _brains;
     private readonly IClusterHost? _cluster;
-    private readonly IHttpClientFactory? _httpClientFactory;
-    private readonly HttpClient? _httpClient;
+    private readonly LiveHttpProber _httpProber;
     private readonly TimeSpan _healthBudget;
     private readonly ILogger _logger;
 
@@ -63,10 +63,9 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         _candidateHost = candidateHost;
         _brains = brains;
         _cluster = cluster;
-        _httpClientFactory = httpClientFactory;
-        _httpClient = httpClient;
         _healthBudget = healthBudget is { } b && b > TimeSpan.Zero ? b : DefaultHealthBudget;
         _logger = logger ?? OsConsoleLog.For<CandidateLiveVerifier>();
+        _httpProber = new LiveHttpProber(httpClientFactory, httpClient, _logger);
     }
 
     public bool IsConfigured => _candidateHost is not null;
@@ -410,11 +409,6 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         string? expectedSubstring,
         CancellationToken ct)
     {
-        if (_httpClientFactory is null && _httpClient is null)
-        {
-            return new EngineerLiveProbe(probeName, "mcp", false, 503, $"No HttpClient or IHttpClientFactory configured for MCP '{toolName}' at '{mcpUrl}'; fail-closed policy refused.");
-        }
-
         var payload = JsonSerializer.Serialize(new
         {
             jsonrpc = "2.0",
@@ -423,46 +417,16 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
             @params = new { name = toolName, arguments },
         });
 
-        try
+        var outcome = await _httpProber.PostJsonAsync(mcpUrl, payload, $"MCP '{toolName}'", ct: ct).ConfigureAwait(false);
+        if (!outcome.Passed)
         {
-            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            HttpResponseMessage response;
-            HttpClient? ownedClient = null;
-            try
-            {
-                if (_httpClientFactory is not null)
-                {
-                    ownedClient = _httpClientFactory.CreateClient();
-                    ownedClient.Timeout = TimeSpan.FromSeconds(20);
-                    response = await ownedClient.PostAsync(new Uri(mcpUrl), content, ct).ConfigureAwait(false);
-                }
-                else
-                {
-                    response = await _httpClient!.PostAsync(new Uri(mcpUrl), content, ct).ConfigureAwait(false);
-                }
-
-                using (response)
-                {
-                    var code = (int)response.StatusCode;
-                    var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                    if (code is < 200 or >= 300)
-                    {
-                        return new EngineerLiveProbe(probeName, "mcp", false, code, $"MCP {toolName} -> HTTP {code}: {Truncate(body, 200)}");
-                    }
-
-                    return ValidateMcpJsonRpcBody(probeName, toolName, body, expectedSubstring, code);
-                }
-            }
-            finally
-            {
-                ownedClient?.Dispose();
-            }
+            var detail = outcome.Body is not null
+                ? $"MCP {toolName} -> HTTP {outcome.StatusCode}: {Truncate(outcome.Body, 200)}"
+                : outcome.Detail;
+            return new EngineerLiveProbe(probeName, "mcp", false, outcome.StatusCode ?? 503, detail);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, $"Candidate MCP JSON-RPC call '{toolName}' failed for '{mcpUrl}'.");
-            return new EngineerLiveProbe(probeName, "mcp", false, 503, $"MCP {toolName} failed for '{mcpUrl}': {ex.Message}");
-        }
+
+        return ValidateMcpJsonRpcBody(probeName, toolName, outcome.Body ?? string.Empty, expectedSubstring, outcome.StatusCode ?? 200);
     }
 
     internal static EngineerLiveProbe ValidateMcpJsonRpcBody(
@@ -561,25 +525,8 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
 
     private async Task<EngineerLiveProbe> ProbeHttpAsync(string probeName, string category, string url, CancellationToken ct)
     {
-        if (_httpClientFactory is null && _httpClient is null)
-        {
-            return new EngineerLiveProbe(probeName, category, false, 503, $"No HttpClient or IHttpClientFactory configured to probe '{url}'; fail-closed policy refused.");
-        }
-
-        try
-        {
-            using var owned = _httpClientFactory?.CreateClient();
-            owned?.Timeout = TimeSpan.FromSeconds(15);
-            var client = owned ?? _httpClient!;
-            using var response = await client.GetAsync(new Uri(url), ct).ConfigureAwait(false);
-            var code = (int)response.StatusCode;
-            return new EngineerLiveProbe(probeName, category, code is >= 200 and < 400, code, $"GET {url} -> HTTP {code}");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(ex, $"Candidate HTTP probe failed for '{url}'.");
-            return new EngineerLiveProbe(probeName, category, false, 503, $"Candidate HTTP probe failed for '{url}': {ex.Message}");
-        }
+        var outcome = await _httpProber.GetAsync(url, probeName, ct: ct).ConfigureAwait(false);
+        return new EngineerLiveProbe(probeName, category, outcome.Passed, outcome.StatusCode, outcome.Detail);
     }
 
     private static void RecordProbe(
@@ -592,8 +539,7 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         ref int errorLogs)
     {
         probes.Add(probe);
-        if (probe.HttpStatus is >= 400 and < 500) { count4xx++; }
-        if (probe.HttpStatus is >= 500) { count5xx++; }
+        LiveHttpProber.TallyStatus(probe.HttpStatus, ref count4xx, ref count5xx);
         if (!probe.Passed) { errorLogs++; }
         traces.Add($"{tracePrefix} status={probe.HttpStatus?.ToString(CultureInfo.InvariantCulture) ?? "err"} passed={probe.Passed}");
     }

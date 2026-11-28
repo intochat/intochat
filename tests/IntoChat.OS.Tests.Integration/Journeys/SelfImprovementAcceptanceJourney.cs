@@ -127,12 +127,10 @@ public sealed class SelfImprovementAcceptanceJourney
             var buildVerifier = new ContentInspectingBuildVerifier();
             var liveVerifierCalls = 0;
             using var liveVerifier = new EngineerLiveVerifier(
-                candidateVerifier: (ctx, _) =>
+                candidateHostVerifier: new FakeEngineerCandidateHostVerifier((req, _) =>
                 {
                     Interlocked.Increment(ref liveVerifierCalls);
-                    Assert.NotNull(ctx.VerificationPlan);
-                    Assert.Equal("/health", ctx.VerificationPlan!.HealthPath);
-                    Assert.True(ctx.VerificationPlan.RequireZeroErrorSpans);
+                    Assert.Equal("/health", req.HealthPath);
                     return Task.FromResult(new EngineerLiveReport(
                         Succeeded: true,
                         HostHealthy: true,
@@ -149,7 +147,7 @@ public sealed class SelfImprovementAcceptanceJourney
                         ],
                         TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
                         Summary: "Candidate healthy: /health 200, MCP probes passed, 0 error spans."));
-                });
+                }));
 
             var candidateHost = new TrackingCandidateHost(beforeSha);
             var clusterHost = new FakeClusterHost { Current = beforeSha };
