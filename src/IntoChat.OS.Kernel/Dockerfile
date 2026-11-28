@@ -59,7 +59,9 @@ RUN flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub \
 # 1. Every static relative import of each bundle must resolve as the endpoint resolves it (ArtCraftBundleLayout.Resolve: the
 #    path itself, or a nested ./snippets/ import from the bundle root), so a release whose modules would not load fails here.
 # 2. Brotli and gzip sidecars for the compressible assets (ArtCraftBundleLayout's list); the endpoint sends them as they are.
-#    PhotoCraft's app/*.part-* are gzip data already and are served byte for byte.
+#    PhotoCraft's app/*.part-* are gzip data already and are served byte for byte. The wasm modules are hundreds of MB:
+#    brotli -q 11 over them one at a time took 26 minutes and timed the release out, so the files compress in parallel at
+#    -q 10 (about half the time of -q 11, under 4% larger).
 RUN <<'ARTCRAFT'
 set -eu
 for bundle in /workspace/build/web/artcraft/*/; do
@@ -76,7 +78,7 @@ for bundle in /workspace/build/web/artcraft/*/; do
   done
 done
 find /workspace/build/web/artcraft -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' \) \
-  -exec sh -c 'gzip -9 -k -f "$1" && brotli -q 11 -k -f "$1"' _ {} \;
+  -print0 | xargs -0 -n 1 -P "$(nproc)" sh -c 'gzip -9 -k -f "$1" && brotli -q 10 -k -f "$1"' _
 ARTCRAFT
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
