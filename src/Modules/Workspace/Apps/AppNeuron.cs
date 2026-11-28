@@ -759,6 +759,12 @@ internal sealed partial class AppNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
         ArgumentNullException.ThrowIfNull(input);
         string[] operations = [.. State.Manifest!.Operations.Select(candidate => candidate.Name)];
+        // A shell opens every app with a parameterless open, declared or not. Opening is idempotent: an app that declares no
+        // open has nothing to react to, so the call activates it and answers without publishing a request.
+        if (IsParameterlessOpen(operation, input) && !operations.Contains(OpenOperation, StringComparer.Ordinal))
+        {
+            return Guid.NewGuid();
+        }
         await Check("Request",
             new OperationIsDeclared(operation, operations, Name()),
             new RequestPayloadFits(input.Length));
@@ -773,6 +779,12 @@ internal sealed partial class AppNeuron(
         await Save(next, new AppRequested(operation, input, id));
         return id;
     }
+
+    internal const string OpenOperation = "open";
+
+    internal static bool IsParameterlessOpen(string operation, string input)
+        => string.Equals(operation, OpenOperation, StringComparison.Ordinal)
+            && input.Trim() is "" or "{}" or "null" or "\"\"";
 
     private void Record(AppState next)
     {

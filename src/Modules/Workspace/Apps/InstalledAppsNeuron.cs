@@ -13,14 +13,18 @@ namespace IntoChat.OS.Modules.Apps;
 /// Merges compiled apps (<see cref="FeatureCatalog"/> / <see cref="ComponentManifests"/>),
 /// runtime <see cref="IApp"/> instances (concurrently, skipping compiled IDs), and deployed
 /// <see cref="ISynapseStudio"/> micro-app units into a single ordered <see cref="AppTile"/> list.
-/// Excludes <see cref="AppManifest.Headless"/> apps and <see cref="ShippedApps.Services"/>.
+/// Excludes <see cref="AppManifest.Headless"/> apps, <see cref="ShippedApps.Services"/>, and the developer tools
+/// <see cref="AppVisibilityPolicy"/> hides from this caller.
 /// </summary>
 [Neuron("apps.installed")]
 internal sealed class InstalledAppsNeuron(
     FeatureCatalog? catalog = null,
     INeuronProxies? proxies = null,
-    IBrainObserver? observer = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
+    IBrainObserver? observer = null,
+    global::Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
 {
+    private readonly AppVisibilityPolicy visibility = new(configuration);
+
     public async Task<AppTile[]> List()
     {
         var scope = Id.Brain.Value;
@@ -167,6 +171,7 @@ internal sealed class InstalledAppsNeuron(
         }
 
         return [.. tiles
+            .Where(t => visibility.Visible(t.Id, t.Category, caller, scope))
             .OrderBy(static t => t.Dock ?? int.MaxValue)
             .ThenBy(static t => t.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static t => t.Id, StringComparer.Ordinal)];
