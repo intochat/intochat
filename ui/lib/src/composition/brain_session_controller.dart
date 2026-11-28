@@ -8,6 +8,7 @@ import '../design/app_tile.dart' show IcAppIcon;
 import '../design/smart_app_tile_spec.dart';
 import '../nodes/node_context.dart';
 import '../theme/ui_tokens.dart' show IcStylePreset;
+import 'folded_apps.dart';
 import 'shell_activation.dart';
 
 /// Allowed shell-originated `(scope, operation)` requests for `requestApp`.
@@ -306,7 +307,7 @@ class BrainSessionController extends ChangeNotifier {
         (_knowsAppOverride(app) || _knowsAppOverride(norm))) {
       return true;
     }
-    if (_installedApps.contains(norm)) return true;
+    if (_installedApps.contains(norm) || isFoldedApp(norm)) return true;
     final proj = _projection;
     if (proj != null) {
       for (final tile in proj.tiles) {

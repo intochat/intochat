@@ -70,6 +70,18 @@ public sealed class CloudProductReadinessGauntletFacts : IDisposable
         Assert.Equal("billing", SettingsAppState.NormalizeSection("compute"));
     }
 
+    // The shell's intent gate admits a folded app by id; its mirror must list exactly the server's folded apps.
+    [Fact]
+    public void TheShellsFoldedAppsMirrorTheServersFoldedApps()
+    {
+        var mirror = File.ReadAllText(Assert.Single(Directory.EnumerateFiles(Path.Combine(TestHome.RepoRoot(), "ui", "lib"), "folded_apps.dart", SearchOption.AllDirectories)));
+        var listed = System.Text.RegularExpressions.Regex.Match(mirror, @"foldedApps = \{(?<ids>[^}]*)\}").Groups["ids"].Value
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static id => id.Trim('\'')).Order().ToArray();
+
+        Assert.Equal(AppVisibilityPolicy.FoldedApps.Order().ToArray(), listed);
+    }
+
     [Fact]
     public void ChatsAddFriendLandsOnTheTeamSectionThatTakesAnAtHandleAndAFriendCode()
     {
