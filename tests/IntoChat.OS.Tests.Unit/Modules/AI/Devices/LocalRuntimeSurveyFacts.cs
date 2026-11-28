@@ -90,7 +90,7 @@ public sealed class LocalRuntimeSurveyFacts
 
         public IChatClient Chat(ModelId id) => throw new NotSupportedException();
 
-private async IAsyncEnumerable<ModelCard> Throwing()
+        private async IAsyncEnumerable<ModelCard> Throwing()
         {
             await Task.CompletedTask;
             if (Failure() is { } error)
