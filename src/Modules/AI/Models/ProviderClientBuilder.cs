@@ -274,8 +274,7 @@ internal sealed class ProviderClientBuilder
 
         if (card.Where == Where.Device)
         {
-            var logger = LoggerFactory?.CreateLogger<ProviderClientBuilder>();
-            var runtime = await _inventory.FindInstalledRuntimeAsync(card.Id, logger, ct).ConfigureAwait(false);
+            var runtime = await _inventory.FindInstalledRuntimeAsync(card.Id, ct).ConfigureAwait(false);
             if (runtime is null)
             {
                 return new Voice<T>(null, card.Id, $"{card.Name} is not installed for the {role} role.");

@@ -19,6 +19,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Host` (`IBrainMembership`, `IClusterMembershipFeed`, `ICluster`, `IConfinedProcessRunner`, `IHostedAppTypes`, `IIntoChatOSBrains`, `IKernel`, `ILicenseCheck`, `IModuleTypeSource`, `IProcessRunner`, `ITopologyModule`).
+Contracts: assembly `IntoChat.OS.Host` (`IBrainMembership`, `IClusterMembershipFeed`, `ICluster`, `IConfinedProcessRunner`, `IHardwareProbe`, `IHostedAppTypes`, `IIntoChatOSBrains`, `IKernel`, `ILicenseCheck`, `IModuleTypeSource`, `IProcessRunner`, `ITopologyModule`).
 Hosting: runs in process.
 <!-- END GENERATED -->

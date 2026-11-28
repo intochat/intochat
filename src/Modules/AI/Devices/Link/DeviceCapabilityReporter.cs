@@ -56,7 +56,7 @@ internal sealed class DeviceCapabilityReporter
         IClientEngineeringConsent? engineeringConsent = null)
     {
         _cloud = cloud;
-        _runtimes = OrderRuntimes(runtimes);
+        _runtimes = LocalRuntimeSurvey.Order(runtimes);
         _thisMachine = thisMachine;
         _logger = logger;
         _clock = clock;
@@ -259,46 +259,11 @@ internal sealed class DeviceCapabilityReporter
     private async Task<Dictionary<string, (ILocalRuntime Runtime, ModelCard Card)>> CollectReadyModelsAsync(CancellationToken ct)
     {
         var ready = new Dictionary<string, (ILocalRuntime Runtime, ModelCard Card)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var runtime in _runtimes)
+        foreach (var (runtime, _, installed) in await LocalRuntimeSurvey.ReadAsync(_runtimes, ct).ConfigureAwait(false))
         {
-            RuntimeStatus probe;
-            try
+            foreach (var card in installed.Where(static card => card.Can.HasFlag(Abilities.Text)))
             {
-                probe = await runtime.Probe(ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                _logger.LogDebug(error, "Skipping unreachable local runtime {RuntimeId}.", runtime.Id.Value);
-                continue;
-            }
-
-            if (!probe.Reachable)
-            {
-                continue;
-            }
-
-            try
-            {
-                await foreach (var card in runtime.Installed(ct).ConfigureAwait(false))
-                {
-                    if (!card.Can.HasFlag(Abilities.Text))
-                    {
-                        continue;
-                    }
-                    ready.TryAdd(card.Id.Value, (runtime, card));
-                }
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception error)
-            {
-                _logger.LogDebug(error, "Could not list installed models on runtime {RuntimeId}.", runtime.Id.Value);
+                ready.TryAdd(card.Id.Value, (runtime, card));
             }
         }
         return ready;
@@ -344,9 +309,4 @@ internal sealed class DeviceCapabilityReporter
         }
         return true;
     }
-
-    private static ILocalRuntime[] OrderRuntimes(IEnumerable<ILocalRuntime> runtimes)
-        => [.. runtimes
-            .OrderBy(static r => r.Id == RuntimeId.Ollama ? 0 : r.Id == RuntimeId.FoundryLocal ? 1 : 2)
-            .ThenBy(static r => r.Id.Value, StringComparer.Ordinal)];
 }

@@ -3,7 +3,7 @@ using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -129,7 +129,7 @@ public static partial class AIHostingExtensions
             }
         }
 
-        private static readonly Lazy<bool> NvidiaGpuAvailable = new(DetectNvidiaGpu);
+        private static readonly Lazy<bool> NvidiaGpuAvailable = new(static () => NvidiaSmi.Query().Length > 0);
 
         private IResourceBuilder<OllamaResource> AddOllama()
         {
@@ -148,22 +148,6 @@ public static partial class AIHostingExtensions
                 .WithLegacyContainerCleanup(brain.ApplicationBuilder)
                 .WithOpenWebUI(openwebui => openwebui.WithLifetime(ContainerLifetime.Persistent))
                 .WithParentRelationship(module);
-        }
-
-        private static bool DetectNvidiaGpu()
-        {
-            try
-            {
-                var result = HostProcess.Run(new HostProcessRequest("nvidia-smi", ["--query-gpu=name", "--format=csv,noheader"])
-                {
-                    Timeout = TimeSpan.FromSeconds(2),
-                });
-                return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.Output);
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or TimeoutException)
-            {
-                return false;
-            }
         }
     }
 

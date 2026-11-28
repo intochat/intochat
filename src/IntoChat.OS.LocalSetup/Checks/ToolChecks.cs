@@ -1,4 +1,5 @@
 using System.Text.Json;
+using IntoChat.OS.Host.Devices;
 
 namespace IntoChat.OS.LocalSetup.Checks;
 
@@ -53,15 +54,8 @@ public sealed class GpuCheck : IPreflightCheck
 
     public async Task<IReadOnlyList<CheckResult>> RunAsync(PreflightContext context, CancellationToken cancellationToken)
     {
-        var result = await context.Environment.RunAsync("nvidia-smi", ["--query-gpu=name,memory.total", "--format=csv,noheader"], cancellationToken).ConfigureAwait(false);
-        string? first = null;
-        if (result.ExitCode == 0)
-        {
-            var text = result.StdoutText.AsSpan().TrimStart();
-            var lineEnd = text.IndexOfAny('\r', '\n');
-            var line = (lineEnd >= 0 ? text[..lineEnd] : text).Trim();
-            first = line.IsEmpty ? null : line.ToString();
-        }
+        var result = await context.Environment.RunAsync(NvidiaSmi.FileName, NvidiaSmi.Arguments, cancellationToken).ConfigureAwait(false);
+        var first = result.ExitCode == 0 ? NvidiaSmi.Parse(result.StdoutText).FirstOrDefault() : null;
         return [first is null
             ? CheckResult.Warn(Id, "No NVIDIA GPU detected; CPU mode, expect slow answers.", "Install a current NVIDIA driver, or accept CPU mode (qwen3.5:2b is faster: --model qwen3.5:2b).")
             : CheckResult.Pass(Id, $"NVIDIA GPU: {first}.")];

@@ -2,9 +2,8 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Errors;
 using DigitalBrain.Identity.Local.Machine;
-using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Link;
 
@@ -26,7 +25,7 @@ internal sealed partial class DeviceNeuron(
     private partial IModelCatalog ModelCatalog { get; }
     private const int MaxRecent = 20;
 
-    private readonly ILocalRuntime[] _runtimes = OrderRuntimes(runtimes);
+    private readonly ILocalRuntime[] _runtimes = LocalRuntimeSurvey.Order(runtimes);
 
     private string KeyMachineId => Id.Key.StartsWith("devices/", StringComparison.Ordinal)
         ? Id.Key["devices/".Length..]
@@ -338,14 +337,14 @@ internal sealed partial class DeviceNeuron(
     {
         foreach (var runtime in _runtimes)
         {
-            var installed = await CollectSafeAsync(runtime.Installed(ct), runtime.Id, "installed").ConfigureAwait(true);
+            var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(true);
             var hit = installed.FirstOrDefault(c => string.Equals(c.Id.Value, model.Value, StringComparison.OrdinalIgnoreCase));
             if (hit is not null)
             {
                 return new ResolvedModel(runtime, hit, IsInstalled: true);
             }
 
-            var catalog = await CollectSafeAsync(runtime.Catalog(ct), runtime.Id, "catalog").ConfigureAwait(true);
+            var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct).ConfigureAwait(true);
             var catalogHit = catalog.FirstOrDefault(c => string.Equals(c.Id.Value, model.Value, StringComparison.OrdinalIgnoreCase));
             if (catalogHit is not null)
             {
@@ -381,60 +380,13 @@ internal sealed partial class DeviceNeuron(
     private static bool IsActiveState(InstallState state)
         => state is InstallState.Queued or InstallState.Downloading or InstallState.Verifying;
 
-    private static ILocalRuntime[] OrderRuntimes(IEnumerable<ILocalRuntime> runtimes)
-        => [.. runtimes.OrderBy(static r => r.Id == RuntimeId.Ollama ? 0 : r.Id == RuntimeId.FoundryLocal ? 1 : 2)
-            .ThenBy(static r => r.Id.Value, StringComparer.Ordinal)];
-
-    private static async Task<(ILocalRuntime Runtime, RuntimeStatus Probe, List<ModelCard> Installed, HashSet<ModelId> Loaded, List<ModelCard> Catalog)> ReadRuntimeAsync(ILocalRuntime runtime)
+    private static async Task<(ILocalRuntime Runtime, RuntimeStatus Probe, ModelCard[] Installed, HashSet<ModelId> Loaded, ModelCard[] Catalog)> ReadRuntimeAsync(ILocalRuntime runtime)
     {
-        var probe = await SafeProbeAsync(runtime).ConfigureAwait(true);
-        var installed = await CollectSafeAsync(runtime.Installed(CancellationToken.None), runtime.Id, "installed").ConfigureAwait(true);
-        var loaded = await SafeLoadedAsync(runtime).ConfigureAwait(true);
-        var catalog = await CollectSafeAsync(runtime.Catalog(CancellationToken.None), runtime.Id, "catalog").ConfigureAwait(true);
+        var ct = CancellationToken.None;
+        var probe = await LocalRuntimeSurvey.ProbeAsync(runtime, ct).ConfigureAwait(true);
+        var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(true);
+        var loaded = await LocalRuntimeSurvey.LoadedAsync(runtime, ct).ConfigureAwait(true);
+        var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct).ConfigureAwait(true);
         return (runtime, probe, installed, loaded, catalog);
-    }
-
-    private static async Task<RuntimeStatus> SafeProbeAsync(ILocalRuntime runtime)
-    {
-        try
-        {
-            return await runtime.Probe(CancellationToken.None).ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<DeviceNeuron>().LogSwallowed(error, $"probing runtime '{runtime.Id.Value}'");
-            return new RuntimeStatus(runtime.Id, Reachable: false, Version: null, Endpoint: null);
-        }
-    }
-
-    private static async Task<HashSet<ModelId>> SafeLoadedAsync(ILocalRuntime runtime)
-    {
-        try
-        {
-            var loaded = await runtime.Loaded(CancellationToken.None).ConfigureAwait(true);
-            return [.. loaded];
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<DeviceNeuron>().LogSwallowed(error, $"reading loaded models from runtime '{runtime.Id.Value}'");
-            return [];
-        }
-    }
-
-    private static async Task<List<ModelCard>> CollectSafeAsync(IAsyncEnumerable<ModelCard> source, RuntimeId runtimeId, string kind)
-    {
-        var list = new List<ModelCard>();
-        try
-        {
-            await foreach (var card in source.ConfigureAwait(true))
-            {
-                list.Add(card);
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<DeviceNeuron>().LogSwallowed(error, $"reading {kind} models from runtime '{runtimeId.Value}'");
-        }
-        return list;
     }
 }

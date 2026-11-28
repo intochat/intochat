@@ -5,6 +5,7 @@ using DigitalBrain.Modules.Options;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
 using IntoChat.OS.Modules.Devices.Runtimes.SherpaOnnx;

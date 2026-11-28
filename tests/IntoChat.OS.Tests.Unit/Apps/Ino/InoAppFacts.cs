@@ -23,6 +23,7 @@ using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;

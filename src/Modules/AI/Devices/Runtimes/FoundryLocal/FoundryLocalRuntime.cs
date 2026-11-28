@@ -2,6 +2,7 @@ using System.ClientModel;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using DigitalBrain.Log;
+using IntoChat.OS.Host.Devices;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.FoundryLocal;
