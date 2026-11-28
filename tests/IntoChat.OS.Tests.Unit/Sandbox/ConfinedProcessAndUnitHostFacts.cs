@@ -471,7 +471,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
                 Assert.True(Directory.Exists(sessionTempDir));
 
                 // Verify live kernel Job Object enforces all 4 limits + 0xFF UI restrictions unconditionally.
-                var windowsSession = Assert.IsType<WindowsAppContainerRunner.WindowsConfinedProcessSession>(session);
+                var windowsSession = Assert.IsType<WindowsConfinedProcessSession>(session);
                 var liveLimits = windowsSession.QueryJobLimits();
                 Assert.Equal(16u, liveLimits.ActiveProcessLimit);
                 Assert.Equal(1024UL * 1024UL * 1024UL, liveLimits.JobMemoryLimitBytes);

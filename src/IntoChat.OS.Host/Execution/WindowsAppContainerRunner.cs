@@ -1,10 +1,8 @@
 // os-only: Windows Job Object + AppContainer / LPAC process confinement runner (Paper 19 invariants).
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -44,16 +42,9 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
         uint dwCapabilityCount,
         out IntPtr ppSidAppContainerSid);
 
-    internal readonly record struct WindowsJobLimitSummary(
-        uint LimitFlags,
-        uint ActiveProcessLimit,
-        ulong JobMemoryLimitBytes,
-        uint UiRestrictionFlags);
-
-    // Instance-scoped cache (never static, respecting StaticCacheFacts) to skip redundant ReadAndExecute grants.
-    private readonly ConcurrentDictionary<string, byte> _aclCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger<WindowsAppContainerRunner>? _logger;
     private readonly CreateAppContainerProfileDelegate _createAppContainerProfile;
+    private readonly WindowsAppContainerAclManager _aclManager;
 
     public WindowsAppContainerRunner(ILogger<WindowsAppContainerRunner>? logger = null)
         : this(logger, Native.CreateAppContainerProfile)
@@ -66,7 +57,11 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
     {
         _logger = logger;
         _createAppContainerProfile = createAppContainerProfile ?? Native.CreateAppContainerProfile;
+        _aclManager = new WindowsAppContainerAclManager(logger);
     }
+
+    internal static WindowsJobLimitSummary ComputeJobLimits(ConfinementSpec spec)
+        => WindowsJobObjectHost.ComputeLimits(spec);
 
     public static IReadOnlyDictionary<string, string> BuildCleanEnvironmentDictionary(ConfinementSpec spec, string tempDirectory)
     {
@@ -180,7 +175,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
         var unicodeEnvBlock = BuildUnicodeEnvironmentBlock(cleanDict);
         var commandLineText = FormatCommandLine(spec.ExecutablePath, spec.Arguments);
 
-        var job = CreateConfiguredJobObject(spec, out var iocp);
+        var jobHost = WindowsJobObjectHost.Create(spec);
         var grantedWorkDirs = new List<(string Folder, SecurityIdentifier Sid)>();
 
         IntPtr outRead = IntPtr.Zero, outWrite = IntPtr.Zero;
@@ -205,7 +200,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
                 tempDir,
                 commandLineText,
                 unicodeEnvBlock,
-                job,
+                jobHost.JobHandle,
                 inRead,
                 outWrite,
                 errWrite,
@@ -239,11 +234,11 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             errRead = IntPtr.Zero;
 
             return new WindowsConfinedProcessSession(
-                this,
                 procInfo.dwProcessId,
                 processHandle,
-                job,
-                iocp,
+                jobHost,
+                _aclManager,
+                _logger,
                 effectiveMode,
                 tempDir,
                 stdinWriter,
@@ -260,11 +255,9 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             if (errRead != IntPtr.Zero) { _ = Native.CloseHandle(errRead); }
             if (errWrite != IntPtr.Zero) { _ = Native.CloseHandle(errWrite); }
 
-            TerminateAndDrainJob(job, iocp);
-            if (job != IntPtr.Zero) { _ = Native.CloseHandle(job); }
-            if (iocp != IntPtr.Zero) { _ = Native.CloseHandle(iocp); }
-
-            RevokeGrantedAccess(grantedWorkDirs);
+            // Paper 19 invariant: terminate & drain Job Object BEFORE revoking ACLs or purging tempDir.
+            jobHost.Dispose();
+            _aclManager.RevokeGrantedAccess(grantedWorkDirs);
             TryPurgeDirectory(tempDir, _logger);
             throw;
         }
@@ -282,120 +275,48 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             return await posix.RunAsync(spec, cancellationToken).ConfigureAwait(false);
         }
 
-        var workDir = Path.GetFullPath(spec.WorkingDirectory);
-        var tempDir = CreateSessionTempDirectory(spec.SandboxId);
-        Directory.CreateDirectory(workDir);
-
-        var cleanDict = BuildCleanEnvironmentDictionary(spec, tempDir);
-        var unicodeEnvBlock = BuildUnicodeEnvironmentBlock(cleanDict);
-        var commandLineText = FormatCommandLine(spec.ExecutablePath, spec.Arguments);
-
         var sw = Stopwatch.StartNew();
-        var job = CreateConfiguredJobObject(spec, out var iocp);
-        var grantedWorkDirs = new List<(string Folder, SecurityIdentifier Sid)>();
+        await using var session = StartSession(spec);
 
-        IntPtr outRead = IntPtr.Zero, outWrite = IntPtr.Zero;
-        IntPtr errRead = IntPtr.Zero, errWrite = IntPtr.Zero;
-        IntPtr inRead = IntPtr.Zero, inWrite = IntPtr.Zero;
+        // Close stdin write end immediately so interactive prompts inside confined tools receive EOF instead of hanging.
+        session.StandardInput.Close();
+
+        var stdoutTask = session.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var stderrTask = session.StandardError.ReadToEndAsync(CancellationToken.None);
+
+        var timedOut = false;
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(spec.EffectiveTimeout);
 
         try
         {
-            var sa = new Native.SECURITY_ATTRIBUTES
-            {
-                nLength = Marshal.SizeOf<Native.SECURITY_ATTRIBUTES>(),
-                bInheritHandle = 1,
-            };
-
-            CreateInheritableChildPipe(ref sa, childReads: false, out outRead, out outWrite);
-            CreateInheritableChildPipe(ref sa, childReads: false, out errRead, out errWrite);
-            CreateInheritableChildPipe(ref sa, childReads: true, out inRead, out inWrite);
-
-            // Close stdin write end immediately so interactive prompts inside confined tools receive EOF instead of hanging.
-            _ = Native.CloseHandle(inWrite);
-            inWrite = IntPtr.Zero;
-
-            var procInfo = LaunchWithFallback(
-                spec,
-                workDir,
-                tempDir,
-                commandLineText,
-                unicodeEnvBlock,
-                job,
-                inRead,
-                outWrite,
-                errWrite,
-                grantedWorkDirs,
-                out var effectiveMode);
-
-            // Parent must close child ends of stdio pipes immediately so EOF propagates cleanly when child exits.
-            _ = Native.CloseHandle(inRead);
-            inRead = IntPtr.Zero;
-            _ = Native.CloseHandle(outWrite);
-            outWrite = IntPtr.Zero;
-            _ = Native.CloseHandle(errWrite);
-            errWrite = IntPtr.Zero;
-            _ = Native.CloseHandle(procInfo.hThread);
-
-            using var processHandle = new SafeProcessHandle(procInfo.hProcess, ownsHandle: true);
-            using var stdoutReader = new StreamReader(new FileStream(new SafeFileHandle(outRead, ownsHandle: true), FileAccess.Read), Encoding.UTF8);
-            outRead = IntPtr.Zero;
-            using var stderrReader = new StreamReader(new FileStream(new SafeFileHandle(errRead, ownsHandle: true), FileAccess.Read), Encoding.UTF8);
-            errRead = IntPtr.Zero;
-
-            var stdoutTask = stdoutReader.ReadToEndAsync(CancellationToken.None);
-            var stderrTask = stderrReader.ReadToEndAsync(CancellationToken.None);
-
-            var timedOut = false;
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(spec.EffectiveTimeout);
-
-            try
-            {
-                await WaitForProcessHandleAsync(processHandle, timeoutCts.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                timedOut = true;
-            }
-            catch (OperationCanceledException)
-            {
-                TerminateAndDrainJob(job, iocp);
-                throw;
-            }
-
-            // Paper 19 invariant: always terminate & drain the entire Job Object BEFORE revoking any temporary ACLs.
-            TerminateAndDrainJob(job, iocp);
-
-            _ = Native.GetExitCodeProcess(processHandle, out var rawExitCode);
-
-            var stdout = await stdoutTask.ConfigureAwait(false);
-            var stderr = await stderrTask.ConfigureAwait(false);
-            sw.Stop();
-
-            return new ConfinedProcessResult(
-                ExitCode: timedOut ? -1 : unchecked((int)rawExitCode),
-                StandardOutput: stdout,
-                StandardError: stderr,
-                TimedOut: timedOut,
-                Duration: sw.Elapsed,
-                EffectiveMode: effectiveMode);
+            await session.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
         }
-        finally
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            if (inRead != IntPtr.Zero) { _ = Native.CloseHandle(inRead); }
-            if (inWrite != IntPtr.Zero) { _ = Native.CloseHandle(inWrite); }
-            if (outRead != IntPtr.Zero) { _ = Native.CloseHandle(outRead); }
-            if (outWrite != IntPtr.Zero) { _ = Native.CloseHandle(outWrite); }
-            if (errRead != IntPtr.Zero) { _ = Native.CloseHandle(errRead); }
-            if (errWrite != IntPtr.Zero) { _ = Native.CloseHandle(errWrite); }
-
-            TerminateAndDrainJob(job, iocp);
-            if (job != IntPtr.Zero) { _ = Native.CloseHandle(job); }
-            if (iocp != IntPtr.Zero) { _ = Native.CloseHandle(iocp); }
-
-            RevokeGrantedAccess(grantedWorkDirs);
-            TryPurgeDirectory(tempDir, _logger);
+            timedOut = true;
         }
+        catch (OperationCanceledException)
+        {
+            session.Kill();
+            throw;
+        }
+
+        // Paper 19 invariant: always terminate & drain the entire Job Object BEFORE reading final exit code/pipes or revoking ACLs.
+        session.Kill();
+
+        var exitCode = timedOut ? -1 : session.ExitCode;
+        var stdout = await stdoutTask.ConfigureAwait(false);
+        var stderr = await stderrTask.ConfigureAwait(false);
+        sw.Stop();
+
+        return new ConfinedProcessResult(
+            ExitCode: exitCode,
+            StandardOutput: stdout,
+            StandardError: stderr,
+            TimedOut: timedOut,
+            Duration: sw.Elapsed,
+            EffectiveMode: session.EffectiveMode);
     }
 
     private Native.PROCESS_INFORMATION LaunchWithFallback(
@@ -435,10 +356,10 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or UnauthorizedAccessException)
             {
                 // Revoke any partial ACLs granted during the failed AppContainer attempt before falling back.
-                RevokeGrantedAccess(grantedWorkDirs);
+                _aclManager.RevokeGrantedAccess(grantedWorkDirs);
                 grantedWorkDirs.Clear();
 
-                var limits = ComputeJobLimits(spec);
+                var limits = WindowsJobObjectHost.ComputeLimits(spec);
                 if (_logger is not null)
                 {
                     _logger.LogWarning(
@@ -508,7 +429,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             var attrSize = IntPtr.Zero;
             _ = Native.InitializeProcThreadAttributeList(IntPtr.Zero, attributeCount, 0, ref attrSize);
             attrList = Marshal.AllocHGlobal(attrSize);
-            CheckWin32(Native.InitializeProcThreadAttributeList(attrList, attributeCount, 0, ref attrSize), "InitializeProcThreadAttributeList");
+            Native.CheckWin32(Native.InitializeProcThreadAttributeList(attrList, attributeCount, 0, ref attrSize), "InitializeProcThreadAttributeList");
 
             // 1. Explicit handle allowlist (Paper 19 invariant: prevent inheriting parent sockets, files, or tokens).
             var handleArray = Marshal.AllocHGlobal(IntPtr.Size * 3);
@@ -516,7 +437,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             Marshal.WriteIntPtr(handleArray, 0, childStdIn);
             Marshal.WriteIntPtr(handleArray, IntPtr.Size, childStdOut);
             Marshal.WriteIntPtr(handleArray, IntPtr.Size * 2, childStdErr);
-            CheckWin32(
+            Native.CheckWin32(
                 Native.UpdateProcThreadAttribute(
                     attrList,
                     0,
@@ -531,7 +452,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             var jobPtr = Marshal.AllocHGlobal(IntPtr.Size);
             pinned.Add(jobPtr);
             Marshal.WriteIntPtr(jobPtr, job);
-            CheckWin32(
+            Native.CheckWin32(
                 Native.UpdateProcThreadAttribute(
                     attrList,
                     0,
@@ -565,48 +486,14 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
                 }
 
                 var securityId = new SecurityIdentifier(appContainerSid);
-                GrantDirectoryAccess(tempDir, securityId, FileSystemRights.Modify, cacheable: false);
-                grantedWorkDirs.Add((tempDir, securityId));
-
-                if (!string.Equals(workDir, tempDir, StringComparison.OrdinalIgnoreCase))
-                {
-                    GrantDirectoryAccess(workDir, securityId, FileSystemRights.Modify, cacheable: false);
-                    grantedWorkDirs.Add((workDir, securityId));
-                }
-
-                foreach (var rw in spec.ReadWritePaths)
-                {
-                    var fullRw = Path.GetFullPath(rw);
-                    if (Directory.Exists(fullRw)
-                        && !string.Equals(fullRw, workDir, StringComparison.OrdinalIgnoreCase)
-                        && !string.Equals(fullRw, tempDir, StringComparison.OrdinalIgnoreCase))
-                    {
-                        GrantDirectoryAccess(fullRw, securityId, FileSystemRights.Modify, cacheable: false);
-                        grantedWorkDirs.Add((fullRw, securityId));
-                    }
-                }
-
-                foreach (var ro in spec.ReadOnlyPaths)
-                {
-                    var fullRo = Path.GetFullPath(ro);
-                    if (Directory.Exists(fullRo))
-                    {
-                        GrantDirectoryAccess(fullRo, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
-                    }
-                }
-
-                var exeDir = Path.GetDirectoryName(Path.GetFullPath(spec.ExecutablePath));
-                if (!string.IsNullOrEmpty(exeDir) && Directory.Exists(exeDir) && !IsStandardWindowsPackageReadableFolder(exeDir))
-                {
-                    GrantDirectoryAccess(exeDir, securityId, FileSystemRights.ReadAndExecute, cacheable: true);
-                }
+                _aclManager.GrantProcessAccess(spec, workDir, tempDir, securityId, grantedWorkDirs);
 
                 var capPtr = IntPtr.Zero;
                 uint capCount = 0;
                 if (spec.Network == NetworkPolicy.PublicInternetOnly)
                 {
                     // S-1-15-3-1 = internetClient (outbound public internet, still blocks loopback & private LAN).
-                    CheckWin32(Native.ConvertStringSidToSidW("S-1-15-3-1", out capabilitySid), "ConvertStringSidToSidW(internetClient)");
+                    Native.CheckWin32(Native.ConvertStringSidToSidW("S-1-15-3-1", out capabilitySid), "ConvertStringSidToSidW(internetClient)");
                     var sidAndAttributesSize = IntPtr.Size * 2;
                     capPtr = Marshal.AllocHGlobal(sidAndAttributesSize);
                     pinned.Add(capPtr);
@@ -625,7 +512,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
                 pinned.Add(secCapsPtr);
                 Marshal.StructureToPtr(secCaps, secCapsPtr, fDeleteOld: false);
 
-                CheckWin32(
+                Native.CheckWin32(
                     Native.UpdateProcThreadAttribute(
                         attrList,
                         0,
@@ -641,7 +528,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
                     var lpacPolicy = Marshal.AllocHGlobal(sizeof(int));
                     pinned.Add(lpacPolicy);
                     Marshal.WriteInt32(lpacPolicy, Native.PROCESS_CREATION_ALL_APPLICATION_PACKAGES_OPT_OUT);
-                    CheckWin32(
+                    Native.CheckWin32(
                         Native.UpdateProcThreadAttribute(
                             attrList,
                             0,
@@ -666,7 +553,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
             var mutableCmd = new StringBuilder(commandLineText);
             var creationFlags = Native.EXTENDED_STARTUPINFO_PRESENT | Native.CREATE_UNICODE_ENVIRONMENT | Native.CREATE_NO_WINDOW;
 
-            CheckWin32(
+            Native.CheckWin32(
                 Native.CreateProcessW(
                     null,
                     mutableCmd,
@@ -716,255 +603,15 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
         }
     }
 
-    private void GrantDirectoryAccess(string folder, SecurityIdentifier sid, FileSystemRights rights, bool cacheable)
-    {
-        var key = $"{sid.Value}|{folder}|{(int)rights}";
-        if (cacheable && _aclCache.ContainsKey(key))
-        {
-            return;
-        }
-
-        var dirInfo = new DirectoryInfo(folder);
-        var security = dirInfo.GetAccessControl();
-        security.AddAccessRule(new FileSystemAccessRule(
-            sid,
-            rights,
-            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-            PropagationFlags.None,
-            AccessControlType.Allow));
-        dirInfo.SetAccessControl(security);
-
-        if (cacheable)
-        {
-            _aclCache.TryAdd(key, 1);
-        }
-    }
-
-    private void TryRevokeAccess(string folder, SecurityIdentifier sid)
-    {
-        try
-        {
-            if (!Directory.Exists(folder))
-            {
-                return;
-            }
-
-            var dirInfo = new DirectoryInfo(folder);
-            var security = dirInfo.GetAccessControl();
-            security.PurgeAccessRules(sid);
-            dirInfo.SetAccessControl(security);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SystemException)
-        {
-            if (_logger is not null)
-            {
-                _logger.LogDebug(ex, "Could not revoke temporary AppContainer ACL on {Folder}.", folder);
-            }
-            else
-            {
-                Trace.TraceWarning("Could not revoke temporary AppContainer ACL on '{0}': {1}", folder, ex.Message);
-            }
-        }
-    }
-
-    private static bool IsStandardWindowsPackageReadableFolder(string path)
-    {
-        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        return (!string.IsNullOrEmpty(windows) && path.StartsWith(windows, StringComparison.OrdinalIgnoreCase))
-            || (!string.IsNullOrEmpty(programFiles) && path.StartsWith(programFiles, StringComparison.OrdinalIgnoreCase))
-            || (!string.IsNullOrEmpty(programFilesX86) && path.StartsWith(programFilesX86, StringComparison.OrdinalIgnoreCase));
-    }
-
-    internal static WindowsJobLimitSummary ComputeJobLimits(ConfinementSpec spec)
-    {
-        ArgumentNullException.ThrowIfNull(spec);
-        var maxProcesses = spec.MaxProcesses > 0 ? (uint)spec.MaxProcesses : 16u;
-        var maxMemoryBytes = spec.MaxMemoryBytes > 0 ? (ulong)spec.MaxMemoryBytes : 1024UL * 1024UL * 1024UL;
-        var limitFlags =
-            Native.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-            | Native.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
-            | Native.JOB_OBJECT_LIMIT_ACTIVE_PROCESS
-            | Native.JOB_OBJECT_LIMIT_JOB_MEMORY;
-
-        return new WindowsJobLimitSummary(
-            LimitFlags: limitFlags,
-            ActiveProcessLimit: maxProcesses,
-            JobMemoryLimitBytes: maxMemoryBytes,
-            UiRestrictionFlags: Native.JOB_OBJECT_UILIMIT_ALL);
-    }
-
-    internal static WindowsJobLimitSummary QueryJobLimits(IntPtr job)
-    {
-        var limitSize = Marshal.SizeOf<Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
-        var buffer = Marshal.AllocHGlobal(limitSize);
-        try
-        {
-            CheckWin32(
-                Native.QueryInformationJobObject(job, Native.JobObjectExtendedLimitInformation, buffer, limitSize, out _),
-                "QueryInformationJobObject(ExtendedLimits)");
-            var extended = Marshal.PtrToStructure<Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>(buffer);
-
-            CheckWin32(
-                Native.QueryInformationJobObject(job, Native.JobObjectBasicUIRestrictions, buffer, sizeof(int), out _),
-                "QueryInformationJobObject(BasicUIRestrictions)");
-            var uiRestrictions = unchecked((uint)Marshal.ReadInt32(buffer));
-
-            return new WindowsJobLimitSummary(
-                LimitFlags: extended.BasicLimitInformation.LimitFlags,
-                ActiveProcessLimit: extended.BasicLimitInformation.ActiveProcessLimit,
-                JobMemoryLimitBytes: extended.JobMemoryLimit.ToUInt64(),
-                UiRestrictionFlags: uiRestrictions);
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
-    }
-
-    private static IntPtr CreateConfiguredJobObject(ConfinementSpec spec, out IntPtr iocp)
-    {
-        var job = Native.CreateJobObjectW(IntPtr.Zero, null);
-        if (job == IntPtr.Zero)
-        {
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObjectW failed.");
-        }
-
-        iocp = IntPtr.Zero;
-        var computed = ComputeJobLimits(spec);
-        var limitSize = Marshal.SizeOf<Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
-        var buffer = Marshal.AllocHGlobal(limitSize);
-        try
-        {
-            var limits = new Native.JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            limits.BasicLimitInformation.LimitFlags = computed.LimitFlags;
-            limits.BasicLimitInformation.ActiveProcessLimit = computed.ActiveProcessLimit;
-            limits.JobMemoryLimit = (UIntPtr)computed.JobMemoryLimitBytes;
-
-            Marshal.StructureToPtr(limits, buffer, fDeleteOld: false);
-            CheckWin32(
-                Native.SetInformationJobObject(job, Native.JobObjectExtendedLimitInformation, buffer, limitSize),
-                "SetInformationJobObject(ExtendedLimits)");
-
-            // 0xFF = all JOB_OBJECT_UILIMIT_* flags (clipboard read/write, handles, desktop, display, system params, atoms, exit windows).
-            Marshal.WriteInt32(buffer, unchecked((int)computed.UiRestrictionFlags));
-            CheckWin32(
-                Native.SetInformationJobObject(job, Native.JobObjectBasicUIRestrictions, buffer, sizeof(int)),
-                "SetInformationJobObject(BasicUIRestrictions)");
-
-            iocp = Native.CreateIoCompletionPort(new IntPtr(-1), IntPtr.Zero, UIntPtr.Zero, 1);
-            if (iocp != IntPtr.Zero)
-            {
-                var assoc = new Native.JOBOBJECT_ASSOCIATE_COMPLETION_PORT
-                {
-                    CompletionKey = job,
-                    CompletionPort = iocp,
-                };
-                var assocSize = Marshal.SizeOf<Native.JOBOBJECT_ASSOCIATE_COMPLETION_PORT>();
-                Marshal.StructureToPtr(assoc, buffer, fDeleteOld: false);
-                _ = Native.SetInformationJobObject(job, Native.JobObjectAssociateCompletionPortInformation, buffer, assocSize);
-            }
-
-            return job;
-        }
-        catch
-        {
-            if (iocp != IntPtr.Zero) { _ = Native.CloseHandle(iocp); }
-            _ = Native.CloseHandle(job);
-            throw;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
-    }
-
-    private static void TerminateAndDrainJob(IntPtr job, IntPtr iocp)
-    {
-        if (job == IntPtr.Zero)
-        {
-            return;
-        }
-
-        _ = Native.TerminateJobObject(job, 1);
-
-        if (iocp == IntPtr.Zero)
-        {
-            return;
-        }
-
-        var deadline = Environment.TickCount64 + 2_000;
-        while (Environment.TickCount64 < deadline)
-        {
-            if (!Native.GetQueuedCompletionStatus(iocp, out var msgId, out var key, out _, 50))
-            {
-                break;
-            }
-
-            if (key == job && msgId == Native.JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO)
-            {
-                break;
-            }
-        }
-    }
-
     private static void CreateInheritableChildPipe(
         ref Native.SECURITY_ATTRIBUTES sa,
         bool childReads,
         out IntPtr readHandle,
         out IntPtr writeHandle)
     {
-        CheckWin32(Native.CreatePipe(out readHandle, out writeHandle, ref sa, 0), "CreatePipe");
+        Native.CheckWin32(Native.CreatePipe(out readHandle, out writeHandle, ref sa, 0), "CreatePipe");
         var parentOnlyHandle = childReads ? writeHandle : readHandle;
-        CheckWin32(Native.SetHandleInformation(parentOnlyHandle, Native.HANDLE_FLAG_INHERIT, 0), "SetHandleInformation");
-    }
-
-    private static Task WaitForProcessHandleAsync(SafeProcessHandle handle, CancellationToken cancellationToken)
-    {
-        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var waitObject = new ProcessWaitHandle(handle);
-
-        RegisteredWaitHandle? registeredWait = null;
-        CancellationTokenRegistration ctr = default;
-
-        registeredWait = ThreadPool.RegisterWaitForSingleObject(
-            waitObject,
-            (state, _) =>
-            {
-                var source = (TaskCompletionSource<bool>)state!;
-                source.TrySetResult(true);
-            },
-            tcs,
-            Timeout.Infinite,
-            executeOnlyOnce: true);
-
-        if (cancellationToken.CanBeCanceled)
-        {
-            ctr = cancellationToken.Register(
-                static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-                tcs);
-        }
-
-        return CleanupAfterAsync(tcs.Task, registeredWait, waitObject, ctr);
-    }
-
-    private static async Task CleanupAfterAsync(
-        Task task,
-        RegisteredWaitHandle registeredWait,
-        WaitHandle waitHandle,
-        CancellationTokenRegistration ctr)
-    {
-        try
-        {
-            await task.ConfigureAwait(false);
-        }
-        finally
-        {
-            _ = registeredWait.Unregister(null);
-            await ctr.DisposeAsync().ConfigureAwait(false);
-            waitHandle.Dispose();
-        }
+        Native.CheckWin32(Native.SetHandleInformation(parentOnlyHandle, Native.HANDLE_FLAG_INHERIT, 0), "SetHandleInformation");
     }
 
     private static void AppendQuotedArgument(StringBuilder sb, string argument)
@@ -1007,14 +654,6 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
         }
 
         sb.Append('"');
-    }
-
-    private void RevokeGrantedAccess(List<(string Folder, SecurityIdentifier Sid)> grantedWorkDirs)
-    {
-        foreach (var (folder, sid) in grantedWorkDirs)
-        {
-            TryRevokeAccess(folder, sid);
-        }
     }
 
     internal static string CreateSessionTempDirectory(string sandboxId)
@@ -1086,186 +725,5 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
         }
 
         return sb.Length > 0 ? sb.ToString() : "sbx";
-    }
-
-    private static void CheckWin32(bool ok, string operation)
-    {
-        if (!ok)
-        {
-            var err = Marshal.GetLastWin32Error();
-            throw new Win32Exception(err, $"{operation} failed with Win32 error {err}.");
-        }
-    }
-
-    internal sealed class WindowsConfinedProcessSession : ConfinedProcessSession
-    {
-        private readonly WindowsAppContainerRunner _owner;
-        private readonly SafeProcessHandle _processHandle;
-        private readonly List<(string Folder, SecurityIdentifier Sid)> _grantedWorkDirs;
-        private readonly Lock _jobLock = new();
-        private IntPtr _job;
-        private IntPtr _iocp;
-        private int _disposed;
-
-        public WindowsConfinedProcessSession(
-            WindowsAppContainerRunner owner,
-            int processId,
-            SafeProcessHandle processHandle,
-            IntPtr job,
-            IntPtr iocp,
-            ConfinementMode effectiveMode,
-            string tempDirectory,
-            StreamWriter standardInput,
-            StreamReader standardOutput,
-            StreamReader standardError,
-            List<(string Folder, SecurityIdentifier Sid)> grantedWorkDirs)
-        {
-            _owner = owner;
-            ProcessId = processId;
-            _processHandle = processHandle;
-            _job = job;
-            _iocp = iocp;
-            EffectiveMode = effectiveMode;
-            TempDirectory = tempDirectory;
-            StandardInput = standardInput;
-            StandardOutput = standardOutput;
-            StandardError = standardError;
-            _grantedWorkDirs = grantedWorkDirs;
-        }
-
-        public override int ProcessId { get; }
-
-        public override ConfinementMode EffectiveMode { get; }
-
-        public override string TempDirectory { get; }
-
-        public override StreamWriter StandardInput { get; }
-
-        public override StreamReader StandardOutput { get; }
-
-        public override StreamReader StandardError { get; }
-
-        public override bool HasExited
-        {
-            get
-            {
-                if (Volatile.Read(ref _disposed) != 0 || _processHandle.IsClosed || _processHandle.IsInvalid)
-                {
-                    return true;
-                }
-
-                try
-                {
-                    return Native.WaitForSingleObject(_processHandle, 0) == Native.WAIT_OBJECT_0;
-                }
-                catch (ObjectDisposedException)
-                {
-                    return true;
-                }
-            }
-        }
-
-        public override int ExitCode
-        {
-            get
-            {
-                if (_processHandle.IsClosed || _processHandle.IsInvalid)
-                {
-                    return -1;
-                }
-
-                try
-                {
-                    return Native.GetExitCodeProcess(_processHandle, out var raw)
-                        ? unchecked((int)raw)
-                        : -1;
-                }
-                catch (ObjectDisposedException)
-                {
-                    return -1;
-                }
-            }
-        }
-
-        internal WindowsJobLimitSummary QueryJobLimits()
-        {
-            lock (_jobLock)
-            {
-                ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0 || _job == IntPtr.Zero, this);
-                return WindowsAppContainerRunner.QueryJobLimits(_job);
-            }
-        }
-
-        public override Task WaitForExitAsync(CancellationToken cancellationToken = default)
-        {
-            if (HasExited)
-            {
-                return Task.CompletedTask;
-            }
-
-            return WaitForProcessHandleAsync(_processHandle, cancellationToken);
-        }
-
-        public override void Kill()
-        {
-            lock (_jobLock)
-            {
-                if (Volatile.Read(ref _disposed) != 0 || _job == IntPtr.Zero)
-                {
-                    return;
-                }
-
-                TerminateAndDrainJob(_job, _iocp);
-            }
-        }
-
-        public override ValueTask DisposeAsync()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            {
-                return ValueTask.CompletedTask;
-            }
-
-            TryDisposeStream(StandardInput, "StandardInput");
-            TryDisposeStream(StandardOutput, "StandardOutput");
-            TryDisposeStream(StandardError, "StandardError");
-
-            lock (_jobLock)
-            {
-                var job = _job;
-                var iocp = _iocp;
-                _job = IntPtr.Zero;
-                _iocp = IntPtr.Zero;
-
-                TerminateAndDrainJob(job, iocp);
-                if (job != IntPtr.Zero) { _ = Native.CloseHandle(job); }
-                if (iocp != IntPtr.Zero) { _ = Native.CloseHandle(iocp); }
-            }
-
-            _processHandle.Dispose();
-
-            _owner.RevokeGrantedAccess(_grantedWorkDirs);
-            TryPurgeDirectory(TempDirectory, _owner._logger);
-            return ValueTask.CompletedTask;
-        }
-
-        private void TryDisposeStream(IDisposable stream, string streamName)
-        {
-            try
-            {
-                stream.Dispose();
-            }
-            catch (Exception ex) when (ex is ObjectDisposedException or IOException)
-            {
-                if (_owner._logger is not null)
-                {
-                    _owner._logger.LogDebug(ex, "Ignoring {StreamName} dispose failure during confined session teardown.", streamName);
-                }
-                else
-                {
-                    Trace.TraceWarning("Ignoring {0} dispose failure during confined session teardown: {1}", streamName, ex.Message);
-                }
-            }
-        }
     }
 }
