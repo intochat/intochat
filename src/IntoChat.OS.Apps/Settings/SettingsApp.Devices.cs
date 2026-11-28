@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Devices;
@@ -55,17 +54,21 @@ public sealed partial class SettingsApp
         }
 
         var target = DeviceEnrollUri.BuildBrowserLinkUrl(serverUri);
+        if (OpenBrowserAction is null)
+        {
+            await UpdateAsync(State with
+            {
+                CloudLinkUrl = cloudBase,
+                DevicePairingFeedback = $"Open {target.AbsoluteUri} in your browser to sign in and pair this PC.",
+                DevicePairingFeedbackIsError = false,
+                Status = "Ready to pair in browser.",
+            });
+            return;
+        }
+
         try
         {
-            if (OpenBrowserAction is not null)
-            {
-                OpenBrowserAction(target);
-            }
-            else
-            {
-                _ = Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
-            }
-
+            OpenBrowserAction(target);
             await UpdateAsync(State with
             {
                 CloudLinkUrl = cloudBase,
