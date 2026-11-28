@@ -37,6 +37,9 @@ internal sealed class TaskWorkerInner : AgentInner
     public TaskArtifactLink[] Artifacts { get; set; } = [];
 
     public DateTimeOffset? AskExpires { get; set; }
+
+    // The owner-trusted conversation a squad fan-out started this worker from; its result is posted back there.
+    public string? ConversationId { get; set; }
 }
 
 /// <summary>
@@ -199,6 +202,7 @@ internal sealed class TaskWorkerFlow(AgentStepOptions? options = null) : AgentFl
                             await TryLinkArtifactAsync(inner.TaskId, artifact).ConfigureAwait(true);
                         }
                         await TryTransitionTaskAsync(inner.TaskId, TaskStatus.Completed, summary).ConfigureAwait(true);
+                        await TryReportAsync(inner, $"Task \"{State.Title}\" completed: {summary}").ConfigureAwait(true);
                         return inner.Advance();
                     }
 
@@ -209,6 +213,7 @@ internal sealed class TaskWorkerFlow(AgentStepOptions? options = null) : AgentFl
         catch (FlowFailed failed)
         {
             await TryTransitionTaskAsync(inner.TaskId, TaskStatus.Failed, failed.Message).ConfigureAwait(true);
+            await TryReportAsync(inner, $"Task \"{State.Title}\" failed: {failed.Message}").ConfigureAwait(true);
             throw;
         }
     }
@@ -409,6 +414,39 @@ internal sealed class TaskWorkerFlow(AgentStepOptions? options = null) : AgentFl
             ConsoleLogger.LogSwallowed(error, $"TaskWorkerFlow could not transition linked task '{taskId}' to {status}.");
         }
     }
+
+    // A conversation that is mid-turn refuses a post, so the report waits for the turn to end, a few times, before it gives up;
+    // the task board keeps the result either way.
+    private async Task TryReportAsync(TaskWorkerInner inner, string text)
+    {
+        if (!IntoChat.OS.ConversationId.TryParse(inner.ConversationId, out var conversationId)) { return; }
+        var conversation = Context.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>(new NeuronId(
+            Id.Brain,
+            IntoChat.OS.Modules.Flutter.Conversations.IConversation.Type,
+            IntoChat.OS.Modules.Flutter.Conversations.IConversation.KeyOf(conversationId)));
+        var clipped = text.Length <= ReportCharacters ? text : text[..ReportCharacters];
+        for (var attempt = 1; attempt <= ReportAttempts; attempt++)
+        {
+            try
+            {
+                await conversation.Post(clipped, $"task-worker/{Id.Key}").ConfigureAwait(true);
+                return;
+            }
+            catch (InvalidOperationException) when (attempt < ReportAttempts)
+            {
+                await Task.Delay(ReportRetryDelay, Context.Time).ConfigureAwait(true);
+            }
+            catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
+            {
+                ConsoleLogger.LogSwallowed(error, $"TaskWorkerFlow could not report task '{inner.TaskId}' back to conversation '{conversationId}'.");
+                return;
+            }
+        }
+    }
+
+    private const int ReportAttempts = 5;
+    private const int ReportCharacters = 4_000;
+    private static readonly TimeSpan ReportRetryDelay = TimeSpan.FromSeconds(2);
 
     private async Task TryAskTaskAsync(string? taskId, TaskAskPrompt prompt)
     {

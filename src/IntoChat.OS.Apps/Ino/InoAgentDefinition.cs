@@ -1,3 +1,4 @@
+using IntoChat.OS.Apps.AgentApp;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Memory;
@@ -56,21 +57,14 @@ public static class InoAgentDefinition
                 .Replace("{github_create_issue}", createIssueToolHint, StringComparison.Ordinal)
                 .Trim(),
             Model = modelId is null && reasoning is null ? null : new ModelSelection(modelId, Reasoning: reasoning),
+            // The universal baseline every owner-trusted agent has, plus the owner's own settings and paired PC, which only Ino acts on.
             Contracts =
             [
-                typeof(IStudio).FullName!, typeof(IData).FullName!, typeof(IUserSettings).FullName!, typeof(IFiles).FullName!, typeof(IntoChat.OS.Modules.Apps.Runs.IRuns).FullName!, typeof(ICodeOrchestration).FullName!, typeof(ISynapseStudio).FullName!, typeof(IFocus).FullName!,
-                typeof(IMemory).FullName!, typeof(IWorkingMemory).FullName!, typeof(ISessionJournal).FullName!, typeof(IUiIntrospector).FullName!,
-                typeof(IRouter).FullName!, typeof(IAspire).FullName!, typeof(ITraceReader).FullName!, typeof(IFlows).FullName!, typeof(IntoChat.OS.Modules.Apps.Tasks.ITasks).FullName!, typeof(IEngineerRuns).FullName!,
-                typeof(IntoChat.OS.Modules.Microsoft.GitHub.IRepository).FullName!,
+                .. UniversalAgentCapabilities.Contracts,
+                typeof(IUserSettings).FullName!,
                 typeof(IntoChat.OS.Modules.Devices.IRemotePcResource).FullName!,
-                typeof(IMcpToolConnection).FullName!, typeof(IWebSearch).FullName!, typeof(IWebRead).FullName!,
-                "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",
             ],
-            Contexts =
-            [
-                .. new[] { "user.profile", "working.memory", "session.journal", "conversation.inference.tone", "conversation.summary", "conversation.inference", "apps.capabilities", "security.posture", "ui.focus", "ui.state", "memory.recall" }
-                    .Select(name => "context/" + name),
-            ],
+            Contexts = UniversalAgentCapabilities.InoContexts,
             IncludeComponentOperations = true,
         };
     }

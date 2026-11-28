@@ -17,8 +17,10 @@ using IntoChat.OS.Host.Conversations;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -1477,6 +1479,8 @@ internal sealed class ConversationNeuron(
         string? postCommitSummary = null;
         string? postCommitUserText = null;
         string? postCommitVisible = null;
+        string? postCommitSingleTool = null;
+        var squadScopeKey = SquadScopeKey();
 
         using (var activeRun = BeginRun(runId, definition.Timeout))
         {
@@ -1539,12 +1543,12 @@ internal sealed class ConversationNeuron(
                         Runs = Keep(State.Runs, turnState.Run),
                     });
                     if (maskedSummary.Length > 0) { await Runner.WriteSummary(definition.Contexts, maskedSummary); }
-                    await Runner.RecordMilestone(definition.Contexts, null, $"Decision: Compacted {compacted.EvictedCount} message(s) into conversation summary.");
+                    await Runner.RecordMilestone(definition.Contexts, null, $"Decision: Compacted {compacted.EvictedCount} message(s) into conversation summary.", definition.MemoryScopeKey);
                     committed = true;
                     return;
                 }
 
-                await Runner.Hydrate(definition.Contexts, turnState.Run.UserText, definition.MemoryScopeKey);
+                await Runner.Hydrate(definition.Contexts, turnState.Run.UserText, definition.MemoryScopeKey, squadScopeKey);
                 var bounded = BoundPreTurnHistory(window.Messages, definition, input, window.Summary);
                 var turnModel = !string.IsNullOrWhiteSpace(model)
                     ? (definition.Model is not null ? definition.Model with { Model = model } : new ModelSelection(model))
@@ -1568,6 +1572,9 @@ internal sealed class ConversationNeuron(
                     IncludeComponentOperations = definition.IncludeComponentOperations,
                     AlwaysOnOperationApps = definition.OperationApps,
                     ToolSources = definition.ToolSources,
+                    MemoryScopeKey = definition.MemoryScopeKey,
+                    PreferredContracts = definition.PreferredContracts,
+                    FastPath = await SystemOneHintAsync(turnState.Run.UserText),
                 };
 
                 streamStart = Clock.GetTimestamp();
@@ -1684,6 +1691,7 @@ internal sealed class ConversationNeuron(
                                 postCommitSummary = summarized ? nextSummary : null;
                                 postCommitUserText = turnState.Run.UserText;
                                 postCommitVisible = turnState.Visible;
+                                postCommitSingleTool = turnState.Run.ToolCalls is [{ Error: null, Code: null } only] ? only.Name : null;
                                 committed = true;
                                 break;
                             }
@@ -1725,8 +1733,8 @@ internal sealed class ConversationNeuron(
         if (committed)
         {
             if (!string.IsNullOrEmpty(postCommitSummary)) { await Runner.WriteSummary(definition.Contexts, postCommitSummary); }
-            await Runner.RecordMilestone(definition.Contexts, postCommitUserText, postCommitVisible ?? string.Empty);
-            await Runner.RecordIsolatedEpisode(definition.MemoryScopeKey, seated.AgentId, postCommitUserText ?? string.Empty, postCommitVisible ?? string.Empty);
+            await Runner.RecordMilestone(definition.Contexts, postCommitUserText, postCommitVisible ?? string.Empty, definition.MemoryScopeKey);
+            await PublishTurnSettledAsync(runId, seated.AgentId, definition.MemoryScopeKey, squadScopeKey, postCommitUserText, postCommitVisible, postCommitSingleTool);
         }
 
         if (committed && handoffTarget is not null && handoffText is not null && !IsBlocked)
@@ -1746,6 +1754,68 @@ internal sealed class ConversationNeuron(
                 Logger.LogSwallowed(error, "squad handoff dispatch failed");
                 await UndoHandOffAsync(State with { ActiveRun = null, Replacing = null }, nextRunId);
             }
+        }
+    }
+
+    // Jev + Venn System-1, before System-2 plans: when enabled, a precedent learned from earlier single-tool turns that is at least
+    // FastPathConfidence sure names the tool this turn is offered first. It never runs a tool itself and never removes one.
+    private async Task<SystemOneHint?> SystemOneHintAsync(string userText)
+    {
+        var options = Services.GetService<global::Microsoft.Extensions.Options.IOptions<AIOptions>>()?.Value.SystemOne;
+        if (options is not { FastPath: true } || string.IsNullOrWhiteSpace(userText) || State.TrustPosture != ThreadTrustPosture.OwnerTrusted)
+        {
+            return null;
+        }
+
+        try
+        {
+            var started = Stopwatch.GetTimestamp();
+            var choice = await Context.Get<IntoChat.OS.Modules.AI.Venn.IVennSystemOne>(
+                IntoChat.OS.Modules.AI.Venn.IVennSystemOne.DefaultKey(Id.Brain, MemoryConsolidationNeuron.ToolPrecedentsKey)).ChooseForText(userText);
+            Logger.LogDebug("System-1 chose {Tool} at {Confidence:0.000} in {Elapsed} ms.", choice.ChosenAction, choice.Confidence, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            return choice is { Abstained: false, ChosenAction: { Length: > 0 } tool } && choice.Confidence >= options.FastPathConfidence
+                ? new SystemOneHint(tool, choice.Confidence)
+                : null;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Logger.LogDebug(error, "System-1 fast path was unavailable; the turn plans without it.");
+            return null;
+        }
+    }
+
+    // A squad room's agents share memory/squads/{conversationId}; any other thread has no shared scope.
+    private string? SquadScopeKey()
+    {
+        if (State.TrustPosture != ThreadTrustPosture.OwnerTrusted || State.Kind != ThreadKind.Squad)
+        {
+            return null;
+        }
+
+        try { return MemoryScopes.SquadSharedFor(ConvId.Value); }
+        catch (ArgumentException) { return null; }
+    }
+
+    // Consolidation (episodes, facts, System-1 precedents) runs on TurnSettled, after the reply is committed and off its path.
+    private async Task PublishTurnSettledAsync(string runId, string agentId, string? memoryScopeKey, string? squadScopeKey, string? userText, string? reply, string? singleTool)
+    {
+        if (State.TrustPosture != ThreadTrustPosture.OwnerTrusted)
+        {
+            return;
+        }
+
+        try
+        {
+            await Publish(new TurnSettled(ConvId.Value, runId, agentId, TurnSettled.Clip(userText), TurnSettled.Clip(reply))
+            {
+                MemoryScopeKey = memoryScopeKey,
+                SquadScopeKey = squadScopeKey,
+                SingleTool = singleTool,
+            });
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Logger.LogWarning(error, "Turn {RunId} settled but its consolidation signal could not be published.", runId);
         }
     }
 

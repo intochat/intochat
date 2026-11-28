@@ -356,9 +356,9 @@ public sealed class SkillImportFacts
         Assert.Contains("Reverse engineer Nike\\u0027s Black Friday campaign", rawView, StringComparison.Ordinal);
 
         var seated = Assert.Single(RecordingConversation.SeatedCalls, s => s.AgentId == $"agent-{appId}");
-        Assert.Equal(manifest.Agent!.Instructions, seated.Definition.Instructions);
-        Assert.Empty(seated.Definition.Contracts);
-        Assert.False(seated.Definition.IncludeComponentOperations);
+        Assert.StartsWith(manifest.Agent!.Instructions.TrimEnd(), seated.Definition.Instructions, StringComparison.Ordinal);
+        Assert.Equal(IntoChat.OS.Apps.AgentApp.UniversalAgentCapabilities.Contracts, seated.Definition.Contracts);
+        Assert.True(seated.Definition.IncludeComponentOperations);
         Assert.Equal([tregConnectionKey], seated.Definition.ToolSources ?? []);
 
         await ino.Click("starter:0");

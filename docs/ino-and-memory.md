@@ -50,23 +50,56 @@ Before each turn the agent reads every listed context. A context that is missing
 
 An entry tagged as an interrupt stops the turn before it starts, but only when you or the platform wrote it. An interrupt written by an app or by the model is stored and not acted on.
 
+## Specialists and squads
+
+Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the baseline in `AppAgentContractPolicy` (code orchestration, memory, working memory, the session journal, flows, files, tasks, `ISquadTasks`, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, memory scope and preferred contracts. Only Ino also acts on your settings and your paired PC.
+
+A specialist's `AllowedContracts` are preferences inside the baseline: they keep their tools in the turn when `ToolRouter` narrows the set, and a contract outside the baseline is refused. A specialist gets its own copies of the per-turn contexts under `context/bots/{appId}/context/{name}`.
+
+In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts, memory scope or preferences, whatever its baseline.
+
+`ISquadTasks.FanOut` (`SquadTasksNeuron`) lets a squad lead or Ino start up to eight `TaskWorkerFlow` workers at once. Each worker gets a task on the conversation's `ITasks` board and posts its result back into the conversation when it ends. The conversation is the kernel-stamped one of the calling turn, and it must be owner-trusted.
+
 ## Memory
 
-Memory is one neuron per brain with the `IMemory` contract, implemented by `MemoryNeuron`. It keeps four kinds of things in its own state, with no external database:
+Memory is one `MemoryNeuron` per scope, with the `IMemory` contract. `MemoryScopes` names four scopes (`MemoryScopeKind`):
+
+| Scope | Key | Reads |
+| --- | --- | --- |
+| Brain system | `memory` | itself |
+| Agent overlay | `memory/bots/{appId}` | itself and `memory` |
+| Squad shared | `memory/squads/{conversationId}` | itself and `memory` |
+| App memory | `memory/apps/{appId}` | itself |
+
+No scope reads a sibling, and `memory` never reads down. Each scope has its own knowledge store under the same key, and only the `memory` store feeds the brain graph. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key.
+
+A scope keeps four kinds of things in its own state, with no external database:
 
 - **Episodes**: short summaries of something that happened.
 - **Facts**: durable facts about you or the brain.
 - **Notes**: preferences, conventions and corrections, each with a scope such as `owner`, `global` or `repo:<name>`.
 - **Edges**: links between entities.
 
+Facts and episodes are content-addressed by SHA-256, so the same item written twice is one item.
+
 **Writing.** Ino records a preference by calling `RememberPreference` when you state one. `InoApp` records an episode after a database query and after a make request. A note written through a model's tool call has `Agent` trust. A note you write directly has `Owner` trust, and `PromoteNote` raises a note to `Owner` trust.
 
-**Recall.** Before a turn is planned, the agent calls `RecallPack` with your message. The result has two parts:
+**After a turn.** An owner-trusted conversation publishes `TurnSettled` once the reply is committed. `MemoryConsolidationNeuron` reacts off the reply path: it records the turn as an episode in the agent's own scope and in the squad's shared scope, and when the turn was resolved by exactly one tool it teaches the `IVennSystemOne` neuron keyed `tools` that precedent.
+
+**Recall before a turn.** The agent calls `RecallPack` on every scope it may read, with your message. The result has two parts:
 
 - Owner rules: notes with `Owner` trust whose scope matches. These are selected by scope, not by score.
-- Recalled items: the best matches among notes, facts and episodes. The score combines word match, embedding similarity and links in the entity graph.
+- Recalled items: the best matches among notes, facts and episodes. The score combines word match, embedding similarity, links in the entity graph and personalized PageRank over the scope's knowledge store.
 
 The agent writes both into the `memory.recall` context, so the turn reads them like any other context. If recall fails, the turn runs without it.
+
+**Recall during a turn** has three rungs:
+
+1. `Search` returns short snippets, ranked as above and then by authority (owner-confirmed first) and recency (half weight every 14 days, down to a floor), across the scopes the memory may read.
+2. `Expand` opens one hit by its ref (`{scope}#{id}`) with the items linked to it. A ref outside the reader's scopes is refused.
+3. `ReadTranscript` returns the exact entries of one turn of an owner-trusted conversation. An agent overlay reads only threads its agent is seated in, a squad scope only its own room, and an app scope none.
+
+**System-1 fast path.** With `SystemOneOptions.FastPath` on, the conversation asks the `tools` Venn neuron before planning. A precedent at or above `FastPathConfidence` names the tool the turn is offered first, with a hint to call it when it fits. It never runs a tool itself or removes one.
 
 Embeddings come from a local Ollama endpoint when one answers in time. Otherwise `HybridMemoryEmbedder` computes a deterministic local embedding, so recall works with no model service.
 

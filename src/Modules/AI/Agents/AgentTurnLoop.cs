@@ -32,6 +32,17 @@ internal sealed record TurnPlan(string ScopeId, string Conversation, string RunI
     public string[]? AlwaysOnOperationApps { get; init; }
     public string[]? OpenedOperationApps { get; init; }
     public string[]? ToolSources { get; init; }
+    public string? MemoryScopeKey { get; init; }
+    public string[]? PreferredContracts { get; init; }
+    public SystemOneHint? FastPath { get; init; }
+}
+
+// A System-1 precedent for this turn's request: the tool that resolved requests like it before, and how sure Venn is.
+internal sealed record SystemOneHint(string Tool, double Confidence)
+{
+    public string Instruction =>
+        $"System-1 precedent: requests like this one were resolved by calling `{Tool}` (confidence {Confidence:0.00}). " +
+        "If it fits this request, call it directly; otherwise ignore this hint and proceed normally.";
 }
 
 // Providers propose calls; this is the single, bounded tool invocation loop. It is pulled, not
@@ -69,6 +80,30 @@ internal sealed class AgentTurnLoop(
             yield return steps.Current;
         }
         if (failure is not null) { turn?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, failure.Message); yield return failure; }
+    }
+
+    // Preferred contracts and a System-1 precedent raise tools into the routed set; they never remove one. The precedent's tool goes first.
+    internal static IReadOnlyList<AIFunction> Boosted(IReadOnlyList<AIFunction> routed, IReadOnlyList<AIFunction> pool, string[]? preferredContracts, SystemOneHint? fastPath)
+    {
+        if ((preferredContracts is not { Length: > 0 }) && fastPath is null) { return routed; }
+        var preferred = new HashSet<string>(preferredContracts ?? [], StringComparer.Ordinal);
+        var result = new List<AIFunction>(routed.Count + 8);
+        if (fastPath is not null && pool.FirstOrDefault(tool => string.Equals(tool.Name, fastPath.Tool, StringComparison.Ordinal)) is { } hinted)
+        {
+            result.Add(hinted);
+        }
+        foreach (var tool in routed) { if (!result.Contains(tool)) { result.Add(tool); } }
+        var added = 0;
+        foreach (var tool in pool)
+        {
+            if (added >= 8) { break; }
+            if (tool is ContractTool contract && preferred.Contains(contract.Schema.Contract) && !result.Contains(tool))
+            {
+                result.Add(tool);
+                added++;
+            }
+        }
+        return result;
     }
 
     // "{brain}/{app}/conversations/{id}" names the agent after its app; a key with no app segment names itself.
@@ -116,7 +151,7 @@ internal sealed class AgentTurnLoop(
                 edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
                 meta = AgentTools.Meta(edge, restricted, plan.Conversation);
                 Type[] contractTypes = [.. composed.Select(surface.FindContract)];
-                contractTools.AddRange(AgentTools.For(edge, restricted, contractTypes, plan.Conversation));
+                contractTools.AddRange(AgentTools.For(edge, restricted, contractTypes, plan.Conversation, plan.MemoryScopeKey));
                 routableTools.AddRange(contractTools);
                 if (plan.ToolSources is null)
                 {
@@ -191,6 +226,7 @@ internal sealed class AgentTurnLoop(
                 var router = new ToolRouter(routableTools, ResolveEmbeddings(services));
                 routed = await router.Route(inputText, 8, ct);
             }
+            routed = Boosted(routed, routableTools, plan.PreferredContracts, plan.FastPath);
             activeTools.AddRange(meta);
             activeTools.AddRange(routed);
             if (useNativeWebSearch)
@@ -205,6 +241,12 @@ internal sealed class AgentTurnLoop(
         var messages = new List<ChatMessage>();
         // Only untagged entries are knowledge for the model; tagged ones are acted on above or belong to other consumers.
         foreach (var entry in contexts.Where(entry => entry.EffectiveTags.Length == 0 && entry.Text.Length > 0)) { messages.Add(new(ChatRole.System, entry.Text)); }
+        if (plan.FastPath is { } hint && activeTools.OfType<AIFunction>().Any(tool => string.Equals(tool.Name, hint.Tool, StringComparison.Ordinal)))
+        {
+            messages.Add(new(ChatRole.System, hint.Instruction));
+            turn?.SetTag("intochat.system_one.tool", hint.Tool);
+            turn?.SetTag("intochat.system_one.confidence", hint.Confidence);
+        }
         messages.AddRange(plan.Transcript.Select(InferenceMapping.ToChatMessage));
         messages.Add(InferenceMapping.ToChatMessage(plan.Input));
 
