@@ -127,11 +127,8 @@ public sealed class MemoryRecallLadderFacts
     {
         await using var os = Os();
         var room = new NeuronId(Brain, IConversation.Type, "conversations/squad-ladder");
-        var alpha = AgentAppPolicy.Definition(
-            new AppManifest("Alpha", "Alpha bot", [], [], [], Agent: new AppAgent("ALPHA_BOT", Handle: "@alpha", MemoryScope: MemoryScope.IsolatedBotScope)),
-            null,
-            "alpha",
-            Brain.Value) with { Contracts = [], ToolSources = null };
+        var manifest = new AppManifest("Alpha", "Alpha bot", [], [], [], Agent: new AppAgent("ALPHA_BOT", Handle: "@alpha", MemoryScope: MemoryScope.IsolatedBotScope));
+        var alpha = AgentAppPolicy.Definition(manifest, null, "alpha", Brain.Value) with { Contracts = [], ToolSources = null };
 
         string runId;
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
