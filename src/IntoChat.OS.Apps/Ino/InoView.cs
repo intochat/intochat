@@ -345,7 +345,7 @@ public static partial class InoView
         IReadOnlyList<ModelCard>? cards = null,
         IReadOnlyList<ModelAvailability>? availability = null,
         DeviceView? device = null)
-        => new("Ino", ScreenNode(s, voice, thread, view, sessions, threadFailure, departureRejection, cards, availability, device));
+        => new("Chat", ScreenNode(s, voice, thread, view, sessions, threadFailure, departureRejection, cards, availability, device));
 
     /// <summary>Projects Ino's root <see cref="Node"/> for <see cref="AggregateScreen{TState}"/> and detached previews.</summary>
     public static Node ScreenNode(
@@ -448,7 +448,7 @@ public static partial class InoView
         if (shelf is not null && !s.SidebarCollapsed)
         {
             return new SplitPane(
-                InoArcSidebar.RenderSidebar(s, shelf, archivedSessions, s.ConversationId),
+                InoArcSidebar.RenderSidebar(s, shelf, archivedSessions, s.ConversationId, hostBrainId),
                 mainPane,
                 LeadingExtent: InoArcSidebar.SidebarWidth,
                 Gap: 0,
@@ -1410,7 +1410,7 @@ public static partial class InoView
                         [new RecordFieldNode("Status", card.Status), new RecordFieldNode("Studio", StripNeuronUri(card.SourceNeuronUri)), new RecordFieldNode("Scope", StripNeuronUri(card.EffectiveScopeUri))],
                         Subtitle: card.Summary, LinkLabel: $"Open {studio.Title} Studio",
                         Open: Button($"Open {studio.Title} Studio").Small().Style(OsMixStyles.LinkAction()).Key($"open-{studio.Id}").EmitsOrIntent(AppSignals.OpenApp(studio.Id)));
-                    yield return WebBrowser(studio.Id is "photocraft" or "filmcraft" ? studio.DefaultWebUrl.TrimEnd('/') : studio.StaticWebPath, card.Title, $"{card.Id}-studio", 420, "wasm-ui");
+                    yield return WebBrowser(studio.StaticWebPath, card.Title, $"{card.Id}-studio", 420, "wasm-ui");
                 }
                 else
                 {

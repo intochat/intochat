@@ -12,7 +12,7 @@ public sealed class ShippedPresentationFacts
         (string App, string Title, string Icon)[] expected =
         [
             ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"), ("desktop", "Desktop", "layout-grid"), ("files", "Files", "folder"),
-            ("filmcraft", "FilmCraft", "artcraft:filmcraft"), ("gallery", "UI Gallery", "layout-grid"), ("ino", "Ino", "sparkles"), ("markdraw", "Markdraw", "pen-tool"),
+            ("filmcraft", "FilmCraft", "artcraft:filmcraft"), ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
             ("photocraft", "PhotoCraft", "artcraft:photocraft"), ("post", "Post", "grid"), ("settings", "Settings", "settings"), ("tasks", "Tasks", "tasks"),
         ];
         foreach (var (app, title, icon) in expected)

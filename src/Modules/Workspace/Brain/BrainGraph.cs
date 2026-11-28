@@ -10,7 +10,8 @@ namespace IntoChat.OS.Modules.Apps;
 public static class BrainGraph
 {
     public const string Unit = BrainTopologyNode.UnitRole, App = BrainTopologyNode.AppRole, Kernel = "kernel", Draft = "draft";
-    private const double Radius = 320;
+    // Mean centre-to-centre spacing between neighbouring spheres; the sphere grows with sqrt(n) to keep it.
+    public const double Spacing = 150, MinRadius = 160;
 
     public static string NodeKey(string id) => $"node:{id}";
 
@@ -68,14 +69,19 @@ public static class BrainGraph
             var id = DraftId(alias);
             if (seen.Add(id)) { members.Add((id, alias, Draft, flow.Current)); }
         }
+        // Communities (kernel, apps, units, drafts) sit in neighbouring latitude bands of one Fibonacci sphere.
+        var placed = members
+            .Select((member, order) => (Member: member, Order: order))
+            .OrderBy(static m => Community(m.Member.Kind))
+            .ThenBy(static m => m.Order)
+            .ToArray();
+        var layout = Layout(placed.Length);
         var nodes = new BrainGraphNode[members.Count];
-        for (var i = 0; i < members.Count; i++)
+        for (var i = 0; i < placed.Length; i++)
         {
-            var (id, label, kind, subtitle) = members[i];
-            var angle = members.Count == 1 ? 0 : 2 * Math.PI * i / members.Count;
-            var radius = members.Count == 1 ? 0 : Radius;
-            nodes[i] = new BrainGraphNode(id, label, $"neuron://{id}", kind,
-                Math.Round(radius * Math.Cos(angle), 2), Math.Round(radius * Math.Sin(angle), 2), 0,
+            var (id, label, kind, subtitle) = placed[i].Member;
+            var (x, y, z) = layout[i];
+            nodes[placed[i].Order] = new BrainGraphNode(id, label, $"neuron://{id}", kind, x, y, z,
                 Status: kind == Draft ? "building" : "idle", Subtitle: subtitle,
                 Select: new Button(NodeKey(id), label, select(NodeKey(id))));
         }
@@ -86,4 +92,25 @@ public static class BrainGraph
             .ToArray();
         return new BrainSceneNode(nodes, synapses, selection is not null && seen.Contains(selection) ? selection : null) { Select = select(null) };
     }
+
+    // n points on a Fibonacci sphere whose radius grows with sqrt(n), so neighbours keep ~Spacing apart at any size.
+    public static (double X, double Y, double Z)[] Layout(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (count == 0) { return []; }
+        if (count == 1) { return [(0, 0, 0)]; }
+        var radius = Math.Max(MinRadius, Spacing * Math.Sqrt(count / (4 * Math.PI)) * 1.25);
+        var golden = Math.PI * (3 - Math.Sqrt(5));
+        var points = new (double, double, double)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var y = 1 - (2.0 * i + 1) / count;
+            var ring = Math.Sqrt(1 - y * y);
+            var theta = golden * i;
+            points[i] = (Math.Round(radius * ring * Math.Cos(theta), 2), Math.Round(radius * y, 2), Math.Round(radius * ring * Math.Sin(theta), 2));
+        }
+        return points;
+    }
+
+    private static int Community(string kind) => kind switch { Kernel => 0, App => 1, Unit => 2, _ => 3 };
 }

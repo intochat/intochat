@@ -99,6 +99,8 @@ class ShellActivationRouter {
     this.onReconnect,
     this.onAppLifecycle,
     this.onOpenConnections,
+    this.onOpenSecretVault,
+    this.onSaveBrain,
     this.onShowNeuron,
     this.onSwitchExplicitSurface,
     this.onDepartureRefused,
@@ -126,6 +128,9 @@ class ShellActivationRouter {
   onAppLifecycle;
   final void Function(String brain, ConnectionsActivation activation)?
   onOpenConnections;
+  final void Function(String brain, SecretVaultActivation activation)?
+  onOpenSecretVault;
+  final VoidCallback? onSaveBrain;
   final Future<void> Function(String brain, String neuron)? onShowNeuron;
   final void Function(String brain, String app, String neuron)?
   onSwitchExplicitSurface;
@@ -318,6 +323,19 @@ class ShellActivationRouter {
           if (_mounted) {
             onOpenConnections?.call(brain, activation);
           }
+          return const ShellActivationResult(handled: true);
+
+        case SaveBrainActivation():
+          if (onSaveBrain == null) return const ShellActivationResult();
+          if (_mounted) onSaveBrain!();
+          return const ShellActivationResult(handled: true);
+
+        case SecretVaultActivation():
+          final brain = activation.brainId ?? state.currentBrain;
+          if (brain == null || brain.isEmpty || onOpenSecretVault == null) {
+            return const ShellActivationResult();
+          }
+          if (_mounted) onOpenSecretVault!(brain, activation);
           return const ShellActivationResult(handled: true);
 
         case OpenWindowActivation():

@@ -29,9 +29,17 @@ class SmartDesktop extends StatefulWidget {
     this.openCardIds,
     this.onOpenCard,
     this.onCloseCard,
+    this.openAppIds = const {},
+    this.workingAppIds = const {},
   });
 
   final bool hasOpenWindows;
+
+  /// Apps with an open window: their synapse to the brain carries a live pulse.
+  final Set<String> openAppIds;
+
+  /// Apps doing work right now: their synapse rolls a gold trail.
+  final Set<String> workingAppIds;
   final IcStylePreset stylePreset;
   final BarLayout barLayout;
   final int tokensToday;
@@ -54,6 +62,48 @@ class SmartDesktop extends StatefulWidget {
   State<SmartDesktop> createState() => SmartDesktopState();
 }
 
+/// The desktop's live brain: the person's brain at the core and every app on
+/// the dock around it (no sample neurons).
+({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) desktopBrainTopology(
+  List<SmartAppTileSpec> apps, {
+  Set<String> open = const {},
+  Set<String> working = const {},
+}) => liveBrainTopology(
+  core: const BrainNode3D(
+    id: 'brain',
+    label: 'Your Brain',
+    uri: 'neuron://local/brain',
+    kind: BrainNodeKind.assistant,
+    position: (0.0, 0.0, 0.0),
+    status: BrainNodeStatus.active,
+    subtitle: 'Kernel',
+    appId: 'ino',
+  ),
+  members: [
+    for (final app in apps)
+      BrainNode3D(
+        id: app.id,
+        label: app.name,
+        uri: app.neuronUri,
+        kind: _brainKindFor(app.category),
+        position: (0.0, 0.0, 0.0),
+        subtitle: app.category,
+        appId: app.id,
+      ),
+  ],
+  active: open,
+  working: working,
+);
+
+BrainNodeKind _brainKindFor(String category) =>
+    switch (category.toLowerCase()) {
+      'intelligence' || 'social' => BrainNodeKind.assistant,
+      'workspace' => BrainNodeKind.storage,
+      'developer' => BrainNodeKind.compute,
+      'system' => BrainNodeKind.workflow,
+      _ => BrainNodeKind.app,
+    };
+
 class SmartDesktopState extends State<SmartDesktop> {
   static const List<String> cardOrder = [
     'launcher',
@@ -69,7 +119,7 @@ class SmartDesktopState extends State<SmartDesktop> {
     'apps': 'Smart Apps',
   };
 
-  String _selectedNeuronId = 'ino';
+  String _selectedNeuronId = 'brain';
   bool _briefApproved = false;
   bool _initializedBounds = false;
   bool _widgetsMenuOpen = false;
@@ -259,6 +309,11 @@ class SmartDesktopState extends State<SmartDesktop> {
       builder: (context, constraints) {
         final canvas = Size(constraints.maxWidth, constraints.maxHeight);
         _ensureInitialCardBounds(canvas);
+        final brain = desktopBrainTopology(
+          widget.apps,
+          open: widget.openAppIds,
+          working: widget.workingAppIds,
+        );
 
         return Stack(
           clipBehavior: Clip.none,
@@ -266,6 +321,8 @@ class SmartDesktopState extends State<SmartDesktop> {
             // 1. Live Interactive 3D DigitalBrain Layer on the Desktop
             Positioned.fill(
               child: BrainScene3D(
+                nodes: brain.nodes,
+                synapses: brain.synapses,
                 selectedId: _selectedNeuronId,
                 ambientOpacity: hasOpenWindows ? 0.72 : 0.96,
                 showHud: !hasOpenWindows,

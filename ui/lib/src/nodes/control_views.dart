@@ -365,7 +365,8 @@ class _FormViewState extends State<_FormView> {
   }
 
   // Stores each typed secret in the person's vault and returns the references
-  // by field key; null when a store failed, so nothing is submitted.
+  // by field key; null when a store failed, so nothing is submitted and the
+  // vault's own reason is shown on the field.
   Future<Map<String, String>?> _storeSecrets(List<FormInput> secrets) async {
     final store = widget.ctx.storeSecret;
     final refs = <String, String>{};
@@ -378,7 +379,10 @@ class _FormViewState extends State<_FormView> {
           field.label,
           text,
         );
-      } on Object {
+      } on Object catch (error) {
+        if (mounted) {
+          setState(() => _secretError = secretStoreFailureText(error));
+        }
         return null;
       }
     }
@@ -391,7 +395,6 @@ class _FormViewState extends State<_FormView> {
     final secretRefs = await _storeSecrets(secrets);
     if (!mounted) return;
     if (secretRefs == null) {
-      setState(() => _secretError = 'Secret not stored: try again.');
       return;
     }
     // A stored secret leaves the screen; only its reference is sent.
@@ -461,4 +464,20 @@ class _FormViewState extends State<_FormView> {
       ),
     );
   }
+}
+
+/// What a person reads when the vault refused a secret: the claim prompt for a
+/// guest brain (HTTP 428), else the vault's own diagnostic.
+String secretStoreFailureText(Object error) {
+  if (error is UiRequestException) {
+    if (error.statusCode == 428) {
+      return 'Save your brain to keep secrets: use Save My Brain, then try again.';
+    }
+    final reason = error.detail ?? error.error ?? error.status;
+    return reason == null || reason.isEmpty
+        ? 'Secret not stored (HTTP ${error.statusCode}).'
+        : 'Secret not stored: $reason';
+  }
+  if (error is StateError) return 'Secret not stored: ${error.message}';
+  return 'Secret not stored: $error';
 }

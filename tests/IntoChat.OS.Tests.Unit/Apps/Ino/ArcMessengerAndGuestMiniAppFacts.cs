@@ -35,6 +35,22 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
     private static readonly BrainId BobBrain = new("bob");
     private static readonly BrainId EveBrain = new("eve");
 
+    [Theory]
+    [InlineData("alice", InoArcSidebar.AddFriendKey, "Share your friend code")]
+    [InlineData("try-0123456789abcdef", InoArcSidebar.SaveBrainForFriendsKey, "Save yours to add friends")]
+    public void FriendsAndRoomsShowsEvenWithNoFriendsYet(string hostBrainId, string actionKey, string hint)
+    {
+        var shelf = new ThreadShelf(Favourites: [], Pinned: [], Folders: [], Entries: [], TotalUnread: 0);
+
+        var json = JsonSerializer.Serialize(
+            InoArcSidebar.RenderSidebar(new InoAppState(), shelf, null, "main", hostBrainId),
+            new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+
+        Assert.Contains(InoArcSidebar.FriendsSectionTitle, json, StringComparison.Ordinal);
+        Assert.Contains(actionKey, json, StringComparison.Ordinal);
+        Assert.Contains(hint, json, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ArcSidebarRenders264pxSplitPaneWithAllSectionsAndTrustHeaderBadges()
     {
@@ -98,12 +114,14 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         Assert.Contains("Favourites", json, StringComparison.Ordinal);
         Assert.Contains("Pinned", json, StringComparison.Ordinal);
         Assert.Contains("Squads & Projects", json, StringComparison.Ordinal);
-        Assert.Contains("People & Rooms", json, StringComparison.Ordinal);
+        Assert.Contains("Friends & Rooms", json, StringComparison.Ordinal);
+        Assert.Contains(InoArcSidebar.AddFriendKey, json, StringComparison.Ordinal);
         Assert.Contains("Today", json, StringComparison.Ordinal);
         Assert.Contains("History (1)", json, StringComparison.Ordinal);
         Assert.Contains("New chat", json, StringComparison.Ordinal);
         Assert.Contains("New squad", json, StringComparison.Ordinal);
-        Assert.Contains("New room / DM", json, StringComparison.Ordinal);
+        Assert.Contains("New encrypted room", json, StringComparison.Ordinal);
+        Assert.Contains("Invite / redeem friend code", json, StringComparison.Ordinal);
         Assert.Contains("New specialist", json, StringComparison.Ordinal);
         Assert.Contains("CrossBrainShared · E2EE", json, StringComparison.Ordinal);
         Assert.Contains("@Ino · Room only", json, StringComparison.Ordinal);

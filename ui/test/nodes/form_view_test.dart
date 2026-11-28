@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
+import 'package:intochat_os_flutter_shell/src/nodes/control_views.dart'
+    show secretStoreFailureText;
 
 const _props = {
   'fields': [
@@ -171,7 +173,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(sent, isEmpty);
-    expect(find.text('Secret not stored: try again.'), findsOneWidget);
+    expect(find.text('Secret not stored: vault down'), findsOneWidget);
+  });
+
+  test('a guest brain refusal asks the person to save their brain', () {
+    final text = secretStoreFailureText(
+      UiRequestException(
+        'POST',
+        '/secrets/try-1',
+        428,
+        '{"requiresClaim":true}',
+      ),
+    );
+    expect(text, contains('Save My Brain'));
+    expect(
+      secretStoreFailureText(
+        UiRequestException(
+          'POST',
+          '/secrets/x',
+          500,
+          '{"detail":"vault sealed"}',
+        ),
+      ),
+      'Secret not stored: vault sealed',
+    );
   });
 
   testWidgets('without a secret store the secret field is drawn disabled', (

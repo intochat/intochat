@@ -128,7 +128,7 @@
     }
   },
   "main": {
-    "title": "Ino",
+    "title": "Chat",
     "root": {
       "kind": "splitPane",
       "leading": {
@@ -271,6 +271,58 @@
                 ],
                 "gap": 2,
                 "padding": 0
+              },
+              {
+                "kind": "row",
+                "children": [
+                  {
+                    "kind": "text",
+                    "value": "Friends & Rooms",
+                    "tone": "muted",
+                    "tabular": false,
+                    "mono": false
+                  },
+                  {
+                    "kind": "button",
+                    "key": "ino:add-friend",
+                    "label": "+ Add Friend",
+                    "command": null,
+                    "intent": {
+                      "intentKind": "OpenWindow",
+                      "arg": "os://window/open?app=settings&input=friends"
+                    },
+                    "enabled": true,
+                    "tone": "neutral",
+                    "tooltip": null,
+                    "visible": true,
+                    "automationName": "ino:add-friend",
+                    "style": {
+                      "tone": "ghost",
+                      "typography": "label",
+                      "motion": "snappy",
+                      "paddingX": 9,
+                      "paddingY": 5,
+                      "radius": 8,
+                      "hover": {
+                        "tone": "subtle"
+                      },
+                      "press": {
+                        "scale": 0.97
+                      }
+                    },
+                    "icon": "user-plus",
+                    "small": true
+                  }
+                ],
+                "gap": 4,
+                "padding": 0
+              },
+              {
+                "kind": "text",
+                "value": "No friends or rooms yet. Share your friend code or redeem one to start a DM.",
+                "tone": "muted",
+                "tabular": false,
+                "mono": false
               },
               {
                 "kind": "divider",

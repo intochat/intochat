@@ -99,8 +99,8 @@ public sealed class DesktopProjectionAndRendererFacts
         Assert.Contains(nodes.OfType<Button>(), b => b.Key == "unpin-w-1" && b.Label == "Unpin");
         Assert.DoesNotContain(nodes.OfType<Button>(), b => b.Key is "pin-w-2" or "unpin-w-2");
 
-        // Second tab of ino ("ino-2") resolves to "Ino" in both projection and rendered tab strip (no drift)
-        Assert.Equal(["Ino", "Ino"], tabStrips["tabs-w-2"].Items.Select(static i => i.Label));
+        // Second tab of ino ("ino-2") resolves to "Chat" in both projection and rendered tab strip (no drift)
+        Assert.Equal(["Chat", "Chat"], tabStrips["tabs-w-2"].Items.Select(static i => i.Label));
 
         // 4. Open widgets text matches projection.OpenWidgets
         Assert.Contains(nodes.OfType<Text>(), t => t.Value == string.Join(" · ", projection.OpenWidgets));

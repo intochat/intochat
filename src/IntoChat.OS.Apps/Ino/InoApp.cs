@@ -40,7 +40,9 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Ino;
 
 [Neuron("app.ino")]
-[Screen("app.ino", Title = "Ino", Icon = Icons.Sparkles, Category = "Intelligence", Dock = 1)]
+// Chat: IntoChat's messenger for friends, DMs, encrypted rooms, squads and agents. Its screen id stays `app.ino` (alias `ino`) so
+// deep links keep working; @Ino, the universal OS agent, is pinned first inside it.
+[Screen("app.ino", Title = "Chat", Icon = Icons.MessageSquare, Category = "Social", Dock = 1)]
 public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<InoNavArgs>, INavigatedFrom
 {
     private const string ApprovalsKey = "approvals/index", DataKey = "ino/data", ModelsKey = "main";

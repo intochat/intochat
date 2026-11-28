@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -30,26 +29,20 @@ bool resolveIsGuestSession({
 
 enum DesktopPopoverKind { none, clock, tokens, notifications, dockMenu }
 
-/// Configuration for the shared Day-0 guest chrome layer (`GuestStatusPill`
-/// and `DownloadAppModal`) hosted by [DesktopChromeOverlayHost].
+/// Configuration for the shared Day-0 guest chip (`GuestStatusPill`) hosted
+/// by [DesktopChromeOverlayHost] on shells without an OS bar.
 @immutable
 class DesktopGuestChromeConfig {
   const DesktopGuestChromeConfig({
     required this.showPill,
     this.remaining,
     this.onSaveBrain,
-    this.onDownloadApp,
-    this.onOpenUrl,
-    this.downloadHubUri,
     this.useSafeArea = false,
   });
 
   final bool showPill;
   final Duration? remaining;
   final VoidCallback? onSaveBrain;
-  final VoidCallback? onDownloadApp;
-  final void Function(Uri url)? onOpenUrl;
-  final Uri? downloadHubUri;
   final bool useSafeArea;
 }
 
@@ -148,7 +141,6 @@ class DesktopChromeOverlayHost extends StatefulWidget {
     this.themeStudioBottom,
     this.themeStudioBackdropBottom = 0,
     this.guestChrome,
-    this.onBeforeOpenDownloadModal,
   });
 
   final Widget? presenceLayer;
@@ -164,7 +156,6 @@ class DesktopChromeOverlayHost extends StatefulWidget {
   final double? themeStudioBottom;
   final double themeStudioBackdropBottom;
   final DesktopGuestChromeConfig? guestChrome;
-  final VoidCallback? onBeforeOpenDownloadModal;
 
   @override
   State<DesktopChromeOverlayHost> createState() =>
@@ -172,48 +163,6 @@ class DesktopChromeOverlayHost extends StatefulWidget {
 }
 
 class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
-  bool _downloadModalOpen = false;
-
-  @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onHardwareKey);
-  }
-
-  @override
-  void didUpdateWidget(DesktopChromeOverlayHost oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.guestChrome == null && _downloadModalOpen) {
-      _downloadModalOpen = false;
-    }
-  }
-
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
-    super.dispose();
-  }
-
-  bool _onHardwareKey(KeyEvent event) {
-    if (!mounted || !_downloadModalOpen) return false;
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape) {
-      setState(() => _downloadModalOpen = false);
-      return true;
-    }
-    return false;
-  }
-
-  void _handleDownloadAppTap() {
-    final override = widget.guestChrome?.onDownloadApp;
-    if (override != null) {
-      override();
-      return;
-    }
-    widget.onBeforeOpenDownloadModal?.call();
-    setState(() => _downloadModalOpen = true);
-  }
-
   @override
   Widget build(BuildContext context) {
     final popover = widget.popover;
@@ -225,7 +174,7 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
     final hasAllApps = widget.allAppsOpen;
     final hasThemeStudio = widget.themeStudioOpen;
     final guest = widget.guestChrome;
-    final hasGuest = guest != null && (guest.showPill || _downloadModalOpen);
+    final hasGuest = guest != null && guest.showPill;
 
     if (!hasPresence &&
         !hasPopover &&
@@ -329,14 +278,8 @@ class _DesktopChromeOverlayHostState extends State<DesktopChromeOverlayHost> {
           Positioned.fill(
             child: GuestChromeOverlay(
               showPill: guest.showPill,
-              downloadModalOpen: _downloadModalOpen,
               remaining: guest.remaining,
               onSaveBrain: guest.onSaveBrain,
-              onDownloadApp: _handleDownloadAppTap,
-              onCloseDownloadModal: () =>
-                  setState(() => _downloadModalOpen = false),
-              onOpenUrl: guest.onOpenUrl,
-              downloadHubUri: guest.downloadHubUri,
               useSafeArea: guest.useSafeArea,
             ),
           ),

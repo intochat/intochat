@@ -87,7 +87,11 @@ class DesktopAdaptiveShell extends StatelessWidget {
   final Widget? presenceLayer;
 
   List<UiNavBarItem> _buildAdaptiveNavItems() => [
-    const UiNavBarItem(id: 'ino', label: 'Ino', icon: LucideIcons.sparkles),
+    const UiNavBarItem(
+      id: 'ino',
+      label: 'Chat',
+      icon: LucideIcons.messageSquare,
+    ),
     UiNavBarItem(
       id: 'active',
       label: 'Active',
@@ -390,10 +394,7 @@ class DesktopAdaptiveShell extends StatelessWidget {
                       ),
                     _adaptiveTopActions(),
                     Positioned.fill(
-                      child: DesktopChromeOverlayHost(
-                        guestChrome: guestChrome,
-                        onBeforeOpenDownloadModal: onClearOverlays,
-                      ),
+                      child: DesktopChromeOverlayHost(guestChrome: guestChrome),
                     ),
                   ],
                 ),
@@ -491,7 +492,6 @@ class DesktopAdaptiveShell extends StatelessWidget {
                     onCloseThemeStudio: () => onSetThemeStudioOpen(false),
                     themeStudioTop: 16,
                     guestChrome: guestChrome,
-                    onBeforeOpenDownloadModal: onClearOverlays,
                   ),
                 ),
               ],
