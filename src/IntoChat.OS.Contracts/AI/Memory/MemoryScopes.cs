@@ -108,6 +108,13 @@ public static partial class MemoryScopes
         };
     }
 
+    /// <summary>
+    /// The key of an agent's companion neurons (session journal, working memory): its own scope key when it has one,
+    /// otherwise <paramref name="sharedKey"/>, the owner's shared instance.
+    /// </summary>
+    public static string CompanionKey(string? agentScopeKey, string sharedKey)
+        => IsAgentAssignable(agentScopeKey) ? agentScopeKey! : sharedKey;
+
     public static bool CanRead(string? readerKey, string? targetKey)
         => targetKey is not null && ReadLattice(readerKey).Contains(targetKey, StringComparer.Ordinal);
 

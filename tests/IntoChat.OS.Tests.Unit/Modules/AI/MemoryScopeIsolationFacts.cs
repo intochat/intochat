@@ -156,6 +156,16 @@ public sealed class MemoryScopeIsolationFacts
             Assert.Equal("memory", AgentTools.Scoped(schema, null).DefaultKey);
         });
 
+        foreach (var companion in ToolSchemas.Of(typeof(ISessionJournal)).Concat(ToolSchemas.Of(typeof(IWorkingMemory))).Where(static s => s.DefaultKey is not null))
+        {
+            Assert.Equal("memory/bots/alpha", AgentTools.Scoped(companion, "memory/bots/alpha").DefaultKey);
+            Assert.Equal(companion.DefaultKey, AgentTools.Scoped(companion, null).DefaultKey);
+        }
+
+        Assert.Equal("memory/bots/alpha", MemoryScopes.CompanionKey("memory/bots/alpha", ISessionJournal.DefaultKey));
+        Assert.Equal(ISessionJournal.DefaultKey, MemoryScopes.CompanionKey(null, ISessionJournal.DefaultKey));
+        Assert.Equal(ISessionJournal.DefaultKey, MemoryScopes.CompanionKey("memory/squads/squad-one", ISessionJournal.DefaultKey));
+
         var other = ToolSchemas.Of(typeof(IFocus))[0];
         Assert.Equal(other.DefaultKey, AgentTools.Scoped(other, "memory/bots/alpha").DefaultKey);
     }

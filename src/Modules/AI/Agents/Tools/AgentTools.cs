@@ -32,7 +32,7 @@ internal static class AgentTools
             NeuronSurfaceTools.ContextDescription),
     ];
 
-    // An agent with its own memory scope reads and writes memory there: its IMemory tools are keyed to that scope, never chosen by the model.
+    // An agent with its own memory scope reads and writes memory there: its memory tools are keyed to that scope, never chosen by the model.
     public static IReadOnlyList<ContractTool> For(EdgeAuthority? edge, NeuronSurface surface, IReadOnlyList<Type> contracts, string conversation, string? memoryScopeKey = null)
     {
         var tools = new List<ContractTool>();
@@ -46,10 +46,18 @@ internal static class AgentTools
         return tools;
     }
 
+    // Memory, its session journal and its working memory all follow the agent's scope.
+    private static readonly HashSet<string> ScopedContracts =
+    [
+        typeof(IntoChat.OS.Modules.AI.Memory.IMemory).FullName!,
+        typeof(IntoChat.OS.Modules.AI.Memory.ISessionJournal).FullName!,
+        typeof(IntoChat.OS.Modules.AI.Memory.IWorkingMemory).FullName!,
+    ];
+
     internal static ToolSchema Scoped(ToolSchema schema, string? memoryScopeKey)
         => memoryScopeKey is not null
             && schema.DefaultKey is not null
-            && string.Equals(schema.Contract, typeof(IntoChat.OS.Modules.AI.Memory.IMemory).FullName, StringComparison.Ordinal)
+            && ScopedContracts.Contains(schema.Contract)
             && IntoChat.OS.Modules.AI.Memory.MemoryScopes.IsAgentAssignable(memoryScopeKey)
                 ? schema with { DefaultKey = memoryScopeKey }
                 : schema;

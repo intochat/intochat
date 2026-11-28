@@ -1543,7 +1543,7 @@ internal sealed class ConversationNeuron(
                         Runs = Keep(State.Runs, turnState.Run),
                     });
                     if (maskedSummary.Length > 0) { await Runner.WriteSummary(definition.Contexts, maskedSummary); }
-                    await Runner.RecordMilestone(definition.Contexts, null, $"Decision: Compacted {compacted.EvictedCount} message(s) into conversation summary.");
+                    await Runner.RecordMilestone(definition.Contexts, null, $"Decision: Compacted {compacted.EvictedCount} message(s) into conversation summary.", definition.MemoryScopeKey);
                     committed = true;
                     return;
                 }
@@ -1733,7 +1733,7 @@ internal sealed class ConversationNeuron(
         if (committed)
         {
             if (!string.IsNullOrEmpty(postCommitSummary)) { await Runner.WriteSummary(definition.Contexts, postCommitSummary); }
-            await Runner.RecordMilestone(definition.Contexts, postCommitUserText, postCommitVisible ?? string.Empty);
+            await Runner.RecordMilestone(definition.Contexts, postCommitUserText, postCommitVisible ?? string.Empty, definition.MemoryScopeKey);
             await PublishTurnSettledAsync(runId, seated.AgentId, definition.MemoryScopeKey, squadScopeKey, postCommitUserText, postCommitVisible, postCommitSingleTool);
         }
 

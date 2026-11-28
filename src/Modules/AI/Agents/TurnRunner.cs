@@ -146,15 +146,17 @@ internal sealed class TurnRunner(
     public Task Hydrate(string[] contexts, string query, string? memoryScopeKey = null, string? squadScopeKey = null)
     {
         var recall = WriteRecall(contexts, query, memoryScopeKey, squadScopeKey);
-        var sessionAndWorkingMemory = WriteSessionAndWorkingMemory(contexts);
+        var sessionAndWorkingMemory = WriteSessionAndWorkingMemory(contexts, memoryScopeKey);
         var uiState = WriteUiState(contexts);
         return Task.WhenAll(recall, sessionAndWorkingMemory, uiState);
     }
 
-    private async Task WriteSessionAndWorkingMemory(string[] contexts)
+    // An agent with its own memory scope has its own journal and working memory under the same key, so another agent's
+    // milestones and scratchpad never reach its turn.
+    private async Task WriteSessionAndWorkingMemory(string[] contexts, string? memoryScopeKey)
     {
-        var activeProjectBrief = await WriteSessionReturning(contexts);
-        await WriteWorkingMemory(contexts, activeProjectBrief);
+        var activeProjectBrief = await WriteSessionReturning(contexts, MemoryScopes.CompanionKey(memoryScopeKey, ISessionJournal.DefaultKey));
+        await WriteWorkingMemory(contexts, activeProjectBrief, MemoryScopes.CompanionKey(memoryScopeKey, IWorkingMemory.DefaultKey));
     }
 
     // The summary is an ordinary entry once a conversation.summary context is listed; the loop reads it like any other.
@@ -167,13 +169,13 @@ internal sealed class TurnRunner(
         }
     }
 
-    public async Task RecordMilestone(string[] contexts, string? userText, string? replyText)
+    public async Task RecordMilestone(string[] contexts, string? userText, string? replyText, string? memoryScopeKey = null)
     {
         if (ContextsNamed(contexts, "session.journal").Length == 0) { return; }
         try
         {
             var milestone = SessionJournalNeuron.ExtractMilestoneFromTurn(OwnerKey, userText, replyText);
-            await context.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(owner.Brain)).RecordMilestone(milestone);
+            await context.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(owner.Brain, MemoryScopes.CompanionKey(memoryScopeKey, ISessionJournal.DefaultKey))).RecordMilestone(milestone);
         }
         catch (Exception error) { logger.LogWarning(error, "Session journal milestone could not be recorded."); }
     }
@@ -244,13 +246,13 @@ internal sealed class TurnRunner(
             [.. packs.SelectMany(static p => p.RecalledItems).DistinctBy(static h => h.Text).OrderByDescending(static h => h.Score).Take(5)]);
     }
 
-    private async Task WriteWorkingMemory(string[] keys, string? journalProjectBrief)
+    private async Task WriteWorkingMemory(string[] keys, string? journalProjectBrief, string workingMemoryKey)
     {
         var ids = ContextsNamed(keys, "working.memory");
         if (ids.Length == 0) { return; }
         try
         {
-            var workingMemory = context.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(owner.Brain));
+            var workingMemory = context.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(owner.Brain, workingMemoryKey));
             var pack = await workingMemory.FreezeSession(OwnerKey);
             var briefPointer = pack.Project ?? journalProjectBrief;
             ContextBrief? activeBrief = null;
@@ -284,13 +286,13 @@ internal sealed class TurnRunner(
         catch (Exception error) { logger.LogWarning(error, "Working memory context could not be written; the turn runs without it."); }
     }
 
-    private async Task<string?> WriteSessionReturning(string[] keys)
+    private async Task<string?> WriteSessionReturning(string[] keys, string journalKey)
     {
         var ids = ContextsNamed(keys, "session.journal");
         if (ids.Length == 0) { return null; }
         try
         {
-            var journal = context.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(owner.Brain));
+            var journal = context.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(owner.Brain, journalKey));
             var returning = await journal.ReadReturningView();
             foreach (var id in ids)
             {
