@@ -42,7 +42,12 @@ public sealed class InoConversationThreadFacts
         os.RegisterCatalog();
         os.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
         os.Register(typeof(IntoChat.OS.Modules.Flutter.FlutterModule).Assembly);
-        os.Register<InoApp>();
+        os.Register<InoApp>()
+            .Register<InoMessengerStore>()
+            .Register<InoModelRuntime>()
+            .Register<InoSpecialistsSquads>()
+            .Register<InoPrPreviewDrawer>()
+            .Register<InoWorkspaceTools>();
         if (state is not null)
         {
             os.SeedStoredState(InoId, JsonSerializer.Serialize(state, RuntimeProtocol.OptionsFor(typeof(InoAppState))));
@@ -92,7 +97,12 @@ public sealed class InoConversationThreadFacts
         os.RegisterCatalog();
         os.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
         os.Register(typeof(IntoChat.OS.Modules.Flutter.FlutterModule).Assembly);
-        os.Register<InoApp>();
+        os.Register<InoApp>()
+            .Register<InoMessengerStore>()
+            .Register<InoModelRuntime>()
+            .Register<InoSpecialistsSquads>()
+            .Register<InoPrPreviewDrawer>()
+            .Register<InoWorkspaceTools>();
         os.SeedStoredState(InoId, preThreadState);
 
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));

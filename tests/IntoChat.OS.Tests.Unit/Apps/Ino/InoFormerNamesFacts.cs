@@ -30,44 +30,34 @@ public sealed class InoFormerNamesFacts
     {
         var settings = new UserSettingsState() with { DisplayName = "Ada", DefaultModel = "qwen3.5:4b" };
         var currentDef = InoAgentDefinition.For(settings);
-        var fake = new RecordingConversation();
+        RecordingConversation.Reset();
 
-        var host = new InoSetupHost(
-            GetState: static () => new InoAppState(),
-            ShowState: static _ => Task.CompletedTask,
-            GetBrain: static () => new BrainId("owner"),
-            GetCatalog: static () => null!,
-            GetDevice: static () => null,
-            GetSettings: static () => null!,
-            GetConversation: _ => fake,
-            GetSessions: static () => null!,
-            GetGrants: static () => null!,
-            GetApprovals: static () => null!,
-            GetProfileWriter: static () => null!,
-            FollowConversation: static _ => Task.CompletedTask,
-            RefreshConversation: static _ => Task.CompletedTask,
-            TryOptional: static (_, action) => action(),
-            ReadBoolOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadApprovalsOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadStringArrayOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadSettingsOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadDeviceOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadCatalogOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadSessionPageOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            LogOptional: static (_, _) => { },
-            Logger: null);
+        await using var os = DigitalBrain.Testing.TestOS.Local();
+        os.Register<RecordingConversation>();
+        os.Register<InoMessengerStore>();
 
-        await InoModelSetup.EnsureSeatedAsync(host, "main", settings, settings.DefaultModel);
+        var owner = new BrainId("owner");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", owner));
+        var store = os.Get<IntoChat.OS.Apps.Ino.Contracts.IInoMessengerStore>(
+            new NeuronId(owner, "ino.messenger", InoMessengerStore.DefaultKey));
+        await store.SeatInoAsync("main", settings, settings.DefaultModel);
 
-        Assert.Equal("ino", fake.SeatedAgentId);
-        Assert.NotNull(fake.SeatedDefinition);
-        Assert.Equal(currentDef.Contracts, fake.SeatedDefinition!.Contracts);
+        Assert.Equal("ino", RecordingConversation.SeatedAgentId);
+        Assert.NotNull(RecordingConversation.SeatedDefinition);
+        Assert.Equal(currentDef.Contracts, RecordingConversation.SeatedDefinition!.Contracts);
     }
 
-    private sealed class RecordingConversation : IConversation
+    [DigitalBrain.Neurons.Neuron(IConversation.Type)]
+    private sealed class RecordingConversation : DigitalBrain.Neurons.Neuron, IConversation
     {
-        public string? SeatedAgentId { get; private set; }
-        public AgentDefinition? SeatedDefinition { get; private set; }
+        public static string? SeatedAgentId { get; private set; }
+        public static AgentDefinition? SeatedDefinition { get; private set; }
+
+        public static void Reset()
+        {
+            SeatedAgentId = null;
+            SeatedDefinition = null;
+        }
 
         public Task Seat(string agentId, AgentDefinition definition)
         {

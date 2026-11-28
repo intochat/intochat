@@ -346,11 +346,15 @@ public static class InoSquads
 
     /// <summary>Renders the Squad Room header bar with <c>OwnerTrusted · Squad</c> badge, seated agent chips, and Plan Drawer trigger.</summary>
     public static Node RenderSquadHeader(InoAppState s, ConversationView view)
+        => RenderSquadHeader(s, InoConversationHeader.FromView(view));
+
+    /// <summary>Renders the Squad Room header bar from an immutable <see cref="InoConversationHeader"/>.</summary>
+    public static Node RenderSquadHeader(InoAppState s, InoConversationHeader header)
     {
         ArgumentNullException.ThrowIfNull(s);
-        ArgumentNullException.ThrowIfNull(view);
+        ArgumentNullException.ThrowIfNull(header);
 
-        var seatedChips = view.SeatedAgents
+        var seatedChips = (header.SeatedAgents ?? [])
             .Select(agent =>
             {
                 var handle = string.IsNullOrWhiteSpace(agent.Handle) ? "@" + agent.AgentId : agent.Handle;
@@ -367,7 +371,7 @@ public static class InoSquads
         var headerRows = new List<Node>(3)
         {
             HStack(Space.Sm)[
-                Heading(string.IsNullOrWhiteSpace(view.Title) ? s.Title : view.Title, 3),
+                Heading(string.IsNullOrWhiteSpace(header.Title) ? s.Title : header.Title, 3),
                 StatusPill(StatusKind.Done, "OwnerTrusted · Squad"),
                 PrimaryButton("Squad Plan", "kanban")
                     .Small()
@@ -382,9 +386,9 @@ public static class InoSquads
             headerRows.Add(HStack(Space.Xs, seatedChips));
         }
 
-        if (!string.IsNullOrWhiteSpace(view.HandoffLimitNotice))
+        if (!string.IsNullOrWhiteSpace(header.HandoffLimitNotice))
         {
-            headerRows.Add(Banner("Delegation limit reached", view.HandoffLimitNotice, tone: "warning"));
+            headerRows.Add(Banner("Delegation limit reached", header.HandoffLimitNotice, tone: "warning"));
         }
 
         return Surface(SurfaceKind.Acrylic)

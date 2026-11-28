@@ -293,6 +293,9 @@ public static class InoArcSidebar
     }
 
     public static Node RenderTrustHeader(InoAppState s, ConversationView? view)
+        => RenderTrustHeader(s, view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader);
+
+    public static Node RenderTrustHeader(InoAppState s, InoConversationHeader? header)
     {
         ArgumentNullException.ThrowIfNull(s);
         var items = new List<Node>();
@@ -306,14 +309,14 @@ public static class InoArcSidebar
                 .ToNode());
         }
 
-        var isShared = view is { TrustPosture: ThreadTrustPosture.CrossBrainShared };
-        var isSquad = view is { Kind: ThreadKind.Squad };
+        var isShared = header is { TrustPosture: ThreadTrustPosture.CrossBrainShared };
+        var isSquad = header is { Kind: ThreadKind.Squad };
 
         if (isShared)
         {
             items.Add(StatusPill(StatusKind.Done, "CrossBrainShared · E2EE"));
             items.Add(StatusPill(StatusKind.Idle, SharedRoomAgentPolicy.DefaultRoomDisplayName));
-            var pinnedCount = view?.PinnedScreens.Length ?? 0;
+            var pinnedCount = header?.PinnedScreens?.Length ?? 0;
             items.Add(Button(pinnedCount > 0 ? $"Pinned Apps ({pinnedCount})" : "Pinned Apps", "pin")
                 .Small()
                 .Key(OpenPinnedAppsKey)
@@ -333,9 +336,12 @@ public static class InoArcSidebar
     }
 
     public static Node RenderPinnedAppsDrawerBody(InoAppState s, ConversationView? view, string? hostBrainId)
+        => RenderPinnedAppsDrawerBody(s, view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader, hostBrainId);
+
+    public static Node RenderPinnedAppsDrawerBody(InoAppState s, InoConversationHeader? header, string? hostBrainId)
     {
         ArgumentNullException.ThrowIfNull(s);
-        var pinned = view?.PinnedScreens ?? [];
+        var pinned = header?.PinnedScreens ?? [];
         if (pinned.Length == 0)
         {
             return Card("Pinned Apps", "No [Shareable] mini-apps are pinned in this room yet.")

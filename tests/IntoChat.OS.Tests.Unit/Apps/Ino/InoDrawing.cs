@@ -22,9 +22,18 @@ internal static class InoDrawing
         VoiceAbilities? voice = null)
         => InoView.Screen(s, voice ?? new VoiceAbilities(dictation, false, false), props => Thread(s, view, apps, links, props), view, sessions);
 
-    // What a running Ino shows: its state with the conversation view it last read (messages live in the thread, never in stored state).
+    // What a running Ino shows: its immutable state (without any cached grain fields).
     internal static View Screen(InoApp app)
-        => Screen(app.State, app.Voice.Hear, app.CurrentView, app.CurrentSessions, app.CurrentApps, app.CurrentLinks, app.Voice);
+        => Screen(app.State, app.Voice.Hear, view: null, app.CurrentSessions, apps: null, links: null, app.Voice);
+
+    // What a running Ino shows with its live conversation read directly from the owning IConversation aggregate.
+    internal static View Screen(InstalledApp<InoApp> ino)
+    {
+        var brain = new DigitalBrain.BrainId("local");
+        var convId = new DigitalBrain.NeuronId(brain, IConversation.Type, InoModel.ConversationKeyOf(ino.App.State.ConversationId));
+        var view = ino.OS.Get<IConversation>(convId).Read().GetAwaiter().GetResult();
+        return Screen(ino.App.State, ino.App.Voice.Hear, view, ino.App.CurrentSessions, apps: null, links: null, ino.App.Voice);
+    }
 
     internal static Conversation Conversation(
         InoAppState s,

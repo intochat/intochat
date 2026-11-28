@@ -137,7 +137,7 @@ public sealed class InoAppFacts
         var replacement = Assert.Single(convView.Entries.OfType<Said>(), static s => s.By is Participant.Assistant);
         Assert.Equal(EntryIds.Reply("run-1"), replacement.Replaces);
         Assert.Equal("Recovered answer.", replacement.Text);
-        Assert.Contains("Recovered answer.", Texts(InoDrawing.Screen(ino.App)));
+        Assert.Contains("Recovered answer.", Texts(InoDrawing.Screen(ino)));
     }
 
     [Fact]
@@ -541,7 +541,7 @@ public sealed class InoAppFacts
 
         Assert.Equal(InoModel.Ready, ino.App.State.Status);
         Assert.Null(ino.App.State.ActiveRunId);
-        Assert.Contains("Hi from the background", Texts(InoDrawing.Screen(ino.App)));
+        Assert.Contains("Hi from the background", Texts(InoDrawing.Screen(ino)));
         Assert.Equal(("ino", 1_000L), FakeCompute.Records.Single());
     }
 
@@ -560,7 +560,8 @@ public sealed class InoAppFacts
         Assert.Equal(1, BackgroundConversation.Says);
         Assert.Equal("run-1", ino.App.State.ActiveRunId);
         Assert.NotEqual("second question", ino.App.State.Pending?.Text);
-        Assert.DoesNotContain(InoView.Thread(ino.App.State, ino.App.CurrentView), m => m.Text == "second question");
+        var convView = await os.Get<IConversation>(ConversationOf(ino.App)).Read();
+        Assert.DoesNotContain(InoView.Thread(ino.App.State, convView), m => m.Text == "second question");
     }
 
     [Fact]
@@ -580,7 +581,8 @@ public sealed class InoAppFacts
 
         Assert.Equal(ControlProps.Disabled, refused.Reason);
         Assert.Equal(1, BackgroundConversation.Says);
-        Assert.DoesNotContain(InoView.Thread(ino.App.State, ino.App.CurrentView), m => m.Text == "second question");
+        var convView = await os.Get<IConversation>(ConversationOf(ino.App)).Read();
+        Assert.DoesNotContain(InoView.Thread(ino.App.State, convView), m => m.Text == "second question");
     }
 
     [Fact]

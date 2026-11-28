@@ -1,11 +1,125 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Rules;
+using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Ino;
+
+/// <summary>
+/// STJ-source-gen-friendly immutable thread entry projection (avoids <see cref="NeuronId"/> converter in source-gen JSON).
+/// </summary>
+public sealed record InoThreadEntrySnapshot(
+    string Id,
+    string Title,
+    DateTimeOffset UpdatedAt,
+    bool Archived,
+    string? Folder = null,
+    bool IsFavourite = false,
+    bool IsPinned = false,
+    int UnreadCount = 0,
+    ThreadKind Kind = ThreadKind.DirectAssistant,
+    ThreadTrustPosture TrustPosture = ThreadTrustPosture.OwnerTrusted,
+    string? ThreadNeuron = null)
+{
+    public static InoThreadEntrySnapshot From(ThreadEntry entry) => new(
+        entry.Id,
+        entry.Title,
+        entry.UpdatedAt,
+        entry.Archived,
+        entry.Folder,
+        entry.IsFavourite,
+        entry.IsPinned,
+        entry.UnreadCount,
+        entry.Kind,
+        entry.TrustPosture,
+        entry.Thread?.ToString());
+
+    public ThreadEntry ToThreadEntry()
+    {
+        NeuronId? parsed = !string.IsNullOrWhiteSpace(ThreadNeuron) && NeuronId.TryParse(ThreadNeuron, out var id) ? id : null;
+        return new ThreadEntry(
+            Id: Id,
+            Title: Title,
+            UpdatedAt: UpdatedAt,
+            Archived: Archived,
+            Thread: parsed,
+            TrustPosture: TrustPosture,
+            Kind: Kind,
+            UnreadCount: UnreadCount,
+            IsFavourite: IsFavourite,
+            IsPinned: IsPinned,
+            Folder: Folder);
+    }
+}
+
+/// <summary>Immutable thread shelf projection persisted in <see cref="InoAppState"/>.</summary>
+public sealed record InoThreadShelfSnapshot(
+    InoThreadEntrySnapshot[] Favourites,
+    InoThreadEntrySnapshot[] Pinned,
+    string[] Folders,
+    InoThreadEntrySnapshot[] Entries,
+    int TotalUnread)
+{
+    public static InoThreadShelfSnapshot From(ThreadShelf shelf) => new(
+        [.. shelf.Favourites.Select(InoThreadEntrySnapshot.From)],
+        [.. shelf.Pinned.Select(InoThreadEntrySnapshot.From)],
+        shelf.Folders,
+        [.. shelf.Entries.Select(InoThreadEntrySnapshot.From)],
+        shelf.TotalUnread);
+
+    public ThreadShelf ToThreadShelf() => new(
+        [.. Favourites.Select(static e => e.ToThreadEntry())],
+        [.. Pinned.Select(static e => e.ToThreadEntry())],
+        Folders,
+        [.. Entries.Select(static e => e.ToThreadEntry())],
+        TotalUnread);
+}
+
+/// <summary>Immutable archived thread page projection persisted in <see cref="InoAppState"/>.</summary>
+public sealed record InoThreadPageSnapshot(InoThreadEntrySnapshot[] Entries, int Total)
+{
+    public static InoThreadPageSnapshot From(ThreadPage page) => new(
+        [.. page.Entries.Select(InoThreadEntrySnapshot.From)],
+        page.Total);
+
+    public ThreadPage ToThreadPage() => new([.. Entries.Select(static e => e.ToThreadEntry())], Total);
+}
+
+/// <summary>
+/// Compact immutable header projection of the active conversation needed for synchronous screen rendering
+/// without storing transcript messages or holding mutable grain fields.
+/// </summary>
+public sealed record InoConversationHeader(
+    ThreadKind Kind = ThreadKind.DirectAssistant,
+    ThreadTrustPosture TrustPosture = ThreadTrustPosture.OwnerTrusted,
+    string? Title = null,
+    string? LeadAgentId = null,
+    SeatedAgentSummary[]? SeatedAgents = null,
+    PinnedScreen[]? PinnedScreens = null,
+    string? HandoffLimitNotice = null,
+    bool HasMessages = false,
+    string[]? ProjectedCardIds = null)
+{
+    public static InoConversationHeader FromView(ConversationView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new InoConversationHeader(
+            Kind: view.Kind,
+            TrustPosture: view.TrustPosture,
+            Title: view.Title,
+            LeadAgentId: view.LeadAgentId,
+            SeatedAgents: view.SeatedAgents,
+            PinnedScreens: view.PinnedScreens,
+            HandoffLimitNotice: view.HandoffLimitNotice,
+            HasMessages: view.Entries.Length > 0,
+            ProjectedCardIds: [.. InoThread.ProjectedCardIds(view)]);
+    }
+}
 
 public sealed record InoTurn(
     string UserMessage,
@@ -370,6 +484,14 @@ public sealed record InoAppState(
     public bool SidebarCollapsed { get; init; }
     public bool NewMenuOpen { get; init; }
     public bool HistoryOpen { get; init; }
+    public VoiceAbilities RuntimeVoice { get; init; } = VoiceAbilities.None;
+    public string? ThreadFailureText { get; init; }
+    public string? LastCompletedRunId { get; init; }
+    public ModelChoice[]? PickerChoices { get; init; }
+    public string? ActiveModelDownloadNote { get; init; }
+    public InoConversationHeader? ActiveThreadHeader { get; init; }
+    public InoThreadShelfSnapshot? Shelf { get; init; }
+    public InoThreadPageSnapshot? ArchivedSessions { get; init; }
 
     // ── Domain Invariants ────────────────────────────────────────────────────
 

@@ -105,11 +105,11 @@ public static partial class InoView
                 Blocked = s.Blocked,
                 HasPending = s.Pending is not null,
                 StatusOverride = ConversationStatusOf(s),
-                ThreadFailure = threadFailure,
+                ThreadFailure = threadFailure ?? s.ThreadFailureText,
                 Error = explicitError,
                 DeriveErrorFromView = false,
                 ShownMessages = shown,
-                Models = cards is { Count: > 0 } ? Choices(cards, availability ?? [], device) : null,
+                Models = cards is { Count: > 0 } ? Choices(cards, availability ?? [], device) : s.PickerChoices,
                 Dictation = voice.Hear,
                 ReadAloud = voice.Speak,
                 TalkConversation = voice.Talk && !string.IsNullOrWhiteSpace(conversation) ? conversation : null,
@@ -369,7 +369,15 @@ public static partial class InoView
         ArgumentNullException.ThrowIfNull(voice);
         ArgumentNullException.ThrowIfNull(thread);
 
-        var projectedCardIds = view is not null ? InoThread.ProjectedCardIds(view) : [];
+        var effectiveHeader = view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader;
+        var effectiveShelf = shelf ?? (sessions is null ? s.Shelf?.ToThreadShelf() : null);
+        var effectiveSessions = sessions ?? (effectiveShelf is not null ? new ThreadPage(effectiveShelf.Entries, effectiveShelf.Entries.Length) : null);
+        var effectiveArchived = archivedSessions ?? s.ArchivedSessions?.ToThreadPage();
+        var effectiveThreadFailure = threadFailure ?? s.ThreadFailureText;
+
+        var projectedCardIds = effectiveHeader?.ProjectedCardIds is { Length: > 0 } ids
+            ? new HashSet<string>(ids, StringComparer.Ordinal)
+            : [];
         Node[] loose = [.. s.ActiveCards.Where(c => !projectedCardIds.Contains(c.Id)).SelectMany(RenderCardNodes)];
         Node[] setup = ShouldShowModelSetup(s) ? RenderModelSetupNodes(s, device) : [];
         Node[] approvals = s.Approvals is { Length: > 0 } pending ? [.. pending.Select(RenderApproval)] : [];
@@ -380,11 +388,11 @@ public static partial class InoView
         ];
         var navAboveList = new List<Node>
         {
-            InoArcSidebar.RenderTrustHeader(s, view),
+            InoArcSidebar.RenderTrustHeader(s, effectiveHeader),
         };
-        if (shelf is null && string.Equals(s.ActiveSection, "chats", StringComparison.Ordinal) && sessions is not null)
+        if (effectiveShelf is null && string.Equals(s.ActiveSection, "chats", StringComparison.Ordinal) && effectiveSessions is not null)
         {
-            navAboveList.Add(Sessions(sessions, s.ConversationId));
+            navAboveList.Add(Sessions(effectiveSessions, s.ConversationId));
         }
         if (s.SpecialistPanelMode is "new" or "import" || !string.IsNullOrWhiteSpace(s.SpecialistError))
         {
@@ -394,13 +402,13 @@ public static partial class InoView
         {
             navAboveList.Add(Banner("Squad Room", s.SquadError, tone: "error"));
         }
-        if (view is { Kind: ThreadKind.Squad })
+        if (effectiveHeader is { Kind: ThreadKind.Squad })
         {
-            navAboveList.Add(InoSquads.RenderSquadHeader(s, view));
+            navAboveList.Add(InoSquads.RenderSquadHeader(s, effectiveHeader));
         }
         if (!string.IsNullOrWhiteSpace(s.ActiveSpecialistAppId))
         {
-            navAboveList.Add(RenderSpecialistBanner(s, view));
+            navAboveList.Add(RenderSpecialistBanner(s, effectiveHeader));
         }
         if (InoSquads.RenderChatAboutChoiceBanner(s) is { } choiceBanner)
         {
@@ -409,9 +417,9 @@ public static partial class InoView
         navAboveList.AddRange(RenderNavigationSeedNodes(s, departureRejection));
         Node[] navAbove = [.. navAboveList];
 
-        var conversation = thread(ThreadProps(s, voice, s.ConversationId, threadFailure, view, cards, availability, device));
+        var conversation = thread(ThreadProps(s, voice, s.ConversationId, effectiveThreadFailure, view, cards, availability, device));
         Node leftColumn;
-        if (HasUnprojectedVaultSecretPrompt(s, view))
+        if (HasUnprojectedVaultSecretPrompt(s, effectiveHeader))
         {
             Node[] above = [.. navAbove, .. s.ActiveCards.SelectMany(RenderCardNodes)];
             Node[] below = [.. tasks, .. approvals, .. setup];
@@ -437,7 +445,7 @@ public static partial class InoView
                 Status: "done");
             mainPane = new SplitPane(
                 leftColumn,
-                RenderArtifactDrawer(s, effectiveArtifact, kanban, checkBox, view, hostBrainId),
+                RenderArtifactDrawer(s, effectiveArtifact, kanban, checkBox, effectiveHeader, hostBrainId),
                 LeadingExtent: 520,
                 Gap: 16,
                 TrailingDrawer: true,
@@ -445,10 +453,10 @@ public static partial class InoView
                 TrailingFraction: 0.58);
         }
 
-        if (shelf is not null && !s.SidebarCollapsed)
+        if (effectiveShelf is not null && !s.SidebarCollapsed)
         {
             return new SplitPane(
-                InoArcSidebar.RenderSidebar(s, shelf, archivedSessions, s.ConversationId, hostBrainId),
+                InoArcSidebar.RenderSidebar(s, effectiveShelf, effectiveArchived, s.ConversationId, hostBrainId),
                 mainPane,
                 LeadingExtent: InoArcSidebar.SidebarWidth,
                 Gap: 0,
@@ -458,7 +466,7 @@ public static partial class InoView
         return mainPane;
     }
 
-    private static Node RenderSpecialistBanner(InoAppState s, ConversationView? view)
+    private static Node RenderSpecialistBanner(InoAppState s, InoConversationHeader? header)
     {
         var titleRow = new List<Node>(2) { Heading(s.Title, 3) };
         if (!string.IsNullOrWhiteSpace(s.ActiveSpecialistHandle))
@@ -472,7 +480,7 @@ public static partial class InoView
             headerChildren.Add(MutedText(s.ActiveSpecialistDescription));
         }
 
-        var hasMessages = view is { Entries.Length: > 0 };
+        var hasMessages = header is { HasMessages: true };
         if (!hasMessages && s.SpecialistStarters is { Length: > 0 })
         {
             var starterButtons = s.SpecialistStarters
@@ -637,6 +645,15 @@ public static partial class InoView
         Func<string, CheckBoxProps, Node>? checkBox = null,
         ConversationView? view = null,
         string? hostBrainId = null)
+        => RenderArtifactDrawer(s, artifact, kanban, checkBox, view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader, hostBrainId);
+
+    internal static Node RenderArtifactDrawer(
+        InoAppState s,
+        InoDrawerArtifact artifact,
+        Func<string, KanbanProps, Node>? kanban,
+        Func<string, CheckBoxProps, Node>? checkBox,
+        InoConversationHeader? threadHeader,
+        string? hostBrainId = null)
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(artifact);
@@ -661,8 +678,8 @@ public static partial class InoView
         var activeTab = InoAppState.SupportedDrawerTabs.Contains(s.DrawerTab, StringComparer.Ordinal)
             ? s.DrawerTab
             : "preview";
-        var showPinnedAppsTab = view is { TrustPosture: ThreadTrustPosture.CrossBrainShared }
-            || (view?.PinnedScreens.Length ?? 0) > 0
+        var showPinnedAppsTab = threadHeader is { TrustPosture: ThreadTrustPosture.CrossBrainShared }
+            || (threadHeader?.PinnedScreens?.Length ?? 0) > 0
             || string.Equals(activeTab, InoArcSidebar.DrawerTabPinnedApps, StringComparison.Ordinal);
 
         Node TabButton(string id, string label, string key) =>
@@ -758,7 +775,7 @@ public static partial class InoView
 
         Node body = activeTab switch
         {
-            InoArcSidebar.DrawerTabPinnedApps => InoArcSidebar.RenderPinnedAppsDrawerBody(s, view, hostBrainId),
+            InoArcSidebar.DrawerTabPinnedApps => InoArcSidebar.RenderPinnedAppsDrawerBody(s, threadHeader, hostBrainId),
             InoSquads.DrawerTabPlan => InoSquads.RenderSquadPlanBody(s, s.ActiveTasks, effectiveKanban, effectiveCheckBox),
             "diff" => Card("Artifact Summary & Script", artifact.Summary ?? "Compiled script and artifact changes.")
                 .Style(OsMixStyles.Card())[
@@ -1089,7 +1106,10 @@ public static partial class InoView
         => !string.IsNullOrWhiteSpace(uri) && uri.Contains("/vault/secrets", StringComparison.OrdinalIgnoreCase);
 
     internal static bool HasUnprojectedVaultSecretPrompt(InoAppState s, ConversationView? view = null)
-        => (view is null || view.Entries.Length == 0)
+        => HasUnprojectedVaultSecretPrompt(s, view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader);
+
+    internal static bool HasUnprojectedVaultSecretPrompt(InoAppState s, InoConversationHeader? header)
+        => (header is null || !header.HasMessages)
             && s.Pending is null
             && s.ActiveCards.Any(static c => string.Equals(c.Kind, "secret", StringComparison.Ordinal) && IsVaultSecretUri(c.SourceNeuronUri));
 
@@ -1220,9 +1240,11 @@ public static partial class InoView
         var activeDownload = device?.Queue.FirstOrDefault(static q => q.State is InstallState.Downloading or InstallState.Queued or InstallState.Verifying);
         var subtitle = activeDownload is not null
             ? $"Preparing local model {activeDownload.Model.Value} ({activeDownload.State.ToString().ToLowerInvariant()}){(activeDownload.Percent > 0 ? $" · {(int)Math.Round(activeDownload.Percent)}%" : "")}. You can also paste a cloud API key below."
-            : preferredLocal is { Length: > 0 } local
-                ? $"Local Ollama model {local} was detected on this machine, or paste a provider API key below."
-                : "Start local Ollama or paste an OpenAI, Anthropic, Google, or OpenRouter API key below.";
+            : !string.IsNullOrWhiteSpace(s.ActiveModelDownloadNote)
+                ? s.ActiveModelDownloadNote
+                : preferredLocal is { Length: > 0 } local
+                    ? $"Local Ollama model {local} was detected on this machine, or paste a provider API key below."
+                    : "Start local Ollama or paste an OpenAI, Anthropic, Google, or OpenRouter API key below.";
         Node? useLocal = preferredLocal is { Length: > 0 } preferred
             ? PrimaryButton($"Use local model ({preferred})", "cpu")
                 .Style(OsMixStyles.HeroCta())
