@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using IntoChat.OS.Host.Execution;
 using Microsoft.Extensions.Hosting;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -177,14 +177,10 @@ public sealed class RealDockerCli : IDockerCli
 
     private static async Task<IReadOnlyList<string>> LinesAsync(string[] arguments, CancellationToken cancellationToken)
     {
-        var info = new ProcessStartInfo("docker") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (var argument in arguments) { info.ArgumentList.Add(argument); }
         try
         {
-            using var process = Process.Start(info)!;
-            var text = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-            await process.WaitForExitAsync(cancellationToken);
-            return process.ExitCode == 0 ? text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
+            var result = await HostProcess.RunAsync(new HostProcessRequest("docker", arguments), cancellationToken);
+            return result.ExitCode == 0 ? result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
         }
         catch (System.ComponentModel.Win32Exception) { return []; }
     }

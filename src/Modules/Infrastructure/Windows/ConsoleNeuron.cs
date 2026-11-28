@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
@@ -34,33 +33,21 @@ internal sealed partial class ConsoleNeuron(MachineId thisMachine) : DigitalBrai
         var seconds = Math.Clamp(timeoutSeconds, 1, MaxTimeoutSeconds);
 
         // cmd.exe parses its own command line, so the command goes through verbatim rather than argv-quoted.
-        var start = new ProcessStartInfo("cmd.exe", "/c " + command)
-        { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        ChildEnvironmentPolicy.Scrub(start);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("cmd.exe did not start.");
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
-        var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
-        var error = process.StandardError.ReadToEndAsync(timeout.Token);
-        try { await process.WaitForExitAsync(timeout.Token); }
-        catch (OperationCanceledException)
+        HostProcessResult result;
+        try
         {
-            TryKill(process);
-            if (cancellationToken.IsCancellationRequested) { throw; }
+            result = await HostProcess.RunAsync(new HostProcessRequest("cmd.exe")
+            {
+                RawArguments = "/c " + command,
+                WorkingDirectory = directory,
+                Timeout = TimeSpan.FromSeconds(seconds),
+            }, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
             throw new TimeoutException($"The command ran longer than {seconds} seconds.");
         }
-        return new CommandResult(process.ExitCode, Clip(await output), Clip(await error));
-    }
-
-    // The process may have exited between the timeout and the kill.
-    private static bool TryKill(Process process)
-    {
-        try { process.Kill(entireProcessTree: true); return true; }
-        catch (Exception kill) when (kill is InvalidOperationException or NotSupportedException)
-        {
-            OsConsoleLog.For<ConsoleNeuron>().LogSwallowed(kill, "terminating exited cmd.exe process");
-            return false;
-        }
+        return new CommandResult(result.ExitCode, Clip(result.Output), Clip(result.Error));
     }
 
     private static string Clip(string text) => text.Length <= MaxOutputChars ? text : text[..MaxOutputChars];

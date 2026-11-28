@@ -1,6 +1,7 @@
 using IntoChat.Aspire.Candidates;
 using DigitalBrain.Flows;
 using IntoChat.Aspire;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Integration.Components.Aspire;
 

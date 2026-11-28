@@ -1,5 +1,4 @@
 using IntoChat.OS.Aspire.Hosting;
-using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
@@ -598,32 +597,8 @@ internal static class FlutterClientTargets
     {
         try
         {
-            var psi = new ProcessStartInfo(adbPath)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            foreach (var arg in args)
-            {
-                psi.ArgumentList.Add(arg);
-            }
-
-            using var process = Process.Start(psi);
-            if (process is null)
-            {
-                return (-1, string.Empty, "Failed to start adb.");
-            }
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(timeout);
-
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-
-            return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+            var result = await HostProcess.RunAsync(new HostProcessRequest(adbPath, args) { Timeout = timeout }, cancellationToken).ConfigureAwait(false);
+            return (result.ExitCode, result.Output, result.Error);
         }
         catch (Exception ex)
         {

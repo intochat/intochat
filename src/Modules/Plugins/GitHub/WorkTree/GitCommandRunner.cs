@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using DigitalBrain.Log;
@@ -19,20 +18,20 @@ internal sealed partial class GitCommandRunner
 {
     private readonly WorkTreeOptions _options;
     private readonly ILogger _logger;
-    private readonly Func<ProcessStartInfo, TimeSpan, CancellationToken, Task<ProcessOutput>> _processExecutor;
+    private readonly Func<HostProcessRequest, CancellationToken, Task<ProcessOutput>> _processExecutor;
 
     public GitCommandRunner(
         WorkTreeOptions options,
         ILogger logger,
-        Func<ProcessStartInfo, CancellationToken, Task<(int ExitCode, string StdOut, string StdErr)>>? processExecutor = null)
+        Func<HostProcessRequest, CancellationToken, Task<(int ExitCode, string StdOut, string StdErr)>>? processExecutor = null)
     {
         _options = options;
         _logger = logger;
         _processExecutor = processExecutor is null
-            ? (psi, timeout, ct) => ExecuteProcessAsync(psi, timeout, _logger, ct)
-            : async (psi, _, ct) =>
+            ? ExecuteProcessAsync
+            : async (request, ct) =>
             {
-                var (exitCode, stdOut, stdErr) = await processExecutor(psi, ct).ConfigureAwait(false);
+                var (exitCode, stdOut, stdErr) = await processExecutor(request, ct).ConfigureAwait(false);
                 return new ProcessOutput(exitCode, stdOut, stdErr);
             };
     }
@@ -303,63 +302,10 @@ internal sealed partial class GitCommandRunner
         return result;
     }
 
-    internal static async Task<ProcessOutput> ExecuteProcessAsync(
-        ProcessStartInfo psi,
-        TimeSpan timeout,
-        ILogger? logger,
-        CancellationToken ct)
+    private static async Task<ProcessOutput> ExecuteProcessAsync(HostProcessRequest request, CancellationToken ct)
     {
-        using var process = new Process { StartInfo = psi };
-        if (!process.Start())
-        {
-            throw new InvalidOperationException($"Failed to start '{psi.FileName}'.");
-        }
-
-        process.StandardInput.Close();
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(timeout);
-
-        var stdOutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
-        var stdErrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
-
-        try
-        {
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            var stdOut = await stdOutTask.ConfigureAwait(false);
-            var stdErr = await stdErrTask.ConfigureAwait(false);
-            return new ProcessOutput(process.ExitCode, stdOut, stdErr);
-        }
-        catch (OperationCanceledException)
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger?.LogSwallowed(ex, "Best-effort kill on timed-out/cancelled git/gh/format process.");
-            }
-
-            try
-            {
-                await Task.WhenAll(stdOutTask, stdErrTask).WaitAsync(TimeSpan.FromSeconds(2), CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                logger?.LogSwallowed(ex, "Draining killed git/gh/format stdout/stderr streams.");
-            }
-
-            if (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-
-            throw new TimeoutException($"Process '{psi.FileName}' timed out after {timeout.TotalSeconds:0.#}s and the child process was terminated.");
-        }
+        var result = await HostProcess.RunAsync(request, ct).ConfigureAwait(false);
+        return new ProcessOutput(result.ExitCode, result.Output, result.Error);
     }
 
     private Task<ProcessOutput> RunProcessAsync(
@@ -374,45 +320,33 @@ internal sealed partial class GitCommandRunner
             ? fileName
             : ResolveExecutable(fileName, effectivePath);
 
-        var psi = new ProcessStartInfo
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            FileName = resolvedExecutable,
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
+            ["GIT_TERMINAL_PROMPT"] = "0",
+            ["GCM_INTERACTIVE"] = "never",
+            ["GIT_CONFIG_NOSYSTEM"] = "1",
+            ["GH_PROMPT_DISABLED"] = "1",
         };
-
-        foreach (var arg in arguments)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        ChildEnvironmentPolicy.Scrub(psi);
-
         if (!string.IsNullOrWhiteSpace(effectivePath))
         {
-            psi.Environment["PATH"] = effectivePath;
+            environment["PATH"] = effectivePath;
         }
-
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        psi.Environment["GCM_INTERACTIVE"] = "never";
-        psi.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
-        psi.Environment["GH_PROMPT_DISABLED"] = "1";
 
         if (extraEnvironment is not null)
         {
             foreach (var (key, value) in extraEnvironment)
             {
-                psi.Environment[key] = value;
+                environment[key] = value;
             }
         }
 
-        return _processExecutor(psi, _options.CommandTimeout, ct);
+        return _processExecutor(new HostProcessRequest(resolvedExecutable, arguments)
+        {
+            WorkingDirectory = workingDirectory,
+            Environment = environment,
+            OutputEncoding = Encoding.UTF8,
+            Timeout = _options.CommandTimeout,
+        }, ct);
     }
 
     private string? BuildEffectivePath()

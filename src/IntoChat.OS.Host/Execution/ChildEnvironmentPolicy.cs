@@ -42,6 +42,49 @@ public static class ChildEnvironmentPolicy
         return false;
     }
 
+    private static readonly string[] NeverForwardedSubstrings =
+    [
+        "MASTERKEY",
+        "MASTER_KEY",
+        "PRESENCE_TOKEN",
+        "PRESENCE_HASH",
+        "PRESENCETOKEN",
+    ];
+
+    /// <summary>
+    /// The parent variables a cloud CLI (pulumi, az, the Azure SDK credential chain) authenticates with: cloud
+    /// provider credentials an operator or CI set for that CLI, forwarded through <see cref="HostProcessRequest.Forward"/>.
+    /// </summary>
+    public static IReadOnlyList<string> CloudCliVariables { get; } =
+    [
+        "PULUMI_*",
+        "ARM_*",
+        "AZURE_*",
+        "ACTIONS_ID_TOKEN_REQUEST_*",
+    ];
+
+    /// <summary>
+    /// Returns true for the names no caller may forward to a child even explicitly: the host custody master key,
+    /// presence proofs and every <c>IntoChatOS__</c> host setting.
+    /// </summary>
+    public static bool IsNeverForwarded(string? name)
+    {
+        if (IsHostCustodySecret(name) || name!.StartsWith("IntoChatOS__", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var part in NeverForwardedSubstrings)
+        {
+            if (name.Contains(part, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static readonly string[] BlockedPrefixes =
     [
         "IntoChatOS__",

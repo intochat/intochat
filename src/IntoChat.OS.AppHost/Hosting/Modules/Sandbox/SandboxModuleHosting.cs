@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Aspire.Hosting;
@@ -6,6 +5,7 @@ using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Modules.Options;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
@@ -88,35 +88,20 @@ public sealed class SandboxModuleHosting : IIntoChatOSModuleHosting
 
     private static readonly SemaphoreSlim PublishGate = new(1, 1);
 
-    internal static ProcessStartInfo CreatePublishStartInfo(string repoRoot, string projectPath)
+    internal static HostProcessRequest CreatePublishRequest(string repoRoot, string projectPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repoRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
 
         var rid = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "linux-arm64" : "linux-x64";
         var sandboxArtifacts = Path.Combine(repoRoot, "artifacts", "sandbox-container");
-        var start = new ProcessStartInfo("dotnet")
-        {
-            WorkingDirectory = repoRoot,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        start.ArgumentList.Add("publish");
-        start.ArgumentList.Add(projectPath);
-        start.ArgumentList.Add("-c");
-        start.ArgumentList.Add("Release");
-        start.ArgumentList.Add("-r");
-        start.ArgumentList.Add(rid);
-        start.ArgumentList.Add("--no-self-contained");
-        start.ArgumentList.Add("/t:PublishContainer");
-        start.ArgumentList.Add("-p:EnableSdkContainerSupport=true");
-        start.ArgumentList.Add("-p:CodeGraphRefresh=false");
-        start.ArgumentList.Add("-p:DebugType=none");
-        start.ArgumentList.Add($"-p:ArtifactsPath={sandboxArtifacts}");
-        start.ArgumentList.Add("--nologo");
-        return start;
+        return new HostProcessRequest("dotnet",
+        [
+            "publish", projectPath, "-c", "Release", "-r", rid, "--no-self-contained", "/t:PublishContainer",
+            "-p:EnableSdkContainerSupport=true", "-p:CodeGraphRefresh=false", "-p:DebugType=none",
+            $"-p:ArtifactsPath={sandboxArtifacts}", "--nologo",
+        ])
+        { WorkingDirectory = repoRoot };
     }
 
     private static async Task PublishContainerImageAsync(string repoRoot, string projectPath, CancellationToken ct)
@@ -124,21 +109,11 @@ public sealed class SandboxModuleHosting : IIntoChatOSModuleHosting
         await PublishGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var start = CreatePublishStartInfo(repoRoot, projectPath);
-
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException("Failed to start 'dotnet publish /t:PublishContainer' for IntoChat.OS.Sandbox.");
-
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
-            var stderrTask = process.StandardError.ReadToEndAsync(ct);
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-
-            if (process.ExitCode != 0)
+            var result = await HostProcess.RunAsync(CreatePublishRequest(repoRoot, projectPath), ct).ConfigureAwait(false);
+            if (result.ExitCode != 0)
             {
-                var stdout = await stdoutTask.ConfigureAwait(false);
-                var stderr = await stderrTask.ConfigureAwait(false);
                 throw new InvalidOperationException(
-                    $"Building sandbox container image '{ImageName}:{ImageTag}' failed (exit {process.ExitCode}).\n{stderr}\n{stdout}");
+                    $"Building sandbox container image '{ImageName}:{ImageTag}' failed (exit {result.ExitCode}).\n{result.Error}\n{result.Output}");
             }
         }
         finally

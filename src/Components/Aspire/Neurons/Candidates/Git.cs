@@ -1,3 +1,5 @@
+using IntoChat.OS.Host.Execution;
+
 namespace IntoChat.Aspire.Candidates;
 
 internal sealed class Git(IProcessRunner processes, string repository)

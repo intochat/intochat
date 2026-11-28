@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
 using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.AppHost.Tests.Unit;
 
@@ -249,12 +250,12 @@ public sealed class ChildEnvironmentHostingFacts
         var repoRoot = Path.Combine(Path.GetTempPath(), "intochat-repo-root");
         var projectPath = Path.Combine(repoRoot, "sandbox", "IntoChat.OS.Sandbox.csproj");
 
-        var startInfo = SandboxModuleHosting.CreatePublishStartInfo(repoRoot, projectPath);
+        var request = SandboxModuleHosting.CreatePublishRequest(repoRoot, projectPath);
 
-        Assert.Equal("dotnet", startInfo.FileName);
-        Assert.Equal(repoRoot, startInfo.WorkingDirectory);
-        Assert.Contains("publish", startInfo.ArgumentList);
-        Assert.Contains("/t:PublishContainer", startInfo.ArgumentList);
-        Assert.Contains($"-p:ArtifactsPath={Path.Combine(repoRoot, "artifacts", "sandbox-container")}", startInfo.ArgumentList);
+        Assert.Equal("dotnet", request.FileName);
+        Assert.Equal(repoRoot, request.WorkingDirectory);
+        Assert.Contains("publish", request.Arguments!);
+        Assert.Contains("/t:PublishContainer", request.Arguments!);
+        Assert.Contains($"-p:ArtifactsPath={Path.Combine(repoRoot, "artifacts", "sandbox-container")}", request.Arguments!);
     }
 }

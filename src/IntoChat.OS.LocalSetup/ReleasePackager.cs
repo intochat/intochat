@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.LocalSetup;
 
@@ -564,25 +565,15 @@ public static class ReleasePackager
 
     private static void RunChecked(string fileName, string[] args, string? workingDirectory = null)
     {
-        var psi = new ProcessStartInfo
+        var result = HostProcess.Run(new HostProcessRequest(fileName, args)
         {
-            FileName = fileName,
-            UseShellExecute = false,
-        };
-        if (workingDirectory is not null)
+            WorkingDirectory = workingDirectory,
+            InheritConsole = true,
+            CreateNoWindow = false,
+        });
+        if (result.ExitCode != 0)
         {
-            psi.WorkingDirectory = workingDirectory;
-        }
-        foreach (var a in args)
-        {
-            psi.ArgumentList.Add(a);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {fileName}");
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Command '{fileName} {string.Join(" ", args)}' failed with exit code {proc.ExitCode}.");
+            throw new InvalidOperationException($"Command '{fileName} {string.Join(" ", args)}' failed with exit code {result.ExitCode}.");
         }
     }
 

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
@@ -155,24 +154,13 @@ public static partial class AIHostingExtensions
         {
             try
             {
-                var start = new ProcessStartInfo("nvidia-smi", "--query-gpu=name --format=csv,noheader")
+                var result = HostProcess.Run(new HostProcessRequest("nvidia-smi", ["--query-gpu=name", "--format=csv,noheader"])
                 {
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                };
-                ChildEnvironmentPolicy.Scrub(start);
-                using var process = Process.Start(start);
-                if (process is null) { return false; }
-                if (!process.WaitForExit(2000))
-                {
-                    process.Kill(entireProcessTree: true);
-                    return false;
-                }
-                return process.ExitCode == 0 && !string.IsNullOrWhiteSpace(process.StandardOutput.ReadToEnd());
+                    Timeout = TimeSpan.FromSeconds(2),
+                });
+                return result.ExitCode == 0 && !string.IsNullOrWhiteSpace(result.Output);
             }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or TimeoutException)
             {
                 return false;
             }

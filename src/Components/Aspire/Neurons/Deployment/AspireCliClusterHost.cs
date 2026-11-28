@@ -3,6 +3,7 @@ using DigitalBrain.Capabilities.Connections.Integrations;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
 using IntoChat.OS.Host.ServiceDefaults;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.Aspire.Deployment;
 

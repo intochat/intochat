@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -552,64 +551,22 @@ internal sealed class LocalPcResourceExecutor(
     {
         PathConfinement.RequireNoLinks(workingDirectory);
         var fileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh";
-        var start = new ProcessStartInfo(fileName)
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        if (OperatingSystem.IsWindows())
-        {
-            start.ArgumentList.Add("/d");
-            start.ArgumentList.Add("/c");
-            start.ArgumentList.Add(command);
-        }
-        else
-        {
-            start.ArgumentList.Add("-c");
-            start.ArgumentList.Add(command);
-        }
-
-        ChildEnvironmentPolicy.Scrub(start);
-
-        using var process = Process.Start(start) ?? throw new InvalidOperationException($"{fileName} did not start.");
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
+        string[] args = OperatingSystem.IsWindows() ? ["/d", "/c", command] : ["-c", command];
+        HostProcessResult result;
         try
         {
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            result = await HostProcess.RunAsync(new HostProcessRequest(fileName, args)
+            {
+                WorkingDirectory = workingDirectory,
+                Timeout = TimeSpan.FromSeconds(timeoutSeconds),
+            }, ct).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (TimeoutException)
         {
-            try { process.Kill(entireProcessTree: true); }
-            catch (Exception killEx) when (killEx is InvalidOperationException or NotSupportedException)
-            {
-                OsConsoleLog.For<LocalPcResourceExecutor>().LogSwallowed(killEx, "terminating timed-out shell process");
-            }
-
-            try
-            {
-                await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
-            }
-            catch (Exception drainEx) when (drainEx is OperationCanceledException or IOException or ObjectDisposedException)
-            {
-                OsConsoleLog.For<LocalPcResourceExecutor>().LogSwallowed(drainEx, "draining timed-out shell output streams");
-            }
-
-            if (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-
             throw new TimeoutException($"The command ran longer than {timeoutSeconds} seconds.");
         }
 
-        return (process.ExitCode, await stdoutTask.ConfigureAwait(false), await stderrTask.ConfigureAwait(false));
+        return (result.ExitCode, result.Output, result.Error);
     }
 
     private PcResourceResponse OkFolder(FolderResourceResult result)

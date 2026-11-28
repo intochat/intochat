@@ -31,7 +31,7 @@ internal static partial class CandidateWorkspace
 
     public static string Secret() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
-    public static string Tail(ProcessResult result, int lines = 40)
+    public static string Tail(HostProcessResult result, int lines = 40)
     {
         var all = (result.Output + "\n" + result.Error).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return string.Join('\n', all.TakeLast(lines));

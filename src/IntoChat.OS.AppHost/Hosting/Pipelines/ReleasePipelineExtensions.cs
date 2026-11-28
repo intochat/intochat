@@ -1,7 +1,7 @@
-using System.Diagnostics;
 #pragma warning disable ASPIREPIPELINES001
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.LocalSetup;
 using Microsoft.Extensions.Configuration;
 
@@ -64,35 +64,32 @@ public static class ReleasePipelineExtensions
             await using var task = await context.ReportingStep.CreateTaskAsync("Packaging IntoChat OS Windows bundle and MSIX installer via eng/package.cs", context.CancellationToken);
             var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
             var packageScript = Path.Combine(repoRoot, "eng", "package.cs");
-            var start = new ProcessStartInfo("dotnet")
-            {
-                WorkingDirectory = repoRoot,
-                UseShellExecute = false,
-            };
-            start.ArgumentList.Add("run");
-            start.ArgumentList.Add(packageScript);
-            start.ArgumentList.Add("--platform");
-            start.ArgumentList.Add("win-x64");
+            List<string> arguments = ["run", packageScript, "--platform", "win-x64"];
             if (builder.Configuration["Release:OutputDir"] is { Length: > 0 } outputDir)
             {
-                start.ArgumentList.Add("--output");
-                start.ArgumentList.Add(outputDir);
+                arguments.Add("--output");
+                arguments.Add(outputDir);
             }
             if (builder.Configuration.GetValue<bool>("Release:SkipFlutter"))
             {
-                start.ArgumentList.Add("--skip-flutter");
+                arguments.Add("--skip-flutter");
             }
             if (builder.Configuration.GetValue<bool>("Release:DevCert"))
             {
-                start.ArgumentList.Add("--dev-cert");
+                arguments.Add("--dev-cert");
             }
 
-            using var process = Process.Start(start)
-                ?? throw new InvalidOperationException($"Could not start dotnet run '{packageScript}'.");
-            await process.WaitForExitAsync(context.CancellationToken);
-            if (process.ExitCode != 0)
+            // eng/package.cs signs through Azure Artifact Signing, so the cloud credentials pass the child environment policy.
+            var result = await HostProcess.RunAsync(new HostProcessRequest("dotnet", arguments)
             {
-                throw new InvalidOperationException($"Windows MSIX packaging via eng/package.cs failed with exit code {process.ExitCode}.");
+                WorkingDirectory = repoRoot,
+                InheritConsole = true,
+                CreateNoWindow = false,
+                Forward = ChildEnvironmentPolicy.CloudCliVariables,
+            }, context.CancellationToken);
+            if (result.ExitCode != 0)
+            {
+                throw new InvalidOperationException($"Windows MSIX packaging via eng/package.cs failed with exit code {result.ExitCode}.");
             }
 
             await task.SucceedAsync("Packaged Windows MSIX installer and portable bundle.", context.CancellationToken);

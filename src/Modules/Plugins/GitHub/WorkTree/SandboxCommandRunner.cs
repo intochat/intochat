@@ -184,77 +184,32 @@ internal sealed class SandboxCommandRunner : ISandboxCommandRunner
         var effectivePath = BuildEffectivePath();
         var resolvedExecutable = ResolveExecutable(executable, effectivePath);
 
-        var psi = new ProcessStartInfo
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            FileName = resolvedExecutable,
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
+            ["GIT_TERMINAL_PROMPT"] = "0",
+            ["GCM_INTERACTIVE"] = "never",
+            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+            ["DOTNET_NOLOGO"] = "1",
         };
-
-        foreach (var arg in arguments)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        ChildEnvironmentPolicy.Scrub(psi);
-
         if (!string.IsNullOrWhiteSpace(effectivePath))
         {
-            psi.Environment["PATH"] = effectivePath;
+            environment["PATH"] = effectivePath;
         }
-
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        psi.Environment["GCM_INTERACTIVE"] = "never";
-        psi.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        psi.Environment["DOTNET_NOLOGO"] = "1";
-
-        using var process = new Process { StartInfo = psi };
-        if (!process.Start())
-        {
-            throw new InvalidOperationException($"Failed to start sandbox command '{executable}'.");
-        }
-
-        process.StandardInput.Close();
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(timeout);
-
-        var stdOutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-        var stdErrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
 
         try
         {
-            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            var stdOut = await stdOutTask.ConfigureAwait(false);
-            var stdErr = await stdErrTask.ConfigureAwait(false);
-            return new ProcessOutput(process.ExitCode, stdOut, stdErr);
+            var result = await HostProcess.RunAsync(new HostProcessRequest(resolvedExecutable, arguments)
+            {
+                WorkingDirectory = workingDirectory,
+                Environment = environment,
+                OutputEncoding = Encoding.UTF8,
+                Timeout = timeout,
+            }, ct).ConfigureAwait(false);
+            return new ProcessOutput(result.ExitCode, result.Output, result.Error);
         }
-        catch (OperationCanceledException)
+        catch (TimeoutException)
         {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (Exception killEx) when (killEx is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(killEx, "Best-effort process tree termination on sandbox command timeout or cancellation.");
-            }
-
-            if (!ct.IsCancellationRequested)
-            {
-                throw new TimeoutException($"Sandbox command '{executable}' timed out after {timeout.TotalSeconds:0.#}s.");
-            }
-
-            throw;
+            throw new TimeoutException($"Sandbox command '{executable}' timed out after {timeout.TotalSeconds:0.#}s.");
         }
     }
 

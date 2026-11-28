@@ -1,6 +1,7 @@
 using IntoChat.Aspire.Candidates;
 using DigitalBrain.Flows;
 using IntoChat.Aspire;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -13,7 +14,7 @@ public sealed class GitFacts
     public async Task EveryCommandRunsWithLongPathsInTheGivenDirectoryAndReturnsTrimmedOutput()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(0, "  abc1234\n", ""));
+        runner.Answer(new HostProcessResult(0, "  abc1234\n", ""));
 
         var sha = await new Git(runner, Repository).ShortSha("wt", TestContext.Current.CancellationToken);
 
@@ -27,7 +28,7 @@ public sealed class GitFacts
     public async Task AFailingCommandThrowsWithItsCommandLineAndStderr()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(128, "", "fatal: nope"));
+        runner.Answer(new HostProcessResult(128, "", "fatal: nope"));
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new Git(runner, Repository).Stage("wt", TestContext.Current.CancellationToken));
 
@@ -39,7 +40,7 @@ public sealed class GitFacts
     public async Task ChangedFilesSplitsTheDiffIntoTrimmedNonEmptyPaths()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(0, "a.cs\n b/c.cs \n\n", ""));
+        runner.Answer(new HostProcessResult(0, "a.cs\n b/c.cs \n\n", ""));
 
         var files = await new Git(runner, Repository).ChangedFiles("wt", "base", TestContext.Current.CancellationToken);
 
@@ -51,7 +52,7 @@ public sealed class GitFacts
     public async Task RemovingAWorktreeThatIsAlreadyGoneIsNotAnError()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(1, "", "not a worktree"));
+        runner.Answer(new HostProcessResult(1, "", "not a worktree"));
 
         await new Git(runner, Repository).RemoveWorktree("wt", TestContext.Current.CancellationToken);
 
@@ -62,7 +63,7 @@ public sealed class GitFacts
     public async Task ResolveAnswersNullForAReferenceThatDoesNotExist()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(1, "", ""), new ProcessResult(0, "deadbeef\n", ""));
+        runner.Answer(new HostProcessResult(1, "", ""), new HostProcessResult(0, "deadbeef\n", ""));
         var git = new Git(runner, Repository);
 
         Assert.Null(await git.Resolve("refs/heads/missing", TestContext.Current.CancellationToken));
@@ -73,7 +74,7 @@ public sealed class GitFacts
     public async Task AdvanceIsANoOpWhenTheReferenceAlreadyHoldsTheTarget()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(0, "T\n", ""), new ProcessResult(0, "T\n", ""));
+        runner.Answer(new HostProcessResult(0, "T\n", ""), new HostProcessResult(0, "T\n", ""));
 
         var previous = await new Git(runner, Repository).Advance("refs/live", "T", TestContext.Current.CancellationToken);
 
@@ -85,7 +86,7 @@ public sealed class GitFacts
     public async Task AdvanceRefusesAPromotionThatIsNotAFastForward()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(0, "NEW\n", ""), new ProcessResult(0, "OLD\n", ""), new ProcessResult(1, "", ""));
+        runner.Answer(new HostProcessResult(0, "NEW\n", ""), new HostProcessResult(0, "OLD\n", ""), new HostProcessResult(1, "", ""));
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => new Git(runner, Repository).Advance("refs/live", "NEW", TestContext.Current.CancellationToken));
 
@@ -97,7 +98,7 @@ public sealed class GitFacts
     public async Task AdvanceCreatesAMissingReferenceAgainstTheNullCommit()
     {
         var runner = new RecordingRunner();
-        runner.Answer(new ProcessResult(0, "NEW\n", ""), new ProcessResult(1, "", ""), new ProcessResult(0, "", ""));
+        runner.Answer(new HostProcessResult(0, "NEW\n", ""), new HostProcessResult(1, "", ""), new HostProcessResult(0, "", ""));
 
         var previous = await new Git(runner, Repository).Advance("refs/live", "NEW", TestContext.Current.CancellationToken);
 
@@ -109,17 +110,17 @@ public sealed class GitFacts
 
     private sealed class RecordingRunner : IProcessRunner
     {
-        private readonly Queue<ProcessResult> _answers = new();
-        private ProcessResult _last = new(0, "", "");
+        private readonly Queue<HostProcessResult> _answers = new();
+        private HostProcessResult _last = new(0, "", "");
 
         public List<Call> Calls { get; } = [];
 
-        public void Answer(params ProcessResult[] results)
+        public void Answer(params HostProcessResult[] results)
         {
             foreach (var result in results) { _answers.Enqueue(result); }
         }
 
-        public Task<ProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
+        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
         {
             Calls.Add(new Call(file, args, workingDirectory));
             if (_answers.Count > 0) { _last = _answers.Dequeue(); }

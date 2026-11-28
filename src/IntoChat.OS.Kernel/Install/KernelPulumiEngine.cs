@@ -1,6 +1,6 @@
-using System.Diagnostics;
-using IntoChat.OS.Modules.Microsoft.Azure;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Modules;
+using IntoChat.OS.Modules.Microsoft.Azure;
 
 namespace IntoChat.OS.Kernel.Install;
 
@@ -94,27 +94,17 @@ internal sealed class KernelPulumiEngine(IReadOnlyList<OsModule> modules, string
 
     private static async Task<(int ExitCode, string Output)> RunPulumiProcessAsync(string[] args, string workingDirectory, CancellationToken cancellationToken)
     {
-        var psi = new ProcessStartInfo
-        {
-            FileName = "pulumi",
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        if (!psi.Environment.ContainsKey("PULUMI_CONFIG_PASSPHRASE"))
-        {
-            psi.Environment["PULUMI_CONFIG_PASSPHRASE"] = "";
-        }
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start 'pulumi' CLI.");
-        var stdout = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderr = await process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        return (process.ExitCode, string.IsNullOrWhiteSpace(stderr) ? stdout.Trim() : $"{stdout}\n{stderr}".Trim());
+        var result = await HostProcess.RunAsync(PulumiRequest(args, workingDirectory), cancellationToken);
+        return (result.ExitCode, string.IsNullOrWhiteSpace(result.Error) ? result.Output.Trim() : $"{result.Output}\n{result.Error}".Trim());
     }
+
+    // The silo's custody secrets never reach the pulumi CLI; only the cloud credentials it authenticates with do.
+    internal static HostProcessRequest PulumiRequest(string[] args, string workingDirectory) => new("pulumi", args)
+    {
+        WorkingDirectory = workingDirectory,
+        Forward = ChildEnvironmentPolicy.CloudCliVariables,
+        Environment = Environment.GetEnvironmentVariable("PULUMI_CONFIG_PASSPHRASE") is null
+            ? new Dictionary<string, string> { ["PULUMI_CONFIG_PASSPHRASE"] = "" }
+            : null,
+    };
 }

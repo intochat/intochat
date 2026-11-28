@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.Aspire;
 
@@ -45,7 +46,7 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.TryAddSingleton<Candidates.IProcessRunner, Candidates.SystemProcessRunner>();
+        services.TryAddSingleton<IProcessRunner, SystemProcessRunner>();
         services.TryAddSingleton<Bridge.AspireHostStore>();
         services.TryAddSingleton<Bridge.AspireBridgeClient>();
         services.TryAddSingleton<Bridge.IAspireRuntimeBridge>(provider => provider.GetRequiredService<Bridge.AspireBridgeClient>());

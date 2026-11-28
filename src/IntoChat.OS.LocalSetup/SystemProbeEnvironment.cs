@@ -1,8 +1,9 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using DigitalBrain.Log;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.LocalSetup;
@@ -25,35 +26,18 @@ public sealed class SystemProbeEnvironment : IProbeEnvironment
                 .Select(directory => Path.Combine(directory.Trim('"'), "flutter.bat")).FirstOrDefault(File.Exists);
             file = launcher is null ? "flutter.bat" : Path.GetFullPath(launcher);
         }
-        var start = new ProcessStartInfo(file)
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        foreach (var argument in args) { start.ArgumentList.Add(argument); }
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(ProcessTimeout);
         try
         {
-            using var process = Process.Start(start);
-            if (process is null) { return new ProcessResult(ProcessResult.NotFound, [], "could not start"); }
-            using var buffer = new MemoryStream();
-            var copy = process.StandardOutput.BaseStream.CopyToAsync(buffer, timeout.Token);
-            var error = process.StandardError.ReadToEndAsync(timeout.Token);
-            try
+            var result = await HostProcess.RunAsync(new HostProcessRequest(file, args)
             {
-                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
-                await copy.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                cancellationToken.ThrowIfCancellationRequested();
-                return new ProcessResult(-1, [], "timed out");
-            }
-            return new ProcessResult(process.ExitCode, buffer.ToArray(), await error.ConfigureAwait(false));
+                Timeout = ProcessTimeout,
+                OutputEncoding = Encoding.UTF8,
+            }, cancellationToken).ConfigureAwait(false);
+            return new ProcessResult(result.ExitCode, Encoding.UTF8.GetBytes(result.Output), result.Error);
+        }
+        catch (TimeoutException)
+        {
+            return new ProcessResult(-1, [], "timed out");
         }
         catch (Win32Exception)
         {

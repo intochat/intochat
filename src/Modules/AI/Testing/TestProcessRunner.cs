@@ -1,10 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using DigitalBrain.Log;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.AI.Testing;
@@ -70,84 +70,50 @@ internal static class TestProcessRunner
         var tempDir = Path.Combine(Path.GetTempPath(), $"intochat-tests-{Guid.NewGuid():N}");
 
         var exePath = FindExecutable(repoRoot, request.SuiteName, request.Configuration);
-        var startInfo = new ProcessStartInfo();
-
-        foreach (var name in StripEnvironmentVariables)
-        {
-            startInfo.Environment.Remove(name);
-        }
-        startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
-        startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
-        startInfo.Environment["DOTNET_NOLOGO"] = "1";
-        startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-
-        var args = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(request.Filter))
-        {
-            var escapedFilter = request.Filter.Replace("\"", "\\\"");
-            args.Append($"--filter \"{escapedFilter}\" ");
-        }
-
+        var args = new List<string>();
+        string fileName;
         if (exePath is not null)
         {
-            startInfo.FileName = exePath;
-            args.Append($"--report-xunit-trx --results-directory \"{tempDir}\" --no-ansi");
-            startInfo.Arguments = args.ToString();
+            fileName = exePath;
         }
         else
         {
-            startInfo.FileName = "dotnet";
-            var config = request.Configuration ?? "Release";
+            fileName = "dotnet";
             var target = request.SuiteName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
                 ? request.SuiteName
                 : $"{request.SuiteName}.csproj";
-            args.Append($"--report-xunit-trx --results-directory \"{tempDir}\" --no-ansi");
-            startInfo.Arguments = $"test \"{target}\" -c {config} --no-build {args}";
+            args.AddRange(["test", target, "-c", request.Configuration ?? "Release", "--no-build"]);
         }
-
-        startInfo.WorkingDirectory = repoRoot;
-        startInfo.RedirectStandardOutput = true;
-        startInfo.RedirectStandardError = true;
-        startInfo.UseShellExecute = false;
-        startInfo.CreateNoWindow = true;
+        if (!string.IsNullOrWhiteSpace(request.Filter))
+        {
+            args.AddRange(["--filter", request.Filter]);
+        }
+        args.AddRange(["--report-xunit-trx", "--results-directory", tempDir, "--no-ansi"]);
 
         var timeoutSeconds = request.TimeoutSeconds > 0 ? request.TimeoutSeconds : 120;
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        linkedCts.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-
         var watch = Stopwatch.StartNew();
-        Process? process = null;
         try
         {
             Directory.CreateDirectory(tempDir);
-            process = Process.Start(startInfo);
-            if (process is null)
+            var process = await HostProcess.RunAsync(new HostProcessRequest(fileName, args)
             {
-                return new TestExecutionResult(
-                    Success: false,
-                    Total: 0,
-                    Passed: 0,
-                    Failed: 1,
-                    Skipped: 0,
-                    DurationMs: 0,
-                    Summary: "Failed to start test runner process.",
-                    Failures: [new TestFailureDetail(request.SuiteName, "Process.Start returned null")]);
-            }
-
-            var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-
-            await process.WaitForExitAsync(linkedCts.Token);
+                WorkingDirectory = repoRoot,
+                Timeout = TimeSpan.FromSeconds(timeoutSeconds),
+                RemoveVariables = StripEnvironmentVariables,
+                Environment = new Dictionary<string, string>
+                {
+                    ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
+                    ["MSBUILDDISABLENODEREUSE"] = "1",
+                    ["DOTNET_NOLOGO"] = "1",
+                    ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
+                },
+            }, cancellationToken).ConfigureAwait(false);
             watch.Stop();
-
-            var stdout = await stdoutTask;
-            var stderr = await stderrTask;
 
             var trxFiles = Directory.GetFiles(tempDir, "*.trx");
             if (trxFiles.Length > 0)
             {
-                var result = TrxReportParser.Parse(trxFiles[0], watch.ElapsedMilliseconds);
-                return result;
+                return TrxReportParser.Parse(trxFiles[0], watch.ElapsedMilliseconds);
             }
 
             return new TestExecutionResult(
@@ -158,17 +124,12 @@ internal static class TestProcessRunner
                 Skipped: 0,
                 DurationMs: watch.ElapsedMilliseconds,
                 Summary: $"Process exited with code {process.ExitCode} without producing a TRX report.",
-                Failures: process.ExitCode == 0 ? [] : [new TestFailureDetail(request.SuiteName, $"ExitCode {process.ExitCode}:\n{stderr}\n{stdout}")]);
+                Failures: process.ExitCode == 0 ? [] : [new TestFailureDetail(request.SuiteName, $"ExitCode {process.ExitCode}:\n{process.Error}\n{process.Output}")]);
         }
-        catch (OperationCanceledException)
+        catch (Exception stopped) when (stopped is OperationCanceledException or TimeoutException)
         {
             watch.Stop();
-            if (process is not null && !process.HasExited)
-            {
-                try { process.Kill(entireProcessTree: true); }
-                catch (Exception killError) { OsConsoleLog.For(typeof(TestProcessRunner)).LogSwallowed(killError, "Process tree termination on cancellation"); }
-            }
-
+            OsConsoleLog.For(typeof(TestProcessRunner)).LogSwallowed(stopped, "Test runner process tree terminated on cancellation or timeout");
             return new TestExecutionResult(
                 Success: false,
                 Total: 0,
@@ -179,9 +140,20 @@ internal static class TestProcessRunner
                 Summary: $"Test execution timed out or was cancelled after {timeoutSeconds}s.",
                 Failures: [new TestFailureDetail(request.SuiteName, "Test execution was cancelled or exceeded timeout.")]);
         }
+        catch (System.ComponentModel.Win32Exception notStarted)
+        {
+            return new TestExecutionResult(
+                Success: false,
+                Total: 0,
+                Passed: 0,
+                Failed: 1,
+                Skipped: 0,
+                DurationMs: 0,
+                Summary: "Failed to start test runner process.",
+                Failures: [new TestFailureDetail(request.SuiteName, notStarted.Message)]);
+        }
         finally
         {
-            process?.Dispose();
             try
             {
                 if (Directory.Exists(tempDir))
