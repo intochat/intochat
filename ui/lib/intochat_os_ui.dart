@@ -20,6 +20,7 @@ export 'src/theme/theme_studio_panel.dart';
 export 'src/composition/brain_session_controller.dart';
 export 'src/composition/shell_activation.dart';
 export 'src/composition/view_host.dart';
+export 'src/composition/live_child_neurons.dart';
 export 'src/primitives/primitives.dart';
 export 'src/core/neuron_method_caller.dart';
 export 'src/nodes/brain_scene.dart';

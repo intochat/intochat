@@ -71,4 +71,99 @@ void main() {
       'app:tasks/tab/board',
     ]);
   });
+
+  test('a lone member sits on the sphere, never on the core', () {
+    final (x, y, z) = fibonacciSpherePoint(0, 1);
+    expect(math.sqrt(x * x + y * y + z * z), greaterThan(0.5));
+  });
+
+  test(
+    'an app brain carries its mounted UI children and its own memory scope',
+    () {
+      final brain = appBrainTopology(
+        appId: 'settings',
+        title: 'Settings',
+        neuronUri: 'neuron://local/apps/settings',
+        children: const ['search', 'theme-mode'],
+      );
+
+      expect(
+        brain.nodes.map((n) => n.id),
+        containsAll([
+          'app:settings/child/search',
+          'app:settings/child/theme-mode',
+          'app:settings/memory',
+        ]),
+      );
+      expect(
+        brain.nodes.singleWhere((n) => n.id == 'app:settings/memory').uri,
+        'memory/apps/settings',
+      );
+      expect(
+        appBrainInvariants('settings', brain).where((r) => !r.holds),
+        isEmpty,
+      );
+    },
+  );
+
+  test('an app brain with only its view still keeps every invariant', () {
+    final brain = appBrainTopology(
+      appId: 'usage',
+      title: 'Usage',
+      neuronUri: 'neuron://local/apps/usage',
+    );
+    expect(appBrainInvariants('usage', brain).every((r) => r.holds), isTrue);
+  });
+
+  test('live child neurons are counted per app and leave on unmount', () async {
+    final live = LiveChildNeurons.instance..clear();
+    live.mount('local/apps/settings', 'search');
+    live.mount('neuron://local/apps/settings/view', 'search');
+    live.mount('app.tasks', 'board');
+    expect(live.childrenOf('settings'), ['search']);
+    expect(live.childrenOf('tasks'), ['board']);
+
+    live.unmount('local/apps/settings', 'search');
+    expect(live.childrenOf('settings'), ['search']);
+    live.unmount('neuron://local/apps/settings/view', 'search');
+    expect(live.childrenOf('settings'), isEmpty);
+    live.clear();
+  });
+
+  test('the root of a child names its app', () {
+    expect(appIdOfRoot('neuron://b/apps/tasks'), 'tasks');
+    expect(appIdOfRoot('b/apps/tasks/view'), 'tasks');
+    expect(appIdOfRoot('b/apps/tasks/children/board'), 'tasks');
+    expect(appIdOfRoot('app.ino'), 'ino');
+    expect(appIdOfRoot(''), isNull);
+  });
+
+  testWidgets('the popover shows the State & Invariants tab', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          extensions: [
+            UiColors.forPreset(IcStylePreset.warmPaper, dark: false),
+          ],
+        ),
+        home: const Scaffold(
+          body: AppBrainPopover(
+            appId: 'tasks',
+            title: 'Tasks',
+            neuronUri: 'neuron://local/apps/tasks',
+            children: ['board'],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('app-brain-tab-invariants')));
+    await tester.pump();
+
+    expect(
+      find.byKey(const ValueKey('app-brain-invariants-tasks')),
+      findsOneWidget,
+    );
+    expect(find.text('Memory scope: memory/apps/tasks'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsNothing);
+  });
 }

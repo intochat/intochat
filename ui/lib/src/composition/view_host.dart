@@ -15,6 +15,7 @@ import '../nodes/node_renderer.dart';
 import '../runtime/models/models.dart';
 import 'brain_session_controller.dart';
 import 'child_route.dart';
+import 'live_child_neurons.dart';
 import 'shell_activation.dart';
 
 /// Cohesive value object holding optional host capability overrides for
@@ -209,6 +210,7 @@ class _ViewHostState extends State<ViewHost> {
   void initState() {
     super.initState();
     FocusRegistry.instance.register(_focusTarget, _focusKey);
+    _mountChild(widget);
     _events.addListener(_reload);
     _reload();
     final watch = _effectiveWatch;
@@ -217,6 +219,21 @@ class _ViewHostState extends State<ViewHost> {
     } else {
       final initial = _initialWatchTarget();
       _subscribe(watch, initial.$1, initial.$2);
+    }
+  }
+
+  // A UI child reports itself to its app's Live Brain while it is mounted.
+  static void _mountChild(ViewHost host) {
+    final root = host.actNeuron;
+    if (root != null && host.childPath.isNotEmpty) {
+      LiveChildNeurons.instance.mount(root, host.childPath);
+    }
+  }
+
+  static void _unmountChild(ViewHost host) {
+    final root = host.actNeuron;
+    if (root != null && host.childPath.isNotEmpty) {
+      LiveChildNeurons.instance.unmount(root, host.childPath);
     }
   }
 
@@ -290,6 +307,11 @@ class _ViewHostState extends State<ViewHost> {
   void didUpdateWidget(ViewHost old) {
     super.didUpdateWidget(old);
     final moved = old.name != widget.name || old.kind != widget.kind;
+    if (old.actNeuron != widget.actNeuron ||
+        old.childPath != widget.childPath) {
+      _unmountChild(old);
+      _mountChild(widget);
+    }
     if (moved) {
       _generation++;
       _payload = null;
@@ -714,6 +736,7 @@ class _ViewHostState extends State<ViewHost> {
   @override
   void dispose() {
     FocusRegistry.instance.unregister(_focusTarget, _focusKey);
+    _unmountChild(widget);
     _timer?.cancel();
     _resubscribe?.cancel();
     _watchGeneration++;

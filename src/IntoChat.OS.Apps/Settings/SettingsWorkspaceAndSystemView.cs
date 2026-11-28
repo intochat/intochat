@@ -85,7 +85,7 @@ internal static class SettingsWorkspaceAndSystemView
     }
 
     public static Node RenderBillingSection(SettingsAppState state) =>
-        Surface(SurfaceKind.Elevated, "Billing", "Real-time token consumption, credit balance, and Rule-guarded monthly spend caps")
+        Surface(SurfaceKind.Elevated, "Billing & Usage", "Real-time token consumption, credit balance, and Rule-guarded monthly spend caps")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
             VStack(Space.Md)[
                 HStack(Space.Sm)[
@@ -117,12 +117,19 @@ internal static class SettingsWorkspaceAndSystemView
                         .Small()
                         .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 200_000_000L))
                         .Guard(SettingsAppState.ValidateBudget(200_000_000L))
-                        .Sends(new SettingsSetBudget(200_000_000L))
+                        .Sends(new SettingsSetBudget(200_000_000L)),
+                    Button("Usage details", "wallet")
+                        .Key("billing-open-usage")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, UsageDetailsUri)
                 ]
             ]
         ];
 
-    public static Node RenderTeamSection(SettingsAppState state, string? subPage)
+    // Usage is folded into this section (the launcher hides it); the full 30-day breakdown still opens as app.usage.
+    internal const string UsageDetailsUri = "os://window/open?app=usage";
+
+    public static Node RenderTeamSection(SettingsAppState state, string? subPage, SettingsChildren children)
     {
         var roster = state.TeamRoster ?? [];
         var grants = state.FriendConnectionGrants ?? [];
@@ -237,6 +244,8 @@ internal static class SettingsWorkspaceAndSystemView
                     .ToNode()
             ],
         };
+        codeChildren.Add(SettingsControls.FriendHandleForm(children));
+        codeChildren.Add(SettingsControls.FriendRedeemForm(children));
         if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
         {
             codeChildren.Add(Banner(

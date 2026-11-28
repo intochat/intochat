@@ -163,6 +163,11 @@ internal static partial class ArtCraftWebEndpoints
         // The install route answers only on loopback; a page served to anyone else never offers a download it cannot start.
         var canInstall = context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);
         var html = RenderInteractiveStudioHtml(descriptor, activeDoc, brain, canInstall);
+        // A generated page is based at its studio's folder like a bundled one, so a deep link (/artcraft/{id}/edit/x) resolves the same.
+        if (!html.Contains("<base ", StringComparison.OrdinalIgnoreCase))
+        {
+            html = IntoHead(html, $"\n  <base href=\"/artcraft/{descriptor.Id}/\">");
+        }
         return Results.Content(html, "text/html; charset=utf-8", Encoding.UTF8);
     }
 

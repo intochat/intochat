@@ -1036,8 +1036,9 @@ class _BrainScenePainter extends CustomPainter {
 
 /// A Fibonacci-sphere point for the [index]th of [count] nodes, normalized to
 /// [-1, 1] and pulled in as the count grows so the sphere stays inside the frame.
+/// A lone member sits on the sphere too, never on the core at the origin.
 (double, double, double) fibonacciSpherePoint(int index, int count) {
-  if (count <= 1) return (0.0, 0.0, 0.0);
+  if (count <= 0) return (0.0, 0.0, 0.0);
   final y = 1 - (2 * index + 1) / count;
   final ring = math.sqrt(1 - y * y);
   final theta = math.pi * (3 - math.sqrt(5)) * index;

@@ -55,6 +55,8 @@ internal static class SettingsControls
     public const string GitHubPat = "github-pat";
     public const string PairDevice = "pair-device";
     public const string MunclyConnect = "muncly-connect";
+    public const string FriendHandle = "friend-handle";
+    public const string FriendRedeem = "friend-redeem";
     public const string ReasoningEffort = "reasoning-effort";
     public const string VoicePersona = "voice-persona";
     public const string WebSearchProviderVariable = "web.search.provider";
@@ -222,6 +224,19 @@ internal static class SettingsControls
 
     public static Node SearchForm(SettingsChildren children, SettingsAppState state)
         => children.Form(Search, new FormProps([new FormInput("query", "Search settings", Value: state.SearchQuery, Placeholder: "Search settings…", MaxLength: 80)], "Search", AutomationName: "Search settings"));
+
+    // Chat's "+ Add Friend" lands here: a person types a friend's @handle or the 24h code the friend shared.
+    public static Node FriendHandleForm(SettingsChildren children)
+        => children.Form(FriendHandle, new FormProps(
+            [new FormInput("handle", "Friend's @handle", Placeholder: "@handle", MaxLength: 33)],
+            "Find friend",
+            AutomationName: "Find a friend by @handle"));
+
+    public static Node FriendRedeemForm(SettingsChildren children)
+        => children.Form(FriendRedeem, new FormProps(
+            [new FormInput("code", "Friend code", Placeholder: "ABCD-1234", MaxLength: 64)],
+            "Redeem code",
+            AutomationName: "Redeem a friend code"));
 
     public static Node RegionalForm(SettingsChildren children, SettingsAppState state)
     {

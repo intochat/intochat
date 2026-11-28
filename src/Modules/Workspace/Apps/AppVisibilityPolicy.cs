@@ -18,8 +18,13 @@ internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
     internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "widgetbook", "gallery"];
     internal static readonly string[] ToyApps = ["calculator"];
 
+    // Apps folded into another app's surface: Usage lives in Settings > Billing & Usage. The launcher never lists them, but
+    // app.usage still opens by id (os://window/open?app=usage) from that section and from deep links.
+    internal static readonly string[] FoldedApps = ["usage"];
+
     public bool Visible(string id, string? category, Caller? caller, string brain)
     {
+        if (FoldedApps.Contains(id, StringComparer.OrdinalIgnoreCase)) { return false; }
         if (!IsDeveloperApp(id, category)) { return true; }
         if (IsGuest(caller, brain) || !DeveloperMode) { return false; }
         return !Cloud || Backed(id);

@@ -1,14 +1,22 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+/// The memory scope one app records and recalls for itself (`MemoryScopes.App`
+/// on the server: `memory/apps/{appId}`).
+String appMemoryScope(String appId) => 'memory/apps/$appId';
+
 /// One app's small living brain (`app:{appId}`): the app's screen neuron at
-/// the core with its view and every open tab around it; the selected tab
-/// carries a live pulse.
+/// the core with its view, every open tab, each UI child neuron mounted right
+/// now ([children], key paths) and the app's own memory scope around it; the
+/// selected tab carries a live pulse.
 ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) appBrainTopology({
   required String appId,
   required String title,
   required String neuronUri,
   List<({String key, String label, bool selected})> tabs = const [],
+  List<String> children = const [],
 }) {
   final members = <BrainNode3D>[
     BrainNode3D(
@@ -28,6 +36,23 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
         position: (0.0, 0.0, 0.0),
         subtitle: tab.selected ? 'Open tab' : 'Tab',
       ),
+    for (final path in children)
+      BrainNode3D(
+        id: 'app:$appId/child/$path',
+        label: path.split('/').last,
+        uri: '$neuronUri/children/$path',
+        kind: BrainNodeKind.compute,
+        position: (0.0, 0.0, 0.0),
+        subtitle: 'UI child neuron',
+      ),
+    BrainNode3D(
+      id: 'app:$appId/memory',
+      label: 'App memory',
+      uri: appMemoryScope(appId),
+      kind: BrainNodeKind.storage,
+      position: (0.0, 0.0, 0.0),
+      subtitle: appMemoryScope(appId),
+    ),
   ];
   return liveBrainTopology(
     core: BrainNode3D(
@@ -45,19 +70,76 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
       'app:$appId/view',
       for (final tab in tabs)
         if (tab.selected) 'app:$appId/tab/${tab.key}',
+      for (final path in children) 'app:$appId/child/$path',
     },
   );
 }
 
+/// One rule an app brain keeps, and whether this brain keeps it now.
+typedef AppBrainInvariant = ({String rule, bool holds});
+
+/// The rules every app brain keeps: one core, every neuron scoped to the app
+/// and wired to the core, no two neurons drawn on the same point, and memory
+/// held in the app's own scope only.
+List<AppBrainInvariant> appBrainInvariants(
+  String appId,
+  ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) brain,
+) {
+  final core = 'app:$appId';
+  final ids = brain.nodes.map((n) => n.id).toList();
+  final members = ids.where((id) => id != core).toSet();
+  final wired = brain.synapses
+      .where((s) => s.fromId == core)
+      .map((s) => s.toId)
+      .toSet();
+  var closest = double.infinity;
+  final points = brain.nodes.map((n) => n.position).toList();
+  for (var i = 0; i < points.length; i++) {
+    for (var j = i + 1; j < points.length; j++) {
+      final (ax, ay, az) = points[i];
+      final (bx, by, bz) = points[j];
+      closest = math.min(
+        closest,
+        math.sqrt(
+          (ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz),
+        ),
+      );
+    }
+  }
+  final memory = brain.nodes.where((n) => n.kind == BrainNodeKind.storage);
+  return [
+    (
+      rule: 'One screen neuron at the core',
+      holds: ids.where((id) => id == core).length == 1,
+    ),
+    (
+      rule: 'Every neuron belongs to $appId',
+      holds: ids.every((id) => id.startsWith(core)),
+    ),
+    (
+      rule: 'Every neuron is wired to the core',
+      holds: wired.containsAll(members),
+    ),
+    (rule: 'No two neurons share a point', holds: closest > 0.05),
+    (
+      rule: 'Memory stays in ${appMemoryScope(appId)}',
+      holds:
+          memory.isNotEmpty &&
+          memory.every((n) => n.uri == appMemoryScope(appId)),
+    ),
+  ];
+}
+
 /// The window chrome's Live Brain popover body: a compact [BrainScene3D] of
-/// one app's brain.
-class AppBrainPopover extends StatelessWidget {
+/// one app's brain, and its State & Invariants.
+class AppBrainPopover extends StatefulWidget {
   const AppBrainPopover({
     super.key,
     required this.appId,
     required this.title,
     required this.neuronUri,
     this.tabs = const [],
+    this.children,
   });
 
   final String appId;
@@ -65,51 +147,164 @@ class AppBrainPopover extends StatelessWidget {
   final String neuronUri;
   final List<({String key, String label, bool selected})> tabs;
 
+  /// The app's mounted UI child neurons; null reads them live from
+  /// [LiveChildNeurons].
+  final List<String>? children;
+
+  @override
+  State<AppBrainPopover> createState() => _AppBrainPopoverState();
+}
+
+class _AppBrainPopoverState extends State<AppBrainPopover> {
+  bool _invariants = false;
+
   @override
   Widget build(BuildContext context) {
+    final fixed = widget.children;
+    if (fixed != null) return _body(context, fixed);
+    return ListenableBuilder(
+      listenable: LiveChildNeurons.instance,
+      builder: (context, _) =>
+          _body(context, LiveChildNeurons.instance.childrenOf(widget.appId)),
+    );
+  }
+
+  Widget _body(BuildContext context, List<String> children) {
     final c = UiColors.of(context);
+    final appId = widget.appId;
     final brain = appBrainTopology(
       appId: appId,
-      title: title,
-      neuronUri: neuronUri,
-      tabs: tabs,
+      title: widget.title,
+      neuronUri: widget.neuronUri,
+      tabs: widget.tabs,
+      children: children,
     );
     return SizedBox(
       key: ValueKey('app-brain-popover-$appId'),
       width: 340,
-      height: 300,
+      height: 320,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '$title · live brain',
-              style: UiType.textStyle(
-                13,
-                weight: FontWeight.w600,
-                color: c.textStrong,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${widget.title} · live brain',
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
+                  ),
+                ),
+                _tab(context, 'Brain', !_invariants, () {
+                  setState(() => _invariants = false);
+                }, 'app-brain-tab-brain'),
+                const SizedBox(width: 4),
+                _tab(context, 'State & Invariants', _invariants, () {
+                  setState(() => _invariants = true);
+                }, 'app-brain-tab-invariants'),
+              ],
             ),
             const SizedBox(height: 2),
             Text(
-              '${brain.nodes.length} neurons · $neuronUri',
+              '${brain.nodes.length} neurons · ${brain.synapses.length} synapses · ${children.length} UI children',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: UiType.textStyle(11, color: c.textMuted),
             ),
             const SizedBox(height: 8),
             Expanded(
-              child: BrainScene3D(
-                nodes: brain.nodes,
-                synapses: brain.synapses,
-                selectedId: 'app:$appId',
-                compact: true,
-                showHud: false,
-              ),
+              child: _invariants
+                  ? _invariantList(context, brain)
+                  : BrainScene3D(
+                      nodes: brain.nodes,
+                      synapses: brain.synapses,
+                      selectedId: 'app:$appId',
+                      compact: true,
+                      showHud: false,
+                    ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _tab(
+    BuildContext context,
+    String label,
+    bool selected,
+    VoidCallback onTap,
+    String key,
+  ) {
+    final c = UiColors.of(context);
+    return InkWell(
+      key: ValueKey(key),
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(
+          label,
+          style: UiType.textStyle(
+            11,
+            weight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected ? c.textStrong : c.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _invariantList(
+    BuildContext context,
+    ({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) brain,
+  ) {
+    final c = UiColors.of(context);
+    final rules = appBrainInvariants(widget.appId, brain);
+    return ListView(
+      key: ValueKey('app-brain-invariants-${widget.appId}'),
+      children: [
+        _line(context, 'Neuron', widget.neuronUri),
+        _line(context, 'Memory scope', appMemoryScope(widget.appId)),
+        const SizedBox(height: 6),
+        for (final rule in rules)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Row(
+              children: [
+                Icon(
+                  rule.holds ? Icons.check_circle_outline : Icons.error_outline,
+                  size: 14,
+                  color: rule.holds ? c.textStrong : c.textMuted,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    rule.rule,
+                    style: UiType.textStyle(11, color: c.textStrong),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _line(BuildContext context, String label, String value) {
+    final c = UiColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Text(
+        '$label: $value',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: UiType.textStyle(11, color: c.textMuted),
       ),
     );
   }

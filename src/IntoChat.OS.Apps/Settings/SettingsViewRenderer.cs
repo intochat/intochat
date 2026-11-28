@@ -164,7 +164,7 @@ internal static class SettingsViewRenderer
         "keys" => SettingsConnectionsAndKeysView.RenderKeysSection(state, children),
         "variables" => SettingsConnectionsAndKeysView.RenderVariablesSection(state),
         "billing" => SettingsWorkspaceAndSystemView.RenderBillingSection(state),
-        "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(state, subPage),
+        "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(state, subPage, children),
         "notifications" => SettingsWorkspaceAndSystemView.RenderNotificationsSection(state, children),
         "keyboard" => SettingsWorkspaceAndSystemView.RenderKeyboardSection(),
         "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(),
