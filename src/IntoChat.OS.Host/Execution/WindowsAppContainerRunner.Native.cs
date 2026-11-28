@@ -1,4 +1,5 @@
 // os-only: Win32 P/Invoke and Job Object / AppContainer native bindings for WindowsAppContainerRunner.
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
@@ -9,7 +10,7 @@ namespace IntoChat.OS.Host.Execution;
 [SupportedOSPlatform("windows")]
 public sealed partial class WindowsAppContainerRunner
 {
-    private sealed class ProcessWaitHandle : WaitHandle
+    internal sealed class ProcessWaitHandle : WaitHandle
     {
         private readonly SafeProcessHandle _processHandle;
         private bool _addedRef;
@@ -32,8 +33,16 @@ public sealed partial class WindowsAppContainerRunner
         }
     }
 
-    private static class Native
+    internal static class Native
     {
+        public static void CheckWin32(bool ok, string operation)
+        {
+            if (!ok)
+            {
+                var err = Marshal.GetLastWin32Error();
+                throw new Win32Exception(err, $"{operation} failed with Win32 error {err}.");
+            }
+        }
         public const int PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x00020002;
         public const int PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES = 0x00020009;
         public const int PROC_THREAD_ATTRIBUTE_JOB_LIST = 0x0002000D;
