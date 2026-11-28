@@ -124,6 +124,15 @@ internal static class ArtCraftWebEndpoints
 
         var docQuery = context.Request.Query["doc"].FirstOrDefault();
         var activeDoc = !string.IsNullOrWhiteSpace(docQuery) ? docQuery! : descriptor.DefaultDocument;
+        context.Response.Headers.CacheControl = "no-cache";
+
+        // The hub routes a document to the studio that opens its extension: the studio's page answers, its base href pointing at
+        // the studio's own assets.
+        if (descriptor.Id == ArtCraftCatalog.HubId && !string.IsNullOrWhiteSpace(docQuery)
+            && ArtCraftCatalog.FindByExtension(docQuery) is { } studio && studio.Id != ArtCraftCatalog.HubId)
+        {
+            descriptor = studio;
+        }
         // The page is open to anyone; only a person's session gives it a brain whose workspace it reads and saves.
         var brain = DigitalBrain.Runtime.Http.Surface.HttpCaller.Current(context) is { Actor: DigitalBrain.Access.Actor.Person } person ? person.Brain.Value : null;
 
@@ -150,7 +159,9 @@ internal static class ArtCraftWebEndpoints
             }
         }
 
-        var html = RenderInteractiveStudioHtml(descriptor, activeDoc, brain);
+        // The install route answers only on loopback; a page served to anyone else never offers a download it cannot start.
+        var canInstall = context.Connection.RemoteIpAddress is { } remote && IPAddress.IsLoopback(remote);
+        var html = RenderInteractiveStudioHtml(descriptor, activeDoc, brain, canInstall);
         return Results.Content(html, "text/html; charset=utf-8", Encoding.UTF8);
     }
 
@@ -174,23 +185,33 @@ internal static class ArtCraftWebEndpoints
         }
 
         var bundleDir = ResolveWasmBundleDirectory(descriptor, env);
-        if (bundleDir is not null)
+        if (bundleDir is not null && ArtCraftBundleLayout.Resolve(bundleDir, assetPath) is { } file)
         {
-            var safeRelative = assetPath.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
-            var fullBundleRoot = Path.GetFullPath(bundleDir);
-            var candidatePath = Path.GetFullPath(Path.Combine(fullBundleRoot, safeRelative));
-            if (candidatePath.StartsWith(fullBundleRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(candidatePath))
+            if (!ContentTypes.TryGetContentType(file, out var contentType))
             {
-                if (!ContentTypes.TryGetContentType(candidatePath, out var contentType))
-                {
-                    contentType = "application/octet-stream";
-                }
-
-                return Results.File(candidatePath, contentType);
+                contentType = "application/octet-stream";
             }
+
+            var headers = context.Response.Headers;
+            headers.CacheControl = ArtCraftBundleLayout.CacheControl(assetPath);
+            headers.XContentTypeOptions = "nosniff";
+            headers.Vary = "Accept-Encoding";
+            // A sidecar written at install (or in the image) is sent as it is; the response compression middleware leaves an
+            // encoded response alone. PhotoCraft's gzipped wasm parts are never re-encoded: the page inflates them itself.
+            if (ArtCraftBundleLayout.Sidecar(file, context.Request.Headers.AcceptEncoding) is var (sidecar, encoding))
+            {
+                headers.ContentEncoding = encoding;
+                return Results.File(sidecar, contentType, enableRangeProcessing: false);
+            }
+
+            return Results.File(file, contentType, enableRangeProcessing: true);
         }
 
-        return Results.NotFound();
+        // A missing file is a 404 the browser reports, never the studio page served as text/html under a .js or .wasm name;
+        // only an extensionless path under the studio is a deep link into the page.
+        return ArtCraftBundleLayout.IsDeepLink(assetPath)
+            ? await ServeStudioPageAsync(descriptor.Id, context, env, ct)
+            : Results.NotFound();
     }
 
     private static string? ResolveWasmBundleDirectory(ArtCraftAppDescriptor descriptor, IWebHostEnvironment? env)
@@ -332,12 +353,17 @@ internal static class ArtCraftWebEndpoints
 """;
     }
 
-    public static string RenderInteractiveStudioHtml(ArtCraftAppDescriptor d, string? activeDocument = null, string? brain = null)
+    public static string RenderInteractiveStudioHtml(ArtCraftAppDescriptor d, string? activeDocument = null, string? brain = null, bool canInstall = true)
     {
         ArgumentNullException.ThrowIfNull(d);
-        if (string.Equals(d.Id, "artcraft", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(d.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase))
         {
             return RenderArtCraftHubHtml(d, activeDocument, brain);
+        }
+
+        if (string.IsNullOrWhiteSpace(d.WebReleaseZipUrl))
+        {
+            return ArtCraftSceneStudio.Render(d, activeDocument, RenderVfsBridgeScript(d, activeDocument, brain));
         }
 
         var doc = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(activeDocument) ? d.DefaultDocument : activeDocument);
@@ -350,8 +376,9 @@ internal static class ArtCraftWebEndpoints
         var cliBin = WebUtility.HtmlEncode(d.CliBinary);
         var paramsJson = WebUtility.HtmlEncode(d.DefaultParametersJson);
         var bridgeScript = RenderVfsBridgeScript(d, activeDocument, brain);
-        var hasWasmRelease = !string.IsNullOrWhiteSpace(d.WebReleaseZipUrl);
-        var autoBootFlag = hasWasmRelease ? "true" : "false";
+        var autoBootFlag = canInstall ? "true" : "false";
+        var installDisplay = canInstall ? "inline-block" : "none";
+        var unavailable = canInstall ? "" : $"{title} v{WebUtility.HtmlEncode(d.WebReleaseVersion)} is not bundled on this server yet.";
 
         return $$"""
 <!DOCTYPE html>
@@ -374,9 +401,9 @@ internal static class ArtCraftWebEndpoints
     </header>
     <p style="font-size:13.5px;color:#9aa7bd;margin-bottom:16px;line-height:1.55">{{description}}</p>
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px">
-      <button id="install-wasm-btn" style="background:{{accent}};color:#0b0e14;border:none;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer">Download &amp; Launch WASM Studio</button>
+      <button id="install-wasm-btn" style="display:{{installDisplay}};background:{{accent}};color:#0b0e14;border:none;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer">Download &amp; Launch WASM Studio</button>
       <span id="install-spinner" class="spinner" style="display:none"></span>
-      <span id="install-status" style="font-size:12.5px;color:#9aa7bd"></span>
+      <span id="install-status" style="font-size:12.5px;color:#9aa7bd">{{unavailable}}</span>
     </div>
     <pre style="padding:10px;background:#0e131d;border:1px solid #242e42;border-radius:8px;font-size:11px;overflow:auto;color:#60a5fa">{{cliBin}} run {{doc}} --cmd {{cmdId}} --params '{{paramsJson}}' --out {{outDoc}}</pre>
   </main>
@@ -386,7 +413,7 @@ internal static class ArtCraftWebEndpoints
       const status = document.getElementById('install-status');
       const spinner = document.getElementById('install-spinner');
       const autoBoot = {{autoBootFlag}};
-      if (!btn) return;
+      if (!btn || !autoBoot) return;
       async function installAndLaunch() {
         btn.disabled = true;
         if (spinner) spinner.style.display = 'inline-block';
@@ -425,7 +452,7 @@ internal static class ArtCraftWebEndpoints
         var cards = new StringBuilder();
         foreach (var app in ArtCraftCatalog.All)
         {
-            if (string.Equals(app.Id, "artcraft", StringComparison.OrdinalIgnoreCase)) { continue; }
+            if (string.Equals(app.Id, ArtCraftCatalog.HubId, StringComparison.OrdinalIgnoreCase)) { continue; }
             var title = WebUtility.HtmlEncode(app.Title);
             var sub = WebUtility.HtmlEncode(app.Subtitle);
             var accent = WebUtility.HtmlEncode(app.AccentHex);
@@ -445,6 +472,13 @@ internal static class ArtCraftWebEndpoints
             """);
         }
 
+        // Every extension a studio reads, to that studio (the first studio that lists it, as ArtCraftCatalog.FindByExtension routes).
+        var routes = JsonSerializer.Serialize(ArtCraftCatalog.All
+            .Where(static app => app.Id != ArtCraftCatalog.HubId)
+            .SelectMany(static app => app.SupportedExtensions.Select(ext => (ext: ext.ToLowerInvariant(), app)))
+            .GroupBy(static pair => pair.ext)
+            .ToDictionary(static group => group.Key, static group => new { id = group.First().app.Id, title = group.First().app.Title }));
+
         return $$"""
 <!DOCTYPE html>
 <html lang="en">
@@ -457,11 +491,40 @@ internal static class ArtCraftWebEndpoints
 <body data-artcraft-app="{{hub.Id}}" style="margin:0;background:#0b0e14;color:#e6ecf5;font-family:Inter,system-ui,sans-serif;min-height:100vh;padding:28px 32px;box-sizing:border-box">
   <header style="margin-bottom:22px">
     <h1 style="margin:0 0 6px;font-size:22px;letter-spacing:-0.02em">ArtCraft Suite</h1>
-    <p style="margin:0;font-size:13.5px;color:#9aa7bd">Select any studio to launch its fullscreen Rust WASM workspace (downloads automatically on first open).</p>
+    <p style="margin:0;font-size:13.5px;color:#9aa7bd">{{ArtCraftCatalog.All.Count}} studios in one suite. Open a file and the hub hands it to the studio that reads its extension, or pick a studio.</p>
+    <form id="artcraft-router" style="display:flex;gap:8px;margin-top:14px;max-width:640px">
+      <input id="artcraft-doc" name="doc" placeholder="/work/poster.psd, /work/cut.mp4, /work/model.step" autocomplete="off"
+        style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid #242e42;background:#0e131d;color:#e6ecf5;font:13px ui-monospace,monospace">
+      <button type="submit" style="padding:10px 16px;border-radius:8px;border:none;background:#6366F1;color:#fff;font-weight:700;cursor:pointer">Open</button>
+    </form>
+    <div id="artcraft-route" role="status" style="font-size:12.5px;color:#9aa7bd;margin-top:8px;min-height:18px"></div>
   </header>
   <section style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px">
     {{cards}}
   </section>
+  <script>
+    (function() {
+      const routes = {{routes}};
+      const form = document.getElementById('artcraft-router');
+      const input = document.getElementById('artcraft-doc');
+      const status = document.getElementById('artcraft-route');
+      const studioFor = (path) => {
+        const dot = path.lastIndexOf('.');
+        return dot < 0 ? null : routes[path.slice(dot).toLowerCase()] || null;
+      };
+      input.addEventListener('input', () => {
+        const studio = studioFor(input.value.trim());
+        status.textContent = studio ? 'Opens in ' + studio.title : (input.value.trim() ? 'No studio reads this extension.' : '');
+      });
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const doc = input.value.trim();
+        const studio = studioFor(doc);
+        if (!studio) { status.textContent = 'No studio reads this extension.'; return; }
+        window.location.href = '/artcraft/' + studio.id + '/?doc=' + encodeURIComponent(doc);
+      });
+    })();
+  </script>
 </body>
 </html>
 """;

@@ -17,7 +17,7 @@
 
 FROM debian:bookworm-slim AS ui-build
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git unzip xz-utils \
+    && apt-get install -y --no-install-recommends brotli ca-certificates curl git unzip xz-utils \
     && rm -rf /var/lib/apt/lists/*
 ARG FLUTTER_VERSION=3.47.2
 RUN curl -fsSL "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz" \
@@ -52,9 +52,32 @@ RUN flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub \
       curl -fsSL "https://github.com/storytold/${app}/releases/download/v${ver}/${app}-web-${ver}.zip" -o "/tmp/artcraft-${app}.zip" \
       && unzip -q "/tmp/artcraft-${app}.zip" -d "/tmp/artcraft-${app}" \
       && cp -r "/tmp/artcraft-${app}/${app}-web-${ver}/." "/workspace/build/web/artcraft/${app}/" \
-      && sed -i "s|<head>|<head><base href=\"/artcraft/${app}/\">|" "/workspace/build/web/artcraft/${app}/index.html" \
       && rm -rf "/tmp/artcraft-${app}" "/tmp/artcraft-${app}.zip"; \
     done
+
+# The studios are served by ArtCraftWebEndpoints (base href, VFS bridge, MIME types, cache policy). Two build-time steps:
+# 1. Every static relative import of each bundle must resolve as the endpoint resolves it (ArtCraftBundleLayout.Resolve: the
+#    path itself, or a nested ./snippets/ import from the bundle root), so a release whose modules would not load fails here.
+# 2. Brotli and gzip sidecars for the compressible assets (ArtCraftBundleLayout's list); the endpoint sends them as they are.
+#    PhotoCraft's app/*.part-* are gzip data already and are served byte for byte.
+RUN <<'ARTCRAFT'
+set -eu
+for bundle in /workspace/build/web/artcraft/*/; do
+  find "$bundle" -type f \( -name '*.html' -o -name '*.js' -o -name '*.mjs' \) | while read -r file; do
+    dir=$(dirname "$file")
+    grep -oE "(from|import|module_or_path:|src=|href=)[[:space:]]*\(?[[:space:]]*['\"]\./[^'\"?#[:space:]]+\.(m?js|wasm)['\"]" "$file" \
+      | grep -oE "\./[^'\"]+" | while read -r ref; do
+        rel=${ref#./}
+        [ -f "$dir/$rel" ] && continue
+        case "$rel" in snippets/*) [ -f "$bundle$rel" ] && continue ;; esac
+        echo "artcraft: ${file#/workspace/build/web/} imports $ref, which its bundle does not hold" >&2
+        exit 1
+      done
+  done
+done
+find /workspace/build/web/artcraft -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' \) \
+  -exec sh -c 'gzip -9 -k -f "$1" && brotli -q 11 -k -f "$1"' _ {} \;
+ARTCRAFT
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 WORKDIR /src

@@ -48,6 +48,9 @@ public sealed record ArtCraftAppDescriptor(
 /// </summary>
 public static class ArtCraftCatalog
 {
+    // The suite hub: it launches every other studio and routes a document to the studio that opens its extension.
+    public const string HubId = "artcraft";
+
     public static readonly IReadOnlyList<ArtCraftAppDescriptor> All =
     [
         new("artcraft", "ArtCraft", "Unified Creative Suite & Launcher",
