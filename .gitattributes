@@ -23,3 +23,6 @@ Dockerfile* text eol=lf
 *.yml text eol=lf
 pubspec.lock text eol=lf
 *.png binary
+
+# Declarative IaC assets under deploy/ (YAML, Policy JSON, CostBreaker Runbook) must stay LF across OSes.
+deploy/** text eol=lf
