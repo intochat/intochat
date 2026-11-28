@@ -25,6 +25,31 @@ internal static class SecretsEndpoints
                 return Results.Unauthorized();
             }
 
+            // An unclaimed try-* guest keeps its secrets in RAM for the life of its ephemeral brain, so a visitor can connect a
+            // tool right away; claiming the brain moves them into the durable vault (BrainClaimService).
+            if (http.RequestServices.GetService<EphemeralSecretStore>() is { } guests && guests.Holds(owner)
+                && string.Equals(caller.Brain.Value, owner, StringComparison.Ordinal))
+            {
+                if (!GuestSecretVault.CanStore(caller) || caller.For?.Principal != owner)
+                {
+                    return Results.StatusCode(StatusCodes.Status403Forbidden);
+                }
+                if (string.IsNullOrWhiteSpace(body.Name) || string.IsNullOrWhiteSpace(body.Value))
+                {
+                    return Results.BadRequest();
+                }
+                try
+                {
+                    var stored = guests.Set(owner, body.Name, body.Label ?? body.Name, body.Value);
+                    http.RequestServices.GetService<DigitalBrain.Identity.Local.Vault.CachingSecretValueSource>()?.NotifySet(owner, body.Value);
+                    return Results.Ok(stored);
+                }
+                catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+                {
+                    return Results.Problem(error.Message, statusCode: StatusCodes.Status409Conflict);
+                }
+            }
+
             if (http.RequestServices.GetService<IBrainCapabilityPolicy>() is { } policy)
             {
                 var decision = await policy.EvaluateAsync(caller.Brain.Value, BrainCapability.DurableSecrets, body.Name, ct).ConfigureAwait(false);

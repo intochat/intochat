@@ -178,6 +178,15 @@ public static class ServerHostingExtensions
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>()));
         builder.Services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalSandboxExecutor>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>());
+        builder.Services.AddResponseCompression(static options =>
+        {
+            options.EnableForHttps = true;
+            options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+            options.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+            options.MimeTypes = CompressedMimeTypes;
+        });
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(static o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(static o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
         // Storage, clustering and reminders are the topology's; the platform composes over whatever it registered.
         builder.AddIntoChatOSPlatform();
         // The silo's own platform pieces (store custody, diagnostics, the gRPC edge) right after identity's.
@@ -210,9 +219,22 @@ public static class ServerHostingExtensions
 
     public static readonly TimeSpan ShutdownMargin = TimeSpan.FromSeconds(10);
 
+    private const string ArtCraftPath = "/artcraft";
+
+    // Only static, secret-free payloads are compressed over HTTPS: compressing pages or API JSON that mix secrets with request
+    // input would open a BREACH-style oracle.
+    internal static readonly string[] CompressedMimeTypes =
+        ["application/wasm", "text/javascript", "application/javascript", "text/css", "image/svg+xml", "font/ttf", "font/otf"];
+
     public static WebApplication UseStaticWebShell(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        // Brotli/gzip for the shell's own scripts, styles and wasm (AddIntoChatOSServer registers it); the ArtCraft studios send
+        // pre-compressed sidecars instead.
+        if (app.Services.GetService<Microsoft.AspNetCore.ResponseCompression.IResponseCompressionProvider>() is not null)
+        {
+            app.UseResponseCompression();
+        }
         var webRoot = ResolveWebRoot(app.Environment);
         if (webRoot is null)
         {
@@ -222,52 +244,31 @@ public static class ServerHostingExtensions
         var fileProvider = new PhysicalFileProvider(webRoot);
         app.Lifetime.ApplicationStopped.Register(fileProvider.Dispose);
 
-        app.Use((context, next) =>
-        {
-            if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
-                && context.GetEndpoint() is null)
-            {
-                var reqPath = context.Request.Path;
-                if (reqPath.StartsWithSegments("/artcraft", out var remaining)
-                    && remaining.Value is { Length: > 1 } rem)
-                {
-                    var segments = rem.Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-                    if (segments.Length >= 1)
-                    {
-                        var indexCandidate = $"/artcraft/{segments[0].ToLowerInvariant()}/index.html";
-                        if (!fileProvider.GetFileInfo(reqPath.Value!).Exists
-                            && fileProvider.GetFileInfo(indexCandidate).Exists)
-                        {
-                            context.Request.Path = indexCandidate;
-                        }
-                    }
-                }
-            }
-
-            return next(context);
-        });
-
-        app.UseDefaultFiles(new DefaultFilesOptions
-        {
-            FileProvider = fileProvider,
-        });
-
         var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
         contentTypes.Mappings[".wasm"] = "application/wasm";
 
-        app.UseStaticFiles(new StaticFileOptions
+        // /artcraft/* is never served raw: ArtCraftWebEndpoints serves every studio page (with its base href and VFS bridge) and
+        // asset (with its MIME type, cache policy and sidecars), and a missing asset there is a 404, not the page.
+        app.UseWhen(static context => !context.Request.Path.StartsWithSegments(ArtCraftPath), shell =>
         {
-            FileProvider = fileProvider,
-            ContentTypeProvider = contentTypes,
-            ServeUnknownFileTypes = true,
-            DefaultContentType = "application/octet-stream",
-            OnPrepareResponse = static ctx =>
+            shell.UseDefaultFiles(new DefaultFilesOptions
             {
-                if (ctx.Context.Request.Path.Equals("/config.json", StringComparison.OrdinalIgnoreCase))
+                FileProvider = fileProvider,
+            });
+            shell.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = fileProvider,
+                ContentTypeProvider = contentTypes,
+                ServeUnknownFileTypes = true,
+                DefaultContentType = "application/octet-stream",
+                OnPrepareResponse = static ctx =>
                 {
-                    ctx.Context.Response.Headers.CacheControl = "no-store";
-                }
-            },
+                    if (ctx.Context.Request.Path.Equals("/config.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ctx.Context.Response.Headers.CacheControl = "no-store";
+                    }
+                },
+            });
         });
 
         app.Use((context, next) =>

@@ -88,6 +88,13 @@ internal static class ArtCraftWasmBundleManager
                     Directory.Delete(targetDir, recursive: true);
                 }
 
+                // Sidecars and the import check run before the bundle becomes visible under its served name.
+                ArtCraftBundleLayout.WritePrecompressed(resolvedRoot);
+                foreach (var missing in ArtCraftBundleLayout.UnresolvedImports(resolvedRoot))
+                {
+                    Log.LogWarning("{Title} {Version} imports a module its bundle does not hold: {Import}.", descriptor.Title, descriptor.WebReleaseVersion, missing);
+                }
+
                 Directory.Move(resolvedRoot, targetDir);
                 return new BundleInstallResult(true, targetDir);
             }

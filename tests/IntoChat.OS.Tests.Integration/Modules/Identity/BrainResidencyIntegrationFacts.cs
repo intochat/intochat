@@ -28,7 +28,8 @@ namespace IntoChat.OS.Tests.Integration.Modules.Identity;
 /// - Residency metadata surface on /identity/session and /identity/residency
 /// - Zero orphan try-* disk files or durable directory entries while ephemeral
 /// - Zero AppNeuron warnings during BornEphemeral + OsDefaults shipped app installation
-/// - Structured HTTP 428 CLAIM_REQUIRED upgrade prompts on external OAuth connectors & durable secrets
+/// - Structured HTTP 428 CLAIM_REQUIRED upgrade prompts on external OAuth connectors
+/// - Guest secrets kept in RAM for the ephemeral brain and moved into the owner's durable vault on claim
 /// - Background schedule/automation gating via IBrainCapabilityPolicy
 /// - In-place promotion via POST /identity/claim preserving the exact BrainId and state into durable disk storage
 /// </summary>
@@ -170,16 +171,15 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         using var disconnectResp = await browser.PostAsync($"/brains/{ephemeralBrainId}/connections/github/gh-main/disconnect", content: null, Ct);
         Assert.Equal(HttpStatusCode.PreconditionRequired, disconnectResp.StatusCode);
 
-        // 5. Durable vault secrets also return HTTP 428 CLAIM_REQUIRED.
+        // 5. A guest stores a secret in its brain's RAM vault (no claim needed); nothing reaches disk or the durable vault.
         using var secretResp = await browser.PostAsJsonAsync(
             $"/secrets/{ephemeralBrainId}",
             new { name = "API_KEY", label = "API Key", value = "sk-test-123" },
             Ct);
-        Assert.Equal(HttpStatusCode.PreconditionRequired, secretResp.StatusCode);
-        using (var secretClaimDoc = JsonDocument.Parse(await secretResp.Content.ReadAsStringAsync(Ct)))
+        Assert.Equal(HttpStatusCode.OK, secretResp.StatusCode);
+        using (var secretDoc = JsonDocument.Parse(await secretResp.Content.ReadAsStringAsync(Ct)))
         {
-            Assert.Equal(CapabilityDecision.ClaimRequiredCode, secretClaimDoc.RootElement.GetProperty("code").GetString());
-            Assert.Equal(nameof(BrainCapability.DurableSecrets), secretClaimDoc.RootElement.GetProperty("capability").GetString());
+            Assert.Equal($"secret://{ephemeralBrainId}/API_KEY", secretDoc.RootElement.GetProperty("reference").GetString());
         }
 
         // 6. Background automations / schedules throw ClaimRequiredException for ephemeral brains.
@@ -247,6 +247,11 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         var afterResidency = await browser.GetFromJsonAsync<BrainResidencySnapshot>("/identity/residency", Ct);
         Assert.NotNull(afterResidency);
         Assert.False(afterResidency.IsEphemeral);
+
+        // 9b. The guest's RAM secret moved into the claiming owner's durable vault.
+        var ownerValues = await edge.AsKernel(BrainId.Kernel,
+            () => proxies.Get<DigitalBrain.Identity.Local.Vault.IVault>(DigitalBrain.Identity.Local.Vault.IVault.Key(username)).Values());
+        Assert.Contains("sk-test-123", ownerValues);
 
         // 10. Durable secrets are now unlocked for the claimed owner!
         using var secretAfterResp = await browser.PostAsJsonAsync(
@@ -389,7 +394,7 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         using var crossPrefs = await browserA.GetAsync($"/brains/{tryB}/preferences/workspace", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, crossPrefs.StatusCode);
 
-        // 6. External OAuth and durable secrets still return 428 CLAIM_REQUIRED.
+        // 6. External OAuth still returns 428 CLAIM_REQUIRED; a guest's secret is kept in its RAM vault.
         using var oauthResp = await browserA.PostAsJsonAsync(
             $"/brains/{tryA}/connections/gh-main/login",
             new { connectorId = "github", authMethodId = "oauth" },
@@ -400,7 +405,14 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
             $"/secrets/{tryA}",
             new { name = "API_KEY", label = "API Key", value = "sk-test-789" },
             Ct);
-        Assert.Equal(HttpStatusCode.PreconditionRequired, secretResp.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, secretResp.StatusCode);
+
+        // Guest B cannot store into guest A's vault.
+        using var crossSecret = await browserB.PostAsJsonAsync(
+            $"/secrets/{tryA}",
+            new { name = "API_KEY", label = "API Key", value = "sk-stolen" },
+            Ct);
+        Assert.NotEqual(HttpStatusCode.OK, crossSecret.StatusCode);
 
         // 7. Logout succeeds cleanly for the guest session.
         using var logoutResp = await browserA.PostAsync("/identity/logout", content: null, Ct);

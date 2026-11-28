@@ -532,6 +532,14 @@ internal static class AppsEndpoints
             var screen = brain.Get<IScreen>(screenId);
             _ = await screen.Read().WaitAsync(ct).ConfigureAwait(false);
             var signal = operation.Contains('.', StringComparison.Ordinal) ? operation : $"{name}.{operation}";
+            if (AppNeuron.IsParameterlessOpen(operation, input))
+            {
+                // Reading the screen activated it, which is all a parameterless open asks of a screen that declares no open.
+                try { await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false); }
+                catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
+                { OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
+                return true;
+            }
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
             return true;
         }

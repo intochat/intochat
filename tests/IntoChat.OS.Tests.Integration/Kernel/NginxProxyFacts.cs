@@ -37,6 +37,8 @@ public sealed class NginxProxyFacts : IAsyncLifetime
 
         _app = builder.Build();
         _app.UseStaticWebShell();
+        // The studios are served by their endpoints, never raw by the static shell.
+        IntoChat.OS.Modules.Apps.ArtCraftWebEndpoints.Map(_app);
 
         // The handle route's shape: it claims every three-segment path, as the Identity module's does.
         _app.MapGet("/{handle}/{collection}/{key}", () => Results.StatusCode(StatusCodes.Status401Unauthorized));
@@ -96,22 +98,33 @@ public sealed class NginxProxyFacts : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ArtcraftBundlesServedAndFallbackToIndex()
+    public async Task ArtcraftPagesCarryTheirBaseAndBridgeAndAMissingAssetIsNeverThePage()
     {
-        var photocraftRoot = await _client!.GetAsync("/artcraft/photocraft/", TestContext.Current.CancellationToken);
-        var photocraftBody = await photocraftRoot.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var ct = TestContext.Current.CancellationToken;
+        var photocraftRoot = await _client!.GetAsync("/artcraft/photocraft/", ct);
+        var photocraftBody = await photocraftRoot.Content.ReadAsStringAsync(ct);
         Assert.Equal(HttpStatusCode.OK, photocraftRoot.StatusCode);
         Assert.Contains("photocraft-index", photocraftBody, StringComparison.Ordinal);
+        Assert.Contains("<base href=\"/artcraft/photocraft/\">", photocraftBody, StringComparison.Ordinal);
+        Assert.Contains("data-artcraft-vfs-bridge", photocraftBody, StringComparison.Ordinal);
 
-        var photocraftDeep = await _client.GetAsync("/artcraft/photocraft/workspace/canvas", TestContext.Current.CancellationToken);
-        var photocraftDeepBody = await photocraftDeep.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var raw = await _client.GetAsync("/artcraft/photocraft/index.html", ct);
+        Assert.Contains("data-artcraft-vfs-bridge", await raw.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+
+        var photocraftDeep = await _client.GetAsync("/artcraft/photocraft/workspace/canvas", ct);
         Assert.Equal(HttpStatusCode.OK, photocraftDeep.StatusCode);
-        Assert.Contains("photocraft-index", photocraftDeepBody, StringComparison.Ordinal);
+        Assert.Contains("photocraft-index", await photocraftDeep.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
-        var filmcraftRoot = await _client.GetAsync("/artcraft/filmcraft/", TestContext.Current.CancellationToken);
-        var filmcraftBody = await filmcraftRoot.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        foreach (var missing in new[] { "/artcraft/photocraft/app/missing.js", "/artcraft/photocraft/missing_bg.wasm", "/artcraft/photocraft/missing.css" })
+        {
+            var response = await _client.GetAsync(missing, ct);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.NotEqual("text/html", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        var filmcraftRoot = await _client.GetAsync("/artcraft/filmcraft/", ct);
         Assert.Equal(HttpStatusCode.OK, filmcraftRoot.StatusCode);
-        Assert.Contains("filmcraft-index", filmcraftBody, StringComparison.Ordinal);
+        Assert.Contains("filmcraft-index", await filmcraftRoot.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
     }
 
     [Fact]

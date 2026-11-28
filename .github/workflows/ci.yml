@@ -312,6 +312,8 @@ jobs:
             filter_arg: '--filter-not-namespace'
             filter_value: 'IntoChat.OS.Modules.*'
     env:
+      # The postgres service below: the live PostgreSQL facts (PostgresTableStoreFacts, PostgresProviderFacts) run against it.
+      INTOCHATOS_POSTGRES_TEST_CONNECTION: Host=localhost;Port=5432;Username=postgres;Password=intochat-test-password;Database=intochat
       AZURITE_CONNECTION_STRING: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://127.0.0.1:10000/devstoreaccount1;QueueEndpoint=http://127.0.0.1:10001/devstoreaccount1;TableEndpoint=http://127.0.0.1:10002/devstoreaccount1;
     services:
       postgres:

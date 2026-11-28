@@ -74,4 +74,32 @@ public sealed class ArtCraftImageSourceFacts
         Assert.Equal(18082, ArtCraftCatalog.Get("photocraft").DefaultWebPort);
         Assert.Equal(18083, ArtCraftCatalog.Get("filmcraft").DefaultWebPort);
     }
+
+    // Every catalog studio with an upstream repository is declared: the pinned two start with the AppHost, the rest build from
+    // their release tag and start on demand. The hub and SolidCraft have no repository; the kernel serves them itself.
+    [Fact]
+    public void EveryStudioWithAnUpstreamIsDeclaredAndOnlyThePinnedOnesStartWithTheAppHost()
+    {
+        var builder = Compose("ghcr.io/intochat");
+        foreach (var descriptor in ArtCraftCatalog.All)
+        {
+            var reference = ArtCraftModuleHosting.UpstreamRef(descriptor);
+            if (reference is null)
+            {
+                Assert.DoesNotContain(builder.Resources, r => r.Name.EndsWith(descriptor.Id + "-mcp", StringComparison.Ordinal));
+                continue;
+            }
+            var mcp = Resource(builder, descriptor.Id, "mcp");
+            var pinned = ArtCraftModuleHosting.PinnedRefs.ContainsKey(descriptor.Id);
+            Assert.Equal(!pinned, mcp.Annotations.OfType<ExplicitStartupAnnotation>().Any());
+            if (!pinned)
+            {
+                Assert.Equal("v" + descriptor.WebReleaseVersion, reference);
+                Assert.Single(mcp.Annotations.OfType<DockerfileBuildAnnotation>());
+            }
+        }
+        Assert.Null(ArtCraftModuleHosting.UpstreamRef(ArtCraftCatalog.Get(ArtCraftCatalog.HubId)));
+        Assert.Null(ArtCraftModuleHosting.UpstreamRef(ArtCraftCatalog.Get("solidcraft")));
+        Assert.Equal(15, ArtCraftCatalog.All.Count(static d => ArtCraftModuleHosting.UpstreamRef(d) is not null));
+    }
 }

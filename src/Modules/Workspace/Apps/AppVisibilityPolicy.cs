@@ -1,0 +1,54 @@
+using DigitalBrain.Access;
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.Configuration;
+
+namespace IntoChat.OS.Modules.Apps;
+
+// Which apps the launcher lists (apps.installed). Developer tools and the toy calculator are for people building the OS: a guest
+// never sees them, nobody sees them unless the deployment turns Developer Mode on (on by default for a local install, off in the
+// cloud), and in the cloud a tool backed by a dashboard is listed only when that dashboard is actually configured. Visibility is
+// not authority: a hidden app is still governed by its own grants when something opens it directly.
+internal sealed class AppVisibilityPolicy(IConfiguration? configuration = null)
+{
+    public const string DeveloperModeKey = "IntoChatOS:DeveloperMode";
+    public const string DeveloperCategory = "Developer";
+
+    // Developer tools whose screens may not declare the Developer category themselves, and toys that are not product apps.
+    internal static readonly string[] DeveloperApps = ["creator", "orleans", "aspire", "devui", "widgetbook", "gallery"];
+    internal static readonly string[] ToyApps = ["calculator"];
+
+    public bool Visible(string id, string? category, Caller? caller, string brain)
+    {
+        if (!IsDeveloperApp(id, category)) { return true; }
+        if (IsGuest(caller, brain) || !DeveloperMode) { return false; }
+        return !Cloud || Backed(id);
+    }
+
+    public static bool IsDeveloperApp(string id, string? category)
+        => string.Equals(category, DeveloperCategory, StringComparison.OrdinalIgnoreCase)
+            || DeveloperApps.Contains(id, StringComparer.OrdinalIgnoreCase)
+            || ToyApps.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+    private string? Topology => IntoChatOSNames.CanonicalTopology(configuration?[IntoChatOSNames.TopologyKey]);
+
+    private bool Cloud => Topology == IntoChatOSNames.TopologyCloud;
+
+    private bool DeveloperMode
+        => (configuration is null ? null : Flag(DeveloperModeKey)) ?? !Cloud;
+
+    private static bool IsGuest(Caller? caller, string brain)
+        => GuestSurface.IsGuestPrincipal(brain) || (caller is not null && GuestSurface.Is(caller));
+
+    // A dashboard-backed tool is listed in the cloud only when its dashboard is served there.
+    private bool Backed(string id) => id.ToLowerInvariant() switch
+    {
+        "orleans" => (Flag("OrleansDashboard:Enabled") ?? Flag("IntoChatOS:OrleansDashboard:Enabled")) == true,
+        "aspire" => !string.IsNullOrWhiteSpace(configuration?["IntoChatOS:AspireDashboardUrl"]),
+        "devui" => Flag("IntoChatOS:DevUI:Enabled") == true,
+        _ => true,
+    };
+
+    private bool? Flag(string key)
+        => bool.TryParse(configuration?[key], out var value) ? value : null;
+}
