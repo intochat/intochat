@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
@@ -593,14 +594,13 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
 
     internal static void EnsureIsolatedFromHostHomes(string candidateHome)
     {
-        var normalized = NormalizePath(candidateHome);
+        var normalized = PathConfinement.Normalize(candidateHome);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         if (ProcessCandidateHost.LiveHome() is { } liveHome)
         {
-            var normalizedLive = NormalizePath(liveHome);
-            if (string.Equals(normalized, normalizedLive, comparison)
-                || normalized.StartsWith(normalizedLive + Path.DirectorySeparatorChar, comparison))
+            var normalizedLive = PathConfinement.Normalize(liveHome);
+            if (PathConfinement.IsInside(normalized, normalizedLive))
             {
                 throw new CandidateHostException(
                     "slot",
@@ -611,7 +611,7 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
         var userProfile = global::System.Environment.GetFolderPath(global::System.Environment.SpecialFolder.UserProfile);
         if (!string.IsNullOrWhiteSpace(userProfile))
         {
-            var normalizedProfile = NormalizePath(userProfile);
+            var normalizedProfile = PathConfinement.Normalize(userProfile);
             if (string.Equals(normalized, normalizedProfile, comparison))
             {
                 throw new CandidateHostException(
@@ -621,9 +621,8 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
 
             foreach (var sensitiveFolder in new[] { ".ssh", ".aws", ".azure", ".kube", ".gnupg" })
             {
-                var sensitivePath = NormalizePath(Path.Combine(normalizedProfile, sensitiveFolder));
-                if (string.Equals(normalized, sensitivePath, comparison)
-                    || normalized.StartsWith(sensitivePath + Path.DirectorySeparatorChar, comparison))
+                var sensitivePath = PathConfinement.Normalize(Path.Combine(normalizedProfile, sensitiveFolder));
+                if (PathConfinement.IsInside(normalized, sensitivePath))
                 {
                     throw new CandidateHostException(
                         "slot",
@@ -632,9 +631,6 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
             }
         }
     }
-
-    private static string NormalizePath(string path)
-        => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     private static string CreateLeaseToken()
         => Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToLowerInvariant();

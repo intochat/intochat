@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using DigitalBrain.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -97,9 +98,14 @@ internal static partial class ArtCraftBundleLayout
 
     private static string? Inside(string root, string relative)
     {
-        var candidate = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        return candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? candidate : null;
+        try
+        {
+            return PathConfinement.ResolveUnder(root, relative, refuseLinks: true);
+        }
+        catch (ConfinementDenied)
+        {
+            return null;
+        }
     }
 
     // import x from './a.js'; import './a.js'; export * from './a.js'; import('./a.js'); <script src="./a.js">;

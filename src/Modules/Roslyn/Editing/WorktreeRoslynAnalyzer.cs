@@ -1,5 +1,6 @@
 using System.Security;
 using System.Text;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -515,7 +516,7 @@ internal sealed class WorktreeRoslynAnalyzer : IWorktreeRoslyn
     private static string NormalizeRoot(string worktreeRoot)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreeRoot);
-        var full = Path.GetFullPath(worktreeRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var full = PathConfinement.Normalize(worktreeRoot);
         if (!Directory.Exists(full))
         {
             throw new DirectoryNotFoundException($"Worktree directory does not exist: {full}");
@@ -548,15 +549,14 @@ internal sealed class WorktreeRoslynAnalyzer : IWorktreeRoslyn
             throw new SecurityException($"WorktreeRoslynAnalyzer only accepts '.cs' files; got '{rawRelativePath}'.");
         }
 
-        var rootPrefix = normalizedRoot + Path.DirectorySeparatorChar;
-        var fullPath = Path.GetFullPath(Path.Combine(normalizedRoot, clean.Replace('/', Path.DirectorySeparatorChar)));
-        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!fullPath.StartsWith(rootPrefix, cmp))
+        try
         {
-            throw new SecurityException($"Path gate rejected C# path escaping worktree root: '{rawRelativePath}'.");
+            return (clean, PathConfinement.ResolveUnder(normalizedRoot, clean, refuseLinks: true));
         }
-
-        return (clean, fullPath);
+        catch (ConfinementDenied denied)
+        {
+            throw new SecurityException($"Path gate rejected C# path escaping worktree root: '{rawRelativePath}'.", denied);
+        }
     }
 
     private static List<(string RelPath, string FullPath)> EnumerateConfinedCSharpFiles(string normalizedRoot, string? filter)

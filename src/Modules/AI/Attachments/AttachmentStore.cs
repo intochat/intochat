@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Brains;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -163,9 +164,7 @@ internal sealed class FileAttachmentStore
             throw new UnauthorizedAccessException("Invalid brain scope.");
         }
 
-        var candidate = Path.GetFullPath(Path.Combine(_rootDir, brain.Value));
-        EnsureContained(_rootDir, candidate);
-        return candidate;
+        return PathConfinement.ResolveUnder(_rootDir, brain.Value, refuseLinks: true);
     }
 
     private static (string BlobPath, string MetaPath) ResolveItemPaths(string brainDir, string id)
@@ -175,22 +174,9 @@ internal sealed class FileAttachmentStore
             throw new AttachmentValidationException("Invalid attachment id.");
         }
 
-        var blobPath = Path.GetFullPath(Path.Combine(brainDir, id + ".bin"));
-        var metaPath = Path.GetFullPath(Path.Combine(brainDir, id + ".meta.json"));
-        EnsureContained(brainDir, blobPath);
-        EnsureContained(brainDir, metaPath);
-        return (blobPath, metaPath);
-    }
-
-    private static void EnsureContained(string root, string candidate)
-    {
-        var normalizedRoot = root.EndsWith(Path.DirectorySeparatorChar)
-            ? root
-            : root + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new UnauthorizedAccessException("Attachment path escaped its brain storage boundary.");
-        }
+        return (
+            PathConfinement.ResolveUnder(brainDir, id + ".bin", refuseLinks: true),
+            PathConfinement.ResolveUnder(brainDir, id + ".meta.json", refuseLinks: true));
     }
 
     private static string ResolveRootDirectory(IConfiguration configuration)

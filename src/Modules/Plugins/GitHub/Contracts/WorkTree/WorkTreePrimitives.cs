@@ -3,6 +3,7 @@ using System.Security;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -373,23 +374,22 @@ public sealed record RepoPath
             ? path!
             : throw new ArgumentException($"Invalid or escaping repository path '{raw}'.", nameof(raw));
 
-    public string ResolveUnder(string treeRoot)
+    /// <summary>The full path below <paramref name="treeRoot"/>; with <paramref name="refuseLinks"/> no link may sit between the root and it.</summary>
+    public string ResolveUnder(string treeRoot, bool refuseLinks = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(treeRoot);
-        var fullRoot = Path.GetFullPath(treeRoot);
-        if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
+        try
         {
-            fullRoot += Path.DirectorySeparatorChar;
+            return PathConfinement.ResolveUnder(treeRoot, Value, refuseLinks);
         }
-
-        var candidate = Path.GetFullPath(Path.Combine(fullRoot, Value.Replace('/', Path.DirectorySeparatorChar)));
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!candidate.StartsWith(fullRoot, comparison))
+        catch (ConfinementDenied denied) when (denied.Reason == ConfinementReason.LinkEscape)
         {
-            throw new SecurityException($"Path gate rejected path escaping worktree root: '{Value}'.");
+            throw new SecurityException($"Path gate rejected symlink or reparse point under worktree root: '{Value}'.", denied);
         }
-
-        return candidate;
+        catch (ConfinementDenied denied)
+        {
+            throw new SecurityException($"Path gate rejected path escaping worktree root: '{Value}'.", denied);
+        }
     }
 
     public override string ToString() => Value;

@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using DigitalBrain;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Execution;
@@ -262,7 +263,7 @@ internal sealed partial class EngineerBuildVerifier(
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(changedFiles);
 
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullRoot = PathConfinement.Normalize(root);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var projects = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
@@ -288,7 +289,7 @@ internal sealed partial class EngineerBuildVerifier(
             }
 
             var dir = Path.GetDirectoryName(full);
-            while (!string.IsNullOrEmpty(dir) && dir.StartsWith(fullRoot, comparison))
+            while (!string.IsNullOrEmpty(dir) && PathConfinement.IsInside(dir, fullRoot, PathConfinement.Current))
             {
                 var found = Directory.Exists(dir) ? Directory.GetFiles(dir, "*.csproj") : [];
                 if (found.Length > 0)
@@ -322,7 +323,7 @@ internal sealed partial class EngineerBuildVerifier(
             return [];
         }
 
-        var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullRoot = PathConfinement.Normalize(root);
         var pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var affectedSet = new HashSet<string>(
             affectedProjects.Select(Path.GetFullPath),

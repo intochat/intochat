@@ -84,6 +84,57 @@ public static class PathConfinement
         }
     }
 
+    /// <summary>
+    /// Joins <paramref name="relative"/> onto one trusted <paramref name="root"/> and proves the result lies strictly below it,
+    /// compared the way the current OS compares paths. The root itself is trusted as given, so a junctioned or symlinked root
+    /// keeps working; with <paramref name="refuseLinks"/> no existing entry between the root and the result may be a link.
+    /// No hard-deny list applies: the caller chose the root.
+    /// </summary>
+    public static string ResolveUnder(string root, string relative, bool refuseLinks)
+    {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(relative)) { throw new ConfinementDenied(ConfinementReason.Empty); }
+        if (relative.Any(static ch => ch < ' ' || ch == '\u007f')) { throw new ConfinementDenied(ConfinementReason.Control); }
+        var trusted = Normalize(root);
+        string full;
+        try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(trusted, relative))); }
+        catch (PathTooLongException) { throw new ConfinementDenied(ConfinementReason.TooLong); }
+        catch (ArgumentException) { throw new ConfinementDenied(ConfinementReason.Name); }
+        if (!IsInside(full, trusted) || string.Equals(full, trusted, Comparison(Current)))
+        { throw new ConfinementDenied(ConfinementReason.Outside); }
+        if (refuseLinks) { RequireNoLinksBelow(trusted, full); }
+        return full;
+    }
+
+    /// <summary>True when <paramref name="full"/> is <paramref name="root"/> or below it, compared the way the current OS compares paths.</summary>
+    public static bool IsInside(string full, string root)
+    {
+        ArgumentNullException.ThrowIfNull(full);
+        ArgumentNullException.ThrowIfNull(root);
+        return IsInside(Normalize(full), Normalize(root), Current);
+    }
+
+    /// <summary>
+    /// Refuses any existing symlink, junction or other reparse point between the trusted <paramref name="root"/> (exclusive)
+    /// and <paramref name="full"/> (inclusive), including a dangling link. The root and its ancestors are not checked.
+    /// </summary>
+    public static void RequireNoLinksBelow(string root, string full)
+    {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(full)) { throw new ConfinementDenied(ConfinementReason.Empty); }
+        var trusted = Normalize(root);
+        var target = Normalize(full);
+        if (!IsInside(target, trusted, Current)) { throw new ConfinementDenied(ConfinementReason.Outside); }
+        var current = trusted;
+        foreach (var part in Relative(target, trusted, Current))
+        {
+            current = Path.Combine(current, part);
+            var info = new FileInfo(current);
+            if (info.LinkTarget is not null) { throw new ConfinementDenied(ConfinementReason.LinkEscape); }
+            if (!Exists(current)) { break; }
+            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            { throw new ConfinementDenied(ConfinementReason.LinkEscape); }
+        }
+    }
+
     private static string Prepare(IReadOnlyList<string> roots, string relativeOrRooted, PathFlavor flavor)
     {
         if (string.IsNullOrWhiteSpace(relativeOrRooted)) { throw new ConfinementDenied(ConfinementReason.Empty); }

@@ -553,11 +553,7 @@ internal sealed class ConfinedDiskStorage : IStorage
     }
 
     internal static bool Under(string root, string full)
-    {
-        if (string.Equals(root, full, PathComparison)) { return true; }
-        var prefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
-        return full.StartsWith(prefix, PathComparison);
-    }
+        => PathConfinement.IsInside(full, root, PathConfinement.Current);
 
     // Only the segments under the root count: the root's own path may hold a dot folder (a home folder such as .intochat).
     private bool IsPrivateOrHidden(string root, string full, out bool isPrivate)

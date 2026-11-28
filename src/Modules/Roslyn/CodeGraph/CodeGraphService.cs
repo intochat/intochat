@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -116,8 +117,16 @@ internal sealed class CodeGraphService(IOptions<RoslynModuleOptions> options)
             throw new UnauthorizedAccessException("File outline requires a repository-relative file path.");
         }
 
-        var combined = Path.GetFullPath(Path.Combine(repoRoot, trimmedRel));
-        EnsureUnderRoot(combined, repoRoot);
+        string combined;
+        try
+        {
+            combined = PathConfinement.ResolveUnder(repoRoot, trimmedRel, refuseLinks: true);
+        }
+        catch (ConfinementDenied denied)
+        {
+            throw new UnauthorizedAccessException("Requested path escapes the repository root.", denied);
+        }
+
         EnsureNotSensitive(combined, repoRoot);
 
         if (!combined.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
@@ -253,13 +262,19 @@ internal sealed class CodeGraphService(IOptions<RoslynModuleOptions> options)
             ? NormalizeDirectory(token)
             : NormalizeDirectory(Path.Combine(allowedRoots[0], token));
 
-        if (!allowedRoots.Any(allowed => IsSameOrUnder(candidate, allowed)))
+        var matchedRoot = allowedRoots.FirstOrDefault(allowed => PathConfinement.IsInside(candidate, allowed))
+            ?? throw new UnauthorizedAccessException(
+                $"Repository '{repositoryPathOrId}' is outside the allowlisted workspace roots.");
+        try
+        {
+            PathConfinement.RequireNoLinksBelow(matchedRoot, candidate);
+        }
+        catch (ConfinementDenied denied)
         {
             throw new UnauthorizedAccessException(
-                $"Repository '{repositoryPathOrId}' is outside the allowlisted workspace roots.");
+                $"Repository '{repositoryPathOrId}' reaches outside the allowlisted workspace roots through a link.", denied);
         }
 
-        var matchedRoot = allowedRoots.First(allowed => IsSameOrUnder(candidate, allowed));
         EnsureNotSensitive(candidate, matchedRoot);
         EnsureDirectoryExists(candidate, repositoryPathOrId);
         return (candidate, Path.GetFileName(candidate));
@@ -322,21 +337,9 @@ internal sealed class CodeGraphService(IOptions<RoslynModuleOptions> options)
     private static string NormalizeDirectory(string path)
         => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
-    private static bool IsSameOrUnder(string candidate, string root)
-        => string.Equals(candidate, root, PathComparison)
-            || candidate.StartsWith(root + Path.DirectorySeparatorChar, PathComparison);
-
-    private static void EnsureUnderRoot(string fullFilePath, string root)
-    {
-        if (!fullFilePath.StartsWith(root + Path.DirectorySeparatorChar, PathComparison))
-        {
-            throw new UnauthorizedAccessException("Requested path escapes the repository root.");
-        }
-    }
-
     private static void EnsureNotSensitive(string targetPath, string rootPath)
     {
-        var checkSegment = IsSameOrUnder(targetPath, rootPath) && !string.Equals(targetPath, rootPath, PathComparison)
+        var checkSegment = PathConfinement.IsInside(targetPath, rootPath) && !string.Equals(targetPath, rootPath, PathComparison)
             ? Path.GetRelativePath(rootPath, targetPath)
             : targetPath;
 

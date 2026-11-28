@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security;
 using System.Text;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -323,7 +324,7 @@ internal sealed class SandboxCommandRunner : ISandboxCommandRunner
     private static string ResolveWorkspaceRoot(WorkTreeLease lease)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(lease.WorkspacePath);
-        return Path.GetFullPath(lease.WorkspacePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return PathConfinement.Normalize(lease.WorkspacePath);
     }
 
     private static string NormalizeContainerMount(string? mount)
@@ -374,28 +375,16 @@ internal sealed class SandboxCommandRunner : ISandboxCommandRunner
             return arg;
         }
 
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        var prefix = hostWorkspace + Path.DirectorySeparatorChar;
-        var altPrefix = hostWorkspace.Replace('\\', '/') + "/";
-
-        if (string.Equals(arg, hostWorkspace, comparison) || string.Equals(arg, hostWorkspace.Replace('\\', '/'), comparison))
+        if (!Path.IsPathFullyQualified(arg) || !PathConfinement.IsInside(arg, hostWorkspace))
         {
-            return mountRoot;
+            return arg;
         }
 
-        if (arg.StartsWith(prefix, comparison))
-        {
-            var rel = arg[prefix.Length..].Replace('\\', '/');
-            return $"{mountRoot}/{rel}";
-        }
-
-        if (arg.StartsWith(altPrefix, comparison))
-        {
-            var rel = arg[altPrefix.Length..].Replace('\\', '/');
-            return $"{mountRoot}/{rel}";
-        }
-
-        return arg;
+        var workspace = PathConfinement.Normalize(hostWorkspace);
+        var full = PathConfinement.Normalize(arg);
+        return full.Length == workspace.Length
+            ? mountRoot
+            : $"{mountRoot}/{Path.GetRelativePath(workspace, full).Replace('\\', '/')}";
     }
 
     private static IReadOnlyList<string> NormalizeHostArguments(
@@ -408,7 +397,6 @@ internal sealed class SandboxCommandRunner : ISandboxCommandRunner
             return arguments;
         }
 
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var normalized = new string[arguments.Count];
         for (var i = 0; i < arguments.Count; i++)
         {
@@ -417,9 +405,7 @@ internal sealed class SandboxCommandRunner : ISandboxCommandRunner
                 && !arg.StartsWith('-')
                 && Path.IsPathRooted(arg))
             {
-                var fullArg = Path.GetFullPath(arg);
-                var workspacePrefix = hostWorkspace + Path.DirectorySeparatorChar;
-                if (!string.Equals(fullArg, hostWorkspace, comparison) && !fullArg.StartsWith(workspacePrefix, comparison))
+                if (!PathConfinement.IsInside(arg, hostWorkspace))
                 {
                     throw new SecurityException($"Refusing host sandbox argument outside workspace root: '{arg}'.");
                 }

@@ -218,8 +218,8 @@ internal sealed class ContractTool : AIFunction
         if (!string.IsNullOrWhiteSpace(keyPattern))
         {
             var slash = keyPattern.IndexOf('/');
-            var patternRoot = slash > 0 ? keyPattern[..(slash + 1)] : keyPattern;
-            if (trimmed.StartsWith(patternRoot, StringComparison.OrdinalIgnoreCase)
+            var patternHead = slash > 0 ? keyPattern[..(slash + 1)] : keyPattern;
+            if (trimmed.StartsWith(patternHead, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(trimmed, keyPattern, StringComparison.OrdinalIgnoreCase))
             {
                 return "{brain}/" + trimmed;
