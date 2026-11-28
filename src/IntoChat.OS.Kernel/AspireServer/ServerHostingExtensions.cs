@@ -229,8 +229,12 @@ public static class ServerHostingExtensions
     public static WebApplication UseStaticWebShell(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        // Brotli/gzip for the shell's own scripts, styles and wasm; the ArtCraft studios send pre-compressed sidecars instead.
-        app.UseResponseCompression();
+        // Brotli/gzip for the shell's own scripts, styles and wasm (AddIntoChatOSServer registers it); the ArtCraft studios send
+        // pre-compressed sidecars instead.
+        if (app.Services.GetService<Microsoft.AspNetCore.ResponseCompression.IResponseCompressionProvider>() is not null)
+        {
+            app.UseResponseCompression();
+        }
         var webRoot = ResolveWebRoot(app.Environment);
         if (webRoot is null)
         {

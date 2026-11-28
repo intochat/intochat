@@ -16,7 +16,7 @@ namespace IntoChat.OS.Modules.Apps;
 /// ArtCraft WASM release cache, the compiled <c>.wasm</c>/<c>.js</c>/<c>.html</c> files are served.
 /// Otherwise, serves a minimal studio host page configured from <see cref="ArtCraftCatalog"/>.
 /// </summary>
-internal static class ArtCraftWebEndpoints
+internal static partial class ArtCraftWebEndpoints
 {
     private static readonly FileExtensionContentTypeProvider ContentTypes = CreateContentTypeProvider();
 
@@ -144,17 +144,18 @@ internal static class ArtCraftWebEndpoints
             {
                 var rawHtml = await File.ReadAllTextAsync(diskIndex, Encoding.UTF8, ct);
                 var baseHref = $"/artcraft/{descriptor.Id}/";
+                var head = new StringBuilder();
                 if (!rawHtml.Contains("<base ", StringComparison.OrdinalIgnoreCase))
                 {
-                    rawHtml = rawHtml.Replace("<head>", $"<head>\n  <base href=\"{baseHref}\">", StringComparison.OrdinalIgnoreCase);
+                    head.Append($"\n  <base href=\"{baseHref}\">");
                 }
 
                 if (!rawHtml.Contains("data-artcraft-vfs-bridge", StringComparison.OrdinalIgnoreCase))
                 {
-                    var bridgeScript = RenderVfsBridgeScript(descriptor, activeDoc, brain);
-                    rawHtml = rawHtml.Replace("</head>", $"{bridgeScript}\n</head>", StringComparison.OrdinalIgnoreCase);
+                    head.Append('\n').Append(RenderVfsBridgeScript(descriptor, activeDoc, brain));
                 }
 
+                rawHtml = IntoHead(rawHtml, head.ToString());
                 return Results.Content(rawHtml, "text/html; charset=utf-8", Encoding.UTF8);
             }
         }
@@ -164,6 +165,24 @@ internal static class ArtCraftWebEndpoints
         var html = RenderInteractiveStudioHtml(descriptor, activeDoc, brain, canInstall);
         return Results.Content(html, "text/html; charset=utf-8", Encoding.UTF8);
     }
+
+    // Puts markup first in the page's head (before any script, so the base and bridge exist when the page's modules run);
+    // a page without a head gets one.
+    internal static string IntoHead(string html, string markup)
+    {
+        if (markup.Length == 0) { return html; }
+        var head = HeadTag().Match(html);
+        if (head.Success) { return html.Insert(head.Index + head.Length, markup); }
+        var root = HtmlTag().Match(html);
+        var wrapped = "<head>" + markup + "\n</head>";
+        return root.Success ? html.Insert(root.Index + root.Length, wrapped) : wrapped + html;
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"<head(?:\s[^>]*)?>", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex HeadTag();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"<html(?:\s[^>]*)?>", System.Text.RegularExpressions.RegexOptions.IgnoreCase)]
+    private static partial System.Text.RegularExpressions.Regex HtmlTag();
 
     internal static async Task<IResult> ServeStudioAssetAsync(
         string appId,
