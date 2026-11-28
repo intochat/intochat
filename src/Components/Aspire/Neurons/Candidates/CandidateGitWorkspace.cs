@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Execution;
@@ -72,11 +73,14 @@ internal sealed class CandidateGitWorkspace
         {
             await git.AddWorktree(staging, baseSha, ct).ConfigureAwait(false);
             added = true;
-            var stagingRoot = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
             foreach (var (path, content) in files)
             {
-                var target = Path.GetFullPath(Path.Combine(staging, path));
-                if (!target.StartsWith(stagingRoot, StringComparison.OrdinalIgnoreCase))
+                string target;
+                try
+                {
+                    target = PathConfinement.ResolveUnder(staging, path, refuseLinks: true);
+                }
+                catch (ConfinementDenied)
                 {
                     throw new CandidateHostException("prepare", $"{path} leaves the worktree");
                 }

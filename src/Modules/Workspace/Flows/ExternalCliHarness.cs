@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
@@ -260,8 +261,8 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
             return [];
         }
 
-        var srcRoot = Path.GetFullPath(sourceRepoPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var dstRoot = Path.GetFullPath(worktreePath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var srcRoot = PathConfinement.Normalize(sourceRepoPath);
+        var dstRoot = PathConfinement.Normalize(worktreePath);
         if (string.Equals(srcRoot, dstRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
         {
             return [];
@@ -290,12 +291,19 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
                 continue;
             }
 
-            var srcFile = Path.GetFullPath(Path.Combine(srcRoot, clean.Replace('/', Path.DirectorySeparatorChar)));
-            var dstFile = Path.GetFullPath(Path.Combine(dstRoot, clean.Replace('/', Path.DirectorySeparatorChar)));
-            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-            if (!srcFile.StartsWith(srcRoot + Path.DirectorySeparatorChar, cmp)
-                || !dstFile.StartsWith(dstRoot + Path.DirectorySeparatorChar, cmp)
-                || !File.Exists(srcFile))
+            string srcFile;
+            string dstFile;
+            try
+            {
+                srcFile = PathConfinement.ResolveUnder(srcRoot, clean, refuseLinks: true);
+                dstFile = PathConfinement.ResolveUnder(dstRoot, clean, refuseLinks: true);
+            }
+            catch (ConfinementDenied)
+            {
+                continue;
+            }
+
+            if (!File.Exists(srcFile))
             {
                 continue;
             }

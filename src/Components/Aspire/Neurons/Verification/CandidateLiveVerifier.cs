@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Deployment;
@@ -595,14 +596,13 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
             return result;
         }
 
-        var fullRoot = Path.GetFullPath(worktreePath);
-        if (!fullRoot.EndsWith(Path.DirectorySeparatorChar)) { fullRoot += Path.DirectorySeparatorChar; }
-
         foreach (var rel in touchedFiles)
         {
             if (string.IsNullOrWhiteSpace(rel) || Path.IsPathRooted(rel)) { continue; }
-            var candidatePath = Path.GetFullPath(Path.Combine(fullRoot, rel));
-            if (!candidatePath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(candidatePath)) { continue; }
+            string candidatePath;
+            try { candidatePath = PathConfinement.ResolveUnder(worktreePath, rel, refuseLinks: true); }
+            catch (ConfinementDenied) { continue; }
+            if (!File.Exists(candidatePath)) { continue; }
             result[rel.Replace('\\', '/')] = File.ReadAllText(candidatePath);
         }
 

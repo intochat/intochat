@@ -203,4 +203,21 @@ public sealed class CodeGraphFacts : IAsyncLifetime
         await Assert.ThrowsAsync<UnauthorizedAccessException>(
             () => Graph.FileOutline("billing-repo", Path.Combine(_rootDir, "modules", "billing", "InvoiceService.cs"), ct));
     }
+
+    [Fact]
+    public async Task FileOutlineRefusesALinkInsideTheRepositoryThatEscapesIt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(_rootDir, "modules", "jump"), _outsideDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"links are not available: {ex.Message}");
+        }
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => Graph.FileOutline("billing-repo", "modules/jump/SecretOutside.cs", ct));
+    }
 }

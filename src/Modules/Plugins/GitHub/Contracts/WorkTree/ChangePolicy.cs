@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
+using DigitalBrain.Capabilities.Storage.Confinement;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
@@ -181,7 +182,7 @@ public sealed partial record ChangePolicy
         bool allowDirectory = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(treeRoot);
-        var normalizedRoot = Path.GetFullPath(treeRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedRoot = PathConfinement.Normalize(treeRoot);
         if (allowDirectory && string.Equals(rawPath?.Trim(), ".", StringComparison.Ordinal))
         {
             return ("", normalizedRoot);
@@ -232,9 +233,7 @@ public sealed partial record ChangePolicy
             throw new SecurityException(refusal);
         }
 
-        var candidateFull = repoPath!.ResolveUnder(treeRoot);
-        EnsureNoReparsePointsInHierarchy(treeRoot, candidateFull);
-        return (repoPath, candidateFull);
+        return (repoPath!, repoPath!.ResolveUnder(treeRoot, refuseLinks: true));
     }
 
     /// <summary>
@@ -321,31 +320,6 @@ public sealed partial record ChangePolicy
     private static bool IsDisallowedFormattingChar(char ch)
         => char.GetUnicodeCategory(ch) is UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator
             || ch is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
-
-    private static void EnsureNoReparsePointsInHierarchy(string treeRoot, string targetFullPath)
-    {
-        var stopAt = Path.GetFullPath(treeRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var current = targetFullPath;
-        while (!string.IsNullOrEmpty(current) && !PathsEqual(current, stopAt))
-        {
-            if (File.Exists(current) || Directory.Exists(current))
-            {
-                var info = new FileInfo(current);
-                if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.LinkTarget is not null)
-                {
-                    throw new SecurityException($"Path gate rejected symlink or reparse point at '{current}'.");
-                }
-            }
-
-            current = Path.GetDirectoryName(current);
-        }
-    }
-
-    private static bool PathsEqual(string a, string b)
-        => string.Equals(
-            Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     [GeneratedRegex(@"\[\s*(?:skip\s+ci|ci\s+skip|no\s+ci|skip\s+actions|actions\s+skip)\s*\]|\bskip-checks\s*:\s*(?:true|false)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SkipCiTokenRegex();

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Units;
 using IntoChat.OS.Host.Primitives;
 
@@ -115,10 +116,14 @@ internal static partial class AppPackageArchive
         foreach (var (name, content) in portable)
         {
             ct.ThrowIfCancellationRequested();
-            var destPath = Path.GetFullPath(Path.Combine(fullDir, name));
-            if (!destPath.StartsWith(fullDir + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            string destPath;
+            try
             {
-                throw new InvalidDataException($"Unsafe export entry path '{name}'.");
+                destPath = PathConfinement.ResolveUnder(fullDir, name, refuseLinks: true);
+            }
+            catch (ConfinementDenied denied)
+            {
+                throw new InvalidDataException($"Unsafe export entry path '{name}'.", denied);
             }
             await File.WriteAllTextAsync(destPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct).ConfigureAwait(false);
         }

@@ -1,3 +1,5 @@
+using DigitalBrain.Capabilities.Storage.Confinement;
+
 namespace IntoChat.OS.Host.Primitives;
 
 /// <summary>
@@ -51,20 +53,14 @@ public readonly record struct SafeRelativePath
     public string ResolveUnder(string rootDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
-        var fullRoot = Path.GetFullPath(rootDirectory);
-        if (!fullRoot.EndsWith(Path.DirectorySeparatorChar))
+        try
         {
-            fullRoot += Path.DirectorySeparatorChar;
+            return PathConfinement.ResolveUnder(rootDirectory, Value, refuseLinks: false);
         }
-
-        var combined = Path.GetFullPath(Path.Combine(fullRoot, Value.Replace('/', Path.DirectorySeparatorChar)));
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!combined.StartsWith(fullRoot, comparison))
+        catch (ConfinementDenied denied)
         {
-            throw new InvalidOperationException($"Resolved path '{Value}' escapes root directory.");
+            throw new InvalidOperationException($"Resolved path '{Value}' escapes root directory.", denied);
         }
-
-        return combined;
     }
 
     public override string ToString() => Value ?? string.Empty;

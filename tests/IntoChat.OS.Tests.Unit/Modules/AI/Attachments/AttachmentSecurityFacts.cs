@@ -171,6 +171,38 @@ public sealed class AttachmentSecurityFacts
     }
 
     [Fact]
+    public async Task AttachmentStoreRefusesABrainDirectoryThatIsALinkOutOfTheStore()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "intochat-att-test-" + Guid.NewGuid().ToString("N"));
+        var outside = Path.Combine(Path.GetTempPath(), "intochat-att-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        Directory.CreateDirectory(outside);
+        try
+        {
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(tempDir, "mallory"), outside);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Assert.Skip($"links are not available: {ex.Message}");
+            }
+
+            var store = new FileAttachmentStore(tempDir);
+            var validated = AttachmentValidator.ValidateUpload("secret.png", "image/png", ValidPng);
+
+            await Assert.ThrowsAnyAsync<UnauthorizedAccessException>(
+                () => store.SaveAsync(new BrainId("mallory"), ConversationId.Parse("main"), validated, ValidPng, null, Ct));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(outside));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task UploadEndpointRedactsVoiceNoteTranscriptFailsClosedWithoutRedactorAndHandlesSttErrors()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), "intochat-att-upload-" + Guid.NewGuid().ToString("N"));

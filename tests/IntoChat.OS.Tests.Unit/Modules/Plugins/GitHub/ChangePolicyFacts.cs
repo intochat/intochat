@@ -133,4 +133,49 @@ public sealed class ChangePolicyFacts
 
         Assert.Equal(ChangePolicy.Default, ChangePolicy.ForRepository("other-repo"));
     }
+
+    [Fact]
+    public void ResolveConfinedPathRefusesALinkBelowTheTreeRootButTrustsALinkedRoot()
+    {
+        var real = Scratch();
+        var outside = Scratch();
+        var parent = Scratch();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(real, "code"));
+            File.WriteAllText(Path.Combine(outside, "Secret.cs"), "class Secret { }");
+            var linkedRoot = Path.Combine(parent, "tree");
+            LinkOrSkip(() => Directory.CreateSymbolicLink(linkedRoot, real));
+            LinkOrSkip(() => Directory.CreateSymbolicLink(Path.Combine(real, "jump"), outside));
+
+            var (relative, full) = ChangePolicy.Default.ResolveConfinedPath(linkedRoot, "code/Greeter.cs", requireWriteAllowed: true);
+            Assert.Equal("code/Greeter.cs", relative);
+            Assert.Equal(Path.Combine(linkedRoot, "code", "Greeter.cs"), full);
+
+            Assert.Throws<System.Security.SecurityException>(
+                () => ChangePolicy.Default.ResolveConfinedPath(linkedRoot, "jump/Secret.cs", requireWriteAllowed: true));
+            Assert.Throws<System.Security.SecurityException>(
+                () => ChangePolicy.Default.Enforce(real, ["jump/Secret.cs"]));
+        }
+        finally
+        {
+            Directory.Delete(parent, recursive: true);
+            Directory.Delete(real, recursive: true);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    private static string Scratch()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "intochat-policy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return Path.GetFullPath(path);
+    }
+
+    private static void LinkOrSkip(Action create)
+    {
+        try { create(); }
+        catch (IOException ex) { Assert.Skip($"links are not available: {ex.Message}"); }
+        catch (UnauthorizedAccessException ex) { Assert.Skip($"links are not available: {ex.Message}"); }
+    }
 }

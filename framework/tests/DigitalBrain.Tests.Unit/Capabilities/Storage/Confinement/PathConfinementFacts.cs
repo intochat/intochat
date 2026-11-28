@@ -79,4 +79,100 @@ public sealed class PathConfinementFacts
         Assert.Contains(@"C:\Windows", HardDenyList.For(PathFlavor.Windows, null, null));
         Assert.Contains(".ssh", HardDenyList.Segments);
     }
+    [Fact]
+    public void A_sibling_that_shares_the_root_prefix_is_not_inside()
+    {
+        Assert.False(PathConfinement.IsInside("/data/workX/a.txt", "/data/work", PathFlavor.Unix));
+        Assert.False(PathConfinement.IsInside(@"C:\WorkX\a.txt", @"C:\Work", PathFlavor.Windows));
+        Assert.True(PathConfinement.IsInside("/data/work/a.txt", "/data/work", PathFlavor.Unix));
+    }
+
+    [Fact]
+    public void Unix_flavor_compares_case_sensitively_and_windows_does_not()
+    {
+        Assert.False(PathConfinement.IsInside("/data/Work/a.txt", "/data/work", PathFlavor.Unix));
+        Assert.True(PathConfinement.IsInside(@"C:\WORK\a.txt", @"C:\Work", PathFlavor.Windows));
+    }
+
+    [Fact]
+    public void ResolveUnder_places_a_relative_path_strictly_below_the_root()
+    {
+        var root = Scratch();
+        try
+        {
+            Assert.Equal(Path.Combine(root, "sub", "a.txt"), PathConfinement.ResolveUnder(root, "sub/a.txt", refuseLinks: true));
+            Assert.Equal(ConfinementReason.Outside, Assert.Throws<ConfinementDenied>(() => PathConfinement.ResolveUnder(root, "..", refuseLinks: false)).Reason);
+            Assert.Equal(ConfinementReason.Outside, Assert.Throws<ConfinementDenied>(() => PathConfinement.ResolveUnder(root, ".", refuseLinks: false)).Reason);
+            Assert.Equal(ConfinementReason.Outside, Assert.Throws<ConfinementDenied>(() => PathConfinement.ResolveUnder(root, "../" + Path.GetFileName(root) + "X/a", refuseLinks: false)).Reason);
+            Assert.Equal(ConfinementReason.Outside, Assert.Throws<ConfinementDenied>(() => PathConfinement.ResolveUnder(root, Path.GetTempPath(), refuseLinks: false)).Reason);
+            Assert.Equal(ConfinementReason.Control, Assert.Throws<ConfinementDenied>(() => PathConfinement.ResolveUnder(root, "a\u0001b", refuseLinks: false)).Reason);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void ResolveUnder_refuses_a_link_below_the_root_that_escapes_it()
+    {
+        var root = Scratch();
+        var outside = Scratch();
+        try
+        {
+            File.WriteAllText(Path.Combine(outside, "secret.txt"), "s");
+            LinkOrSkip(() => Directory.CreateSymbolicLink(Path.Combine(root, "jump"), outside));
+            var denied = Assert.Throws<ConfinementDenied>(() => PathConfinement.ResolveUnder(root, "jump/secret.txt", refuseLinks: true));
+            Assert.Equal(ConfinementReason.LinkEscape, denied.Reason);
+            Assert.Equal(Path.Combine(root, "jump", "secret.txt"), PathConfinement.ResolveUnder(root, "jump/secret.txt", refuseLinks: false));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ResolveUnder_trusts_a_linked_root_itself()
+    {
+        var real = Scratch();
+        var parent = Scratch();
+        try
+        {
+            var linkedRoot = Path.Combine(parent, "root");
+            LinkOrSkip(() => Directory.CreateSymbolicLink(linkedRoot, real));
+            Directory.CreateDirectory(Path.Combine(real, "sub"));
+            Assert.Equal(Path.Combine(linkedRoot, "sub", "a.txt"), PathConfinement.ResolveUnder(linkedRoot, "sub/a.txt", refuseLinks: true));
+        }
+        finally
+        {
+            Directory.Delete(parent, recursive: true);
+            Directory.Delete(real, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RequireNoLinksBelow_refuses_a_dangling_link()
+    {
+        var root = Scratch();
+        try
+        {
+            LinkOrSkip(() => File.CreateSymbolicLink(Path.Combine(root, "dangling.txt"), Path.Combine(root, "missing.txt")));
+            Assert.Equal(ConfinementReason.LinkEscape,
+                Assert.Throws<ConfinementDenied>(() => PathConfinement.RequireNoLinksBelow(root, Path.Combine(root, "dangling.txt"))).Reason);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static string Scratch()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "db-confine-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    }
+
+    private static void LinkOrSkip(Action create)
+    {
+        try { create(); }
+        catch (IOException ex) { Assert.Skip($"links are not available: {ex.Message}"); }
+        catch (UnauthorizedAccessException ex) { Assert.Skip($"links are not available: {ex.Message}"); }
+    }
 }

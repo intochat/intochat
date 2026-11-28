@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Execution;
@@ -462,7 +463,7 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         var userProfile = global::System.Environment.GetFolderPath(global::System.Environment.SpecialFolder.UserProfile);
         return string.IsNullOrWhiteSpace(userProfile)
             ? null
-            : Path.GetFullPath(Path.Combine(userProfile, ".intochat")).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            : PathConfinement.Normalize(Path.Combine(userProfile, ".intochat"));
     }
 
     private static void EnsureNotLiveHome(string candidateHome)
@@ -472,12 +473,8 @@ internal sealed class ProcessCandidateHost : ICandidateHost
             return;
         }
 
-        var normalizedCandidate = Path.GetFullPath(candidateHome)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
-        if (string.Equals(normalizedCandidate, liveHome, comparison)
-            || normalizedCandidate.StartsWith(liveHome + Path.DirectorySeparatorChar, comparison))
+        var normalizedCandidate = PathConfinement.Normalize(candidateHome);
+        if (PathConfinement.IsInside(normalizedCandidate, liveHome))
         {
             throw new CandidateHostException(
                 "run",

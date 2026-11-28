@@ -1,4 +1,5 @@
 using System.Text;
+using DigitalBrain.Capabilities.Storage.Confinement;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -74,9 +75,17 @@ internal static class WidgetbookWebEndpoints
             return Results.BadRequest();
         }
 
-        var fullPath = Path.GetFullPath(Path.Combine(dir, safeRelative));
-        var rootFull = Path.GetFullPath(dir);
-        if (!fullPath.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
+        string fullPath;
+        try
+        {
+            fullPath = PathConfinement.ResolveUnder(dir, safeRelative, refuseLinks: true);
+        }
+        catch (ConfinementDenied)
+        {
+            return Results.NotFound();
+        }
+
+        if (!File.Exists(fullPath))
         {
             return Results.NotFound();
         }
