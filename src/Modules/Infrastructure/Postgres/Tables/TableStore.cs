@@ -57,7 +57,7 @@ internal sealed class TableStore : ITableStore
                 SELECT a.attname, t.typname, a.attnotnull,
                     EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid=c.oid AND k.contype='p' AND a.attnum=ANY(k.conkey))
                 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                JOIN pg_attribute a JOIN pg_type t ON t.oid=a.atttypid
+                JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_type t ON t.oid=a.atttypid
                 WHERE n.nspname='public' AND c.relname=$1 AND c.relkind='r' AND a.attnum>0 AND NOT a.attisdropped
                 ORDER BY a.attname COLLATE "C"
                 """, connection, transaction);

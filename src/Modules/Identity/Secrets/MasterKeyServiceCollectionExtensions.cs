@@ -74,11 +74,16 @@ public static class MasterKeyServiceCollectionExtensions
             sp.GetService<IBrainSecretSealer>(),
             new LazyBrainCapabilityPolicy(sp),
             sp.GetService<CachingSecretValueSource>()));
-        services.TryAddSingleton<ISecretVaultPort>(sp => sp.GetRequiredService<LocalVaultPort>());
+        // A try-* guest keeps its secrets in RAM for the life of its ephemeral brain; every other caller reaches the durable vault.
+        services.TryAddSingleton(sp => new EphemeralSecretStore(() => sp.GetService<IBrainResidencyRegistry>()));
+        services.TryAddSingleton<ISecretVaultPort>(sp => new GuestSecretVault(
+            sp.GetRequiredService<LocalVaultPort>(),
+            sp.GetRequiredService<EphemeralSecretStore>(),
+            Callers(sp),
+            sp.GetService<CachingSecretValueSource>()));
         services.TryAddSingleton(sp =>
         {
-            var callers = sp.GetService<ICallerAmbient>()
-                ?? (sp.GetService<EdgeAuthority>() is { } edge ? new EdgeCallerAmbient(edge) : EmptyCallerAmbient.Instance);
+            var callers = Callers(sp);
             return new CachingSecretValueSource(
                 (owner, ct) => LoadVaultValuesAsync(sp, owner, ct),
                 callers,
@@ -88,6 +93,10 @@ public static class MasterKeyServiceCollectionExtensions
         services.TryAddSingleton<ISecretValueSource>(sp => sp.GetRequiredService<CachingSecretValueSource>());
         return services;
     }
+
+    private static ICallerAmbient Callers(IServiceProvider sp)
+        => sp.GetService<ICallerAmbient>()
+            ?? (sp.GetService<EdgeAuthority>() is { } edge ? new EdgeCallerAmbient(edge) : EmptyCallerAmbient.Instance);
 
     private static async ValueTask<IReadOnlyList<string>> LoadVaultValuesAsync(
         IServiceProvider services,
@@ -99,6 +108,11 @@ public static class MasterKeyServiceCollectionExtensions
         if (edge is null || string.IsNullOrWhiteSpace(owner))
         {
             return [];
+        }
+
+        if (services.GetService<EphemeralSecretStore>() is { } guests && guests.Holds(owner))
+        {
+            return guests.Values(owner);
         }
 
         var vault = SiloNeurons.Get<IVault>(services, IVault.Key(owner));

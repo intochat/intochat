@@ -16,7 +16,8 @@ internal sealed class BrainClaimService(
     EphemeralBrainRegistry ephemeral,
     IIdentityClient identity,
     AuthorityNeurons neurons,
-    EdgeAuthority edge)
+    EdgeAuthority edge,
+    Secrets.EphemeralSecretStore? guestSecrets = null)
 {
     /// <summary>
     /// Extracts the active ephemeral brain id from the caller's authenticated cookie principal, if present and still live in RAM.
@@ -74,6 +75,12 @@ internal sealed class BrainClaimService(
                 await neurons.Brain(ephemeralBrainId).Claim(ownerPrincipalId, provision.Member.AccountId).WaitAsync(ct).ConfigureAwait(false);
                 return true;
             }).ConfigureAwait(false);
+
+            // The guest's RAM-only secrets move into the claiming owner's durable vault, then leave RAM.
+            foreach (var secret in guestSecrets?.Drain(ephemeralBrainId) ?? [])
+            {
+                await edge.AsKernel(BrainId.Kernel, () => neurons.Vault(ownerPrincipalId).Set(secret.Name, secret.Label, secret.Value)).ConfigureAwait(false);
+            }
 
             ephemeral.MarkPromoted(ephemeralBrainId, ownerPrincipalId);
             return provision.Member;

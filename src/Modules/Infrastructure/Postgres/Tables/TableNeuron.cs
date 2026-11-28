@@ -28,8 +28,12 @@ internal sealed record TablePending(string Table) : DigitalBrain.Signal;
 [DigitalBrain.Signal("postgres.table.retired")]
 internal sealed record TableRetired(string Table) : DigitalBrain.Signal;
 
+// A guest table defined in RAM is pinned to a placement once its brain is claimed (GuestTables).
+[DigitalBrain.Signal("postgres.table.placed")]
+internal sealed record TablePlaced(string Table) : DigitalBrain.Signal;
+
 [DigitalBrain.Neurons.Neuron(GrainType)]
-internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements placements, ILogger<TableNeuron>? logger = null, DigitalBrain.Access.EdgeAuthority? edge = null)
+internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements placements, ILogger<TableNeuron>? logger = null, DigitalBrain.Access.EdgeAuthority? edge = null, GuestTables? guests = null)
     : DigitalBrain.Neurons.Neuron<TableState>, ITable, ITableLifetime
 {
     public const string GrainType = "postgres.table";
@@ -79,7 +83,14 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
         var scope = Scope();
         using var _ = IsSameBrainCaller() ? null : AsPostgresModule(Id.Brain);
         await Tables(scope).RequireOpen();
-        return State.Accepted ?? throw new PostgresQueryException("Define the table first.");
+        var accepted = State.Accepted ?? throw new PostgresQueryException("Define the table first.");
+        if (State.Placement is null && State.Owner is { } owner && guests is not null && !guests.IsEphemeral(Id.Brain.Value))
+        {
+            // Defined while the brain was a guest's RAM brain; now claimed, it gets the placement a durable define would have pinned.
+            var placement = await placements.Resolve(TableOwner.Parse(owner), CancellationToken.None);
+            await Save(State with { Placement = placement }, new TablePlaced(accepted.Table));
+        }
+        return accepted;
     }
 
     private IDisposable? AsPostgresModule(DigitalBrain.BrainId brain)
@@ -88,8 +99,12 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
     // Retire can reach a table whose Define never persisted; there is nothing placed elsewhere to reclaim.
     private TablePlacement Pinned => State.Placement ?? TablePlacement.Shared;
 
+    // A try-* guest brain's tables stay in RAM until the brain is claimed (GuestTables); every other brain uses its pinned placement.
     private ITableStore Tables(TablePlacement placement)
-        => placement.Kind == TablePlacementKind.Connection ? new HostedTables(TableHosts[DigitalBrain.Capabilities.Connections.ConnectionKeys.IdFor(placement.Name!)]) : provider;
+    {
+        var durable = placement.Kind == TablePlacementKind.Connection ? new HostedTables(TableHosts[DigitalBrain.Capabilities.Connections.ConnectionKeys.IdFor(placement.Name!)]) : provider;
+        return guests?.Route(Id.Brain.Value, durable) ?? durable;
+    }
 
     // The index is a plain neuron (06-08) reached as this neuron, so TableLifecycleGuard sees this table's host as the caller.
     private ITableIndex Tables(string owner)
@@ -128,10 +143,12 @@ internal sealed partial class TableNeuron(ITableStore provider, ITablePlacements
         // The placement is pinned at first Define; a later policy or binding never moves a table.
         if (State.Pending is { } pending && !TablePolicy.Compatible(pending, normalized))
         { throw new PostgresQueryException("Incompatible table redefinition; migrations are not supported."); }
-        var placement = State.Placement ?? await placements.Resolve(TableOwner.Current(Context.Caller), CancellationToken.None);
+        // A guest's RAM brain pins no placement (resolving one could provision a database for an anonymous visitor); Current pins it on claim.
+        var guest = guests?.IsEphemeral(Id.Brain.Value) == true;
+        var placement = State.Placement ?? (guest ? null : await placements.Resolve(TableOwner.Current(Context.Caller), CancellationToken.None));
         await Tables(scope).Register(FullKey);
         await Save(State with { Owner = scope, Placement = placement, Pending = normalized }, new TablePending(table));
-        await Tables(placement).DefineAsync(placement, table, normalized, CancellationToken.None);
+        await Tables(placement ?? TablePlacement.Shared).DefineAsync(placement ?? TablePlacement.Shared, table, normalized, CancellationToken.None);
         var result = new AcceptedTable(table, normalized, 1);
         await Save(new() { Owner = scope, Accepted = result, Placement = placement }, new TableDefined(table, result.Revision));
         return result;

@@ -28,6 +28,7 @@ internal static class PostgresHosting
         services.AddHealthChecks().AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"]);
         // Tables
         services.TryAddSingleton<ITableStore, TableStore>();
+        services.TryAddSingleton(provider => new GuestTables(() => provider.GetService<DigitalBrain.Brains.IBrainResidencyRegistry>(), provider.GetService<TimeProvider>()));
         services.TryAddSingleton(provider => new BrainDatabases(provider.GetRequiredService<IModuleIntegrations<PostgresModule>>().Get("postgres")));
         services.TryAddSingleton<ITablesSlot, AppTablesSlot>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.OS.Modules.Apps.IAppStorageHook, TableStorageHook>());
