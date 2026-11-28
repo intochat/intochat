@@ -19,6 +19,15 @@ public sealed class DeclarativeIacAndUnificationFacts
             ("deploy/Pulumi.stack.yaml", PulumiAssets.StackConfigYamlTemplate),
             ("deploy/command-stop.yaml", PulumiAssets.CommandStopYamlTemplate),
             ("deploy/command-start.yaml", PulumiAssets.CommandStartYamlTemplate),
+            ("deploy/policies/deny-aca-session-pools.json", PulumiAssets.PolicyDenyAcaSessionPoolsJson),
+            ("deploy/policies/deny-aca-dedicated-and-runaway-scale.json", PulumiAssets.PolicyDenyAcaDedicatedAndScaleJson),
+            ("deploy/policies/deny-expensive-compute-and-db-skus.json", PulumiAssets.PolicyDenyExpensiveComputeAndDbSkusJson),
+            ("deploy/runbooks/Stop-IntoChatCostBreaker.ps1", PulumiAssets.CostBreakerRunbookScript),
+            ("deploy/templates/foundation.yaml", PulumiAssets.FoundationYamlTemplate),
+            ("deploy/templates/container-app.yaml", PulumiAssets.ContainerAppYamlTemplate),
+            ("deploy/templates/devslot-job.yaml", PulumiAssets.DevSlotJobYamlTemplate),
+            ("deploy/templates/policy.yaml", PulumiAssets.PolicyYamlTemplate),
+            ("deploy/templates/budget-kill-switch.yaml", PulumiAssets.BudgetKillSwitchYamlTemplate),
             ("scripts/az-retry.sh", PulumiAssets.AzRetryScript),
         };
 
@@ -47,10 +56,15 @@ public sealed class DeclarativeIacAndUnificationFacts
     {
         var kernelDir = Repository.ProjectNamed("IntoChat.OS.Kernel").Directory;
         var yamlSynthesizer = File.ReadAllText(Path.Combine(kernelDir, "Install", "PulumiStackSynthesizer.Yaml.cs"));
+        var costGuardrailsSynthesizer = File.ReadAllText(Path.Combine(kernelDir, "Install", "PulumiStackSynthesizer.CostGuardrails.cs"));
         var dockerfile = File.ReadAllText(Path.Combine(kernelDir, "Dockerfile"));
 
         Assert.DoesNotContain("az_retry() {", yamlSynthesizer, StringComparison.Ordinal);
+        Assert.DoesNotContain("Test-IsExcludedResourceGroup", costGuardrailsSynthesizer, StringComparison.Ordinal);
+        Assert.DoesNotContain("Microsoft.App/sessionPools", costGuardrailsSynthesizer, StringComparison.Ordinal);
+        Assert.DoesNotContain("Microsoft.App/managedEnvironments/workloadProfiles", costGuardrailsSynthesizer, StringComparison.Ordinal);
         Assert.Contains("PulumiAssets.", yamlSynthesizer, StringComparison.Ordinal);
+        Assert.Contains("PulumiAssets.", costGuardrailsSynthesizer, StringComparison.Ordinal);
         Assert.Contains("COPY deploy/ ./deploy/", dockerfile, StringComparison.Ordinal);
         Assert.Contains("COPY scripts/ ./scripts/", dockerfile, StringComparison.Ordinal);
     }

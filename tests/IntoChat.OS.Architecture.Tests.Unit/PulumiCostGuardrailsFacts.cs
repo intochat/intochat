@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Install;
@@ -422,6 +424,60 @@ public sealed partial class PulumiCostGuardrailsFacts
         Assert.Single(prodBudgets);
         Assert.Empty(testBudgets.Intersect(prodBudgets, StringComparer.OrdinalIgnoreCase));
         Assert.All(testBudgets.Concat(prodBudgets), name => Assert.True(name.Length <= 63, $"Budget name '{name}' exceeds 63 chars."));
+    }
+
+    [Fact]
+    public void CheckedInDeclarativePolicyJsonAndRunbookFilesEnforceAllGuardrails()
+    {
+        var policiesDir = Path.Combine(Repository.Root, "deploy", "policies");
+        var ruleAPath = Path.Combine(policiesDir, "deny-aca-session-pools.json");
+        var ruleBPath = Path.Combine(policiesDir, "deny-aca-dedicated-and-runaway-scale.json");
+        var ruleCPath = Path.Combine(policiesDir, "deny-expensive-compute-and-db-skus.json");
+        var runbookPath = Path.Combine(Repository.Root, "deploy", "runbooks", "Stop-IntoChatCostBreaker.ps1");
+
+        var ruleA = JsonNode.Parse(File.ReadAllText(ruleAPath))!.AsObject();
+        Assert.Equal("Microsoft.App/sessionPools", ruleA["policyRule"]!["if"]!["equals"]!.GetValue<string>());
+        Assert.Equal("deny", ruleA["policyRule"]!["then"]!["effect"]!.GetValue<string>());
+        Assert.False(ruleA["excludeProtectedScopes"]!.GetValue<bool>());
+
+        var ruleBText = File.ReadAllText(ruleBPath);
+        var ruleB = JsonNode.Parse(ruleBText)!.AsObject();
+        Assert.True(ruleB["excludeProtectedScopes"]!.GetValue<bool>());
+        var ruleBNotScopes = ruleB["notScopes"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+        Assert.Contains("LeedGenerator", ruleBNotScopes);
+        Assert.Contains("sv", ruleBNotScopes);
+        Assert.Contains("NetworkWatcherRG", ruleBNotScopes);
+        var ruleBRule = ruleB["policyRule"]!;
+        Assert.Equal("deny", ruleBRule["then"]!["effect"]!.GetValue<string>());
+        var anyOf = ruleBRule["if"]!["anyOf"]!.AsArray();
+        Assert.Equal(3, anyOf.Count);
+        var containerAppCpuClause = anyOf[1]!["allOf"]![1]!["anyOf"]![1]!["count"]!["where"]!.AsObject();
+        Assert.Equal("Microsoft.App/containerApps/template.containers[*].resources.cpu", containerAppCpuClause["field"]!.GetValue<string>());
+        Assert.Equal(CostGuardrailConfig.AllowedContainerAppCpuTiers, containerAppCpuClause["notIn"]!.AsArray().Select(n => n!.GetValue<double>()).ToArray());
+        Assert.Null(containerAppCpuClause["greater"]);
+        var jobCpuClause = anyOf[2]!["allOf"]![1]!["anyOf"]![5]!["count"]!["where"]!.AsObject();
+        Assert.Equal("Microsoft.App/jobs/template.containers[*].resources.cpu", jobCpuClause["field"]!.GetValue<string>());
+        Assert.Equal(DevSlotJobConfig.AllowedCpuTiers, jobCpuClause["notIn"]!.AsArray().Select(n => n!.GetValue<double>()).ToArray());
+        Assert.Null(jobCpuClause["greater"]);
+        var jobMemClause = anyOf[2]!["allOf"]![1]!["anyOf"]![6]!["count"]!["where"]!.AsObject();
+        Assert.Equal("Microsoft.App/jobs/template.containers[*].resources.memory", jobMemClause["field"]!.GetValue<string>());
+        Assert.Equal(DevSlotJobConfig.AllowedMemoryTiers, jobMemClause["notIn"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+
+        var ruleC = JsonNode.Parse(File.ReadAllText(ruleCPath))!.AsObject();
+        Assert.True(ruleC["excludeProtectedScopes"]!.GetValue<bool>());
+        var ruleCNotScopes = ruleC["notScopes"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+        Assert.Contains("LeedGenerator", ruleCNotScopes);
+        Assert.Contains("sv", ruleCNotScopes);
+        Assert.Contains("NetworkWatcherRG", ruleCNotScopes);
+        Assert.Equal("deny", ruleC["policyRule"]!["then"]!["effect"]!.GetValue<string>());
+
+        var runbookText = File.ReadAllText(runbookPath);
+        Assert.Contains("$ExcludedResourceGroups = @('LeedGenerator', 'leedgenerator', 'sv', 'NetworkWatcherRG')", runbookText, StringComparison.Ordinal);
+        Assert.Contains("^intochat-", runbookText, StringComparison.Ordinal);
+        Assert.Contains("'managed-by'", runbookText, StringComparison.Ordinal);
+        Assert.Contains("Microsoft.App/containerApps", runbookText, StringComparison.Ordinal);
+        Assert.Contains("Microsoft.App/jobs", runbookText, StringComparison.Ordinal);
+        Assert.Contains("Microsoft.DBforPostgreSQL/flexibleServers", runbookText, StringComparison.Ordinal);
     }
 
     private static string ResourceBlock(string yaml, string logicalName)

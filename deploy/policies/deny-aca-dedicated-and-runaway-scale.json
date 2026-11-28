@@ -1,0 +1,141 @@
+{
+  "mode": "All",
+  "policyType": "Custom",
+  "displayName": "IntoChat ({{env}}): Deny Dedicated ACA Profiles and Runaway Scale",
+  "description": "Blocks non-Consumption ACA workload profiles, ContainerApps exceeding maxReplicas=2 or cpu=1.0, and ACA Jobs violating Consumption/Manual/parallelism<=2/timeout<=900/retry==0/cpu<=2.0/memory<=4Gi ceilings.",
+  "assignmentDescription": "Enforces Consumption-only ACA environments and bounded ContainerApp scale/CPU, excluding protected resource groups.",
+  "excludeProtectedScopes": true,
+  "notScopes": [
+    "LeedGenerator",
+    "sv",
+    "NetworkWatcherRG"
+  ],
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.App/managedEnvironments"
+            },
+            {
+              "count": {
+                "field": "Microsoft.App/managedEnvironments/workloadProfiles[*]",
+                "where": {
+                  "field": "Microsoft.App/managedEnvironments/workloadProfiles[*].workloadProfileType",
+                  "notEquals": "Consumption"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.App/containerApps"
+            },
+            {
+              "anyOf": [
+                {
+                  "field": "Microsoft.App/containerApps/template.scale.maxReplicas",
+                  "greater": 2
+                },
+                {
+                  "count": {
+                    "field": "Microsoft.App/containerApps/template.containers[*]",
+                    "where": {
+                      "field": "Microsoft.App/containerApps/template.containers[*].resources.cpu",
+                      "notIn": [
+                        0.25,
+                        0.5,
+                        0.75,
+                        1
+                      ]
+                    }
+                  },
+                  "greater": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.App/jobs"
+            },
+            {
+              "anyOf": [
+                {
+                  "field": "Microsoft.App/jobs/workloadProfileName",
+                  "notEquals": "Consumption"
+                },
+                {
+                  "field": "Microsoft.App/jobs/configuration.triggerType",
+                  "notEquals": "Manual"
+                },
+                {
+                  "field": "Microsoft.App/jobs/configuration.manualTriggerConfig.parallelism",
+                  "greater": 2
+                },
+                {
+                  "field": "Microsoft.App/jobs/configuration.replicaTimeout",
+                  "greater": 900
+                },
+                {
+                  "field": "Microsoft.App/jobs/configuration.replicaRetryLimit",
+                  "notEquals": 0
+                },
+                {
+                  "count": {
+                    "field": "Microsoft.App/jobs/template.containers[*]",
+                    "where": {
+                      "field": "Microsoft.App/jobs/template.containers[*].resources.cpu",
+                      "notIn": [
+                        0.25,
+                        0.5,
+                        0.75,
+                        1,
+                        1.25,
+                        1.5,
+                        1.75,
+                        2
+                      ]
+                    }
+                  },
+                  "greater": 0
+                },
+                {
+                  "count": {
+                    "field": "Microsoft.App/jobs/template.containers[*]",
+                    "where": {
+                      "field": "Microsoft.App/jobs/template.containers[*].resources.memory",
+                      "notIn": [
+                        "0.5Gi",
+                        "1Gi",
+                        "1.5Gi",
+                        "2Gi",
+                        "2.5Gi",
+                        "3Gi",
+                        "3.5Gi",
+                        "4Gi"
+                      ]
+                    }
+                  },
+                  "greater": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

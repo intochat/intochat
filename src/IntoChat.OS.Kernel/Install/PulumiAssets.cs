@@ -4,7 +4,9 @@ using System.Text;
 namespace IntoChat.OS.Kernel.Install;
 
 /// <summary>
-/// Loads the declarative Pulumi YAML templates (<c>deploy/*.yaml</c>) and POSIX Azure CLI retry helper
+/// Loads the declarative Pulumi YAML templates (<c>deploy/*.yaml</c>, <c>deploy/templates/*.yaml</c>),
+/// Azure Policy definitions (<c>deploy/policies/*.json</c>), CostBreaker runbook
+/// (<c>deploy/runbooks/Stop-IntoChatCostBreaker.ps1</c>), and POSIX Azure CLI retry helper
 /// (<c>scripts/az-retry.sh</c>) embedded into <c>IntoChat.OS.Kernel</c>.
 /// </summary>
 internal static class PulumiAssets
@@ -15,6 +17,15 @@ internal static class PulumiAssets
     private static readonly Lazy<string> StackConfigYamlField = new(() => LoadEmbedded("Pulumi.stack.yaml"));
     private static readonly Lazy<string> CommandStopYamlField = new(() => LoadEmbedded("command-stop.yaml"));
     private static readonly Lazy<string> CommandStartYamlField = new(() => LoadEmbedded("command-start.yaml"));
+    private static readonly Lazy<string> FoundationYamlField = new(() => LoadEmbedded("templates.foundation.yaml"));
+    private static readonly Lazy<string> ContainerAppYamlField = new(() => LoadEmbedded("templates.container-app.yaml"));
+    private static readonly Lazy<string> DevSlotJobYamlField = new(() => LoadEmbedded("templates.devslot-job.yaml"));
+    private static readonly Lazy<string> PolicyYamlField = new(() => LoadEmbedded("templates.policy.yaml"));
+    private static readonly Lazy<string> BudgetKillSwitchYamlField = new(() => LoadEmbedded("templates.budget-kill-switch.yaml"));
+    private static readonly Lazy<string> PolicyDenyAcaSessionPoolsField = new(() => LoadEmbedded("policies.deny-aca-session-pools.json"));
+    private static readonly Lazy<string> PolicyDenyAcaDedicatedAndScaleField = new(() => LoadEmbedded("policies.deny-aca-dedicated-and-runaway-scale.json"));
+    private static readonly Lazy<string> PolicyDenyExpensiveComputeAndDbSkusField = new(() => LoadEmbedded("policies.deny-expensive-compute-and-db-skus.json"));
+    private static readonly Lazy<string> CostBreakerRunbookField = new(() => LoadEmbedded("runbooks.Stop-IntoChatCostBreaker.ps1"));
     private static readonly Lazy<string> AzRetryScriptField = new(() => LoadEmbedded("az-retry.sh"));
     private static readonly Lazy<string> AzRetryFunctionField = new(() => ExtractMarkedBlock(AzRetryScriptField.Value, "az_retry"));
     private static readonly Lazy<string> StopRevisionsBodyField = new(() => ExtractMarkedBlock(AzRetryScriptField.Value, "stop_revisions_body"));
@@ -28,6 +39,24 @@ internal static class PulumiAssets
 
     public static string CommandStartYamlTemplate => CommandStartYamlField.Value;
 
+    public static string FoundationYamlTemplate => FoundationYamlField.Value;
+
+    public static string ContainerAppYamlTemplate => ContainerAppYamlField.Value;
+
+    public static string DevSlotJobYamlTemplate => DevSlotJobYamlField.Value;
+
+    public static string PolicyYamlTemplate => PolicyYamlField.Value;
+
+    public static string BudgetKillSwitchYamlTemplate => BudgetKillSwitchYamlField.Value;
+
+    public static string PolicyDenyAcaSessionPoolsJson => PolicyDenyAcaSessionPoolsField.Value;
+
+    public static string PolicyDenyAcaDedicatedAndScaleJson => PolicyDenyAcaDedicatedAndScaleField.Value;
+
+    public static string PolicyDenyExpensiveComputeAndDbSkusJson => PolicyDenyExpensiveComputeAndDbSkusField.Value;
+
+    public static string CostBreakerRunbookScript => CostBreakerRunbookField.Value;
+
     public static string AzRetryScript => AzRetryScriptField.Value;
 
     public static string AzRetryFunction => AzRetryFunctionField.Value;
@@ -35,6 +64,74 @@ internal static class PulumiAssets
     public static string StopRevisionsBody => StopRevisionsBodyField.Value;
 
     public static string StartRevisionBody => StartRevisionBodyField.Value;
+
+    /// <summary>
+    /// Strips the leading <c>resources:\n</c> document wrapper from a standalone valid YAML resource template
+    /// so its 2-space-indented resource entries can be composed directly under <c>resources:</c>.
+    /// </summary>
+    public static string StripResourcesHeader(string yaml)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        const string prefix = "resources:\n";
+        return yaml.StartsWith(prefix, StringComparison.Ordinal) ? yaml[prefix.Length..] : yaml;
+    }
+
+    /// <summary>
+    /// Extracts a <c># BEGIN &lt;marker&gt;</c> .. <c># END &lt;marker&gt;</c> section from a YAML template
+    /// while preserving its exact indentation.
+    /// </summary>
+    public static string ExtractYamlSection(string yaml, string marker)
+    {
+        ArgumentNullException.ThrowIfNull(yaml);
+        ArgumentException.ThrowIfNullOrWhiteSpace(marker);
+
+        var lines = yaml.ReplaceLineEndings("\n").Split('\n');
+        var beginToken = $"# BEGIN {marker}";
+        var endToken = $"# END {marker}";
+        var startIndex = -1;
+        var endIndex = -1;
+
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var trimmed = lines[i].Trim();
+            if (startIndex < 0 && string.Equals(trimmed, beginToken, StringComparison.Ordinal))
+            {
+                startIndex = i + 1;
+                continue;
+            }
+            if (startIndex >= 0 && string.Equals(trimmed, endToken, StringComparison.Ordinal))
+            {
+                endIndex = i;
+                break;
+            }
+        }
+
+        if (startIndex < 0 || endIndex <= startIndex)
+        {
+            throw new InvalidOperationException($"Declarative YAML section marker '{marker}' was not found.");
+        }
+
+        return string.Join('\n', lines[startIndex..endIndex]) + "\n";
+    }
+
+    /// <summary>
+    /// Replaces a full-line comment anchor (e.g. <c>"      # {{tags}}"</c>) with <paramref name="content"/>,
+    /// or removes the anchor line cleanly when <paramref name="content"/> is empty.
+    /// </summary>
+    public static string ReplaceOptionalBlock(string template, string anchorLine, string content)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentException.ThrowIfNullOrEmpty(anchorLine);
+
+        if (string.IsNullOrEmpty(content))
+        {
+            return template
+                .Replace("\n" + anchorLine, string.Empty, StringComparison.Ordinal)
+                .Replace(anchorLine + "\n", string.Empty, StringComparison.Ordinal);
+        }
+
+        return template.Replace(anchorLine, content.ReplaceLineEndings("\n").TrimEnd('\n'), StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Escapes literal <c>${</c> sequences (such as POSIX shell parameter expansions) as <c>$${</c>

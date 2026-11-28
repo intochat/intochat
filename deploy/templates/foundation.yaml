@@ -1,0 +1,216 @@
+resources:
+  # BEGIN resource-group
+  "{{logical}}":
+    type: azure-native:resources:ResourceGroup
+    properties:
+      resourceGroupName: "{{name}}"
+      location: "{{location}}"
+      # {{tags}}
+  # END resource-group
+  # BEGIN identity
+  "{{identityLogical}}":
+    type: azure-native:managedidentity:UserAssignedIdentity
+    properties:
+      resourceName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      # {{tags}}
+  # END identity
+  # BEGIN log-workspace
+  "{{logLogical}}":
+    type: azure-native:operationalinsights:Workspace
+    properties:
+      workspaceName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      retentionInDays: "{{retentionDays}}"
+      sku:
+        name: PerGB2018
+      # {{workspaceCapping}}
+      # {{tags}}
+  # END log-workspace
+  # BEGIN storage-account
+  "{{storageLogical}}":
+    type: azure-native:storage:StorageAccount
+    properties:
+      accountName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      kind: StorageV2
+      minimumTlsVersion: TLS1_2
+      allowBlobPublicAccess: false
+      sku:
+        name: "{{sku}}"
+      # {{tags}}
+  # END storage-account
+  # BEGIN file-share
+  "{{fileShareLogical}}":
+    type: azure-native:storage:FileShare
+    properties:
+      shareName: "{{name}}"
+      accountName: "${{{accountLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      shareQuota: "{{quotaGb}}"
+  # END file-share
+  # BEGIN blob-container
+  "{{blobContainerLogical}}":
+    type: azure-native:storage:BlobContainer
+    properties:
+      containerName: "{{name}}"
+      accountName: "${{{accountLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      publicAccess: None
+  # END blob-container
+  # BEGIN registry
+  "{{registryLogical}}":
+    type: azure-native:containerregistry:Registry
+    properties:
+      registryName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      adminUserEnabled: false
+      sku:
+        name: "{{sku}}"
+      # {{tags}}
+  # END registry
+  # BEGIN key-vault
+  "{{keyVaultLogical}}":
+    type: azure-native:keyvault:Vault
+    properties:
+      vaultName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      properties:
+        enableRbacAuthorization: true
+        tenantId: "{{tenantId}}"
+        sku:
+          family: A
+          name: standard
+      # {{tags}}
+  # END key-vault
+  # BEGIN postgres
+  "{{postgresLogical}}":
+    type: azure-native:dbforpostgresql:Server
+    properties:
+      serverName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      administratorLogin: "{{adminLogin}}"
+      administratorLoginPassword: "{{adminPasswordQuoted}}"
+      version: "{{version}}"
+      sku:
+        name: "{{sku}}"
+        tier: "{{tier}}"
+      storage:
+        storageSizeGB: "{{storageGb}}"
+      network:
+        publicNetworkAccess: Enabled
+      # {{tags}}
+  "{{postgresLogical}}-fw-azure":
+    type: azure-native:dbforpostgresql:FirewallRule
+    properties:
+      firewallRuleName: "AllowAllAzureServicesAndResourcesWithinAzureIps"
+      serverName: "${{{postgresLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      startIpAddress: "0.0.0.0"
+      endIpAddress: "0.0.0.0"
+  # END postgres
+  # BEGIN postgres-database
+  "{{postgresDbLogical}}":
+    type: azure-native:dbforpostgresql:Database
+    properties:
+      databaseName: "{{name}}"
+      serverName: "${{{serverLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+  # END postgres-database
+  # BEGIN foundry
+  "{{foundryLogical}}":
+    type: azure-native:cognitiveservices:Account
+    properties:
+      accountName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      kind: AIServices
+      sku:
+        name: "{{sku}}"
+      properties:
+        customSubDomainName: "{{name}}"
+        publicNetworkAccess: Enabled
+        allowProjectManagement: true
+        disableLocalAuth: true
+      # {{tags}}
+  # END foundry
+  # BEGIN foundry-deployment
+  "{{foundryDeploymentLogical}}":
+    type: azure-native:cognitiveservices:Deployment
+    options:
+      dependsOn: ["${{{dependsOnLogical}}}"]
+    properties:
+      deploymentName: "{{name}}"
+      accountName: "${{{accountLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      sku:
+        name: "{{skuName}}"
+        capacity: "{{capacity}}"
+      properties:
+        model:
+          format: "{{modelFormat}}"
+          name: "{{modelName}}"
+          # {{modelVersion}}
+  # END foundry-deployment
+  # BEGIN managed-environment
+  "{{envLogical}}":
+    type: azure-native:app:ManagedEnvironment
+    properties:
+      environmentName: "{{name}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      appLogsConfiguration:
+        destination: log-analytics
+        logAnalyticsConfiguration:
+          customerId: "${{{logWorkspaceLogical}}.customerId}"
+          sharedKey: "${logSharedKeys.primarySharedKey}"
+      workloadProfiles:
+        - name: Consumption
+          workloadProfileType: Consumption
+      # {{tags}}
+  # END managed-environment
+  # BEGIN managed-environment-storage
+  "{{envStorageLogical}}":
+    type: azure-native:app:ManagedEnvironmentsStorage
+    options:
+      dependsOn: ["${{{shareLogical}}}"]
+    properties:
+      environmentName: "${{{envLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      storageName: "{{storageName}}"
+      properties:
+        azureFile:
+          accountName: "${{{accountLogical}}.name}"
+          accountKey: "${storageKeys.keys[0].value}"
+          shareName: "{{shareName}}"
+          accessMode: ReadWrite
+  # END managed-environment-storage
+  # BEGIN role-grant
+  "{{roleGrantLogical}}":
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${{{scopeDepLogical}}}"]
+    properties:
+      roleAssignmentName: "{{grantGuid}}"
+      scope: "{{scope}}"
+      principalId: "{{principalExpr}}"
+      # {{principalType}}
+      roleDefinitionId: "/subscriptions/{{subscription}}/providers/Microsoft.Authorization/roleDefinitions/{{roleDefinitionId}}"
+  # END role-grant
+  # BEGIN key-vault-secret
+  "{{secretLogical}}":
+    type: azure-native:keyvault:Secret
+    # {{options}}
+    properties:
+      secretName: "{{name}}"
+      vaultName: "${{{vaultLogical}}.name}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      properties:
+        value: "{{valueQuoted}}"
+  # END key-vault-secret

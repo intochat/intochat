@@ -16,7 +16,6 @@ public static partial class PulumiStackSynthesizer
     private static string RenderStackConfigYaml(InstallConfig c)
     {
         return PulumiAssets.StackConfigYamlTemplate
-            .Replace("{{stackProjectName}}", StackProjectName, StringComparison.Ordinal)
             .Replace("{{subscription}}", c.Subscription, StringComparison.Ordinal)
             .Replace("{{location}}", c.Location, StringComparison.Ordinal)
             .Replace("{{env}}", c.Env, StringComparison.Ordinal)
@@ -83,251 +82,203 @@ public static partial class PulumiStackSynthesizer
 
         var (osMinReplicas, osMaxReplicas) = ResolveScale(osApp);
         var resourcesYaml = resources.ToString().ReplaceLineEndings("\n").TrimEnd('\n');
-        return PulumiAssets.PulumiYamlTemplate
-            .Replace("{{stackProjectName}}", StackProjectName, StringComparison.Ordinal)
+        var rendered = PulumiAssets.PulumiYamlTemplate
             .Replace("{{env}}", c.Env, StringComparison.Ordinal)
             .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
             .Replace("{{logLogical}}", logLogical, StringComparison.Ordinal)
             .Replace("{{storageLogical}}", stLogical, StringComparison.Ordinal)
-            .Replace("{{resources}}", resourcesYaml, StringComparison.Ordinal)
             .Replace("{{groupName}}", c.GroupName, StringComparison.Ordinal)
             .Replace("{{vaultName}}", c.VaultName, StringComparison.Ordinal)
             .Replace("{{osAppName}}", osApp.Name, StringComparison.Ordinal)
             .Replace("{{osLogical}}", osLogical, StringComparison.Ordinal)
             .Replace("{{envLogical}}", envLogical, StringComparison.Ordinal)
             .Replace("{{osImage}}", osApp.Image, StringComparison.Ordinal)
-            .Replace("{{osMinReplicas}}", osMinReplicas.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{{osMaxReplicas}}", osMaxReplicas.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{{moduleSecretsCount}}", osApp.Secrets.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{{moduleVariablesCount}}", osApp.Variables.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace("\"{{osMinReplicas}}\"", osMinReplicas.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{osMaxReplicas}}\"", osMaxReplicas.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{moduleSecretsCount}}\"", osApp.Secrets.Length.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{moduleVariablesCount}}\"", osApp.Variables.Count.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        return PulumiAssets.ReplaceOptionalBlock(rendered, "  # {{resources}}", resourcesYaml);
     }
+
+    private static string FoundationSection(string marker)
+        => PulumiAssets.ExtractYamlSection(PulumiAssets.FoundationYamlTemplate, marker);
 
     private static void AppendResourceYaml(StringBuilder sb, InstallConfig c, ResourceSpec spec, IReadOnlyDictionary<string, string> secretValuesByName, string? foundryDependencyLogical = null)
     {
         var logical = LogicalResourceName(spec);
         var rgLogical = LogicalResourceName(new ResourceGroupSpec { Name = c.GroupName });
-        var tags = AzureTags.Merge(spec);
+        var tagsBlock = BuildTagsYaml(AzureTags.Merge(spec), indent: 6);
+
         switch (spec)
         {
             case ResourceGroupSpec rg:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:resources:ResourceGroup");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      resourceGroupName: \"{rg.Name}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("resource-group")
+                        .Replace("\"{{logical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", rg.Name, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case IdentitySpec id:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:managedidentity:UserAssignedIdentity");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      resourceName: \"{id.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("identity")
+                        .Replace("\"{{identityLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", id.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case LogWorkspaceSpec log:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:operationalinsights:Workspace");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      workspaceName: \"{log.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine($"      retentionInDays: {log.RetentionDays}");
-                sb.AppendLine("      sku:");
-                sb.AppendLine("        name: PerGB2018");
-                if (log.DailyQuotaGb > 0)
-                {
-                    sb.AppendLine("      workspaceCapping:");
-                    sb.AppendLine($"        dailyQuotaGb: {log.DailyQuotaGb.ToString(CultureInfo.InvariantCulture)}");
-                }
-                AppendTags(sb, tags, indent: 6);
+                var cappingBlock = log.DailyQuotaGb > 0
+                    ? $"      workspaceCapping:\n        dailyQuotaGb: {log.DailyQuotaGb.ToString(CultureInfo.InvariantCulture)}"
+                    : "";
+                var logRendered = FoundationSection("log-workspace")
+                    .Replace("\"{{logLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                    .Replace("{{name}}", log.Name, StringComparison.Ordinal)
+                    .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                    .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                    .Replace("\"{{retentionDays}}\"", log.RetentionDays.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+                logRendered = PulumiAssets.ReplaceOptionalBlock(logRendered, "      # {{workspaceCapping}}", cappingBlock);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(logRendered, "      # {{tags}}", tagsBlock));
                 break;
 
             case StorageAccountSpec storage:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:storage:StorageAccount");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      accountName: \"{storage.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine("      kind: StorageV2");
-                sb.AppendLine("      minimumTlsVersion: TLS1_2");
-                sb.AppendLine("      allowBlobPublicAccess: false");
-                sb.AppendLine("      sku:");
-                sb.AppendLine($"        name: \"{storage.Sku}\"");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("storage-account")
+                        .Replace("\"{{storageLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", storage.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                        .Replace("{{sku}}", storage.Sku, StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case FileShareSpec share:
-                var shareStLogical = LogicalResourceName(new StorageAccountSpec { Name = share.StorageAccount });
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:storage:FileShare");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      shareName: \"{share.Name}\"");
-                sb.AppendLine($"      accountName: \"${{{shareStLogical}.name}}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      shareQuota: {share.QuotaGb}");
+                sb.Append(FoundationSection("file-share")
+                    .Replace("\"{{fileShareLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                    .Replace("{{name}}", share.Name, StringComparison.Ordinal)
+                    .Replace("{{accountLogical}}", LogicalResourceName(new StorageAccountSpec { Name = share.StorageAccount }), StringComparison.Ordinal)
+                    .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                    .Replace("\"{{quotaGb}}\"", share.QuotaGb.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal));
                 break;
 
             case BlobContainerSpec blob:
-                var blobStLogical = LogicalResourceName(new StorageAccountSpec { Name = blob.StorageAccount });
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:storage:BlobContainer");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      containerName: \"{blob.Name}\"");
-                sb.AppendLine($"      accountName: \"${{{blobStLogical}.name}}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine("      publicAccess: None");
+                sb.Append(FoundationSection("blob-container")
+                    .Replace("\"{{blobContainerLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                    .Replace("{{name}}", blob.Name, StringComparison.Ordinal)
+                    .Replace("{{accountLogical}}", LogicalResourceName(new StorageAccountSpec { Name = blob.StorageAccount }), StringComparison.Ordinal)
+                    .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal));
                 break;
 
             case RegistrySpec acr:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:containerregistry:Registry");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      registryName: \"{acr.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine("      adminUserEnabled: false");
-                sb.AppendLine("      sku:");
-                sb.AppendLine($"        name: \"{acr.Sku}\"");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("registry")
+                        .Replace("\"{{registryLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", acr.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                        .Replace("{{sku}}", acr.Sku, StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case KeyVaultSpec kv:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:keyvault:Vault");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      vaultName: \"{kv.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine("      properties:");
-                sb.AppendLine("        enableRbacAuthorization: true");
-                sb.AppendLine($"        tenantId: \"{(string.IsNullOrEmpty(kv.TenantId) ? "${clientConfig.tenantId}" : kv.TenantId)}\"");
-                sb.AppendLine("        sku:");
-                sb.AppendLine("          family: A");
-                sb.AppendLine("          name: standard");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("key-vault")
+                        .Replace("\"{{keyVaultLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", kv.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                        .Replace("{{tenantId}}", string.IsNullOrEmpty(kv.TenantId) ? "${clientConfig.tenantId}" : kv.TenantId, StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case PostgresSpec pg:
                 var pgPassValue = secretValuesByName.GetValueOrDefault(pg.AdminPasswordSecret, "");
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:dbforpostgresql:Server");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      serverName: \"{pg.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine($"      administratorLogin: \"{pg.AdminLogin}\"");
-                sb.AppendLine($"      administratorLoginPassword: {YamlQuote(pgPassValue)}");
-                sb.AppendLine($"      version: \"{pg.Version}\"");
-                sb.AppendLine("      sku:");
-                sb.AppendLine($"        name: \"{pg.Sku}\"");
-                sb.AppendLine($"        tier: \"{pg.Tier}\"");
-                sb.AppendLine("      storage:");
-                sb.AppendLine($"        storageSizeGB: {pg.StorageGb}");
-                sb.AppendLine("      network:");
-                sb.AppendLine("        publicNetworkAccess: Enabled");
-                AppendTags(sb, tags, indent: 6);
-                sb.AppendLine($"  {logical}-fw-azure:");
-                sb.AppendLine("    type: azure-native:dbforpostgresql:FirewallRule");
-                sb.AppendLine("    properties:");
-                sb.AppendLine("      firewallRuleName: \"AllowAllAzureServicesAndResourcesWithinAzureIps\"");
-                sb.AppendLine($"      serverName: \"${{{logical}.name}}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine("      startIpAddress: \"0.0.0.0\"");
-                sb.AppendLine("      endIpAddress: \"0.0.0.0\"");
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("postgres")
+                        .Replace("\"{{postgresLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("\"{{postgresLogical}}-fw-azure\":", $"{logical}-fw-azure:", StringComparison.Ordinal)
+                        .Replace("{{postgresLogical}}", logical, StringComparison.Ordinal)
+                        .Replace("{{name}}", pg.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                        .Replace("{{adminLogin}}", pg.AdminLogin, StringComparison.Ordinal)
+                        .Replace("\"{{adminPasswordQuoted}}\"", YamlQuote(pgPassValue), StringComparison.Ordinal)
+                        .Replace("{{version}}", pg.Version, StringComparison.Ordinal)
+                        .Replace("{{sku}}", pg.Sku, StringComparison.Ordinal)
+                        .Replace("{{tier}}", pg.Tier, StringComparison.Ordinal)
+                        .Replace("\"{{storageGb}}\"", pg.StorageGb.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case PostgresDatabaseSpec pgDb:
-                var pgServerLogical = LogicalResourceName(new PostgresSpec { Name = pgDb.Server });
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:dbforpostgresql:Database");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      databaseName: \"{pgDb.Name}\"");
-                sb.AppendLine($"      serverName: \"${{{pgServerLogical}.name}}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
+                sb.Append(FoundationSection("postgres-database")
+                    .Replace("\"{{postgresDbLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                    .Replace("{{name}}", pgDb.Name, StringComparison.Ordinal)
+                    .Replace("{{serverLogical}}", LogicalResourceName(new PostgresSpec { Name = pgDb.Server }), StringComparison.Ordinal)
+                    .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal));
                 break;
 
             case FoundrySpec foundry:
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:cognitiveservices:Account");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      accountName: \"{foundry.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine("      kind: AIServices");
-                sb.AppendLine("      sku:");
-                sb.AppendLine($"        name: \"{foundry.Sku}\"");
-                sb.AppendLine("      properties:");
-                sb.AppendLine($"        customSubDomainName: \"{foundry.Name}\"");
-                sb.AppendLine("        publicNetworkAccess: Enabled");
-                sb.AppendLine("        allowProjectManagement: true");
-                sb.AppendLine("        disableLocalAuth: true");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("foundry")
+                        .Replace("\"{{foundryLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", foundry.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                        .Replace("{{sku}}", foundry.Sku, StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 break;
 
             case FoundryDeploymentSpec deployment:
                 var foundryLogical = LogicalResourceName(new FoundrySpec { Name = deployment.Account });
-                var deploymentDep = foundryDependencyLogical ?? foundryLogical;
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:cognitiveservices:Deployment");
-                sb.AppendLine("    options:");
-                sb.AppendLine($"      dependsOn: [\"${{{deploymentDep}}}\"]");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      deploymentName: \"{deployment.Name}\"");
-                sb.AppendLine($"      accountName: \"${{{foundryLogical}.name}}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine("      sku:");
-                sb.AppendLine($"        name: \"{deployment.SkuName}\"");
-                sb.AppendLine($"        capacity: {deployment.Capacity}");
-                sb.AppendLine("      properties:");
-                sb.AppendLine("        model:");
-                sb.AppendLine($"          format: \"{deployment.ModelFormat}\"");
-                sb.AppendLine($"          name: \"{deployment.ModelName}\"");
-                if (!string.IsNullOrWhiteSpace(deployment.ModelVersion))
-                {
-                    sb.AppendLine($"          version: \"{deployment.ModelVersion}\"");
-                }
+                var versionLine = !string.IsNullOrWhiteSpace(deployment.ModelVersion)
+                    ? $"          version: \"{deployment.ModelVersion}\""
+                    : "";
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("foundry-deployment")
+                        .Replace("\"{{foundryDeploymentLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{dependsOnLogical}}", foundryDependencyLogical ?? foundryLogical, StringComparison.Ordinal)
+                        .Replace("{{name}}", deployment.Name, StringComparison.Ordinal)
+                        .Replace("{{accountLogical}}", foundryLogical, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{skuName}}", deployment.SkuName, StringComparison.Ordinal)
+                        .Replace("\"{{capacity}}\"", deployment.Capacity.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+                        .Replace("{{modelFormat}}", deployment.ModelFormat, StringComparison.Ordinal)
+                        .Replace("{{modelName}}", deployment.ModelName, StringComparison.Ordinal),
+                    "          # {{modelVersion}}",
+                    versionLine));
                 break;
 
             case ManagedEnvironmentSpec env:
-                var logLogical = LogicalResourceName(new LogWorkspaceSpec { Name = env.LogWorkspace });
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:app:ManagedEnvironment");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      environmentName: \"{env.Name}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine($"      location: \"{c.Location}\"");
-                sb.AppendLine("      appLogsConfiguration:");
-                sb.AppendLine("        destination: log-analytics");
-                sb.AppendLine("        logAnalyticsConfiguration:");
-                sb.AppendLine($"          customerId: \"${{{logLogical}.customerId}}\"");
-                sb.AppendLine("          sharedKey: \"${logSharedKeys.primarySharedKey}\"");
-                sb.AppendLine("      workloadProfiles:");
-                sb.AppendLine("        - name: Consumption");
-                sb.AppendLine("          workloadProfileType: Consumption");
-                AppendTags(sb, tags, indent: 6);
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("managed-environment")
+                        .Replace("\"{{envLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", env.Name, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+                        .Replace("{{logWorkspaceLogical}}", LogicalResourceName(new LogWorkspaceSpec { Name = env.LogWorkspace }), StringComparison.Ordinal),
+                    "      # {{tags}}",
+                    tagsBlock));
                 foreach (var st in env.Storages)
                 {
-                    var stLogical = LogicalResourceName(new StorageAccountSpec { Name = st.StorageAccount });
-                    var shareLogical = LogicalResourceName(new FileShareSpec { Name = st.ShareName });
-                    sb.AppendLine($"  {logical}-storage-{st.Name}:");
-                    sb.AppendLine("    type: azure-native:app:ManagedEnvironmentsStorage");
-                    sb.AppendLine("    options:");
-                    sb.AppendLine($"      dependsOn: [\"${{{shareLogical}}}\"]");
-                    sb.AppendLine("    properties:");
-                    sb.AppendLine($"      environmentName: \"${{{logical}.name}}\"");
-                    sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                    sb.AppendLine($"      storageName: \"{st.Name}\"");
-                    sb.AppendLine("      properties:");
-                    sb.AppendLine("        azureFile:");
-                    sb.AppendLine($"          accountName: \"${{{stLogical}.name}}\"");
-                    sb.AppendLine("          accountKey: \"${storageKeys.keys[0].value}\"");
-                    sb.AppendLine($"          shareName: \"{st.ShareName}\"");
-                    sb.AppendLine("          accessMode: ReadWrite");
+                    sb.Append(FoundationSection("managed-environment-storage")
+                        .Replace("\"{{envStorageLogical}}\":", $"{logical}-storage-{st.Name}:", StringComparison.Ordinal)
+                        .Replace("{{shareLogical}}", LogicalResourceName(new FileShareSpec { Name = st.ShareName }), StringComparison.Ordinal)
+                        .Replace("{{envLogical}}", logical, StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("{{storageName}}", st.Name, StringComparison.Ordinal)
+                        .Replace("{{accountLogical}}", LogicalResourceName(new StorageAccountSpec { Name = st.StorageAccount }), StringComparison.Ordinal)
+                        .Replace("{{shareName}}", st.ShareName, StringComparison.Ordinal));
                 }
                 break;
 
@@ -345,39 +296,32 @@ public static partial class PulumiStackSynthesizer
                     var s when s.Contains("/providers/Microsoft.App/jobs/", StringComparison.OrdinalIgnoreCase) => LogicalResourceName(new ContainerAppsJobSpec { Name = c.DevSlotJobName }),
                     _ => rgLogical,
                 };
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:authorization:RoleAssignment");
-                sb.AppendLine("    options:");
-                sb.AppendLine($"      dependsOn: [\"${{{scopeDepLogical}}}\"]");
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      roleAssignmentName: \"{grantGuid}\"");
-                sb.AppendLine($"      scope: \"{grant.Scope}\"");
-                sb.AppendLine($"      principalId: {principalExpr}");
-                if (!isGuidPrincipal)
-                {
-                    sb.AppendLine("      principalType: ServicePrincipal");
-                }
-                sb.AppendLine($"      roleDefinitionId: \"/subscriptions/{c.Subscription}/providers/Microsoft.Authorization/roleDefinitions/{grant.RoleDefinitionId}\"");
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("role-grant")
+                        .Replace("\"{{roleGrantLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{scopeDepLogical}}", scopeDepLogical, StringComparison.Ordinal)
+                        .Replace("{{grantGuid}}", grantGuid, StringComparison.Ordinal)
+                        .Replace("{{scope}}", grant.Scope, StringComparison.Ordinal)
+                        .Replace("\"{{principalExpr}}\"", principalExpr, StringComparison.Ordinal)
+                        .Replace("{{subscription}}", c.Subscription, StringComparison.Ordinal)
+                        .Replace("{{roleDefinitionId}}", grant.RoleDefinitionId, StringComparison.Ordinal),
+                    "      # {{principalType}}",
+                    isGuidPrincipal ? "" : "      principalType: ServicePrincipal"));
                 break;
 
             case SecretSpec secret when !secret.External && !string.IsNullOrEmpty(secret.Value):
-                var kvLogical = LogicalResourceName(new KeyVaultSpec { Name = secret.Vault });
-                var installerGrantSpec = c.InstallerPrincipalId.Length > 0
-                    ? new RoleGrantSpec { Name = $"{c.OsName}-installer-secrets" }
-                    : null;
-                sb.AppendLine($"  {logical}:");
-                sb.AppendLine("    type: azure-native:keyvault:Secret");
-                if (installerGrantSpec is not null)
-                {
-                    sb.AppendLine("    options:");
-                    sb.AppendLine($"      dependsOn: [\"${{{LogicalResourceName(installerGrantSpec)}}}\"]");
-                }
-                sb.AppendLine("    properties:");
-                sb.AppendLine($"      secretName: \"{secret.Name}\"");
-                sb.AppendLine($"      vaultName: \"${{{kvLogical}.name}}\"");
-                sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-                sb.AppendLine("      properties:");
-                sb.AppendLine($"        value: {YamlQuote(secret.Value)}");
+                var installerOptions = c.InstallerPrincipalId.Length > 0
+                    ? $"    options:\n      dependsOn: [\"${{{LogicalResourceName(new RoleGrantSpec { Name = $"{c.OsName}-installer-secrets" })}}}\"]"
+                    : "";
+                sb.Append(PulumiAssets.ReplaceOptionalBlock(
+                    FoundationSection("key-vault-secret")
+                        .Replace("\"{{secretLogical}}\":", $"{logical}:", StringComparison.Ordinal)
+                        .Replace("{{name}}", secret.Name, StringComparison.Ordinal)
+                        .Replace("{{vaultLogical}}", LogicalResourceName(new KeyVaultSpec { Name = secret.Vault }), StringComparison.Ordinal)
+                        .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+                        .Replace("\"{{valueQuoted}}\"", YamlQuote(secret.Value), StringComparison.Ordinal),
+                    "    # {{options}}",
+                    installerOptions));
                 break;
 
             case CostGuardrailSpec guardrail:
@@ -385,7 +329,7 @@ public static partial class PulumiStackSynthesizer
                 break;
 
             case BudgetKillSwitchSpec killSwitch:
-                AppendBudgetKillSwitchYaml(sb, c, killSwitch, rgLogical, tags);
+                AppendBudgetKillSwitchYaml(sb, c, killSwitch, rgLogical, AzureTags.Merge(spec));
                 break;
         }
     }
@@ -402,147 +346,67 @@ public static partial class PulumiStackSynthesizer
         var identityLogical = LogicalResourceName(new IdentitySpec { Name = app.Identity });
         var envLogical = LogicalResourceName(new ManagedEnvironmentSpec { Name = app.Environment });
         var identityResourceId = ResourceIds.For(c.Subscription, ResourceKinds.Identity, c.GroupName, app.Identity);
-        var tags = AzureTags.Merge(app);
-
-        var dependsOn = new List<string> { identityLogical, envLogical };
-        foreach (var mount in app.VolumeMounts)
-        {
-            dependsOn.Add($"{envLogical}-storage-{mount.EnvironmentStorage}");
-        }
-        foreach (var grant in roleGrants)
-        {
-            dependsOn.Add(LogicalResourceName(grant));
-        }
-        foreach (var sec in writtenSecrets)
-        {
-            dependsOn.Add(LogicalResourceName(sec));
-        }
-
-        var sb = new StringBuilder();
-        sb.AppendLine("    properties:");
-        sb.AppendLine($"      containerAppName: \"{app.Name}\"");
-        sb.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-        sb.AppendLine($"      location: \"{c.Location}\"");
-        sb.AppendLine($"      environmentId: \"${{{envLogical}.id}}\"");
-        sb.AppendLine("      workloadProfileName: Consumption");
-        sb.AppendLine("      identity:");
-        sb.AppendLine("        type: UserAssigned");
-        sb.AppendLine("        userAssignedIdentities:");
-        sb.AppendLine($"          - \"{identityResourceId}\"");
         var targetPort = app.Ingress.TargetPort > 0 ? app.Ingress.TargetPort : app.IngressPort;
-        sb.AppendLine("      configuration:");
-        sb.AppendLine($"        activeRevisionsMode: {(app.StopBeforeUpdate ? "Multiple" : "Single")}");
-        sb.AppendLine("        ingress:");
-        sb.AppendLine($"          external: {(app.Ingress.External ? "true" : "false")}");
-        sb.AppendLine($"          targetPort: {targetPort}");
-        sb.AppendLine("          transport: Auto");
-        if (app.StopBeforeUpdate)
-        {
-            sb.AppendLine("          traffic:");
-            sb.AppendLine("            - latestRevision: true");
-            sb.AppendLine("              weight: 100");
-        }
-        if (app.InternalPorts.Length > 0)
-        {
-            sb.AppendLine("          additionalPortMappings:");
-            foreach (var port in app.InternalPorts)
-            {
-                sb.AppendLine("            - external: false");
-                sb.AppendLine($"              targetPort: {port}");
-                sb.AppendLine($"              exposedPort: {port}");
-            }
-        }
-        if (app.RegistryServer.Length > 0)
-        {
-            sb.AppendLine("        registries:");
-            sb.AppendLine($"          - server: \"{app.RegistryServer}\"");
-            sb.AppendLine($"            identity: \"{identityResourceId}\"");
-        }
-        if (app.Secrets.Length > 0)
-        {
-            sb.AppendLine("        secrets:");
-            foreach (var secret in app.Secrets.DistinctBy(s => s.Name, StringComparer.Ordinal).OrderBy(s => s.Name, StringComparer.Ordinal))
-            {
-                sb.AppendLine($"          - name: \"{secret.Name}\"");
-                sb.AppendLine($"            keyVaultUrl: \"https://{secret.Vault}.vault.azure.net/secrets/{secret.VaultSecret}\"");
-                sb.AppendLine($"            identity: \"{identityResourceId}\"");
-            }
-        }
         var (minReplicas, maxReplicas) = ResolveScale(app);
         var terminationGracePeriodSeconds = ResolveTerminationGracePeriodSeconds(app);
-        sb.AppendLine("      template:");
-        sb.AppendLine("        scale:");
-        sb.AppendLine($"          minReplicas: {minReplicas}");
-        sb.AppendLine($"          maxReplicas: {maxReplicas}");
-        sb.AppendLine($"        terminationGracePeriodSeconds: {terminationGracePeriodSeconds}");
-        sb.AppendLine("        containers:");
-        sb.AppendLine("          - name: app");
-        sb.AppendLine($"            image: \"{app.Image}\"");
-        sb.AppendLine("            resources:");
-        sb.AppendLine($"              cpu: {app.Cpu.ToString(CultureInfo.InvariantCulture)}");
-        sb.AppendLine($"              memory: \"{app.Memory}\"");
-        if (app.ProbePaths.Length > 0)
-        {
-            ReadOnlySpan<string> probeTypes = ["Liveness", "Readiness", "Startup"];
-            sb.AppendLine("            probes:");
-            for (var i = 0; i < app.ProbePaths.Length && i < probeTypes.Length; i++)
-            {
-                var probeType = probeTypes[i];
-                var failureThreshold = string.Equals(probeType, "Startup", StringComparison.Ordinal) ? 30 : 3;
-                sb.AppendLine($"              - type: {probeType}");
-                sb.AppendLine("                httpGet:");
-                sb.AppendLine($"                  path: {YamlQuote(app.ProbePaths[i])}");
-                sb.AppendLine($"                  port: {targetPort}");
-                sb.AppendLine("                  scheme: HTTP");
-                sb.AppendLine("                periodSeconds: 10");
-                sb.AppendLine($"                failureThreshold: {failureThreshold}");
-            }
-        }
-        sb.AppendLine("            env:");
-        foreach (var (name, value) in app.Variables.OrderBy(p => p.Key, StringComparer.Ordinal))
-        {
-            var resolved = value.Replace(ContainerAppSpec.IdentityClientIdToken, $"${{{identityLogical}.clientId}}", StringComparison.Ordinal);
-            sb.AppendLine($"              - name: \"{name}\"");
-            sb.AppendLine($"                value: {YamlQuote(resolved)}");
-        }
-        foreach (var secret in app.Secrets.DistinctBy(s => s.Variable, StringComparer.Ordinal).OrderBy(s => s.Variable, StringComparer.Ordinal))
-        {
-            sb.AppendLine($"              - name: \"{secret.Variable}\"");
-            sb.AppendLine($"                secretRef: \"{secret.Name}\"");
-        }
-        if (app.VolumeMounts.Length > 0)
-        {
-            sb.AppendLine("            volumeMounts:");
-            foreach (var mount in app.VolumeMounts)
-            {
-                sb.AppendLine($"              - volumeName: \"{mount.Volume}\"");
-                sb.AppendLine($"                mountPath: \"{mount.MountPath}\"");
-            }
-            sb.AppendLine("        volumes:");
-            foreach (var mount in app.VolumeMounts)
-            {
-                sb.AppendLine($"          - name: \"{mount.Volume}\"");
-                sb.AppendLine("            storageType: AzureFile");
-                sb.AppendLine($"            storageName: \"{mount.EnvironmentStorage}\"");
-                sb.AppendLine($"            mountOptions: \"{mount.MountOptions}\"");
-            }
-        }
-        AppendTags(sb, tags, indent: 6);
-        var properties = sb.ToString();
 
+        var dependsOn = new List<string> { identityLogical, envLogical };
+        dependsOn.AddRange(app.VolumeMounts.Select(m => $"{envLogical}-storage-{m.EnvironmentStorage}"));
+        dependsOn.AddRange(roleGrants.Select(LogicalResourceName));
+        dependsOn.AddRange(writtenSecrets.Select(LogicalResourceName));
+
+        var trafficBlock = app.StopBeforeUpdate
+            ? "          traffic:\n            - latestRevision: true\n              weight: 100"
+            : "";
+        var portMappingsBlock = BuildAdditionalPortMappingsYaml(app.InternalPorts);
+        var registriesBlock = app.RegistryServer.Length > 0
+            ? $"        registries:\n          - server: \"{app.RegistryServer}\"\n            identity: \"{identityResourceId}\""
+            : "";
+        var secretsBlock = BuildContainerAppSecretsYaml(app.Secrets, identityResourceId);
+        var probesBlock = BuildProbesYaml(app.ProbePaths, targetPort);
+        var envBlock = BuildContainerAppEnvYaml(app, identityLogical);
+        var (volumeMountsBlock, volumesBlock) = BuildVolumesYaml(app.VolumeMounts);
+        var tagsBlock = BuildTagsYaml(AzureTags.Merge(app), indent: 6);
+
+        var rendered = PulumiAssets.StripResourcesHeader(PulumiAssets.ContainerAppYamlTemplate)
+            .Replace("\"{{logical}}\":", $"{logical}:", StringComparison.Ordinal)
+            .Replace("{{appName}}", app.Name, StringComparison.Ordinal)
+            .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+            .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+            .Replace("{{envLogical}}", envLogical, StringComparison.Ordinal)
+            .Replace("{{identityResourceId}}", identityResourceId, StringComparison.Ordinal)
+            .Replace("\"{{activeRevisionsMode}}\"", app.StopBeforeUpdate ? "Multiple" : "Single", StringComparison.Ordinal)
+            .Replace("\"{{ingressExternal}}\"", app.Ingress.External ? "true" : "false", StringComparison.Ordinal)
+            .Replace("\"{{targetPort}}\"", targetPort.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{minReplicas}}\"", minReplicas.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{maxReplicas}}\"", maxReplicas.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{terminationGracePeriodSeconds}}\"", terminationGracePeriodSeconds.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{image}}", app.Image, StringComparison.Ordinal)
+            .Replace("\"{{cpu}}\"", app.Cpu.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{memory}}", app.Memory, StringComparison.Ordinal);
+
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "          # {{traffic}}", trafficBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "          # {{additionalPortMappings}}", portMappingsBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{registries}}", registriesBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{secrets}}", secretsBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "            # {{probes}}", probesBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "              # {{env}}", envBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "            # {{volumeMounts}}", volumeMountsBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{volumes}}", volumesBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "      # {{tags}}", tagsBlock);
+
+        var propsIndex = rendered.IndexOf("    properties:\n", StringComparison.Ordinal);
+        var properties = rendered[propsIndex..];
         var trigger = app.StopBeforeUpdate ? TemplateTrigger(properties) : null;
         if (trigger is not null)
         {
             AppendStopBeforeUpdate(output, c, app, logical + "-stop", trigger);
             dependsOn.Add(logical + "-stop");
         }
-        output.AppendLine($"  {logical}:");
-        output.AppendLine("    type: azure-native:app:ContainerApp");
-        output.AppendLine("    options:");
-        output.AppendLine($"      dependsOn: [{string.Join(", ", dependsOn.Distinct(StringComparer.Ordinal).Select(d => $"\"${{{d}}}\""))}]");
-        output.AppendLine("      ignoreChanges:");
-        output.AppendLine("        - configuration.ingress.customDomains");
-        output.Append(properties);
+
+        var dependsOnExpr = string.Join(", ", dependsOn.Distinct(StringComparer.Ordinal).Select(d => $"\"${{{d}}}\""));
+        output.Append(rendered.Replace("[\"{{dependsOn}}\"]", $"[{dependsOnExpr}]", StringComparison.Ordinal));
+
         if (trigger is not null)
         {
             AppendStartAfterUpdate(output, c, app, logical + "-start", trigger, [logical, logical + "-stop"]);
@@ -560,67 +424,48 @@ public static partial class PulumiStackSynthesizer
         var identityLogical = LogicalResourceName(new IdentitySpec { Name = job.Identity });
         var envLogical = LogicalResourceName(new ManagedEnvironmentSpec { Name = job.Environment });
         var identityResourceId = ResourceIds.For(c.Subscription, ResourceKinds.Identity, c.GroupName, job.Identity);
-        var tags = AzureTags.Merge(job);
+        var hasRegistryIdentity = job.RegistryServer.Length > 0 && job.Identity.Length > 0;
 
         var dependsOn = new List<string> { envLogical };
-        if (job.RegistryServer.Length > 0 && job.Identity.Length > 0)
+        if (hasRegistryIdentity)
         {
             dependsOn.Add(identityLogical);
-            foreach (var grant in roleGrants.Where(g =>
-                string.Equals(g.Principal, job.Identity, StringComparison.Ordinal)
-                && g.Scope.Contains("/Microsoft.ContainerRegistry/registries/", StringComparison.OrdinalIgnoreCase)))
-            {
-                dependsOn.Add(LogicalResourceName(grant));
-            }
+            dependsOn.AddRange(roleGrants
+                .Where(g => string.Equals(g.Principal, job.Identity, StringComparison.Ordinal)
+                    && g.Scope.Contains("/Microsoft.ContainerRegistry/registries/", StringComparison.OrdinalIgnoreCase))
+                .Select(LogicalResourceName));
         }
 
-        output.AppendLine($"  {logical}:");
-        output.AppendLine("    type: azure-native:app:Job");
-        output.AppendLine("    options:");
-        output.AppendLine($"      dependsOn: [{string.Join(", ", dependsOn.Distinct(StringComparer.Ordinal).Select(d => $"\"${{{d}}}\""))}]");
-        output.AppendLine("    properties:");
-        output.AppendLine($"      jobName: \"{job.Name}\"");
-        output.AppendLine($"      resourceGroupName: \"${{{rgLogical}.name}}\"");
-        output.AppendLine($"      location: \"{c.Location}\"");
-        output.AppendLine($"      environmentId: \"${{{envLogical}.id}}\"");
-        output.AppendLine("      workloadProfileName: Consumption");
-        if (job.RegistryServer.Length > 0 && job.Identity.Length > 0)
-        {
-            output.AppendLine("      identity:");
-            output.AppendLine("        type: UserAssigned");
-            output.AppendLine("        userAssignedIdentities:");
-            output.AppendLine($"          - \"{identityResourceId}\"");
-        }
-        output.AppendLine("      configuration:");
-        output.AppendLine("        triggerType: Manual");
-        output.AppendLine($"        replicaTimeout: {job.ReplicaTimeoutSeconds.ToString(CultureInfo.InvariantCulture)}");
-        output.AppendLine($"        replicaRetryLimit: {job.ReplicaRetryLimit.ToString(CultureInfo.InvariantCulture)}");
-        output.AppendLine("        manualTriggerConfig:");
-        output.AppendLine($"          parallelism: {job.Parallelism.ToString(CultureInfo.InvariantCulture)}");
-        output.AppendLine($"          replicaCompletionCount: {job.ReplicaCompletionCount.ToString(CultureInfo.InvariantCulture)}");
-        if (job.RegistryServer.Length > 0 && job.Identity.Length > 0)
-        {
-            output.AppendLine("        registries:");
-            output.AppendLine($"          - server: \"{job.RegistryServer}\"");
-            output.AppendLine($"            identity: \"{identityResourceId}\"");
-        }
-        output.AppendLine("      template:");
-        output.AppendLine("        containers:");
-        output.AppendLine("          - name: devslot");
-        output.AppendLine($"            image: {YamlQuote(job.Image)}");
-        output.AppendLine("            resources:");
-        output.AppendLine($"              cpu: {job.Cpu.ToString(CultureInfo.InvariantCulture)}");
-        output.AppendLine($"              memory: \"{job.Memory}\"");
-        if (job.Variables.Count > 0)
-        {
-            output.AppendLine("            env:");
-            foreach (var (name, value) in job.Variables.OrderBy(p => p.Key, StringComparer.Ordinal))
-            {
-                output.AppendLine($"              - name: \"{name}\"");
-                output.AppendLine($"                value: {YamlQuote(value)}");
-            }
-        }
-        AppendTags(output, tags, indent: 6);
+        var dependsOnExpr = string.Join(", ", dependsOn.Distinct(StringComparer.Ordinal).Select(d => $"\"${{{d}}}\""));
+        var identityBlock = hasRegistryIdentity
+            ? $"      identity:\n        type: UserAssigned\n        userAssignedIdentities:\n          - \"{identityResourceId}\""
+            : "";
+        var registriesBlock = hasRegistryIdentity
+            ? $"        registries:\n          - server: \"{job.RegistryServer}\"\n            identity: \"{identityResourceId}\""
+            : "";
+        var envBlock = BuildSimpleEnvYaml(job.Variables);
+        var tagsBlock = BuildTagsYaml(AzureTags.Merge(job), indent: 6);
+
+        var rendered = PulumiAssets.StripResourcesHeader(PulumiAssets.DevSlotJobYamlTemplate)
+            .Replace("\"{{logical}}\":", $"{logical}:", StringComparison.Ordinal)
+            .Replace("[\"{{dependsOn}}\"]", $"[{dependsOnExpr}]", StringComparison.Ordinal)
+            .Replace("{{jobName}}", job.Name, StringComparison.Ordinal)
+            .Replace("{{rgLogical}}", rgLogical, StringComparison.Ordinal)
+            .Replace("{{location}}", c.Location, StringComparison.Ordinal)
+            .Replace("{{envLogical}}", envLogical, StringComparison.Ordinal)
+            .Replace("\"{{replicaTimeout}}\"", job.ReplicaTimeoutSeconds.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{replicaRetryLimit}}\"", job.ReplicaRetryLimit.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{parallelism}}\"", job.Parallelism.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{replicaCompletionCount}}\"", job.ReplicaCompletionCount.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("\"{{imageQuoted}}\"", YamlQuote(job.Image), StringComparison.Ordinal)
+            .Replace("\"{{cpu}}\"", job.Cpu.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{{memory}}", job.Memory, StringComparison.Ordinal);
+
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "      # {{identity}}", identityBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{registries}}", registriesBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "            # {{env}}", envBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "      # {{tags}}", tagsBlock);
+        output.Append(rendered);
     }
 
     // Single-silo ContainerApps (StopBeforeUpdate = true) run Orleans with SingleSiloGuard:
@@ -655,22 +500,17 @@ public static partial class PulumiStackSynthesizer
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(template.ReplaceLineEndings("\n"))));
     }
 
-    // Stop-then-start for an app that must run one silo (ContainerAppSpec.StopBeforeUpdate). Pulumi replaces this command
-    // whenever the app's template changes, and the app depends on it, so the running revision is deactivated and its
-    // replicas gone before the update creates the new revision; the start command after the app makes sure a revision runs
-    // again. Before the first install the app does not exist and both do nothing. They need the Azure CLI, signed in to the
-    // subscription, where pulumi runs.
     private static void AppendStopBeforeUpdate(StringBuilder sb, InstallConfig c, ContainerAppSpec app, string logical, string trigger)
     {
         var waits = (ResolveTerminationGracePeriodSeconds(app) + 60) / 5;
-        var rendered = PulumiAssets.CommandStopYamlTemplate
-            .Replace("{{logical}}", logical, StringComparison.Ordinal)
+        var rendered = PulumiAssets.StripResourcesHeader(PulumiAssets.CommandStopYamlTemplate)
+            .Replace("\"{{logical}}\":", $"{logical}:", StringComparison.Ordinal)
             .Replace("{{trigger}}", trigger, StringComparison.Ordinal)
             .Replace("{{appName}}", app.Name, StringComparison.Ordinal)
             .Replace("{{groupName}}", c.GroupName, StringComparison.Ordinal)
-            .Replace("{{waits}}", waits.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{{azRetry}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.AzRetryFunction), 8), StringComparison.Ordinal)
-            .Replace("{{stopBody}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.StopRevisionsBody), 8), StringComparison.Ordinal);
+            .Replace("{{waits}}", waits.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{azRetry}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.AzRetryFunction), 8));
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{stopBody}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.StopRevisionsBody), 8));
         sb.Append(rendered);
         if (!rendered.EndsWith('\n'))
         {
@@ -678,26 +518,129 @@ public static partial class PulumiStackSynthesizer
         }
     }
 
-    // The other half of stop-then-start, after the app: it shares the stop's trigger, so it runs in every `pulumi up` that ran
-    // the stop, and again in the next one when that run failed before reaching it. It activates the latest revision when the
-    // stop left it inactive (an up that changed nothing else, or a run that stopped the app and went no further), waits for
-    // it to become ready, and otherwise deactivates it, activates the last ready revision and fails the run.
     private static void AppendStartAfterUpdate(StringBuilder sb, InstallConfig c, ContainerAppSpec app, string logical, string trigger, string[] after)
     {
         var dependsOn = string.Join(", ", after.Select(d => $"\"${{{d}}}\""));
-        var rendered = PulumiAssets.CommandStartYamlTemplate
-            .Replace("{{logical}}", logical, StringComparison.Ordinal)
-            .Replace("{{dependsOn}}", dependsOn, StringComparison.Ordinal)
+        var rendered = PulumiAssets.StripResourcesHeader(PulumiAssets.CommandStartYamlTemplate)
+            .Replace("\"{{logical}}\":", $"{logical}:", StringComparison.Ordinal)
+            .Replace("[\"{{dependsOn}}\"]", $"[{dependsOn}]", StringComparison.Ordinal)
             .Replace("{{trigger}}", trigger, StringComparison.Ordinal)
             .Replace("{{appName}}", app.Name, StringComparison.Ordinal)
-            .Replace("{{groupName}}", c.GroupName, StringComparison.Ordinal)
-            .Replace("{{azRetry}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.AzRetryFunction), 8), StringComparison.Ordinal)
-            .Replace("{{startBody}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.StartRevisionBody), 8), StringComparison.Ordinal);
+            .Replace("{{groupName}}", c.GroupName, StringComparison.Ordinal);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{azRetry}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.AzRetryFunction), 8));
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{startBody}}", PulumiAssets.Indent(PulumiAssets.EscapePulumiYaml(PulumiAssets.StartRevisionBody), 8));
         sb.Append(rendered);
         if (!rendered.EndsWith('\n'))
         {
             sb.Append('\n');
         }
+    }
+
+    private static string BuildAdditionalPortMappingsYaml(int[] ports)
+    {
+        if (ports.Length == 0)
+        {
+            return "";
+        }
+        var sb = new StringBuilder("          additionalPortMappings:\n");
+        foreach (var port in ports)
+        {
+            sb.Append("            - external: false\n")
+                .Append("              targetPort: ").Append(port).Append('\n')
+                .Append("              exposedPort: ").Append(port).Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildContainerAppSecretsYaml(KeyVaultSecretRef[] secrets, string identityResourceId)
+    {
+        if (secrets.Length == 0)
+        {
+            return "";
+        }
+        var sb = new StringBuilder("        secrets:\n");
+        foreach (var secret in secrets.DistinctBy(s => s.Name, StringComparer.Ordinal).OrderBy(s => s.Name, StringComparer.Ordinal))
+        {
+            sb.Append("          - name: \"").Append(secret.Name).Append("\"\n")
+                .Append("            keyVaultUrl: \"https://").Append(secret.Vault).Append(".vault.azure.net/secrets/").Append(secret.VaultSecret).Append("\"\n")
+                .Append("            identity: \"").Append(identityResourceId).Append("\"\n");
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildProbesYaml(string[] probePaths, int targetPort)
+    {
+        if (probePaths.Length == 0)
+        {
+            return "";
+        }
+        ReadOnlySpan<string> probeTypes = ["Liveness", "Readiness", "Startup"];
+        var sb = new StringBuilder("            probes:\n");
+        for (var i = 0; i < probePaths.Length && i < probeTypes.Length; i++)
+        {
+            var probeType = probeTypes[i];
+            var failureThreshold = string.Equals(probeType, "Startup", StringComparison.Ordinal) ? 30 : 3;
+            sb.Append("              - type: ").Append(probeType).Append('\n')
+                .Append("                httpGet:\n")
+                .Append("                  path: ").Append(YamlQuote(probePaths[i])).Append('\n')
+                .Append("                  port: ").Append(targetPort).Append('\n')
+                .Append("                  scheme: HTTP\n")
+                .Append("                periodSeconds: 10\n")
+                .Append("                failureThreshold: ").Append(failureThreshold).Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildContainerAppEnvYaml(ContainerAppSpec app, string identityLogical)
+    {
+        var sb = new StringBuilder();
+        foreach (var (name, value) in app.Variables.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            var resolved = value.Replace(ContainerAppSpec.IdentityClientIdToken, $"${{{identityLogical}.clientId}}", StringComparison.Ordinal);
+            sb.Append("              - name: \"").Append(name).Append("\"\n")
+                .Append("                value: ").Append(YamlQuote(resolved)).Append('\n');
+        }
+        foreach (var secret in app.Secrets.DistinctBy(s => s.Variable, StringComparer.Ordinal).OrderBy(s => s.Variable, StringComparer.Ordinal))
+        {
+            sb.Append("              - name: \"").Append(secret.Variable).Append("\"\n")
+                .Append("                secretRef: \"").Append(secret.Name).Append("\"\n");
+        }
+        return sb.ToString();
+    }
+
+    private static string BuildSimpleEnvYaml(IReadOnlyDictionary<string, string> variables)
+    {
+        if (variables.Count == 0)
+        {
+            return "";
+        }
+        var sb = new StringBuilder("            env:\n");
+        foreach (var (name, value) in variables.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            sb.Append("              - name: \"").Append(name).Append("\"\n")
+                .Append("                value: ").Append(YamlQuote(value)).Append('\n');
+        }
+        return sb.ToString();
+    }
+
+    private static (string VolumeMounts, string Volumes) BuildVolumesYaml(VolumeMountSpec[] mounts)
+    {
+        if (mounts.Length == 0)
+        {
+            return ("", "");
+        }
+        var vm = new StringBuilder("            volumeMounts:\n");
+        var vol = new StringBuilder("        volumes:\n");
+        foreach (var mount in mounts)
+        {
+            vm.Append("              - volumeName: \"").Append(mount.Volume).Append("\"\n")
+                .Append("                mountPath: \"").Append(mount.MountPath).Append("\"\n");
+            vol.Append("          - name: \"").Append(mount.Volume).Append("\"\n")
+                .Append("            storageType: AzureFile\n")
+                .Append("            storageName: \"").Append(mount.EnvironmentStorage).Append("\"\n")
+                .Append("            mountOptions: \"").Append(mount.MountOptions).Append("\"\n");
+        }
+        return (vm.ToString(), vol.ToString());
     }
 
     private static string DeterministicGuid(string input)
@@ -706,18 +649,20 @@ public static partial class PulumiStackSynthesizer
         return new Guid(hash.AsSpan(0, 16)).ToString();
     }
 
-    private static void AppendTags(StringBuilder sb, IReadOnlyDictionary<string, string> tags, int indent)
+    private static string BuildTagsYaml(IReadOnlyDictionary<string, string> tags, int indent)
     {
         if (tags.Count == 0)
         {
-            return;
+            return "";
         }
         var pad = new string(' ', indent);
-        sb.AppendLine($"{pad}tags:");
+        var sb = new StringBuilder();
+        sb.Append(pad).Append("tags:\n");
         foreach (var (k, v) in tags.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            sb.AppendLine($"{pad}  \"{k}\": {YamlQuote(v)}");
+            sb.Append(pad).Append("  \"").Append(k).Append("\": ").Append(YamlQuote(v)).Append('\n');
         }
+        return sb.ToString();
     }
 
     private static string YamlQuote(string value)

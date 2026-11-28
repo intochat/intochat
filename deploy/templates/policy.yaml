@@ -1,0 +1,21 @@
+resources:
+  "{{defLogical}}":
+    type: azure-native:authorization:PolicyDefinition
+    properties:
+      policyDefinitionName: "{{policyName}}"
+      displayName: "{{displayName}}"
+      description: "{{description}}"
+      mode: "{{mode}}"
+      policyType: "{{policyType}}"
+      policyRule:
+        # {{policyRule}}
+  "{{assignLogical}}":
+    type: azure-native:authorization:PolicyAssignment
+    properties:
+      policyAssignmentName: "{{policyName}}"
+      displayName: "{{displayName}}"
+      description: "{{assignmentDescription}}"
+      scope: "{{subscriptionScope}}"
+      policyDefinitionId: "${{{defLogical}}.id}"
+      enforcementMode: Default
+      # {{notScopes}}

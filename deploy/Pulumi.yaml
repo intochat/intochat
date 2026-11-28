@@ -1,6 +1,6 @@
-name: {{stackProjectName}}
+name: intochat-os
 runtime: yaml
-description: IntoChat OS ({{env}}) Azure infrastructure synthesized from InstallConfig and ModuleManifests (zero SessionPool).
+description: "IntoChat OS ({{env}}) Azure infrastructure synthesized from InstallConfig and ModuleManifests (zero SessionPool)."
 
 variables:
   clientConfig:
@@ -21,7 +21,7 @@ variables:
         accountName: "${{{storageLogical}}.name}"
 
 resources:
-{{resources}}
+  # {{resources}}
 
 outputs:
   resourceGroupName:
@@ -41,10 +41,10 @@ outputs:
   osImage:
     value: "{{osImage}}"
   osMinReplicas:
-    value: {{osMinReplicas}}
+    value: "{{osMinReplicas}}"
   osMaxReplicas:
-    value: {{osMaxReplicas}}
+    value: "{{osMaxReplicas}}"
   moduleSecretsCount:
-    value: {{moduleSecretsCount}}
+    value: "{{moduleSecretsCount}}"
   moduleVariablesCount:
-    value: {{moduleVariablesCount}}
+    value: "{{moduleVariablesCount}}"

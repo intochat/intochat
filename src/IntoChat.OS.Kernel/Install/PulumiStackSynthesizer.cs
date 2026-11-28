@@ -239,6 +239,30 @@ public static partial class PulumiStackSynthesizer
             PulumiAssets.AzRetryScript,
             utf8NoBom,
             cancellationToken);
+        var policiesDirectory = Path.Combine(outputDirectory, "policies");
+        Directory.CreateDirectory(policiesDirectory);
+        await File.WriteAllTextAsync(
+            Path.Combine(policiesDirectory, $"{PolicyDenyAcaSessionPoolsSuffix}.json"),
+            PulumiAssets.PolicyDenyAcaSessionPoolsJson,
+            utf8NoBom,
+            cancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(policiesDirectory, $"{PolicyDenyAcaDedicatedAndScaleSuffix}.json"),
+            PulumiAssets.PolicyDenyAcaDedicatedAndScaleJson,
+            utf8NoBom,
+            cancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Combine(policiesDirectory, $"{PolicyDenyExpensiveComputeAndDbSkusSuffix}.json"),
+            PulumiAssets.PolicyDenyExpensiveComputeAndDbSkusJson,
+            utf8NoBom,
+            cancellationToken);
+        var runbooksDirectory = Path.Combine(outputDirectory, "runbooks");
+        Directory.CreateDirectory(runbooksDirectory);
+        await File.WriteAllTextAsync(
+            Path.Combine(runbooksDirectory, $"{CostBreakerRunbookName}.ps1"),
+            PulumiAssets.CostBreakerRunbookScript,
+            utf8NoBom,
+            cancellationToken);
     }
 
     public static JsonObject ExportImportEntries(PulumiStackPlan plan)

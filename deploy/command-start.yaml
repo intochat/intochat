@@ -1,11 +1,12 @@
-  {{logical}}:
+resources:
+  "{{logical}}":
     type: command:local:Command
     options:
-      dependsOn: [{{dependsOn}}]
+      dependsOn: ["{{dependsOn}}"]
     properties:
       interpreter: ["/bin/sh", "-c"]
       triggers: ["{{trigger}}"]
       create: |
         app="{{appName}}"; group="{{groupName}}"
-{{azRetry}}
-{{startBody}}
+        # {{azRetry}}
+        # {{startBody}}
