@@ -974,26 +974,6 @@
             },
             {
               "kind": "appTile",
-              "key": "catalog-usage",
-              "appId": "usage",
-              "title": "Usage",
-              "icon": "wallet",
-              "category": "System",
-              "launch": 0,
-              "dock": null,
-              "appKind": "compiled",
-              "description": "This brain's compute spending over the last 30 days.",
-              "command": {
-                "target": ".",
-                "signal": "desktop.open",
-                "args": {
-                  "app": "usage"
-                }
-              },
-              "automationName": "Usage"
-            },
-            {
-              "kind": "appTile",
               "key": "catalog-vectorcraft",
               "appId": "vectorcraft",
               "title": "VectorCraft",
