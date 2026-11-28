@@ -513,8 +513,8 @@ internal static partial class ArtCraftWebEndpoints
     <p style="margin:0;font-size:13.5px;color:#9aa7bd">{{ArtCraftCatalog.All.Count}} studios in one suite. Open a file and the hub hands it to the studio that reads its extension, or pick a studio.</p>
     <form id="artcraft-router" style="display:flex;gap:8px;margin-top:14px;max-width:640px">
       <input id="artcraft-doc" name="doc" placeholder="/work/poster.psd, /work/cut.mp4, /work/model.step" autocomplete="off"
-        style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid #242e42;background:#0e131d;color:#e6ecf5;font:13px ui-monospace,monospace">
-      <button type="submit" style="padding:10px 16px;border-radius:8px;border:none;background:#6366F1;color:#fff;font-weight:700;cursor:pointer">Open</button>
+        style="flex:1;padding:10px 12px;border-radius:8px;border:1px solid #242e42;background:#0e131d;color:#e6ecf5;font:13px Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums">
+      <button type="submit" style="padding:10px 16px;border-radius:8px;border:none;background:#e87a48;color:#fff;font-weight:700;cursor:pointer">Open</button>
     </form>
     <div id="artcraft-route" role="status" style="font-size:12.5px;color:#9aa7bd;margin-top:8px;min-height:18px"></div>
   </header>

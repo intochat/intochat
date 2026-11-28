@@ -7,7 +7,7 @@ namespace IntoChat.OS.Modules.Identity.Secrets;
 // The vault of an unclaimed try-* guest: process RAM only, never written to disk, a neuron or Postgres. A guest's principal is its
 // brain id, so entries are keyed by that owner and live exactly as long as the registry keeps the brain: every write and every
 // count first drops owners whose ephemeral brain has expired or been evicted, and a read of an expired owner forgets it. Claiming
-// the brain hands the entries to the durable vault once (Drain) and forgets them.
+// the brain hands the entries to the durable vault (PromoteAsync) and then forgets them.
 internal sealed class EphemeralSecretStore(Func<IBrainResidencyRegistry?> registry)
 {
     internal const int MaxSecretsPerBrain = 32;
@@ -66,13 +66,27 @@ internal sealed class EphemeralSecretStore(Func<IBrainResidencyRegistry?> regist
         }
     }
 
-    // Takes every entry of owner out of RAM, for promotion into the durable vault on claim.
-    public GuestSecret[] Drain(string owner)
+    // Moves owner's RAM secrets into the durable vault on claim: a name the vault already holds keeps the vault's value (the
+    // claiming person's own secret is never overwritten), every other name is stored, and RAM forgets the guest only once every
+    // write succeeded. A failed write leaves RAM as it was, so the claim can fail and be retried without losing anything.
+    public async Task<int> PromoteAsync(string owner, Func<string, Task<bool>> durableHolds, Func<GuestSecret, Task> storeDurably)
     {
+        ArgumentNullException.ThrowIfNull(durableHolds);
+        ArgumentNullException.ThrowIfNull(storeDurably);
+        GuestSecret[] snapshot;
         lock (gate)
         {
-            return owners.Remove(owner, out var secrets) ? [.. secrets.Values] : [];
+            snapshot = owners.TryGetValue(owner, out var secrets) ? [.. secrets.Values] : [];
         }
+        var stored = 0;
+        foreach (var secret in snapshot)
+        {
+            if (await durableHolds(secret.Name).ConfigureAwait(false)) { continue; }
+            await storeDurably(secret).ConfigureAwait(false);
+            stored++;
+        }
+        Forget(owner);
+        return stored;
     }
 
     public void Forget(string owner)

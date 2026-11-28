@@ -75,16 +75,54 @@ public sealed class GuestSecretVaultFacts
     }
 
     [Fact]
-    public async Task ClaimDrainsTheGuestsSecretsOutOfRam()
+    public async Task ClaimMovesTheGuestsSecretsIntoTheDurableVaultAndThenOutOfRam()
     {
         var (vault, store, _, ambient, guest, _) = Arrange();
         ambient.Current = Edge.Guest(guest, guest, new BrainId(guest));
         await vault.Set("muncly-token", "Muncly", "sk-live-guest-value", Ct);
+        await vault.Set("openai", "OpenAI", "sk-guest-openai", Ct);
+        var durable = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var drained = store.Drain(guest);
+        var stored = await store.PromoteAsync(guest, name => Task.FromResult(durable.ContainsKey(name)),
+            secret => { durable[secret.Name] = secret.Value; return Task.CompletedTask; });
 
-        Assert.Equal("sk-live-guest-value", Assert.Single(drained).Value);
+        Assert.Equal(2, stored);
+        Assert.Equal("sk-live-guest-value", durable["muncly-token"]);
         Assert.Equal(0, store.Count);
+    }
+
+    [Fact]
+    public async Task ClaimNeverOverwritesASecretTheOwnerAlreadyHolds()
+    {
+        var (vault, store, _, ambient, guest, _) = Arrange();
+        ambient.Current = Edge.Guest(guest, guest, new BrainId(guest));
+        await vault.Set("openai", "OpenAI", "sk-guest-openai", Ct);
+        await vault.Set("muncly-token", "Muncly", "sk-live-guest-value", Ct);
+        var durable = new Dictionary<string, string>(StringComparer.Ordinal) { ["openai"] = "sk-owner-own-key" };
+
+        var stored = await store.PromoteAsync(guest, name => Task.FromResult(durable.ContainsKey(name)),
+            secret => { durable[secret.Name] = secret.Value; return Task.CompletedTask; });
+
+        Assert.Equal(1, stored);
+        Assert.Equal("sk-owner-own-key", durable["openai"]);
+        Assert.Equal("sk-live-guest-value", durable["muncly-token"]);
+    }
+
+    [Fact]
+    public async Task AFailedDurableWriteKeepsEveryGuestSecretInRam()
+    {
+        var (vault, store, _, ambient, guest, _) = Arrange();
+        ambient.Current = Edge.Guest(guest, guest, new BrainId(guest));
+        var stored = (await vault.Set("muncly-token", "Muncly", "sk-live-guest-value", Ct)).Secret!;
+        await vault.Set("openai", "OpenAI", "sk-guest-openai", Ct);
+        var writes = 0;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.PromoteAsync(guest, _ => Task.FromResult(false),
+            _ => ++writes == 2 ? throw new InvalidOperationException("vault unavailable") : Task.CompletedTask));
+
+        Assert.Equal(2, store.Count);
+        ambient.Current = Edge.App("muncly", new Actor.Person(guest, guest), new BrainId(guest));
+        Assert.Equal("sk-live-guest-value", (await vault.Resolve(stored, Ct)).Value);
     }
 
     [Fact]

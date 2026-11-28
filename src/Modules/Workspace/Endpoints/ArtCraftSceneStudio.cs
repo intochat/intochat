@@ -34,10 +34,10 @@ internal static class ArtCraftSceneStudio
     body { display: grid; grid-template-rows: auto 1fr; }
     header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid #242e42; }
     header strong { border-left: 3px solid {{accent}}; padding-left: 10px; font-size: 15px; }
-    header .doc { font-family: ui-monospace, monospace; color: #9ca3af; }
+    header .doc { font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #9ca3af; }
     button { background: #161c2a; color: #e6ecf5; border: 1px solid #242e42; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
     button.primary { background: {{accent}}; color: #0b0e14; border: none; font-weight: 700; }
-    #stats { margin-left: auto; color: #9aa7bd; font-family: ui-monospace, monospace; }
+    #stats { margin-left: auto; color: #9aa7bd; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
     canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
   </style>
 </head>
@@ -50,7 +50,7 @@ internal static class ArtCraftSceneStudio
     <button id="reset">Reset view</button>
     <button id="save" class="primary">Save OBJ</button>
     <span id="stats" role="status"></span>
-    <code style="color:#6f7d95" title="Headless runs of this studio">{{cli}}</code>
+    <span style="color:#6f7d95;font-variant-numeric:tabular-nums" title="Headless runs of this studio">{{cli}}</span>
   </header>
   <canvas id="viewport" aria-label="{{title}} scene viewport" title="Drag to orbit, wheel to zoom ({{extensions}})"></canvas>
   <script>

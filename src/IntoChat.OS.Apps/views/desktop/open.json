@@ -958,7 +958,7 @@
               "appId": "gallery",
               "title": "UI Gallery",
               "icon": "layout-grid",
-              "category": "Studio",
+              "category": "Developer",
               "launch": 0,
               "dock": null,
               "appKind": "compiled",

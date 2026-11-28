@@ -70,17 +70,22 @@ internal sealed class BrainClaimService(
             var provision = await identity.ClaimEphemeralBrain(ephemeralBrainId, ownerPrincipalId, displayName, carriedGrants)
                 .WaitAsync(ct).ConfigureAwait(false);
 
+            // The guest's RAM-only secrets move into the claiming owner's durable vault before the brain is promoted, so a failed
+            // write fails the claim with the RAM secrets intact; a name the owner already holds keeps the owner's value.
+            if (guestSecrets is not null)
+            {
+                var vault = neurons.Vault(ownerPrincipalId);
+                await guestSecrets.PromoteAsync(
+                    ephemeralBrainId,
+                    name => OwnerHolds(vault, ownerPrincipalId, name),
+                    secret => edge.AsKernel(BrainId.Kernel, () => vault.Set(secret.Name, secret.Label, secret.Value))).ConfigureAwait(false);
+            }
+
             await edge.AsKernel(new BrainId(ephemeralBrainId), async () =>
             {
                 await neurons.Brain(ephemeralBrainId).Claim(ownerPrincipalId, provision.Member.AccountId).WaitAsync(ct).ConfigureAwait(false);
                 return true;
             }).ConfigureAwait(false);
-
-            // The guest's RAM-only secrets move into the claiming owner's durable vault, then leave RAM.
-            foreach (var secret in guestSecrets?.Drain(ephemeralBrainId) ?? [])
-            {
-                await edge.AsKernel(BrainId.Kernel, () => neurons.Vault(ownerPrincipalId).Set(secret.Name, secret.Label, secret.Value)).ConfigureAwait(false);
-            }
 
             ephemeral.MarkPromoted(ephemeralBrainId, ownerPrincipalId);
             return provision.Member;
@@ -88,6 +93,21 @@ internal sealed class BrainClaimService(
         finally
         {
             ephemeral.EndClaim(ephemeralBrainId);
+        }
+    }
+
+    // Whether the owner's durable vault already holds name: a resolve that finds nothing is the only answer that lets a guest
+    // secret in; any other failure propagates and fails the claim.
+    private async Task<bool> OwnerHolds(DigitalBrain.Identity.Local.Vault.IVault vault, string owner, string name)
+    {
+        try
+        {
+            await edge.AsKernel(BrainId.Kernel, () => vault.Resolve(Secrets.EphemeralSecretStore.Reference(owner, name, name))).ConfigureAwait(false);
+            return true;
+        }
+        catch (InvalidOperationException error) when (error.Message.Contains("not present", StringComparison.Ordinal))
+        {
+            return false;
         }
     }
 }
