@@ -143,9 +143,9 @@ internal sealed class TurnRunner(
 
     // Recall and structured memory/UI context slices run before the turn is planned, so the loop's read sees what they wrote.
     // Independent slices (recall, session+working-memory, ui-state) overlap via Task.WhenAll while preserving deterministic writes.
-    public Task Hydrate(string[] contexts, string query, string? memoryScopeKey = null)
+    public Task Hydrate(string[] contexts, string query, string? memoryScopeKey = null, string? squadScopeKey = null)
     {
-        var recall = WriteRecall(contexts, query, memoryScopeKey);
+        var recall = WriteRecall(contexts, query, memoryScopeKey, squadScopeKey);
         var sessionAndWorkingMemory = WriteSessionAndWorkingMemory(contexts);
         var uiState = WriteUiState(contexts);
         return Task.WhenAll(recall, sessionAndWorkingMemory, uiState);
@@ -178,61 +178,35 @@ internal sealed class TurnRunner(
         catch (Exception error) { logger.LogWarning(error, "Session journal milestone could not be recorded."); }
     }
 
-    public async Task RecordIsolatedEpisode(string? memoryScopeKey, string agentId, string? userText, string? replyText)
-    {
-        if (string.IsNullOrWhiteSpace(memoryScopeKey))
-        {
-            return;
-        }
-
-        if (!IntoChat.OS.Modules.Apps.BotMemoryScope.IsValidBotMemoryKey(memoryScopeKey))
-        {
-            throw new UnauthorizedAccessException($"Isolated memory key '{memoryScopeKey}' is outside memory/bots/{{appId}}.");
-        }
-
-        var prompt = userText?.Trim() ?? string.Empty;
-        var reply = replyText?.Trim() ?? string.Empty;
-        if (prompt.Length == 0 && reply.Length == 0)
-        {
-            return;
-        }
-
-        var summary = prompt.Length > 0 && reply.Length > 0
-            ? $"User: {TruncateEpisode(prompt, 400)} | Reply: {TruncateEpisode(reply, 400)}"
-            : TruncateEpisode(prompt.Length > 0 ? prompt : reply, 600);
-        try
-        {
-            await context.Get<IMemory>(new NeuronId(owner.Brain, "ai.memory", memoryScopeKey))
-                .CaptureEpisode(string.IsNullOrWhiteSpace(agentId) ? "specialist" : agentId.Trim(), summary, importance: 6);
-        }
-        catch (Exception error)
-        {
-            logger.LogWarning(error, "Isolated bot memory episode could not be recorded for {MemoryScopeKey}.", memoryScopeKey);
-        }
-    }
-
-    private static string TruncateEpisode(string text, int maxLength)
-        => text.Length <= maxLength ? text : text[..maxLength];
-
-    private async Task WriteRecall(string[] keys, string query, string? memoryScopeKey)
+    private async Task WriteRecall(string[] keys, string query, string? memoryScopeKey, string? squadScopeKey)
     {
         var ids = ContextsNamed(keys, "memory.recall");
         if (ids.Length == 0) { return; }
 
-        var targetMemoryKey = "memory";
-        if (memoryScopeKey is not null)
+        string[] scopes;
+        if (memoryScopeKey is null)
         {
-            if (!IntoChat.OS.Modules.Apps.BotMemoryScope.IsValidBotMemoryKey(memoryScopeKey))
-            {
-                logger.LogWarning("Rejected invalid isolated memory scope key '{MemoryScopeKey}'; skipping recall.", memoryScopeKey);
-                return;
-            }
-            targetMemoryKey = memoryScopeKey;
+            scopes = [MemoryScopes.BrainSystemKey];
+        }
+        else if (MemoryScopes.IsAgentAssignable(memoryScopeKey))
+        {
+            scopes = MemoryScopes.ReadLattice(memoryScopeKey);
+        }
+        else
+        {
+            logger.LogWarning("Rejected invalid memory scope key '{MemoryScopeKey}'; skipping recall.", memoryScopeKey);
+            return;
+        }
+
+        // A squad room's shared scope joins the lattice of every agent seated in it.
+        if (squadScopeKey is not null && MemoryScopes.TryParse(squadScopeKey, out var squadKind, out _) && squadKind == MemoryScopeKind.SquadShared)
+        {
+            scopes = [.. scopes, squadScopeKey];
         }
 
         try
         {
-            var pack = await context.Get<IMemory>(new NeuronId(owner.Brain, "ai.memory", targetMemoryKey)).RecallPack(query, null, 5);
+            var pack = await RecallAcross(scopes, query);
             foreach (var id in ids)
             {
                 var ctx = context.Get<IAgentContext>(id);
@@ -258,6 +232,16 @@ internal sealed class TurnRunner(
             }
         }
         catch (Exception error) { logger.LogWarning(error, "Memory recall could not be written; the turn runs without it."); }
+    }
+
+    // Owner rules come from every readable scope; recalled items are merged by score with the agent's own scope first on ties.
+    private async Task<MemoryRecallPack> RecallAcross(string[] scopes, string query)
+    {
+        var packs = await Task.WhenAll(scopes.Select(scope => context.Get<IMemory>(new NeuronId(owner.Brain, "ai.memory", scope)).RecallPack(query, null, 5)));
+        if (packs.Length == 1) { return packs[0]; }
+        return new MemoryRecallPack(
+            [.. packs.SelectMany(static p => p.OwnerRules).DistinctBy(static r => r.Id).Take(12)],
+            [.. packs.SelectMany(static p => p.RecalledItems).DistinctBy(static h => h.Text).OrderByDescending(static h => h.Score).Take(5)]);
     }
 
     private async Task WriteWorkingMemory(string[] keys, string? journalProjectBrief)

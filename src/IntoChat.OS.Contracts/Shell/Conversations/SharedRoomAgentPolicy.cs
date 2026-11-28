@@ -333,6 +333,7 @@ public static partial class SharedRoomAgentPolicy
             OperationApps = null,
             ToolSources = null,
             MemoryScopeKey = null,
+            PreferredContracts = null,
         };
     }
 
@@ -345,6 +346,7 @@ public static partial class SharedRoomAgentPolicy
             || definition.OperationApps is not null
             || definition.ToolSources is not null
             || definition.MemoryScopeKey is not null
+            || definition.PreferredContracts is not null
             || definition.Contracts.Any(c => !IsRoomSafeContract(c)))
         {
             throw new InvalidOperationException("SharedRoomAgentPolicy violated private-brain isolation invariants.");

@@ -42,4 +42,9 @@ public sealed record AgentDefinition
     /// Optional normalized <c>@handle</c> (e.g. <c>@architect</c>, <c>@coder</c>) used for Squad <c>@mention</c> routing and participant chips.
     /// </summary>
     public string? Handle { get; init; }
+    /// <summary>
+    /// Optional contracts whose tools are always offered when the turn's tool router narrows the set. A preference only ranks:
+    /// every contract in <see cref="Contracts"/> stays callable.
+    /// </summary>
+    public string[]? PreferredContracts { get; init; }
 }

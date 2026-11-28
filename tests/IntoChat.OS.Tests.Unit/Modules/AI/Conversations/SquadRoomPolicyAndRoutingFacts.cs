@@ -343,8 +343,8 @@ public sealed class SquadRoomPolicyAndRoutingFacts
 
         // Seat both specialists (without live MCP/contract surface in local TestOS) and verify IsolatedBotScope memory isolation.
         Assert.Contains(typeof(IntoChat.OS.Modules.Apps.Tasks.ITasks).FullName!, alphaDefWithTools.Contracts);
-        var alphaDef = alphaDefWithTools with { ToolSources = null, Contracts = [] };
-        var betaDef = betaDefWithTools with { ToolSources = null, Contracts = [] };
+        var alphaDef = alphaDefWithTools with { ToolSources = null, Contracts = [], PreferredContracts = null };
+        var betaDef = betaDefWithTools with { ToolSources = null, Contracts = [], PreferredContracts = null };
 
         var convId = new NeuronId(OwnerBrain, IConversation.Type, "conversations/squad-isolation");
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain)))

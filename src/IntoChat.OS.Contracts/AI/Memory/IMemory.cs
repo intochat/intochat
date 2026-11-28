@@ -60,6 +60,36 @@ public sealed record MemorySnapshot(
     public MemoryGraphEdge[] Edges { get; init; } = [];
 }
 
+/// <summary>One rung-1 hit: a short snippet and a <see cref="Ref"/> (<c>{scope}#{id}</c>) that <see cref="IMemory.Expand"/> opens.</summary>
+public sealed record MemorySearchHit(
+    string Ref,
+    string Scope,
+    string Kind,
+    string Snippet,
+    double Score,
+    DateTimeOffset RecordedAt);
+
+/// <summary>Rung 2: the whole item behind a hit plus the items linked to it by entity, subject, graph edge or time.</summary>
+public sealed record MemoryExpansion(
+    string Ref,
+    string Scope,
+    string Kind,
+    string Text,
+    MemorySearchHit[] Neighbors);
+
+public sealed record MemoryTranscriptEntry(
+    string EntryId,
+    string Speaker,
+    DateTimeOffset At,
+    string Text);
+
+/// <summary>Rung 3: the exact bounded window of one turn read from an owner-trusted conversation log.</summary>
+public sealed record MemoryTranscript(
+    string ConversationId,
+    string TurnId,
+    MemoryTranscriptEntry[] Entries,
+    bool Truncated);
+
 [DigitalBrain.Signal("ai.memory.changed")]
 public sealed record MemoryChanged(
     long Revision,
@@ -100,4 +130,16 @@ public interface IMemory
     [Description("Recall both scoped owner rules (Slot P2) and hybrid top-K memories (Slot P6) for a turn.")]
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<MemoryRecallPack> RecallPack(string query, string? activeScope = null, int limit = 5);
+
+    [Description("Rung 1 of recall: short ranked snippets (lexical, vector, graph, authority and recency) across the scopes this memory may read. Open a hit with ai_memory_expand when its snippet is not enough.")]
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false);
+
+    [Description("Rung 2 of recall: the full text of one search hit by its ref, with the items linked to it.")]
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4);
+
+    [Description("Rung 3 of recall: the exact entries of one turn (its run id) of an owner-trusted conversation, with up to 'around' neighbouring turns either side.")]
+    [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
+    Task<MemoryTranscript> ReadTranscript(string conversationId, string turnId, int around = 1);
 }

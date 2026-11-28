@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using DigitalBrain;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.State;
+using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
@@ -22,11 +25,16 @@ internal sealed record MemoryState(
 [Neuron("ai.memory", State = "memory")]
 internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 {
-    private const int MaxEpisodes = 256;
-    private const int MaxFacts = 512;
-    private const int MaxNotes = 512;
-    private const int MaxEdges = 1024;
+    internal const int MaxEpisodes = 1024;
+    internal const int MaxFacts = 4096;
+    internal const int MaxNotes = 2048;
+    private const int MaxEdges = 4096;
     private const double MinSemanticThreshold = 0.22;
+    internal static readonly TimeSpan RecencyHalfLife = TimeSpan.FromDays(14);
+    private const int SnippetCharacters = 240;
+    private const int MaxSearchLimit = 32;
+    private const int MaxTranscriptEntries = 48;
+    private const int MaxTranscriptEntryCharacters = 2_000;
 
     private readonly IMemoryEmbedder _embedder;
 
@@ -52,8 +60,15 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         ArgumentException.ThrowIfNullOrWhiteSpace(summary);
 
         var clamped = Math.Clamp(importance, 1, 10);
+        // Content-addressed: a redelivered consolidation signal or a repeated capture of the same episode is one episode.
+        var id = ContentId("episode", agent.Trim(), summary.Trim());
+        if (State.Episodes.FirstOrDefault(e => e.Id == id) is { } known)
+        {
+            return known;
+        }
+
         var episode = new MemoryEpisode(
-            Guid.NewGuid().ToString("N"),
+            id,
             agent.Trim(),
             summary.Trim(),
             clamped,
@@ -71,14 +86,15 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 
         var clamped = Math.Clamp(importance, 1, 10);
         var fact = new MemoryFact(
-            Guid.NewGuid().ToString("N"),
+            ContentId("fact", subject.Trim().ToLowerInvariant(), text.Trim().ToLowerInvariant()),
             subject.Trim(),
             text.Trim(),
             clamped,
             Context.Time.GetUtcNow());
         var existing = State.Facts
-            .Where(f => !string.Equals(f.Subject, fact.Subject, StringComparison.OrdinalIgnoreCase)
-                     || !string.Equals(f.Text, fact.Text, StringComparison.OrdinalIgnoreCase))
+            .Where(f => f.Id != fact.Id
+                     && (!string.Equals(f.Subject, fact.Subject, StringComparison.OrdinalIgnoreCase)
+                         || !string.Equals(f.Text, fact.Text, StringComparison.OrdinalIgnoreCase)))
             .Append(fact)
             .TakeLast(MaxFacts)
             .ToArray();
@@ -218,13 +234,30 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             return new MemoryRecallPack(ownerRules, []);
         }
 
+        var hits = (await Candidates(query, inferredScope, limit).ConfigureAwait(true))
+            .Select(static c => new MemoryRecallHit(c.Id, c.Kind, c.Text, c.Score))
+            .ToList();
+
+        var ordered = hits
+            .OrderByDescending(h => h.Score)
+            .ThenBy(h => h.Id, StringComparer.Ordinal)
+            .Take(limit)
+            .ToArray();
+
+        return new MemoryRecallPack(ownerRules, ordered);
+    }
+
+    // Every local item that matches the query: BM25-style lexical overlap, cosine similarity and 2-hop entity activation, then
+    // personalized PageRank from this scope's own knowledge store, whose hit replaces the lexical hit for the same item.
+    private async Task<List<Candidate>> Candidates(string query, string? inferredScope, int graphLimit)
+    {
         var terms = HybridMemoryScorer.Tokenize(query);
         var queryEmbedding = await _embedder.EmbedAsync(query).ConfigureAwait(true);
         var queryLocalEmbedding = queryEmbedding.Length == HybridMemoryEmbedder.LocalDimension
             ? queryEmbedding
             : HybridMemoryEmbedder.LocalDeterministicEmbed(query);
 
-        var hits = new List<MemoryRecallHit>();
+        var hits = new List<Candidate>();
 
         // 1. Hybrid score over Notes (BM25 lexical + cosine similarity + 2-hop entity graph activation).
         foreach (var note in State.Notes)
@@ -249,7 +282,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var score = raw * (1.0 + (note.Importance / 20.0)) * scopeBoost;
             if (score > 0.08)
             {
-                hits.Add(new MemoryRecallHit(note.Id, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", score));
+                hits.Add(new Candidate(note.Id, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", score, note.RecordedAt, note.Trust == MemoryTrust.Owner));
             }
         }
 
@@ -273,7 +306,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var score = raw * (1.0 + (fact.Importance / 20.0));
             if (score > 0.08)
             {
-                hits.Add(new MemoryRecallHit(fact.Id, "fact", $"{fact.Subject}: {fact.Text}", score));
+                hits.Add(new Candidate(fact.Id, "fact", $"{fact.Subject}: {fact.Text}", score, fact.RecordedAt, Owner: false));
             }
         }
 
@@ -297,28 +330,259 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             var score = raw * (1.0 + (episode.Importance / 20.0));
             if (score > 0.08)
             {
-                hits.Add(new MemoryRecallHit(episode.Id, "episode", episode.Summary, score));
+                hits.Add(new Candidate(episode.Id, "episode", episode.Summary, score, episode.RecordedAt, Owner: false));
             }
         }
 
         // 4. Graph hits from the knowledge store replace the lexical hit for the same fact and add facts reached by relations.
         if (TryGetStore() is { } store)
         {
-            foreach (var hit in await store.SemanticSearchAsync(query, limit).ConfigureAwait(true))
+            foreach (var hit in await store.SemanticSearchAsync(query, graphLimit).ConfigureAwait(true))
             {
+                var known = hits.FirstOrDefault(h => h.Id == hit.Node.Id);
                 hits.RemoveAll(h => h.Id == hit.Node.Id);
                 var text = hit.AssociativePath is { Count: > 1 } path ? $"{hit.Node.Label} (via {string.Join(" → ", path)})" : hit.Node.Label;
-                hits.Add(new MemoryRecallHit(hit.Node.Id, "fact", text, hit.RelevanceScore));
+                hits.Add(new Candidate(hit.Node.Id, "fact", text, hit.RelevanceScore, known?.RecordedAt ?? hit.Node.CreatedAt, known?.Owner ?? false));
             }
         }
 
-        var ordered = hits
-            .OrderByDescending(h => h.Score)
-            .ThenBy(h => h.Id, StringComparer.Ordinal)
-            .Take(limit)
-            .ToArray();
+        return hits;
+    }
 
-        return new MemoryRecallPack(ownerRules, ordered);
+    private sealed record Candidate(string Id, string Kind, string Text, double Score, DateTimeOffset RecordedAt, bool Owner);
+
+    // Rung 1. Owner-confirmed items outrank agent-written ones, and an item loses half its recency weight every 14 days
+    // (down to a floor, so an old owner rule still surfaces). Each lattice scope is asked for its own hits only.
+    public async Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false)
+    {
+        if (string.IsNullOrWhiteSpace(query) || limit <= 0)
+        {
+            return [];
+        }
+
+        var bounded = Math.Min(limit, MaxSearchLimit);
+        var now = Context.Time.GetUtcNow();
+        var hits = (await Candidates(query, InferRepoScope(query), bounded).ConfigureAwait(true))
+            .Select(c => new MemorySearchHit(
+                RefOf(Id.Key, c.Id),
+                Id.Key,
+                c.Kind,
+                Snippet(c.Text),
+                Ranked(c.Score, c.Owner, c.RecordedAt, now),
+                c.RecordedAt))
+            .ToList();
+
+        if (!ownScopeOnly)
+        {
+            foreach (var scope in MemoryScopes.ReadLattice(Id.Key).Skip(1))
+            {
+                hits.AddRange(await Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", scope)).Search(query, bounded, ownScopeOnly: true).ConfigureAwait(true));
+            }
+        }
+
+        return [.. hits
+            .OrderByDescending(h => h.Score)
+            .ThenBy(h => h.Ref, StringComparer.Ordinal)
+            .Take(bounded)];
+    }
+
+    internal static double Ranked(double score, bool owner, DateTimeOffset recordedAt, DateTimeOffset now)
+    {
+        var ageDays = Math.Max(0, (now - recordedAt).TotalDays);
+        var recency = 0.35 + (0.65 * Math.Pow(0.5, ageDays / RecencyHalfLife.TotalDays));
+        var authority = owner ? 1.2 : 1.0;
+        return score * recency * authority;
+    }
+
+    // Rung 2. A ref names its scope: one outside this memory's lattice is refused, one inside it is opened by its own scope.
+    public async Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4)
+    {
+        if (!TryParseRef(hitRef, out var scope, out var itemId))
+        {
+            throw new ArgumentException($"'{hitRef}' is not a memory search ref ('{{scope}}#{{id}}').", nameof(hitRef));
+        }
+
+        if (!string.Equals(scope, Id.Key, StringComparison.Ordinal))
+        {
+            if (!MemoryScopes.CanRead(Id.Key, scope))
+            {
+                throw new UnauthorizedAccessException($"Memory scope '{Id.Key}' cannot read '{scope}'.");
+            }
+
+            return await Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", scope)).Expand(hitRef, neighbors).ConfigureAwait(true);
+        }
+
+        var count = Math.Clamp(neighbors, 0, 12);
+        if (State.Notes.FirstOrDefault(n => n.Id == itemId) is { } note)
+        {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { note.Subject };
+            foreach (var entity in note.Entities ?? []) { keys.Add(entity); }
+            return new MemoryExpansion(hitRef, Id.Key, note.Kind, $"[{note.Scope}] {note.Subject}: {note.Body}", Linked(itemId, keys, count));
+        }
+
+        if (State.Facts.FirstOrDefault(f => f.Id == itemId) is { } fact)
+        {
+            return new MemoryExpansion(hitRef, Id.Key, "fact", $"{fact.Subject}: {fact.Text}",
+                Linked(itemId, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fact.Subject }, count));
+        }
+
+        if (State.Episodes.FirstOrDefault(e => e.Id == itemId) is { } episode)
+        {
+            // An episode's neighbours are the same agent's episodes nearest to it in time.
+            MemorySearchHit[] around = [.. State.Episodes
+                .Where(e => e.Id != episode.Id && string.Equals(e.Agent, episode.Agent, StringComparison.Ordinal))
+                .OrderBy(e => Math.Abs((e.RecordedAt - episode.RecordedAt).Ticks))
+                .Take(count)
+                .Select(e => new MemorySearchHit(RefOf(Id.Key, e.Id), Id.Key, "episode", Snippet(e.Summary), e.Importance, e.RecordedAt))];
+            return new MemoryExpansion(hitRef, Id.Key, "episode", episode.Summary, around);
+        }
+
+        if (TryGetStore() is { } store && await store.GetAsync(itemId).ConfigureAwait(true) is { } node)
+        {
+            return new MemoryExpansion(hitRef, Id.Key, node.Type, node.Label, []);
+        }
+
+        throw new KeyNotFoundException($"Memory item '{hitRef}' was not found.");
+    }
+
+    // Items that share a subject or entity with the opened one, or sit one graph edge away from it.
+    private MemorySearchHit[] Linked(string selfId, HashSet<string> keys, int count)
+    {
+        foreach (var edge in State.Edges)
+        {
+            if (keys.Contains(edge.SourceEntity)) { keys.Add(edge.TargetEntity); }
+            else if (keys.Contains(edge.TargetEntity)) { keys.Add(edge.SourceEntity); }
+        }
+
+        var linked = new List<MemorySearchHit>();
+        foreach (var note in State.Notes)
+        {
+            if (note.Id != selfId && (keys.Contains(note.Subject) || (note.Entities ?? []).Any(keys.Contains)))
+            {
+                linked.Add(new MemorySearchHit(RefOf(Id.Key, note.Id), Id.Key, note.Kind, Snippet($"[{note.Scope}] {note.Subject}: {note.Body}"), note.Importance, note.RecordedAt));
+            }
+        }
+
+        foreach (var fact in State.Facts)
+        {
+            if (fact.Id != selfId && keys.Contains(fact.Subject))
+            {
+                linked.Add(new MemorySearchHit(RefOf(Id.Key, fact.Id), Id.Key, "fact", Snippet($"{fact.Subject}: {fact.Text}"), fact.Importance, fact.RecordedAt));
+            }
+        }
+
+        return [.. linked.OrderByDescending(h => h.Score).ThenByDescending(h => h.RecordedAt).Take(count)];
+    }
+
+    // Rung 3. Only a caller of this brain, only an owner-trusted thread, and only a thread this scope belongs to:
+    // an agent overlay reads the threads its agent is seated in, a squad scope its own room, an app scope none.
+    public async Task<MemoryTranscript> ReadTranscript(string conversationId, string turnId, int around = 1)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(turnId);
+        if (!ConversationId.TryParse(conversationId, out var convId))
+        {
+            throw new ArgumentException($"Invalid conversation id '{conversationId}'.", nameof(conversationId));
+        }
+
+        if (!MemoryScopes.TryParse(Id.Key, out var kind, out var owner) || kind == MemoryScopeKind.AppMemory)
+        {
+            throw new UnauthorizedAccessException($"Memory scope '{Id.Key}' cannot read conversation transcripts.");
+        }
+
+        if (kind == MemoryScopeKind.SquadShared && !string.Equals(owner, convId.Value, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException($"Squad memory '{Id.Key}' reads only its own room.");
+        }
+
+        var view = await Get<IConversation>(new NeuronId(Id.Brain, IConversation.Type, IConversation.KeyOf(convId))).Read().ConfigureAwait(true);
+        if (view.TrustPosture != ThreadTrustPosture.OwnerTrusted)
+        {
+            throw new UnauthorizedAccessException("Transcripts are read only from owner-trusted conversations.");
+        }
+
+        if (kind == MemoryScopeKind.AgentOverlay
+            && !view.SeatedAgents.Any(a => string.Equals(a.AgentId, "agent-" + owner, StringComparison.Ordinal)))
+        {
+            throw new UnauthorizedAccessException($"Agent memory '{Id.Key}' reads only conversations its agent is seated in.");
+        }
+
+        var turn = turnId.Trim();
+        var runs = view.Entries
+            .Select(e => EntryIds.RunOf(e.Id))
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var index = runs.IndexOf(turn);
+        if (index < 0)
+        {
+            throw new KeyNotFoundException($"Turn '{turn}' was not found in conversation '{convId.Value}'.");
+        }
+
+        var span = Math.Clamp(around, 0, 3);
+        var window = runs.Skip(Math.Max(0, index - span)).Take(index - Math.Max(0, index - span) + span + 1).ToHashSet(StringComparer.Ordinal);
+        var entries = view.Entries
+            .Where(e => EntryIds.RunOf(e.Id) is { } run && window.Contains(run))
+            .Select(ToTranscriptEntry)
+            .Where(static e => e.Text.Length > 0)
+            .ToList();
+        var truncated = entries.Count > MaxTranscriptEntries || entries.Any(static e => e.Text.Length > MaxTranscriptEntryCharacters);
+        return new MemoryTranscript(
+            convId.Value,
+            turn,
+            [.. entries.Take(MaxTranscriptEntries).Select(static e => e.Text.Length > MaxTranscriptEntryCharacters ? e with { Text = e.Text[..MaxTranscriptEntryCharacters] } : e)],
+            truncated);
+    }
+
+    private static MemoryTranscriptEntry ToTranscriptEntry(ConversationEntry entry)
+    {
+        var speaker = entry.By switch
+        {
+            Participant.Human human => human.Account.Value,
+            Participant.Assistant assistant => assistant.AgentId,
+            _ => "unknown",
+        };
+        var text = entry switch
+        {
+            Said { Deleted: true } => string.Empty,
+            Said said => said.Text,
+            Called called => $"(tool call {called.Tool}) {called.ArgsJson}",
+            Returned returned => $"(tool result {returned.Tool}, {(returned.Ok ? "ok" : "failed")}) {returned.ResultJson}",
+            Summarized summarized => "(summary) " + summarized.Summary,
+            _ => string.Empty,
+        };
+        return new MemoryTranscriptEntry(entry.Id.Value, speaker, entry.At, text);
+    }
+
+    internal static string RefOf(string scope, string id) => scope + "#" + id;
+
+    internal static bool TryParseRef(string? hitRef, out string scope, out string id)
+    {
+        scope = string.Empty;
+        id = string.Empty;
+        if (string.IsNullOrWhiteSpace(hitRef))
+        {
+            return false;
+        }
+
+        var hash = hitRef.LastIndexOf('#');
+        if (hash <= 0 || hash == hitRef.Length - 1)
+        {
+            return false;
+        }
+
+        scope = hitRef[..hash].Trim();
+        id = hitRef[(hash + 1)..].Trim();
+        return MemoryScopes.IsValid(scope) && id.Length > 0;
+    }
+
+    private static string Snippet(string text) => text.Length <= SnippetCharacters ? text : text[..SnippetCharacters] + "…";
+
+    // SHA-256 over the item's identity, so the same fact or episode written twice is one item.
+    internal static string ContentId(string kind, params string[] parts)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(kind + "\u001f" + string.Join('\u001f', parts)));
+        return Convert.ToHexStringLower(bytes.AsSpan(0, 16));
     }
 
     private Task PersistStateAsync(MemoryState next) => Save(next, new MemoryChanged(next.Revision, next.Episodes.Length, next.Facts.Length)
@@ -326,17 +590,27 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         NoteCount = next.Notes.Length,
     });
 
+    // Each scope has its own knowledge store keyed like the scope, so a specialist, squad or app graph is never the host graph
+    // (only the baseline store, keyed "memory", feeds the brain graph). A malformed scoped key gets no store at all.
     private IKnowledgeStore? TryGetStore()
     {
-        // Isolated specialist bot memory (memory/bots/{appId}) must NEVER read from or write to the shared host knowledge store.
-        if (IntoChat.OS.Modules.Apps.BotMemoryScope.IsBotMemoryKey(Id.Key))
+        string storeKey;
+        if (MemoryScopes.TryParse(Id.Key, out var kind, out _))
+        {
+            storeKey = kind == MemoryScopeKind.BrainSystem ? KnowledgeGraphSource.StoreKey : Id.Key;
+        }
+        else if (Id.Key.StartsWith("memory/", StringComparison.Ordinal))
         {
             return null;
+        }
+        else
+        {
+            storeKey = KnowledgeGraphSource.StoreKey;
         }
 
         try
         {
-            return Get<IKnowledgeStore>(new NeuronId(Id.Brain, "ai.knowledge-store", KnowledgeGraphSource.StoreKey));
+            return Get<IKnowledgeStore>(new NeuronId(Id.Brain, "ai.knowledge-store", storeKey));
         }
         catch (InvalidOperationException)
         {

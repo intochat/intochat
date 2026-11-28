@@ -6,4 +6,8 @@ public sealed class SystemOneOptions
 {
     public string Endpoint { get; set; } = "https://api.typesafe.ai";
     public string Model { get; set; } = "jev-latest";
+
+    // Opt-in pre-turn fast path: a learned Venn precedent at or above FastPathConfidence names the tool the turn is offered first.
+    public bool FastPath { get; set; }
+    public double FastPathConfidence { get; set; } = 0.92;
 }

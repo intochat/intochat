@@ -124,37 +124,6 @@ public static partial class BotMemoryScope
     /// <summary>Returns the canonical isolated memory root key <c>memory/bots/{appId}</c>.</summary>
     public static string RootFor(string appId) => RootPrefix + NormalizeAppId(appId);
 
-    /// <summary>
-    /// Returns the isolated recall context key for a specialist bot so it never shares Ino's recall context.
-    /// Starts with <c>context/</c> so <c>AgentTurnLoop.Absolute</c> resolves it under <c>{brain}/</c>, and ends with
-    /// <c>/context/memory.recall</c> so <c>TurnRunner.ContextsNamed("memory.recall")</c> hydrates it on every turn.
-    /// </summary>
-    public static string RecallContextKeyFor(string appId) => $"context/bots/{NormalizeAppId(appId)}/context/memory.recall";
-
-    /// <summary>Returns <see langword="true"/> when <paramref name="memoryKey"/> lies under <c>memory/bots/</c>.</summary>
-    public static bool IsBotMemoryKey(string? memoryKey)
-        => !string.IsNullOrWhiteSpace(memoryKey)
-            && memoryKey.StartsWith(RootPrefix, StringComparison.Ordinal);
-
-    /// <summary>Returns <see langword="true"/> when <paramref name="memoryKey"/> is a valid canonical <c>memory/bots/{appId}</c> root key.</summary>
-    public static bool IsValidBotMemoryKey(string? memoryKey)
-    {
-        if (string.IsNullOrWhiteSpace(memoryKey) || !memoryKey.StartsWith(RootPrefix, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var suffix = memoryKey[RootPrefix.Length..];
-        if (suffix.Contains('/', StringComparison.Ordinal)
-            || suffix.Contains('\\', StringComparison.Ordinal)
-            || suffix.Contains("..", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return SafeAppIdPattern().IsMatch(suffix);
-    }
-
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", RegexOptions.CultureInvariant)]
     private static partial Regex SegmentPattern();
 
@@ -258,22 +227,43 @@ public static partial class BotMemoryScope
 }
 
 /// <summary>
-/// Fail-closed curated least-privilege contract allowlist for custom specialist bots.
-/// Identity, secrets, custody, settings, host/kernel, confirmation, and device-shell contracts are always denied.
+/// The universal agent capability baseline and the fail-closed allowlist built from it. Every owner-trusted agent (Ino, a custom
+/// specialist, a squad lead or member) acts on the same baseline; agents differ by persona, memory scope and preferred contracts.
+/// A specialist's declared <see cref="AppAgent.AllowedContracts"/> are preferences inside the baseline and never widen it:
+/// identity, secrets, custody, settings, host/kernel, confirmation and device-shell contracts are not in it and are always denied.
+/// A cross-brain shared thread confines every agent to its room tools whatever this baseline says.
 /// </summary>
 public static class AppAgentContractPolicy
 {
     private static readonly string[] CuratedContracts =
     [
+        typeof(IStudio).FullName!,
+        typeof(IData).FullName!,
+        typeof(IFiles).FullName!,
+        typeof(Runs.IRuns).FullName!,
+        typeof(Flows.ICodeOrchestration).FullName!,
+        typeof(ISynapseStudio).FullName!,
+        typeof(IFocus).FullName!,
+        "IntoChat.OS.Modules.AI.Memory.IMemory",
+        "IntoChat.OS.Modules.AI.Memory.IWorkingMemory",
+        "IntoChat.OS.Modules.AI.Memory.ISessionJournal",
+        "IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector",
+        "IntoChat.OS.Modules.AI.Routing.IRouter",
+        "IntoChat.Aspire.IAspire",
+        typeof(Trace.ITraceReader).FullName!,
+        typeof(Flows.IFlows).FullName!,
+        typeof(Tasks.ITasks).FullName!,
+        "IntoChat.OS.Modules.AI.Agents.ISquadTasks",
+        typeof(Flows.IEngineerRuns).FullName!,
+        "IntoChat.OS.Modules.Microsoft.GitHub.IRepository",
+        "IntoChat.OS.Modules.Mcp.IMcpToolConnection",
         "IntoChat.OS.Modules.Web.IWebSearch",
         "IntoChat.OS.Modules.Web.IWebRead",
-        typeof(IData).FullName!,
-        typeof(IFocus).FullName!,
-        typeof(Runs.IRuns).FullName!,
-        typeof(Tasks.ITasks).FullName!,
-        "IntoChat.OS.Modules.Microsoft.GitHub.IRepository",
         "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",
     ];
+
+    /// <summary>The universal agent capability baseline, in the order agents are given it.</summary>
+    public static string[] UniversalBaselineContracts => [.. CuratedContracts];
 
     public static string[] CuratedAllowedContracts => [.. CuratedContracts];
 

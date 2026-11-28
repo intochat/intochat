@@ -18,7 +18,7 @@ public sealed class AgentAppPolicyFacts
     }
 
     [Fact]
-    public void DefinitionBuildsIsolatedAgentDefinitionWithBoundToolSourcesOnly()
+    public void DefinitionGivesASpecialistTheUniversalBaselineWithItsBoundToolSources()
     {
         var manifest = new AppManifest(
             Title: "Treg",
@@ -46,10 +46,12 @@ public sealed class AgentAppPolicyFacts
 
         Assert.Equal("Treg", def.DisplayName);
         Assert.Equal("Track tasks", def.Description);
-        Assert.Equal("Help with treg.", def.Instructions);
+        Assert.StartsWith("Help with treg.", def.Instructions, StringComparison.Ordinal);
+        Assert.Contains(UniversalAgentCapabilities.ToolGuide.Trim(), def.Instructions, StringComparison.Ordinal);
         Assert.Equal(new ModelSelection(Model: "gpt-5.4"), def.Model);
-        Assert.Empty(def.Contracts);
-        Assert.False(def.IncludeComponentOperations);
+        Assert.Equal(AppAgentContractPolicy.UniversalBaselineContracts, def.Contracts);
+        Assert.Null(def.PreferredContracts);
+        Assert.True(def.IncludeComponentOperations);
         Assert.NotNull(def.ToolSources);
         Assert.Equal(["b1/connection/mcp/treg-main"], def.ToolSources);
     }
@@ -149,8 +151,6 @@ public sealed class AgentAppPolicyFacts
     [InlineData("IntoChat.OS.Modules.Apps.IUserSettings")]
     [InlineData("DigitalBrain.Confirmation.IConfirmations")]
     [InlineData("IntoChat.OS.Modules.Devices.IRemotePcResource")]
-    [InlineData("IntoChat.OS.Modules.Apps.Flows.ICodeOrchestration")]
-    [InlineData("IntoChat.OS.Modules.AI.Memory.IMemory")]
     [InlineData("IntoChat.OS.Modules.Apps.IWorkspaceFiles")]
     [InlineData("System.Object")]
     public void AllowedContractsDeniesIdentitySecretsCustodyAndNonCuratedContractsFailClosed(string disallowedContract)
@@ -215,14 +215,17 @@ public sealed class AgentAppPolicyFacts
 
         var def = AgentAppPolicy.Definition(manifest, null, "sql-analyst", brainId: "b1");
 
-        Assert.Equal(["IntoChat.OS.Modules.Apps.IData"], def.Contracts);
+        Assert.Equal(AppAgentContractPolicy.UniversalBaselineContracts, def.Contracts);
+        Assert.Equal(["IntoChat.OS.Modules.Apps.IData"], def.PreferredContracts ?? []);
         Assert.Equal(["b1/connection/mcp/sql"], def.ToolSources ?? []);
         Assert.Equal("memory/bots/sql-analyst", def.MemoryScopeKey);
-        Assert.Equal(["context/bots/sql-analyst/context/memory.recall"], def.Contexts);
+        Assert.Equal(UniversalAgentCapabilities.SpecialistContexts("sql-analyst"), def.Contexts);
+        var recall = Assert.Single(def.Contexts, static key => key.EndsWith("/context/memory.recall", StringComparison.Ordinal));
         Assert.Equal(
             "b1/context/bots/sql-analyst/context/memory.recall",
-            IntoChat.OS.Modules.AI.Agents.AgentTurnLoop.Absolute("b1", def.Contexts[0]));
-        Assert.False(def.IncludeComponentOperations);
+            IntoChat.OS.Modules.AI.Agents.AgentTurnLoop.Absolute("b1", recall));
+        Assert.DoesNotContain("context/memory.recall", def.Contexts);
+        Assert.True(def.IncludeComponentOperations);
 
         // Cross-brain tool source is denied fail-closed.
         Assert.Throws<UnauthorizedAccessException>(() => AgentAppPolicy.Definition(manifest, null, "sql-analyst", brainId: "other-brain"));

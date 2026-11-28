@@ -159,6 +159,9 @@ public sealed class TurnRunnerHydrateFacts
         public Task<MemoryNote> PromoteNote(string noteId) => throw new NotSupportedException();
         public Task<MemoryGraphEdge> LinkEntities(string sourceEntity, string relation, string targetEntity, double weight = 1.0) => throw new NotSupportedException();
         public Task<MemoryRecallHit[]> Recall(string query, int limit = 5) => throw new NotSupportedException();
+        public Task<MemorySearchHit[]> Search(string query, int limit = 8, bool ownScopeOnly = false) => throw new NotSupportedException();
+        public Task<MemoryExpansion> Expand(string hitRef, int neighbors = 4) => throw new NotSupportedException();
+        public Task<MemoryTranscript> ReadTranscript(string conversationId, string turnId, int around = 1) => throw new NotSupportedException();
     }
 
     private sealed class FakeSessionJournal(Func<Task<SessionReturningView>> onRead) : ISessionJournal
