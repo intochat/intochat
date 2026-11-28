@@ -420,6 +420,22 @@ bool isAllowedOpenWindowUri(Uri? uri) =>
     !uri.hasPort &&
     !uri.hasFragment;
 
+/// `os://window/{path}` for the shell's own sheets: `/secure` (Secret Vault)
+/// and `/save-brain` (Save My Brain).
+bool isWindowUri(Uri? uri, String path) =>
+    uri != null &&
+    uri.scheme == 'os' &&
+    uri.host == 'window' &&
+    uri.path == path &&
+    uri.userInfo.isEmpty &&
+    !uri.hasPort &&
+    !uri.hasFragment;
+
+final RegExp _secretNamePattern = RegExp(r'^[A-Za-z0-9._/-]{1,128}$');
+
+/// A vault secret name an `os://window/secure` intent may preset.
+bool isValidSecretName(String name) => _secretNamePattern.hasMatch(name);
+
 bool isValidIntentAppKey(String key) => _intentAppKeyPattern.hasMatch(key);
 
 bool isTapBrainInput(String kind) => kind == 'tap';

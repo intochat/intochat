@@ -297,13 +297,13 @@ void main() {
       expect(find.text('Viewport: brain-1/apps/ino/view'), findsOneWidget);
       expect(find.text('Viewport: brain-1/apps/files/view'), findsOneWidget);
 
-      // Clicking 3D Brain button in OsBar minimizes all windows to show 3D neural desktop
-      await tester.tap(find.text('3D Brain'));
+      // Clicking Brain button in OsBar minimizes all windows to show 3D neural desktop
+      await tester.tap(find.text('Brain'));
       await tester.pump();
       expect(find.byType(WindowFrame), findsNothing);
 
-      // Clicking 3D Brain again restores windows
-      await tester.tap(find.text('3D Brain'));
+      // Clicking Brain again restores windows
+      await tester.tap(find.text('Brain'));
       await tester.pump();
       expect(find.byType(WindowFrame), findsNWidgets(2));
     },

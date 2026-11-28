@@ -151,19 +151,15 @@ const List<GuestPlatformDownload> kGuestPlatformDownloads = [
   ),
 ];
 
-/// Sleek, non-blocking top status pill rendered in the shell chrome while the
-/// active session is running on an ephemeral/guest brain.
+/// Compact guest status chip (TTL + `Save My Brain`) shown while the active
+/// session runs on an ephemeral/guest brain. The desktop docks it into the OS
+/// bar's status tray; app downloads live in the account menu
+/// ([showDownloadAppsDialog]), never on this chip.
 class GuestStatusPill extends StatelessWidget {
-  const GuestStatusPill({
-    super.key,
-    this.remaining,
-    this.onSaveBrain,
-    this.onDownloadApp,
-  });
+  const GuestStatusPill({super.key, this.remaining, this.onSaveBrain});
 
   final Duration? remaining;
   final VoidCallback? onSaveBrain;
-  final VoidCallback? onDownloadApp;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +171,7 @@ class GuestStatusPill extends StatelessWidget {
 
     final content = Container(
       key: const ValueKey('guest-status-pill'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: c.chrome,
         borderRadius: pillRadius,
@@ -230,12 +226,6 @@ class GuestStatusPill extends StatelessWidget {
                 label: 'Save My Brain →',
                 primary: true,
                 onTap: onSaveBrain,
-              ),
-              _PillActionButton(
-                key: const ValueKey('guest-pill-download-app'),
-                label: 'Download App ↓',
-                primary: false,
-                onTap: onDownloadApp,
               ),
             ],
           ),
@@ -773,64 +763,58 @@ class _AssetChipState extends State<_AssetChip> {
   }
 }
 
-/// Shared Day-0 guest status pill and download modal overlay layers used by
-/// both `WorkspaceApp` (non-desktop roots) and `LiveDesktopShell` (Compact,
-/// Medium, and Expanded shells).
+/// Opens the desktop & mobile downloads as a dialog (account menu,
+/// Settings > General).
+Future<void> showDownloadAppsDialog(
+  BuildContext context, {
+  void Function(Uri url)? onOpenUrl,
+  Uri? downloadHubUri,
+}) => showGeneralDialog<void>(
+  context: context,
+  barrierDismissible: true,
+  barrierLabel: 'Download apps',
+  barrierColor: Colors.transparent,
+  pageBuilder: (dialogContext, _, _) => DownloadAppModal(
+    onClose: () => Navigator.of(dialogContext).pop(),
+    onOpenUrl: onOpenUrl,
+    downloadHubUri: downloadHubUri,
+  ),
+);
+
+/// The guest status chip for shells without an OS bar (Compact, Medium and
+/// non-desktop roots): docked at the bottom edge, clear of window title bars.
 class GuestChromeOverlay extends StatelessWidget {
   const GuestChromeOverlay({
     super.key,
     required this.showPill,
-    required this.downloadModalOpen,
-    required this.onDownloadApp,
-    required this.onCloseDownloadModal,
     this.remaining,
     this.onSaveBrain,
-    this.onOpenUrl,
-    this.downloadHubUri,
     this.useSafeArea = false,
   });
 
   final bool showPill;
-  final bool downloadModalOpen;
-  final VoidCallback onDownloadApp;
-  final VoidCallback onCloseDownloadModal;
   final Duration? remaining;
   final VoidCallback? onSaveBrain;
-  final void Function(Uri url)? onOpenUrl;
-  final Uri? downloadHubUri;
   final bool useSafeArea;
 
   @override
   Widget build(BuildContext context) {
-    if (!showPill && !downloadModalOpen) {
+    if (!showPill) {
       return const SizedBox.shrink();
     }
     final pill = Align(
-      alignment: Alignment.topCenter,
-      child: GuestStatusPill(
-        remaining: remaining,
-        onSaveBrain: onSaveBrain,
-        onDownloadApp: onDownloadApp,
-      ),
+      alignment: Alignment.bottomCenter,
+      child: GuestStatusPill(remaining: remaining, onSaveBrain: onSaveBrain),
     );
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        if (showPill)
-          Positioned(
-            top: 10,
-            left: 16,
-            right: 16,
-            child: useSafeArea ? SafeArea(child: pill) : pill,
-          ),
-        if (downloadModalOpen)
-          Positioned.fill(
-            child: DownloadAppModal(
-              onClose: onCloseDownloadModal,
-              onOpenUrl: onOpenUrl,
-              downloadHubUri: downloadHubUri,
-            ),
-          ),
+        Positioned(
+          bottom: 10,
+          left: 16,
+          right: 16,
+          child: useSafeArea ? SafeArea(top: false, child: pill) : pill,
+        ),
       ],
     );
   }

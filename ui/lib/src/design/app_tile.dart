@@ -234,13 +234,11 @@ class IcAppIcon extends StatelessWidget {
   static final Map<String, IcAppIconSpec> builtInSpecs = Map.unmodifiable({
     'ino': const IcAppIconSpec(
       appId: 'ino',
-      title: 'Ino',
-      category: 'Intelligence',
+      title: 'Chat',
+      category: 'Social',
       gradientTop: Color(0xFF3D7EFF),
       gradientBottom: Color(0xFF1948C8),
-      icon: LucideIcons.sparkles,
-      useInoStar: true,
-      brandGlyph: IcBrandGlyph.inoStar,
+      icon: LucideIcons.messageSquare,
     ),
     'aspire': IcAppIconSpec(
       appId: 'aspire',

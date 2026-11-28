@@ -201,13 +201,13 @@
                   "kind": "appTile",
                   "key": "dock-ino",
                   "appId": "ino",
-                  "title": "Ino",
-                  "icon": "sparkles",
-                  "category": "Intelligence",
+                  "title": "Chat",
+                  "icon": "message-square",
+                  "category": "Social",
                   "launch": 0,
                   "dock": 1,
                   "appKind": "compiled",
-                  "description": "Talk to your brain, use its capabilities, query databases, and create apps.",
+                  "description": "Chat with friends, DMs, encrypted rooms, squads and agents, with @Ino, your universal OS agent, pinned first.",
                   "command": {
                     "target": ".",
                     "signal": "desktop.open",
@@ -215,7 +215,7 @@
                       "app": "ino"
                     }
                   },
-                  "automationName": "Ino"
+                  "automationName": "Chat"
                 },
                 {
                   "kind": "appTile",
@@ -418,13 +418,13 @@
               "kind": "appTile",
               "key": "catalog-ino",
               "appId": "ino",
-              "title": "Ino",
-              "icon": "sparkles",
-              "category": "Intelligence",
+              "title": "Chat",
+              "icon": "message-square",
+              "category": "Social",
               "launch": 0,
               "dock": 1,
               "appKind": "compiled",
-              "description": "Talk to your brain, use its capabilities, query databases, and create apps.",
+              "description": "Chat with friends, DMs, encrypted rooms, squads and agents, with @Ino, your universal OS agent, pinned first.",
               "command": {
                 "target": ".",
                 "signal": "desktop.open",
@@ -432,7 +432,7 @@
                   "app": "ino"
                 }
               },
-              "automationName": "Ino"
+              "automationName": "Chat"
             },
             {
               "kind": "appTile",

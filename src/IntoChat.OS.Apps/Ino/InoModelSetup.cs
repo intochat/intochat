@@ -615,10 +615,10 @@ internal static class InoModelSetup
     public static AppBundle BuildBundle(Type compiledType) => AppBundle.FromScreen<InoApp>(
         "ino",
         "3.6.0",
-        description: "Talk to your brain, use its capabilities, query databases, and create apps.",
+        description: "Chat with friends, DMs, encrypted rooms, squads and agents, with @Ino, your universal OS agent, pinned first.",
         operations:
         [
-            new("open", "Show Ino."),
+            new("open", "Show Chat with @Ino pinned first."),
             new("send", "Send a message to Ino's conversation."),
             new("retry", "Regenerate the last reply."),
             new("stop", "Stop the running turn."),

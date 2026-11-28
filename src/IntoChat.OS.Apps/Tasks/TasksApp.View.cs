@@ -102,9 +102,9 @@ public sealed partial class TasksApp
                     t.Id,
                     stage,
                     t.Title,
-                    string.IsNullOrWhiteSpace(t.Description) ? $"Owner: {t.Owner}" : t.Description,
+                    string.IsNullOrWhiteSpace(t.Description) ? null : t.Description,
                     t.Tag,
-                    t.Owner))),
+                    ActorDisplay.Name(t.Owner)))),
         ];
         var selected = cards.Any(c => string.Equals(c.Id, state.SelectedTaskId, StringComparison.Ordinal))
             ? state.SelectedTaskId
@@ -135,10 +135,10 @@ public sealed partial class TasksApp
     {
         QueryTableRow[] rows =
         [
-            .. visible.Select(t => new QueryTableRow(t.Id, [t.Id, t.Title, TasksWorkspaceState.StageTitle(t.Stage), t.Owner, t.Tag])),
+            .. visible.Select(t => new QueryTableRow(t.Id, [t.Id, t.Title, TasksWorkspaceState.StageTitle(t.Stage), ActorDisplay.Name(t.Owner), t.Tag])),
         ];
         var selected = rows.Any(r => string.Equals(r.Id, state.SelectedTaskId, StringComparison.Ordinal)) ? state.SelectedTaskId : null;
-        return new QueryTableProps("Workspace Tasks & Brain Flows", TableColumns, Rows: rows, SelectedRowId: selected);
+        return new QueryTableProps("Tasks", TableColumns, Rows: rows, SelectedRowId: selected);
     }
 
     private static Node RenderRootCore(
@@ -157,7 +157,11 @@ public sealed partial class TasksApp
 
         var toolbar = RenderTopBar(controls, state, approvals, issueDrafts);
         var sidebar = RenderSidebar(state, visible, liveFlows, approvals);
-        var inspector = RenderRightInspector(controls, state, liveFlows, approvals, confirmations, issueDrafts);
+        // The inspector stays collapsed until a card or flow is picked, so the board's columns get the width.
+        var hasSelection = state.SelectedTask is not null || state.SelectedFlowId is { Length: > 0 };
+        Node? inspector = hasSelection || confirmations.Length > 0 || approvals.Length > 0 || issueDrafts.Length > 0
+            ? RenderRightInspector(controls, state, liveFlows, approvals, confirmations, issueDrafts)
+            : null;
 
         var body = activeTab switch
         {
@@ -208,7 +212,7 @@ public sealed partial class TasksApp
                 .Small()
                 .Style(OsMixStyles.FilterPill(isWaitingFilter))
                 .Sends(new TasksToggleStatusFilter("Waiting")),
-            (isInoOwner ? PrimaryButton("Owner: ino") : GhostButton("Owner: ino"))
+            (isInoOwner ? PrimaryButton("@Ino's") : GhostButton("@Ino's"))
                 .Key("tasks:filter:ino")
                 .Small()
                 .Style(OsMixStyles.FilterPill(isInoOwner))
@@ -222,18 +226,11 @@ public sealed partial class TasksApp
                 .Small()
                 .Style(s => s.Elevation(UiElevation.Raised).Motion(UiMotion.Spring))
                 .Sends(new TasksAddTask()),
-            new Button("tasks:open-ino", "Ino ↗", Intent: AppSignals.OpenApp("ino", state.SelectedFlowId))
+            new Button("tasks:open-ino", "Ask @Ino", Intent: AppSignals.OpenApp("ino", state.SelectedFlowId))
             {
                 Small = true,
                 Icon = Icons.Sparkles,
-                AutomationName = "Open Ino",
-                Style = OsMixStyles.LinkAction(),
-            },
-            new Button("tasks:open-creator", "Creator ↗", Intent: AppSignals.OpenApp("creator", state.SelectedFlowId))
-            {
-                Small = true,
-                Icon = "git-branch",
-                AutomationName = "Open Creator",
+                AutomationName = "Ask @Ino",
                 Style = OsMixStyles.LinkAction(),
             },
         ];
@@ -247,7 +244,7 @@ public sealed partial class TasksApp
         {
             return new Column(
             [
-                Banner("Domain rule refused command", string.Join(" ", lastRejection.Messages), tone: "error"),
+                Banner("That change was not allowed", string.Join(" ", lastRejection.Messages), tone: "error"),
                 stageNeuron,
             ])
             {
@@ -348,7 +345,7 @@ public sealed partial class TasksApp
         {
             children.Add(HStack(Space.Xs)[
                 StatusPill(StageStatusKind(selectedTask.Stage), TasksWorkspaceState.StageTitle(selectedTask.Stage)),
-                StatusPill(StatusKind.Idle, $"Owner: {selectedTask.Owner}"),
+                StatusPill(StatusKind.Idle, ActorDisplay.Name(selectedTask.Owner)),
                 StatusPill(StatusKind.Idle, selectedTask.Tag)
             ]);
             if (!string.IsNullOrWhiteSpace(selectedTask.Description))
@@ -397,10 +394,10 @@ public sealed partial class TasksApp
             children.Add(CodeBlock("Unit Source", src, maxHeight: 220));
         }
 
-        // SHA-Bound & Person-Gated Confirmations (IConfirmation)
+        // Person-gated confirmations: only a signed-in person resolves them.
         children.Add(SectionHeader(
-            "Confirmations (Person Gate)",
-            "Human Person confirmation required for SHA-bound & destructive gates"));
+            "Needs your OK",
+            "Changes that wait for you to confirm"));
         if (confirmations.Length > 0 || approvals.Length > 0)
         {
             foreach (var conf in confirmations)
@@ -410,7 +407,7 @@ public sealed partial class TasksApp
                 var isFocused = string.Equals(state.FocusedConfirmationId, conf.PlanId, StringComparison.Ordinal);
                 children.Add(HStack(Space.Xs)[
                     StatusPill(isFocused ? StatusKind.Working : StatusKind.NeedsYou, shaBadge),
-                    MutedText(conf.Plan.RequiresPerson ? "Person-only rule enforced" : $"Plan: {conf.PlanId}")
+                    MutedText(conf.Plan.RequiresPerson ? "Only you can confirm this" : conf.Plan.Title)
                 ]);
                 var visual = VisualCatalog.ForApproval(conf.Plan.TargetLabel);
                 children.Add(new ApprovalCardNode(
@@ -440,10 +437,10 @@ public sealed partial class TasksApp
         }
         else
         {
-            children.Add(MutedText("No pending SHA-bound confirmations. Only a signed-in human Person may resolve confirmation gates."));
+            children.Add(MutedText("Nothing waiting for you."));
         }
 
-        // Pending GitHub Issue Triage Comment Drafts ({brain}/connection/github/*)
+        // Pending GitHub issue comment drafts, read from the brain's GitHub connections.
         var activeTab = TasksWorkspaceState.NormalizeTab(state.ActiveTab);
         var draftKeyPrefix = activeTab is "approvals" or "details" ? "inspector:" : string.Empty;
         var orphanEscalations = state.EscalatedIssues
@@ -451,10 +448,10 @@ public sealed partial class TasksApp
             .ToArray();
 
         children.Add(SectionHeader(
-            "GitHub Issue Triage Drafts",
+            "GitHub issue replies",
             issueDrafts.Length > 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{issueDrafts.Length} DraftForApproval preview(s)")
-                : "Synced from connection/github/*"));
+                ? string.Create(CultureInfo.InvariantCulture, $"{issueDrafts.Length} draft(s) to review")
+                : "From your GitHub connection"));
         if (issueDrafts.Length > 0)
         {
             foreach (var draft in issueDrafts)
@@ -464,7 +461,7 @@ public sealed partial class TasksApp
         }
         else
         {
-            children.Add(MutedText("No pending GitHub issue triage comment drafts."));
+            children.Add(MutedText("No issue replies waiting."));
         }
 
         foreach (var escalated in orphanEscalations)
@@ -557,12 +554,12 @@ public sealed partial class TasksApp
 
         if (lastRejection is not null)
         {
-            sections.Add(Banner("Domain rule refused command", string.Join(" ", lastRejection.Messages), tone: "error"));
+            sections.Add(Banner("That change was not allowed", string.Join(" ", lastRejection.Messages), tone: "error"));
         }
 
         sections.Add(Banner(
-            "Human Person Confirmation Rules",
-            "SHA-bound PR approvals, synapse capability installs, and DraftForApproval GitHub issue comments require an authenticated human Person.",
+            "Only you can confirm these",
+            "Pull request approvals, new capabilities and GitHub replies wait here until you, signed in, say yes.",
             tone: "neutral"));
 
         if (confirmations.Length > 0 || approvals.Length > 0)

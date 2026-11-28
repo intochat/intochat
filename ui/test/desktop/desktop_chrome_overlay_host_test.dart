@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/desktop_adaptive_shell.dart';
 import 'package:intochat_os_flutter_shell/desktop/desktop_overlays.dart';
@@ -74,19 +73,17 @@ void main() {
 
   group('DesktopChromeOverlayHost', () {
     testWidgets(
-      'owns guest download modal lifecycle, invokes before-open hook, and closes on Escape',
+      'docks the guest chip at the bottom edge with Save My Brain and no download action',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(1280, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
 
-        var beforeOpenCount = 0;
         var saveTapped = false;
 
         await tester.pumpWidget(
           _wrapOverlay(
             Positioned.fill(
               child: DesktopChromeOverlayHost(
-                onBeforeOpenDownloadModal: () => beforeOpenCount++,
                 guestChrome: DesktopGuestChromeConfig(
                   showPill: true,
                   remaining: const Duration(hours: 12),
@@ -100,22 +97,15 @@ void main() {
 
         expect(find.byType(GuestStatusPill), findsOneWidget);
         expect(find.text('Guest Brain · Temp RAM · 12h'), findsOneWidget);
-        expect(find.byType(DownloadAppModal), findsNothing);
+        expect(find.textContaining('Download'), findsNothing);
+        expect(
+          tester.getCenter(find.byType(GuestStatusPill)).dy,
+          greaterThan(400),
+        );
 
         await tester.tap(find.byKey(const ValueKey('guest-pill-save-brain')));
         await tester.pump();
         expect(saveTapped, isTrue);
-
-        await tester.tap(find.byKey(const ValueKey('guest-pill-download-app')));
-        await tester.pump();
-        expect(beforeOpenCount, 1);
-        expect(find.byType(DownloadAppModal), findsOneWidget);
-
-        await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
-        await tester.pump();
-        await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
-        await tester.pump();
-        expect(find.byType(DownloadAppModal), findsNothing);
       },
     );
 

@@ -48,6 +48,16 @@ sealed class ShellActivation {
     if (kind == 'account') {
       return const AccountActivation();
     }
+    if (kind == 'save-brain') {
+      return const SaveBrainActivation();
+    }
+    if (kind == 'secret-vault') {
+      return SecretVaultActivation(
+        brainId: brainId,
+        name: _nonEmptyString(raw['name']),
+        label: _nonEmptyString(raw['label']),
+      );
+    }
     if (kind == 'lobby-ended') {
       return const LobbyEndedActivation();
     }
@@ -321,6 +331,52 @@ final class ConnectionsActivation extends ShellActivation {
     if (connectorId != null) 'connector': connectorId,
     if (connectionId != null) 'connection': connectionId,
   };
+}
+
+/// Starts Save My Brain for a guest brain (`os://window/save-brain`).
+@immutable
+final class SaveBrainActivation extends ShellActivation {
+  const SaveBrainActivation();
+
+  @override
+  Map<String, dynamic> toWireMap({String? brainId}) => const {
+    'kind': 'save-brain',
+  };
+
+  @override
+  bool operator ==(Object other) => other is SaveBrainActivation;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// Opens the Secret Vault sheet (`os://window/secure`): the person types a
+/// secret that goes straight to their vault and never into neuron state.
+@immutable
+final class SecretVaultActivation extends ShellActivation {
+  const SecretVaultActivation({this.brainId, this.name, this.label});
+
+  final String? brainId;
+  final String? name;
+  final String? label;
+
+  @override
+  Map<String, dynamic> toWireMap({String? brainId}) => {
+    'kind': 'secret-vault',
+    if ((brainId ?? this.brainId) case final String b) 'brainId': b,
+    'name': ?name,
+    'label': ?label,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is SecretVaultActivation &&
+      other.brainId == brainId &&
+      other.name == name &&
+      other.label == label;
+
+  @override
+  int get hashCode => Object.hash(brainId, name, label);
 }
 
 /// Opens an `os://window/open?...` URI from a client-gated intent.

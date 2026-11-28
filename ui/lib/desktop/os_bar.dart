@@ -41,6 +41,7 @@ class OsBar extends StatelessWidget {
     this.onOpenCompute,
     this.onOpenClock,
     this.profileMenu,
+    this.statusChip,
   });
 
   final BarLayout barLayout;
@@ -73,6 +74,10 @@ class OsBar extends StatelessWidget {
   final VoidCallback? onOpenCompute;
   final VoidCallback? onOpenClock;
   final Widget? profileMenu;
+
+  /// A compact status chip docked at the start of the status tray (the guest
+  /// TTL and `Save My Brain`), so nothing floats over window title bars.
+  final Widget? statusChip;
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +155,7 @@ class OsBar extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          '3D Brain',
+                          'Brain',
                           style: UiType.textStyle(
                             11.5,
                             weight: FontWeight.w600,
@@ -191,20 +196,29 @@ class OsBar extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: _StatusTray(
-                stylePreset: stylePreset,
-                themeStudioOpen: themeStudioOpen,
-                notifications: notifications,
-                presence: presence,
-                tokensToday: tokensToday,
-                connected: connected,
-                onCycleStylePreset: onCycleStylePreset,
-                onToggleThemeStudio: onToggleThemeStudio,
-                onOpenNotifications: onOpenNotifications,
-                onOpenCompute: onOpenCompute,
-                onOpenSettings: onOpenSettings,
-                onOpenClock: onOpenClock,
-                profileMenu: profileMenu,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (statusChip case final Widget chip) ...[
+                    chip,
+                    const SizedBox(width: 6),
+                  ],
+                  _StatusTray(
+                    stylePreset: stylePreset,
+                    themeStudioOpen: themeStudioOpen,
+                    notifications: notifications,
+                    presence: presence,
+                    tokensToday: tokensToday,
+                    connected: connected,
+                    onCycleStylePreset: onCycleStylePreset,
+                    onToggleThemeStudio: onToggleThemeStudio,
+                    onOpenNotifications: onOpenNotifications,
+                    onOpenCompute: onOpenCompute,
+                    onOpenSettings: onOpenSettings,
+                    onOpenClock: onOpenClock,
+                    profileMenu: profileMenu,
+                  ),
+                ],
               ),
             ),
           ),

@@ -90,8 +90,8 @@ class BrainSynapse3D {
 class BrainScene3D extends StatefulWidget {
   const BrainScene3D({
     super.key,
-    this.nodes = defaultCluster,
-    this.synapses = defaultSynapses,
+    this.nodes = const [],
+    this.synapses = const [],
     this.selectedId,
     this.onSelectNode,
     this.interactive = true,
@@ -122,138 +122,6 @@ class BrainScene3D extends StatefulWidget {
   final IcBrainShaderMode? shaderMode;
   final int pulseEpoch;
   final double ambientOpacity;
-
-  static const List<BrainNode3D> defaultCluster = [
-    BrainNode3D(
-      id: 'ino',
-      label: 'Ino Coordinator',
-      uri: 'neuron://local/ino/main',
-      kind: BrainNodeKind.assistant,
-      position: (0.0, 0.0, 0.0),
-      status: BrainNodeStatus.working,
-      subtitle: 'Orchestrating 4 active synapses',
-      moduleId: 'IntoChat.OS.Assistant',
-      signalsPerMin: 142,
-      appId: 'ino',
-    ),
-    BrainNode3D(
-      id: 'claude-sonnet',
-      label: 'Claude 4.5 Sonnet',
-      uri: 'neuron://anthropic/claude-sonnet-4-5',
-      kind: BrainNodeKind.model,
-      position: (-0.58, -0.34, 0.42),
-      status: BrainNodeStatus.working,
-      subtitle: 'Streaming LFP cards · 68 tok/s',
-      moduleId: 'IntoChat.AI.Anthropic',
-      signalsPerMin: 96,
-      appId: 'ino',
-    ),
-    BrainNode3D(
-      id: 'files-store',
-      label: 'Files Vault',
-      uri: 'neuron://local/storage/files',
-      kind: BrainNodeKind.storage,
-      position: (0.62, -0.26, 0.35),
-      status: BrainNodeStatus.active,
-      subtitle: '1,284 artifacts indexed',
-      moduleId: 'IntoChat.OS.Storage',
-      signalsPerMin: 38,
-      appId: 'files',
-    ),
-    BrainNode3D(
-      id: 'crm-sync',
-      label: 'Salesforce Sync',
-      uri: 'neuron://apps/crm/pipeline-q2',
-      kind: BrainNodeKind.app,
-      position: (-0.52, 0.46, -0.30),
-      status: BrainNodeStatus.needsYou,
-      subtitle: 'Awaiting discount approval (18%)',
-      moduleId: 'IntoChat.Apps.CRM',
-      signalsPerMin: 19,
-      appId: 'post',
-    ),
-    BrainNode3D(
-      id: 'sandbox-csharp',
-      label: 'C# App Sandbox',
-      uri: 'neuron://runtime/sandbox/csharp',
-      kind: BrainNodeKind.compute,
-      position: (0.54, 0.44, -0.38),
-      status: BrainNodeStatus.active,
-      subtitle: 'Orleans grain pool · 12ms p99',
-      moduleId: 'DigitalBrain.Sandbox',
-      signalsPerMin: 64,
-      appId: 'creator',
-    ),
-    BrainNode3D(
-      id: 'memory-graph',
-      label: 'Semantic Memory',
-      uri: 'neuron://local/memory/episodic',
-      kind: BrainNodeKind.storage,
-      position: (0.06, -0.64, -0.48),
-      status: BrainNodeStatus.active,
-      subtitle: 'Vector recall · 99.4% hit',
-      moduleId: 'DigitalBrain.Memory',
-      signalsPerMin: 51,
-      appId: 'friends',
-    ),
-    BrainNode3D(
-      id: 'deploy-gate',
-      label: 'BDD Scenario Gate',
-      uri: 'neuron://runtime/testing/bdd-gate',
-      kind: BrainNodeKind.workflow,
-      position: (-0.12, 0.66, 0.48),
-      status: BrainNodeStatus.active,
-      subtitle: '14/14 [Scenario] green',
-      moduleId: 'DigitalBrain.Testing',
-      signalsPerMin: 27,
-      appId: 'gallery',
-    ),
-  ];
-
-  static const List<BrainSynapse3D> defaultSynapses = [
-    BrainSynapse3D(
-      fromId: 'ino',
-      toId: 'claude-sonnet',
-      signalLabel: 'LfpPromptSignal',
-      active: true,
-    ),
-    BrainSynapse3D(
-      fromId: 'ino',
-      toId: 'files-store',
-      signalLabel: 'ReadArtifactSignal',
-      active: true,
-    ),
-    BrainSynapse3D(
-      fromId: 'ino',
-      toId: 'crm-sync',
-      signalLabel: 'ApprovalRequestSignal',
-      active: true,
-    ),
-    BrainSynapse3D(
-      fromId: 'ino',
-      toId: 'sandbox-csharp',
-      signalLabel: 'CompileAppSignal',
-      active: true,
-    ),
-    BrainSynapse3D(
-      fromId: 'ino',
-      toId: 'memory-graph',
-      signalLabel: 'RecallContextSignal',
-      active: false,
-    ),
-    BrainSynapse3D(
-      fromId: 'sandbox-csharp',
-      toId: 'deploy-gate',
-      signalLabel: 'VerifyScenarioSignal',
-      active: true,
-    ),
-    BrainSynapse3D(
-      fromId: 'claude-sonnet',
-      toId: 'memory-graph',
-      signalLabel: 'EmbedEpisodeSignal',
-      active: false,
-    ),
-  ];
 
   @override
   State<BrainScene3D> createState() => _BrainScene3DState();
@@ -1166,5 +1034,60 @@ class _BrainScenePainter extends CustomPainter {
       oldDelegate.synapses != synapses;
 }
 
-const List<BrainNode3D> defaultBrainNodes = BrainScene3D.defaultCluster;
-const List<BrainSynapse3D> defaultBrainSynapses = BrainScene3D.defaultSynapses;
+/// A Fibonacci-sphere point for the [index]th of [count] nodes, normalized to
+/// [-1, 1] and pulled in as the count grows so the sphere stays inside the frame.
+(double, double, double) fibonacciSpherePoint(int index, int count) {
+  if (count <= 1) return (0.0, 0.0, 0.0);
+  final y = 1 - (2 * index + 1) / count;
+  final ring = math.sqrt(1 - y * y);
+  final theta = math.pi * (3 - math.sqrt(5)) * index;
+  const r = 0.78;
+  return (r * ring * math.cos(theta), r * y, r * ring * math.sin(theta));
+}
+
+/// The live brain of a desktop or an app: a core node and one node per
+/// [members] entry on a Fibonacci sphere, each wired to the core. A member
+/// in [active] carries a live pulse; one in [working] a rolling gold trail, so
+/// the scene shows the recent hops instead of sitting still.
+({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) liveBrainTopology({
+  required BrainNode3D core,
+  required List<BrainNode3D> members,
+  Set<String> active = const {},
+  Set<String> working = const {},
+}) {
+  final nodes = <BrainNode3D>[core];
+  final synapses = <BrainSynapse3D>[];
+  for (var i = 0; i < members.length; i++) {
+    final m = members[i];
+    final isWorking = working.contains(m.id);
+    final isActive = isWorking || active.contains(m.id);
+    nodes.add(
+      BrainNode3D(
+        id: m.id,
+        label: m.label,
+        uri: m.uri,
+        kind: m.kind,
+        position: fibonacciSpherePoint(i, members.length),
+        status: isWorking
+            ? BrainNodeStatus.working
+            : isActive
+            ? BrainNodeStatus.active
+            : m.status,
+        subtitle: m.subtitle,
+        moduleId: m.moduleId,
+        signalsPerMin: m.signalsPerMin,
+        appId: m.appId,
+      ),
+    );
+    synapses.add(
+      BrainSynapse3D(
+        fromId: core.id,
+        toId: m.id,
+        signalLabel: m.subtitle,
+        active: isActive,
+        trailStep: isWorking ? 0 : null,
+      ),
+    );
+  }
+  return (nodes: nodes, synapses: synapses);
+}

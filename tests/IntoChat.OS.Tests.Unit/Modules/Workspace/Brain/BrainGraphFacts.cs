@@ -66,4 +66,27 @@ public sealed class BrainGraphFacts
         Assert.Equal("edge:*→ada/notes/default:note.added", BrainGraph.EdgeKey("*", "ada/notes/default", "note.added"));
         Assert.Equal("pulse:t1", BrainGraph.PulseKey("t1"));
     }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(25)]
+    [InlineData(120)]
+    public void NodesSpreadOverASphereThatGrowsWithTheirCount(int count)
+    {
+        var points = BrainGraph.Layout(count);
+
+        Assert.Equal(count, points.Length);
+        Assert.Contains(points, point => point.Z != 0);
+        var closest = double.MaxValue;
+        for (var i = 0; i < count; i++)
+        {
+            for (var j = i + 1; j < count; j++)
+            {
+                var (dx, dy, dz) = (points[i].X - points[j].X, points[i].Y - points[j].Y, points[i].Z - points[j].Z);
+                closest = Math.Min(closest, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+            }
+        }
+        Assert.True(closest >= 90, $"closest pair {closest:0.0} apart among {count}");
+    }
 }
+

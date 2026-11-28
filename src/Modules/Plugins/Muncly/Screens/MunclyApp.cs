@@ -250,7 +250,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
 
             var setupCard = Card(
                 "Connect Muncly CRM",
-                "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm. Your Bearer token is sealed in your vault via SecretRef.")
+                "Bring your Muncly CRM workspace and its tools into your brain. Your token is sealed in your vault; apps only see a reference.")
                 .Style(OsMixStyles.Card())[
                 VStack(Space.Md)[
                     !string.IsNullOrWhiteSpace(state.ConnectionDetail)
@@ -260,10 +260,16 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 ]
             ];
 
+            // A centred 520px card, not a full-width bar.
+            var centred = new Column([new Row([FlexSpacer(), setupCard, FlexSpacer()]) { Extents = [0, ConnectCardWidth, 0] }])
+            {
+                Padding = 32,
+            };
+
             return AppShell(
                 "muncly-shell",
                 sidebar: null,
-                body: setupCard,
+                body: centred,
                 toolbar: null,
                 inspector: null,
                 automationName: "Muncly CRM",
@@ -311,6 +317,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             ? RenderToolsInspector(state, statusKind, statusLabel)
             : null;
 
+        var dashboard = RenderWorkspaceDashboard(state, statusKind, statusLabel);
         var browser = WebBrowser(
             state.CurrentUrl,
             "Muncly CRM",
@@ -320,15 +327,42 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             automationName: "Muncly CRM",
             chrome: "frameless");
 
+        // The workspace card leads, so a browser that refuses the embedded CRM (X-Frame-Options) still shows a working app.
+        var body = new Column([dashboard, browser]) { Gap = 12, Padding = 12, Extents = [0, 1.0] };
+
         return AppShell(
             "muncly-shell",
             sidebar: null,
-            body: browser,
+            body: body,
             toolbar: toolbar,
             inspector: inspector,
             automationName: "Muncly CRM",
             transition: state.LastTransition,
             edgeToEdge: true);
+    }
+
+    public const double ConnectCardWidth = 520;
+
+    private static Node RenderWorkspaceDashboard(MunclyAppState state, StatusKind statusKind, string statusLabel)
+    {
+        var tools = state.DiscoveredTools;
+        return Card("Muncly CRM workspace", state.CurrentUrl)
+            .Style(OsMixStyles.Card())[
+            VStack(Space.Sm)[
+                HStack(Space.Sm)[
+                    StatusPill(statusKind, statusLabel),
+                    FlexSpacer(),
+                    PrimaryButton("Open Muncly CRM ↗", "external-link")
+                        .Key("muncly:dashboard-open")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, state.CurrentUrl)
+                ],
+                tools.Length > 0
+                    ? HStack(Space.Xs, [.. tools.Take(12).Select(static tool => (Node)StatusPill(StatusKind.Idle, tool))])
+                    : MutedText("No tools discovered yet. Re-probe once the CRM answers."),
+                MutedText("@Ino and your apps can use these tools in any chat. If the CRM below stays blank, your browser blocks embedding it: open it in its own tab.")
+            ]
+        ];
     }
 
     private static Node RenderToolsInspector(MunclyAppState state, StatusKind statusKind, string statusLabel)

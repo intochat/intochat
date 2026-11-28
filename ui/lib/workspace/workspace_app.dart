@@ -9,9 +9,11 @@ import 'package:uuid/uuid.dart';
 import '../connections/connect_window.dart';
 import '../desktop/command_palette.dart';
 import '../desktop/desktop_overlays.dart';
+import '../desktop/guest_status_pill.dart';
 import '../desktop/live_desktop_shell.dart';
 import '../desktop/smart_desktop.dart';
 import 'apps/app_activations.dart';
+import 'secret_vault_sheet.dart';
 import 'shell_activation_router.dart';
 import 'width_hint.dart';
 import 'known_apps.dart';
@@ -189,6 +191,23 @@ class WorkspaceAppState extends State<WorkspaceApp>
                   client.workspaceWindowsRequest(brain, path, body: body),
               onOpen: widget.onOpenUrl,
             ),
+          ),
+        ),
+      );
+    },
+    onSaveBrain: _triggerSaveGuestBrain,
+    onOpenSecretVault: (brain, activation) {
+      final store = _session?.storeSecret;
+      final navigatorContext = _navigator.currentContext;
+      if (store == null || navigatorContext == null || !mounted) return;
+      showDialog<void>(
+        context: navigatorContext,
+        builder: (_) => Dialog(
+          child: SecretVaultSheet(
+            store: store,
+            initialName: activation.name,
+            initialLabel: activation.label,
+            onClaimRequired: _triggerSaveGuestBrain,
           ),
         ),
       );
@@ -584,6 +603,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
               ),
             ),
           );
+        case 'download':
+          await showDownloadAppsDialog(
+            navigator.context,
+            onOpenUrl: widget.onOpenUrl == null
+                ? null
+                : (uri) => unawaited(widget.onOpenUrl!(uri)),
+            downloadHubUri: _downloadHubUri,
+          );
         case 'new':
           final brain = await client.createWorkspace();
           if (mounted) await _selectBrain(brain);
@@ -600,7 +627,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
           navigator.push(
             MaterialPageRoute<void>(
               builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Smart Desktop · 3D Brain')),
+                appBar: AppBar(title: const Text('Smart Desktop · Brain')),
                 body: SmartDesktop(
                   stylePreset: _currentStylePreset(),
                   barLayout: _barLayout,
@@ -704,6 +731,10 @@ class WorkspaceAppState extends State<WorkspaceApp>
         child: Text('Command Palette (⌘K)'),
       ),
       const PopupMenuItem(value: 'new', child: Text('New workspace')),
+      const PopupMenuItem(
+        value: 'download',
+        child: Text('Download desktop & mobile apps'),
+      ),
       if (widget.onSwitchAccount != null)
         const PopupMenuItem(value: 'switch', child: Text('Switch account')),
     ],
@@ -801,11 +832,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
                                   isGuest: _isGuestSession,
                                   guestRemaining: _guestRemaining,
                                   onSaveBrain: _triggerSaveGuestBrain,
-                                  onOpenUrl: widget.onOpenUrl == null
-                                      ? null
-                                      : (uri) =>
-                                            unawaited(widget.onOpenUrl!(uri)),
-                                  downloadHubUri: _downloadHubUri,
                                   activationRouter: _activationRouter,
                                 )
                               : ViewHost(
@@ -936,10 +962,6 @@ class WorkspaceAppState extends State<WorkspaceApp>
                         widget.programmingClient?.chromeless != true,
                     remaining: _guestRemaining,
                     onSaveBrain: _triggerSaveGuestBrain,
-                    onOpenUrl: widget.onOpenUrl == null
-                        ? null
-                        : (uri) => unawaited(widget.onOpenUrl!(uri)),
-                    downloadHubUri: _downloadHubUri,
                     useSafeArea: true,
                   ),
                 ),

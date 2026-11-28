@@ -588,8 +588,7 @@ public sealed class TasksAppFacts
 
         var openIno = Assert.Single(topButtons, b => b.Key == "tasks:open-ino");
         Assert.Equal(AppSignals.OpenApp("ino", engFlow.FlowId), openIno.Intent);
-        var openCreator = Assert.Single(topButtons, b => b.Key == "tasks:open-creator");
-        Assert.Equal(AppSignals.OpenApp("creator", engFlow.FlowId), openCreator.Intent);
+        Assert.DoesNotContain(topButtons, b => b.Key == "tasks:open-creator");
 
         // Full-bleed Kanban body: Column with Extents = [1.0] and zero wrapper Card / HeaderBar clutter
         var boardCol = Assert.IsType<Column>(shell.Body);
@@ -651,7 +650,7 @@ public sealed class TasksAppFacts
         var approvalCard = Assert.Single(inspectorNodes.OfType<ApprovalCardNode>(), c => c.Id == planId);
         Assert.Null(approvalCard.Resolve);
         Assert.Contains(approvalCard.Rows, r => r.Label == "Bound SHA" && r.NewValue == commitSha);
-        Assert.Contains(inspectorText, s => s.Contains("Person-only rule enforced", StringComparison.Ordinal));
+        Assert.Contains(inspectorText, s => s.Contains("Only you can confirm this", StringComparison.Ordinal));
 
         // 3. Pending GitHub issue triage comment draft discovered from connection/github/main
         var draftCard = Assert.Single(inspectorNodes.OfType<DraftCardNode>(), d => d.Id == "draft-issue-42");

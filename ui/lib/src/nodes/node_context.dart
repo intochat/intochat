@@ -393,6 +393,18 @@ abstract final class IntentGate {
         };
       case IntentKind.openWindow:
         final uri = Uri.tryParse(intent.arg ?? '');
+        if (isWindowUri(uri, '/save-brain')) {
+          return {'kind': 'save-brain'};
+        }
+        if (isWindowUri(uri, '/secure')) {
+          final name = uri!.queryParameters['name'];
+          final label = uri.queryParameters['label'];
+          return {
+            'kind': 'secret-vault',
+            if (name != null && isValidSecretName(name)) 'name': name,
+            'label': ?label,
+          };
+        }
         if (!isAllowedOpenWindowUri(uri)) {
           return null;
         }

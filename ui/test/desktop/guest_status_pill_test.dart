@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intochat_os_flutter_shell/desktop/guest_status_pill.dart';
 import 'package:intochat_os_flutter_shell/desktop/live_desktop_shell.dart';
+import 'package:intochat_os_flutter_shell/desktop/os_bar.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -97,32 +98,22 @@ void main() {
     );
 
     testWidgets(
-      'renders default 24h status and triggers primary & secondary actions',
+      'renders default 24h status and Save My Brain without a download action',
       (tester) async {
         var saveTapped = false;
-        var downloadTapped = false;
 
         await tester.pumpWidget(
-          wrap(
-            GuestStatusPill(
-              onSaveBrain: () => saveTapped = true,
-              onDownloadApp: () => downloadTapped = true,
-            ),
-          ),
+          wrap(GuestStatusPill(onSaveBrain: () => saveTapped = true)),
         );
 
         expect(find.byKey(const ValueKey('guest-status-pill')), findsOneWidget);
         expect(find.text('Guest Brain · Temp RAM · 24h'), findsOneWidget);
         expect(find.text('Save My Brain →'), findsOneWidget);
-        expect(find.text('Download App ↓'), findsOneWidget);
+        expect(find.textContaining('Download'), findsNothing);
 
         await tester.tap(find.byKey(const ValueKey('guest-pill-save-brain')));
         await tester.pump();
         expect(saveTapped, isTrue);
-
-        await tester.tap(find.byKey(const ValueKey('guest-pill-download-app')));
-        await tester.pump();
-        expect(downloadTapped, isTrue);
       },
     );
 
@@ -137,7 +128,6 @@ void main() {
             GuestStatusPill(
               remaining: const Duration(hours: 11, minutes: 30),
               onSaveBrain: () {},
-              onDownloadApp: () {},
             ),
             dark: true,
           ),
@@ -226,7 +216,6 @@ void main() {
       bool isEphemeral = false,
       Duration? guestRemaining,
       VoidCallback? onSaveBrain,
-      void Function(Uri)? onOpenUrl,
     }) {
       return BrainSessionScope(
         controller: session,
@@ -244,8 +233,6 @@ void main() {
               isEphemeral: isEphemeral,
               guestRemaining: guestRemaining,
               onSaveBrain: onSaveBrain,
-              onOpenUrl: onOpenUrl,
-              downloadHubUri: Uri.parse('http://localhost:5000/download'),
             ),
           ),
         ),
@@ -309,7 +296,7 @@ void main() {
     );
 
     testWidgets(
-      'shows GuestStatusPill for guest sessions, triggers Save My Brain, and opens/closes DownloadAppModal',
+      'docks GuestStatusPill into the OS bar for guest sessions and triggers Save My Brain',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(1440, 900));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -331,17 +318,18 @@ void main() {
         expect(find.byType(GuestStatusPill), findsOneWidget);
         expect(find.text('Guest Brain · Temp RAM · 23h 59m'), findsOneWidget);
 
+        expect(
+          find.descendant(
+            of: find.byType(OsBar),
+            matching: find.byType(GuestStatusPill),
+          ),
+          findsOneWidget,
+        );
+
         await tester.tap(find.byKey(const ValueKey('guest-pill-save-brain')));
         await tester.pump();
         expect(saveClicked, isTrue);
-
-        await tester.tap(find.byKey(const ValueKey('guest-pill-download-app')));
-        await tester.pump();
-        expect(find.byType(DownloadAppModal), findsOneWidget);
-
-        await tester.tap(find.byKey(const ValueKey('download-modal-close')));
-        await tester.pump();
-        expect(find.byType(DownloadAppModal), findsNothing);
+        expect(find.textContaining('Download App'), findsNothing);
       },
     );
 

@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.UI;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
@@ -21,12 +22,16 @@ public static class InoArcSidebar
     public const string HistoryToggleKey = "ino:history-toggle";
     public const string ClearTodayKey = "ino:clear-today";
     public const string OpenPinnedAppsKey = "ino:open-pinned-apps";
+    public const string AddFriendKey = "ino:add-friend";
+    public const string SaveBrainForFriendsKey = "ino:save-brain-for-friends";
+    public const string FriendsSectionTitle = "Friends & Rooms";
 
     public static Node RenderSidebar(
         InoAppState s,
         ThreadShelf shelf,
         ThreadPage? archived,
-        string currentId)
+        string currentId,
+        string? hostBrainId = null)
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(shelf);
@@ -100,17 +105,20 @@ public static class InoArcSidebar
             }
         }
 
-        // 4. People & Rooms (CrossBrainShared DMs & Rooms)
+        // 4. Friends & Rooms (CrossBrainShared DMs & Rooms): always shown, so adding a friend is one tap away.
         var peopleAndRooms = shelf.Entries
             .Where(static e => e.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom && !e.IsFavourite && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
             .ToArray();
-        if (peopleAndRooms.Length > 0)
+        items.Add(RenderFriendsHeader(hostBrainId));
+        if (peopleAndRooms.Length == 0)
         {
-            items.Add(MutedText("People & Rooms"));
-            foreach (var room in peopleAndRooms)
-            {
-                items.Add(RenderThreadRow(room, currentId, "room"));
-            }
+            items.Add(MutedText(IsGuestBrain(hostBrainId)
+                ? "Friends live on a saved brain. Save yours to add friends and start encrypted DMs."
+                : "No friends or rooms yet. Share your friend code or redeem one to start a DM."));
+        }
+        foreach (var room in peopleAndRooms)
+        {
+            items.Add(RenderThreadRow(room, currentId, "room"));
         }
 
         items.Add(Divider());
@@ -178,6 +186,25 @@ public static class InoArcSidebar
         ];
     }
 
+    internal static bool IsGuestBrain(string? hostBrainId) => GuestSurface.IsGuestPrincipal(hostBrainId?.Trim());
+
+    // A guest brain has no cross-brain identity: its one action is saving the brain; otherwise friends live in Settings > Team.
+    private static Node RenderFriendsHeader(string? hostBrainId) =>
+        HStack(Space.Xs)[
+            MutedText(FriendsSectionTitle),
+            IsGuestBrain(hostBrainId)
+                ? GhostButton("Save Brain to add friends", "save")
+                    .Small()
+                    .Key(SaveBrainForFriendsKey)
+                    .WithIntent(IntentKind.OpenWindow, "os://window/save-brain")
+                    .ToNode()
+                : GhostButton("+ Add Friend", "user-plus")
+                    .Small()
+                    .Key(AddFriendKey)
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("settings", "friends").Arg)
+                    .ToNode()
+        ];
+
     private static Node RenderNewSplitMenu() =>
         Surface(SurfaceKind.Elevated)
             .Style(Mix.Style().Tone(UiTone.Elevated).Padding(8).Radius(12))[
@@ -192,10 +219,15 @@ public static class InoArcSidebar
                     .Key("ino:menu-new-squad")
                     .Sends(new InoCreateSquad("New Squad", ["ino"]))
                     .ToNode(),
-                Button("New room / DM", "message-square-plus")
+                Button("New encrypted room", "message-square-plus")
                     .Small()
                     .Key("ino:menu-new-room")
-                    .Sends(new InoCreateRoom("Shared Room", "SharedRoom"))
+                    .Sends(new InoCreateRoom("New Room", "SharedRoom"))
+                    .ToNode(),
+                Button("Invite / redeem friend code", "user-plus")
+                    .Small()
+                    .Key("ino:menu-add-friend")
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("settings", "friends").Arg)
                     .ToNode(),
                 Button("New specialist", Icons.Sparkles)
                     .Small()

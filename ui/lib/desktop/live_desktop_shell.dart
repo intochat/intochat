@@ -9,6 +9,7 @@ import '../workspace/shell_activation_router.dart';
 import '../workspace/spatial_app_canvas.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
+import 'guest_status_pill.dart';
 import 'desktop_window_controller.dart';
 import 'os_bar.dart';
 import 'presence_layer.dart';
@@ -33,9 +34,6 @@ class LiveDesktopShell extends StatefulWidget {
     this.isEphemeral = false,
     this.guestRemaining,
     this.onSaveBrain,
-    this.onDownloadApp,
-    this.onOpenUrl,
-    this.downloadHubUri,
     this.activationRouter,
     this.windowController,
   });
@@ -60,15 +58,6 @@ class LiveDesktopShell extends StatefulWidget {
 
   /// Triggered when the guest taps `Save My Brain →`.
   final VoidCallback? onSaveBrain;
-
-  /// Optional override when the guest taps `Download App ↓`; when omitted, opens [DownloadAppModal].
-  final VoidCallback? onDownloadApp;
-
-  /// Opens an external download asset or `/download` hub URL.
-  final void Function(Uri url)? onOpenUrl;
-
-  /// Optional deep-link URI for the host's `/download` hub.
-  final Uri? downloadHubUri;
 
   /// Shared activation/navigation router owned by `WorkspaceApp`. When omitted
   /// (e.g. in standalone widget tests), a local router backed by
@@ -114,9 +103,6 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         ),
         remaining: widget.guestRemaining,
         onSaveBrain: widget.onSaveBrain,
-        onDownloadApp: widget.onDownloadApp,
-        onOpenUrl: widget.onOpenUrl,
-        downloadHubUri: widget.downloadHubUri,
       );
 
   void _clearTransientOverlays() {
@@ -570,6 +556,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                 height: desk.height,
                 child: SmartDesktop(
                   hasOpenWindows: visibleWindows.isNotEmpty,
+                  openAppIds: openAppIds,
                   stylePreset: widget.stylePreset,
                   barLayout: widget.barLayout,
                   apps: dockApps,
@@ -670,6 +657,12 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   notifications: session.unreadNotifications,
                   presence: session.smart ? session.presenceState : null,
                   profileMenu: widget.profileMenu,
+                  statusChip: guestChrome.showPill
+                      ? GuestStatusPill(
+                          remaining: guestChrome.remaining,
+                          onSaveBrain: guestChrome.onSaveBrain,
+                        )
+                      : null,
                   onTogglePalette: () {
                     setState(() {
                       _popover = DesktopPopoverKind.none;
@@ -833,8 +826,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                       kOsBarHeight +
                       8,
                   themeStudioBackdropBottom: kOsBarHeight,
-                  guestChrome: guestChrome,
-                  onBeforeOpenDownloadModal: _clearTransientOverlays,
+                  // The expanded desktop docks the guest chip into the OS bar.
                 ),
               ),
             ],

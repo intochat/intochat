@@ -69,7 +69,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
             async () => await inoApp.Read(),
             snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
         Assert.NotNull(inoSnapshot);
-        Assert.Equal("Ino", inoSnapshot.Manifest.Title);
+        Assert.Equal("Chat", inoSnapshot.Manifest.Title);
         Assert.Equal(AppStatus.Live, inoSnapshot.Status);
 
         // 2. Import PhotoCraft and FilmCraft app bundles on the silo and verify snapshots.

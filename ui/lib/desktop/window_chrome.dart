@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import 'app_brain_popover.dart';
 import 'window_frame.dart';
 
 const double kDesktopTitleBarHeight = 38.0;
@@ -193,6 +194,25 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
     }
   }
 
+  void _showAppBrain(DesktopWindowState w) {
+    widget.actions.focus();
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (_) => Dialog(
+        child: AppBrainPopover(
+          appId: w.appId,
+          title: w.title,
+          neuronUri: w.neuronUri,
+          tabs: [
+            for (final tab in widget.tabs)
+              (key: tab.key, label: tab.label, selected: tab.selected),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _snapToHalf({required bool left}) {
     final w = _window;
     widget.actions.focus();
@@ -346,6 +366,14 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
                 ),
                 const SizedBox(width: 2),
               ],
+              WindowChromeActionButton(
+                key: ValueKey('window-brain-btn-${w.id}'),
+                tooltip: 'Live brain of this app',
+                icon: LucideIcons.activity,
+                color: c.textMuted,
+                onTap: () => _showAppBrain(w),
+              ),
+              const SizedBox(width: 2),
               WindowChromeActionButton(
                 key: ValueKey('window-reload-btn-${w.id}'),
                 tooltip: 'Reload viewport (long-press for hard restart)',

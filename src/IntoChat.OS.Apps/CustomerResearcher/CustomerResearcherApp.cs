@@ -2,7 +2,7 @@
 # Customer Researcher
 Role: Default
 Shipped: true
-Operations: research, clear, refresh, share-customers, revoke-customers-share, connect-shared-customers, use-own-customers
+Operations: open, research, clear, refresh, share-customers, revoke-customers-share, connect-shared-customers, use-own-customers
 
 Researches target companies, scores ICP fit, and maintains a structured table of customer profiles.
 */
@@ -62,6 +62,9 @@ public sealed record CustomerResearcherState(
         }
     }
 }
+
+[Signal("customer-researcher.open")]
+public sealed record OpenCustomerResearcher(string? Input = null) : Signal;
 
 [Signal("customer-researcher.research")]
 public sealed record ResearchCompany(
@@ -200,6 +203,13 @@ public sealed partial class CustomerResearcherApp : AggregateScreen<CustomerRese
                 ReadOnly = readOnly,
             }).ConfigureAwait(true);
         }
+    }
+
+    [On, Description("Show the researcher; a company name in Input is put in the research bar.")]
+    public Task Open(OpenCustomerResearcher request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return string.IsNullOrWhiteSpace(request.Input) ? Show(State) : Show(State.SetDraft(request.Input.Trim()));
     }
 
     [On, Description("Research a company and save its profile.")]
@@ -610,80 +620,93 @@ public sealed partial class CustomerResearcherApp : AggregateScreen<CustomerRese
         var body = VStack(Space.Md)[
             HeaderBar(
                 "Customer Researcher",
-                "Company intelligence & ICP fit scoring",
+                state.ConnectedOwner is { } owner ? $"Viewing {owner}'s shared customers" : "Company intelligence & ICP fit scoring",
                 StatusPill(profiles.Length > 0 ? StatusKind.Done : StatusKind.Idle, $"{profiles.Length} researched"),
                 GhostButton("Clear", Icons.Trash2)
                     .Key("btn:clear")
                     .Small()
                     .Disabled(state.ReadOnly)
                     .Sends(Sends(new ClearResearch()))),
+            Card("Research a company", "Search the web, score ICP fit, and save the profile")
+                .Style(OsMixStyles.Card())[
+                HStack(Space.Sm)[
+                    TextField("Company Name", "Enter a company name")
+                        .Key("input:company")
+                        .Value(state.Draft)
+                        .SendsOnChange(new EditCustomerDraft(EditCustomerDraft.Company)),
+                    PrimaryButton("Research", Icons.Search)
+                        .Key("btn:research")
+                        .Disabled(state.ReadOnly)
+                        .Sends(Sends(new ResearchCompany(state.Draft)))
+                ]
+            ],
             Grid(3, Space.Sm)[
                 StatCard("kpi-cr-total", "Researched", profiles.Length.ToString(CultureInfo.InvariantCulture), "Total companies", BadgeTone.Accent, Icons.Search),
                 StatCard("kpi-cr-avg-fit", "Avg Fit Score", avgFit, "Out of 100", BadgeTone.Done, Icons.Sparkles),
                 StatCard("kpi-cr-high-fit", "High Fit", highFitCount, "Score >= 85", BadgeTone.Neutral, Icons.Check)
             ],
-            HStack(Space.Sm)[
-                TextField("Company Name", "Enter a company name")
-                    .Key("input:company")
-                    .Value(state.Draft)
-                    .SendsOnChange(new EditCustomerDraft(EditCustomerDraft.Company)),
-                PrimaryButton("Research Company", Icons.Search)
-                    .Key("btn:research")
-                    .Disabled(state.ReadOnly)
-                    .Sends(Sends(new ResearchCompany(state.Draft)))
-            ],
-            !state.ReadOnly
-                ? HStack(Space.Sm)[
-                    TextField("Share with friend", "Enter friend account")
-                        .Key("input:share-friend")
-                        .Value(state.ShareDraft)
-                        .SendsOnChange(new EditCustomerDraft(EditCustomerDraft.ShareFriend)),
-                    Button("Share (Viewer)", "users")
-                        .Key("btn:share-viewer")
-                        .Sends(Sends(new ShareCustomers(state.ShareDraft, Role.Viewer)))
-                ].ToNode()
-                : null,
-            !state.ReadOnly && (state.SharedWith is { Length: > 0 })
-                ? HStack(Space.Xs, [.. state.SharedWith.Select(friend => (Node)HStack(Space.Xs)[
-                    Text($"Shared with {friend}"),
-                    GhostButton("Revoke", "x")
-                        .Key($"btn:revoke-share:{friend}")
-                        .Small()
-                        .Sends(Sends(new RevokeCustomersShare(friend)))
-                ])]).ToNode()
-                : null,
-            HStack(Space.Sm)[
-                TextField("Friend's Brain", "Enter owner brain ID")
-                    .Key("input:connect-owner")
-                    .Value(state.ConnectOwnerDraft)
-                    .SendsOnChange(new EditCustomerDraft(EditCustomerDraft.ConnectOwner)),
-                Button("Connect to Friend's Table", "link")
-                    .Key("btn:connect-shared")
-                    .Sends(Sends(new ConnectSharedCustomers(state.ConnectOwnerDraft))),
-                state.ConnectedOwner is not null
-                    ? GhostButton("Use My Table", "rotate-ccw")
-                        .Key("btn:use-mine")
-                        .Sends(Sends(new UseOwnCustomers()))
-                        .ToNode()
-                    : null
-            ],
             !string.IsNullOrWhiteSpace(state.LastMessage)
                 ? Banner("Status", state.LastMessage, tone: "neutral", key: "banner:status")
                 : null,
             profiles.Length > 0
-                ? Table(
-                    "Researched Profiles",
-                    ["Company", "Industry", "Summary", "Fit", "Status"],
-                    profiles.Select(p => (IReadOnlyList<string>)[
-                        p.CompanyName,
-                        p.Industry,
-                        p.Summary,
-                        p.FitScore.ToString(CultureInfo.InvariantCulture),
-                        p.Status,
-                    ]).ToArray())
-                : Empty("No companies researched yet", "Send a ResearchCompany signal or enter a company name to begin.")
+                ? new Grid(2, [.. profiles.Select(CompanyCard)], Gap: 10)
+                : Empty("No companies researched yet", "Type a company name above and press Research."),
+            RenderSharing(state)
         ];
 
         return AppShell("customer-researcher-shell", sidebar: null, body: body);
     }
+
+    private static Node CompanyCard(CustomerProfile p) => new RecordCardNode(
+        p.Industry,
+        p.CompanyName,
+        [
+            new RecordFieldNode("Fit", p.FitScore.ToString(CultureInfo.InvariantCulture), Warn: p.FitScore < 60),
+            new RecordFieldNode("Status", p.Status),
+        ],
+        Subtitle: p.Summary,
+        LinkLabel: "");
+
+    // Sharing sits in its own section below the work: share your table with a friend, or read a friend's.
+    private static Node RenderSharing(CustomerResearcherState state) =>
+        Card("Share", "Let a friend read your customers, or open theirs")
+            .Style(OsMixStyles.Card())[
+            VStack(Space.Sm)[
+                !state.ReadOnly
+                    ? HStack(Space.Sm)[
+                        TextField("Friend", "Friend account")
+                            .Key("input:share-friend")
+                            .Value(state.ShareDraft)
+                            .SendsOnChange(new EditCustomerDraft(EditCustomerDraft.ShareFriend)),
+                        Button("Share (Viewer)", "users")
+                            .Key("btn:share-viewer")
+                            .Sends(Sends(new ShareCustomers(state.ShareDraft, Role.Viewer)))
+                    ].ToNode()
+                    : null,
+                !state.ReadOnly && (state.SharedWith is { Length: > 0 })
+                    ? HStack(Space.Xs, [.. state.SharedWith.Select(friend => (Node)HStack(Space.Xs)[
+                        Text($"Shared with {friend}"),
+                        GhostButton("Revoke", "x")
+                            .Key($"btn:revoke-share:{friend}")
+                            .Small()
+                            .Sends(Sends(new RevokeCustomersShare(friend)))
+                    ])]).ToNode()
+                    : null,
+                HStack(Space.Sm)[
+                    TextField("Friend's brain", "Owner brain ID")
+                        .Key("input:connect-owner")
+                        .Value(state.ConnectOwnerDraft)
+                        .SendsOnChange(new EditCustomerDraft(EditCustomerDraft.ConnectOwner)),
+                    Button("Open their table", "link")
+                        .Key("btn:connect-shared")
+                        .Sends(Sends(new ConnectSharedCustomers(state.ConnectOwnerDraft))),
+                    state.ConnectedOwner is not null
+                        ? GhostButton("Use My Table", "rotate-ccw")
+                            .Key("btn:use-mine")
+                            .Sends(Sends(new UseOwnCustomers()))
+                            .ToNode()
+                        : null
+                ]
+            ]
+        ];
 }
