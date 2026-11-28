@@ -1,0 +1,57 @@
+{
+  "mode": "All",
+  "policyType": "Custom",
+  "displayName": "IntoChat ({{env}}): Deny Expensive Compute and DB SKUs",
+  "description": "Blocks non-Burstable PostgreSQL Flexible Servers, AKS, VMs, VMSS, and Provisioned Throughput AI deployments.",
+  "assignmentDescription": "Enforces Burstable PostgreSQL and blocks expensive compute SKUs while excluding protected resource groups.",
+  "excludeProtectedScopes": true,
+  "notScopes": [
+    "LeedGenerator",
+    "sv",
+    "NetworkWatcherRG"
+  ],
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.DBforPostgreSQL/flexibleServers"
+            },
+            {
+              "field": "Microsoft.DBforPostgreSQL/flexibleServers/sku.tier",
+              "notEquals": "Burstable"
+            }
+          ]
+        },
+        {
+          "field": "type",
+          "in": [
+            "Microsoft.ContainerService/managedClusters",
+            "Microsoft.Compute/virtualMachines",
+            "Microsoft.Compute/virtualMachineScaleSets"
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.CognitiveServices/accounts/deployments"
+            },
+            {
+              "field": "Microsoft.CognitiveServices/accounts/deployments/sku.name",
+              "in": [
+                "ProvisionedManaged",
+                "GlobalProvisionedManaged"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

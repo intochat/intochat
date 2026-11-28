@@ -567,13 +567,22 @@ public sealed class InstallPlanFacts
         var pulumiYamlPath = Path.Combine(workspace.Path, "Pulumi.yaml");
         var stackConfigPath = Path.Combine(workspace.Path, "Pulumi.test.yaml");
         var azRetryPath = Path.Combine(workspace.Path, "scripts", "az-retry.sh");
+        var ruleAPath = Path.Combine(workspace.Path, "policies", "deny-aca-session-pools.json");
+        var ruleBPath = Path.Combine(workspace.Path, "policies", "deny-aca-dedicated-and-runaway-scale.json");
+        var ruleCPath = Path.Combine(workspace.Path, "policies", "deny-expensive-compute-and-db-skus.json");
+        var runbookPath = Path.Combine(workspace.Path, "runbooks", "Stop-IntoChatCostBreaker.ps1");
 
         Assert.True(File.Exists(pulumiYamlPath));
         Assert.True(File.Exists(stackConfigPath));
         Assert.True(File.Exists(azRetryPath));
+        Assert.True(File.Exists(ruleAPath));
+        Assert.True(File.Exists(ruleBPath));
+        Assert.True(File.Exists(ruleCPath));
+        Assert.True(File.Exists(runbookPath));
 
         Assert.Equal(plan.PulumiYaml, await File.ReadAllTextAsync(pulumiYamlPath, TestContext.Current.CancellationToken));
         Assert.Equal(plan.StackConfigYaml, await File.ReadAllTextAsync(stackConfigPath, TestContext.Current.CancellationToken));
+        Assert.False((await File.ReadAllBytesAsync(runbookPath, TestContext.Current.CancellationToken)).Contains((byte)'\r'), "Written Stop-IntoChatCostBreaker.ps1 must use LF line endings.");
 
         var scriptBytes = await File.ReadAllBytesAsync(azRetryPath, TestContext.Current.CancellationToken);
         Assert.False(scriptBytes.Contains((byte)'\r'), "Written az-retry.sh must use LF line endings.");

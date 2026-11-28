@@ -1,0 +1,44 @@
+resources:
+  "{{logical}}":
+    type: azure-native:app:ContainerApp
+    options:
+      dependsOn: ["{{dependsOn}}"]
+      ignoreChanges:
+        - configuration.ingress.customDomains
+    properties:
+      containerAppName: "{{appName}}"
+      resourceGroupName: "${{{rgLogical}}.name}"
+      location: "{{location}}"
+      environmentId: "${{{envLogical}}.id}"
+      workloadProfileName: Consumption
+      identity:
+        type: UserAssigned
+        userAssignedIdentities:
+          - "{{identityResourceId}}"
+      configuration:
+        activeRevisionsMode: "{{activeRevisionsMode}}"
+        ingress:
+          external: "{{ingressExternal}}"
+          targetPort: "{{targetPort}}"
+          transport: Auto
+          # {{traffic}}
+          # {{additionalPortMappings}}
+        # {{registries}}
+        # {{secrets}}
+      template:
+        scale:
+          minReplicas: "{{minReplicas}}"
+          maxReplicas: "{{maxReplicas}}"
+        terminationGracePeriodSeconds: "{{terminationGracePeriodSeconds}}"
+        containers:
+          - name: app
+            image: "{{image}}"
+            resources:
+              cpu: "{{cpu}}"
+              memory: "{{memory}}"
+            # {{probes}}
+            env:
+              # {{env}}
+            # {{volumeMounts}}
+        # {{volumes}}
+      # {{tags}}

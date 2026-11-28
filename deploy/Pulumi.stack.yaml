@@ -2,6 +2,6 @@
 config:
   azure-native:subscriptionId: "{{subscription}}"
   azure-native:location: "{{location}}"
-  {{stackProjectName}}:env: "{{env}}"
-  {{stackProjectName}}:resourceGroup: "{{groupName}}"
-  {{stackProjectName}}:osImage: "{{osImage}}"
+  intochat-os:env: "{{env}}"
+  intochat-os:resourceGroup: "{{groupName}}"
+  intochat-os:osImage: "{{osImage}}"
