@@ -59,6 +59,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<Flows.ICodeOrchestrationModel, Flows.ModelInferenceCodeOrchestrationModel>();
         services.TryAddSingleton<SlotResolver>();
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
+        services.AddBuiltInWorkspaceSandbox(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();

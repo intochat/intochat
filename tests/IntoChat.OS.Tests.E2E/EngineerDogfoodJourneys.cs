@@ -83,11 +83,11 @@ public sealed class EngineerDogfoodJourneys
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
         serviceCollection.AddSingleton<IConfinedProcessRunner>(auditedRunner);
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(_ => new EngineerLiveVerifier(
             configuration,
-            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy()));
+            sandboxes: new([FakeCandidateSandbox.Healthy()])));
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 

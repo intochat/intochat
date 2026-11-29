@@ -109,6 +109,8 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton<ICodeOrchestrationAstSanitizer>(UnavailableCodeOrchestrationAstSanitizer.Instance)
             .AddSingleton<ISandboxRuntimeBridge>(sandbox)
+            .AddSingleton<IWorkspaceSandbox>(sandbox)
+            .AddWorkspaceSandboxRouter()
             .BuildServiceProvider();
 
         await using (var os = TestOS.Local(o => o.Services = unavailableServices).Register<CodeOrchestrationSynapse>())
@@ -131,6 +133,8 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(sandbox)
+            .AddSingleton<IWorkspaceSandbox>(sandbox)
+            .AddWorkspaceSandboxRouter()
             .BuildServiceProvider();
 
         await using (var os = TestOS.Local(o => o.Services = strictServices).Register<CodeOrchestrationSynapse>())
@@ -159,6 +163,8 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(sandbox)
+            .AddSingleton<IWorkspaceSandbox>(sandbox)
+            .AddWorkspaceSandboxRouter()
             .AddSingleton<ISynapseHost>(unitDeployer)
             .BuildServiceProvider();
 
@@ -229,7 +235,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         Assert.True(hostBridge.IsConfigured);
 
         await using var sp = new ServiceCollection()
-            .AddSingleton<IEngineerCandidateHostVerifier>(hostBridge)
+            .AddSingleton<IWorkspaceSandbox>(hostBridge).AddWorkspaceSandboxRouter()
             .BuildServiceProvider();
 
         using var liveVerifier = new EngineerLiveVerifier(services: sp);
@@ -265,7 +271,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         // 3. Failing candidate host fails closed and still cleans up the candidate.
         var failingHost = new RecordingCandidateHost(healthy: false);
         var failingBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failingHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
-        using var failingVerifier = new EngineerLiveVerifier(candidateHostVerifier: failingBridge);
+        using var failingVerifier = new EngineerLiveVerifier(sandboxes: new([failingBridge]));
 
         var failReport = await failingVerifier.VerifyLiveAsync(
             Path.GetTempPath(),
@@ -361,7 +367,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         var passBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), passHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         await using (var sp = new ServiceCollection()
-            .AddSingleton<IEngineerCandidateHostVerifier>(passBridge)
+            .AddSingleton<IWorkspaceSandbox>(passBridge).AddWorkspaceSandboxRouter()
             .AddSingleton<IBrowserPageSession>(passSession)
             .BuildServiceProvider())
         {
@@ -389,7 +395,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         var failBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         await using (var sp = new ServiceCollection()
-            .AddSingleton<IEngineerCandidateHostVerifier>(failBridge)
+            .AddSingleton<IWorkspaceSandbox>(failBridge).AddWorkspaceSandboxRouter()
             .AddSingleton<IBrowserPageSession>(failSession)
             .BuildServiceProvider())
         {
@@ -455,10 +461,11 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             return Task.FromResult(new SandboxDeploymentResult(true, null, [], [], [CodeOrchestrationScriptWrapper.Command], null));
         }
 
-        public Task<SandboxDispatchResult> ExecuteScopedCommandAsync(BrainId brainId, AppPackage package, byte[] assemblyBytes, string command, string? payloadJson, IReadOnlyList<string> allowedContracts, CancellationToken cancellationToken = default)
+
+        public Task<SandboxDispatchResult?> Run(SandboxScript script, CancellationToken ct)
         {
             ExecuteCalls++;
-            return Task.FromResult(new SandboxDispatchResult(
+            return Task.FromResult<SandboxDispatchResult?>(new SandboxDispatchResult(
                 Handled: true,
                 ResultJson: JsonSerializer.Serialize(new
                 {

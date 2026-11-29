@@ -411,7 +411,7 @@ public sealed class SettingsControlsFacts
             node.GetProperty("neuronUri").GetString()!.EndsWith("/" + ClientComputeConsentPolicy.SettingsToggleKey, StringComparison.Ordinal));
 
         Assert.Equal(expectedDefault, toggleSlot.GetProperty("props").GetProperty("isOn").GetBoolean());
-        Assert.Contains(ICodeSandbox.CapabilityId, view.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Contains(IWorkspaceSandbox.CapabilityId, view.View.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]

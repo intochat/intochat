@@ -174,7 +174,7 @@ internal static partial class EngineerPipelineStages
     internal static async Task<EngineerInstance> BuildAndRepairAsync(
         EngineerInstanceRun run,
         EngineerInstance instance,
-        IEngineerBuildVerifier verifier,
+        WorkspaceSandboxRouter sandboxes,
         CancellationToken ct)
     {
         if (instance.Commit is null || instance.Lease is null || instance.Build is { Succeeded: true })
@@ -183,7 +183,7 @@ internal static partial class EngineerPipelineStages
         }
 
         var current = instance;
-        var report = await VerifyBuildAsync(verifier, current, ct).ConfigureAwait(false);
+        var report = await VerifyBuildAsync(sandboxes, current, ct).ConfigureAwait(false);
         var ownedPaths = OwnedPaths(run.Plan, []);
         for (var round = 1; !report.Succeeded && round <= EngineerFlow.MaxBuildRepairRounds; round++)
         {
@@ -196,7 +196,7 @@ internal static partial class EngineerPipelineStages
                 ownedPaths,
                 repairGoal);
             (current, _) = await RepairAsync(run, current, repairGoal, slice, ct).ConfigureAwait(false);
-            report = await VerifyBuildAsync(verifier, current, ct).ConfigureAwait(false);
+            report = await VerifyBuildAsync(sandboxes, current, ct).ConfigureAwait(false);
         }
 
         return (current with
@@ -268,13 +268,21 @@ internal static partial class EngineerPipelineStages
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    internal static Task<EngineerBuildReport> VerifyBuildAsync(IEngineerBuildVerifier verifier, EngineerInstance instance, CancellationToken ct)
+    // The built-in local build gets the lease, so a container-volume worktree builds in its volume; any other adapter gets
+    // the tree path.
+    internal static async Task<EngineerBuildReport> VerifyBuildAsync(WorkspaceSandboxRouter sandboxes, EngineerInstance instance, CancellationToken ct)
     {
         var lease = instance.Lease ?? throw new InvalidOperationException($"WorkTreeLease missing on instance {instance.InstanceIndex}.");
         var changedPaths = instance.Commit?.ChangedFiles.Select(static f => f.Value).ToArray() ?? [];
-        return verifier is EngineerBuildVerifier stageVerifier
-            ? stageVerifier.VerifyAsync(lease, changedPaths, ct)
-            : verifier.VerifyAsync(lease.TreePath, changedPaths, ct);
+        foreach (var sandbox in sandboxes.Adapters)
+        {
+            var report = sandbox is EngineerBuildVerifier local
+                ? await local.VerifyAsync(lease, changedPaths, ct).ConfigureAwait(false)
+                : await sandbox.Build(lease.TreePath, changedPaths, ct).ConfigureAwait(false);
+            if (report is not null) { return report; }
+        }
+
+        throw new InvalidOperationException("No workspace sandbox builds worktrees in this installation.");
     }
 
     private static string BuildRepairGoalPrompt(string originalGoal, int repairRound, EngineerBuildReport report)

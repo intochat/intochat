@@ -93,7 +93,7 @@ internal static class SettingsModelsAndWebView
                     .Style(OsMixStyles.Card())[
                     VStack(Space.Sm)[
                         HStack(Space.Sm)[
-                            new TagPill(ICodeSandbox.CapabilityId, "neutral", "cpu"),
+                            new TagPill(IWorkspaceSandbox.CapabilityId, "neutral", "cpu"),
                             FlexSpacer(),
                             StatusPill(
                                 state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,

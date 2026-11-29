@@ -48,7 +48,7 @@ public sealed class EngineerFlowSelfReviewFacts : IDisposable
         IWorkTree workTree,
         IEngineerPlanner planner,
         IEngineeringHarness harness,
-        IEngineerBuildVerifier buildVerifier,
+        IWorkspaceSandbox buildVerifier,
         ILiveVerifier liveVerifier) : BothRuntimesFixture
     {
         protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
@@ -193,10 +193,12 @@ public sealed class EngineerFlowSelfReviewFacts : IDisposable
         }
     }
 
-    private sealed class PassingBuildVerifier : IEngineerBuildVerifier
+    private sealed class PassingBuildVerifier : IWorkspaceSandbox
     {
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
-            => Task.FromResult(new EngineerBuildReport(true, true, true, true, 2, 0, 0, 0, [], 5, "Build & tests passed."));
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+            => Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(true, true, true, true, 2, 0, 0, 0, [], 5, "Build & tests passed."));
     }
 
     private sealed class CountingLiveVerifier(bool failAfterFirstCall = false) : ILiveVerifier

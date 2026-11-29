@@ -240,7 +240,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             var mcpCallBody = string.Empty;
 
             using var liveVerifier = new EngineerLiveVerifier(
-                candidateHostVerifier: new FakeEngineerCandidateHostVerifier(async (req, ct) =>
+                sandboxes: new([new FakeCandidateSandbox(async (req, ct) =>
                 {
                     Assert.Equal("/health", req.HealthPath);
                     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
@@ -278,7 +278,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                         ],
                         TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
                         Summary: $"Second headless candidate on 127.0.0.1:{candidatePort} healthy; /health 200 + MCP initialize/tools/list/tools/call passed; 0 error spans.");
-                }));
+                })]));
 
             liveVerifier.ClearCapturedSpans();
             var liveReport = await liveVerifier.VerifyLiveAsync(

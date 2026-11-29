@@ -477,17 +477,11 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             return Task.FromResult(new SandboxDeploymentResult(true, null, [], [], [], null));
         }
 
-        public Task<SandboxDispatchResult> ExecuteScopedCommandAsync(
-            BrainId brainId,
-            AppPackage package,
-            byte[] assemblyBytes,
-            string command,
-            string? payloadJson,
-            IReadOnlyList<string> allowedContracts,
-            CancellationToken cancellationToken = default)
+
+        public Task<SandboxDispatchResult?> Run(SandboxScript script, CancellationToken ct)
         {
-            ScopedExecutions.Enqueue((brainId.Value, package.Key, command, [.. allowedContracts]));
-            return Task.FromResult(new SandboxDispatchResult(
+            ScopedExecutions.Enqueue((script.Brain.Value, script.Package.Key, script.Command, [.. script.AllowedContracts]));
+            return Task.FromResult<SandboxDispatchResult?>(new SandboxDispatchResult(
                 Handled: true,
                 ResultJson: """{"status":"succeeded","summary":"Tip Calculator compiled and verified in sandbox.","artifacts":[{"name":"tip-calculator.json","kind":"json","content":"{}"}],"metrics":{"checks":1}}""",
                 UpdatedStateJson: null,

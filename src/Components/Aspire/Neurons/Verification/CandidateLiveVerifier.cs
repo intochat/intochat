@@ -9,6 +9,7 @@ using IntoChat.OS;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.DependencyInjection;
@@ -17,11 +18,12 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.Aspire.Verification;
 
 // Verifies a running candidate for both drivers: the durable CandidateNeuron (ICandidateVerifier, its plan's checks only)
-// and an engineering run's live-verify (IEngineerCandidateHostVerifier), which boots an ephemeral candidate through the
+// and an engineering run's live-verify (IWorkspaceSandbox.Verify: the AcaJob adapter on AcaJobCandidateHost, the LocalSlot
+// adapter on Process or AgentDevSlots), which boots an ephemeral candidate through the
 // same workspace and runtime (BuildGate, Publish, Run, WaitHealthy, then Remove), runs the same checks
 // (VerificationChecks) and maps their VerificationReport into the run's EngineerLiveReport here, beside the HTTP, UI
 // and OTel probes.
-internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandidateHostVerifier
+internal sealed class CandidateLiveVerifier : ICandidateVerifier, IWorkspaceSandbox
 {
     private static readonly TimeSpan DefaultHealthBudget = TimeSpan.FromMinutes(2);
 
@@ -66,7 +68,14 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
 
     public bool IsConfigured => _workspace is not null && _runtime is not null;
 
-    public string HostKind => _runtime?.GetType().Name ?? "Unconfigured";
+    public WorkspaceSandboxKind Kind => _runtime is AcaJobCandidateHost ? WorkspaceSandboxKind.AcaJob : WorkspaceSandboxKind.LocalSlot;
+
+    public string? CandidateHost => IsConfigured ? HostKind : null;
+
+    private string HostKind => _runtime?.GetType().Name ?? "Unconfigured";
+
+    async Task<EngineerLiveReport?> IWorkspaceSandbox.Verify(CandidateLiveVerificationRequest request, CancellationToken ct)
+        => IsConfigured ? await VerifyCandidateAsync(request, ct).ConfigureAwait(false) : null;
 
     public Task<VerificationReport> Verify(
         string brainId,

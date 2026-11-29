@@ -116,14 +116,14 @@ public sealed class InoNativeHarnessJourneys
         var planner = new DisjointTwoSlicePlanner();
         using var liveVerifier = new EngineerLiveVerifier(
             configuration,
-            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy());
+            sandboxes: new([FakeCandidateSandbox.Healthy()]));
 
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
@@ -345,13 +345,13 @@ public sealed class InoNativeHarnessJourneys
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(sp =>
             new EngineerLiveVerifier(
                 configuration: configuration,
                 services: sp,
-                candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy()));
+                sandboxes: new([FakeCandidateSandbox.Healthy()])));
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 

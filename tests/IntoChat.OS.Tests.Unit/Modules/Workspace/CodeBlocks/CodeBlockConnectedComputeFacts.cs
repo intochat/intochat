@@ -78,7 +78,7 @@ public sealed class CodeBlockConnectedComputeFacts
                 MaxConcurrency: 2,
                 HeartbeatAt: clock.GetUtcNow(),
                 AllowClientCodeSandbox: true,
-                AdvertisedCapabilities: [ICodeSandbox.CapabilityId]),
+                AdvertisedCapabilities: [IWorkspaceSandbox.CapabilityId]),
             Ct);
 
         var services = new ServiceCollection();
@@ -97,13 +97,15 @@ public sealed class CodeBlockConnectedComputeFacts
             sandboxOptions,
             sp.GetRequiredService<AppTokenService>(),
             sp,
-            NullLogger<HttpSandboxRuntimeBridge>.Instance,
-            router);
+            NullLogger<HttpSandboxRuntimeBridge>.Instance);
 
         var osServices = new ServiceCollection()
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(bridge)
+            .AddSingleton<IWorkspaceSandbox>(bridge)
+            .AddSingleton<IWorkspaceSandbox>(new PairedPcWorkspaceAdapter(bridge, router))
+            .AddWorkspaceSandboxRouter()
             .AddSingleton<IConnectedComputeRouter>(router)
             .BuildServiceProvider();
 
@@ -132,6 +134,8 @@ public sealed class CodeBlockConnectedComputeFacts
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(fallbackBridge)
+            .AddSingleton<IWorkspaceSandbox>(fallbackBridge)
+            .AddWorkspaceSandboxRouter()
             .AddSingleton<IConnectedComputeRouter>(router)
             .BuildServiceProvider();
 
@@ -178,8 +182,9 @@ public sealed class CodeBlockConnectedComputeFacts
         public Task<SandboxDeploymentResult> DeployPackageAsync(string brainId, AppPackage package, byte[] assemblyBytes, string? stateJson, string? settingsJson, CancellationToken cancellationToken = default)
             => Task.FromResult(new SandboxDeploymentResult(true, null, [], [], [CodeOrchestrationScriptWrapper.Command], null));
 
-        public Task<SandboxDispatchResult> ExecuteScopedCommandAsync(BrainId brainId, AppPackage package, byte[] assemblyBytes, string command, string? payloadJson, IReadOnlyList<string> allowedContracts, CancellationToken cancellationToken = default)
-            => Task.FromResult(new SandboxDispatchResult(
+
+        public Task<SandboxDispatchResult?> Run(SandboxScript script, CancellationToken ct)
+            => Task.FromResult<SandboxDispatchResult?>(new SandboxDispatchResult(
                 true,
                 JsonSerializer.Serialize(new
                 {

@@ -29,7 +29,7 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 internal sealed class EngineerFlow(
     IWorkTree workTree,
     IEngineerPlanner planner,
-    IEngineerBuildVerifier buildVerifier,
+    WorkspaceSandboxRouter sandboxes,
     ILiveVerifier liveVerifier,
     IWorktreeRoslyn roslyn,
     EngineeringHarnesses harnesses,
@@ -679,7 +679,7 @@ internal sealed class EngineerFlow(
         var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
         var run = InstanceRun(inner, RatifiedOrAuto(inner), hydratedSnapshot);
         var tasks = inner.Instances.Select(instance => Task.Run(
-            () => EngineerPipelineStages.BuildAndRepairAsync(run, instance, buildVerifier, ct),
+            () => EngineerPipelineStages.BuildAndRepairAsync(run, instance, sandboxes, ct),
             ct)).ToArray();
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(true);
@@ -915,7 +915,7 @@ internal sealed class EngineerFlow(
                     commitAmended = true;
                     currentCommit = repaired.Commit!;
                     var updatedBuild = inner.Verification.Runs(EngineerVerificationPolicy.BuildAndTestGate)
-                        ? await Task.Run(() => EngineerPipelineStages.VerifyBuildAsync(buildVerifier, repaired, ct), ct).ConfigureAwait(true)
+                        ? await Task.Run(() => EngineerPipelineStages.VerifyBuildAsync(sandboxes, repaired, ct), ct).ConfigureAwait(true)
                         : repaired.Build;
                     current = repaired with { Build = updatedBuild, Live = null };
                 }

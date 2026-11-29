@@ -258,10 +258,12 @@ public sealed class EngineerRunLiveNotAvailableFacts : IDisposable
         await flows.Cancel(started.FlowId, "test cleanup", Ct);
     }
 
-    private sealed class FailingBuildVerifier : IEngineerBuildVerifier
+    private sealed class FailingBuildVerifier : IWorkspaceSandbox
     {
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
-            => Task.FromResult(new EngineerBuildReport(false, false, true, false, 0, 1, 0, 1, ["Calculator.cs(7,1): error CS1002"], 10, "Build failed."));
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+            => Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(false, false, true, false, 0, 1, 0, 1, ["Calculator.cs(7,1): error CS1002"], 10, "Build failed."));
     }
 
     private static async Task<FlowView> AtApprovalGate(IFlows flows, string flowId)

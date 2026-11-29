@@ -228,21 +228,22 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
         var compiler = new AppPackageCompiler();
         var brain = new BrainId(fixture.HostedOs.Scope);
-        var sandbox = fixture.HostedOs.Services.GetRequiredService<ISandboxRuntimeBridge>();
+        var sandbox = fixture.HostedOs.Services.GetRequiredService<WorkspaceSandboxRouter>();
 
         // 1. Dispatch a compiled BrainApp that calls os.Notifications.NotifyAsync(...) over KernelCallbackUrl -> Hosted OS /edge/sandbox/invoke.
         var appKey = CodeOrchestrationScriptWrapper.AppKey("cross-cluster-cb-1");
         var compiled = compiler.Compile(CodeOrchestrationScriptWrapper.BuildPackage(appKey, "Cross-Cluster Callback", CallbackNotificationScript));
         Assert.True(compiled.Succeeded, string.Join("; ", compiled.Errors));
 
-        var dispatch = await ((ICodeSandbox)sandbox).ExecuteScopedCommandAsync(
-            brain,
-            compiled.EnrichedPackage!,
-            compiled.AssemblyBytes,
-            CodeOrchestrationScriptWrapper.Command,
-            JsonSerializer.Serialize("{}"),
-            allowedContracts: ["notifications"],
-            cancellationToken: Ct);
+        var dispatch = await sandbox.Run(
+            new SandboxScript(
+                brain,
+                compiled.EnrichedPackage!,
+                compiled.AssemblyBytes,
+                CodeOrchestrationScriptWrapper.Command,
+                JsonSerializer.Serialize("{}"),
+                AllowedContracts: ["notifications"]),
+            Ct);
 
         Assert.True(dispatch.Handled, dispatch.Error);
         Assert.Null(dispatch.Error);
@@ -276,14 +277,15 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
         var denyCompiled = compiler.Compile(CodeOrchestrationScriptWrapper.BuildPackage(denyAppKey, "Scoped Deny", OutOfScopeNotificationScript));
         Assert.True(denyCompiled.Succeeded, string.Join("; ", denyCompiled.Errors));
 
-        var denied = await ((ICodeSandbox)sandbox).ExecuteScopedCommandAsync(
-            brain,
-            denyCompiled.EnrichedPackage!,
-            denyCompiled.AssemblyBytes,
-            CodeOrchestrationScriptWrapper.Command,
-            JsonSerializer.Serialize("{}"),
-            allowedContracts: ["github"],
-            cancellationToken: Ct);
+        var denied = await sandbox.Run(
+            new SandboxScript(
+                brain,
+                denyCompiled.EnrichedPackage!,
+                denyCompiled.AssemblyBytes,
+                CodeOrchestrationScriptWrapper.Command,
+                JsonSerializer.Serialize("{}"),
+                AllowedContracts: ["github"]),
+            Ct);
 
         Assert.Equal("connected-client", denied.ExecutionTarget);
         Assert.Equal(fixture.LocalPc.MachineId, denied.ExecutedByMachineId);
@@ -461,7 +463,7 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
         var compiler = new AppPackageCompiler();
         var brain = new BrainId(fixture.HostedOs.Scope);
-        var sandbox = fixture.HostedOs.Services.GetRequiredService<ISandboxRuntimeBridge>();
+        var sandbox = fixture.HostedOs.Services.GetRequiredService<WorkspaceSandboxRouter>();
         var hostedRouter = fixture.HostedOs.Services.GetRequiredService<IConnectedComputeRouter>();
 
         var appKey = CodeOrchestrationScriptWrapper.AppKey("cross-cluster-fallback");
@@ -498,15 +500,16 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
                 probeAndFallbackSw.Elapsed < TimeSpan.FromMilliseconds(1500),
                 $"Expected fast (<400ms configured) fallback detection, but took {probeAndFallbackSw.ElapsedMilliseconds}ms.");
 
-            // Full ICodeSandbox.ExecuteScopedCommandAsync while PC is unresponsive must fall back cleanly to Tier 2.
-            var unresponsiveFallback = await ((ICodeSandbox)sandbox).ExecuteScopedCommandAsync(
-                brain,
-                compiled.EnrichedPackage!,
-                compiled.AssemblyBytes,
-                CodeOrchestrationScriptWrapper.Command,
-                JsonSerializer.Serialize("""{"count":14}"""),
-                allowedContracts: [],
-                cancellationToken: Ct);
+            // A full script run while PC is unresponsive must fall back cleanly to Tier 2.
+            var unresponsiveFallback = await sandbox.Run(
+                new SandboxScript(
+                    brain,
+                    compiled.EnrichedPackage!,
+                    compiled.AssemblyBytes,
+                    CodeOrchestrationScriptWrapper.Command,
+                    JsonSerializer.Serialize("""{"count":14}"""),
+                    AllowedContracts: []),
+                Ct);
 
             Assert.True(unresponsiveFallback.Handled, unresponsiveFallback.Error);
             Assert.Null(unresponsiveFallback.Error);
@@ -542,15 +545,16 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
         var revokedStatus = await fixture.GetLocalPcLinkStatusAsync(Ct);
         Assert.Equal(LinkState.Revoked, revokedStatus.State);
 
-        // 3. With Local PC revoked, Hosted OS ICodeSandbox.ExecuteScopedCommandAsync falls back cleanly to Tier 2 and succeeds!
-        var tier2Result = await ((ICodeSandbox)sandbox).ExecuteScopedCommandAsync(
-            brain,
-            compiled.EnrichedPackage!,
-            compiled.AssemblyBytes,
-            CodeOrchestrationScriptWrapper.Command,
-            JsonSerializer.Serialize("""{"count":14}"""),
-            allowedContracts: [],
-            cancellationToken: Ct);
+        // 3. With Local PC revoked, a Hosted OS script run falls back cleanly to Tier 2 and succeeds!
+        var tier2Result = await sandbox.Run(
+            new SandboxScript(
+                brain,
+                compiled.EnrichedPackage!,
+                compiled.AssemblyBytes,
+                CodeOrchestrationScriptWrapper.Command,
+                JsonSerializer.Serialize("""{"count":14}"""),
+                AllowedContracts: []),
+            Ct);
 
         Assert.True(tier2Result.Handled, tier2Result.Error);
         Assert.Null(tier2Result.Error);

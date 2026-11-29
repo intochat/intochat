@@ -181,7 +181,7 @@ public sealed class Slice3PairingAndModeBFacts
                 MaxConcurrency: 2,
                 HeartbeatAt: new DateTimeOffset(2026, 11, 27, 10, 0, 0, TimeSpan.Zero),
                 AllowClientCodeSandbox: true,
-                AdvertisedCapabilities: [ICodeSandbox.CapabilityId, ClientComputeConsentPolicy.WindowsFolderGatewayCapability],
+                AdvertisedCapabilities: [IWorkspaceSandbox.CapabilityId, ClientComputeConsentPolicy.WindowsFolderGatewayCapability],
                 AllowWindowsFolderGateway: true,
                 ConsentedFolderLabels: ["Projects"]),
             Ct);

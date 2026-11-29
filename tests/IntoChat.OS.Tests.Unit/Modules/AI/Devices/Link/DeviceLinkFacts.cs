@@ -282,7 +282,7 @@ public sealed class DeviceLinkFacts
         {
             var enabled = await harness.Link.SetAllowClientCodeSandbox(true);
             Assert.True(enabled.AllowClientCodeSandbox);
-            Assert.Contains(IntoChat.OS.Modules.Apps.ICodeSandbox.CapabilityId, enabled.AdvertisedCapabilities ?? []);
+            Assert.Contains(IntoChat.OS.Modules.Apps.IWorkspaceSandbox.CapabilityId, enabled.AdvertisedCapabilities ?? []);
         }
 
         Assert.True(harness.Consent.AllowClientCodeSandbox);
@@ -307,7 +307,7 @@ public sealed class DeviceLinkFacts
         Assert.Equal(ComputeConsentMode.ExplicitToggle, enableAdv.ConsentMode);
         Assert.True(enableAdv.AllowClientCodeSandbox);
         Assert.True(enableAdv.SandboxReady);
-        Assert.Contains(IntoChat.OS.Modules.Apps.ICodeSandbox.CapabilityId, enableAdv.AdvertisedCapabilities ?? []);
+        Assert.Contains(IntoChat.OS.Modules.Apps.IWorkspaceSandbox.CapabilityId, enableAdv.AdvertisedCapabilities ?? []);
     }
 
     [Fact]

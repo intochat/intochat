@@ -73,14 +73,6 @@ public interface IEngineerPlanner
         CancellationToken ct = default);
 }
 
-public interface IEngineerBuildVerifier
-{
-    Task<EngineerBuildReport> VerifyAsync(
-        string worktreePath,
-        IReadOnlyList<string> changedFiles,
-        CancellationToken ct = default);
-}
-
 public interface ILiveVerifier
 {
     Task<EngineerLiveReport> VerifyLiveAsync(
@@ -90,7 +82,7 @@ public interface ILiveVerifier
         CancellationToken ct = default);
 }
 
-/// <summary>Request sent by <c>EngineerLiveVerifier</c> to verify a candidate worktree through <c>CandidateLiveVerifier</c>.</summary>
+/// <summary>Request sent by <c>EngineerLiveVerifier</c> to verify a candidate worktree through <see cref="IWorkspaceSandbox.Verify"/>.</summary>
 /// <remarks>
 /// <see cref="Plan"/> is what the candidate is asked (the same <see cref="VerificationPlan"/> a durable candidate carries);
 /// <see cref="HealthPath"/> and <see cref="TouchesUi"/> say how its HTTP surface is probed. <see cref="VerifyUiAsync"/> runs
@@ -107,23 +99,6 @@ public sealed record CandidateLiveVerificationRequest(
     string? BrainId = null,
     VerificationPlan? Plan = null,
     Func<string, CancellationToken, Task<EngineerLiveReport>>? VerifyUiAsync = null);
-
-/// <summary>
-/// DI bridge implemented by the Aspire component (<c>CandidateLiveVerifier</c>) over its candidate workspace and runtime
-/// so <c>EngineerLiveVerifier</c> executes real isolated candidates with MCP, Playwright, and OTel checks.
-/// </summary>
-public interface IEngineerCandidateHostVerifier
-{
-    /// <summary>True when a candidate host backend is configured and ready to isolate candidate runs.</summary>
-    bool IsConfigured { get; }
-
-    /// <summary>Name of the active candidate host backend (e.g. <c>ProcessCandidateHost</c> or <c>AgentDevSlotsCandidateHost</c>).</summary>
-    string HostKind { get; }
-
-    Task<EngineerLiveReport> VerifyCandidateAsync(
-        CandidateLiveVerificationRequest request,
-        CancellationToken ct = default);
-}
 
 // Whether this installation has a live environment that live-verify can check a change against. The registered ILiveVerifier
 // answers by implementing it. A registered verifier that does not implement it is an environment someone wired, and counts as
