@@ -702,11 +702,11 @@ internal sealed partial class CodeOrchestrationSynapse(
             throw new FlowFailed(step, $"AST policy rejected script before execution: {detail}");
         }
 
-        if (sandbox is null || sandboxes is null)
+        if (sandboxes is null)
         {
-            const string missingSandbox = "ISandboxRuntimeBridge is not configured; cannot execute orchestration script.";
-            inner.Error = missingSandbox;
-            throw new FlowFailed(step, missingSandbox);
+            const string missingRouter = "WorkspaceSandboxRouter is not configured; no IWorkspaceSandbox can execute the orchestration script.";
+            inner.Error = missingRouter;
+            throw new FlowFailed(step, missingRouter);
         }
 
         var appKey = CodeOrchestrationScriptWrapper.AppKey(Id.Key);
