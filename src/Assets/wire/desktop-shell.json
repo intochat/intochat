@@ -1,0 +1,36 @@
+{
+  "windows": [
+    {
+      "id": "window-3",
+      "appId": "files",
+      "title": "Files",
+      "viewportUri": "neuron://b1/apps/files",
+      "tabs": [
+        { "id": "tab-1", "appId": "files", "title": "Home", "selected": false },
+        { "id": "tab-2", "appId": "files", "title": "Archive", "selected": true }
+      ],
+      "activeTabId": "tab-2",
+      "isPinned": true,
+      "isFavourite": false
+    }
+  ],
+  "focusedViewId": "window-3",
+  "pins": ["files", "settings"],
+  "tiles": [
+    {
+      "id": "files",
+      "title": "Files",
+      "icon": "folder",
+      "category": "System",
+      "dock": 1,
+      "launch": 1,
+      "kind": "compiled",
+      "description": null
+    }
+  ],
+  "openWidgets": ["clock"],
+  "stylePreset": "warm-paper",
+  "barLayout": "floating-dock",
+  "layoutMode": "smart-desktop",
+  "isNarrow": false
+}

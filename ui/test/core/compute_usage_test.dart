@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:http/http.dart' as http;
@@ -53,12 +53,12 @@ void main() {
         }),
       );
       expect(known.listPriceMicros, 0);
-      expect(known.fundingKind, 'ownconnection');
-      expect(known.outcome, 'succeeded');
+      expect(known.fundingKind, FundingKind.ownConnection);
+      expect(known.outcome, ExternalCallOutcomeKind.succeeded);
       expect(known.invocationId, 'request-1');
       expect(known.providerRequestId, 'provider-1');
       expect(known.tariffVersion, '2026-10');
-      expect(known.chargePolicy, 'everydispatchedattempt');
+      expect(known.chargePolicy, ExternalChargePolicy.everyDispatchedAttempt);
       expect(known.isPending, isFalse);
       final unpriced = ComputeCost.fromJson(
         cost({'pricingStatus': 'unpriced'}),
@@ -98,8 +98,11 @@ void main() {
       expect(page.unknownCount, 3);
       expect(page.snapshotWatermark, 17);
       expect(page.continuationToken, 'next');
-      expect(page.status, 'incomplete');
-      expect(ComputeTracePage.fromJson({}).status, 'detailunavailable');
+      expect(page.status, TraceDetailStatus.incomplete);
+      expect(
+        ComputeTracePage.fromJson({}).status,
+        TraceDetailStatus.detailUnavailable,
+      );
     },
   );
 
@@ -123,7 +126,7 @@ void main() {
         take: 2,
         continuationToken: 'next+/=',
       );
-      expect(page.status, 'expired');
+      expect(page.status, TraceDetailStatus.expired);
       expect(
         requests.single.toString(),
         contains('brain%2Fa/compute/traces/trace%2Fb'),

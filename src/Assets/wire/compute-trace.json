@@ -1,0 +1,35 @@
+{
+  "rows": [
+    {
+      "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+      "costId": "cost-1",
+      "kind": 5,
+      "item": "gpt-summary",
+      "quantity": 1.5,
+      "unit": "kTokens",
+      "micros": 1200,
+      "synapse": "assistant.task",
+      "app": "files",
+      "neuron": null,
+      "at": "2026-11-08T09:40:03.25+00:00",
+      "listPriceMicros": 1000,
+      "estimatedListPriceMicros": null,
+      "pricingStatus": 2,
+      "tariffVersion": "2026-10",
+      "fundingKind": 1,
+      "outcome": 0,
+      "invocationId": "request-1",
+      "attemptState": 3,
+      "providerRequestId": "provider-1",
+      "chargePolicy": 1
+    }
+  ],
+  "chargedMicros": 1200,
+  "knownListPriceMicros": 1000,
+  "unpricedCount": 0,
+  "pendingCount": 0,
+  "unknownCount": 0,
+  "snapshotWatermark": 17,
+  "continuationToken": "page-2",
+  "status": 1
+}

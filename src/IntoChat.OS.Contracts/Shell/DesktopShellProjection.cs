@@ -5,7 +5,7 @@ namespace IntoChat.OS.Modules.Flutter;
 
 /// <summary>
 /// A single tab inside a desktop window in <see cref="DesktopShellProjection"/>.
-/// Dart mirror: <c>DesktopTabProjection</c> in <c>ui/lib/src/core/models/desktop_projection.dart</c>.
+/// Dart mirror: <c>DesktopTabProjection</c>, generated into <c>ui/lib/src/generated/wire_models.dart</c> by <c>DartWireModelsFacts</c>.
 /// </summary>
 [GenerateSerializer, Alias("ui.desktop-tab-projection")]
 public sealed record DesktopTabProjection(
@@ -16,7 +16,7 @@ public sealed record DesktopTabProjection(
 
 /// <summary>
 /// A single open desktop window in <see cref="DesktopShellProjection"/>.
-/// Dart mirror: <c>DesktopWindowProjection</c> in <c>ui/lib/src/core/models/desktop_projection.dart</c>.
+/// Dart mirror: <c>DesktopWindowProjection</c>, generated into <c>ui/lib/src/generated/wire_models.dart</c> by <c>DartWireModelsFacts</c>.
 /// </summary>
 [GenerateSerializer, Alias("ui.desktop-window-projection")]
 public sealed record DesktopWindowProjection(
@@ -32,7 +32,7 @@ public sealed record DesktopWindowProjection(
 /// <summary>
 /// Typed projection of desktop shell state for native/web desktop clients, replacing visual-tree scraping.
 /// Headless <c>IScreen</c> / <c>AppSession</c> clients continue to consume <c>DesktopApp.Render</c>.
-/// Dart mirror: <c>DesktopShellProjection</c> in <c>ui/lib/src/core/models/desktop_projection.dart</c>.
+/// Dart mirror: <c>DesktopShellProjection</c>, generated into <c>ui/lib/src/generated/wire_models.dart</c> by <c>DartWireModelsFacts</c>.
 /// </summary>
 [GenerateSerializer, Alias("ui.desktop-shell-projection")]
 public sealed record DesktopShellProjection(

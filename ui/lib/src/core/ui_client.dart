@@ -11,6 +11,7 @@ import 'basic_credentials.dart';
 import 'cookie_http_client.dart';
 import 'host_environment.dart';
 import 'journal_tail_client.dart';
+import '../generated/wire_models.dart';
 import 'models/domain_models.dart';
 
 import 'models/ui_wire_models.dart';
@@ -23,7 +24,9 @@ import 'session_http_client_io.dart'
     if (dart.library.js_interop) 'session_http_client_web.dart'
     as transport;
 
+export '../generated/wire_models.dart';
 export 'models/domain_models.dart';
+export 'models/wire_model_extensions.dart';
 
 part 'ui_client_auth.dart';
 part 'ui_client_notifications.dart';

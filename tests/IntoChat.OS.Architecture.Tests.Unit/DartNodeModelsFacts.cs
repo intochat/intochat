@@ -69,14 +69,8 @@ public sealed partial class DartNodeModelsFacts
     internal static string Normalize(string source)
         => TrailingComma().Replace(Whitespace().Replace(source, ""), "$1");
 
-    private static string FieldName(PropertyInfo property)
-    {
-        var name = JsonName(property);
-        return name is "default" or "switch" or "enum" or "class" ? name + "Value" : name;
-    }
-
     // DigitalBrain.UI and its sub-namespaces (DigitalBrain.UI.Controls holds what control neurons draw).
-    private static bool IsUiModel(Type type) => type.Namespace == typeof(Node).Namespace || type.Namespace?.StartsWith(typeof(Node).Namespace + ".", StringComparison.Ordinal) == true;
+    internal static bool IsUiModel(Type type) => type.Namespace == typeof(Node).Namespace || type.Namespace?.StartsWith(typeof(Node).Namespace + ".", StringComparison.Ordinal) == true;
 
     internal static string Generate()
     {
@@ -98,28 +92,13 @@ public sealed partial class DartNodeModelsFacts
             .Where(type => type is { IsAbstract: false } && type.IsSubclassOf(typeof(DigitalBrain.UI.ControlProps))))
         { Walk(props); }
 
+        var writer = new DartModelWriter { Name = DartName };
         var kinds = DerivedKinds().ToDictionary(entry => entry.Type, entry => entry.Kind);
         var dart = new StringBuilder();
         dart.Append("// This is a generated file - do not edit.\n//\n// Generated from DigitalBrain.UI by DartNodeModelsFacts (IntoChat.OS.Architecture.Tests.Unit).\n\n");
         dart.Append("// ignore_for_file: prefer_const_constructors\n\n");
-        dart.Append("Map<String, dynamic> _map(Object? value) =>\n    value is Map ? Map<String, dynamic>.from(value) : const <String, dynamic>{};\n\n");
-        dart.Append("List<Object?> _list(Object? value) => value is List ? value : const [];\n\n");
-        dart.Append("String _string(Object? value, [String fallback = '']) =>\n    value is String ? value : fallback;\n\n");
-        dart.Append("String? _stringOrNull(Object? value) => value is String ? value : null;\n\n");
-        dart.Append("double _double(Object? value, [double fallback = 0]) =>\n    value is num ? value.toDouble() : fallback;\n\n");
-        dart.Append("double? _doubleOrNull(Object? value) => value is num ? value.toDouble() : null;\n\n");
-        dart.Append("int _int(Object? value, [int fallback = 0]) =>\n    value is num ? value.toInt() : fallback;\n\n");
-        dart.Append("int? _intOrNull(Object? value) => value is num ? value.toInt() : null;\n\n");
-        dart.Append("bool _bool(Object? value, [bool fallback = false]) =>\n    value is bool ? value : fallback;\n\n");
-        dart.Append("bool? _boolOrNull(Object? value) => value is bool ? value : null;\n\n");
-        dart.Append("T _enum<T extends Enum>(List<T> values, Object? value) =>\n    _enumOrNull(values, value) ?? values.first;\n\n");
-        dart.Append("T? _enumOrNull<T extends Enum>(List<T> values, Object? value) {\n  if (value is num) {\n    final index = value.toInt();\n    return index >= 0 && index < values.length ? values[index] : null;\n  }\n  final name = '$value'.toLowerCase();\n  for (final candidate in values) {\n    if (candidate.name.toLowerCase() == name) {\n      return candidate;\n    }\n  }\n  return null;\n}\n\n");
-
-        foreach (var (name, type) in enums)
-        {
-            var values = Enum.GetNames(type).Select(JsonNamingPolicy.CamelCase.ConvertName);
-            dart.Append($"enum {name} {{ {string.Join(", ", values)} }}\n\n");
-        }
+        dart.Append(writer.Helpers());
+        foreach (var (_, type) in enums) { dart.Append(writer.Enum(type)); }
 
         dart.Append("/// A node of a view, discriminated by `kind`.\nsealed class Node {\n  const Node();\n\n  /// The wire discriminator.\n  String get kind;\n\n");
         dart.Append("  static Node fromJson(Map<String, dynamic> json) => switch (json['kind']) {\n");
@@ -127,56 +106,15 @@ public sealed partial class DartNodeModelsFacts
         dart.Append("    final kind => UnknownNode(kind is String ? kind : '', json),\n  };\n}\n\n");
         dart.Append("/// A kind this client does not know; the renderer shows it as unsupported.\nfinal class UnknownNode extends Node {\n  const UnknownNode(this.kind, this.json);\n  @override\n  final String kind;\n  final Map<String, dynamic> json;\n}\n\n");
 
-        foreach (var (name, type) in records)
+        foreach (var (_, type) in records)
         {
             var isNode = typeof(Node).IsAssignableFrom(type);
-            var properties = Properties(type);
-            dart.Append($"final class {name}{(isNode ? " extends Node" : "")} {{\n");
-            dart.Append($"  const {name}({{{string.Join(", ", properties.Select(property => $"required this.{FieldName(property)}"))}}});\n\n");
-            if (isNode && kinds.TryGetValue(type, out var kind)) { dart.Append($"  @override\n  String get kind => '{kind}';\n\n"); }
-            foreach (var property in properties) { dart.Append($"  final {DartType(property)} {FieldName(property)};\n"); }
-            dart.Append($"\n  factory {name}.fromJson(Map<String, dynamic> json) => {name}(\n");
-            foreach (var property in properties) { dart.Append($"    {FieldName(property)}: {Read(property.PropertyType, IsNullable(property), $"json['{JsonName(property)}']", Default(type, property))},\n"); }
-            dart.Append("  );\n}\n\n");
+            dart.Append(writer.Record(type, isNode ? "Node" : null, isNode && kinds.TryGetValue(type, out var kind) ? kind : null));
         }
         // The chart kinds a live chart draws, from ChartRefusals.Kinds: the client refuses any other kind as the neuron does.
         dart.Append("/// The chart kinds a live chart draws (`ChartRefusals.Kinds`).\n");
         dart.Append($"const liveChartKinds = {{{string.Join(", ", DigitalBrain.UI.ChartRefusals.Kinds.Select(kind => $"'{kind}'"))}}};\n");
         return dart.ToString();
-    }
-
-    // A value the server leaves out falls back to the record's own parameter default (a button is enabled), else the type's.
-    private static string? Default(Type record, PropertyInfo property)
-    {
-        var parameter = record.GetConstructors().SelectMany(constructor => constructor.GetParameters())
-            .FirstOrDefault(candidate => candidate.Name == property.Name && candidate.HasDefaultValue);
-        return parameter?.DefaultValue switch
-        {
-            true => "true",
-            double number when number != 0 => number.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture),
-            int number when number != 0 => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            string text when text.Length > 0 => "'" + text.Replace("'", "\'", StringComparison.Ordinal) + "'",
-            _ => null,
-        };
-    }
-
-    private static string Read(Type type, bool nullable, string value, string? fallback = null, int depth = 0)
-    {
-        var or = fallback is null ? "" : ", " + fallback;
-        type = Nullable.GetUnderlyingType(type) ?? type;
-        if (Element(type) is { } element)
-        {
-            var item = depth == 0 ? "item" : $"item{depth}";
-            return $"{(nullable ? $"{value} == null ? null : " : "")}[for (final {item} in _list({value})) {Read(element, false, item, null, depth + 1)}]";
-        }
-        if (type == typeof(string)) { return nullable ? $"_stringOrNull({value})" : $"_string({value}{or})"; }
-        if (type == typeof(double)) { return nullable ? $"_doubleOrNull({value})" : $"_double({value}{or})"; }
-        if (type == typeof(int)) { return nullable ? $"_intOrNull({value})" : $"_int({value}{or})"; }
-        if (type == typeof(bool)) { return nullable ? $"_boolOrNull({value})" : $"_bool({value}{or})"; }
-        if (type == typeof(JsonElement)) { return value; }
-        if (type.IsEnum) { return nullable ? $"_enumOrNull({type.Name}.values, {value})" : $"_enum({type.Name}.values, {value})"; }
-        var parse = type == typeof(Node) ? "Node.fromJson" : $"{DartName(type)}.fromJson";
-        return nullable ? $"{value} is Map ? {parse}(_map({value})) : null" : $"{parse}(_map({value}))";
     }
 
     [GeneratedRegex(@"\s+")]

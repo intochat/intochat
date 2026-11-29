@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:flutter/material.dart';
@@ -370,7 +370,7 @@ class _CostRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${cost.item} · ${cost.kind == 'externalprovider' ? 'external provider' : cost.kind}${cost.synapse == null ? '' : ' · ${cost.synapse}'}',
+                '${cost.item} · ${cost.kind == CostKind.externalProvider ? 'external provider' : cost.kind.name}${cost.synapse == null ? '' : ' · ${cost.synapse}'}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -378,14 +378,14 @@ class _CostRow extends StatelessWidget {
                 computeTime(cost.at),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              if (cost.fundingKind == 'ownconnection')
+              if (cost.fundingKind == FundingKind.ownConnection)
                 Text(
                   'Personal connection · platform charge ${computeDollars(cost.micros)}',
                 ),
               if (cost.isPending) const Text('Pending accounting'),
-              if (cost.chargePolicy == 'informational')
+              if (cost.chargePolicy == ExternalChargePolicy.informational)
                 const Text('Informational usage · excluded from totals'),
-              if (cost.pricingStatus == 'unpriced')
+              if (cost.pricingStatus == PricingStatus.unpriced)
                 const Text('Unpriced provider usage')
               else if (cost.listPriceMicros case final int value)
                 Text('List price ${computeDollars(value)}')
@@ -395,15 +395,17 @@ class _CostRow extends StatelessWidget {
                 Text(
                   'Estimated provider price ${computeDollars(cost.estimatedListPriceMicros!)}',
                 ),
-              if (cost.outcome case final String outcome)
+              if (cost.outcome case final ExternalCallOutcomeKind outcome)
                 Text(switch (outcome) {
-                  'succeeded' => 'Succeeded',
-                  'httpfailed' => 'Provider returned an error',
-                  'transportfailed' => 'Transport failed',
-                  'cancelledbeforedispatch' => 'Cancelled before dispatch',
-                  'cancelledafterdispatch' => 'Cancelled after dispatch',
-                  'uncertain' => 'Outcome unknown',
-                  _ => 'Outcome unavailable',
+                  ExternalCallOutcomeKind.succeeded => 'Succeeded',
+                  ExternalCallOutcomeKind.httpFailed =>
+                    'Provider returned an error',
+                  ExternalCallOutcomeKind.transportFailed => 'Transport failed',
+                  ExternalCallOutcomeKind.cancelledBeforeDispatch =>
+                    'Cancelled before dispatch',
+                  ExternalCallOutcomeKind.cancelledAfterDispatch =>
+                    'Cancelled after dispatch',
+                  ExternalCallOutcomeKind.uncertain => 'Outcome unknown',
                 }),
             ],
           ),
@@ -447,7 +449,7 @@ class _ComputeTraceDialogState extends State<_ComputeTraceDialog> {
   ComputeTracePage? _snapshot;
   final List<ComputeCost> _rows = [];
   String? _continuation, _error;
-  String _status = 'detailunavailable';
+  TraceDetailStatus _status = TraceDetailStatus.detailUnavailable;
   bool _busy = false;
   int _generation = 0;
 
@@ -479,7 +481,8 @@ class _ComputeTraceDialogState extends State<_ComputeTraceDialog> {
       );
       if (!mounted || generation != _generation) return;
       final available =
-          page.status == 'complete' || page.status == 'incomplete';
+          page.status == TraceDetailStatus.complete ||
+          page.status == TraceDetailStatus.incomplete;
       if (more &&
           available &&
           (page.snapshotWatermark != _snapshot?.snapshotWatermark ||
@@ -511,7 +514,9 @@ class _ComputeTraceDialogState extends State<_ComputeTraceDialog> {
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
-    final available = _status == 'complete' || _status == 'incomplete';
+    final available =
+        _status == TraceDetailStatus.complete ||
+        _status == TraceDetailStatus.incomplete;
     return AlertDialog(
       title: Text('Trace ${widget.traceId}'),
       content: SizedBox(
@@ -524,14 +529,15 @@ class _ComputeTraceDialogState extends State<_ComputeTraceDialog> {
               if (_busy) const LinearProgressIndicator(),
               if (snapshot != null) ...[
                 Text(switch (_status) {
-                  'complete' =>
+                  TraceDetailStatus.complete =>
                     _continuation == null
                         ? 'Trace detail complete'
                         : 'Trace recorded · more rows available',
-                  'incomplete' =>
+                  TraceDetailStatus.incomplete =>
                     'Trace incomplete. Some detail is not available yet.',
-                  'expired' => 'Trace detail expired.',
-                  _ => 'Trace detail unavailable for this history.',
+                  TraceDetailStatus.expired => 'Trace detail expired.',
+                  TraceDetailStatus.detailUnavailable =>
+                    'Trace detail unavailable for this history.',
                 }),
                 if (available) ...[
                   const SizedBox(height: 8),
