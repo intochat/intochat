@@ -55,10 +55,7 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
                 ["RENDER_ENGINE"] = "gpu_accelerated",
                 ["COLOR_SPACE"] = "rec709"
             },
-            Connections = new Dictionary<string, string>
-            {
-                ["frameStore"] = "memory://frames/buffer_01"
-            }
+            ConnectionEntries = [new StringEntry("frameStore", "memory://frames/buffer_01")]
         };
 
         var p0 = new PresentationChanged(filmCraft.Name, 1, 1);
@@ -105,7 +102,7 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
         {
             Files = updatedFiles,
             Settings = initialState.Settings,
-            Connections = initialState.Connections
+            ConnectionEntries = [.. initialState.ConnectionEntries]
         };
 
         var p1 = new PresentationChanged(filmCraft.Name, 1, 2);
