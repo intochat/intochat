@@ -163,6 +163,64 @@ public sealed class AgentTurnLoopFunctionInvocationFacts
     }
 
     [Fact]
+    public async Task APlanRestrictedToOnlyToolsOffersExactlyThoseAndRefusesAnyOtherName()
+    {
+        var offered = new List<string[]>();
+        var step = 0;
+        var chatClient = new ScriptedTurnChatClient((_, options) =>
+        {
+            offered.Add([.. (options?.Tools ?? []).Select(static tool => tool.Name)]);
+            return step++ == 0
+                ? new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                [
+                    new FunctionCallContent("call-safe", "room_safe", new Dictionary<string, object?>()),
+                    new FunctionCallContent("call-private", "focus_clear", new Dictionary<string, object?>()),
+                ]))
+                : new ChatResponse(new ChatMessage(ChatRole.Assistant, "Done."));
+        });
+        var focusCleared = false;
+        var safeCalls = 0;
+        await using var harness = CreateLoopHarness(chatClient, new ProbeFocusNeuron(() =>
+        {
+            focusCleared = true;
+            return new InoToolResult("cleared");
+        }));
+        var onlyTool = AIFunctionFactory.Create(() => { safeCalls++; return "safe-ok"; }, "room_safe");
+        var plan = CreatePlan([], maxModelCalls: 4, streaming: false) with { OnlyTools = [onlyTool] };
+
+        var events = new List<AgentTurnEvent>();
+        await foreach (var ev in harness.Loop.Run(plan, Ct))
+        {
+            events.Add(ev);
+        }
+
+        Assert.All(offered, names => Assert.Equal(["room_safe"], names));
+        Assert.Equal(1, safeCalls);
+        Assert.False(focusCleared);
+        var refused = Assert.Single(events.OfType<AgentTurnEvent.ToolCompleted>(), static c => c.CallId == "call-private");
+        Assert.Contains("tool_unavailable", refused.Result, StringComparison.Ordinal);
+        Assert.IsType<AgentTurnEvent.Finished>(events[^1]);
+    }
+
+    [Fact]
+    public async Task APlanRestrictedToOnlyToolsCannotAlsoComposeContracts()
+    {
+        var chatClient = new ScriptedTurnChatClient((_, _) => new ChatResponse(new ChatMessage(ChatRole.Assistant, "unreachable")));
+        await using var harness = CreateLoopHarness(chatClient, new ProbeFocusNeuron(() => new InoToolResult("ok")));
+        var plan = CreatePlan([typeof(IFocus).FullName!], maxModelCalls: 4, streaming: false)
+            with { OnlyTools = [AIFunctionFactory.Create(() => "x", "room_safe")] };
+
+        var events = new List<AgentTurnEvent>();
+        await foreach (var ev in harness.Loop.Run(plan, Ct))
+        {
+            events.Add(ev);
+        }
+
+        var failed = Assert.IsType<AgentTurnEvent.TurnFailed>(events[^1]);
+        Assert.Contains("OnlyTools", failed.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ModelCatalogResolveRoleClientAsyncRejectsHostWithoutChatClientAndMapsCanonicalSelections()
     {
         var hostModel = new ResolvedModel(AiProvider.Host, "default", Endpoint: null, Profile: null, Revision: "host", Abilities.Text | Abilities.Tools, Reasoning: null, MaxOutputTokens: null);

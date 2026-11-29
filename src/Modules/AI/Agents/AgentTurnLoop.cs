@@ -35,6 +35,9 @@ internal sealed record TurnPlan(string ScopeId, string Conversation, string RunI
     public string? MemoryScopeKey { get; init; }
     public string[]? PreferredContracts { get; init; }
     public SystemOneHint? FastPath { get; init; }
+    // The turn's whole tool set when set: no contract, tool source or component operation is composed beside it, and a call
+    // to any other name is answered tool_unavailable. A plan that also asks for those sources is refused.
+    public IReadOnlyList<AIFunction>? OnlyTools { get; init; }
 }
 
 // A System-1 precedent for this turn's request: the tool that resolved requests like it before, and how sure Venn is.
@@ -119,6 +122,10 @@ internal sealed class AgentTurnLoop(
     {
         if (plan.MaxModelCalls is < 1 or > 512) { throw new ArgumentOutOfRangeException(nameof(plan), "MaxModelCalls must be between 1 and 512."); }
         if (plan.Contracts.Distinct(StringComparer.Ordinal).Count() != plan.Contracts.Length) { throw new ArgumentException("Contracts must be unique.", nameof(plan)); }
+        if (plan.OnlyTools is not null && (plan.Contracts.Length > 0 || plan.ToolSources is not null || plan.IncludeComponentOperations))
+        {
+            throw new ArgumentException("A plan restricted to OnlyTools cannot also compose contracts, tool sources or component operations.", nameof(plan));
+        }
         yield return new AgentTurnEvent.Started(plan.RunId);
         string? currentCall = null;
         var contexts = await ReadContexts(plan.Contexts, DigitalBrain.Brains.BrainKey.BrainOf(plan.Conversation), ct);
@@ -169,6 +176,12 @@ internal sealed class AgentTurnLoop(
             var scopedTools = await ToolSourceTools.ForKeys(surface, scopedKeys, edge, plan.Conversation, ct);
             routableTools.AddRange(scopedTools);
             allTools.AddRange(scopedTools);
+        }
+
+        if (plan.OnlyTools is { } onlyTools)
+        {
+            routableTools.AddRange(onlyTools);
+            allTools.AddRange(onlyTools);
         }
 
         DigitalBrain.Neurons.INeuronProxies? operationProxies = null;

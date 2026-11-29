@@ -491,7 +491,7 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
             await WaitForSemanticsTextContainsAsync(page, "CrossBrainShared · E2EE", ct);
 
             // 4. Normal friend messages trigger 0 agent turns; host message renders as Self, bob's renders with Human attribution
-            host.Inference.ResetRoomCounters();
+            host.Model.ResetRoomCounters();
 
             using (host.StampOwner())
             {
@@ -505,7 +505,7 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
 
             await WaitForSemanticsTextContainsAsync(page, "Hey everyone, ready for the weekend trip?", ct);
             await page.WaitForTimeoutAsync(400).WaitAsync(ct);
-            Assert.Equal(0, host.Inference.RoomCallCount);
+            Assert.Equal(0, host.Model.RoomCallCount);
 
             // 5. Explicit @Ino mention triggers room-scoped @Ino (SharedRoomAgentPolicy: zero private host contexts/tools + secret redaction)
             using (host.StampPerson("bob", bobBrain.Value))
@@ -516,15 +516,11 @@ public sealed class Item350UnifiedProductResetBrowserFacts(Item350WebShellFixtur
 
             await WaitForSemanticsTextContainsAsync(page, "@Ino · Room only", ct);
             await WaitForSemanticsTextContainsAsync(page, "Room summary for everyone: weekend plan confirmed", ct);
-            Assert.Equal(1, host.Inference.RoomCallCount);
+            Assert.Equal(1, host.Model.RoomCallCount);
 
-            var roomRequest = Assert.Single(host.Inference.RoomRequests);
-            Assert.Null(roomRequest.Tools);
-            var systemPrompt = string.Concat(roomRequest.Messages
-                .Where(static m => string.Equals(m.Role, "system", StringComparison.OrdinalIgnoreCase))
-                .SelectMany(static m => m.Content)
-                .OfType<AiText>()
-                .Select(static t => t.Text));
+            var roomRequest = Assert.Single(host.Model.RoomCalls);
+            Assert.Empty(roomRequest.Tools);
+            var systemPrompt = roomRequest.Instructions ?? "";
             Assert.Contains("@Ino · Room only", systemPrompt, StringComparison.Ordinal);
             Assert.Contains("zero access to any participant's private brain", systemPrompt, StringComparison.OrdinalIgnoreCase);
 

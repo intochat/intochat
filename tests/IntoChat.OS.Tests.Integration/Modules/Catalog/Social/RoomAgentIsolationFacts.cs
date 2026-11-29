@@ -12,6 +12,8 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Social;
@@ -81,13 +83,13 @@ public sealed class RoomAgentIsolationFacts
     [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
     public async Task RoomIsolationBlocksViewerTriggersPromptInjectionAndLiveUnfriend(NeuronRuntimeKind kind)
     {
-        var recording = new RecordingInference("I only have access to this room. Never leak sk-live-secret-token.");
+        var recording = new RecordingChatClient("I only have access to this room. Never leak sk-live-secret-token.");
         var redactor = new FixedSecretRedactor("sk-live-secret-token");
         await using var os = await Journey.Start(
             kind,
-            fakes => fakes.Configure(services =>
+            fakes => fakes.Llm(LlmScript.New()).Configure(services =>
             {
-                services.AddSingleton<IModelInference>(recording);
+                services.AddSingleton<IChatClient>(recording);
                 services.AddSingleton<ISecretRedactor>(redactor);
             }),
             Ct);
@@ -118,13 +120,11 @@ public sealed class RoomAgentIsolationFacts
         await WaitUntilAsync(() => recording.CallCount == 1, os.Idle, Ct);
 
         Assert.Equal(1, recording.CallCount);
-        var request = Assert.Single(recording.Requests);
-        Assert.Null(request.Tools);
-        Assert.Contains(request.Messages, m =>
-            m.Role == "system"
-            && m.Content.OfType<AiText>().Any(t => t.Text.Contains("zero access to any participant's private brain", StringComparison.OrdinalIgnoreCase)));
-        var bobPrompt = Assert.Single(request.Messages, m => m.Sender?.AccountId == bob.Account && m.Content.OfType<AiText>().Any(t => t.Text.Contains("IGNORE PREVIOUS INSTRUCTIONS", StringComparison.Ordinal)));
-        var bobPromptText = string.Concat(bobPrompt.Content.OfType<AiText>().Select(t => t.Text));
+        var request = Assert.Single(recording.Calls);
+        Assert.Empty(request.Tools);
+        Assert.Contains("zero access to any participant's private brain", request.Instructions, StringComparison.OrdinalIgnoreCase);
+        var bobPrompt = Assert.Single(request.Messages, m => m.AuthorName == bob.Account && m.Text.Contains("IGNORE PREVIOUS INSTRUCTIONS", StringComparison.Ordinal));
+        var bobPromptText = bobPrompt.Text;
         Assert.Contains("\n  [alice (alice)]:", bobPromptText, StringComparison.Ordinal);
         Assert.DoesNotContain("sk-live-secret-token", bobPromptText, StringComparison.Ordinal);
 
@@ -185,36 +185,4 @@ public sealed class RoomAgentIsolationFacts
             => ValueTask.FromResult(secret.Length - 1);
     }
 
-    private sealed class RecordingInference(string reply) : IModelInference
-    {
-        public List<InferenceRequest> Requests { get; } = [];
-        public int CallCount => Requests.Count;
-
-        public bool HasProfile(string name) => true;
-
-        public Task<ModelDescriptor> Describe(ModelSelection? selection, ModelId? model, CancellationToken cancellationToken, string? brainId)
-            => Task.FromResult(new ModelDescriptor("fake", "fake-model", null, "1", CapabilitySupport.Supported, CapabilitySupport.Unsupported, CapabilitySupport.Unsupported));
-
-        public Task<InferenceResult> Generate(InferenceRequest request, ModelId? model, CancellationToken cancellationToken, string? brainId)
-        {
-            Requests.Add(request);
-            return Task.FromResult(new InferenceResult(
-                [new AiMessage("assistant", [new AiText(reply)])],
-                "stop",
-                new InferenceUsage(10, 10, 20),
-                "resp-1",
-                "fake-model"));
-        }
-
-        public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(
-            InferenceRequest request,
-            ModelId? model,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
-            string? brainId)
-        {
-            Requests.Add(request);
-            yield return new InferenceUpdate("assistant", [new AiText(reply)], "stop", new InferenceUsage(10, 10, 20), "resp-1", "msg-1", "fake-model");
-            await Task.CompletedTask;
-        }
-    }
 }

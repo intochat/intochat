@@ -9,6 +9,8 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Social;
@@ -78,10 +80,10 @@ public sealed class MultiRoomAndRoomInoFacts
     [Theory, MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
     public async Task NormalMessagesTriggerZeroAgentTurnsAndAtInoTriggersRoomScopedAgentWithSpeakerAttribution(NeuronRuntimeKind kind)
     {
-        var recording = new RecordingInference("Room-only reply for Alice and Bob.");
+        var recording = new RecordingChatClient("Room-only reply for Alice and Bob.");
         await using var os = await Journey.Start(
             kind,
-            fakes => fakes.Configure(services => services.AddSingleton<IModelInference>(recording)),
+            fakes => fakes.Llm(LlmScript.New()).Configure(services => services.AddSingleton<IChatClient>(recording)),
             Ct);
         var (alice, bob) = (os.Person("alice"), os.Person("bob"));
         await alice.Befriend(bob, Ct);
@@ -101,10 +103,10 @@ public sealed class MultiRoomAndRoomInoFacts
         await bob.Get<IConversation>(roomId).Say("@Ino summarize our plan");
         await WaitUntilAsync(async () => recording.CallCount == 1 && (await alice.Get<IConversation>(roomId).Read()).Entries.OfType<Said>().Count() == 4, os.Idle, Ct);
         Assert.Equal(1, recording.CallCount);
-        var lastRequest = Assert.Single(recording.Requests);
-        Assert.Contains(lastRequest.Messages, m => m.Role == "system" && m.Content.OfType<AiText>().Any(t => t.Text.Contains("@Ino · Room only", StringComparison.Ordinal)));
-        Assert.Contains(lastRequest.Messages, m => m.Sender?.AccountId == alice.Account);
-        Assert.Contains(lastRequest.Messages, m => m.Sender?.AccountId == bob.Account);
+        var lastRequest = Assert.Single(recording.Calls);
+        Assert.Contains("@Ino · Room only", lastRequest.Instructions, StringComparison.Ordinal);
+        Assert.Contains(lastRequest.Messages, m => m.AuthorName == alice.Account);
+        Assert.Contains(lastRequest.Messages, m => m.AuthorName == bob.Account);
 
         var aliceView = await alice.Get<IConversation>(roomId).Read();
         var aliceMessages = aliceView.Entries.OfType<Said>().ToArray();
@@ -192,36 +194,4 @@ public sealed class MultiRoomAndRoomInoFacts
         }
     }
 
-    private sealed class RecordingInference(string reply) : IModelInference
-    {
-        public List<InferenceRequest> Requests { get; } = [];
-        public int CallCount => Requests.Count;
-
-        public bool HasProfile(string name) => true;
-
-        public Task<ModelDescriptor> Describe(ModelSelection? selection, ModelId? model, CancellationToken cancellationToken, string? brainId)
-            => Task.FromResult(new ModelDescriptor("fake", "fake-model", null, "1", CapabilitySupport.Supported, CapabilitySupport.Unsupported, CapabilitySupport.Unsupported));
-
-        public Task<InferenceResult> Generate(InferenceRequest request, ModelId? model, CancellationToken cancellationToken, string? brainId)
-        {
-            Requests.Add(request);
-            return Task.FromResult(new InferenceResult(
-                [new AiMessage("assistant", [new AiText(reply)])],
-                "stop",
-                new InferenceUsage(10, 10, 20),
-                "resp-1",
-                "fake-model"));
-        }
-
-        public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(
-            InferenceRequest request,
-            ModelId? model,
-            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
-            string? brainId)
-        {
-            Requests.Add(request);
-            yield return new InferenceUpdate("assistant", [new AiText(reply)], "stop", new InferenceUsage(10, 10, 20), "resp-1", "msg-1", "fake-model");
-            await Task.CompletedTask;
-        }
-    }
 }

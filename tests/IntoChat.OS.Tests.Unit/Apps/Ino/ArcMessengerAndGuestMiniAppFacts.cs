@@ -25,6 +25,7 @@ using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Tests;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Apps.Ino;
@@ -262,10 +263,13 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
     [Fact]
     public async Task RoomInoExecutesRoomSafeActToolOnPinnedChecklistAndBlocksPrivateTools()
     {
-        var toolDriver = new ScriptedRoomToolInference();
-        var sp = new ServiceCollection()
-            .AddSingleton<IModelInference>(toolDriver)
-            .BuildServiceProvider();
+        var toolDriver = new ScriptedRoomToolChatClient();
+        var services = new ServiceCollection()
+            .AddSingleton<IChatClient>(toolDriver)
+            .AddSingleton<IntoChat.OS.Modules.AI.IAiCredentials>(new NoProviders())
+            .AddSingleton<ModelCatalog>();
+        services.AddOptions<IntoChat.OS.Modules.AI.AIOptions>();
+        var sp = services.BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp)
             .RegisterCatalog()
             .Register<RoomChecklistApp>()
@@ -288,8 +292,9 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
             var viewJson = JsonSerializer.Serialize(view);
             Assert.Contains("Pack passports", viewJson, StringComparison.Ordinal);
 
-            // Verify blocked tool call returned error and never leaked private data
-            Assert.Contains(toolDriver.ObservedToolResults, r => r.Contains("not allowed in a CrossBrainShared room", StringComparison.Ordinal));
+            // A tool outside the room-safe set is not offered and its call is refused; a screen that is not pinned is refused too.
+            Assert.All(toolDriver.OfferedTools, names => Assert.Equal([SharedRoomAgentPolicy.RoomListPinnedAppsToolName, SharedRoomAgentPolicy.RoomActToolName], names));
+            Assert.Contains(toolDriver.ObservedToolResults, r => r.Contains("tool_unavailable", StringComparison.Ordinal));
             Assert.Contains(toolDriver.ObservedToolResults, r => r.Contains("not pinned in this room", StringComparison.Ordinal));
         }
     }
@@ -608,56 +613,62 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         public bool TryGetNeuronClass(string neuronType, out Type? neuronClass) => map.TryGetValue(neuronType, out neuronClass);
     }
 
-    private sealed class ScriptedRoomToolInference : IModelInference
+    private sealed class NoProviders : IntoChat.OS.Modules.AI.IAiCredentials
+    {
+        public Task<DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
+            => Task.FromResult(new DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = DigitalBrain.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
+        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
+        public Task<DigitalBrain.Capabilities.Connections.Integrations.ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+    }
+
+    private sealed class ScriptedRoomToolChatClient : IChatClient
     {
         private int _step;
         public List<string> ObservedToolResults { get; } = [];
+        public List<string[]> OfferedTools { get; } = [];
 
-        public bool HasProfile(string name) => false;
-
-        public Task<ModelDescriptor> Describe(ModelSelection? selection = null, ModelId? model = null, CancellationToken cancellationToken = default, string? brainId = null)
-            => Task.FromResult(new ModelDescriptor("test", "test-model", null, "1", CapabilitySupport.Supported, CapabilitySupport.Unsupported, CapabilitySupport.Unsupported));
-
-        public Task<InferenceResult> Generate(InferenceRequest request, ModelId? model = null, CancellationToken cancellationToken = default, string? brainId = null)
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
-            foreach (var msg in request.Messages.Where(static m => m.Role == "tool"))
+            OfferedTools.Add([.. (options?.Tools ?? []).Select(static t => t.Name)]);
+            foreach (var result in messages.Where(static m => m.Role == ChatRole.Tool).SelectMany(static m => m.Contents.OfType<FunctionResultContent>()))
             {
-                foreach (var res in msg.Content.OfType<AiToolResult>())
-                {
-                    ObservedToolResults.Add(res.ResultJson);
-                }
+                ObservedToolResults.Add(JsonSerializer.Serialize(result.Result));
             }
 
             if (_step++ == 0)
             {
-                return Task.FromResult(new InferenceResult(
-                    [
-                        new AiMessage("assistant",
-                        [
-                            new AiToolCall("c1", SharedRoomAgentPolicy.RoomActToolName, """{"screenType":"room.checklist","screenKey":"default","signal":"room-checklist.add","args":{"label":"Pack passports"}}"""),
-                            new AiToolCall("c2", "memory_recall", """{"query":"secrets"}"""),
-                            new AiToolCall("c3", SharedRoomAgentPolicy.RoomActToolName, """{"screenType":"app.files","screenKey":"default","signal":"files.read"}"""),
-                        ])
-                    ],
-                    "tool_calls",
-                    null,
-                    "r1",
-                    "test-model"));
+                return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
+                [
+                    new FunctionCallContent("c1", SharedRoomAgentPolicy.RoomActToolName, new Dictionary<string, object?>
+                    {
+                        ["screenType"] = "room.checklist",
+                        ["screenKey"] = "default",
+                        ["signal"] = "room-checklist.add",
+                        ["args"] = new Dictionary<string, object?> { ["label"] = "Pack passports" },
+                    }),
+                    new FunctionCallContent("c2", "memory_recall", new Dictionary<string, object?> { ["query"] = "secrets" }),
+                    new FunctionCallContent("c3", SharedRoomAgentPolicy.RoomActToolName, new Dictionary<string, object?>
+                    {
+                        ["screenType"] = "app.files",
+                        ["screenKey"] = "default",
+                        ["signal"] = "files.read",
+                    }),
+                ])));
             }
 
-            return Task.FromResult(new InferenceResult(
-                [new AiMessage("assistant", [new AiText("Added 'Pack passports' to the shared checklist!")])],
-                "stop",
-                null,
-                "r2",
-                "test-model"));
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Added 'Pack passports' to the shared checklist!")));
         }
 
-        public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, ModelId? model = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default, string? brainId = null)
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            await Task.CompletedTask;
-            yield break;
+            var response = await GetResponseAsync(messages, options, cancellationToken);
+            foreach (var update in response.ToChatResponseUpdates()) { yield return update; }
         }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+        public void Dispose() { }
     }
 
     private sealed class StubPosts(SocialPost[] posts, long nextCursor) : IPosts

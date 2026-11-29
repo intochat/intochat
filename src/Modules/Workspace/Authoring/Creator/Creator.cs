@@ -7,6 +7,7 @@ using DigitalBrain.Modules.Options;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Synapses;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Flutter;
@@ -216,43 +217,35 @@ internal sealed class Creator(
             new("system", [new AiText(AgentPrompts.BuildUnit)]),
             new("user", [new AiText(task)]),
         };
-        for (var round = 0; round < MaxBuilderRounds; round++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = await models.Generate(brainId, BuilderModel, new InferenceRequest(messages, Tools: BuilderTools.Definitions), cancellationToken);
-            messages.AddRange(result.Messages);
-            var calls = result.Messages.SelectMany(message => message.Content).OfType<AiToolCall>().ToArray();
-            if (calls.Length == 0)
+        var files = await BoundedToolLoop.Run<Dictionary<string, string>>(
+            messages,
+            MaxBuilderRounds,
+            (history, ct) => models.Generate(brainId, BuilderModel, new InferenceRequest(history, Tools: BuilderTools.Definitions), ct),
+            (call, ct) => ExecuteBuilderTool(call, alias, needs, scenarios, ct),
+            async (reply, round, ct) =>
             {
-                var reply = string.Concat(result.Messages.SelectMany(message => message.Content).OfType<AiText>().Select(content => content.Text)).Trim();
-                string? problem;
-                Dictionary<string, string>? files = null;
+                string problem;
                 try
                 {
-                    files = new Dictionary<string, string>(ModelReply.Parse<BuiltUnit>(reply).Files ?? new Dictionary<string, string>(), StringComparer.Ordinal);
-                    var check = await BuilderTools.Check(Compiler, alias, files, needs, scenarios, cancellationToken);
-                    problem = check.Passed ? null : "check_unit on your final files is not green. Fix these and return the corrected files JSON:\n" + JsonSerializer.Serialize(check, Json);
+                    var built = new Dictionary<string, string>(ModelReply.Parse<BuiltUnit>(reply).Files ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+                    var check = await BuilderTools.Check(Compiler, alias, built, needs, scenarios, ct);
+                    if (check.Passed) { return BoundedToolLoop.Settled<Dictionary<string, string>>.Done(built); }
+                    problem = "check_unit on your final files is not green. Fix these and return the corrected files JSON:\n" + JsonSerializer.Serialize(check, Json);
                 }
                 catch (Exception error) when (error is JsonException or InvalidDataException)
                 {
                     problem = $"Your reply could not be used: {error.Message} Reply with {{\"files\": {{...}}}} only.";
                 }
-                if (problem is null) { return files!; }
                 if (progress is not null) { await progress.Progress("working", $"round {round + 1}: correcting the final check"); }
-                messages.Add(new AiMessage("user", [new AiText(problem)]));
-                continue;
-            }
-            if (progress is not null)
-            {
-                await progress.Progress(calls.Any(call => call.Name == BuilderTools.ReadContracts) ? "reading" : "working",
-                    $"round {round + 1}: {string.Join(", ", calls.Select(call => call.Name))}");
-            }
-            var results = new List<AiContent>();
-            foreach (var call in calls) { results.Add(new AiToolResult(call.CallId, await ExecuteBuilderTool(call, alias, needs, scenarios, cancellationToken))); }
-            messages.Add(new AiMessage("tool", results.ToArray()));
-        }
+                return BoundedToolLoop.Settled<Dictionary<string, string>>.Retry(problem);
+            },
+            progress is null
+                ? null
+                : (round, calls) => progress.Progress(calls.Any(call => call.Name == BuilderTools.ReadContracts) ? "reading" : "working",
+                    $"round {round + 1}: {string.Join(", ", calls.Select(call => call.Name))}"),
+            cancellationToken);
 
-        throw new InvalidDataException($"The Builder used {MaxBuilderRounds} rounds without producing a unit that passes check_unit.");
+        return files ?? throw new InvalidDataException($"The Builder used {MaxBuilderRounds} rounds without producing a unit that passes check_unit.");
     }
 
     // The host's compiler (its unit reference set); a host without one cannot check a unit.
