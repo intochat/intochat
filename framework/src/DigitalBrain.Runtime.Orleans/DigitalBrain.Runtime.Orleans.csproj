@@ -4,6 +4,8 @@
     <IsPackable>true</IsPackable>
     <PackageId>DigitalBrain.Runtime.Orleans</PackageId>
     <Description>Orleans runtime for DigitalBrain: topology, storage, reminders, hosting.</Description>
+    <!-- The LibraryImport source generator emits unsafe marshalling code (MachineKeyFile's link()). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />

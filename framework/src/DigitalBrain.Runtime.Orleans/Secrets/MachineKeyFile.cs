@@ -14,7 +14,7 @@ namespace DigitalBrain.Runtime.Orleans;
 /// DPAPI), and returns that text exactly, because the text is what derives every brain key. A restored key that is not the base64 text of
 /// 32 bytes is written back in that format.
 /// </remarks>
-public static class MachineKeyFile
+public static partial class MachineKeyFile
 {
     /// <summary>The key file name under <c>&lt;Home&gt;/secrets</c>.</summary>
     public const string FileName = "master.key";
@@ -185,17 +185,12 @@ public static class MachineKeyFile
         }
     }
 
-    private static class Libc
+    private static partial class Libc
     {
         public const int EExist = 17; // The same on Linux and macOS.
 
-        [DllImport("libc", SetLastError = true)]
+        [LibraryImport("libc", EntryPoint = "link", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
-        private static extern int link(byte[] existing, byte[] created);
-
-        public static int Link(string existing, string created) => link(Path(existing), Path(created));
-
-        // A NUL-terminated UTF-8 path, passed as a byte array so no string marshalling is involved.
-        private static byte[] Path(string path) => Encoding.UTF8.GetBytes(path + "\0");
+        public static partial int Link(string existing, string created);
     }
 }
