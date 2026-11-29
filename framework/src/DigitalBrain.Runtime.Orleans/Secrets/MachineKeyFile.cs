@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -137,19 +138,58 @@ public static class MachineKeyFile
                 stream.Write(content);
                 stream.Flush(flushToDisk: true);
             }
-            try
-            {
-                File.Move(temp, keyFile, overwrite: false);
-                return true;
-            }
-            catch (IOException) when (File.Exists(keyFile))
-            {
-                return false;
-            }
+            return OperatingSystem.IsWindows() ? MoveNoReplace(temp, keyFile) : LinkNoReplace(temp, keyFile);
         }
         finally
         {
             if (File.Exists(temp)) { File.Delete(temp); }
         }
+    }
+
+    // MoveFileEx without MOVEFILE_REPLACE_EXISTING fails atomically when the target exists.
+    private static bool MoveNoReplace(string temp, string keyFile)
+    {
+        try
+        {
+            File.Move(temp, keyFile, overwrite: false);
+            return true;
+        }
+        catch (IOException) when (File.Exists(keyFile))
+        {
+            return false;
+        }
+    }
+
+    // On Unix File.Move(overwrite: false) checks the target and then calls rename(), which replaces a file another process moved in
+    // between; link() fails atomically with EEXIST instead. A file system without hard links gets an exclusive create, which never
+    // replaces a file either.
+    private static bool LinkNoReplace(string temp, string keyFile)
+    {
+        if (Libc.Link(temp, keyFile) == 0) { return true; }
+        var errno = Marshal.GetLastPInvokeError();
+        if (errno == Libc.EExist) { return false; }
+        try
+        {
+            File.Copy(temp, keyFile, overwrite: false);
+            return true;
+        }
+        catch (IOException) when (File.Exists(keyFile))
+        {
+            return false;
+        }
+    }
+
+    private static class Libc
+    {
+        public const int EExist = 17; // The same on Linux and macOS.
+
+        [DllImport("libc", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        private static extern int link(byte[] existing, byte[] created);
+
+        public static int Link(string existing, string created) => link(Path(existing), Path(created));
+
+        // A NUL-terminated UTF-8 path, passed as a byte array so no string marshalling is involved.
+        private static byte[] Path(string path) => Encoding.UTF8.GetBytes(path + " ");
     }
 }
