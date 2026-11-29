@@ -42,6 +42,18 @@ void main() {
   _roundTrips('focus.json', (j) => Focus.fromJson(j).toJson());
   _roundTrips('approval.json', (j) => Approval.fromJson(j).toJson());
   _roundTrips(
+    'desktop-shell.json',
+    (j) => DesktopShellProjection.fromJson(j).toJson(),
+  );
+  _roundTrips(
+    'notification.json',
+    (j) => OsNotificationItem.fromJson(j).toJson(),
+  );
+  _roundTrips(
+    'compute-trace.json',
+    (j) => ComputeTracePage.fromJson(j).toJson(),
+  );
+  _roundTrips(
     'journaled-signal.json',
     (j) => JournaledSignalView.fromJson(j).toJson(),
   );
