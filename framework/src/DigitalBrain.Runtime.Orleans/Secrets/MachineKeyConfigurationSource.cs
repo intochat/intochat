@@ -1,16 +1,15 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 
 namespace DigitalBrain.Runtime.Orleans;
 
 /// <summary>
-/// Supplies the master key (<see cref="RuntimeOptions.MasterKeyKey"/>) from <c>&lt;Home&gt;/secrets/master.key</c> when no explicit value exists. Mints a
-/// 32-byte key (base64, a format os accepts) on first start, and refuses to mint while <c>&lt;Home&gt;/state</c> holds data.
+/// Supplies the master key (<see cref="RuntimeOptions.MasterKeyKey"/>) from <c>&lt;Home&gt;/secrets/master.key</c> when no explicit value exists,
+/// through <see cref="MachineKeyFile"/>: it mints a 32-byte key (base64) on first start and refuses to mint while <c>&lt;Home&gt;/state</c> holds data.
 /// </summary>
 public sealed class MachineKeyConfigurationSource : IConfigurationSource
 {
     /// <summary>The key file name under <c>&lt;Home&gt;/secrets</c>.</summary>
-    public const string FileName = "master.key";
+    public const string FileName = MachineKeyFile.FileName;
 
     /// <summary>Creates a source.</summary>
     /// <param name="home">Where the key and state live.</param>
@@ -43,44 +42,18 @@ public sealed class MachineKeyConfigurationSource : IConfigurationSource
     /// <inheritdoc />
     public IConfigurationProvider Build(IConfigurationBuilder builder) => new KeySource(this);
 
-    /// <summary>Reads the key, minting it when none exists; null when an explicit key is configured.</summary>
+    /// <summary>Reads the key, minting it when none exists (<see cref="MachineKeyFile.LoadOrMint"/>); null when an explicit key is configured.</summary>
     /// <exception cref="InvalidOperationException">The key file is missing while state holds data.</exception>
     public string? ResolveKey()
     {
         if (!string.IsNullOrWhiteSpace(Existing?[Options.MasterKeyKey])) { return null; }
-        if (File.Exists(KeyFile))
-        {
-            return Convert.ToBase64String(Protector.Unprotect(File.ReadAllBytes(KeyFile)));
-        }
-        if (Directory.Exists(Home.State) && Directory.EnumerateFiles(Home.State, "*", SearchOption.AllDirectories).Any())
-        {
-            throw new InvalidOperationException(
-                $"{Options.MasterKeyKey}: {FileName} is missing under {Home.Secrets} but {Home.State} holds data. "
-                + "Restore the key file or set the master key explicitly; a new key would not open existing state.");
-        }
-        Home.EnsureCreated();
-        var key = RandomNumberGenerator.GetBytes(32);
-        Write(Protector.Protect(key));
-        return Convert.ToBase64String(key);
-    }
-
-    private void Write(byte[] content)
-    {
-        var temp = KeyFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-        if (!OperatingSystem.IsWindows()) { options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite; }
         try
         {
-            using (var stream = new FileStream(temp, options))
-            {
-                stream.Write(content);
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(temp, KeyFile, overwrite: false);
+            return MachineKeyFile.LoadOrMint(KeyFile, Home.State, Protector, () => Home.EnsureCreated());
         }
-        finally
+        catch (InvalidOperationException missing)
         {
-            if (File.Exists(temp)) { File.Delete(temp); }
+            throw new InvalidOperationException($"{Options.MasterKeyKey}: {missing.Message}", missing);
         }
     }
 

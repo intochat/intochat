@@ -185,14 +185,10 @@ public sealed class ChildEnvironmentAndLegacyMigrationFacts
             Assert.False(Directory.Exists(Path.Combine(layout.HomeDirectory, "deploy-tools")));
             Assert.False(Directory.Exists(Path.Combine(layout.HomeDirectory, "assets")));
 
-            // EnsureMasterKey reuses migrated key instead of overwriting or minting a new one.
-            var loadedBytes = DesktopBootstrap.EnsureMasterKey(
-                layout.MasterKeyPath,
-                layout.LegacyMasterKeyPath,
-                () => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-                raw => raw,
-                localAppData);
-            Assert.Equal(expectedKeyBytes, loadedBytes);
+            // The launcher's load reuses the migrated key instead of overwriting it or minting a new one.
+            var loaded = DesktopMasterKey.LoadOrCreate(layout, new DigitalBrain.Runtime.Orleans.KeyFileMachineKeyProtector(), localAppData);
+            Assert.Equal("legacy-migrated-master-key-0123456789ABCDEF", loaded);
+            Assert.Equal(expectedKeyBytes, File.ReadAllBytes(layout.MasterKeyPath));
 
             // Second run with existing master.key is idempotent and preserves existing target key.
             File.WriteAllText(Path.Combine(legacyIntoChatOs, "machine-id"), "should-not-overwrite");

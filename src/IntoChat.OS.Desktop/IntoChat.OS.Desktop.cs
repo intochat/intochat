@@ -463,57 +463,6 @@ static void Append(StreamWriter writer, string? text)
     lock (writer) { writer.WriteLine(text); }
 }
 
-internal static class DesktopMasterKey
-{
-    // Existing encrypted data keeps its original key: a missing key file next to a non-empty brain store is a stop, not a reset.
-    public static string LoadOrCreate(DesktopLayout layout)
-    {
-        _ = DesktopBootstrap.MigrateLegacyHome(layout);
-
-        if (File.Exists(layout.MasterKeyPath))
-        {
-            return UnsealKeyFile(layout.MasterKeyPath);
-        }
-
-        if (File.Exists(layout.LegacyMasterKeyPath))
-        {
-            var migrated = UnsealKeyFile(layout.LegacyMasterKeyPath);
-            SealKeyFile(layout.MasterKeyPath, migrated);
-            return migrated;
-        }
-
-        if (Directory.Exists(layout.StateDirectory) && Directory.EnumerateFileSystemEntries(layout.StateDirectory).Any())
-        {
-            throw new InvalidOperationException(
-                $"The brain store at {layout.StateDirectory} exists but its master key ({layout.MasterKeyPath}) is missing. Restore the key file; a new key would make the stored data unreadable.");
-        }
-
-        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        SealKeyFile(layout.MasterKeyPath, key);
-        return key;
-    }
-
-    private static string UnsealKeyFile(string path)
-    {
-        var raw = File.ReadAllBytes(path);
-        return OperatingSystem.IsWindows()
-            ? Encoding.UTF8.GetString(Dpapi.Unprotect(raw))
-            : Encoding.UTF8.GetString(raw).Trim();
-    }
-
-    private static void SealKeyFile(string path, string key)
-    {
-        var dir = Path.GetDirectoryName(path)!;
-        Directory.CreateDirectory(dir);
-        DesktopBootstrap.RestrictDirectoryToCurrentUser(dir);
-        var payload = OperatingSystem.IsWindows()
-            ? Dpapi.Protect(Encoding.UTF8.GetBytes(key))
-            : Encoding.UTF8.GetBytes(key);
-        File.WriteAllBytes(path, payload);
-        DesktopBootstrap.RestrictFileToCurrentUser(path);
-    }
-}
-
 // The launcher is a windowed app, so the backup commands borrow the calling terminal (or open one unless headless) for the passphrase.
 internal static class KeyBackupCommand
 {
@@ -532,9 +481,7 @@ internal static class KeyBackupCommand
                 if (File.Exists(file)) { throw new InvalidOperationException($"{file} already exists; choose a new file name."); }
                 var passphrase = ReadPassphrase($"Passphrase for the backup (at least {DesktopKeyBackup.MinimumPassphraseLength} characters): ");
                 if (ReadPassphrase("Repeat the passphrase: ") != passphrase) { throw new InvalidOperationException("The passphrases differ; nothing was written."); }
-                var key = OperatingSystem.IsWindows()
-                    ? Encoding.UTF8.GetString(Dpapi.Unprotect(File.ReadAllBytes(keyPath)))
-                    : Encoding.UTF8.GetString(File.ReadAllBytes(keyPath)).Trim();
+                var key = DesktopMasterKey.Read(keyPath)!;
                 File.WriteAllText(file, DesktopKeyBackup.Export(key, passphrase));
                 Console.WriteLine($"Wrote the master key backup to {file}. Keep it and its passphrase somewhere other than this PC.");
             }
@@ -542,14 +489,7 @@ internal static class KeyBackupCommand
             {
                 DesktopKeyBackup.RequireNoKey(keyPath);
                 var key = DesktopKeyBackup.Import(File.ReadAllText(file), ReadPassphrase("Backup passphrase: "));
-                var dir = Path.GetDirectoryName(keyPath)!;
-                Directory.CreateDirectory(dir);
-                DesktopBootstrap.RestrictDirectoryToCurrentUser(dir);
-                var sealedBytes = OperatingSystem.IsWindows()
-                    ? Dpapi.Protect(Encoding.UTF8.GetBytes(key))
-                    : Encoding.UTF8.GetBytes(key);
-                File.WriteAllBytes(keyPath, sealedBytes);
-                DesktopBootstrap.RestrictFileToCurrentUser(keyPath);
+                DesktopMasterKey.Restore(keyPath, key);
                 Console.WriteLine($"Restored the master key to {keyPath}. Start IntoChat OS as usual.");
             }
             return 0;
@@ -575,33 +515,6 @@ internal static class KeyBackupCommand
         }
         Console.WriteLine();
         return typed.ToString();
-    }
-}
-
-internal static unsafe class Dpapi
-{
-    private const int UiForbidden = 0x1;
-
-    public static byte[] Protect(byte[] data) => Run(data, protect: true);
-    public static byte[] Unprotect(byte[] data) => Run(data, protect: false);
-
-    private static byte[] Run(byte[] data, bool protect)
-    {
-        fixed (byte* input = data)
-        {
-            var source = new NativeMethods.DataBlob { Size = data.Length, Data = (IntPtr)input };
-            var ok = protect
-                ? NativeMethods.CryptProtectData(ref source, null, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, out var output)
-                : NativeMethods.CryptUnprotectData(ref source, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, out output);
-            if (!ok) { throw new CryptographicException(Marshal.GetLastPInvokeError()); }
-            try
-            {
-                var result = new byte[output.Size];
-                Marshal.Copy(output.Data, result, 0, output.Size);
-                return result;
-            }
-            finally { _ = NativeMethods.LocalFree(output.Data); }
-        }
     }
 }
 
@@ -829,13 +742,6 @@ internal sealed unsafe class DesktopShutdownListener : IDisposable
 internal static partial class NativeMethods
 {
     [StructLayout(LayoutKind.Sequential)]
-    internal struct DataBlob
-    {
-        public int Size;
-        public IntPtr Data;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     internal unsafe struct WndClassExW
     {
         public uint CbSize;
@@ -870,14 +776,6 @@ internal static partial class NativeMethods
         public Point Pt;
     }
 
-    [LibraryImport("crypt32.dll", EntryPoint = "CryptProtectData", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool CryptProtectData(ref DataBlob dataIn, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob dataOut);
-
-    [LibraryImport("crypt32.dll", EntryPoint = "CryptUnprotectData", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool CryptUnprotectData(ref DataBlob dataIn, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out DataBlob dataOut);
-
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool AttachConsole(int processId);
@@ -885,9 +783,6 @@ internal static partial class NativeMethods
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool AllocConsole();
-
-    [LibraryImport("kernel32.dll")]
-    internal static partial IntPtr LocalFree(IntPtr memory);
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr GetModuleHandleW(string? moduleName);
