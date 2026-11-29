@@ -193,7 +193,10 @@ void main() {
         // Re-open popover and switch execution mode -> updates state, emits toast, dismisses
         await tester.tap(find.byKey(const ValueKey('window-settings-btn-11')));
         await tester.pump();
-        expect(find.byKey(const ValueKey('exec-mode-native-linux')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('exec-mode-native-linux')),
+          findsNothing,
+        );
         await tester.tap(find.byKey(const ValueKey('exec-mode-mcp')));
         await tester.pump();
         expect(state.executionMode, 'mcp');
