@@ -1,7 +1,9 @@
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
 
@@ -14,6 +16,9 @@ internal static class EngineeringServices
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IWorkTree, WorkTreeService>();
+        // Coders, builds and tests run through the Host confinement seam; the silo registers the same runner.
+        services.TryAddSingleton<IConfinedProcessRunner>(static sp =>
+            ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<ILoggerFactory>()));
         services.TryAddSingleton<IWorktreeRoslyn>(UnavailableWorktreeRoslyn.Instance);
         services.TryAddSingleton<NativeSliceWorker>();
         services.TryAddSingleton<ISliceWorker>(static sp => sp.GetRequiredService<NativeSliceWorker>());

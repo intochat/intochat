@@ -34,7 +34,7 @@ public sealed class EngineerEditGateFacts : IDisposable
         var workTree = new CommitCountingWorkTree();
         var roslyn = new ScreenSymbolRoslyn(screen, errors: []);
         var introspector = new UnhealthyIntrospector("dead-end state 'Closing' has no way out");
-        var cli = new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, sandboxRunner: new ScreenWritingCli(screen), roslyn: roslyn);
+        var cli = new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, confinedRunner: ScreenWritingCli(screen), roslyn: roslyn);
 
         var outcome = await EngineerPipelineStages.ImplementAsync(Run(cli, workTree, roslyn, introspector), Instance(), Ct);
 
@@ -53,7 +53,7 @@ public sealed class EngineerEditGateFacts : IDisposable
         var workTree = new CommitCountingWorkTree();
         var roslyn = new ScreenSymbolRoslyn(screen, errors: [new WorktreeDiagnostic("CS1002", "Error", "; expected", "screens/Screen.cs", 3)]);
         var introspector = new UnhealthyIntrospector("unused");
-        var cli = new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, sandboxRunner: new ScreenWritingCli(screen), roslyn: roslyn);
+        var cli = new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, confinedRunner: ScreenWritingCli(screen), roslyn: roslyn);
 
         var outcome = await EngineerPipelineStages.ImplementAsync(Run(cli, workTree, roslyn, introspector), Instance(), Ct);
 
@@ -99,19 +99,15 @@ public sealed class EngineerEditGateFacts : IDisposable
         []);
 
     // Stands in for the claude CLI: it rewrites one aggregate screen in the worktree.
-    private sealed class ScreenWritingCli(Type screen) : ISandboxCommandRunner
-    {
-        public IReadOnlyList<string> BuildContainerArguments(WorkTreeLease lease, SandboxCommandRequest request) => [request.Executable];
-
-        public async Task<SandboxCommandResult> ExecuteAsync(WorkTreeLease lease, SandboxCommandRequest request, CancellationToken ct = default)
+    private static ScriptedConfinedRunner ScreenWritingCli(Type screen)
+        => new(async (spec, ct) =>
         {
             await File.WriteAllTextAsync(
-                Path.Combine(lease.TreePath, "screens", "Screen.cs"),
+                Path.Combine(spec.WorkingDirectory, "screens", "Screen.cs"),
                 $"namespace {screen.Namespace};\npublic sealed partial class {screen.Name} : AggregateScreen<object> {{ }}\n",
                 ct);
-            return new SandboxCommandResult(0, """{"type":"result","result":"Added a closing state."}""", string.Empty, SandboxExecutionMode.ConfinedHost, [request.Executable], 5);
-        }
-    }
+            return ScriptedConfinedRunner.Result(standardOutput: """{"type":"result","result":"Added a closing state."}""");
+        });
 
     private sealed class ScreenSymbolRoslyn(Type screen, WorktreeDiagnostic[] errors) : IWorktreeRoslyn
     {

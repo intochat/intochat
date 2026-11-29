@@ -191,10 +191,7 @@ internal sealed class UnitHostTransport(
             return registered;
         }
 
-        var loggerFactory = services.GetService<ILoggerFactory>();
-        return OperatingSystem.IsWindows()
-            ? new WindowsAppContainerRunner(loggerFactory?.CreateLogger<WindowsAppContainerRunner>())
-            : new PosixConfinedProcessRunner(loggerFactory?.CreateLogger<PosixConfinedProcessRunner>());
+        return ConfinedProcessRunners.ForCurrentPlatform(services.GetService<ILoggerFactory>());
     }
 
     internal static ConfinementSpec BuildConfinementSpec(

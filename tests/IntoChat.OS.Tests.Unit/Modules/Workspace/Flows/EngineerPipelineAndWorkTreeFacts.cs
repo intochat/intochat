@@ -11,6 +11,7 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Apps.Tasks;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
@@ -405,7 +406,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
     }
 
     [Fact]
-    public async Task EngineerBuildVerifierRoutesContainerVolumeLeaseCommandsThroughSandboxCommandRunner()
+    public async Task EngineerBuildVerifierRunsEveryLeasedCommandConfinedWithoutNetwork()
     {
         var (bareOrigin, checkout, home) = CreateBareOriginAndCheckout("sbx-verifier");
         var workTree = new WorkTreeService(options: new WorkTreeOptions
@@ -425,23 +426,29 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         await File.WriteAllTextAsync(Path.Combine(lease.WorkspacePath, "ui", "pubspec.yaml"), "name: demo_ui\n", Ct);
         await File.WriteAllTextAsync(Path.Combine(lease.WorkspacePath, "ui", "lib", "badge.dart"), "class Badge {}\n", Ct);
 
-        var recordedRequests = new List<SandboxCommandRequest>();
-        var fakeRunner = new RecordingSandboxRunner(recordedRequests);
-        var verifier = new EngineerBuildVerifier(configuration: null, sandboxRunner: fakeRunner);
+        var runner = new ScriptedConfinedRunner("Build succeeded.\n    0 Warning(s)\n    0 Error(s)");
+        var verifier = new EngineerBuildVerifier(configuration: null, confinedRunner: runner);
 
         var report = await verifier.VerifyAsync(lease, ["code/Calculator.cs", "ui/lib/badge.dart"], Ct);
 
         Assert.True(report.Succeeded, report.Summary);
         Assert.True(report.DotnetBuildPassed);
         Assert.True(report.FlutterAnalyzePassed);
-        Assert.Equal(2, recordedRequests.Count);
-        Assert.Equal("dotnet", recordedRequests[0].Executable);
-        Assert.Contains("code/Calc.csproj", recordedRequests[0].Arguments);
-        Assert.Null(recordedRequests[0].RelativeWorkingDirectory);
+        Assert.Equal(2, runner.Specs.Count);
+        var root = Path.GetFullPath(lease.WorkspacePath).TrimEnd(Path.DirectorySeparatorChar);
+        Assert.All(runner.Specs, spec =>
+        {
+            Assert.Equal(NetworkPolicy.None, spec.Network);
+            Assert.Contains(root, spec.ReadWritePaths);
+        });
 
-        Assert.Equal("flutter", recordedRequests[1].Executable);
-        Assert.Equal(["analyze", "--no-pub"], recordedRequests[1].Arguments);
-        Assert.Equal("ui", recordedRequests[1].RelativeWorkingDirectory);
+        Assert.Equal("dotnet", Path.GetFileNameWithoutExtension(runner.Specs[0].ExecutablePath));
+        Assert.Contains(runner.Specs[0].Arguments, static a => a.Replace('\\', '/').EndsWith("code/Calc.csproj", StringComparison.Ordinal));
+        Assert.Equal(root, runner.Specs[0].WorkingDirectory);
+
+        Assert.Equal("flutter", Path.GetFileNameWithoutExtension(runner.Specs[1].ExecutablePath));
+        Assert.Equal(["analyze", "--no-pub"], runner.Specs[1].Arguments);
+        Assert.Equal(Path.Combine(root, "ui"), runner.Specs[1].WorkingDirectory);
 
         await workTree.CleanupAsync(lease, Ct);
     }
@@ -1229,11 +1236,10 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         await File.WriteAllTextAsync(Path.Combine(sourceRepo, "config", "local.settings.txt"), "MODE=test\n", Ct);
         await File.WriteAllTextAsync(Path.Combine(wtDir, "code", "Calculator.cs"), "namespace Demo;\npublic static class Calculator { public static int Add(int a, int b) => a + b; }\n", Ct);
 
-        var captured = new List<SandboxCommandRequest>();
-        var fakeCliSandbox = new MutatingCliSandboxRunner(captured);
+        var fakeCli = MutatingCli();
 
-        var claude = new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, sandboxRunner: fakeCliSandbox);
-        var codex = new ExternalCliHarness(EngineeringHarnessKind.CodexCli, sandboxRunner: fakeCliSandbox);
+        var claude = new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, confinedRunner: fakeCli);
+        var codex = new ExternalCliHarness(EngineeringHarnessKind.CodexCli, confinedRunner: fakeCli);
 
         Assert.Equal(["-p", "Fix bug", "--output-format", "stream-json", "--verbose"], claude.BuildCliArguments("Fix bug"));
         Assert.Equal(["exec", "--json", "Fix bug"], codex.BuildCliArguments("Fix bug"));
@@ -1267,7 +1273,11 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         Assert.Contains("code/Calculator.cs", res.TouchedFiles);
         Assert.Equal("Applied Subtract via stream-json.", res.Summary);
         Assert.Equal([0, 25, 60, 100], claudeProgress.Select(static p => p.Percent).ToArray());
-        Assert.Single(captured, static c => c.Executable == "claude" && c.Arguments.Contains("stream-json", StringComparer.Ordinal));
+        var spec = Assert.Single(fakeCli.Specs);
+        Assert.Equal("claude", Path.GetFileNameWithoutExtension(spec.ExecutablePath));
+        Assert.Contains("stream-json", spec.Arguments);
+        Assert.Equal(NetworkPolicy.PublicInternetOnly, spec.Network);
+        Assert.Equal(Path.GetFullPath(wtDir), spec.WorkingDirectory);
     }
 
     [Fact]
@@ -1738,28 +1748,6 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         public Task<PublishedView?> ReadChild(string path) => Task.FromResult<PublishedView?>(null);
     }
 
-    private sealed class RecordingSandboxRunner(List<SandboxCommandRequest> sink) : ISandboxCommandRunner
-    {
-        public IReadOnlyList<string> BuildContainerArguments(WorkTreeLease lease, SandboxCommandRequest request)
-            => ["run", "--rm", request.Executable, .. request.Arguments];
-
-        public Task<SandboxCommandResult> ExecuteAsync(WorkTreeLease lease, SandboxCommandRequest request, CancellationToken ct = default)
-        {
-            lock (sink)
-            {
-                sink.Add(request);
-            }
-
-            return Task.FromResult(new SandboxCommandResult(
-                ExitCode: 0,
-                StdOut: "Build succeeded.\n    0 Warning(s)\n    0 Error(s)",
-                StdErr: string.Empty,
-                ExecutedMode: SandboxExecutionMode.Container,
-                EffectiveInvocation: ["docker", "run", "--rm", request.Executable, .. request.Arguments],
-                DurationMs: 12));
-        }
-    }
-
     private static InoNativeHarness NativeHarness(
         ISliceWorker? worker = null,
         IWorktreeRoslyn? roslyn = null,
@@ -1994,31 +1982,20 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         }
     }
 
-    private sealed class MutatingCliSandboxRunner(List<SandboxCommandRequest> sink) : ISandboxCommandRunner
-    {
-        public IReadOnlyList<string> BuildContainerArguments(WorkTreeLease lease, SandboxCommandRequest request)
-            => ["run", "--rm", request.Executable, .. request.Arguments];
-
-        public async Task<SandboxCommandResult> ExecuteAsync(WorkTreeLease lease, SandboxCommandRequest request, CancellationToken ct = default)
+    // Plays the claude CLI: it adds Subtract to the calculator and streams a stream-json result.
+    private static ScriptedConfinedRunner MutatingCli()
+        => new(async (spec, ct) =>
         {
-            lock (sink)
-            {
-                sink.Add(request);
-            }
-
-            var calcPath = Path.Combine(lease.TreePath, "code", "Calculator.cs");
             await File.WriteAllTextAsync(
-                calcPath,
+                Path.Combine(spec.WorkingDirectory, "code", "Calculator.cs"),
                 "namespace Demo;\npublic static class Calculator { public static int Add(int a, int b) => a + b; public static int Subtract(int a, int b) => a - b; }\n",
                 ct);
 
-            var jsonOut = """
+            return ScriptedConfinedRunner.Result(standardOutput: """
                 {"type":"progress","message":"Inspecting worktree"}
                 {"type":"result","result":"Applied Subtract via stream-json."}
-                """;
-            return new SandboxCommandResult(0, jsonOut, string.Empty, SandboxExecutionMode.ConfinedHost, [request.Executable, .. request.Arguments], 18);
-        }
-    }
+                """);
+        });
 
     private sealed class FakeWorkingMemory : IWorkingMemory
     {

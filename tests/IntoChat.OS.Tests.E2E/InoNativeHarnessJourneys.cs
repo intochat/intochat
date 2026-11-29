@@ -5,6 +5,7 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Creator;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
@@ -122,9 +123,8 @@ public sealed class InoNativeHarnessJourneys
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => new SandboxCommandRunner(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
+            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
@@ -345,9 +345,8 @@ public sealed class InoNativeHarnessJourneys
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => new SandboxCommandRunner(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
+            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(sp =>
             new EngineerLiveVerifier(
                 configuration: configuration,

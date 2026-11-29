@@ -168,11 +168,7 @@ public static class ServerHostingExtensions
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkAiAdapter>();
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkTablesAdapter>();
         builder.Services.TryAddSingleton<IntoChat.OS.Host.Execution.IConfinedProcessRunner>(static sp =>
-            OperatingSystem.IsWindows()
-                ? new IntoChat.OS.Host.Execution.WindowsAppContainerRunner(
-                    sp.GetService<ILogger<IntoChat.OS.Host.Execution.WindowsAppContainerRunner>>())
-                : new IntoChat.OS.Host.Execution.PosixConfinedProcessRunner(
-                    sp.GetService<ILogger<IntoChat.OS.Host.Execution.PosixConfinedProcessRunner>>()));
+            IntoChat.OS.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<ILoggerFactory>()));
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>();
         builder.Services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Modules.Apps.ISandboxRuntimeBridge>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>()));

@@ -9,6 +9,7 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
@@ -92,9 +93,8 @@ public sealed class InoToEngineerDelegationJourneys
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IModelInference>(inference);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => new SandboxCommandRunner(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
+            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();

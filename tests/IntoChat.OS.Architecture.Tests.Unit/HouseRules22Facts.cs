@@ -1183,8 +1183,6 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Apps.ProfileNeuron",
             "IntoChat.OS.Modules.Apps.UserSettingsNeuron",
             "IntoChat.OS.Modules.Microsoft.GitHub.WorkTree.WorkTreeService",
-            // Workspace's engineering pipeline runs commands through it (Workspace -> Plugins is on ModuleBoundaryFacts' allow-list).
-            "IntoChat.OS.Modules.Microsoft.GitHub.WorkTree.SandboxCommandRunner",
             // Playwright helpers over keyed view nodes; Workspace's live verifier checks for them. They need the Playwright SDK,
             // which the plugins contracts do not carry.
             "IntoChat.OS.Modules.Microsoft.Playwright.UiNeuronPlaywrightExtensions",

@@ -1,4 +1,4 @@
-using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Configuration;
 
@@ -16,12 +16,12 @@ internal sealed class EngineeringHarnesses
         InoNativeHarness native,
         IWorktreeRoslyn roslyn,
         IEnumerable<IEngineeringHarness> registered,
-        ISandboxCommandRunner? sandboxRunner = null,
+        IConfinedProcessRunner? confinedRunner = null,
         IConfiguration? configuration = null)
         : this([
             native,
-            new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, sandboxRunner, roslyn, configuration: configuration),
-            new ExternalCliHarness(EngineeringHarnessKind.CodexCli, sandboxRunner, roslyn, configuration: configuration),
+            new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, confinedRunner, roslyn, configuration: configuration),
+            new ExternalCliHarness(EngineeringHarnessKind.CodexCli, confinedRunner, roslyn, configuration: configuration),
             .. registered,
         ])
     {
