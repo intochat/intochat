@@ -12,6 +12,7 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.UI;
+using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Settings;
@@ -327,10 +328,10 @@ public sealed class SettingsAppFacts
     }
 
     [Fact]
-    public async Task SettingsRedactedISecretVaultStatusNeverExposesRawSecrets()
+    public async Task SettingsKeyStatusFromIdentityNeverExposesRawSecrets()
     {
-        var vault = new MemorySecretVault();
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+        var keys = new RecordingProviderKeyStatus();
+        await using var sp = new ServiceCollection().AddSingleton<IBrainProviderKeyStatus>(keys).BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp).RegisterCatalog().RegisterSettingsSubScreens();
         var settings = await os.Install<SettingsApp>();
 
@@ -339,7 +340,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("Not set", initialJson, StringComparison.Ordinal);
         Assert.DoesNotContain("\"status\":\"saved\"", initialJson, StringComparison.OrdinalIgnoreCase);
 
-        vault.SetSecret("ANTHROPIC_API_KEY");
+        keys.Seal("anthropic");
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updatedJson = await settings.ReadChildJsonAsync("models", Brain);
         Assert.Contains("Configured", updatedJson, StringComparison.Ordinal);
@@ -715,8 +716,8 @@ public sealed class SettingsAppFacts
     [Fact]
     public async Task KeysPageListsBraveAndTavily()
     {
-        var vault = new MemorySecretVault();
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+        var keys = new RecordingProviderKeyStatus();
+        await using var sp = new ServiceCollection().AddSingleton<IBrainProviderKeyStatus>(keys).BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp).RegisterCatalog().RegisterSettingsSubScreens();
         var settings = await os.Install<SettingsApp>();
 
@@ -728,7 +729,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("TAVILY_API_KEY", json, StringComparison.Ordinal);
         Assert.DoesNotContain("\"status\":\"saved\"", json, StringComparison.OrdinalIgnoreCase);
 
-        vault.SetSecret("BRAVE_API_KEY");
+        keys.Seal("brave");
         await settings.Request("navigate", new SettingsNavigate("keys"));
         var updated = await settings.ReadChildJsonAsync("models", Brain);
         Assert.Contains("\"status\":\"saved\"", updated, StringComparison.OrdinalIgnoreCase);

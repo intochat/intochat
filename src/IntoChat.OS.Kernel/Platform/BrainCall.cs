@@ -111,7 +111,6 @@ internal static class BrainCall
     {
         "IVault",
         "IOsVault",
-        "ISecretVault",
         "ISecrets",
         "ISecretVaultPort",
         "ISecretValueSource",

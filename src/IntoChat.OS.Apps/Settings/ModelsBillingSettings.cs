@@ -13,6 +13,7 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
+using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.Modules.Web;
 using IntoChat.OS.UI;
@@ -81,12 +82,11 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
     [Slot(Key = "main", Required = false)] private partial IModelCatalog? ModelCatalog { get; }
     [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
-    [Slot(Key = "vault", Required = false)] private partial ISecretVault? Vault { get; }
     [Slot(Required = false)] private partial SlotCollection<IDevice> Devices { get; }
 
     private MachineId? ThisMachine { get; }
-    public ISecretVault? SecretVault { get; }
     public ISecretVaultPort? SecretVaultPort { get; }
+    private IBrainProviderKeyStatus? KeyStatus { get; }
     public IOptions<WebModuleOptions>? WebOptions { get; }
     private IClientCodeSandboxConsent? ClientComputeConsent { get; }
 
@@ -95,14 +95,14 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     [ActivatorUtilitiesConstructor]
     public ModelsBillingSettings(
         MachineId? thisMachine = null,
-        ISecretVault? secretVault = null,
         ISecretVaultPort? secretVaultPort = null,
+        IBrainProviderKeyStatus? keyStatus = null,
         IOptions<WebModuleOptions>? webOptions = null,
         IClientCodeSandboxConsent? clientComputeConsent = null)
     {
         ThisMachine = thisMachine;
-        SecretVault = secretVault;
         SecretVaultPort = secretVaultPort;
+        KeyStatus = keyStatus;
         WebOptions = webOptions;
         ClientComputeConsent = clientComputeConsent;
     }
@@ -166,7 +166,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         }
         else if (section == "keys")
         {
-            next = next with { SecretStatuses = await InspectSecretStatusesAsync(next.Variables ?? []) };
+            next = next with { SecretStatuses = await InspectSecretStatusesAsync() };
         }
         else
         {
@@ -184,7 +184,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
                 var (webProvider, searxngUrl) = ResolveWebSearchSettings(next.Variables ?? []);
                 next = next with
                 {
-                    SecretStatuses = await InspectSecretStatusesAsync(next.Variables ?? []),
+                    SecretStatuses = await InspectSecretStatusesAsync(),
                     WebSearchProvider = webProvider,
                     WebSearxngUrl = searxngUrl,
                 };
@@ -374,15 +374,8 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
             foreach (var (field, secretRef) in secretRefs)
             {
                 if (string.IsNullOrWhiteSpace(field) || string.IsNullOrWhiteSpace(secretRef)) { continue; }
-                var provider = field.Trim().ToUpperInvariant() switch
-                {
-                    "ANTHROPIC_API_KEY" => "anthropic",
-                    "OPENAI_API_KEY" => "openai",
-                    "GOOGLE_API_KEY" => "google",
-                    "OPENROUTER_API_KEY" => "openrouter",
-                    "XAI_API_KEY" => "xai",
-                    _ => null,
-                };
+                var provider = ProviderKeys.FirstOrDefault(k => string.Equals(k.Key, field.Trim(), StringComparison.OrdinalIgnoreCase)).Provider;
+                if (!BrainEntries.KeyedProviderIds.Contains(provider ?? "", StringComparer.Ordinal)) { provider = null; }
                 if (provider is null || catalog is null) { continue; }
                 var unsealed = await TryOpenSecretRefAsync(secretRef, field);
                 if (string.IsNullOrWhiteSpace(unsealed)) { continue; }
@@ -391,7 +384,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
             }
         }
 
-        var secrets = await InspectSecretStatusesAsync(State.Variables ?? []);
+        var secrets = await InspectSecretStatusesAsync();
         var info = await TryReadModelCatalogAsync(State.DefaultModel);
         await Show(State with
         {
@@ -468,36 +461,28 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ComputeNeuron optional."); return baseline; }
     }
 
-    private async Task<IReadOnlyDictionary<string, bool>> InspectSecretStatusesAsync(IReadOnlyList<UserVariableEntry> variables)
+    // The API keys the page lists, by the Identity provider id each one is sealed under (provider:{id}).
+    private static readonly (string Key, string Provider)[] ProviderKeys =
+    [
+        ("ANTHROPIC_API_KEY", "anthropic"), ("OPENAI_API_KEY", "openai"), ("GOOGLE_API_KEY", "google"),
+        ("OPENROUTER_API_KEY", "openrouter"), ("XAI_API_KEY", "xai"), ("BRAVE_API_KEY", "brave"), ("TAVILY_API_KEY", "tavily"),
+    ];
+
+    // Key status comes from Identity, the store SaveProviderCredential seals into; it carries provider ids only.
+    private async Task<IReadOnlyDictionary<string, bool>> InspectSecretStatusesAsync()
     {
-        var dict = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        var vault = SecretVault ?? Vault;
-        string[] keys = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY", "BRAVE_API_KEY", "TAVILY_API_KEY"];
-        foreach (var key in keys)
+        string[] configured = [];
+        if (KeyStatus is { } status && TryBrainOrNull() is { Value.Length: > 0 } brain)
         {
-            if (vault is not null)
-            {
-                try
-                {
-                    dict[key] = string.Equals(await vault.GetSecretStatusAsync(key), "Configured", StringComparison.OrdinalIgnoreCase) || await vault.HasSecretAsync(key);
-                    continue;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Vault probe failed for {Key}.", key); }
-            }
-            dict[key] = variables.Any(v => string.Equals(v.Key, key, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(v.Value));
+            try { configured = await status.Configured(brain.Value); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IBrainProviderKeyStatus optional."); }
         }
-        return dict;
+        return ProviderKeys.ToDictionary(static k => k.Key, k => configured.Contains(k.Provider, StringComparer.Ordinal), StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<string?> TryOpenSecretRefAsync(string secretRef, string field)
     {
         var trimmed = secretRef.Trim();
-        var vault = SecretVault ?? Vault;
-        if (vault is not null)
-        {
-            try { var o = await vault.TryOpenSecretAsync(trimmed); if (!string.IsNullOrWhiteSpace(o)) { return o.Trim(); } }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Vault open failed."); }
-        }
         if (SecretVaultPort is { } port)
         {
             try

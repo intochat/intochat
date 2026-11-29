@@ -218,10 +218,10 @@ public sealed class SettingsGitHubHubFacts
         var webhookSecret = "whsec_" + new string('w', 24);
         var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
         var webhookRef = SecretReferences.For("local", "app.settings/default/github-pat/WebhookSecret", "Webhook secret", isSet: true).Reference;
-        var vault = new MemorySecretVault();
+        var vault = new ReferenceSecretVaultPort();
         vault.SetSecret(patRef, pat);
         vault.SetSecret(webhookRef, webhookSecret);
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+        await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
 
         try
         {
@@ -283,10 +283,10 @@ public sealed class SettingsGitHubHubFacts
         var customToken = "mcp_test_" + new string('c', 16);
         var munclyRef = SecretReferences.For("local", "app.settings/default/muncly-connect/BearerToken", "MCP Bearer Token", isSet: true).Reference;
         var customRef = SecretReferences.For("local", "app.settings/default/mcp-add/token", "Bearer token", isSet: true).Reference;
-        var vault = new MemorySecretVault();
+        var vault = new ReferenceSecretVaultPort();
         vault.SetSecret(munclyRef, munclyToken);
         vault.SetSecret(customRef, customToken);
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+        await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
 
         try
         {
@@ -341,8 +341,8 @@ public sealed class SettingsGitHubHubFacts
         var pat = "github_pat_" + new string('b', 32);
         var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
         var webhookRef = SecretReferences.For("local", "app.settings/default/github-pat/WebhookSecret", "Webhook secret", isSet: true).Reference;
-        var vault = new MemorySecretVault();
-        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+        var vault = new ReferenceSecretVaultPort();
+        await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
 
         try
         {
@@ -633,10 +633,10 @@ public sealed class SettingsGitHubHubFacts
     public async Task McpAddWithConnectionSecretBinder_UsesCanonicalConnectionKeyWithoutEagerUnseal()
     {
         var binder = new RecordingConnectionSecretBinder();
-        var throwingVault = new ThrowingSecretVault();
+        var throwingVault = new ReferenceSecretVaultPort { ThrowOnResolve = true };
         var tokenRef = SecretReferences.For("local", "app.settings/default/mcp-add/token", "Bearer token", isSet: true).Reference;
         await using var sp = new ServiceCollection()
-            .AddSingleton<ISecretVault>(throwingVault)
+            .AddSingleton<ISecretVaultPort>(throwingVault)
             .AddSingleton<IConnectionSecretBinder>(binder)
             .BuildServiceProvider();
 
@@ -657,7 +657,7 @@ public sealed class SettingsGitHubHubFacts
             new Dictionary<string, string> { ["name"] = "corp-mcp", ["url"] = "https://mcp.corp.example/api" },
             new Dictionary<string, string> { ["token"] = tokenRef });
 
-        Assert.Equal(0, throwingVault.OpenCalls);
+        Assert.Equal(0, throwingVault.ResolveCalls);
         Assert.NotNull(binder.LastConnectionKey);
         var parsed = ConnectionKeys.Parse(binder.LastConnectionKey!);
         Assert.Equal("local", parsed.BrainId);
@@ -665,14 +665,6 @@ public sealed class SettingsGitHubHubFacts
         Assert.Equal("corp-mcp", parsed.ConnectionId);
         Assert.Equal(tokenRef, binder.LastSecretRef);
         Assert.Equal("bearer-token", binder.LastAuthMethodId);
-    }
-
-    private sealed class ThrowingSecretVault : ISecretVault
-    {
-        public int OpenCalls { get; private set; }
-        public Task<bool> HasSecretAsync(string secretName, CancellationToken cancellationToken = default) => Task.FromResult(false);
-        public Task<string> GetSecretStatusAsync(string secretName, CancellationToken cancellationToken = default) => Task.FromResult("Not set");
-        public Task<string?> TryOpenSecretAsync(string secretName, CancellationToken cancellationToken = default) { OpenCalls++; throw new InvalidOperationException("Vault must not be eagerly unsealed."); }
     }
 
     private sealed class RecordingConnectionSecretBinder : IConnectionSecretBinder

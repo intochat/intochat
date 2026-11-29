@@ -275,7 +275,7 @@ public sealed class SettingsControlsFacts
     public async Task SealingApiKeysUnsealsSecretRefAndPersistsToModelCatalogWithoutLeakingRawKey()
     {
         RecordingSettingsModelCatalog.Reset();
-        var vault = new MemorySecretVault(["OPENAI_API_KEY", "OPENROUTER_API_KEY", "XAI_API_KEY"]);
+        var vault = new ReferenceSecretVaultPort();
         const string openAiRef = "secret://local/app.settings/default/api-keys/OPENAI_API_KEY";
         const string openRouterRef = "secret://local/app.settings/default/api-keys/OPENROUTER_API_KEY";
         const string xaiRef = "secret://local/app.settings/default/api-keys/XAI_API_KEY";
@@ -287,7 +287,7 @@ public sealed class SettingsControlsFacts
         vault.SetSecret(xaiRef, rawXai);
 
         var services = new ServiceCollection();
-        services.AddSingleton<ISecretVault>(vault);
+        services.AddSingleton<DigitalBrain.Capabilities.Secrets.ISecretVaultPort>(vault);
         await using var provider = services.BuildServiceProvider();
 
         try

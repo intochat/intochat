@@ -59,9 +59,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
     [Slot(Required = false)] private partial SlotCollection<IConnectionInbound> ConnectionInbounds { get; }
     [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
-    [Slot(Key = "vault", Required = false)] private partial ISecretVault? Vault { get; }
 
-    public ISecretVault? SecretVault { get; }
     public ISecretVaultPort? SecretVaultPort { get; }
     public IOAuthDeviceFlow? OAuthDeviceFlow { get; }
     public IConnectionSecretBinder? ConnectionSecretBinder { get; }
@@ -70,11 +68,10 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public IOptions<McpModuleOptions>? McpOptions { get; }
     public IConfiguration? Configuration { get; }
 
-    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null) { }
+    public ConnectionsSettings() : this(null, null, null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public ConnectionsSettings(
-        ISecretVault? secretVault = null,
         ISecretVaultPort? secretVaultPort = null,
         IOAuthDeviceFlow? oauthDeviceFlow = null,
         IConnectionSecretBinder? connectionSecretBinder = null,
@@ -83,7 +80,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         IOptions<McpModuleOptions>? mcpOptions = null,
         IConfiguration? configuration = null)
     {
-        SecretVault = secretVault;
         SecretVaultPort = secretVaultPort;
         OAuthDeviceFlow = oauthDeviceFlow;
         ConnectionSecretBinder = connectionSecretBinder;
@@ -670,17 +666,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     {
         if (string.IsNullOrWhiteSpace(secretRef)) { return null; }
         var trimmed = secretRef.Trim();
-        var vault = SecretVault ?? Vault;
-        if (vault is not null)
-        {
-            try
-            {
-                var opened = await vault.TryOpenSecretAsync(trimmed);
-                if (!string.IsNullOrWhiteSpace(opened)) { return opened.Trim(); }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Vault open failed for {Field}.", fieldName); }
-        }
-
         if (SecretVaultPort is { } port)
         {
             try
