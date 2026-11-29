@@ -158,6 +158,9 @@ public sealed class CalculatorApp : AggregateScreen<CalculatorAppState>
         }
     }
 
+    // DataTable.Compute is marked for trimming because an expression can name column types and Convert(value, 'Type.Name') targets.
+    // The table here has no columns, and a Convert to a trimmed type fails inside the try below and shows "Error".
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A column-less DataTable evaluates arithmetic only; a trimmed Convert target fails into the catch.")]
     private static string Evaluate(string expression)
     {
         if (expression.Length == 0) { return ""; }

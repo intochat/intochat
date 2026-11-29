@@ -3,6 +3,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <Description>First-party compiled shell apps for IntoChat OS.</Description>
+    <IsAotCompatible>true</IsAotCompatible>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
   <ItemGroup>

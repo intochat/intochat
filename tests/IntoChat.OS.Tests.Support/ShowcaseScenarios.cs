@@ -47,7 +47,7 @@ public static class ShowcaseScenarios
     // The first text a data node page's own example shows that no nav entry contains, read from the example the page renders.
     private static string ExampleText(GalleryPage page)
     {
-        var examples = GalleryPages.Examples(page.Id, GalleryPages.NodeKinds[page.Id]);
+        var examples = GalleryPages.Examples(page.Id);
         if (examples.Count == 0) { return $"The {page.Id} node has no [Showcase] example yet."; }
         string[] nav = [.. GalleryPages.All.SelectMany(item => new[] { item.Id, item.Title, item.Group })];
         var texts = examples.SelectMany(node => Strings(JsonSerializer.SerializeToElement(node, JsonSerializerOptions.Web), null)).ToArray();

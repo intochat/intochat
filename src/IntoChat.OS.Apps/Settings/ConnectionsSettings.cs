@@ -438,7 +438,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             var connId = new NeuronId(brain, "github", connectionKey);
             try
             {
-                var view = await ConnectionInbounds[connId].AcceptGrant(new OAuthGrant("pat", unsealedPat, null, null, "issues:write,pull_requests:write,contents:write,metadata:read", normalizedRepo, JsonSerializer.Serialize(payload)));
+                var view = await ConnectionInbounds[connId].AcceptGrant(new OAuthGrant("pat", unsealedPat, null, null, "issues:write,pull_requests:write,contents:write,metadata:read", normalizedRepo, JsonSerializer.Serialize(payload, SettingsJson.Default.DictionaryStringString)));
                 status = view.Status;
                 detail = view.Detail ?? detail;
             }
@@ -449,7 +449,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
                 {
                     var cp = new Dictionary<string, string>(StringComparer.Ordinal) { ["repository"] = normalizedRepo, ["token"] = unsealedPat };
                     if (!string.IsNullOrWhiteSpace(unsealedWebhook)) { cp["webhookSecret"] = unsealedWebhook; }
-                    var view = await Connections[connId].Connect("pat", JsonSerializer.Serialize(cp));
+                    var view = await Connections[connId].Connect("pat", JsonSerializer.Serialize(cp, SettingsJson.Default.DictionaryStringString));
                     status = view.Status;
                     detail = view.Detail ?? detail;
                 }
@@ -762,7 +762,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     }
 
     private static string SerializeMcpBearerPayload(string url, string title, string bearerToken)
-        => JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = url, ["title"] = title, ["bearerToken"] = bearerToken });
+        => JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = url, ["title"] = title, ["bearerToken"] = bearerToken }, SettingsJson.Default.DictionaryStringString);
 
     private static SettingsConnectionRow[] UpsertConnectionRow(SettingsConnectionRow[]? existing, SettingsConnectionRow row)
     {

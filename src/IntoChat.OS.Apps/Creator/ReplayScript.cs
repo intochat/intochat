@@ -76,7 +76,7 @@ public static class ReplayScript
                 Publisher: hop.Publisher,
                 Cause: hop.Cause ?? string.Empty,
                 At: hop.At.ToString("O", CultureInfo.InvariantCulture),
-                Payload: TryParseJsonElement(hop.Payload)), JsonSerializerOptions.Web);
+                Payload: TryParseJsonElement(hop.Payload)), CreatorAppJson.Default.ReplayHopSnapshot);
         }
 
         if (!string.IsNullOrWhiteSpace(liveStateJson) && IsJsonObject(liveStateJson))
@@ -143,9 +143,10 @@ public static class ReplayScript
         }
     }
 
-    private static object TryParseJsonElement(string? raw)
+    // The payload as JSON, or as a JSON string when it is not JSON (an empty payload is "").
+    private static JsonElement TryParseJsonElement(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) { return string.Empty; }
+        if (string.IsNullOrWhiteSpace(raw)) { return JsonSerializer.SerializeToElement(string.Empty, CreatorAppJson.Default.String); }
         try
         {
             using var doc = JsonDocument.Parse(raw);
@@ -153,7 +154,7 @@ public static class ReplayScript
         }
         catch (JsonException)
         {
-            return raw;
+            return JsonSerializer.SerializeToElement(raw, CreatorAppJson.Default.String);
         }
     }
 
@@ -177,12 +178,12 @@ public static class ReplayScript
         return properties;
     }
 
-    private sealed record ReplayHopSnapshot(
+    internal sealed record ReplayHopSnapshot(
         long EventIndex,
         long Sequence,
         string Signal,
         string Publisher,
         string Cause,
         string At,
-        object Payload);
+        JsonElement Payload);
 }

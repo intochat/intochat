@@ -86,7 +86,7 @@ internal static partial class InoCards
         if (string.IsNullOrWhiteSpace(resultJson)) { return null; }
         try
         {
-            var view = JsonSerializer.Deserialize<CodeOrchestrationView>(resultJson, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var view = JsonSerializer.Deserialize(resultJson, InoJson.Default.CodeOrchestrationView);
             return view is { FlowId.Length: > 0 } ? FromCodeOrchestrationView(view) : null;
         }
         catch (JsonException) { return null; }

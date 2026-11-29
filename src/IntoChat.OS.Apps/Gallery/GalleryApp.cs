@@ -162,7 +162,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     {
         ArgumentNullException.ThrowIfNull(signal);
         return State.Logged(new GalleryEvent(SignalChild ?? "(outside)", AliasOf(typeof(TSignal)),
-            JsonSerializer.Serialize(signal, typeof(TSignal), JsonSerializerOptions.Web), Context.Time.GetUtcNow()));
+            RuntimeProtocol.SerializeToElement(signal, typeof(TSignal)).GetRawText(), Context.Time.GetUtcNow()));
     }
 
     // Shows a page; a scenario page then writes its sample messages into its chat thread (idempotent by id, so every show is safe).
@@ -201,7 +201,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     {
         if (page.Group == GalleryPages.DataNode)
         {
-            var examples = GalleryPages.Examples(page.Id, GalleryPages.NodeKinds[page.Id]);
+            var examples = GalleryPages.Examples(page.Id);
             return examples.Count > 0 ? examples : [new Text($"The {page.Id} node has no [Showcase] example yet.")];
         }
         return page.Id switch
