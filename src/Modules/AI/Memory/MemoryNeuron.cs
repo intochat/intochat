@@ -310,7 +310,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     }
 
     // How strongly the store's graph recall reached an entity this item names (one of its entities, or the entity's id in its text):
-    // 1 for an entity the query itself matched, and 0.65 less for each relation on the store's path from such an entity.
+    // 1 for an entity the query itself matched, times 0.65 for each relation on the store's path from such an entity.
     private static double Reached(string document, string[]? entities, IReadOnlyList<KnowledgeRecallHit> graph)
     {
         double best = 0;

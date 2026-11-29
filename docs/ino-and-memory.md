@@ -91,7 +91,7 @@ A scope stored before the store owned its facts and links kept them in its own s
 **Recall before a turn.** The agent calls `RecallPack` on every scope it may read, with your message. The result has two parts:
 
 - Owner rules: notes with `Owner` trust whose scope matches. These are selected by scope, not by score.
-- Recalled items: the best matches among notes, facts and episodes. The scope's knowledge store is the one graph recall (`SemanticSearchAsync`): word match and local-embedding similarity seed a personalized PageRank along its relations, and it returns its facts and the entities within two relations of a seed. Notes and episodes are scored in the scope by word match and embedding similarity, plus the activation of an entity they name that the store's recall reached (0.65 less per relation).
+- Recalled items: the best matches among notes, facts and episodes. The scope's knowledge store is the one graph recall (`SemanticSearchAsync`): word match and local-embedding similarity seed a personalized PageRank along its relations, and it returns its facts and the entities within two relations of a seed. Notes and episodes are scored in the scope by word match and embedding similarity, plus the activation of an entity they name that the store's recall reached (1 when the query names the entity, times 0.65 for each relation the store walked to reach it).
 
 The agent writes both into the `memory.recall` context, so the turn reads them like any other context. If recall fails, the turn runs without it.
 
