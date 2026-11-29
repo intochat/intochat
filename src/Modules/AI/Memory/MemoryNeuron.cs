@@ -239,9 +239,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var queryLocalEmbedding = queryEmbedding.Length == HybridMemoryEmbedder.LocalDimension
             ? queryEmbedding
             : HybridMemoryEmbedder.LocalDeterministicEmbed(query);
-        IReadOnlyList<KnowledgeRecallHit> graph = TryGetStore() is { } store
-            ? await store.SemanticSearchAsync(query, Math.Max(16, limit * 2)).ConfigureAwait(true)
-            : [];
+        var graph = await GraphRecallAsync(query, Math.Max(16, limit * 2)).ConfigureAwait(true);
 
         var hits = new List<Candidate>();
 
@@ -422,7 +420,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
                 Linked(itemId, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { fact.Subject }, count, facts, edges));
         }
 
-        if (TryGetStore() is { } store && await store.GetAsync(itemId).ConfigureAwait(true) is { } node)
+        if (await StoreNodeAsync(itemId).ConfigureAwait(true) is { } node)
         {
             return new MemoryExpansion(hitRef, Id.Key, node.Type, node.Label, []);
         }
@@ -606,6 +604,9 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     private IKnowledgeStore RequireStore()
         => TryGetStore() ?? throw new InvalidOperationException($"Memory scope '{Id.Key}' has no knowledge store, so it keeps no facts or entity links.");
 
+    // The store checks the stamped caller again, so a caller this memory admits may still be refused its store. Such a caller reads
+    // memory without the graph (no facts, links or graph hits) rather than not at all; a write to the graph is refused as it is.
+
     // This scope's facts and relations as its store holds them; with no store, the facts it kept before the store owned them.
     private async Task<(MemoryFact[] Facts, KnowledgeEdge[] Edges)> GraphAsync()
     {
@@ -614,9 +615,42 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             return (State.Facts, []);
         }
 
-        var view = await store.GetGraphViewAsync(null, 0).ConfigureAwait(true);
+        KnowledgeGraphView view;
+        try
+        {
+            view = await store.GetGraphViewAsync(null, 0).ConfigureAwait(true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return ([], []);
+        }
+
         MemoryFact[] facts = [.. view.Nodes.Where(IsFact).OrderBy(static n => n.CreatedAt).Select(ToFact)];
         return (facts, [.. view.Edges]);
+    }
+
+    private async Task<IReadOnlyList<KnowledgeRecallHit>> GraphRecallAsync(string query, int limit)
+    {
+        try
+        {
+            return TryGetStore() is { } store ? await store.SemanticSearchAsync(query, limit).ConfigureAwait(true) : [];
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    private async Task<KnowledgeNode?> StoreNodeAsync(string id)
+    {
+        try
+        {
+            return TryGetStore() is { } store ? await store.GetAsync(id).ConfigureAwait(true) : null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     // Before the store was the one home of facts and entity links, a scope kept them in its own state as well. They are copied into
@@ -629,7 +663,15 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         var now = Context.Time.GetUtcNow();
         KnowledgeNode[] nodes = [.. State.Facts.Select(ToNode), .. State.Edges.SelectMany(e => new[] { EntityNode(e.SourceEntity, now), EntityNode(e.TargetEntity, now) })];
         KnowledgeEdge[] edges = [.. State.Edges.Select(e => ToEdge(e, now))];
-        await store.AddMissingAsync(nodes, edges).ConfigureAwait(true);
+        try
+        {
+            await store.AddMissingAsync(nodes, edges).ConfigureAwait(true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Activated by a caller its store refuses: the flag stays unset, so an activation by one it admits imports them.
+            return;
+        }
         var next = State with { Revision = State.Revision + 1, GraphImported = true };
         await PersistStateAsync(next).ConfigureAwait(true);
     }
