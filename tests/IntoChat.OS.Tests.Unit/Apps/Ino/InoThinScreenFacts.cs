@@ -140,6 +140,56 @@ public sealed class InoThinScreenFacts
         }
     }
 
+    [Fact]
+    public async Task ThreadShelfAndHistoryAreRenderOnlyInputsThatAreNeverPersistedOrJournaled()
+    {
+        var brain = new BrainId("local");
+        var inoId = new NeuronId(brain, "app.ino", "default");
+        await using var os = TestOS.Local();
+        os.RegisterCatalog();
+        os.Register(typeof(FlutterModule).Assembly);
+        os.Register(typeof(UiModule).Assembly);
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+        var sessions = os.Get<IThreadDirectory>(new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey));
+        await sessions.Create("main", "Main chat");
+        await sessions.Create("c-shelved", "Shelved Render Input");
+        await sessions.Create("c-archived", "Archived Render Input");
+        await sessions.Archive("c-archived");
+
+        var ino = await os.Install<InoApp>();
+        await ino.Request("toggle-history", new InoToggleHistory());
+
+        // The live render inputs are read from ino.messenger and drawn.
+        Assert.Contains(ino.App.State.Shelf?.Entries ?? [], static e => e.Id == "c-shelved");
+        Assert.Contains(ino.App.State.ArchivedSessions?.Entries ?? [], static e => e.Id == "c-archived");
+        var rendered = JsonSerializer.Serialize(ino.App.Render(), JsonSerializerOptions.Web);
+        Assert.Contains("Shelved Render Input", rendered, StringComparison.Ordinal);
+        Assert.Contains("Archived Render Input", rendered, StringComparison.Ordinal);
+
+        // The stored state (the serializer the runtime saves with) carries neither list.
+        var stored = System.Text.Encoding.UTF8.GetString(RuntimeProtocol.SerializeToUtf8Bytes(ino.App.State, typeof(InoAppState)));
+        using (var document = JsonDocument.Parse(stored))
+        {
+            var names = document.RootElement.EnumerateObject().Select(static p => p.Name).ToArray();
+            Assert.DoesNotContain(names, static n => n.Equals(nameof(InoAppState.Shelf), StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(names, static n => n.Equals(nameof(InoAppState.ArchivedSessions), StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.DoesNotContain("Shelved Render Input", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("Archived Render Input", stored, StringComparison.Ordinal);
+
+        // Nothing Ino journaled carries them either.
+        var journaled = os.Journal(brain).Signals(inoId)
+            .Select(static j => JsonSerializer.Serialize(j.Signal, j.Signal.GetType(), RuntimeProtocol.OptionsFor(j.Signal.GetType())))
+            .ToArray();
+        Assert.NotEmpty(journaled);
+        Assert.All(journaled, static json =>
+        {
+            Assert.DoesNotContain("Shelved Render Input", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("Archived Render Input", json, StringComparison.Ordinal);
+        });
+    }
+
     private static bool IsInitOnly(MethodInfo setter)
         => setter.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit));
 }

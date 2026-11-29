@@ -370,9 +370,9 @@ public static partial class InoView
         ArgumentNullException.ThrowIfNull(thread);
 
         var effectiveHeader = view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader;
-        var effectiveShelf = shelf ?? (sessions is null ? s.Shelf?.ToThreadShelf() : null);
+        var effectiveShelf = shelf ?? (sessions is null ? s.Shelf : null);
         var effectiveSessions = sessions ?? (effectiveShelf is not null ? new ThreadPage(effectiveShelf.Entries, effectiveShelf.Entries.Length) : null);
-        var effectiveArchived = archivedSessions ?? s.ArchivedSessions?.ToThreadPage();
+        var effectiveArchived = archivedSessions ?? s.ArchivedSessions;
         var effectiveThreadFailure = threadFailure ?? s.ThreadFailureText;
 
         var projectedCardIds = effectiveHeader?.ProjectedCardIds is { Length: > 0 } ids

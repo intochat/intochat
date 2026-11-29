@@ -18,40 +18,26 @@ public sealed partial class InoApp
 
     private async Task RefreshShelfAsync(bool commit = true)
     {
-        var shelf = await Messenger.ReadShelfAsync();
-        var archived = State.HistoryOpen ? await Messenger.ReadArchivedSessionsAsync() : State.ArchivedSessions?.ToThreadPage();
-        var changed = shelf is not null && ShelfChanged(State.Shelf?.ToThreadShelf(), shelf);
-        var nextArchived = archived is not null ? InoThreadPageSnapshot.From(archived) : State.ArchivedSessions;
-        if (State.HistoryOpen && !Equals(nextArchived, State.ArchivedSessions))
-        {
-            changed = true;
-        }
-
-        if (shelf is null && !State.HistoryOpen)
+        var next = await WithThreadListsAsync(State);
+        var changed = (next.Shelf is { } shelf && ShelfChanged(State.Shelf, shelf))
+            || (next.HistoryOpen && next.ArchivedSessions is { } archived && PageChanged(State.ArchivedSessions, archived));
+        if (!changed)
         {
             return;
         }
 
-        var next = State with
+        if (commit)
         {
-            Shelf = shelf is not null ? InoThreadShelfSnapshot.From(shelf) : State.Shelf,
-            ArchivedSessions = nextArchived,
-        };
-
-        if (!commit)
-        {
-            if (changed || (State.Shelf is null && shelf is not null))
-            {
-                await Show(next with { Messages = null });
-            }
-            return;
+            await CommitRead(next);
         }
-
-        if (changed)
+        else
         {
-            await Commit(next);
+            await Show(next with { Messages = null });
         }
     }
+
+    private static bool PageChanged(ThreadPage? previous, ThreadPage next)
+        => previous is null || previous.Total != next.Total || !EntriesVisiblyEqual(previous.Entries, next.Entries);
 
     private static bool ShelfChanged(ThreadShelf? previous, ThreadShelf next)
         => previous is null
@@ -111,11 +97,7 @@ public sealed partial class InoApp
     public async Task ToggleHistory(InoToggleHistory request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var nextOpen = !State.HistoryOpen;
-        var archived = nextOpen
-            ? InoThreadPageSnapshot.From(await Messenger.ReadArchivedSessionsAsync() ?? new ThreadPage([], 0))
-            : State.ArchivedSessions;
-        await Commit(State with { HistoryOpen = nextOpen, ArchivedSessions = archived });
+        await Commit(State with { HistoryOpen = !State.HistoryOpen });
     }
 
     [On]
@@ -160,8 +142,6 @@ public sealed partial class InoApp
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.ConversationId)) { return; }
         await Messenger.UnarchiveAsync(request.ConversationId.Trim());
-        var archived = InoThreadPageSnapshot.From(await Messenger.ReadArchivedSessionsAsync() ?? new ThreadPage([], 0));
-        await Commit(State with { ArchivedSessions = archived });
         await RefreshShelfAsync(commit: true);
     }
 

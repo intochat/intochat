@@ -68,11 +68,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     public new InoAppState State => base.State;
     public View Render() => PreviewView(State);
 
-    internal ThreadShelf? CurrentShelf => State.Shelf?.ToThreadShelf();
-    internal ThreadPage? CurrentSessions => State.Shelf is { } shelf
-        ? new ThreadPage([.. shelf.Entries.Select(static e => e.ToThreadEntry())], shelf.Entries.Length)
-        : null;
-    internal ThreadPage? CurrentArchivedSessions => State.ArchivedSessions?.ToThreadPage();
+    internal ThreadShelf? CurrentShelf => State.Shelf;
+    internal ThreadPage? CurrentSessions => State.Shelf is { } shelf ? new ThreadPage(shelf.Entries, shelf.Entries.Length) : null;
+    internal ThreadPage? CurrentArchivedSessions => State.ArchivedSessions;
 
     protected override Node Render(InoAppState state)
         => InoView.ScreenNode(
@@ -88,8 +86,8 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             device: null,
             kanban: Child<IKanbanControl, KanbanProps>,
             checkBox: Child<ICheckBoxControl, CheckBoxProps>,
-            shelf: state.Shelf?.ToThreadShelf(),
-            archivedSessions: state.ArchivedSessions?.ToThreadPage(),
+            shelf: state.Shelf,
+            archivedSessions: state.ArchivedSessions,
             hostBrainId: ActiveThreadHostBrainId(state));
 
     internal string? ActiveThreadHostBrainId(InoAppState state)
@@ -97,10 +95,8 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         var activeId = InoModel.ConversationIdOf(state.ConversationId);
         var entry = state.Shelf?.Entries.FirstOrDefault(e =>
             string.Equals(e.Id, activeId, StringComparison.Ordinal)
-            || (!string.IsNullOrWhiteSpace(e.ThreadNeuron) && NeuronId.TryParse(e.ThreadNeuron, out var parsed) && string.Equals(parsed.Key, $"conversations/{activeId}", StringComparison.Ordinal)));
-        return !string.IsNullOrWhiteSpace(entry?.ThreadNeuron)
-            && NeuronId.TryParse(entry.ThreadNeuron, out var activeThread)
-            && !string.IsNullOrWhiteSpace(activeThread.Brain.Value)
+            || (e.Thread is { } thread && string.Equals(thread.Key, $"conversations/{activeId}", StringComparison.Ordinal)));
+        return entry?.Thread is { } activeThread && !string.IsNullOrWhiteSpace(activeThread.Brain.Value)
             ? activeThread.Brain.Value
             : CurrentBrain.Value;
     }
@@ -156,6 +152,27 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         => ApplyDecisionAsync(Decision.Refuse<InoAppState>(rejection));
 
     private async Task Commit(
+        InoAppState next,
+        ConversationView? liveView = null,
+        IReadOnlyDictionary<string, AppManifest?>? appManifests = null,
+        string? linksJson = null)
+        => await CommitRead(await WithThreadListsAsync(next), liveView, appManifests, linksJson);
+
+    // The shelf and the open history page are read from ino.messenger for each save and drawn from render-only inputs that are never
+    // serialized; a read that fails keeps the last drawn list rather than blanking the sidebar.
+    private async Task<InoAppState> WithThreadListsAsync(InoAppState next)
+    {
+        var shelf = await Messenger.ReadShelfAsync();
+        if (shelf is null && string.Equals(next.ActiveSection, "chats", StringComparison.Ordinal) && await Messenger.ReadSessionsAsync() is { } page)
+        {
+            shelf = new ThreadShelf([], [], [], page.Entries, 0);
+        }
+
+        var archived = next.HistoryOpen ? await Messenger.ReadArchivedSessionsAsync() ?? next.ArchivedSessions : null;
+        return next with { Shelf = shelf ?? next.Shelf, ArchivedSessions = archived };
+    }
+
+    private async Task CommitRead(
         InoAppState next,
         ConversationView? liveView = null,
         IReadOnlyDictionary<string, AppManifest?>? appManifests = null,
@@ -311,17 +328,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     {
         ArgumentNullException.ThrowIfNull(request);
         var opening = !string.Equals(State.ActiveSection, "chats", StringComparison.Ordinal);
-        var next = State with { ActiveSection = opening ? "chats" : "chat" };
-        if (opening)
-        {
-            var shelf = await Messenger.ReadShelfAsync();
-            if (shelf is not null) { next = next with { Shelf = InoThreadShelfSnapshot.From(shelf) }; }
-            else if (await Messenger.ReadSessionsAsync() is { } page)
-            {
-                next = next with { Shelf = InoThreadShelfSnapshot.From(new ThreadShelf([], [], [], page.Entries, 0)) };
-            }
-        }
-        await Commit(next);
+        await Commit(State with { ActiveSection = opening ? "chats" : "chat" });
     }
 
     [On] public Task ToggleDevUi(InoToggleDevUi request) { ArgumentNullException.ThrowIfNull(request); return Commit(State.ToggleDevUi()); }
