@@ -1,4 +1,5 @@
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,7 +27,8 @@ internal static class EngineeringServices
         services.TryAddSingleton<InoNativeHarness>();
         services.TryAddSingleton<EngineeringHarnesses>();
         services.TryAddSingleton<IEngineerPlanner, EngineerPlanner>();
-        services.AddBuiltInWorkspaceSandbox<EngineerBuildVerifier>();
+        services.AddBuiltIn<IWorkspaceSandbox, EngineerBuildVerifier>();
+        services.TryAddSingleton<WorkspaceSandboxRouter>();
         services.TryAddSingleton<ILiveVerifier, EngineerLiveVerifier>();
         services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalEngineeringExecutor, LocalConnectedEngineeringExecutor>();
         return services;

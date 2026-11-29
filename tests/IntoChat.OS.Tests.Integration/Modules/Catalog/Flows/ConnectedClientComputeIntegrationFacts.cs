@@ -81,7 +81,7 @@ public sealed class ConnectedClientComputeIntegrationFacts
             services.AddSingleton<IWorkspaceSandbox>(new PairedPcWorkspaceAdapter(http, pairedPc));
         }
 
-        services.AddWorkspaceSandboxRouter();
+        services.AddSingleton<WorkspaceSandboxRouter>();
         if (computeRouter is not null)
         {
             services.AddSingleton(computeRouter);

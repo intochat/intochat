@@ -109,8 +109,6 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
 
     internal AppTokenService Tokens => _tokens;
 
-    internal IServiceProvider Services => _services;
-
     async Task<SandboxDispatchResult?> IWorkspaceSandbox.Run(SandboxScript script, CancellationToken ct)
     {
         ValidateScript(script);

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices.Link;
 
 namespace IntoChat.OS.Modules.Devices;
@@ -62,7 +63,7 @@ public static class ComputeLanes
         StampExecutedBy: static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
             ? response with { ExecutedByMachineId = machine }
             : response,
-        Target: "sovereign Plane 1 compute (ICodeSandbox)",
+        Target: $"sovereign Plane 1 compute ({IWorkspaceSandbox.CapabilityId})",
         Fallback: "cloud or local sandbox");
 
     public static readonly ComputeLane<PcResourceRequest, PcResourceResponse> Folders = Resource(

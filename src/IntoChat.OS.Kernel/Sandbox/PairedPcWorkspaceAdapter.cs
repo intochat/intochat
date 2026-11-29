@@ -1,7 +1,6 @@
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.Sandbox;
@@ -21,7 +20,7 @@ internal sealed class PairedPcWorkspaceAdapter(
     {
         HttpSandboxRuntimeBridge.ValidateScript(script);
         ct.ThrowIfCancellationRequested();
-        if ((router ?? bridge.Services.GetService<IConnectedComputeRouter>()) is not { } connected)
+        if (router is not { } connected)
         {
             return null;
         }

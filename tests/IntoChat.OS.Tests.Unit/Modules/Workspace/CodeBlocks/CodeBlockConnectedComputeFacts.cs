@@ -105,7 +105,7 @@ public sealed class CodeBlockConnectedComputeFacts
             .AddSingleton<ISandboxRuntimeBridge>(bridge)
             .AddSingleton<IWorkspaceSandbox>(bridge)
             .AddSingleton<IWorkspaceSandbox>(new PairedPcWorkspaceAdapter(bridge, router))
-            .AddWorkspaceSandboxRouter()
+            .AddSingleton<WorkspaceSandboxRouter>()
             .AddSingleton<IConnectedComputeRouter>(router)
             .BuildServiceProvider();
 
@@ -135,7 +135,7 @@ public sealed class CodeBlockConnectedComputeFacts
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(fallbackBridge)
             .AddSingleton<IWorkspaceSandbox>(fallbackBridge)
-            .AddWorkspaceSandboxRouter()
+            .AddSingleton<WorkspaceSandboxRouter>()
             .AddSingleton<IConnectedComputeRouter>(router)
             .BuildServiceProvider();
 

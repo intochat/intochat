@@ -37,13 +37,13 @@ public sealed class EngineerLiveEnvironmentFacts
     [Fact]
     public void A_candidate_verifier_in_the_services_is_a_configured_environment()
     {
-        using var services = new ServiceCollection().AddSingleton<IWorkspaceSandbox>(FakeCandidateSandbox.Healthy()).AddWorkspaceSandboxRouter().BuildServiceProvider();
+        using var services = new ServiceCollection().AddSingleton<IWorkspaceSandbox>(FakeCandidateSandbox.Healthy()).AddSingleton<WorkspaceSandboxRouter>().BuildServiceProvider();
         using var verifier = new EngineerLiveVerifier(services: services);
 
         Assert.True(verifier.Configured);
 
         using var unconfiguredServices = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(new FakeCandidateSandbox((_, _) => Task.FromResult(new EngineerLiveReport()), isConfigured: false)).AddWorkspaceSandboxRouter()
+            .AddSingleton<IWorkspaceSandbox>(new FakeCandidateSandbox((_, _) => Task.FromResult(new EngineerLiveReport()), isConfigured: false)).AddSingleton<WorkspaceSandboxRouter>()
             .BuildServiceProvider();
         using var unconfigured = new EngineerLiveVerifier(services: unconfiguredServices);
 

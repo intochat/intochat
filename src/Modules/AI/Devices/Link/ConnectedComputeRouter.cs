@@ -54,8 +54,8 @@ internal sealed class RelayConnectedComputeTransport(
 
 /// <summary>
 /// Tracks per-brain connected compute capability advertisements and heartbeats, and routes
-/// Plane 1 code-orchestration sandbox execution to an owner's consented connected <c>ICodeSandbox</c>
-/// local client with fast (&lt;500 ms) unavailability/disconnect detection and transparent fallback.
+/// Plane 1 code-orchestration sandbox execution to an owner's consented connected client advertising
+/// <see cref="IntoChat.OS.Modules.Apps.IWorkspaceSandbox.CapabilityId"/> with fast (&lt;500 ms) unavailability/disconnect detection and transparent fallback.
 /// </summary>
 internal sealed class ConnectedComputeRouter(
     ICloudBrainRelayClient? relay = null,

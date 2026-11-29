@@ -174,7 +174,7 @@ public static class ServerHostingExtensions
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>()));
         builder.Services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalSandboxExecutor>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>());
-        IntoChat.OS.Modules.Apps.WorkspaceSandboxServices.AddBuiltInWorkspaceSandbox<IntoChat.OS.Kernel.Sandbox.PairedPcWorkspaceAdapter>(builder.Services);
+        builder.Services.AddBuiltIn<IntoChat.OS.Modules.Apps.IWorkspaceSandbox, IntoChat.OS.Kernel.Sandbox.PairedPcWorkspaceAdapter>();
         builder.Services.AddResponseCompression(static options =>
         {
             options.EnableForHttps = true;

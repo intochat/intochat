@@ -101,7 +101,7 @@ public sealed class CodeOrchestrationSynapseIntegrationFacts
         services.AddSingleton<ICodeOrchestrationAstSanitizer, CodeOrchestrationAstSanitizer>();
         services.AddSingleton(bridge);
         services.AddSingleton<IWorkspaceSandbox>(bridge);
-        services.AddWorkspaceSandboxRouter();
+        services.AddSingleton<WorkspaceSandboxRouter>();
         if (model is not null)
         {
             services.AddSingleton(model);

@@ -110,7 +110,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             .AddSingleton<ICodeOrchestrationAstSanitizer>(UnavailableCodeOrchestrationAstSanitizer.Instance)
             .AddSingleton<ISandboxRuntimeBridge>(sandbox)
             .AddSingleton<IWorkspaceSandbox>(sandbox)
-            .AddWorkspaceSandboxRouter()
+            .AddSingleton<WorkspaceSandboxRouter>()
             .BuildServiceProvider();
 
         await using (var os = TestOS.Local(o => o.Services = unavailableServices).Register<CodeOrchestrationSynapse>())
@@ -134,7 +134,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(sandbox)
             .AddSingleton<IWorkspaceSandbox>(sandbox)
-            .AddWorkspaceSandboxRouter()
+            .AddSingleton<WorkspaceSandboxRouter>()
             .BuildServiceProvider();
 
         await using (var os = TestOS.Local(o => o.Services = strictServices).Register<CodeOrchestrationSynapse>())
@@ -164,7 +164,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
             .AddSingleton<ISandboxRuntimeBridge>(sandbox)
             .AddSingleton<IWorkspaceSandbox>(sandbox)
-            .AddWorkspaceSandboxRouter()
+            .AddSingleton<WorkspaceSandboxRouter>()
             .AddSingleton<ISynapseHost>(unitDeployer)
             .BuildServiceProvider();
 
@@ -235,7 +235,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         Assert.True(hostBridge.IsConfigured);
 
         await using var sp = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(hostBridge).AddWorkspaceSandboxRouter()
+            .AddSingleton<IWorkspaceSandbox>(hostBridge).AddSingleton<WorkspaceSandboxRouter>()
             .BuildServiceProvider();
 
         using var liveVerifier = new EngineerLiveVerifier(services: sp);
@@ -367,7 +367,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         var passBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), passHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         await using (var sp = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(passBridge).AddWorkspaceSandboxRouter()
+            .AddSingleton<IWorkspaceSandbox>(passBridge).AddSingleton<WorkspaceSandboxRouter>()
             .AddSingleton<IBrowserPageSession>(passSession)
             .BuildServiceProvider())
         {
@@ -395,7 +395,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         var failBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         await using (var sp = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(failBridge).AddWorkspaceSandboxRouter()
+            .AddSingleton<IWorkspaceSandbox>(failBridge).AddSingleton<WorkspaceSandboxRouter>()
             .AddSingleton<IBrowserPageSession>(failSession)
             .BuildServiceProvider())
         {

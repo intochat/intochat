@@ -23,7 +23,7 @@ public enum ComputeConsentMode
     Disabled = 2,
 }
 
-/// <summary>Device OS family used to derive RFC-2 default consent for Connected Client Compute (<c>ICodeSandbox</c>).</summary>
+/// <summary>Device OS family used to derive RFC-2 default consent for Connected Client Compute (<see cref="IWorkspaceSandbox.CapabilityId"/>).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ClientDevicePlatform>))]
 public enum ClientDevicePlatform
 {
