@@ -13,18 +13,17 @@ internal sealed class CloudBrainRelayClient(
     DeviceCredentials credentials,
     IServiceAssertionSigner? signer = null,
     TimeProvider? clock = null,
-    TimeSpan? engineeringIdleTimeout = null) : ICloudBrainRelayClient
+    TimeSpan? streamIdleTimeout = null) : ICloudBrainRelayClient
 {
     internal const string ComputeDispatchPurpose = "circle-compute-dispatch";
-    internal const int MaxEngineeringStreamBytes = 16 * 1024 * 1024;
-    internal const int MaxEngineeringLineBytes = 4 * 1024 * 1024;
-    internal static readonly TimeSpan DefaultEngineeringIdleTimeout = TimeSpan.FromSeconds(120);
-    internal static readonly TimeSpan MaxEngineeringTotalTimeout = TimeSpan.FromSeconds(900);
+    internal const int MaxStreamBytes = 16 * 1024 * 1024;
+    internal const int MaxStreamLineBytes = 4 * 1024 * 1024;
+    internal static readonly TimeSpan DefaultStreamIdleTimeout = TimeSpan.FromSeconds(120);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
-    private readonly TimeSpan _engineeringIdleTimeout = engineeringIdleTimeout is { } idle && idle > TimeSpan.Zero
-        ? (idle <= DefaultEngineeringIdleTimeout ? idle : DefaultEngineeringIdleTimeout)
-        : DefaultEngineeringIdleTimeout;
+    private readonly TimeSpan _streamIdleTimeout = streamIdleTimeout is { } idle && idle > TimeSpan.Zero
+        ? (idle <= DefaultStreamIdleTimeout ? idle : DefaultStreamIdleTimeout)
+        : DefaultStreamIdleTimeout;
 
     public async ValueTask<bool> IsConfiguredAsync(CancellationToken ct = default)
         => await credentials.Read(ct).ConfigureAwait(false) is not null
@@ -78,335 +77,186 @@ internal sealed class CloudBrainRelayClient(
         return await ReadJsonAsync(response, DeviceWireJson.Default.BrainComputeNodesResponse, ct).ConfigureAwait(false);
     }
 
-    public async Task<ConnectedSandboxResponse?> DispatchBrainSandboxAsync(
-        BrainSandboxDispatchRequest dispatch,
+    // A request/response lane's budget covers reaching the PC (the relay answers once the PC has); a streaming lane's
+    // budget covers the whole exchange, with an idle timeout per read and size caps on the body.
+    public async Task<TResponse?> DispatchAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
+        string brain,
+        string machineId,
+        TRequest request,
         TimeSpan availabilityTimeout,
         CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class
     {
-        ArgumentNullException.ThrowIfNull(dispatch);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dispatch.Brain);
+        ArgumentNullException.ThrowIfNull(lane);
+        ArgumentException.ThrowIfNullOrWhiteSpace(brain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(machineId);
+        ArgumentNullException.ThrowIfNull(request);
 
-        using var availabilityCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        availabilityCts.CancelAfter(availabilityTimeout);
+        using var budgetCts = new CancellationTokenSource(lane.Timeout(request, availabilityTimeout), _clock);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetCts.Token);
+        var budgetCt = linkedCts.Token;
 
-        var bodyBytes = SerializeJson(dispatch, DeviceWireJson.Default.BrainSandboxDispatchRequest);
-        using var response = await SendRelayAsync(
-            dispatch.Brain,
-            HttpMethod.Post,
-            DeviceRoutes.SandboxDispatch,
-            bodyBytes,
-            availabilityCts.Token,
-            HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-
-        if (IsUnavailableStatus(response.StatusCode))
-        {
-            return null;
-        }
-
-        response.EnsureSuccessStatusCode();
-        return await ReadJsonAsync(response, DeviceWireJson.Default.ConnectedSandboxResponse, ct).ConfigureAwait(false);
-    }
-
-    public async Task<PcResourceResponse?> DispatchBrainResourceAsync(
-        BrainResourceDispatchRequest dispatch,
-        TimeSpan availabilityTimeout,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(dispatch);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dispatch.Brain);
-
-        using var availabilityCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        availabilityCts.CancelAfter(availabilityTimeout);
-
-        var bodyBytes = SerializeJson(dispatch, DeviceWireJson.Default.BrainResourceDispatchRequest);
-        using var response = await SendRelayAsync(
-            dispatch.Brain,
-            HttpMethod.Post,
-            DeviceRoutes.ResourceDispatch,
-            bodyBytes,
-            availabilityCts.Token,
-            HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-
-        if (IsUnavailableStatus(response.StatusCode))
-        {
-            return null;
-        }
-
-        response.EnsureSuccessStatusCode();
-        return await ReadJsonAsync(response, DeviceWireJson.Default.PcResourceResponse, ct).ConfigureAwait(false);
-    }
-
-    public async Task<ConnectedEngineeringResponse?> DispatchBrainEngineeringAsync(
-        BrainEngineeringDispatchRequest dispatch,
-        TimeSpan availabilityTimeout,
-        Func<EngineeringStreamChunk, Task>? onProgress = null,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(dispatch);
-        ArgumentException.ThrowIfNullOrWhiteSpace(dispatch.Brain);
-
-        var requestedSeconds = Math.Clamp(dispatch.Request.TimeoutSeconds, 15, (int)MaxEngineeringTotalTimeout.TotalSeconds);
-        var requestedCeiling = TimeSpan.FromSeconds(requestedSeconds);
-        var totalBudget = availabilityTimeout > TimeSpan.Zero && availabilityTimeout < requestedCeiling
-            ? availabilityTimeout
-            : requestedCeiling;
-        if (totalBudget > MaxEngineeringTotalTimeout)
-        {
-            totalBudget = MaxEngineeringTotalTimeout;
-        }
-
-        using var totalTimeoutCts = new CancellationTokenSource(totalBudget, _clock);
-        using var totalCts = CancellationTokenSource.CreateLinkedTokenSource(ct, totalTimeoutCts.Token);
-        var totalCt = totalCts.Token;
-
-        var bodyBytes = SerializeJson(dispatch, DeviceWireJson.Default.BrainEngineeringDispatchRequest);
-        HttpResponseMessage response;
         try
         {
-            response = await SendRelayAsync(
-                dispatch.Brain,
+            using var response = await SendRelayAsync(
+                brain,
                 HttpMethod.Post,
-                DeviceRoutes.EngineeringDispatch,
-                bodyBytes,
-                totalCt,
+                lane.Route,
+                lane.Dispatch(brain, machineId, request),
+                budgetCt,
                 HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return null;
-        }
 
-        using (response)
-        {
-            if (response.StatusCode == HttpStatusCode.Forbidden || IsUnavailableStatus(response.StatusCode))
+            if (IsUnavailableStatus(response.StatusCode))
             {
                 return null;
             }
 
             response.EnsureSuccessStatusCode();
+            if (lane.Stream is not { } stream)
+            {
+                return await ReadJsonAsync(response, lane.ResponseJson, ct).ConfigureAwait(false);
+            }
 
             var mediaType = response.Content.Headers.ContentType?.MediaType;
-            if (string.Equals(mediaType, "application/x-ndjson", StringComparison.OrdinalIgnoreCase))
-            {
-                return await ReadBoundedEngineeringStreamAsync(
-                    response,
-                    dispatch,
-                    onProgress,
-                    totalCt,
-                    ct).ConfigureAwait(false);
-            }
-
-            return await ReadBoundedEngineeringJsonAsync(
-                response,
-                dispatch,
-                totalCt,
-                ct).ConfigureAwait(false);
+            return string.Equals(mediaType, "application/x-ndjson", StringComparison.OrdinalIgnoreCase)
+                ? await ReadBoundedStreamAsync(response, lane, stream, request, machineId, budgetCt).ConfigureAwait(false)
+                : await ReadBoundedJsonAsync(response, lane, stream, request, machineId, budgetCt).ConfigureAwait(false);
         }
-    }
-
-    private async Task<ConnectedEngineeringResponse?> ReadBoundedEngineeringStreamAsync(
-        HttpResponseMessage response,
-        BrainEngineeringDispatchRequest dispatch,
-        Func<EngineeringStreamChunk, Task>? onProgress,
-        CancellationToken totalCt,
-        CancellationToken callerCt)
-    {
-        try
-        {
-            await using var stream = await response.Content.ReadAsStreamAsync(totalCt).ConfigureAwait(false);
-            var buffer = new byte[8192];
-            using var lineBuffer = new MemoryStream(capacity: 4096);
-            long totalBytesRead = 0;
-            ConnectedEngineeringResponse? terminal = null;
-            string? lastError = null;
-
-            while (true)
-            {
-                int bytesRead;
-                using (var idleTimeoutCts = new CancellationTokenSource(_engineeringIdleTimeout, _clock))
-                using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(totalCt, idleTimeoutCts.Token))
-                {
-                    bytesRead = await stream.ReadAsync(buffer.AsMemory(), readCts.Token).ConfigureAwait(false);
-                }
-
-                if (bytesRead == 0)
-                {
-                    break;
-                }
-
-                totalBytesRead += bytesRead;
-                if (totalBytesRead > MaxEngineeringStreamBytes)
-                {
-                    return new ConnectedEngineeringResponse(
-                        Ok: false,
-                        RunId: dispatch.Request.RunId,
-                        Error: "stream-size-limit-exceeded: Connected PC engineering stream exceeded 16 MiB cap.",
-                        ExecutedByMachineId: dispatch.MachineId);
-                }
-
-                var segmentStart = 0;
-                for (var i = 0; i < bytesRead; i++)
-                {
-                    if (buffer[i] != (byte)'\n')
-                    {
-                        continue;
-                    }
-
-                    var chunkLen = i - segmentStart;
-                    if (lineBuffer.Length + chunkLen > MaxEngineeringLineBytes)
-                    {
-                        return new ConnectedEngineeringResponse(
-                            Ok: false,
-                            RunId: dispatch.Request.RunId,
-                            Error: "stream-line-limit-exceeded: Connected PC engineering NDJSON line exceeded 4 MiB cap.",
-                            ExecutedByMachineId: dispatch.MachineId);
-                    }
-
-                    if (chunkLen > 0)
-                    {
-                        lineBuffer.Write(buffer, segmentStart, chunkLen);
-                    }
-
-                    await ProcessEngineeringLineAsync(lineBuffer, onProgress, chunk =>
-                    {
-                        if (!string.IsNullOrWhiteSpace(chunk.Error))
-                        {
-                            lastError = chunk.Error;
-                        }
-
-                        if (chunk.Result is not null)
-                        {
-                            terminal = chunk.Result;
-                        }
-                    }).ConfigureAwait(false);
-
-                    lineBuffer.SetLength(0);
-                    segmentStart = i + 1;
-                }
-
-                var remaining = bytesRead - segmentStart;
-                if (remaining > 0)
-                {
-                    if (lineBuffer.Length + remaining > MaxEngineeringLineBytes)
-                    {
-                        return new ConnectedEngineeringResponse(
-                            Ok: false,
-                            RunId: dispatch.Request.RunId,
-                            Error: "stream-line-limit-exceeded: Connected PC engineering NDJSON line exceeded 4 MiB cap.",
-                            ExecutedByMachineId: dispatch.MachineId);
-                    }
-
-                    lineBuffer.Write(buffer, segmentStart, remaining);
-                }
-            }
-
-            if (lineBuffer.Length > 0)
-            {
-                await ProcessEngineeringLineAsync(lineBuffer, onProgress, chunk =>
-                {
-                    if (!string.IsNullOrWhiteSpace(chunk.Error))
-                    {
-                        lastError = chunk.Error;
-                    }
-
-                    if (chunk.Result is not null)
-                    {
-                        terminal = chunk.Result;
-                    }
-                }).ConfigureAwait(false);
-            }
-
-            return terminal ?? new ConnectedEngineeringResponse(
-                Ok: false,
-                RunId: dispatch.Request.RunId,
-                Error: lastError ?? "Connected PC engineering stream ended without a terminal result.",
-                ExecutedByMachineId: dispatch.MachineId);
-        }
-        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return null;
         }
     }
 
-    private static async Task ProcessEngineeringLineAsync(
-        MemoryStream lineBuffer,
-        Func<EngineeringStreamChunk, Task>? onProgress,
-        Action<EngineeringStreamChunk> onChunk)
+    private async Task<TResponse?> ReadBoundedStreamAsync<TRequest, TResponse>(
+        HttpResponseMessage response,
+        ComputeLane<TRequest, TResponse> lane,
+        ComputeLaneStream<TRequest, TResponse> laneStream,
+        TRequest request,
+        string machineId,
+        CancellationToken budgetCt)
+        where TRequest : class
+        where TResponse : class
     {
-        var line = Encoding.UTF8.GetString(lineBuffer.GetBuffer(), 0, (int)lineBuffer.Length).Trim();
-        if (string.IsNullOrWhiteSpace(line))
+        await using var stream = await response.Content.ReadAsStreamAsync(budgetCt).ConfigureAwait(false);
+        var buffer = new byte[8192];
+        using var lineBuffer = new MemoryStream(capacity: 4096);
+        long totalBytesRead = 0;
+        TResponse? terminal = null;
+        string? lastError = null;
+        var lineLimitError = $"stream-line-limit-exceeded: Connected PC {lane.Name} NDJSON line exceeded 4 MiB cap.";
+
+        async Task ProcessLineAsync()
         {
-            return;
+            var line = Encoding.UTF8.GetString(lineBuffer.GetBuffer(), 0, (int)lineBuffer.Length).Trim();
+            lineBuffer.SetLength(0);
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                return;
+            }
+
+            var frame = await laneStream.Decode(line).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(frame.Error))
+            {
+                lastError = frame.Error;
+            }
+
+            if (frame.Result is not null)
+            {
+                terminal = frame.Result;
+            }
         }
 
-        var chunk = JsonSerializer.Deserialize(line, DeviceWireJson.Default.EngineeringStreamChunk);
-        if (chunk is null)
+        while (true)
         {
-            return;
+            var bytesRead = await ReadWithinIdleAsync(stream, buffer, budgetCt).ConfigureAwait(false);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            totalBytesRead += bytesRead;
+            if (totalBytesRead > MaxStreamBytes)
+            {
+                return laneStream.Failure(request, machineId, $"stream-size-limit-exceeded: Connected PC {lane.Name} stream exceeded 16 MiB cap.");
+            }
+
+            var segmentStart = 0;
+            for (var i = 0; i < bytesRead; i++)
+            {
+                if (buffer[i] != (byte)'\n')
+                {
+                    continue;
+                }
+
+                var chunkLen = i - segmentStart;
+                if (lineBuffer.Length + chunkLen > MaxStreamLineBytes)
+                {
+                    return laneStream.Failure(request, machineId, lineLimitError);
+                }
+
+                lineBuffer.Write(buffer, segmentStart, chunkLen);
+                await ProcessLineAsync().ConfigureAwait(false);
+                segmentStart = i + 1;
+            }
+
+            var remaining = bytesRead - segmentStart;
+            if (lineBuffer.Length + remaining > MaxStreamLineBytes)
+            {
+                return laneStream.Failure(request, machineId, lineLimitError);
+            }
+
+            lineBuffer.Write(buffer, segmentStart, remaining);
         }
 
-        if (onProgress is not null)
-        {
-            await onProgress(chunk).ConfigureAwait(false);
-        }
-
-        onChunk(chunk);
+        await ProcessLineAsync().ConfigureAwait(false);
+        return terminal ?? laneStream.Failure(
+            request,
+            machineId,
+            lastError ?? $"Connected PC {lane.Name} stream ended without a terminal result.");
     }
 
-    private async Task<ConnectedEngineeringResponse?> ReadBoundedEngineeringJsonAsync(
+    private async Task<TResponse?> ReadBoundedJsonAsync<TRequest, TResponse>(
         HttpResponseMessage response,
-        BrainEngineeringDispatchRequest dispatch,
-        CancellationToken totalCt,
-        CancellationToken callerCt)
+        ComputeLane<TRequest, TResponse> lane,
+        ComputeLaneStream<TRequest, TResponse> laneStream,
+        TRequest request,
+        string machineId,
+        CancellationToken budgetCt)
+        where TRequest : class
+        where TResponse : class
     {
-        try
+        await using var stream = await response.Content.ReadAsStreamAsync(budgetCt).ConfigureAwait(false);
+        using var body = new MemoryStream();
+        var buffer = new byte[8192];
+
+        while (true)
         {
-            await using var stream = await response.Content.ReadAsStreamAsync(totalCt).ConfigureAwait(false);
-            using var body = new MemoryStream();
-            var buffer = new byte[8192];
-            long totalBytesRead = 0;
-
-            while (true)
+            var bytesRead = await ReadWithinIdleAsync(stream, buffer, budgetCt).ConfigureAwait(false);
+            if (bytesRead == 0)
             {
-                int bytesRead;
-                using (var idleTimeoutCts = new CancellationTokenSource(_engineeringIdleTimeout, _clock))
-                using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(totalCt, idleTimeoutCts.Token))
-                {
-                    bytesRead = await stream.ReadAsync(buffer.AsMemory(), readCts.Token).ConfigureAwait(false);
-                }
-
-                if (bytesRead == 0)
-                {
-                    break;
-                }
-
-                totalBytesRead += bytesRead;
-                if (totalBytesRead > MaxEngineeringStreamBytes)
-                {
-                    return new ConnectedEngineeringResponse(
-                        Ok: false,
-                        RunId: dispatch.Request.RunId,
-                        Error: "stream-size-limit-exceeded: Connected PC engineering response exceeded 16 MiB cap.",
-                        ExecutedByMachineId: dispatch.MachineId);
-                }
-
-                body.Write(buffer, 0, bytesRead);
+                break;
             }
 
-            if (body.Length == 0)
+            if (body.Length + bytesRead > MaxStreamBytes)
             {
-                return null;
+                return laneStream.Failure(request, machineId, $"stream-size-limit-exceeded: Connected PC {lane.Name} response exceeded 16 MiB cap.");
             }
 
-            var text = Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
-            return string.IsNullOrWhiteSpace(text)
-                ? null
-                : JsonSerializer.Deserialize(text, DeviceWireJson.Default.ConnectedEngineeringResponse);
+            body.Write(buffer, 0, bytesRead);
         }
-        catch (OperationCanceledException) when (!callerCt.IsCancellationRequested)
-        {
-            return null;
-        }
+
+        var text = Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
+        return string.IsNullOrWhiteSpace(text) ? null : JsonSerializer.Deserialize(text, lane.ResponseJson);
+    }
+
+    private async Task<int> ReadWithinIdleAsync(Stream stream, byte[] buffer, CancellationToken budgetCt)
+    {
+        using var idleTimeoutCts = new CancellationTokenSource(_streamIdleTimeout, _clock);
+        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(budgetCt, idleTimeoutCts.Token);
+        return await stream.ReadAsync(buffer.AsMemory(), readCts.Token).ConfigureAwait(false);
     }
 
     private async Task<HttpResponseMessage> SendRelayAsync(
@@ -447,7 +297,8 @@ internal sealed class CloudBrainRelayClient(
     }
 
     private static bool IsUnavailableStatus(HttpStatusCode statusCode)
-        => statusCode is HttpStatusCode.NotFound
+        => statusCode is HttpStatusCode.Forbidden
+            or HttpStatusCode.NotFound
             or HttpStatusCode.Gone
             or HttpStatusCode.ServiceUnavailable
             or HttpStatusCode.GatewayTimeout;

@@ -380,7 +380,7 @@ public sealed class Slice3PairingAndModeBFacts
 
             // Wire Cloud-side ConnectedComputeRouter + RemotePcResourceNeuron with direct transport to executor
             var directTransport = new DirectModeBTransport(executor);
-            var router = new ConnectedComputeRouter(clock: clock, transport: directTransport, resourceTransport: directTransport);
+            var router = new ConnectedComputeRouter(clock: clock, transport: directTransport);
             await router.RecordHeartbeatAsync(brain, relay.LastAdvertisement, Ct);
 
             var services = new ServiceCollection()
@@ -584,7 +584,8 @@ public sealed class Slice3PairingAndModeBFacts
                 AllowWindowsFolderGateway: true,
                 AdvertisedCapabilities: [ClientComputeConsentPolicy.WindowsFolderGatewayCapability]);
 
-            var resp = await transport.ExecuteResourceAsync(
+            var resp = await transport.ExecuteAsync(
+                ComputeLanes.Folders,
                 new BrainId("tenant-brain-42"),
                 node,
                 new PcResourceRequest("job-jwt-1", "tenant-brain-42", ClientComputeConsentPolicy.WindowsFolderGatewayCapability, "read-text", """{"rootLabel":"Projects","relativePath":"a.txt"}"""),
@@ -753,16 +754,22 @@ public sealed class Slice3PairingAndModeBFacts
             => onSign(brainId, purpose, method, pathAndQuery, body);
     }
 
-    private sealed class DirectModeBTransport(ILocalPcResourceExecutor executor) : IConnectedComputeTransport, IConnectedResourceTransport
+    private sealed class DirectModeBTransport(ILocalPcResourceExecutor executor) : IConnectedComputeTransport
     {
         public Task<bool> ProbeAsync(BrainId brainId, ConnectedComputeNode node, CancellationToken ct = default)
             => Task.FromResult(true);
 
-        public Task<ConnectedSandboxResponse?> ExecuteAsync(BrainId brainId, ConnectedComputeNode node, ConnectedSandboxRequest request, CancellationToken ct = default)
-            => Task.FromResult<ConnectedSandboxResponse?>(null);
-
-        public async Task<PcResourceResponse?> ExecuteResourceAsync(BrainId brainId, ConnectedComputeNode node, PcResourceRequest request, CancellationToken ct = default)
-            => await executor.ExecuteAsync(request, ct).ConfigureAwait(false);
+        public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+            ComputeLane<TRequest, TResponse> lane,
+            BrainId brainId,
+            ConnectedComputeNode node,
+            TRequest request,
+            CancellationToken ct = default)
+            where TRequest : class
+            where TResponse : class
+            => request is PcResourceRequest resource
+                ? await executor.ExecuteAsync(resource, ct).ConfigureAwait(false) as TResponse
+                : null;
     }
 
     private sealed class InMemoryModeBRelay : HttpMessageHandler

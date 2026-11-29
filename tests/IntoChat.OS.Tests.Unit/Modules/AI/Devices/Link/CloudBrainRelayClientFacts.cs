@@ -96,11 +96,12 @@ public sealed class CloudBrainRelayClientFacts
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
     [InlineData(HttpStatusCode.NotFound)]
     [InlineData(HttpStatusCode.Gone)]
     [InlineData(HttpStatusCode.ServiceUnavailable)]
     [InlineData(HttpStatusCode.GatewayTimeout)]
-    public async Task DispatchMapsUnavailableStatusesToNullForBothSandboxAndResource(HttpStatusCode status)
+    public async Task DispatchMapsUnavailableStatusesToNullOnEveryLane(HttpStatusCode status)
     {
         using var root = new TempDirectory("intochat-brain-relay-status-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
@@ -112,24 +113,32 @@ public sealed class CloudBrainRelayClientFacts
         using var http = new HttpClient(handler);
         var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
 
-        var sandbox = await client.DispatchBrainSandboxAsync(
-            new BrainSandboxDispatchRequest(
-                "ada",
-                "pc-1",
-                new ConnectedSandboxRequest("job-1", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", [])),
+        var sandbox = await client.DispatchAsync(
+            ComputeLanes.Sandbox,
+            "ada",
+            "pc-1",
+            new ConnectedSandboxRequest("job-1", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", []),
             TimeSpan.FromSeconds(5),
             Ct);
-        var resource = await client.DispatchBrainResourceAsync(
-            new BrainResourceDispatchRequest(
-                "ada",
-                "pc-1",
-                new PcResourceRequest("job-2", "ada", ClientComputeConsentPolicy.WindowsFolderGatewayCapability, "list", "{}")),
+        var resource = await client.DispatchAsync(
+            ComputeLanes.Folders,
+            "ada",
+            "pc-1",
+            new PcResourceRequest("job-2", "ada", ClientComputeConsentPolicy.WindowsFolderGatewayCapability, "list", "{}"),
+            TimeSpan.FromSeconds(5),
+            Ct);
+        var engineering = await client.DispatchAsync(
+            ComputeLanes.Engineering,
+            "ada",
+            "pc-1",
+            new ConnectedEngineeringRequest("job-3", "ada", "run-3", "os", "goal"),
             TimeSpan.FromSeconds(5),
             Ct);
 
         Assert.Null(sandbox);
         Assert.Null(resource);
-        Assert.Equal(2, handler.Requests.Count);
+        Assert.Null(engineering);
+        Assert.Equal(3, handler.Requests.Count);
     }
 
     [Theory]
@@ -151,7 +160,7 @@ public sealed class CloudBrainRelayClientFacts
     }
 
     [Fact]
-    public async Task DispatchCancelsWhenAvailabilityTimeoutElapses()
+    public async Task DispatchReturnsNullWhenAvailabilityTimeoutElapses()
     {
         using var root = new TempDirectory("intochat-brain-relay-timeout-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
@@ -167,11 +176,11 @@ public sealed class CloudBrainRelayClientFacts
         using var http = new HttpClient(handler);
         var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DispatchBrainSandboxAsync(
-            new BrainSandboxDispatchRequest(
-                "ada",
-                "pc-1",
-                new ConnectedSandboxRequest("job-to", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", [])),
+        Assert.Null(await client.DispatchAsync(
+            ComputeLanes.Sandbox,
+            "ada",
+            "pc-1",
+            new ConnectedSandboxRequest("job-to", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", []),
             TimeSpan.FromMilliseconds(50),
             Ct));
     }

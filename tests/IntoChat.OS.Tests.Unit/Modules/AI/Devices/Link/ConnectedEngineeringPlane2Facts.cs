@@ -272,10 +272,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                     ExecutedByMachineId: node.MachineId));
             });
 
-        var router = new ConnectedComputeRouter(
-            clock: clock,
-            transport: transport,
-            engineeringTransport: transport);
+        var router = new ConnectedComputeRouter(clock: clock, transport: transport);
 
         // 1. Node with ONLY AllowClientCodeSandbox == true is NOT eligible for Tier 1 Plane 2.
         await router.RecordHeartbeatAsync(
@@ -299,7 +296,7 @@ public sealed class ConnectedEngineeringPlane2Facts
         var candidateHost = new ConnectedDeviceCandidateHost(fallbackHost, bridge, OwnerBrain);
 
         Assert.Null(await candidateHost.TryResolveTier1DeviceAsync(OwnerBrain, Ct));
-        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveEngineeringRouteAsync(OwnerBrain, Ct)).Target);
+        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct)).Target);
 
         // 2. Register an eligible online Paired PC advertising AllowConnectedEngineering == true -> Tier 1 selected!
         await router.RecordHeartbeatAsync(
@@ -353,7 +350,7 @@ public sealed class ConnectedEngineeringPlane2Facts
         // 4. When Paired PC goes offline, Tier 1 probe returns null and ConnectedDeviceCandidateHost falls back cleanly.
         await router.MarkOfflineAsync(OwnerBrain, "pc-eng-1", Ct);
         Assert.Null(await candidateHost.TryResolveTier1DeviceAsync(OwnerBrain, Ct));
-        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveEngineeringRouteAsync(OwnerBrain, Ct)).Target);
+        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct)).Target);
 
         // CandidateHost lifecycle cleanly delegates to fallback host when Tier 1 is offline.
         _ = await candidateHost.Publish("abcdef012345", Ct);
@@ -391,10 +388,13 @@ public sealed class ConnectedEngineeringPlane2Facts
             var oversizedCloud = new CloudClient(oversizedHttp, credentials, clock);
             var oversizedRelay = new CloudBrainRelayClient(oversizedHttp, oversizedCloud, credentials, clock: clock);
 
-            var oversizedResult = await oversizedRelay.DispatchBrainEngineeringAsync(
-                new BrainEngineeringDispatchRequest(OwnerBrain.Value, "pc-1", NewEngineeringRequest("eng-big", "run-big")),
+            var oversizedResult = await oversizedRelay.DispatchAsync(
+                ComputeLanes.Engineering,
+                OwnerBrain.Value,
+                "pc-1",
+                NewEngineeringRequest("eng-big", "run-big"),
                 TimeSpan.FromSeconds(60),
-                ct: Ct);
+                Ct);
 
             Assert.NotNull(oversizedResult);
             Assert.False(oversizedResult!.Ok);
@@ -410,12 +410,15 @@ public sealed class ConnectedEngineeringPlane2Facts
                 idleCloud,
                 credentials,
                 clock: clock,
-                engineeringIdleTimeout: TimeSpan.FromSeconds(5));
+                streamIdleTimeout: TimeSpan.FromSeconds(5));
 
-            var idleTask = idleRelay.DispatchBrainEngineeringAsync(
-                new BrainEngineeringDispatchRequest(OwnerBrain.Value, "pc-1", NewEngineeringRequest("eng-idle", "run-idle")),
+            var idleTask = idleRelay.DispatchAsync(
+                ComputeLanes.Engineering,
+                OwnerBrain.Value,
+                "pc-1",
+                NewEngineeringRequest("eng-idle", "run-idle"),
                 TimeSpan.FromSeconds(60),
-                ct: Ct);
+                Ct);
 
             await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
             clock.Advance(TimeSpan.FromSeconds(6));
@@ -432,15 +435,15 @@ public sealed class ConnectedEngineeringPlane2Facts
                 totalCloud,
                 credentials,
                 clock: clock,
-                engineeringIdleTimeout: TimeSpan.FromSeconds(120));
+                streamIdleTimeout: TimeSpan.FromSeconds(120));
 
-            var totalTask = totalRelay.DispatchBrainEngineeringAsync(
-                new BrainEngineeringDispatchRequest(
-                    OwnerBrain.Value,
-                    "pc-1",
-                    NewEngineeringRequest("eng-total", "run-total") with { TimeoutSeconds = 15 }),
+            var totalTask = totalRelay.DispatchAsync(
+                ComputeLanes.Engineering,
+                OwnerBrain.Value,
+                "pc-1",
+                NewEngineeringRequest("eng-total", "run-total") with { TimeoutSeconds = 15 },
                 TimeSpan.FromSeconds(900),
-                ct: Ct);
+                Ct);
 
             await totalStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
             clock.Advance(TimeSpan.FromSeconds(16));
@@ -596,10 +599,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                     VerificationSummary: "LiveVerify"),
                 ExecutedByMachineId: node.MachineId)));
 
-        var router = new ConnectedComputeRouter(
-            clock: clock,
-            transport: transport,
-            engineeringTransport: transport);
+        var router = new ConnectedComputeRouter(clock: clock, transport: transport);
 
         await router.RecordHeartbeatAsync(
             OwnerBrain,
@@ -843,21 +843,22 @@ public sealed class ConnectedEngineeringPlane2Facts
     private sealed class ScriptedEngineeringTransport(
         Func<BrainId, ConnectedComputeNode, CancellationToken, Task<bool>> probe,
         Func<BrainId, ConnectedComputeNode, ConnectedEngineeringRequest, Func<EngineeringStreamChunk, Task>?, CancellationToken, Task<ConnectedEngineeringResponse?>> executeEngineering)
-        : IConnectedComputeTransport, IConnectedEngineeringTransport
+        : IConnectedComputeTransport
     {
         public Task<bool> ProbeAsync(BrainId brainId, ConnectedComputeNode node, CancellationToken ct = default)
             => probe(brainId, node, ct);
 
-        public Task<ConnectedSandboxResponse?> ExecuteAsync(BrainId brainId, ConnectedComputeNode node, ConnectedSandboxRequest request, CancellationToken ct = default)
-            => Task.FromResult<ConnectedSandboxResponse?>(null);
-
-        public Task<ConnectedEngineeringResponse?> ExecuteEngineeringAsync(
+        public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+            ComputeLane<TRequest, TResponse> lane,
             BrainId brainId,
             ConnectedComputeNode node,
-            ConnectedEngineeringRequest request,
-            Func<EngineeringStreamChunk, Task>? onProgress = null,
+            TRequest request,
             CancellationToken ct = default)
-            => executeEngineering(brainId, node, request, onProgress, ct);
+            where TRequest : class
+            where TResponse : class
+            => request is ConnectedEngineeringRequest engineering
+                ? await executeEngineering(brainId, node, engineering, null, ct) as TResponse
+                : null;
     }
 
     private sealed class FakeWorkTree(string commitSha) : IWorkTree

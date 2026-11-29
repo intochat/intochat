@@ -53,7 +53,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         await env.DesktopWorker.Tick(Ct);
 
         // 2. Cloud ConnectedComputeRouter.ResolveEngineeringRouteAsync MUST NOT select the unconsented PC.
-        var decision = await env.CloudRouter.ResolveEngineeringRouteAsync(OwnerBrain, Ct);
+        var decision = await env.CloudRouter.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, decision.Target);
         Assert.Null(decision.Node);
 
@@ -99,7 +99,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         // 1. OS-Desktop DeviceWorker advertises AllowConnectedEngineering == true + "IEngineerRuns" over real HTTP PUT /circle/v1/compute/capability.
         await env.DesktopWorker.Tick(Ct);
 
-        var decision = await env.CloudRouter.ResolveEngineeringRouteAsync(OwnerBrain, Ct);
+        var decision = await env.CloudRouter.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.ConnectedClient, decision.Target);
         Assert.NotNull(decision.Node);
         Assert.Equal(env.DesktopMachineId, decision.Node!.MachineId);
@@ -371,8 +371,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             var cloudRouter = new ConnectedComputeRouter(
                 relay: cloudRelayClient,
                 clock: TimeProvider.System,
-                transport: relayTransport,
-                engineeringTransport: relayTransport);
+                transport: relayTransport);
 
             var cloudServices = new ServiceCollection()
                 .AddSingleton<IConnectedComputeRouter>(cloudRouter)

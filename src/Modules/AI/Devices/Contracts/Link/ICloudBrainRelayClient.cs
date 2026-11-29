@@ -16,20 +16,14 @@ public interface ICloudBrainRelayClient
 
     Task<BrainComputeNodesResponse?> BrainComputeNodesAsync(string brain, CancellationToken ct = default);
 
-    Task<ConnectedSandboxResponse?> DispatchBrainSandboxAsync(
-        BrainSandboxDispatchRequest dispatch,
+    // Dispatches one request on a lane to a machine of the brain; null when the PC is unavailable, refused or timed out.
+    Task<TResponse?> DispatchAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
+        string brain,
+        string machineId,
+        TRequest request,
         TimeSpan availabilityTimeout,
-        CancellationToken ct = default);
-
-    Task<PcResourceResponse?> DispatchBrainResourceAsync(
-        BrainResourceDispatchRequest dispatch,
-        TimeSpan availabilityTimeout,
-        CancellationToken ct = default);
-
-    Task<ConnectedEngineeringResponse?> DispatchBrainEngineeringAsync(
-        BrainEngineeringDispatchRequest dispatch,
-        TimeSpan availabilityTimeout,
-        Func<EngineeringStreamChunk, Task>? onProgress = null,
         CancellationToken ct = default)
-        => Task.FromResult<ConnectedEngineeringResponse?>(null);
+        where TRequest : class
+        where TResponse : class;
 }

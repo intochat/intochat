@@ -113,21 +113,16 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
             sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<RelayConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(
+        services.TryAddSingleton<IConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetService<IOptionsMonitor<DevicesOptions>>()));
-        services.TryAddSingleton<IConnectedComputeTransport>(static sp => sp.GetRequiredService<RelayConnectedComputeTransport>());
-        services.TryAddSingleton<IConnectedResourceTransport>(static sp => sp.GetRequiredService<RelayConnectedComputeTransport>());
-        services.TryAddSingleton<IConnectedEngineeringTransport>(static sp => sp.GetRequiredService<RelayConnectedComputeTransport>());
         services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
             sp.GetService<IOptionsMonitor<DevicesOptions>>(),
             sp.GetRequiredService<TimeProvider>(),
             sp.GetService<IConnectedComputeTransport>(),
-            sp.GetService<global::Microsoft.Extensions.Logging.ILogger<ConnectedComputeRouter>>(),
-            sp.GetService<IConnectedResourceTransport>(),
-            sp.GetService<IConnectedEngineeringTransport>()));
+            sp.GetService<global::Microsoft.Extensions.Logging.ILogger<ConnectedComputeRouter>>()));
         services.TryAddSingleton<IntoChat.OS.Modules.Apps.Flows.IConnectedCandidateRelay, ConnectedCandidateRelayBridge>();
         services.TryAddSingleton<ClientCodeSandboxConsentStore>(static sp =>
         {
