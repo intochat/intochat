@@ -25,11 +25,13 @@ using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using static IntoChat.OS.UI.Kit;
+using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.OS.Apps.Tasks;
 
@@ -113,9 +115,9 @@ public sealed partial class TasksApp
     }
 
     // The selected task's lifecycle: one step per stage, the task's stage active. Choosing a step moves the task there.
-    private static StepperProps LifecycleOf(TasksWorkspaceState state)
+    private static StepperProps LifecycleOf(TaskWorkItem? selected)
     {
-        var activeStage = state.SelectedTask?.Stage ?? "backlog";
+        var activeStage = selected?.Stage ?? "backlog";
         var activeIdx = Math.Max(0, Array.IndexOf(TasksWorkspaceState.StageIds, activeStage));
         StepperItem[] steps =
         [
@@ -126,7 +128,7 @@ public sealed partial class TasksApp
                     : idx == activeIdx ? StepperStatus.Active
                     : StepperStatus.Pending)),
         ];
-        var title = state.SelectedTask is { } task ? $"Lifecycle · {task.Title}" : "Task Lifecycle";
+        var title = selected is { } task ? $"Lifecycle · {task.Title}" : "Task Lifecycle";
         return new StepperProps(steps, title, ActiveStepId: activeStage);
     }
 
@@ -144,6 +146,7 @@ public sealed partial class TasksApp
     private static Node RenderRootCore(
         TasksChildren controls,
         TasksWorkspaceState state,
+        TaskBoard board,
         Rejected? lastRejection,
         FlowView[] liveFlows,
         Approval[] approvals,
@@ -152,21 +155,21 @@ public sealed partial class TasksApp
         DateTimeOffset now,
         string transition = "")
     {
-        var visible = state.FilteredTasks(liveFlows);
+        var visible = board.Visible(state.Query, liveFlows);
         var activeTab = TasksWorkspaceState.NormalizeTab(state.ActiveTab);
 
-        var toolbar = RenderTopBar(controls, state, approvals, issueDrafts);
+        var toolbar = RenderTopBar(controls, state, board, approvals, issueDrafts);
         var sidebar = RenderSidebar(state, visible, liveFlows, approvals);
         // The inspector stays collapsed until a card or flow is picked, so the board's columns get the width.
-        var hasSelection = state.SelectedTask is not null || state.SelectedFlowId is { Length: > 0 };
+        var hasSelection = state.SelectedTaskId is { Length: > 0 };
         Node? inspector = hasSelection || confirmations.Length > 0 || approvals.Length > 0 || issueDrafts.Length > 0
-            ? RenderRightInspector(controls, state, liveFlows, approvals, confirmations, issueDrafts)
+            ? RenderRightInspector(controls, state, board, liveFlows, approvals, confirmations, issueDrafts)
             : null;
 
         var body = activeTab switch
         {
             "table" or "list" => RenderFullBleedStage(controls.Table(TableKey, TableOf(state, visible)), lastRejection),
-            "approvals" or "details" => RenderApprovalsAndDetailsTab(state, lastRejection, liveFlows, approvals, confirmations, issueDrafts, now),
+            "approvals" or "details" => RenderApprovalsAndDetailsTab(state, board, lastRejection, liveFlows, approvals, confirmations, issueDrafts, now),
             _ => RenderFullBleedStage(controls.Kanban(KanbanKey, BoardOf(state, visible)), lastRejection),
         };
 
@@ -185,6 +188,7 @@ public sealed partial class TasksApp
     private static Node RenderTopBar(
         TasksChildren controls,
         TasksWorkspaceState state,
+        TaskBoard board,
         Approval[] approvals,
         PendingIssueTriageDraft[] issueDrafts)
     {
@@ -226,7 +230,7 @@ public sealed partial class TasksApp
                 .Small()
                 .Style(s => s.Elevation(UiElevation.Raised).Motion(UiMotion.Spring))
                 .Sends(new TasksAddTask()),
-            new Button("tasks:open-ino", "Ask @Ino", Intent: AppSignals.OpenApp("ino", state.SelectedFlowId))
+            new Button("tasks:open-ino", "Ask @Ino", Intent: AppSignals.OpenApp("ino", board.FlowIdOf(state.SelectedTaskId)))
             {
                 Small = true,
                 Icon = Icons.Sparkles,
@@ -305,13 +309,14 @@ public sealed partial class TasksApp
     private static Node RenderRightInspector(
         TasksChildren controls,
         TasksWorkspaceState state,
+        TaskBoard board,
         FlowView[] liveFlows,
         Approval[] approvals,
         ConfirmationRequested[] confirmations,
         PendingIssueTriageDraft[] issueDrafts)
     {
-        var selectedTask = state.SelectedTask;
-        var targetFlowId = state.SelectedFlowId;
+        var selectedTask = board.Find(state.SelectedTaskId);
+        var targetFlowId = board.FlowIdOf(state.SelectedTaskId);
         var matchingFlow = targetFlowId is { Length: > 0 } fid
             ? liveFlows.FirstOrDefault(f => string.Equals(f.FlowId, fid, StringComparison.Ordinal))
             : null;
@@ -321,22 +326,22 @@ public sealed partial class TasksApp
             SectionHeader(
                 "Inspector",
                 selectedTask?.Title ?? matchingFlow?.Title ?? "Select a task or flow"),
-            controls.Stepper(StepperKey, LifecycleOf(state)),
+            controls.Stepper(StepperKey, LifecycleOf(selectedTask)),
             HStack(Space.Xs)[
                 Button("Advance", "arrow-right")
                     .Key("tasks:advance")
                     .Small()
-                    .Guard(state.CanAdvanceSelectedTask())
+                    .Guard(board.CanAdvance(state.SelectedTaskId))
                     .Sends(new TasksAdvance()),
                 Button("Complete", "circle-check")
                     .Key("tasks:complete")
                     .Small()
-                    .Guard(state.CanCompleteSelectedTask())
+                    .Guard(board.CanComplete(state.SelectedTaskId))
                     .Sends(new TasksComplete()),
                 GhostButton("Clear Done", "trash")
                     .Key("tasks:clear-done")
                     .Small()
-                    .Guard(state.HasCompletedTasks())
+                    .Guard(board.HasCompletedTasks())
                     .Sends(new TasksClearDone())
             ],
         ];
@@ -344,7 +349,7 @@ public sealed partial class TasksApp
         if (selectedTask is not null)
         {
             children.Add(HStack(Space.Xs)[
-                StatusPill(StageStatusKind(selectedTask.Stage), TasksWorkspaceState.StageTitle(selectedTask.Stage)),
+                StatusPill(CardStatusKind(selectedTask), TaskBoard.StatusTitle(selectedTask)),
                 StatusPill(StatusKind.Idle, ActorDisplay.Name(selectedTask.Owner)),
                 StatusPill(StatusKind.Idle, selectedTask.Tag)
             ]);
@@ -543,6 +548,7 @@ public sealed partial class TasksApp
 
     private static Node RenderApprovalsAndDetailsTab(
         TasksWorkspaceState state,
+        TaskBoard board,
         Rejected? lastRejection,
         FlowView[] liveFlows,
         Approval[] approvals,
@@ -620,13 +626,13 @@ public sealed partial class TasksApp
             ]);
         }
 
-        if (state.SelectedTask is { } selected)
+        if (board.Find(state.SelectedTaskId) is { } selected)
         {
             var matchingFlow = liveFlows.FirstOrDefault(f => string.Equals(f.FlowId, selected.FlowId ?? selected.Id, StringComparison.Ordinal));
             List<Node?> detailNodes =
             [
                 HStack(Space.Sm)[
-                    StatusPill(StageStatusKind(selected.Stage), TasksWorkspaceState.StageTitle(selected.Stage)),
+                    StatusPill(CardStatusKind(selected), TaskBoard.StatusTitle(selected)),
                     StatusPill(StatusKind.Idle, $"Owner: {selected.Owner}"),
                     StatusPill(StatusKind.Idle, $"Kind: {selected.Tag}")
                 ],
@@ -750,15 +756,15 @@ public sealed partial class TasksApp
 
     // ── Side Inspector View (Read-Only Approvals, Relations & Build Diagnostics) ──
 
-    public static View RenderSideCore(TasksWorkspaceState state, FlowView[] flows, Approval[] approvals, string? source)
+    public static View RenderSideCore(TasksWorkspaceState state, FlowView[] flows, Approval[] approvals, string? source, TaskBoard? board = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (state.SelectedTaskId is not { } selected || flows.FirstOrDefault(f => f.FlowId == selected) is not { } flow)
         {
-            if (state.SelectedTask is { } localTask)
+            if ((board ?? TaskBoard.Empty).Find(state.SelectedTaskId) is { } localTask)
             {
                 return new View(localTask.Title, VStack(Space.Sm)[
-                    StatusPill(StageStatusKind(localTask.Stage), TasksWorkspaceState.StageTitle(localTask.Stage)),
+                    StatusPill(CardStatusKind(localTask), TaskBoard.StatusTitle(localTask)),
                     MutedText(string.IsNullOrWhiteSpace(localTask.Description) ? $"Owner: {localTask.Owner}" : localTask.Description)
                 ]);
             }
@@ -866,6 +872,8 @@ public sealed partial class TasksApp
         "install" => "Waits for your consent to the needs",
         _ => null,
     };
+
+    private static StatusKind CardStatusKind(TaskWorkItem card) => card.Status is TaskStatus.Failed ? StatusKind.Error : StageStatusKind(card.Stage);
 
     private static StatusKind StageStatusKind(string stage) => TasksWorkspaceState.NormalizeStage(stage) switch
     {

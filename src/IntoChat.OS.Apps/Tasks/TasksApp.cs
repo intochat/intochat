@@ -143,7 +143,9 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     private readonly ILogger _logger;
     private readonly TimeProvider? _injectedTime;
 
+    private TaskRecord[] _tasks = [];
     private FlowView[] _flows = [];
+    private TaskBoard _board = TaskBoard.Empty;
     private Approval[] _approvals = [];
     private ConfirmationRequested[] _confirmations = [];
     private PendingIssueTriageDraft[] _issueDrafts = [];
@@ -191,12 +193,19 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     public new TasksWorkspaceState State => base.State;
 
+    /// <summary>The board as last projected from <see cref="ITasks"/> and <see cref="IFlows"/>.</summary>
+    public TaskBoard Board => _board;
+
+    public TaskWorkItem? SelectedTask => _board.Find(State.SelectedTaskId);
+
+    public string? SelectedFlowId => _board.FlowIdOf(State.SelectedTaskId);
+
     public View Render() => PreviewView(State);
 
-    public View RenderSide() => RenderSideCore(State, _flows, _approvals, State.Source);
+    public View RenderSide() => RenderSideCore(State, _flows, _approvals, State.Source, _board);
 
     protected override Node Render(TasksWorkspaceState state)
-        => RenderRootCore(Children, state, LastRejection, _flows, _approvals, _confirmations, _issueDrafts, NowUtc(), ActiveTransition);
+        => RenderRootCore(Children, state, _board, LastRejection, _flows, _approvals, _confirmations, _issueDrafts, NowUtc(), ActiveTransition);
 
     public async Task OnNavigatedTo(NavigationArrival<TasksNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -283,7 +292,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         ArgumentNullException.ThrowIfNull(request);
         var title = Blank(request.Title) ?? Blank(State.Draft.Title) ?? "New task";
         var description = request.Description?.Trim() ?? State.Draft.Description.Trim();
-        var stage = TasksWorkspaceState.TryNormalizeStage(request.Stage) ?? "backlog";
         var goal = string.IsNullOrWhiteSpace(description) ? title : description;
         var inner = JsonSerializer.Serialize(new PlanInner { Goal = goal }, TasksAppJsonContext.Default.PlanInner);
 
@@ -292,7 +300,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             try
             {
                 var flowId = await flows.Start(PlanFlow.Alias, title, null, inner);
-                await Show(State.MarkStarted(flowId, title, description, stage));
+                await Show(State.Started(flowId, title));
                 await RefreshFlowsAndSyncAsync();
                 return;
             }
@@ -304,7 +312,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             }
         }
 
-        await ApplyDecisionAsync(State.AddTask(title, description, stage));
+        await CreateTaskAsync(title, description, TasksWorkspaceState.TryNormalizeStage(request.Stage));
     }
 
     [On]
@@ -406,8 +414,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Blank(request.TaskId) is not { } taskId || Blank(request.Stage) is not { } stage) { return; }
-        await ApplyDecisionAsync(State.MoveTask(taskId, stage));
-        await TrySyncTaskStageToStoreAsync(taskId, stage);
+        await MoveTaskAsync("move-task", taskId, stage);
     }
 
     [On]
@@ -415,11 +422,12 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     {
         ArgumentNullException.ThrowIfNull(request);
         var selectedId = State.SelectedTaskId;
-        await ApplyDecisionAsync(State.AdvanceSelectedStage());
-        if (selectedId is not null && State.SelectedTask is { } updated)
+        if (await RefusedAsync("advance-stage", _board.CanAdvance(selectedId)))
         {
-            await TrySyncTaskStageToStoreAsync(selectedId, updated.Stage);
+            return;
         }
+
+        await MoveTaskAsync("advance-stage", selectedId!, TasksWorkspaceState.NextStageOf(SelectedTask!.Stage));
     }
 
     [On]
@@ -427,25 +435,41 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     {
         ArgumentNullException.ThrowIfNull(request);
         var selectedId = State.SelectedTaskId;
-        await ApplyDecisionAsync(State.CompleteSelectedTask());
-        if (selectedId is not null)
+        if (await RefusedAsync("complete-task", _board.CanComplete(selectedId)))
         {
-            await TrySyncTaskStageToStoreAsync(selectedId, "done");
+            return;
         }
+
+        await MoveTaskAsync("complete-task", selectedId!, "done");
     }
 
     [On]
     public async Task ClearDone(TasksClearDone request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ApplyDecisionAsync(State.ClearDoneTasks());
-        if (TasksStore is { } store)
+        if (await RefusedAsync("clear-done", _board.HasCompletedTasks()))
         {
-            try { await store.ClearCompleted(); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "Clearing completed tasks in TasksNeuron failed; local view stays updated.");
-            }
+            return;
+        }
+
+        if (TasksStore is not { } store)
+        {
+            await Show(State.WithStatus(LedgerUnavailable("clear Done tasks")));
+            return;
+        }
+
+        try
+        {
+            var cleared = await store.ClearCompleted();
+            await RefreshTasksAsync(store);
+            var selected = SelectedTask is null ? _board.Items.FirstOrDefault()?.Id : State.SelectedTaskId;
+            await Show((State with { SelectedTaskId = selected, Source = null })
+                .WithStatus(string.Create(CultureInfo.InvariantCulture, $"Cleared {cleared} completed task(s).")));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "The task ledger refused Clear Done; the status line reports why.");
+            await Show(State.WithStatus($"Could not clear Done tasks: {error.Message}"));
         }
     }
 
@@ -593,7 +617,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             escalatedFlowId = string.Create(CultureInfo.InvariantCulture, $"issue-{issueNumber}");
         }
 
-        await Show(State.RecordEscalatedIssue(effectivePreviewId, repoLabel, issueNumber, escalatedFlowId, taskTitle, goal));
+        await Show(State.RecordEscalatedIssue(effectivePreviewId, repoLabel, issueNumber, escalatedFlowId, taskTitle));
         await RefreshFlowsAndSyncAsync();
     }
 
@@ -603,27 +627,8 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task AddTask(TasksAddTask request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var title = Blank(State.Draft.Title) ?? string.Create(CultureInfo.InvariantCulture, $"Task #{State.NextTaskSequence}");
-        if (TasksStore is { } store)
-        {
-            try
-            {
-                var created = await store.Create(title, State.Draft.Description);
-                var synced = State.SyncDomainTasks(await store.List());
-                await Show(synced with
-                {
-                    SelectedTaskId = created.TaskId,
-                    Draft = synced.Draft with { Title = "", Description = "" },
-                    Status = $"Added '{created.Title}' to Backlog.",
-                });
-                return;
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "Creating task in TasksNeuron failed; falling back to local TasksWorkspaceState.");
-            }
-        }
-        await ApplyDecisionAsync(State.AddTask(title, State.Draft.Description, "backlog"));
+        var title = Blank(State.Draft.Title) ?? string.Create(CultureInfo.InvariantCulture, $"Task #{_tasks.Length + 1}");
+        await CreateTaskAsync(title, State.Draft.Description.Trim(), stage: null);
     }
 
     [On]
@@ -657,9 +662,8 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task OnCardMoved(CardMoved moved)
     {
         ArgumentNullException.ThrowIfNull(moved);
-        if (SignalChild != KanbanKey || TasksWorkspaceState.TryNormalizeStage(moved.ColumnId) is not { } stage) { return; }
-        await ApplyDecisionAsync(State.MoveTask(moved.CardId, stage));
-        await TrySyncTaskStageToStoreAsync(moved.CardId, stage);
+        if (SignalChild != KanbanKey) { return; }
+        await MoveTaskAsync("move-task", moved.CardId, moved.ColumnId);
     }
 
     [On]
@@ -685,14 +689,13 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     // The stepper names a stage: the selected task moves there.
     private async Task MoveSelectedTaskAsync(string stepId)
     {
-        if (TasksWorkspaceState.TryNormalizeStage(stepId) is not { } stage || State.SelectedTask is not { } selected
+        if (TasksWorkspaceState.TryNormalizeStage(stepId) is not { } stage || SelectedTask is not { } selected
             || string.Equals(selected.Stage, stage, StringComparison.Ordinal))
         {
             return;
         }
 
-        await ApplyDecisionAsync(State.MoveTask(selected.Id, stage));
-        await TrySyncTaskStageToStoreAsync(selected.Id, stage);
+        await MoveTaskAsync("move-task", selected.Id, stage);
     }
 
     [On]
@@ -707,36 +710,130 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public Task OnTaskAsked(TaskAsked? asked)
         => asked is null ? Task.CompletedTask : RefreshFlowsAndSyncAsync();
 
-    private async Task TrySyncTaskStageToStoreAsync(string taskId, string stage)
+    // ── The one task ledger: each change is an ITasks call, and the board is projected again from what the ledger then holds ──
+
+    private async Task CreateTaskAsync(string title, string description, string? stage)
     {
-        if (TasksStore is not { } store) { return; }
+        if (TasksStore is not { } store)
+        {
+            await Show(State.WithStatus(LedgerUnavailable("add the task")));
+            return;
+        }
+
         try
         {
-            if (await store.Read(taskId) is not null)
+            var created = await store.Create(title, description);
+            if (TaskBoard.StatusOfColumn(stage) is var status && status != created.Status)
             {
-                await store.Transition(taskId, TasksWorkspaceState.TaskStatusForStage(stage));
+                created = await store.Transition(created.TaskId, status);
             }
+
+            await RefreshTasksAsync(store);
+            await Show(State.Added(created));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "Syncing task stage transition to TasksNeuron failed.");
+            _logger.LogSwallowed(error, "The task ledger refused the new task; the status line reports why.");
+            await Show(State.WithStatus($"Could not add the task: {error.Message}"));
         }
     }
+
+    private async Task MoveTaskAsync(string operation, string taskId, string? stage)
+    {
+        if (await RefusedAsync(operation, _board.TaskExists(taskId), TaskBoard.ValidStageColumn(stage), _board.IsLedgerTask(taskId)))
+        {
+            return;
+        }
+
+        var card = _board.Find(taskId)!;
+        var normalized = TasksWorkspaceState.NormalizeStage(stage);
+        var selected = State.SelectTaskOrFlow(card.Id);
+        if (TaskBoard.StatusForMove(card, normalized) is not { } status)
+        {
+            await Show(selected.WithStatus($"'{card.Title}' is already in {TasksWorkspaceState.StageTitle(normalized)}."));
+            return;
+        }
+
+        if (TasksStore is not { } store)
+        {
+            await Show(selected.WithStatus(LedgerUnavailable("move the task")));
+            return;
+        }
+
+        try
+        {
+            await store.Transition(card.Id, status);
+            await RefreshTasksAsync(store);
+            await Show(selected.WithStatus($"Moved '{card.Title}' to {TasksWorkspaceState.StageTitle(normalized)}."));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "The task ledger refused the move; the card stays where the ledger has it.");
+            await Show(selected.WithStatus($"Could not move '{card.Title}': {error.Message}"));
+        }
+    }
+
+    // Copies the tasks this app kept before ITasks became their one home into the ledger, once; the legacy list itself stays as it is.
+    // A refresh the ledger refuses (no caller yet) leaves LegacyTasksImported unset, so the next refresh tries again.
+    private async Task ImportLegacyTasksAsync()
+    {
+        if (State.LegacyTasksImported || State.LegacyTasks.Length == 0 || TasksStore is not { } store)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var item in State.LegacyTasksMissingFrom(await store.List()))
+            {
+                var created = await store.Create(item.Title.Trim(), item.Description.Trim(), item.Tag);
+                if (TaskBoard.StatusOfColumn(item.Stage) is var status && status != created.Status)
+                {
+                    await store.Transition(created.TaskId, status);
+                }
+            }
+
+            await Store(State with { LegacyTasksImported = true });
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            _logger.LogSwallowed(error, "Importing the legacy Tasks list into the task ledger failed; the next refresh tries again.");
+        }
+    }
+
+    private async Task RefreshTasksAsync(ITasks store)
+    {
+        _tasks = await store.List();
+        _board = TaskBoard.Project(_tasks, _flows);
+    }
+
+    private async Task<bool> RefusedAsync(string operation, params Rule[] rules)
+    {
+        if (Decision.Check(operation, rules) is not { } refusal)
+        {
+            return false;
+        }
+
+        await ApplyDecisionAsync(Decision.Refuse<TasksWorkspaceState>(refusal.Rejection));
+        return true;
+    }
+
+    private static string LedgerUnavailable(string action) => $"Could not {action}: the task ledger is unavailable.";
 
     // ── Live Synchronization with Brain Flows ────────────────────────────────
 
     private async Task RefreshFlowsAndSyncAsync()
     {
-        TaskRecord[]? domainTasks = null;
+        await ImportLegacyTasksAsync();
         if (TasksStore is { } store)
         {
             try
             {
-                domainTasks = await store.List();
+                _tasks = await store.List();
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                _logger.LogSwallowed(error, "The domain tasks store is optional; keeping current tasks.");
+                _logger.LogSwallowed(error, "The task ledger could not be read; the board keeps the tasks it last read.");
             }
         }
 
@@ -767,9 +864,8 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         _confirmations = await TryReadConfirmationsAsync();
         _issueDrafts = await TryReadGitHubIssueDraftsAsync();
 
-        var next = domainTasks is not null ? State.SyncDomainTasks(domainTasks) : State;
-        var synced = next.SyncLiveFlows(_flows);
-        await Show(synced with { Status = synced.Status });
+        _board = TaskBoard.Project(_tasks, _flows);
+        await Show(State.SelectedTaskId is null && _board.Items.FirstOrDefault() is { } first ? State.SelectTaskOrFlow(first.Id) : State);
     }
 
     private async Task<ConfirmationRequested[]> TryReadConfirmationsAsync()
