@@ -299,6 +299,11 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             await FollowConversationAsync(State.ConversationId);
         });
         await RefreshConversationAsync();
+        // Reading an idle thread resolves to Ready; a greeting open keeps its greeting until the thread says otherwise.
+        if (string.Equals(request.Mode, "greet", StringComparison.Ordinal) && string.Equals(State.Status, InoModel.Ready, StringComparison.Ordinal))
+        {
+            await Commit(State with { Status = nextState.Status });
+        }
     }
 
     [On]
