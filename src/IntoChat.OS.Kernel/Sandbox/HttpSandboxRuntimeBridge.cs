@@ -14,21 +14,16 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Kernel.Sandbox;
 
-/// <summary>
-/// Runtime bridge between <see cref="AppNeuron"/> / <c>CodeOrchestrationSynapse</c> and the isolated
-/// <c>IntoChat.OS.Sandbox</c> worker. For scoped single-shot code orchestration, routes deterministically:
-/// 1. Owner's online consented <see cref="ICodeSandbox"/> connected client via <see cref="IConnectedComputeRouter"/>
-///    (&lt;500 ms unavailability detection),
-/// 2. Dedicated cloud sandbox Container App (<see cref="SandboxOptions.Url"/>) or environment-scrubbed local
-///    <c>IntoChat.OS.Sandbox --unit-host</c> child process when <see cref="SandboxOptions.EnableLocalSandbox"/> is enabled.
-/// </summary>
+// Runtime bridge between AppNeuron / CodeOrchestrationSynapse and the isolated IntoChat.OS.Sandbox worker, and the
+// local-slot IWorkspaceSandbox for scripts: the dedicated cloud sandbox Container App (SandboxOptions.Url) or the
+// environment-scrubbed local IntoChat.OS.Sandbox --unit-host child process when SandboxOptions.EnableLocalSandbox is on.
+// A consented Paired PC is asked first, by PairedPcWorkspaceAdapter.
 internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IAsyncDisposable
 {
     private readonly IOptions<SandboxOptions> _options;
     private readonly AppTokenService _tokens;
     private readonly IServiceProvider _services;
     private readonly ILogger<HttpSandboxRuntimeBridge> _logger;
-    private readonly IConnectedComputeRouter? _connectedComputeRouter;
     private readonly HttpSandboxWorkerClient _workerClient;
     private readonly SandboxCallbackProxy _callbackProxy;
     private readonly UnitHostTransport _unitHostTransport;
@@ -41,14 +36,12 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         AppTokenService tokens,
         IServiceProvider services,
         ILogger<HttpSandboxRuntimeBridge> logger,
-        IConnectedComputeRouter? connectedComputeRouter = null,
         IConfinedProcessRunner? confinedProcessRunner = null)
     {
         _options = options;
         _tokens = tokens;
         _services = services;
         _logger = logger;
-        _connectedComputeRouter = connectedComputeRouter;
         _workerClient = new HttpSandboxWorkerClient(httpClientFactory, options, services, logger);
         _callbackProxy = new SandboxCallbackProxy(options, tokens, services, ForwardSignalAsync, DeploymentKey, logger);
         _unitHostTransport = new UnitHostTransport(options, services, _callbackProxy, logger, confinedProcessRunner);
@@ -114,106 +107,32 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         return DeployPackageCoreAsync(brainId, package, assemblyBytes, stateJson, settingsJson, allowedContracts, cancellationToken);
     }
 
-    public async Task<SandboxDispatchResult> ExecuteScopedCommandAsync(
-        BrainId brainId,
-        AppPackage package,
-        byte[] assemblyBytes,
-        string command,
-        string? payloadJson,
-        IReadOnlyList<string> allowedContracts,
-        CancellationToken cancellationToken = default)
+    internal AppTokenService Tokens => _tokens;
+
+    async Task<SandboxDispatchResult?> IWorkspaceSandbox.Run(SandboxScript script, CancellationToken ct)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
-        ArgumentNullException.ThrowIfNull(package);
-        ArgumentNullException.ThrowIfNull(assemblyBytes);
-        ArgumentException.ThrowIfNullOrWhiteSpace(command);
-        ArgumentNullException.ThrowIfNull(allowedContracts);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var normalizedScope = IntoChat.OS.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(allowedContracts);
-
-        // Tier 1: Sovereign paired client device advertising ICodeSandbox.
-        var router = _connectedComputeRouter ?? _services.GetService<IConnectedComputeRouter>();
-        if (router is not null)
-        {
-            var scopedToken = _tokens.IssueScoped(brainId, package.Key, normalizedScope);
-            var kernelCallbackUrl = _workerClient.ResolveKernelCallbackUrl();
-            var remoteRequest = new ConnectedSandboxRequest(
-                JobId: UnitHostTransport.NewFrameId(),
-                BrainId: brainId.Value,
-                AppKey: package.Key,
-                Version: package.Version,
-                Digest: package.Digest,
-                AssemblyBase64: Convert.ToBase64String(assemblyBytes),
-                Command: command,
-                PayloadJson: payloadJson,
-                StateJson: null,
-                SettingsJson: null,
-                KernelCallbackUrl: kernelCallbackUrl,
-                AppToken: scopedToken,
-                AllowedContracts: normalizedScope);
-
-            var remoteResponse = await router
-                .TryExecuteOnConnectedClientAsync(brainId, remoteRequest, cancellationToken)
-                .ConfigureAwait(false);
-            if (remoteResponse is not null)
-            {
-                _logger.LogInformation(
-                    "Executed scoped sandbox command '{Command}' for '{BrainId}/{AppKey}' on connected client '{MachineId}'.",
-                    command,
-                    brainId.Value,
-                    package.Key,
-                    remoteResponse.ExecutedByMachineId ?? "unknown");
-                return new SandboxDispatchResult(
-                    remoteResponse.Handled,
-                    remoteResponse.ResultJson,
-                    remoteResponse.UpdatedStateJson,
-                    UpdatedView: null,
-                    remoteResponse.Error,
-                    ExecutionTarget: "connected-client",
-                    ExecutedByMachineId: remoteResponse.ExecutedByMachineId);
-            }
-
-            _logger.LogDebug(
-                "No online consented ICodeSandbox connected client answered within availability budget for '{BrainId}/{AppKey}'; proceeding to fallback routing.",
-                brainId.Value,
-                package.Key);
-        }
-
+        ValidateScript(script);
+        ct.ThrowIfCancellationRequested();
         var hasDedicatedWorkerUrl = !string.IsNullOrWhiteSpace(_options.Value.Url);
-
-        // Tier 2: Dedicated sandbox worker URL or local desktop sandbox (--unit-host) when enabled.
-        if (hasDedicatedWorkerUrl || _options.Value.EnableLocalSandbox)
+        if (!hasDedicatedWorkerUrl && !_options.Value.EnableLocalSandbox)
         {
-            await DeployScopedPackageAsync(
-                brainId,
-                package,
-                assemblyBytes,
-                stateJson: null,
-                settingsJson: null,
-                allowedContracts: normalizedScope,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
-            try
-            {
-                var result = await DispatchCommandAsync(
-                    brainId.Value,
-                    package.Key,
-                    command,
-                    payloadJson,
-                    cancellationToken).ConfigureAwait(false);
-                var fallbackTarget = hasDedicatedWorkerUrl
-                    ? "cloud-sandbox"
-                    : "local-unit-host";
-                return result with { ExecutionTarget = fallbackTarget, ExecutedByMachineId = null };
-            }
-            finally
-            {
-                await UnloadAsync(brainId.Value, package.Key, CancellationToken.None).ConfigureAwait(false);
-            }
+            throw new InvalidOperationException(
+                "Local desktop sandbox is disabled and no dedicated Sandbox:Url worker is configured.");
         }
 
-        throw new InvalidOperationException(
-            "Local desktop sandbox is disabled and no dedicated Sandbox:Url worker is configured.");
+        var scoped = script with { AllowedContracts = IntoChat.OS.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(script.AllowedContracts) };
+        var result = await ISandboxRuntimeBridge.RunOnce(this, scoped, ct).ConfigureAwait(false);
+        return result with { ExecutionTarget = hasDedicatedWorkerUrl ? "cloud-sandbox" : "local-unit-host", ExecutedByMachineId = null };
+    }
+
+    internal static void ValidateScript(SandboxScript script)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        ArgumentException.ThrowIfNullOrWhiteSpace(script.Brain.Value);
+        ArgumentNullException.ThrowIfNull(script.Package);
+        ArgumentNullException.ThrowIfNull(script.AssemblyBytes);
+        ArgumentException.ThrowIfNullOrWhiteSpace(script.Command);
+        ArgumentNullException.ThrowIfNull(script.AllowedContracts);
     }
 
     Task<ConnectedSandboxResponse> ILocalSandboxExecutor.ExecuteAsync(

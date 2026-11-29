@@ -32,12 +32,19 @@ internal sealed record TrxParseResult(
 internal sealed partial class EngineerBuildVerifier(
     IConfiguration? configuration = null,
     IConfinedProcessRunner? confinedRunner = null,
-    ILogger<EngineerBuildVerifier>? logger = null) : IEngineerBuildVerifier
+    ILogger<EngineerBuildVerifier>? logger = null) : IWorkspaceSandbox
 {
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>();
     private readonly EngineeringCommands _commands = new(
         confinedRunner ?? ConfinedProcessRunners.ForCurrentPlatform(),
         (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>());
+
+    // The local slot's build: dotnet build and test of the affected projects and flutter analyze, on this machine or in
+    // the lease's container volume.
+    public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+    async Task<EngineerBuildReport?> IWorkspaceSandbox.Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+        => await VerifyAsync(worktreePath, changedFiles, ct).ConfigureAwait(false);
 
     public Task<EngineerBuildReport> VerifyAsync(
         string worktreePath,

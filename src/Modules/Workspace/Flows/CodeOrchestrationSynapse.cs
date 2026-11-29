@@ -65,8 +65,8 @@ internal sealed class CodeOrchestrationInner
 /// Plane 1 durable orchestration synapse (<c>flow.code-orchestration</c>):
 /// discovers typed Neuron contracts, generates and Roslyn-AST-sanitizes (fail-closed) a standalone <c>net11.0</c> C# script
 /// with up to 2 compiler-repair rounds, enforces least-privilege scoped <c>AppToken</c> execution via
-/// <see cref="ICodeSandbox"/> (preferring an owner's consented paired client device advertising
-/// <see cref="ICodeSandbox.CapabilityId"/> and falling back deterministically to local/cloud
+/// <see cref="WorkspaceSandboxRouter"/> (preferring an owner's consented paired client device advertising
+/// <see cref="IWorkspaceSandbox.CapabilityId"/> and falling back deterministically to local/cloud
 /// <c>IntoChat.OS.Sandbox</c>), extracts structured <c>result.json</c>
 /// (<c>status</c>, <c>summary</c>, <c>artifacts</c>, <c>metrics</c>), durably suspends on
 /// <see cref="ConfirmationPlan"/> (<c>RequiresPerson = true</c>) whenever a <see cref="PersonOnlyAttribute"/>
@@ -82,7 +82,8 @@ internal sealed partial class CodeOrchestrationSynapse(
     ICodeOrchestrationModel? model = null,
     ILogger<CodeOrchestrationSynapse>? logger = null,
     IConnectedComputeRouter? computeRouter = null,
-    ISynapseHost? unitDeployer = null) : Flow<CodeOrchestrationInner>, IFlowStarter, ICodeOrchestration
+    ISynapseHost? unitDeployer = null,
+    WorkspaceSandboxRouter? sandboxes = null) : Flow<CodeOrchestrationInner>, IFlowStarter, ICodeOrchestration
 {
     public const string Alias = "flow.code-orchestration";
 
@@ -701,7 +702,7 @@ internal sealed partial class CodeOrchestrationSynapse(
             throw new FlowFailed(step, $"AST policy rejected script before execution: {detail}");
         }
 
-        if (sandbox is null)
+        if (sandbox is null || sandboxes is null)
         {
             const string missingSandbox = "ISandboxRuntimeBridge is not configured; cannot execute orchestration script.";
             inner.Error = missingSandbox;
@@ -734,15 +735,15 @@ internal sealed partial class CodeOrchestrationSynapse(
             routeDecision = await computeRouter.ResolveRouteAsync(Id.Brain, ct).ConfigureAwait(true);
         }
 
-        ICodeSandbox codeSandbox = sandbox;
-        var dispatch = await codeSandbox.ExecuteScopedCommandAsync(
-            Id.Brain,
-            compiled.EnrichedPackage,
-            compiled.AssemblyBytes,
-            CodeOrchestrationScriptWrapper.Command,
-            payload,
-            effectiveScope,
-            cancellationToken: ct).ConfigureAwait(true);
+        var dispatch = await sandboxes.Run(
+            new SandboxScript(
+                Id.Brain,
+                compiled.EnrichedPackage,
+                compiled.AssemblyBytes,
+                CodeOrchestrationScriptWrapper.Command,
+                payload,
+                effectiveScope),
+            ct).ConfigureAwait(true);
 
         inner.ExecutionTarget = dispatch.ExecutionTarget;
         inner.ExecutedByMachineId = dispatch.ExecutedByMachineId;
@@ -852,7 +853,7 @@ internal sealed partial class CodeOrchestrationSynapse(
         {
             return routeDecision is { Target: ComputeExecutionTarget.ConnectedClient }
                 ? routeDecision.Reason
-                : $"Executed on consented connected client ({ICodeSandbox.CapabilityId}) '{dispatch.ExecutedByMachineId ?? "unknown"}'.";
+                : $"Executed on consented connected client ({IWorkspaceSandbox.CapabilityId}) '{dispatch.ExecutedByMachineId ?? "unknown"}'.";
         }
 
         if (string.Equals(dispatch.ExecutionTarget, "aca-dynamic-sessions", StringComparison.Ordinal))

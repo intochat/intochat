@@ -22,10 +22,9 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 internal sealed class LocalConnectedEngineeringExecutor(
     IWorkTree workTree,
     IEngineerPlanner planner,
-    IEngineerBuildVerifier buildVerifier,
+    WorkspaceSandboxRouter sandboxes,
     EngineeringHarnesses harnesses,
     IWorktreeRoslyn roslyn,
-    IEngineerCandidateHostVerifier? candidateHostVerifier = null,
     ILiveVerifier? liveVerifier = null,
     INeuronProxies? proxies = null,
     MachineId? thisMachine = null,
@@ -210,7 +209,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
                 Progress: $"Running build and test verification for commit {ShortSha(changeSet.Commit.Value)}...");
             var (built, buildError) = await stage.RunAsync(
                 EngineerPipelineStages.BuildAndTest,
-                () => EngineerPipelineStages.BuildAndRepairAsync(run, implemented, buildVerifier, execCt)).ConfigureAwait(false);
+                () => EngineerPipelineStages.BuildAndRepairAsync(run, implemented, sandboxes, execCt)).ConfigureAwait(false);
             if (built?.Build is { Summary: { Length: > 0 } buildSummary })
             {
                 diagnostics.Add(buildSummary);
@@ -223,7 +222,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
             }
 
             // Fail closed when no live verifier is configured on this Paired PC.
-            if (candidateHostVerifier is not { IsConfigured: true } && liveVerifier is null)
+            if (sandboxes.CandidateHost is null && liveVerifier is null)
             {
                 const string unconfigured = "live-verify-unconfigured: No live verifier (CandidateLiveVerifier or ILiveVerifier) is configured on this Paired PC; fail-closed refusal.";
                 diagnostics.Add(unconfigured);
@@ -233,7 +232,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
 
             var commitSha = verified.Commit.Value;
             var changedFiles = verified.ChangedFiles.Select(static f => f.Value).ToArray();
-            var hostKind = candidateHostVerifier is { IsConfigured: true } candidates ? candidates.HostKind : "LocalLiveVerifier";
+            var hostKind = sandboxes.CandidateHost ?? "LocalLiveVerifier";
             yield return new EngineeringStreamChunk(
                 Stage: EngineerPipelineStages.LiveVerify,
                 Progress: $"Running live verification ({hostKind}) for commit {ShortSha(commitSha)}...");
@@ -309,8 +308,8 @@ internal sealed class LocalConnectedEngineeringExecutor(
         string brainId,
         CancellationToken ct)
     {
-        var report = candidateHostVerifier is { IsConfigured: true } candidates
-            ? await candidates.VerifyCandidateAsync(
+        var report = sandboxes.CandidateHost is not null
+            ? await sandboxes.Verify(
                 new CandidateLiveVerificationRequest(
                     WorktreePath: treePath,
                     Goal: goal,

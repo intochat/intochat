@@ -85,7 +85,7 @@ public sealed class InoToEngineerDelegationJourneys
         var coder = new DelegatedRoslynCoder(roslyn);
         using var liveVerifier = new EngineerLiveVerifier(
             configuration,
-            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy());
+            sandboxes: new([FakeCandidateSandbox.Healthy()]));
 
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
@@ -93,7 +93,7 @@ public sealed class InoToEngineerDelegationJourneys
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IModelInference>(inference);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);

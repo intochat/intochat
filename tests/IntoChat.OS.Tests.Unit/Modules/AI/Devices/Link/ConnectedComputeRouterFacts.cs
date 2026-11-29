@@ -611,8 +611,7 @@ public sealed class ConnectedComputeRouterFacts
             sandboxOptions,
             provider.GetRequiredService<AppTokenService>(),
             provider,
-            NullLogger<HttpSandboxRuntimeBridge>.Instance,
-            emptyRouter);
+            NullLogger<HttpSandboxRuntimeBridge>.Instance);
 
         var package = new AppPackage(
             Key: "orch-cloud-fallback",
@@ -627,14 +626,15 @@ public sealed class ConnectedComputeRouterFacts
             DefaultSettingsJson: "{}",
             Digest: "sha256:test");
 
-        var dispatch = await bridge.ExecuteScopedCommandAsync(
-            OwnerBrain,
-            package,
-            assemblyBytes: [1, 2, 3, 4],
-            command: "orchestrate",
-            payloadJson: """{"count":1}""",
-            allowedContracts: ["notifications"],
-            cancellationToken: Ct);
+        var dispatch = await new WorkspaceSandboxRouter([new PairedPcWorkspaceAdapter(bridge, emptyRouter), bridge]).Run(
+            new SandboxScript(
+                OwnerBrain,
+                package,
+                AssemblyBytes: [1, 2, 3, 4],
+                Command: "orchestrate",
+                PayloadJson: """{"count":1}""",
+                AllowedContracts: ["notifications"]),
+            Ct);
 
         Assert.True(dispatch.Handled);
         Assert.Equal("cloud-sandbox", dispatch.ExecutionTarget);
@@ -699,7 +699,7 @@ public sealed class ConnectedComputeRouterFacts
                 sandboxReady: true,
                 clock.GetUtcNow(),
                 allowClientCodeSandbox: true,
-                advertisedCapabilities: [ICodeSandbox.CapabilityId]),
+                advertisedCapabilities: [IWorkspaceSandbox.CapabilityId]),
             Ct);
 
         var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
@@ -742,7 +742,7 @@ public sealed class ConnectedComputeRouterFacts
                 sandboxReady: true,
                 clock.GetUtcNow(),
                 allowClientCodeSandbox: allowClientCodeSandbox,
-                advertisedCapabilities: advertiseCodeSandbox ? [ICodeSandbox.CapabilityId] : []),
+                advertisedCapabilities: advertiseCodeSandbox ? [IWorkspaceSandbox.CapabilityId] : []),
             Ct);
 
         var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
@@ -817,7 +817,7 @@ public sealed class ConnectedComputeRouterFacts
         // A stale local heartbeat still claims sandbox consent; the probe trusts the relay's list for this lane and refuses.
         await router.RecordHeartbeatAsync(
             OwnerBrain,
-            consoleOnly with { AllowClientCodeSandbox = true, AdvertisedCapabilities = [ICodeSandbox.CapabilityId, ClientComputeConsentPolicy.ConsoleCapability] },
+            consoleOnly with { AllowClientCodeSandbox = true, AdvertisedCapabilities = [IWorkspaceSandbox.CapabilityId, ClientComputeConsentPolicy.ConsoleCapability] },
             Ct);
         var sandbox = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-console-only", OwnerBrain.Value), ct: Ct);
 
@@ -956,7 +956,7 @@ public sealed class ConnectedComputeRouterFacts
         Assert.Equal(ComputeConsentMode.ExplicitToggle, firstCap.Advertisement.ConsentMode);
         Assert.True(firstCap.Advertisement.AllowClientCodeSandbox);
         Assert.True(firstCap.Advertisement.SandboxReady);
-        Assert.Contains(ICodeSandbox.CapabilityId, firstCap.Advertisement.AdvertisedCapabilities ?? []);
+        Assert.Contains(IWorkspaceSandbox.CapabilityId, firstCap.Advertisement.AdvertisedCapabilities ?? []);
 
         var ownerBrainId = new BrainId(IntoChatOSNames.DefaultOwnerBrainId);
         var enabledNode = Assert.Single(await router.ListNodesAsync(ownerBrainId, Ct));
@@ -996,7 +996,7 @@ public sealed class ConnectedComputeRouterFacts
         var restoredCap = relay.CapabilityRequests[2];
         Assert.True(restoredCap.Advertisement.AllowClientCodeSandbox);
         Assert.True(restoredCap.Advertisement.SandboxReady);
-        Assert.Contains(ICodeSandbox.CapabilityId, restoredCap.Advertisement.AdvertisedCapabilities ?? []);
+        Assert.Contains(IWorkspaceSandbox.CapabilityId, restoredCap.Advertisement.AdvertisedCapabilities ?? []);
 
         var restoredNode = Assert.Single(await router.ListNodesAsync(ownerBrainId, Ct));
         Assert.Equal(ComputeNodeStatus.Online, restoredNode.Status);

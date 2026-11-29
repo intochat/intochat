@@ -74,14 +74,14 @@ public sealed class EngineerTournamentJourneys
         var planner = new TournamentPlanner();
         using var liveVerifier = new EngineerLiveVerifier(
             configuration,
-            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy());
+            sandboxes: new([FakeCandidateSandbox.Healthy()]));
 
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);

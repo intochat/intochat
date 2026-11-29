@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Host.Modules;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Aspire;
@@ -81,7 +82,7 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<Deployment.IClusterHost, Deployment.AspireCliClusterHost>();
         services.TryAddSingleton<Verification.CandidateLiveVerifier>();
         services.TryAddSingleton<Verification.ICandidateVerifier>(sp => sp.GetRequiredService<Verification.CandidateLiveVerifier>());
-        services.TryAddSingleton<IntoChat.OS.Modules.Apps.Flows.IEngineerCandidateHostVerifier>(sp => sp.GetRequiredService<Verification.CandidateLiveVerifier>());
+        services.AddBuiltIn<IWorkspaceSandbox, Verification.CandidateLiveVerifier>(static sp => sp.GetRequiredService<Verification.CandidateLiveVerifier>());
         // The Aspire app (Screens/AspireApp) ships with this component.
         services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
     }

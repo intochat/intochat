@@ -1021,7 +1021,7 @@
       <span class="section-tag">Section 4</span>
       <h2>Deep Dive: Should CodeOrchestrator Be a Synapse?</h2>
       <p class="section-desc">
-        A rigorous architectural answer to the owner's design question: Yes &mdash; <code>CodeOrchestrationSynapse</code> (a durable DigitalBrain Synapse/Flow) combined with the <code>ICodeSandbox</code> capability is the exact right design.
+        A rigorous architectural answer to the owner's design question: Yes &mdash; <code>CodeOrchestrationSynapse</code> (a durable DigitalBrain Synapse/Flow) combined with the <code>IWorkspaceSandbox</code> port is the exact right design.
       </p>
     </div>
 
@@ -1053,7 +1053,7 @@
         <div style="background:var(--surface-2); padding:16px; border-radius:var(--radius-sm); border:1px solid var(--border);">
           <div style="font-weight:700; color:var(--purple); font-size:13.5px; margin-bottom:6px;">3. Sovereign Dispatch (Client or Cloud)</div>
           <div style="font-size:13px; color:var(--muted);">
-            Via the <code>ICodeSandbox</code> slot, the Synapse dispatches the compiled script to run where it makes the most sense: on the user's connected desktop PC (to access local files), an Android device, or the cloud <code>IntoChat.OS.Sandbox</code> worker.
+            Through <code>WorkspaceSandboxRouter</code>, the Synapse dispatches the compiled script to run where it makes the most sense: on the user's connected desktop PC (to access local files), an Android device, or the cloud <code>IntoChat.OS.Sandbox</code> worker.
           </div>
         </div>
 
@@ -1146,7 +1146,7 @@ await os.Notifications.NotifyAsync(
           <span class="status-pill status-live">&#10003; Implemented on master</span>
         </div>
         <p>
-          Extended <code>src/Modules/AI/Devices/</code> (namespace <code>IntoChat.OS.Modules.Devices</code> inside <code>IntoChat.OS.Modules.AI</code>) to advertise <code>ICodeSandbox</code> capability over the paired P-256 edge relay with explicit device consent toggles. Enables <code>CodeOrchestrationSynapse</code> to dispatch scripts locally to the owner's Windows, macOS, or Linux workstation.
+          Extended <code>src/Modules/AI/Devices/</code> (namespace <code>IntoChat.OS.Modules.Devices</code> inside <code>IntoChat.OS.Modules.AI</code>) to advertise the <code>IWorkspaceSandbox.CapabilityId</code> capability (wire value "ICodeSandbox") over the paired P-256 edge relay with explicit device consent toggles. Enables <code>CodeOrchestrationSynapse</code> to dispatch scripts locally to the owner's Windows, macOS, or Linux workstation.
         </p>
       </div>
 
@@ -1156,7 +1156,7 @@ await os.Notifications.NotifyAsync(
           <span class="status-pill status-live">&#10003; Implemented on master</span>
         </div>
         <p>
-          Implemented <code>AgentDevSlotsCandidateHost</code> and <code>CandidateSlotLeasePool</code> in <code>src/Components/Aspire/Neurons/Candidates/</code> implementing <code>ICandidateHost</code>. Leases Docker Compose slots with dynamic port allocation, unprivileged UID 1000, warm sidecar reuse, and ephemeral homes for full Aspire verification.
+          Implemented <code>AgentDevSlotsCandidateHost</code> and <code>CandidateSlotLeasePool</code> in <code>src/Components/Aspire/Neurons/Candidates/</code> implementing <code>ICandidateRuntime</code>, reached through <code>CandidateLiveVerifier</code> as the <code>IWorkspaceSandbox</code> candidate adapter. Leases Docker Compose slots with dynamic port allocation, unprivileged UID 1000, warm sidecar reuse, and ephemeral homes for full Aspire verification.
         </p>
       </div>
 
@@ -1240,7 +1240,7 @@ await os.Notifications.NotifyAsync(
         <div class="decision-options">
           <label class="option-label recommended">
             <input type="radio" name="d1" value="synapse" checked />
-            <strong>(Recommended) CodeOrchestrationSynapse (Durable DigitalBrain Synapse + ICodeSandbox)</strong>
+            <strong>(Recommended) CodeOrchestrationSynapse (Durable DigitalBrain Synapse + IWorkspaceSandbox)</strong>
           </label>
           <label class="option-label">
             <input type="radio" name="d1" value="adhoc-agent" />

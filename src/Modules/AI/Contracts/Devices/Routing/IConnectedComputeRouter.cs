@@ -23,7 +23,7 @@ public enum ComputeConsentMode
     Disabled = 2,
 }
 
-/// <summary>Device OS family used to derive RFC-2 default consent for Connected Client Compute (<c>ICodeSandbox</c>).</summary>
+/// <summary>Device OS family used to derive RFC-2 default consent for Connected Client Compute (<see cref="IWorkspaceSandbox.CapabilityId"/>).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ClientDevicePlatform>))]
 public enum ClientDevicePlatform
 {
@@ -47,7 +47,7 @@ public enum ClientDevicePlatform
 }
 
 /// <summary>
-/// RFC-2 policy for Connected Client Compute (<see cref="ICodeSandbox"/>):
+/// RFC-2 policy for Connected Client Compute (<see cref="IWorkspaceSandbox.CapabilityId"/>):
 /// defaults <c>AllowClientCodeSandbox</c> to <see langword="true"/> on Desktop (Windows, macOS, Linux)
 /// and <see langword="false"/> on Mobile (Android, iOS) or unknown platforms, and enforces consent on both
 /// client capability advertisement and server dispatch eligibility.
@@ -79,7 +79,7 @@ public static class ClientComputeConsentPolicy
     public const string AllowConnectedEngineeringVariableKey = "settings.toggle." + AllowConnectedEngineeringToggleKey;
 
     /// <summary>Canonical capability identifier advertised over the paired P-256 relay.</summary>
-    public const string CodeSandboxCapability = ICodeSandbox.CapabilityId;
+    public const string CodeSandboxCapability = IWorkspaceSandbox.CapabilityId;
 
     /// <summary>Mode B capability identifier for consented Windows folders over the Circle relay.</summary>
     public const string WindowsFolderGatewayCapability = "IWindowsFolderGateway";
@@ -345,7 +345,7 @@ public sealed record ConnectedComputeNode(
     [property: Id(14)] bool ConsoleRequiresPersonApproval = true,
     [property: Id(15)] bool AllowConnectedEngineering = false)
 {
-    /// <summary>True when this node explicitly advertises the <see cref="ICodeSandbox"/> capability.</summary>
+    /// <summary>True when this node explicitly advertises the <see cref="IWorkspaceSandbox.CapabilityId"/> capability.</summary>
     public bool AdvertisesCodeSandbox =>
         ClientComputeConsentPolicy.HasCodeSandboxCapability(AdvertisedCapabilities);
 
@@ -364,7 +364,7 @@ public sealed record ConnectedComputeNode(
     /// <summary>
     /// True only when the node is online, advertises local sandbox readiness, and satisfies RFC-2 consent enforcement
     /// (<see cref="ComputeConsentMode.ExplicitToggle"/> with <see cref="AllowClientCodeSandbox"/> and
-    /// <see cref="ICodeSandbox"/> advertised, or backward-compatible <see cref="ComputeConsentMode.AutoAll"/>).
+    /// <see cref="IWorkspaceSandbox.CapabilityId"/> advertised, or backward-compatible <see cref="ComputeConsentMode.AutoAll"/>).
     /// </summary>
     public bool IsEligibleForSovereignCompute =>
         Status == ComputeNodeStatus.Online

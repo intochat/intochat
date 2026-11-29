@@ -25,6 +25,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.Modules;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -59,6 +60,8 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<Flows.ICodeOrchestrationModel, Flows.ModelInferenceCodeOrchestrationModel>();
         services.TryAddSingleton<SlotResolver>();
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
+        services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
+        services.TryAddSingleton<WorkspaceSandboxRouter>();
         services.TryAddSingleton<MarketplaceView>();
         services.TryAddSingleton<ICapabilitySatisfaction, ConnectedModuleSatisfaction>();
         services.TryAddSingleton<AppInstaller>();

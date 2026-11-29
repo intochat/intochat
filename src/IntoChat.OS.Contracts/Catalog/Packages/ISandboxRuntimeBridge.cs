@@ -20,8 +20,40 @@ public sealed record SandboxDispatchResult(
     string? ExecutedByMachineId = null);
 
 /// <summary>Bridge between OS Catalog/Apps and the hardened container worker (<c>IntoChat.OS.Sandbox</c>).</summary>
-public interface ISandboxRuntimeBridge : ICodeSandbox
+/// <remarks>
+/// It is the local-slot <see cref="IWorkspaceSandbox"/> for scripts: a script deploys with a scoped AppToken, runs its
+/// command once and unloads.
+/// </remarks>
+public interface ISandboxRuntimeBridge : IWorkspaceSandbox
 {
+    WorkspaceSandboxKind IWorkspaceSandbox.Kind => WorkspaceSandboxKind.LocalSlot;
+
+    async Task<SandboxDispatchResult?> IWorkspaceSandbox.Run(SandboxScript script, CancellationToken ct)
+        => await RunOnce(this, script, ct).ConfigureAwait(false);
+
+    static async Task<SandboxDispatchResult> RunOnce(ISandboxRuntimeBridge bridge, SandboxScript script, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(bridge);
+        ArgumentNullException.ThrowIfNull(script);
+        ArgumentNullException.ThrowIfNull(script.Package);
+        await bridge.DeployScopedPackageAsync(
+            script.Brain,
+            script.Package,
+            script.AssemblyBytes,
+            stateJson: null,
+            settingsJson: null,
+            allowedContracts: script.AllowedContracts,
+            cancellationToken: ct).ConfigureAwait(false);
+        try
+        {
+            return await bridge.DispatchCommandAsync(script.Brain.Value, script.Package.Key, script.Command, script.PayloadJson, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            await bridge.UnloadAsync(script.Brain.Value, script.Package.Key, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
     Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,
         AppPackage package,
@@ -43,54 +75,6 @@ public interface ISandboxRuntimeBridge : ICodeSandbox
         IReadOnlyList<string> allowedContracts,
         CancellationToken cancellationToken = default)
         => DeployPackageAsync(brainId.Value, package, assemblyBytes, stateJson, settingsJson, cancellationToken);
-
-    Task<SandboxDispatchResult> ICodeSandbox.ExecuteScopedCommandAsync(
-        DigitalBrain.BrainId brainId,
-        AppPackage package,
-        byte[] assemblyBytes,
-        string command,
-        string? payloadJson,
-        IReadOnlyList<string> allowedContracts,
-        CancellationToken cancellationToken)
-        => ExecuteScopedCommandAsync(brainId, package, assemblyBytes, command, payloadJson, allowedContracts, cancellationToken);
-
-    /// <summary>
-    /// Executes a single-shot scoped command inside the sandbox runtime, preferring an owner's connected
-    /// consented <see cref="ICodeSandbox"/> client when online and transparently falling back to the cloud
-    /// sandbox Container App or local out-of-process UnitHost when unavailable.
-    /// </summary>
-    new async Task<SandboxDispatchResult> ExecuteScopedCommandAsync(
-        DigitalBrain.BrainId brainId,
-        AppPackage package,
-        byte[] assemblyBytes,
-        string command,
-        string? payloadJson,
-        IReadOnlyList<string> allowedContracts,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(package);
-        await DeployScopedPackageAsync(
-            brainId,
-            package,
-            assemblyBytes,
-            stateJson: null,
-            settingsJson: null,
-            allowedContracts: allowedContracts,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await DispatchCommandAsync(
-                brainId.Value,
-                package.Key,
-                command,
-                payloadJson,
-                cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            await UnloadAsync(brainId.Value, package.Key, CancellationToken.None).ConfigureAwait(false);
-        }
-    }
 
     Task<SandboxDispatchResult> DispatchSignalAsync(
         string brainId,

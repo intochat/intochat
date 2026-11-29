@@ -111,7 +111,7 @@ internal sealed class EngineerRunsKit : IDisposable
 
     internal sealed class Fixture(
         IWorkTree workTree,
-        IEngineerBuildVerifier buildVerifier,
+        IWorkspaceSandbox buildVerifier,
         ILiveVerifier? liveVerifier,
         ISliceWorker? coder = null) : BothRuntimesFixture
     {
@@ -211,16 +211,18 @@ internal sealed class EngineerRunsKit : IDisposable
         }
     }
 
-    internal sealed class CountingBuildVerifier : IEngineerBuildVerifier
+    internal sealed class CountingBuildVerifier : IWorkspaceSandbox
     {
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
         private int _calls;
 
         public int Calls => Volatile.Read(ref _calls);
 
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
         {
             Interlocked.Increment(ref _calls);
-            return Task.FromResult(new EngineerBuildReport(true, true, true, true, 4, 0, 0, 0, [], 10, "Build & tests passed."));
+            return Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(true, true, true, true, 4, 0, 0, 0, [], 10, "Build & tests passed."));
         }
     }
 

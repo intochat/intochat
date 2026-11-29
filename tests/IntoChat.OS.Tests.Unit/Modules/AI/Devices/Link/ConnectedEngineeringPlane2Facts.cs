@@ -14,6 +14,7 @@ using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Verification;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
@@ -162,10 +163,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         var localExecutor = new LocalConnectedEngineeringExecutor(
             workTree,
             planner,
-            buildVerifier,
+            new([buildVerifier, liveVerifier]),
             new EngineeringHarnesses([harnessImpl]),
             UnavailableWorktreeRoslyn.Instance,
-            candidateHostVerifier: liveVerifier,
             liveVerifier: null);
 
         await using var workerHarness = await OpenWorkerAsync(consent, localExecutor);
@@ -459,10 +459,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         var unconfiguredExecutor = new LocalConnectedEngineeringExecutor(
             unconfiguredWorkTree,
             new FakeEngineerPlanner(),
-            new FakeBuildVerifier(succeeded: true),
+            new([new FakeBuildVerifier(succeeded: true)]),
             new EngineeringHarnesses([new FakeEngineeringHarness()]),
             UnavailableWorktreeRoslyn.Instance,
-            candidateHostVerifier: null,
             liveVerifier: null);
 
         var unconfiguredResponse = await unconfiguredExecutor.ExecuteAsync(
@@ -481,10 +480,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         var okExecutor = new LocalConnectedEngineeringExecutor(
             okWorkTree,
             new FakeEngineerPlanner(),
-            new FakeBuildVerifier(succeeded: true),
+            new([new FakeBuildVerifier(succeeded: true), liveVerifier]),
             new EngineeringHarnesses([new FakeEngineeringHarness()]),
             UnavailableWorktreeRoslyn.Instance,
-            candidateHostVerifier: liveVerifier,
             liveVerifier: null);
 
         var okResponse = await okExecutor.ExecuteAsync(
@@ -502,10 +500,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         var cancelExecutor = new LocalConnectedEngineeringExecutor(
             cancelWorkTree,
             new FakeEngineerPlanner(),
-            new FakeBuildVerifier(succeeded: true),
+            new([new FakeBuildVerifier(succeeded: true), liveVerifier]),
             new EngineeringHarnesses([blockingHarness]),
             UnavailableWorktreeRoslyn.Instance,
-            candidateHostVerifier: liveVerifier,
             liveVerifier: null);
 
         using var callerCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
@@ -523,10 +520,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         var timeoutExecutor = new LocalConnectedEngineeringExecutor(
             timeoutWorkTree,
             new FakeEngineerPlanner(),
-            new FakeBuildVerifier(succeeded: true),
+            new([new FakeBuildVerifier(succeeded: true), liveVerifier]),
             new EngineeringHarnesses([new BlockingEngineeringHarness(timeoutHarnessEntered)]),
             UnavailableWorktreeRoslyn.Instance,
-            candidateHostVerifier: liveVerifier,
             liveVerifier: null,
             clock: clock);
 
@@ -1032,10 +1028,12 @@ public sealed class ConnectedEngineeringPlane2Facts
                 ProgressEvents: []));
     }
 
-    private sealed class FakeBuildVerifier(bool succeeded) : IEngineerBuildVerifier
+    private sealed class FakeBuildVerifier(bool succeeded) : IWorkspaceSandbox
     {
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
-            => Task.FromResult(new EngineerBuildReport(
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+            => Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(
                 succeeded,
                 succeeded,
                 succeeded,

@@ -68,13 +68,20 @@ public sealed class ConnectedClientComputeIntegrationFacts
         }
         """;
 
-    private static TestOS CreateTestOs(ISandboxRuntimeBridge bridge, IConnectedComputeRouter? computeRouter = null)
+    // pairedPc is the router the Paired PC adapter asks; without it the adapter asks the bridge's services, as the Kernel does.
+    private static TestOS CreateTestOs(ISandboxRuntimeBridge bridge, IConnectedComputeRouter? computeRouter = null, IConnectedComputeRouter? pairedPc = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(new AppPackageCompiler());
         services.AddSingleton<ICodeOrchestrationAstSanitizer, CodeOrchestrationAstSanitizer>();
         services.AddSingleton(bridge);
-        services.AddSingleton<ICodeSandbox>(bridge);
+        services.AddSingleton<IWorkspaceSandbox>(bridge);
+        if (bridge is HttpSandboxRuntimeBridge http)
+        {
+            services.AddSingleton<IWorkspaceSandbox>(new PairedPcWorkspaceAdapter(http, pairedPc));
+        }
+
+        services.AddSingleton<WorkspaceSandboxRouter>();
         if (computeRouter is not null)
         {
             services.AddSingleton(computeRouter);
@@ -193,11 +200,10 @@ public sealed class ConnectedClientComputeIntegrationFacts
                 serverBridgeOptions,
                 edgeApp.Services.GetRequiredService<AppTokenService>(),
                 edgeApp.Services,
-                NullLogger<HttpSandboxRuntimeBridge>.Instance,
-                router);
+                NullLogger<HttpSandboxRuntimeBridge>.Instance);
 
             // 5. Run CodeOrchestrationSynapse end-to-end on TestOS -> must route to owner-desktop-1.
-            await using var os = CreateTestOs(serverBridge);
+            await using var os = CreateTestOs(serverBridge, pairedPc: router);
             var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-connected-1");
             var starter = os.Get<IFlowStarter>(flowId);
 
@@ -230,14 +236,15 @@ public sealed class ConnectedClientComputeIntegrationFacts
             var compiled = compiler.Compile(CodeOrchestrationScriptWrapper.BuildPackage(appKey, "Scoped Deny", OutOfScopeNotificationScript));
             Assert.True(compiled.Succeeded, string.Join("; ", compiled.Errors));
 
-            var scopedDeny = await serverBridge.ExecuteScopedCommandAsync(
-                brain,
-                compiled.EnrichedPackage!,
-                compiled.AssemblyBytes,
-                CodeOrchestrationScriptWrapper.Command,
-                JsonSerializer.Serialize("{}"),
-                allowedContracts: ["github"],
-                cancellationToken: Ct);
+            var scopedDeny = await new WorkspaceSandboxRouter([new PairedPcWorkspaceAdapter(serverBridge, router), serverBridge]).Run(
+                new SandboxScript(
+                    brain,
+                    compiled.EnrichedPackage!,
+                    compiled.AssemblyBytes,
+                    CodeOrchestrationScriptWrapper.Command,
+                    JsonSerializer.Serialize("{}"),
+                    AllowedContracts: ["github"]),
+                Ct);
 
             Assert.Equal("connected-client", scopedDeny.ExecutionTarget);
             Assert.Equal("owner-desktop-1", scopedDeny.ExecutedByMachineId);
@@ -297,10 +304,9 @@ public sealed class ConnectedClientComputeIntegrationFacts
             sandboxOptions,
             provider.GetRequiredService<AppTokenService>(),
             provider,
-            NullLogger<HttpSandboxRuntimeBridge>.Instance,
-            router);
+            NullLogger<HttpSandboxRuntimeBridge>.Instance);
 
-        await using var os = CreateTestOs(bridge);
+        await using var os = CreateTestOs(bridge, pairedPc: router);
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-cloud-fallback-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
@@ -372,10 +378,9 @@ public sealed class ConnectedClientComputeIntegrationFacts
             sandboxOptions,
             provider.GetRequiredService<AppTokenService>(),
             provider,
-            NullLogger<HttpSandboxRuntimeBridge>.Instance,
-            router);
+            NullLogger<HttpSandboxRuntimeBridge>.Instance);
 
-        await using var os = CreateTestOs(bridge);
+        await using var os = CreateTestOs(bridge, pairedPc: router);
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-local-fallback-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
@@ -459,7 +464,7 @@ public sealed class ConnectedClientComputeIntegrationFacts
                 HeartbeatAt: clock.GetUtcNow(),
                 KeyThumbprint: DeviceKeys.Thumbprint(desktopSpki),
                 AllowClientCodeSandbox: true,
-                AdvertisedCapabilities: [ICodeSandbox.CapabilityId]),
+                AdvertisedCapabilities: [IWorkspaceSandbox.CapabilityId]),
             Ct);
         Assert.True(enableResult.IsValid);
 
@@ -482,10 +487,9 @@ public sealed class ConnectedClientComputeIntegrationFacts
             serverSandboxOptions,
             serverProvider.GetRequiredService<AppTokenService>(),
             serverProvider,
-            NullLogger<HttpSandboxRuntimeBridge>.Instance,
-            router);
+            NullLogger<HttpSandboxRuntimeBridge>.Instance);
 
-        await using var os = CreateTestOs(serverBridge, router);
+        await using var os = CreateTestOs(serverBridge, router, pairedPc: router);
 
         // 1. Consented device online -> CodeOrchestrationSynapse routes to connected client.
         using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
@@ -506,7 +510,7 @@ public sealed class ConnectedClientComputeIntegrationFacts
         var firstInner = JsonSerializer.Deserialize<CodeOrchestrationInner>(firstHead.InnerJson, CodeOrchestrationSynapse.Json)!;
         Assert.Equal("connected-client", firstInner.ExecutionTarget);
         Assert.Equal("owner-desktop-explicit", firstInner.ExecutedByMachineId);
-        Assert.Contains(ICodeSandbox.CapabilityId, firstInner.RouteReason ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains(IWorkspaceSandbox.CapabilityId, firstInner.RouteReason ?? string.Empty, StringComparison.Ordinal);
         Assert.Equal("Computed 60 inside UnitHost", firstInner.Result!.Summary);
         Assert.Equal(1, transport.ExecuteCount);
 

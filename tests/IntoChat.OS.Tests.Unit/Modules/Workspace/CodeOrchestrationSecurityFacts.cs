@@ -97,6 +97,8 @@ public sealed class CodeOrchestrationSecurityFacts
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton(sanitizer)
             .AddSingleton(bridge)
+            .AddSingleton<IWorkspaceSandbox>(bridge)
+            .AddSingleton<WorkspaceSandboxRouter>()
             .BuildServiceProvider();
 
         return TestOS.Local(o => o.Services = services)

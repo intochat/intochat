@@ -49,7 +49,7 @@ public sealed class EngineerFlowRepairFacts : IDisposable
         IWorkTree workTree,
         IEngineerPlanner planner,
         IEngineeringHarness harness,
-        IEngineerBuildVerifier buildVerifier,
+        IWorkspaceSandbox buildVerifier,
         ILiveVerifier liveVerifier) : BothRuntimesFixture
     {
         protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
@@ -170,16 +170,15 @@ public sealed class EngineerFlowRepairFacts : IDisposable
         }
     }
 
-    private sealed class ContentInspectingBuildVerifier : IEngineerBuildVerifier
+    private sealed class ContentInspectingBuildVerifier : IWorkspaceSandbox
     {
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
         private int _verifications;
 
         public int VerificationCount => Volatile.Read(ref _verifications);
 
-        public async Task<EngineerBuildReport> VerifyAsync(
-            string worktreePath,
-            IReadOnlyList<string> changedFiles,
-            CancellationToken ct = default)
+        public async Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
         {
             var attempt = Interlocked.Increment(ref _verifications);
             var source = await File.ReadAllTextAsync(Path.Combine(worktreePath, "code", "Calculator.cs"), ct).ConfigureAwait(false);

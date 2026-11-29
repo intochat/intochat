@@ -12,6 +12,7 @@ using DigitalBrain.Testing;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Verification;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
@@ -30,7 +31,7 @@ namespace IntoChat.OS.Kernel.Tests.E2E;
 /// <see cref="RelayConnectedComputeTransport"/>, <see cref="CloudBrainRelayClient"/>) and <c>OS-Desktop</c>
 /// (<see cref="DeviceWorker"/>, <see cref="ClientCodeSandboxConsentStore"/>, <see cref="LocalConnectedEngineeringExecutor"/>,
 /// real temp git repo + real <see cref="WorkTreeService"/>, deterministic <see cref="IEngineeringHarness"/>,
-/// <see cref="IEngineerBuildVerifier"/>, <see cref="CandidateLiveVerifier"/>) over the real loopback Kestrel
+/// <see cref="IWorkspaceSandbox"/> build and candidate adapters) over the real loopback Kestrel
 /// <c>/circle/v1/compute/*</c> HTTP + NDJSON stream relay.
 /// </summary>
 public sealed class PairedPcPlane2EngineeringE2eFacts
@@ -337,10 +338,9 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             var localExecutor = new LocalConnectedEngineeringExecutor(
                 workTree,
                 new DeterministicPlanner(),
-                new PassingBuildVerifier(),
+                new([new PassingBuildVerifier(), liveVerifier]),
                 new EngineeringHarnesses([harness]),
                 UnavailableWorktreeRoslyn.Instance,
-                candidateHostVerifier: liveVerifier,
                 liveVerifier: null);
 
             var desktopOptions = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
@@ -538,10 +538,12 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         }
     }
 
-    private sealed class PassingBuildVerifier : IEngineerBuildVerifier
+    private sealed class PassingBuildVerifier : IWorkspaceSandbox
     {
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
-            => Task.FromResult(new EngineerBuildReport(
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+            => Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(
                 true,
                 true,
                 true,

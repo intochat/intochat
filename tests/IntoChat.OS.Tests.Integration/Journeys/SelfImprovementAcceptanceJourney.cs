@@ -128,7 +128,7 @@ public sealed class SelfImprovementAcceptanceJourney
             var buildVerifier = new ContentInspectingBuildVerifier();
             var liveVerifierCalls = 0;
             using var liveVerifier = new EngineerLiveVerifier(
-                candidateHostVerifier: new FakeEngineerCandidateHostVerifier((req, _) =>
+                sandboxes: new([new FakeCandidateSandbox((req, _) =>
                 {
                     Interlocked.Increment(ref liveVerifierCalls);
                     Assert.Equal("/health", req.HealthPath);
@@ -148,7 +148,7 @@ public sealed class SelfImprovementAcceptanceJourney
                         ],
                         TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
                         Summary: "Candidate healthy: /health 200, MCP probes passed, 0 error spans."));
-                }));
+                })]));
 
             var candidateGit = new FakeCandidateGit(beforeSha);
             var candidateHost = new TrackingCandidateRuntime(candidateGit);
@@ -170,7 +170,7 @@ public sealed class SelfImprovementAcceptanceJourney
                     services.AddSingleton<IWorkTree>(workTree);
                     services.AddSingleton<IEngineerPlanner>(new SingleTaskPlanner());
                     services.AddSingleton<IEngineeringHarness>(harness);
-                    services.AddSingleton<IEngineerBuildVerifier>(buildVerifier);
+                    services.AddSingleton<IWorkspaceSandbox>(buildVerifier);
                     services.AddSingleton<ILiveVerifier>(liveVerifier);
                     services.AddRoslynWorkspace();
                     services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
@@ -474,16 +474,15 @@ public sealed class SelfImprovementAcceptanceJourney
         }
     }
 
-    private sealed class ContentInspectingBuildVerifier : IEngineerBuildVerifier
+    private sealed class ContentInspectingBuildVerifier : IWorkspaceSandbox
     {
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
         private int _verifications;
 
         public int VerificationCount => Volatile.Read(ref _verifications);
 
-        public async Task<EngineerBuildReport> VerifyAsync(
-            string worktreePath,
-            IReadOnlyList<string> changedFiles,
-            CancellationToken ct = default)
+        public async Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
         {
             var attempt = Interlocked.Increment(ref _verifications);
             var source = await File.ReadAllTextAsync(Path.Combine(worktreePath, "code", "Calculator.cs"), ct).ConfigureAwait(false);

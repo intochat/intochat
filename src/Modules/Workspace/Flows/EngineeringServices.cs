@@ -1,4 +1,5 @@
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +9,8 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps.Flows;
 
 // The engineering stack EngineerFlow and the Paired-PC executor are built from. Everything is TryAdd, so a host or a fact
-// that registered its own worktree, verifier or slice worker first keeps it; a harness registered as IEngineeringHarness
+// that registered its own worktree, verifier or slice worker first keeps it (any workspace sandbox answers before
+// the built-in build of its location); a harness registered as IEngineeringHarness
 // replaces the built-in harness of its kind in EngineeringHarnesses.
 internal static class EngineeringServices
 {
@@ -25,7 +27,8 @@ internal static class EngineeringServices
         services.TryAddSingleton<InoNativeHarness>();
         services.TryAddSingleton<EngineeringHarnesses>();
         services.TryAddSingleton<IEngineerPlanner, EngineerPlanner>();
-        services.TryAddSingleton<IEngineerBuildVerifier, EngineerBuildVerifier>();
+        services.AddBuiltIn<IWorkspaceSandbox, EngineerBuildVerifier>();
+        services.TryAddSingleton<WorkspaceSandboxRouter>();
         services.TryAddSingleton<ILiveVerifier, EngineerLiveVerifier>();
         services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalEngineeringExecutor, LocalConnectedEngineeringExecutor>();
         return services;

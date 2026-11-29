@@ -126,7 +126,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     {
         // Case 1: Candidate throws a startup exception.
         using (var crashingVerifier = new EngineerLiveVerifier(
-            candidateHostVerifier: new FakeEngineerCandidateHostVerifier((_, _) => throw new InvalidOperationException("Candidate kernel crashed during boot: missing binding"))))
+            sandboxes: new([new FakeCandidateSandbox((_, _) => throw new InvalidOperationException("Candidate kernel crashed during boot: missing binding"))])))
         {
             var crashReport = await crashingVerifier.VerifyLiveAsync(
                 _worktree,
@@ -143,7 +143,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
 
         // Case 2: Candidate returns a report containing an error span (even if Succeeded was optimistically set).
         using (var errorSpanVerifier = new EngineerLiveVerifier(
-            candidateHostVerifier: new FakeEngineerCandidateHostVerifier((req, _) =>
+            sandboxes: new([new FakeCandidateSandbox((req, _) =>
             {
                 Assert.Equal("/health", req.HealthPath);
                 return Task.FromResult(new EngineerLiveReport(
@@ -158,7 +158,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
                     Probes: [new EngineerLiveProbe("candidate-otel-spans", "otel", false, 500, "Error span 'calculator.divide' (DivideByZeroException)")],
                     TraceSummaries: ["span calculator.divide status=ERROR"],
                     Summary: "Candidate reported 1 error span: calculator.divide (DivideByZeroException)"));
-            })))
+            })])))
         {
             var spanReport = await errorSpanVerifier.VerifyLiveAsync(
                 _worktree,
@@ -173,7 +173,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
 
         // Case 3: Candidate passes health/MCP, but a local OTel error span is captured on the same trace.
         using var localSpanVerifier = new EngineerLiveVerifier(
-            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy("Candidate healthy"));
+            sandboxes: new([FakeCandidateSandbox.Healthy("Candidate healthy")]));
 
         localSpanVerifier.ClearCapturedSpans();
         using (var errActivity = EngineerTelemetry.Source.StartActivity("engineer.candidate-probe-error"))
@@ -199,7 +199,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     {
         CandidateLiveVerificationRequest? observedRequest = null;
         using var verifier = new EngineerLiveVerifier(
-            candidateHostVerifier: new FakeEngineerCandidateHostVerifier((req, _) =>
+            sandboxes: new([new FakeCandidateSandbox((req, _) =>
             {
                 observedRequest = req;
                 return Task.FromResult(new EngineerLiveReport(
@@ -219,7 +219,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
                     ],
                     TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
                     Summary: "Candidate verified: /health 200, MCP ok, 0 error spans."));
-            }));
+            })]));
 
         verifier.ClearCapturedSpans();
         var report = await verifier.VerifyLiveAsync(
@@ -246,7 +246,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     public async Task VerifyLiveAsync_CapturesErrorSpansFromComponentActivitySources()
     {
         using var verifier = new EngineerLiveVerifier(
-            candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy("Candidate healthy"));
+            sandboxes: new([FakeCandidateSandbox.Healthy("Candidate healthy")]));
 
         verifier.ClearCapturedSpans();
         using var componentSource = new ActivitySource("IntoChat.SampleComponent");

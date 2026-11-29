@@ -194,10 +194,7 @@ internal static class EngineerDelegationSummaries
             traces = [skippedLine, .. traces];
         }
 
-        var candidateHostKind = services?.GetService(typeof(IEngineerCandidateHostVerifier)) is IEngineerCandidateHostVerifier hostVerifier
-            && hostVerifier.IsConfigured
-                ? hostVerifier.HostKind
-                : null;
+        var candidateHostKind = (services?.GetService(typeof(WorkspaceSandboxRouter)) as WorkspaceSandboxRouter)?.CandidateHost;
         var receipt = !string.IsNullOrWhiteSpace(winningSha)
             ? new EngineerVerificationReceipt(
                 CommitSha: winningSha,

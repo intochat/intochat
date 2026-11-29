@@ -319,7 +319,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(buildVerifier);
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(buildVerifier);
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
@@ -636,7 +636,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(new TwoStepPlanner());
-        serviceCollection.AddSingleton<IEngineerBuildVerifier>(new DeterministicBuildVerifier());
+        serviceCollection.AddSingleton<IWorkspaceSandbox>(new DeterministicBuildVerifier());
         serviceCollection.AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier());
         serviceCollection.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
@@ -769,7 +769,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .AddSingleton<IWorkTree>(wt1)
             .AddSingleton<ISliceWorker>(new TournamentVariantCoder())
             .AddSingleton<IEngineerPlanner>(new SingleStepPlanner())
-            .AddSingleton<IEngineerBuildVerifier>(new FailFirstInstanceBuildVerifier())
+            .AddSingleton<IWorkspaceSandbox>(new FailFirstInstanceBuildVerifier())
             .AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier())
             .AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer())
             .AddEngineering().BuildServiceProvider();
@@ -829,7 +829,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .AddSingleton<IWorkTree>(wt2)
             .AddSingleton<ISliceWorker>(new TournamentVariantCoder())
             .AddSingleton<IEngineerPlanner>(new SingleStepPlanner())
-            .AddSingleton<IEngineerBuildVerifier>(new DeterministicBuildVerifier())
+            .AddSingleton<IWorkspaceSandbox>(new DeterministicBuildVerifier())
             .AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier())
             .AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer())
             .AddEngineering().BuildServiceProvider();
@@ -1136,7 +1136,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .AddSingleton<IWorkTree>(workTree)
             .AddSingleton<ISliceWorker>(new SingleFileRoslynCoder())
             .AddSingleton<IEngineerPlanner>(new SingleStepPlanner())
-            .AddSingleton<IEngineerBuildVerifier>(new DeterministicBuildVerifier())
+            .AddSingleton<IWorkspaceSandbox>(new DeterministicBuildVerifier())
             .AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier())
             .AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer())
             .AddEngineering().BuildServiceProvider();
@@ -1886,22 +1886,26 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         }
     }
 
-    private sealed class FailFirstInstanceBuildVerifier : IEngineerBuildVerifier
+    private sealed class FailFirstInstanceBuildVerifier : IWorkspaceSandbox
     {
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
         {
             var calcSource = File.ReadAllText(Path.Combine(worktreePath, "code", "Calculator.cs"));
             var isFirst = !calcSource.Contains("AbsDifference", StringComparison.Ordinal);
-            return Task.FromResult(isFirst
+            return Task.FromResult<EngineerBuildReport?>(isFirst
                 ? new EngineerBuildReport(false, false, true, false, 0, 1, 0, 1, ["Simulated w1 build failure"], 30, "Candidate w1 build failed")
                 : new EngineerBuildReport(true, true, true, true, 8, 0, 0, 0, [], 45, "Candidate w2 build & tests passed"));
         }
     }
 
-    private sealed class DeterministicBuildVerifier : IEngineerBuildVerifier
+    private sealed class DeterministicBuildVerifier : IWorkspaceSandbox
     {
-        public Task<EngineerBuildReport> VerifyAsync(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
-            => Task.FromResult(new EngineerBuildReport(true, true, true, true, 12, 0, 0, 0, [], 85, "Release build & tests green"));
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+            => Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(true, true, true, true, 12, 0, 0, 0, [], 85, "Release build & tests green"));
     }
 
     private sealed class DeterministicLiveVerifier : ILiveVerifier

@@ -26,7 +26,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
     internal const string LoopbackHealthUrlKey = "IntoChatOS:Engineer:LoopbackHealthUrl";
 
     private readonly IConfiguration? _configuration;
-    private readonly IEngineerCandidateHostVerifier? _candidateHostVerifier;
+    private readonly WorkspaceSandboxRouter? _sandboxes;
     private readonly IIntoChatOSBrains? _brains;
     private readonly LiveHttpProber _httpProber;
     private readonly EngineerUiAuditor _uiAuditor;
@@ -41,11 +41,11 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         IHttpClientFactory? httpClientFactory = null,
         ILogger<EngineerLiveVerifier>? logger = null,
         IServiceProvider? services = null,
-        IEngineerCandidateHostVerifier? candidateHostVerifier = null,
+        WorkspaceSandboxRouter? sandboxes = null,
         IIntoChatOSBrains? brains = null)
     {
         _configuration = configuration ?? services?.GetService<IConfiguration>();
-        _candidateHostVerifier = candidateHostVerifier ?? services?.GetService<IEngineerCandidateHostVerifier>();
+        _sandboxes = sandboxes ?? services?.GetService<WorkspaceSandboxRouter>();
         _brains = brains ?? services?.GetService<IIntoChatOSBrains>();
         _logger = (ILogger?)logger ?? OsConsoleLog.For<EngineerLiveVerifier>();
         _httpProber = new LiveHttpProber(
@@ -66,7 +66,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
     }
 
     public bool Configured
-        => _candidateHostVerifier is { IsConfigured: true }
+        => _sandboxes?.CandidateHost is not null
             || !string.IsNullOrWhiteSpace(_configuration?[LiveBaseUrlKey])
             || !string.IsNullOrWhiteSpace(_configuration?[LoopbackHealthUrlKey]);
 
@@ -187,7 +187,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
             liveActivity?.SetStatus(ActivityStatusCode.Ok);
         }
 
-        if (_candidateHostVerifier is { IsConfigured: true })
+        if (_sandboxes?.CandidateHost is not null)
         {
             return await VerifyViaCandidateHostAsync(worktreePath, goal, changedFiles, liveContext, plan, touchesUi, ct).ConfigureAwait(false);
         }
@@ -207,7 +207,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         EngineerLiveReport report;
         try
         {
-            report = await _candidateHostVerifier!.VerifyCandidateAsync(
+            report = await _sandboxes!.Verify(
                 new CandidateLiveVerificationRequest(
                     WorktreePath: worktreePath,
                     Goal: goal,

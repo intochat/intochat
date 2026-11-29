@@ -1,20 +1,19 @@
 namespace IntoChat.OS.Modules.Apps.Flows;
 
-public sealed class FakeEngineerCandidateHostVerifier(
+// A local-slot workspace sandbox that boots candidates by answering with handler; isConfigured false boots none.
+public sealed class FakeCandidateSandbox(
     Func<CandidateLiveVerificationRequest, CancellationToken, Task<EngineerLiveReport>> handler,
     bool isConfigured = true,
-    string hostKind = "FakeCandidateHost") : IEngineerCandidateHostVerifier
+    string hostKind = "FakeCandidateHost") : IWorkspaceSandbox
 {
-    public bool IsConfigured { get; } = isConfigured;
+    public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
 
-    public string HostKind { get; } = hostKind;
+    public string? CandidateHost { get; } = isConfigured ? hostKind : null;
 
-    public Task<EngineerLiveReport> VerifyCandidateAsync(
-        CandidateLiveVerificationRequest request,
-        CancellationToken ct = default)
-        => handler(request, ct);
+    public async Task<EngineerLiveReport?> Verify(CandidateLiveVerificationRequest request, CancellationToken ct)
+        => CandidateHost is null ? null : await handler(request, ct).ConfigureAwait(false);
 
-    public static FakeEngineerCandidateHostVerifier Healthy(string summary = "Candidate verified.")
+    public static FakeCandidateSandbox Healthy(string summary = "Candidate verified.")
         => new((_, _) => Task.FromResult(new EngineerLiveReport(
             Succeeded: true,
             HostHealthy: true,
