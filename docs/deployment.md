@@ -78,6 +78,11 @@ To deploy to a brand-new environment/resource group (for example `intochat-test2
 dotnet run --project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj -- pulumi --env test2
 ```
 
+
+## The declarative test stack (`deploy/`)
+
+The `test` environment also has a declarative Pulumi YAML program: `deploy/Pulumi.yaml`, with the stack config `deploy/Pulumi.test.yaml`. Images and secrets are stack config: `deploy/use-release-manifest.sh`, run by hand, writes the immutable image digests of a release's `release-manifest.json` into `deploy/Pulumi.test.yaml`. The secret keys are never committed and nothing sets them yet. No workflow deploys this program: the shared test stack (`LeftTwixWand/intochat-os/test`) is deployed only by the cloud repository's release workflow, and a `pulumi up` of this program against it would delete the cloud app and its ingress. The cost guardrails sit in it as in the synthesized stack: the three Azure Policy Deny rules from `deploy/policies/`, the €185 budget with the `Stop-IntoChatCostBreaker` runbook from `deploy/runbooks/`, the 0.2 GB/day Log Analytics cap, and the `intochat-test-devslot` Consumption Job. `DeclarativeTestStackFacts` proves the program renders to exactly what `PulumiStackSynthesizer` produces for `test`; regenerate it with `UPDATE_DEPLOY=1` after an intended change (see `deploy/README.md`). No other environment has a stack config in `deploy/`.
+
 ## Moving the cloud's records out of an existing install
 
 An install that ran the cloud image before the split keeps the cloud's records (auth, organisations, invites, mail rate, lobby, machine credentials) in the OS app's brain store. Move them once into the cloud's Home with the kernel's `move-inventory` and `move-records` verbs (`MoveInventoryCommand`, `RecordMoveCommand`, over `BrainRecordMove`) and the cloud host's `move-plan` verb. Run the OS verbs in a one-off container from the OS image that mounts both shares (`brainlog` and `brainlog-cloud`) and a folder outside both for the lists and the backup, with `IntoChatOS__MasterKey` set from the vault: they open each brain store with the same key custody as the OS app.

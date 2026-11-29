@@ -1,0 +1,9 @@
+# Stack config of the test stack (DEPLOY_ENV=test only). The image values are the defaults the facts render with;
+# use-release-manifest.sh, run by hand, replaces them with the immutable digests of a release-manifest.json.
+# The secret keys declared in Pulumi.yaml are never committed and nothing sets them yet: no workflow deploys this program.
+config:
+  azure-native:subscriptionId: "2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+  azure-native:location: "polandcentral"
+  intochat-os:osImage: "acrintochattest.azurecr.io/os:latest"
+  intochat-os:sandboxImage: "acrintochattest.azurecr.io/sandbox:latest"
+  intochat-os:devSlotImage: "acrintochattest.azurecr.io/devslot:latest"

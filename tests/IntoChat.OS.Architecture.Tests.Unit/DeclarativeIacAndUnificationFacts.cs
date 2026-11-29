@@ -15,8 +15,8 @@ public sealed class DeclarativeIacAndUnificationFacts
     {
         var files = new (string RelativePath, string EmbeddedContent)[]
         {
-            ("deploy/Pulumi.yaml", PulumiAssets.PulumiYamlTemplate),
-            ("deploy/Pulumi.stack.yaml", PulumiAssets.StackConfigYamlTemplate),
+            ("deploy/templates/stack.yaml", PulumiAssets.PulumiYamlTemplate),
+            ("deploy/templates/stack-config.yaml", PulumiAssets.StackConfigYamlTemplate),
             ("deploy/command-stop.yaml", PulumiAssets.CommandStopYamlTemplate),
             ("deploy/command-start.yaml", PulumiAssets.CommandStartYamlTemplate),
             ("deploy/policies/deny-aca-session-pools.json", PulumiAssets.PolicyDenyAcaSessionPoolsJson),
