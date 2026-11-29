@@ -47,13 +47,13 @@ public sealed class ConnectedComputeRouterFacts
             NewAdvertisement("owner-desktop-1", "Vlad Desktop", ComputeConsentMode.AutoAll, sandboxReady: true, clock.GetUtcNow()),
             Ct);
 
-        var decision = await router.ResolveRouteAsync(OwnerBrain, Ct);
+        var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.ConnectedClient, decision.Target);
         Assert.NotNull(decision.Node);
         Assert.Equal("owner-desktop-1", decision.Node!.MachineId);
         Assert.True(decision.Node.IsEligibleForSovereignCompute);
 
-        var response = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-1", OwnerBrain.Value), Ct);
+        var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-1", OwnerBrain.Value), ct: Ct);
         Assert.NotNull(response);
         Assert.True(response!.Handled);
         Assert.Equal("owner-desktop-1", response.ExecutedByMachineId);
@@ -79,11 +79,11 @@ public sealed class ConnectedComputeRouterFacts
             NewAdvertisement("m1", "Restricted PC", consentMode, sandboxReady, clock.GetUtcNow()),
             Ct);
 
-        var decision = await router.ResolveRouteAsync(OwnerBrain, Ct);
+        var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, decision.Target);
         Assert.Null(decision.Node);
 
-        var response = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-skip", OwnerBrain.Value), Ct);
+        var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-skip", OwnerBrain.Value), ct: Ct);
         Assert.Null(response);
         Assert.Equal(0, transport.ProbeCalls);
         Assert.Equal(0, transport.ExecuteCalls);
@@ -124,7 +124,7 @@ public sealed class ConnectedComputeRouterFacts
             Ct);
 
         Assert.Empty(await router.ListNodesAsync(OwnerBrain, Ct));
-        var decision = await router.ResolveRouteAsync(OwnerBrain, Ct);
+        var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, decision.Target);
         Assert.Null(decision.Node);
     }
@@ -188,7 +188,7 @@ public sealed class ConnectedComputeRouterFacts
         await router.RecordHeartbeatAsync(OwnerBrain, NewAdvertisement("newer-stale", "Desktop", ComputeConsentMode.AutoAll, true, clock.GetUtcNow()), Ct);
 
         // Most recent heartbeat is preferred first; when its probe fails it is marked offline and router fails over.
-        var response = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-failover", OwnerBrain.Value), Ct);
+        var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-failover", OwnerBrain.Value), ct: Ct);
         Assert.NotNull(response);
         Assert.Equal("older-healthy", response!.ExecutedByMachineId);
         Assert.Equal(["newer-stale", "older-healthy"], probed);
@@ -222,12 +222,12 @@ public sealed class ConnectedComputeRouterFacts
         var expired = Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct));
         Assert.Equal(ComputeNodeStatus.Offline, expired.Status);
         Assert.False(expired.IsEligibleForSovereignCompute);
-        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(OwnerBrain, Ct)).Target);
+        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct)).Target);
 
         // Fresh heartbeat restores Online status immediately.
         await router.RecordHeartbeatAsync(OwnerBrain, NewAdvertisement("pc-hb", "Main PC", ComputeConsentMode.AutoAll, true, clock.GetUtcNow()), Ct);
         Assert.Equal(ComputeNodeStatus.Online, Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct)).Status);
-        Assert.Equal(ComputeExecutionTarget.ConnectedClient, (await router.ResolveRouteAsync(OwnerBrain, Ct)).Target);
+        Assert.Equal(ComputeExecutionTarget.ConnectedClient, (await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct)).Target);
     }
 
     [Fact]
@@ -307,12 +307,12 @@ public sealed class ConnectedComputeRouterFacts
         var transport = new RelayConnectedComputeTransport(brainRelay);
         var router = new ConnectedComputeRouter(brainRelay, thisMachine, clock: clock, transport: transport);
 
-        var result = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-sa-1", OwnerBrain.Value), Ct);
+        var result = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-sa-1", OwnerBrain.Value), ct: Ct);
 
         Assert.NotNull(result);
         Assert.True(result!.Handled);
         Assert.Equal("win-pc-1", result.ExecutedByMachineId);
-        Assert.Equal(3, seenAuth.Count); // ListNodes refresh + Probe + Dispatch
+        Assert.Equal(2, seenAuth.Count); // ListNodes refresh + Dispatch; the probe reads the cached node list
         foreach (var call in seenAuth)
         {
             Assert.Equal(ServiceAssertion.Scheme, call.Scheme);
@@ -531,7 +531,7 @@ public sealed class ConnectedComputeRouterFacts
         await router.RecordHeartbeatAsync(OwnerBrain, NewAdvertisement("hanging-pc", "Sleeping Laptop", ComputeConsentMode.AutoAll, true, clock.GetUtcNow()), Ct);
 
         var sw = Stopwatch.StartNew();
-        var result = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-timeout", OwnerBrain.Value), Ct);
+        var result = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-timeout", OwnerBrain.Value), ct: Ct);
         sw.Stop();
 
         Assert.Null(result);
@@ -554,7 +554,7 @@ public sealed class ConnectedComputeRouterFacts
 
         await router.RecordHeartbeatAsync(OwnerBrain, NewAdvertisement("drop-mid-job", "Flaky Laptop", ComputeConsentMode.AutoAll, true, clock.GetUtcNow()), Ct);
 
-        var result = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-mid", OwnerBrain.Value), Ct);
+        var result = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-mid", OwnerBrain.Value), ct: Ct);
 
         Assert.Null(result);
         var node = Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct));
@@ -578,7 +578,7 @@ public sealed class ConnectedComputeRouterFacts
 
         await router.RecordHeartbeatAsync(OwnerBrain, NewAdvertisement("healthy-pc", "Healthy PC", ComputeConsentMode.AutoAll, true, clock.GetUtcNow()), Ct);
 
-        var result = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-policy", OwnerBrain.Value), Ct);
+        var result = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-policy", OwnerBrain.Value), ct: Ct);
 
         Assert.NotNull(result);
         Assert.False(result!.Handled);
@@ -702,7 +702,7 @@ public sealed class ConnectedComputeRouterFacts
                 advertisedCapabilities: [ICodeSandbox.CapabilityId]),
             Ct);
 
-        var decision = await router.ResolveRouteAsync(OwnerBrain, Ct);
+        var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.ConnectedClient, decision.Target);
         Assert.NotNull(decision.Node);
         Assert.Equal("desktop-explicit-1", decision.Node!.MachineId);
@@ -710,7 +710,7 @@ public sealed class ConnectedComputeRouterFacts
         Assert.True(decision.Node.AdvertisesCodeSandbox);
         Assert.True(decision.Node.IsEligibleForSovereignCompute);
 
-        var response = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-explicit-1", OwnerBrain.Value), Ct);
+        var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-explicit-1", OwnerBrain.Value), ct: Ct);
         Assert.NotNull(response);
         Assert.True(response!.Handled);
         Assert.Equal("desktop-explicit-1", response.ExecutedByMachineId);
@@ -745,76 +745,155 @@ public sealed class ConnectedComputeRouterFacts
                 advertisedCapabilities: advertiseCodeSandbox ? [ICodeSandbox.CapabilityId] : []),
             Ct);
 
-        var decision = await router.ResolveRouteAsync(OwnerBrain, Ct);
+        var decision = await router.ResolveRouteAsync(ComputeLanes.Sandbox, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, decision.Target);
         Assert.Null(decision.Node);
 
-        var response = await router.TryExecuteOnConnectedClientAsync(OwnerBrain, NewSandboxRequest("job-skip-explicit", OwnerBrain.Value), Ct);
+        var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-skip-explicit", OwnerBrain.Value), ct: Ct);
         Assert.Null(response);
         Assert.Equal(0, transport.ProbeCalls);
         Assert.Equal(0, transport.ExecuteCalls);
     }
 
     [Fact]
-    public async Task RelayTransportProbeEnforcesExplicitToggleAndICodeSandboxCapability()
+    public async Task RelayProbeChecksEachLaneAgainstTheCachedNodeList()
     {
-        using var root = new TempDirectory("intochat-relay-probe-");
+        using var root = new TempDirectory("intochat-relay-lane-probe-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
         var credentials = new DeviceCredentials(new XorProtector(), Path.Combine(root.Path, "devices", "link.bin"));
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         await credentials.Write(new LinkSecrets(
             new Uri("https://relay.test/"),
-            "cred-probe",
-            "access-probe",
+            "cred-lane",
+            "access-lane",
             clock.GetUtcNow().AddHours(1),
-            "refresh-probe",
+            "refresh-lane",
             clock.GetUtcNow().AddDays(30),
             key.ExportPkcs8PrivateKey()), Ct);
 
-        using var relay = new FakeComputeRelayHandler
+        // The relay knows the PC withdrew sandbox consent and allows only the console.
+        var consoleOnly = NewAdvertisement(
+            "pc-console",
+            "Console PC",
+            ComputeConsentMode.ExplicitToggle,
+            sandboxReady: true,
+            clock.GetUtcNow(),
+            allowClientCodeSandbox: false,
+            advertisedCapabilities: [ClientComputeConsentPolicy.ConsoleCapability]) with { AllowConsole = true };
+        var nodeListCalls = 0;
+        var dispatched = new List<string>();
+        using var handler = new ScriptedHttpHandler((request, _) =>
         {
-            ComputeNodesResponse = new BrainComputeNodesResponse(
-                OwnerBrain.Value,
-                [
-                    NewAdvertisement(
-                        "desktop-ok",
-                        "Desktop OK",
-                        ComputeConsentMode.ExplicitToggle,
-                        sandboxReady: true,
-                        clock.GetUtcNow(),
-                        allowClientCodeSandbox: true,
-                        advertisedCapabilities: [ICodeSandbox.CapabilityId]),
-                    NewAdvertisement(
-                        "mobile-denied",
-                        "Mobile Denied",
-                        ComputeConsentMode.ExplicitToggle,
-                        sandboxReady: true,
-                        clock.GetUtcNow(),
-                        allowClientCodeSandbox: false,
-                        advertisedCapabilities: [ICodeSandbox.CapabilityId]),
-                ]),
-        };
-        using var http = new HttpClient(relay);
-        var cloud = new CloudClient(http, credentials, clock);
-        var brainRelay = new CloudBrainRelayClient(http, cloud, credentials);
-        var transport = new RelayConnectedComputeTransport(brainRelay);
+            var path = request.RequestUri!.AbsolutePath;
+            if (path == DeviceRoutes.ComputeNodes)
+            {
+                nodeListCalls++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new BrainComputeNodesResponse(OwnerBrain.Value, [consoleOnly]), DeviceWireJson.Default.BrainComputeNodesResponse),
+                        Encoding.UTF8,
+                        "application/json"),
+                });
+            }
 
-        var okNode = new ConnectedComputeNode(
-            BrainId: OwnerBrain.Value,
-            MachineId: "desktop-ok",
-            DeviceName: "Desktop OK",
-            ConsentMode: ComputeConsentMode.ExplicitToggle,
-            SandboxReady: true,
-            SandboxRuntime: "unit-host",
-            Status: ComputeNodeStatus.Online,
-            LastHeartbeatAt: clock.GetUtcNow(),
-            KeyThumbprint: null,
-            AllowClientCodeSandbox: true,
-            AdvertisedCapabilities: [ICodeSandbox.CapabilityId]);
-        var deniedNode = okNode with { MachineId = "mobile-denied", AllowClientCodeSandbox = false };
+            dispatched.Add(path);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(new PcResourceResponse(Ok: true, ResultJson: "{}"), DeviceWireJson.Default.PcResourceResponse),
+                    Encoding.UTF8,
+                    "application/json"),
+            });
+        });
+        using var http = new HttpClient(handler);
+        var brainRelay = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials);
+        var router = new ConnectedComputeRouter(brainRelay, clock: clock, transport: new RelayConnectedComputeTransport(brainRelay));
 
-        Assert.True(await transport.ProbeAsync(OwnerBrain, okNode, Ct));
-        Assert.False(await transport.ProbeAsync(OwnerBrain, deniedNode, Ct));
+        Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct));
+        Assert.Equal(1, nodeListCalls);
+
+        // A stale local heartbeat still claims sandbox consent; the probe trusts the relay's list for this lane and refuses.
+        await router.RecordHeartbeatAsync(
+            OwnerBrain,
+            consoleOnly with { AllowClientCodeSandbox = true, AdvertisedCapabilities = [ICodeSandbox.CapabilityId, ClientComputeConsentPolicy.ConsoleCapability] },
+            Ct);
+        var sandbox = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-console-only", OwnerBrain.Value), ct: Ct);
+
+        Assert.Null(sandbox);
+        Assert.Empty(dispatched);
+        Assert.Equal(1, nodeListCalls);
+
+        // The console lane is eligible in the same list, so it dispatches after one fresh node-list call.
+        var console = await router.TryExecuteAsync(
+            ComputeLanes.Console,
+            OwnerBrain,
+            new PcResourceRequest("job-console", OwnerBrain.Value, ClientComputeConsentPolicy.ConsoleCapability, "run", "{}"),
+            ct: Ct);
+
+        Assert.NotNull(console);
+        Assert.Equal("pc-console", console!.ExecutedByMachineId);
+        Assert.Equal([DeviceRoutes.ResourceDispatch], dispatched);
+        Assert.Equal(2, nodeListCalls);
+    }
+
+    [Fact]
+    public async Task OneDispatchListsRelayNodesAtMostOncePerCacheWindow()
+    {
+        using var root = new TempDirectory("intochat-relay-node-cache-");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
+        var credentials = new DeviceCredentials(new XorProtector(), Path.Combine(root.Path, "devices", "link.bin"));
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await credentials.Write(new LinkSecrets(
+            new Uri("https://relay.test/"),
+            "cred-cache",
+            "access-cache",
+            clock.GetUtcNow().AddHours(1),
+            "refresh-cache",
+            clock.GetUtcNow().AddDays(30),
+            key.ExportPkcs8PrivateKey()), Ct);
+
+        var nodeListCalls = 0;
+        var dispatchCalls = 0;
+        using var handler = new ScriptedHttpHandler((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath == DeviceRoutes.ComputeNodes)
+            {
+                nodeListCalls++;
+                var nodes = new BrainComputeNodesResponse(
+                    OwnerBrain.Value,
+                    [
+                        NewAdvertisement("pc-a", "PC A", ComputeConsentMode.AutoAll, sandboxReady: true, clock.GetUtcNow()),
+                        NewAdvertisement("pc-b", "PC B", ComputeConsentMode.AutoAll, sandboxReady: true, clock.GetUtcNow().AddSeconds(-1)),
+                    ]);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(nodes, DeviceWireJson.Default.BrainComputeNodesResponse), Encoding.UTF8, "application/json"),
+                });
+            }
+
+            // The first PC is gone; the relay fails it over to the second.
+            dispatchCalls++;
+            return Task.FromResult(dispatchCalls == 1
+                ? new HttpResponseMessage(HttpStatusCode.Gone)
+                : new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new ConnectedSandboxResponse(true, "{}", null, null), DeviceWireJson.Default.ConnectedSandboxResponse),
+                        Encoding.UTF8,
+                        "application/json"),
+                });
+        });
+        using var http = new HttpClient(handler);
+        var brainRelay = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials);
+        var router = new ConnectedComputeRouter(brainRelay, clock: clock, transport: new RelayConnectedComputeTransport(brainRelay));
+
+        var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-cache", OwnerBrain.Value), ct: Ct);
+
+        Assert.NotNull(response);
+        Assert.Equal("pc-b", response!.ExecutedByMachineId);
+        Assert.Equal(2, dispatchCalls);
+        Assert.Equal(1, nodeListCalls);
     }
 
     [Fact]
@@ -978,10 +1057,19 @@ public sealed class ConnectedComputeRouterFacts
             return probe(brainId, node, ct);
         }
 
-        public Task<ConnectedSandboxResponse?> ExecuteAsync(BrainId brainId, ConnectedComputeNode node, ConnectedSandboxRequest request, CancellationToken ct = default)
+        public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+            ComputeLane<TRequest, TResponse> lane,
+            BrainId brainId,
+            ConnectedComputeNode node,
+            TRequest request,
+            CancellationToken ct = default)
+            where TRequest : class
+            where TResponse : class
         {
             ExecuteCalls++;
-            return execute(brainId, node, request, ct);
+            return request is ConnectedSandboxRequest sandbox
+                ? await execute(brainId, node, sandbox, ct) as TResponse
+                : null;
         }
     }
 

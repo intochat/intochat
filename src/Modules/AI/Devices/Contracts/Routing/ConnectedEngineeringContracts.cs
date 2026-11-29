@@ -90,20 +90,6 @@ public interface IClientEngineeringConsent
 }
 
 /// <summary>
-/// Transport abstraction for dispatching Plane 2 self-improving engineering runs to an eligible
-/// online Paired PC advertising <c>AllowConnectedEngineering == true</c>.
-/// </summary>
-public interface IConnectedEngineeringTransport
-{
-    Task<ConnectedEngineeringResponse?> ExecuteEngineeringAsync(
-        BrainId brainId,
-        ConnectedComputeNode node,
-        ConnectedEngineeringRequest request,
-        Func<EngineeringStreamChunk, Task>? onProgress = null,
-        CancellationToken ct = default);
-}
-
-/// <summary>
 /// Executes a <see cref="ConnectedEngineeringRequest"/> locally on a Paired PC using isolated git worktrees,
 /// <c>AgentDevSlotsCandidateHost</c>, and <c>CandidateLiveVerifier</c>, pausing at <c>approval-gate</c>
 /// to return a SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and <see cref="EngineerVerificationReceipt"/>.

@@ -160,8 +160,17 @@ public sealed class CodeBlockConnectedComputeFacts
         public Task<bool> ProbeAsync(BrainId brainId, ConnectedComputeNode node, CancellationToken ct = default)
             => probe(brainId, node, ct);
 
-        public Task<ConnectedSandboxResponse?> ExecuteAsync(BrainId brainId, ConnectedComputeNode node, ConnectedSandboxRequest request, CancellationToken ct = default)
-            => execute(brainId, node, request, ct);
+        public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+            ComputeLane<TRequest, TResponse> lane,
+            BrainId brainId,
+            ConnectedComputeNode node,
+            TRequest request,
+            CancellationToken ct = default)
+            where TRequest : class
+            where TResponse : class
+            => request is ConnectedSandboxRequest sandbox
+                ? await execute(brainId, node, sandbox, ct) as TResponse
+                : null;
     }
 
     private sealed class FallbackSandboxBridge : ISandboxRuntimeBridge

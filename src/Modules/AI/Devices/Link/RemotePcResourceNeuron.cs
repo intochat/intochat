@@ -262,7 +262,8 @@ internal sealed class RemotePcResourceNeuron(IServiceProvider services) : Neuron
                 ApprovalPlanId: planIdTrimmed),
             DeviceWireJson.Default.ConsoleResourcePayload);
 
-        var response = await Router.TryExecuteResourceOnConnectedClientAsync(
+        var response = await Router.TryExecuteAsync(
+            ComputeLanes.Console,
             Id.Brain,
             new PcResourceRequest(
                 JobId: NewJobId(),
@@ -316,7 +317,8 @@ internal sealed class RemotePcResourceNeuron(IServiceProvider services) : Neuron
         CancellationToken ct)
     {
         var payloadJson = JsonSerializer.Serialize(payload, DeviceWireJson.Default.FolderResourcePayload);
-        var response = await Router.TryExecuteResourceOnConnectedClientAsync(
+        var response = await Router.TryExecuteAsync(
+            ComputeLanes.Folders,
             Id.Brain,
             new PcResourceRequest(
                 JobId: NewJobId(),

@@ -561,15 +561,23 @@ public sealed class ConnectedClientComputeIntegrationFacts
         public Task<bool> ProbeAsync(BrainId brainId, ConnectedComputeNode node, CancellationToken ct = default)
             => Task.FromResult(node.IsEligibleForSovereignCompute);
 
-        public async Task<ConnectedSandboxResponse?> ExecuteAsync(
+        public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+            ComputeLane<TRequest, TResponse> lane,
             BrainId brainId,
             ConnectedComputeNode node,
-            ConnectedSandboxRequest request,
+            TRequest request,
             CancellationToken ct = default)
+            where TRequest : class
+            where TResponse : class
         {
             ExecuteCount++;
-            var response = await executor.ExecuteAsync(request, ct);
-            return response with { ExecutedByMachineId = node.MachineId };
+            if (request is not ConnectedSandboxRequest sandbox)
+            {
+                return null;
+            }
+
+            var response = await executor.ExecuteAsync(sandbox, ct);
+            return (response with { ExecutedByMachineId = node.MachineId }) as TResponse;
         }
     }
 
@@ -581,12 +589,15 @@ public sealed class ConnectedClientComputeIntegrationFacts
             return true;
         }
 
-        public Task<ConnectedSandboxResponse?> ExecuteAsync(
+        public Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+            ComputeLane<TRequest, TResponse> lane,
             BrainId brainId,
             ConnectedComputeNode node,
-            ConnectedSandboxRequest request,
+            TRequest request,
             CancellationToken ct = default)
-            => Task.FromResult<ConnectedSandboxResponse?>(null);
+            where TRequest : class
+            where TResponse : class
+            => Task.FromResult<TResponse?>(null);
     }
 
     private sealed class MockCloudSandboxHandler : HttpMessageHandler

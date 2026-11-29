@@ -10,12 +10,13 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.Devices.Link;
 
 /// <summary>
-/// Authenticated relay transport for probing and dispatching Plane 1 scoped sandbox execution
-/// and Mode B PC resource requests to an owner's connected local client.
+/// Authenticated relay transport dispatching any <see cref="ComputeLane{TRequest,TResponse}"/> to an owner's connected client.
+/// Lane eligibility is checked by <see cref="ConnectedComputeRouter"/> against its cached relay node list, so the probe
+/// only confirms the relay is configured.
 /// </summary>
 internal sealed class RelayConnectedComputeTransport(
     ICloudBrainRelayClient relay,
-    IOptionsMonitor<DevicesOptions>? options = null) : IConnectedComputeTransport, IConnectedResourceTransport, IConnectedEngineeringTransport
+    IOptionsMonitor<DevicesOptions>? options = null) : IConnectedComputeTransport
 {
     public async Task<bool> ProbeAsync(
         BrainId brainId,
@@ -23,37 +24,19 @@ internal sealed class RelayConnectedComputeTransport(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (!await relay.IsConfiguredAsync(ct).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        var response = await relay.BrainComputeNodesAsync(brainId.Value, ct).ConfigureAwait(false);
-        if (response is null || !string.Equals(response.Brain, brainId.Value, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        return response.Nodes.Any(advertised =>
-            string.Equals(advertised.MachineId, node.MachineId, StringComparison.Ordinal)
-            && (ClientComputeConsentPolicy.IsEligibleForCodeSandbox(
-                    advertised.ConsentMode,
-                    advertised.AllowClientCodeSandbox,
-                    advertised.SandboxReady,
-                    advertised.AdvertisedCapabilities)
-                || (advertised.AllowWindowsFolderGateway && ClientComputeConsentPolicy.HasWindowsFolderGatewayCapability(advertised.AdvertisedCapabilities))
-                || (advertised.AllowConsole && ClientComputeConsentPolicy.HasConsoleCapability(advertised.AdvertisedCapabilities))
-                || ClientComputeConsentPolicy.IsEligibleForConnectedEngineering(
-                    advertised.AllowConnectedEngineering,
-                    advertised.AdvertisedCapabilities)));
+        return await relay.IsConfiguredAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task<ConnectedSandboxResponse?> ExecuteAsync(
+    public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
         ConnectedComputeNode node,
-        ConnectedSandboxRequest request,
+        TRequest request,
         CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class
     {
+        ArgumentNullException.ThrowIfNull(lane);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(request);
         if (!await relay.IsConfiguredAsync(ct).ConfigureAwait(false))
@@ -61,46 +44,11 @@ internal sealed class RelayConnectedComputeTransport(
             return null;
         }
 
-        var timeoutMs = Math.Clamp(options?.CurrentValue.Compute.AvailabilityTimeoutMs ?? 400, 50, 500);
-        var dispatch = new BrainSandboxDispatchRequest(brainId.Value, node.MachineId, request);
-        return await relay.DispatchBrainSandboxAsync(dispatch, TimeSpan.FromMilliseconds(timeoutMs), ct).ConfigureAwait(false);
-    }
-
-    public async Task<PcResourceResponse?> ExecuteResourceAsync(
-        BrainId brainId,
-        ConnectedComputeNode node,
-        PcResourceRequest request,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        ArgumentNullException.ThrowIfNull(request);
-        if (!await relay.IsConfiguredAsync(ct).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var executionTimeout = TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 5, 270) + 10);
-        var dispatch = new BrainResourceDispatchRequest(brainId.Value, node.MachineId, request);
-        return await relay.DispatchBrainResourceAsync(dispatch, executionTimeout, ct).ConfigureAwait(false);
-    }
-
-    public async Task<ConnectedEngineeringResponse?> ExecuteEngineeringAsync(
-        BrainId brainId,
-        ConnectedComputeNode node,
-        ConnectedEngineeringRequest request,
-        Func<EngineeringStreamChunk, Task>? onProgress = null,
-        CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        ArgumentNullException.ThrowIfNull(request);
-        if (!await relay.IsConfiguredAsync(ct).ConfigureAwait(false))
-        {
-            return null;
-        }
-
-        var executionTimeout = TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 15, 900));
-        var dispatch = new BrainEngineeringDispatchRequest(brainId.Value, node.MachineId, request);
-        return await relay.DispatchBrainEngineeringAsync(dispatch, executionTimeout, onProgress, ct).ConfigureAwait(false);
+        var availability = TimeSpan.FromMilliseconds(Math.Clamp(
+            options?.CurrentValue.Compute.AvailabilityTimeoutMs ?? (int)IConnectedComputeRouter.DefaultAvailabilityTimeout.TotalMilliseconds,
+            50,
+            500));
+        return await relay.DispatchAsync(lane, brainId.Value, node.MachineId, request, availability, ct).ConfigureAwait(false);
     }
 }
 
@@ -115,15 +63,16 @@ internal sealed class ConnectedComputeRouter(
     IOptionsMonitor<DevicesOptions>? options = null,
     TimeProvider? clock = null,
     IConnectedComputeTransport? transport = null,
-    ILogger<ConnectedComputeRouter>? logger = null,
-    IConnectedResourceTransport? resourceTransport = null,
-    IConnectedEngineeringTransport? engineeringTransport = null) : IConnectedComputeRouter
+    ILogger<ConnectedComputeRouter>? logger = null) : IConnectedComputeRouter
 {
     internal static readonly TimeSpan RelayCacheFor = TimeSpan.FromSeconds(5);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, TrackedComputeNode>> _nodesByBrain = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _relayRefreshedAt = new(StringComparer.Ordinal);
+
+    // The relay's last node list per brain (null when it could not answer); probes check lane eligibility against it.
+    private readonly ConcurrentDictionary<string, BrainComputeNodesResponse?> _relaySnapshots = new(StringComparer.Ordinal);
 
     internal TimeSpan HeartbeatTtl
     {
@@ -284,32 +233,41 @@ internal sealed class ConnectedComputeRouter(
             .ThenBy(static n => n.MachineId, StringComparer.Ordinal)];
     }
 
-    public async Task<ComputeRouteDecision> ResolveRouteAsync(
+    public async Task<ComputeRouteDecision> ResolveRouteAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
         CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class
     {
+        ArgumentNullException.ThrowIfNull(lane);
         var nodes = await ListNodesAsync(brainId, ct).ConfigureAwait(false);
-        var eligible = nodes.FirstOrDefault(static n => n.IsEligibleForSovereignCompute);
+        var eligible = EligibleFor(lane, nodes).FirstOrDefault();
         if (eligible is not null)
         {
             return new ComputeRouteDecision(
                 ComputeExecutionTarget.ConnectedClient,
                 eligible,
-                $"Routing sovereign Plane 1 compute (ICodeSandbox) to connected {eligible.ConsentMode} client '{eligible.DeviceName}' ({eligible.MachineId}).");
+                $"Routing {lane.Target} to connected {eligible.ConsentMode} client '{eligible.DeviceName}' ({eligible.MachineId}).");
         }
 
         var reason = nodes.Length == 0
-            ? "No connected compute nodes registered for brain; falling back to cloud or local sandbox."
-            : "No online consented ICodeSandbox client available; falling back to cloud or local sandbox.";
+            ? $"No connected compute nodes registered for brain; falling back to {lane.Fallback}."
+            : $"No online connected client consents to {lane.Name}; falling back to {lane.Fallback}.";
 
         return new ComputeRouteDecision(ComputeExecutionTarget.CloudSandbox, null, reason);
     }
 
-    public async Task<ConnectedSandboxResponse?> TryExecuteOnConnectedClientAsync(
+    public async Task<TResponse?> TryExecuteAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
-        ConnectedSandboxRequest request,
+        TRequest request,
+        string? preferredMachineId = null,
         CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class
     {
+        ArgumentNullException.ThrowIfNull(lane);
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
@@ -320,82 +278,20 @@ internal sealed class ConnectedComputeRouter(
         }
 
         var nodes = await ListNodesAsync(brainId, ct).ConfigureAwait(false);
-        var candidates = nodes.Where(static n => n.IsEligibleForSovereignCompute).ToArray();
-        if (candidates.Length == 0)
-        {
-            return null;
-        }
-
-        var availabilityBudget = AvailabilityTimeout;
-        foreach (var candidate in candidates)
-        {
-            if (!await ProbeWithinBudgetAsync(brainId, candidate, availabilityBudget, ct).ConfigureAwait(false))
-            {
-                await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
-                continue;
-            }
-
-            try
-            {
-                var response = await transport.ExecuteAsync(brainId, candidate, request, ct).ConfigureAwait(false);
-                if (response is null)
-                {
-                    await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
-                    continue;
-                }
-
-                return string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-                    ? response with { ExecutedByMachineId = candidate.MachineId }
-                    : response;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
-            {
-                (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
-                    error,
-                    $"connected client '{candidate.MachineId}' failed during sandbox dispatch for brain '{brainId.Value}'; falling back");
-                await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
-            }
-        }
-
-        return null;
-    }
-
-    public async Task<PcResourceResponse?> TryExecuteResourceOnConnectedClientAsync(
-        BrainId brainId,
-        PcResourceRequest request,
-        string? preferredMachineId = null,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
-        ArgumentNullException.ThrowIfNull(request);
-        ct.ThrowIfCancellationRequested();
-
-        var effectiveResourceTransport = resourceTransport ?? transport as IConnectedResourceTransport;
-        if (effectiveResourceTransport is null)
-        {
-            return null;
-        }
-
-        var nodes = await ListNodesAsync(brainId, ct).ConfigureAwait(false);
-        var isConsole = string.Equals(request.Capability, ClientComputeConsentPolicy.ConsoleCapability, StringComparison.Ordinal);
-        var candidates = nodes
-            .Where(n => isConsole ? n.IsEligibleForConsole : n.IsEligibleForWindowsFolderGateway)
-            .Where(n => string.IsNullOrWhiteSpace(preferredMachineId)
-                || string.Equals(n.MachineId, preferredMachineId.Trim(), StringComparison.Ordinal))
+        var preferred = preferredMachineId?.Trim();
+        var candidates = EligibleFor(lane, nodes)
+            .Where(n => string.IsNullOrEmpty(preferred) || string.Equals(n.MachineId, preferred, StringComparison.Ordinal))
             .ToArray();
         if (candidates.Length == 0)
         {
             return null;
         }
 
+        var snapshot = await RelaySnapshotAsync(brainId, ct).ConfigureAwait(false);
         var availabilityBudget = AvailabilityTimeout;
         foreach (var candidate in candidates)
         {
-            if (transport is not null && !await ProbeWithinBudgetAsync(brainId, candidate, availabilityBudget, ct).ConfigureAwait(false))
+            if (!await ProbeWithinBudgetAsync(lane, brainId, candidate, snapshot, availabilityBudget, ct).ConfigureAwait(false))
             {
                 await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
                 continue;
@@ -403,16 +299,14 @@ internal sealed class ConnectedComputeRouter(
 
             try
             {
-                var response = await effectiveResourceTransport.ExecuteResourceAsync(brainId, candidate, request, ct).ConfigureAwait(false);
+                var response = await transport.ExecuteAsync(lane, brainId, candidate, request, ct).ConfigureAwait(false);
                 if (response is null)
                 {
                     await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
                     continue;
                 }
 
-                return string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-                    ? response with { ExecutedByMachineId = candidate.MachineId }
-                    : response;
+                return lane.StampExecutedBy(response, candidate.MachineId);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -422,98 +316,7 @@ internal sealed class ConnectedComputeRouter(
             {
                 (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
                     error,
-                    $"connected client '{candidate.MachineId}' failed during Mode B resource dispatch for brain '{brainId.Value}'");
-                await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
-            }
-        }
-
-        return null;
-    }
-
-    public async Task<ComputeRouteDecision> ResolveEngineeringRouteAsync(
-        BrainId brainId,
-        CancellationToken ct = default)
-    {
-        var nodes = await ListNodesAsync(brainId, ct).ConfigureAwait(false);
-        var eligible = nodes
-            .Where(static n => n.IsEligibleForConnectedEngineering)
-            .OrderByDescending(static n => n.LastHeartbeatAt)
-            .ThenBy(static n => n.MachineId, StringComparer.Ordinal)
-            .FirstOrDefault();
-
-        if (eligible is not null)
-        {
-            return new ComputeRouteDecision(
-                ComputeExecutionTarget.ConnectedClient,
-                eligible,
-                $"Routing Plane 2 self-improving engineering (IEngineerRuns) to Paired PC '{eligible.DeviceName}' ({eligible.MachineId}) [$0 Azure compute].");
-        }
-
-        var reason = nodes.Length == 0
-            ? "No connected Paired PC registered for brain; falling back to local AgentDevSlots or Cloud ACA Job."
-            : "No online Paired PC with AllowConnectedEngineering enabled; falling back to local AgentDevSlots or Cloud ACA Job.";
-
-        return new ComputeRouteDecision(ComputeExecutionTarget.CloudSandbox, null, reason);
-    }
-
-    public async Task<ConnectedEngineeringResponse?> TryExecuteEngineeringOnConnectedClientAsync(
-        BrainId brainId,
-        ConnectedEngineeringRequest request,
-        Func<EngineeringStreamChunk, Task>? onProgress = null,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
-        ArgumentNullException.ThrowIfNull(request);
-        ct.ThrowIfCancellationRequested();
-
-        var effectiveTransport = engineeringTransport ?? transport as IConnectedEngineeringTransport;
-        if (effectiveTransport is null)
-        {
-            return null;
-        }
-
-        var nodes = await ListNodesAsync(brainId, ct).ConfigureAwait(false);
-        var candidates = nodes
-            .Where(static n => n.IsEligibleForConnectedEngineering)
-            .OrderByDescending(static n => n.LastHeartbeatAt)
-            .ThenBy(static n => n.MachineId, StringComparer.Ordinal)
-            .ToArray();
-        if (candidates.Length == 0)
-        {
-            return null;
-        }
-
-        var availabilityBudget = AvailabilityTimeout;
-        foreach (var candidate in candidates)
-        {
-            if (transport is not null && !await ProbeWithinBudgetAsync(brainId, candidate, availabilityBudget, ct).ConfigureAwait(false))
-            {
-                await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
-                continue;
-            }
-
-            try
-            {
-                var response = await effectiveTransport.ExecuteEngineeringAsync(brainId, candidate, request, onProgress, ct).ConfigureAwait(false);
-                if (response is null)
-                {
-                    await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
-                    continue;
-                }
-
-                return string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-                    ? response with { ExecutedByMachineId = candidate.MachineId }
-                    : response;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception error) when (IsDisconnectOrUnavailable(error, ct))
-            {
-                (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
-                    error,
-                    $"connected client '{candidate.MachineId}' failed during Plane 2 engineering dispatch for brain '{brainId.Value}'; falling back");
+                    $"connected client '{candidate.MachineId}' failed during {lane.Name} dispatch for brain '{brainId.Value}'; falling back");
                 await MarkOfflineAsync(brainId, candidate.MachineId, ct).ConfigureAwait(false);
             }
         }
@@ -531,12 +334,23 @@ internal sealed class ConnectedComputeRouter(
         return result;
     }
 
-    private async Task<bool> ProbeWithinBudgetAsync(
+    // A linked relay is the authority on what each node consents to now: a candidate its last node list does not show
+    // as eligible for this lane is refused before dispatch, whatever the local registry last heard.
+    private async Task<bool> ProbeWithinBudgetAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
         ConnectedComputeNode candidate,
+        RelaySnapshot snapshot,
         TimeSpan availabilityBudget,
         CancellationToken ct)
+        where TRequest : class
+        where TResponse : class
     {
+        if (snapshot.Linked && !snapshot.ListsEligible(candidate, lane))
+        {
+            return false;
+        }
+
         using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         probeCts.CancelAfter(availabilityBudget);
 
@@ -555,6 +369,17 @@ internal sealed class ConnectedComputeRouter(
                 $"connected client '{candidate.MachineId}' unavailable or timed out ({availabilityBudget.TotalMilliseconds:F0} ms budget) for brain '{brainId.Value}'");
             return false;
         }
+    }
+
+    private async Task<RelaySnapshot> RelaySnapshotAsync(BrainId brainId, CancellationToken ct)
+    {
+        if (relay is null || !await relay.IsConfiguredAsync(ct).ConfigureAwait(false))
+        {
+            return new RelaySnapshot(Linked: false, Answer: null);
+        }
+
+        _relaySnapshots.TryGetValue(brainId.Value, out var answer);
+        return new RelaySnapshot(Linked: true, answer);
     }
 
     private async Task RefreshFromRelayIfLinkedAsync(BrainId brainId, CancellationToken ct)
@@ -579,8 +404,11 @@ internal sealed class ConnectedComputeRouter(
             _relayRefreshedAt[brainId.Value] = now;
             if (answer is null || !string.Equals(answer.Brain, brainId.Value, StringComparison.Ordinal))
             {
+                _relaySnapshots[brainId.Value] = null;
                 return;
             }
+
+            _relaySnapshots[brainId.Value] = answer;
 
             foreach (var advertised in answer.Nodes)
             {
@@ -604,11 +432,23 @@ internal sealed class ConnectedComputeRouter(
         catch (Exception error) when (IsDisconnectOrUnavailable(error, ct) || error is InvalidDataException or JsonException)
         {
             _relayRefreshedAt[brainId.Value] = now;
+            _relaySnapshots[brainId.Value] = null;
             (logger ?? OsConsoleLog.For<ConnectedComputeRouter>()).LogSwallowed(
                 error,
                 $"refreshing connected compute nodes from relay for brain '{brainId.Value}'");
         }
     }
+
+    // Freshest heartbeat first, so failover tries the node most likely to still be reachable.
+    private static IEnumerable<ConnectedComputeNode> EligibleFor<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
+        ConnectedComputeNode[] nodes)
+        where TRequest : class
+        where TResponse : class
+        => nodes
+            .Where(lane.IsEligible)
+            .OrderByDescending(static n => n.LastHeartbeatAt)
+            .ThenBy(static n => n.MachineId, StringComparer.Ordinal);
 
     private static bool IsDisconnectOrUnavailable(Exception error, CancellationToken callerCt)
         => error is HttpRequestException
@@ -638,6 +478,38 @@ internal sealed class ConnectedComputeRouter(
             ConsentedFolderLabels: tracked.ConsentedFolderLabels,
             ConsoleRequiresPersonApproval: tracked.ConsoleRequiresPersonApproval,
             AllowConnectedEngineering: tracked.AllowConnectedEngineering);
+    }
+
+    // The relay's node list as this dispatch saw it. Linked without an answer means the relay could not list nodes,
+    // so no candidate can be confirmed.
+    private readonly record struct RelaySnapshot(bool Linked, BrainComputeNodesResponse? Answer)
+    {
+        public bool ListsEligible<TRequest, TResponse>(ConnectedComputeNode candidate, ComputeLane<TRequest, TResponse> lane)
+            where TRequest : class
+            where TResponse : class
+            => Answer is { } answer
+                && answer.Nodes.Any(advertised =>
+                    string.Equals(advertised.MachineId, candidate.MachineId, StringComparison.Ordinal)
+                    && lane.IsEligible(AsOnlineNode(answer.Brain, advertised)));
+
+        private static ConnectedComputeNode AsOnlineNode(string brain, ComputeCapabilityAdvertisement advertised)
+            => new(
+                BrainId: brain,
+                MachineId: advertised.MachineId,
+                DeviceName: advertised.DeviceName,
+                ConsentMode: advertised.ConsentMode,
+                SandboxReady: advertised.SandboxReady,
+                SandboxRuntime: advertised.SandboxRuntime,
+                Status: ComputeNodeStatus.Online,
+                LastHeartbeatAt: advertised.HeartbeatAt,
+                KeyThumbprint: advertised.KeyThumbprint,
+                AllowClientCodeSandbox: advertised.AllowClientCodeSandbox,
+                AdvertisedCapabilities: advertised.AdvertisedCapabilities,
+                AllowWindowsFolderGateway: advertised.AllowWindowsFolderGateway,
+                AllowConsole: advertised.AllowConsole,
+                ConsentedFolderLabels: advertised.ConsentedFolderLabels,
+                ConsoleRequiresPersonApproval: advertised.ConsoleRequiresPersonApproval,
+                AllowConnectedEngineering: advertised.AllowConnectedEngineering);
     }
 
     private sealed record TrackedComputeNode(

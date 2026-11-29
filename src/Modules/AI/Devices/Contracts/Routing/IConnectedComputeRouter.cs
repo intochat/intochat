@@ -453,7 +453,7 @@ public interface IClientCodeSandboxConsent
 }
 
 /// <summary>
-/// Transport abstraction for probing reachability and executing a scoped sandbox job on a connected client node.
+/// Transport for probing a connected client node and dispatching a request on any <see cref="ComputeLane{TRequest,TResponse}"/> to it.
 /// </summary>
 public interface IConnectedComputeTransport
 {
@@ -463,12 +463,15 @@ public interface IConnectedComputeTransport
         ConnectedComputeNode node,
         CancellationToken ct = default);
 
-    /// <summary>Dispatches a scoped sandbox execution request to the connected client's local UnitHost.</summary>
-    Task<ConnectedSandboxResponse?> ExecuteAsync(
+    /// <summary>Dispatches <paramref name="request"/> on <paramref name="lane"/>; null when the node is unavailable.</summary>
+    Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
         ConnectedComputeNode node,
-        ConnectedSandboxRequest request,
-        CancellationToken ct = default);
+        TRequest request,
+        CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class;
 }
 
 /// <summary>
@@ -524,54 +527,51 @@ public interface IConnectedComputeRouter
         BrainId brainId,
         CancellationToken ct = default);
 
-    /// <summary>Resolves whether execution for <paramref name="brainId"/> should target a connected client or fall back.</summary>
-    Task<ComputeRouteDecision> ResolveRouteAsync(
+    /// <summary>Resolves whether work on <paramref name="lane"/> for <paramref name="brainId"/> should target a connected client or fall back.</summary>
+    Task<ComputeRouteDecision> ResolveRouteAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
-        CancellationToken ct = default);
+        CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class;
 
     /// <summary>
-    /// Attempts to execute a scoped sandbox script on an online <see cref="ComputeConsentMode.AutoAll"/> connected client.
-    /// Returns <see langword="null"/> if no eligible device is online or if the client disconnects/times out
-    /// within the &lt;500 ms availability budget, signaling transparent fallback to Cloud Sandbox or local UnitHost.
+    /// Runs <paramref name="request"/> on the first online node eligible for <paramref name="lane"/> (optionally only
+    /// <paramref name="preferredMachineId"/>), failing over between nodes. Returns <see langword="null"/> when no eligible
+    /// node is online or every candidate disconnects or times out, signaling transparent fallback.
     /// </summary>
+    Task<TResponse?> TryExecuteAsync<TRequest, TResponse>(
+        ComputeLane<TRequest, TResponse> lane,
+        BrainId brainId,
+        TRequest request,
+        string? preferredMachineId = null,
+        CancellationToken ct = default)
+        where TRequest : class
+        where TResponse : class;
+
+    /// <summary>Plane 1 sandbox route decision (<see cref="ComputeLanes.Sandbox"/>).</summary>
+    Task<ComputeRouteDecision> ResolveRouteAsync(BrainId brainId, CancellationToken ct = default)
+        => ResolveRouteAsync(ComputeLanes.Sandbox, brainId, ct);
+
+    /// <summary>Runs a scoped Plane 1 sandbox job on a connected client (<see cref="ComputeLanes.Sandbox"/>).</summary>
     Task<ConnectedSandboxResponse?> TryExecuteOnConnectedClientAsync(
         BrainId brainId,
         ConnectedSandboxRequest request,
-        CancellationToken ct = default);
-
-    /// <summary>
-    /// Dispatches a Mode B PC resource operation (consented folder or [PersonOnly]-approved console)
-    /// to an online consented connected PC. Returns <see langword="null"/> if no eligible device is online.
-    /// </summary>
-    Task<PcResourceResponse?> TryExecuteResourceOnConnectedClientAsync(
-        BrainId brainId,
-        PcResourceRequest request,
-        string? preferredMachineId = null,
         CancellationToken ct = default)
-        => Task.FromResult<PcResourceResponse?>(null);
+        => TryExecuteAsync(ComputeLanes.Sandbox, brainId, request, preferredMachineId: null, ct);
+
+    /// <summary>Plane 2 engineering route decision (<see cref="ComputeLanes.Engineering"/>).</summary>
+    Task<ComputeRouteDecision> ResolveEngineeringRouteAsync(BrainId brainId, CancellationToken ct = default)
+        => ResolveRouteAsync(ComputeLanes.Engineering, brainId, ct);
 
     /// <summary>
-    /// Resolves whether a Plane 2 self-improving engineering run for <paramref name="brainId"/> should route to
-    /// an eligible online Paired PC advertising <c>AllowConnectedEngineering == true</c> (Tier 1, $0 Azure compute)
-    /// or fall back to local/cloud candidate hosts (Tier 2 / Tier 3).
-    /// </summary>
-    Task<ComputeRouteDecision> ResolveEngineeringRouteAsync(
-        BrainId brainId,
-        CancellationToken ct = default)
-        => Task.FromResult(new ComputeRouteDecision(
-            ComputeExecutionTarget.CloudSandbox,
-            null,
-            "Connected PC engineering relay is not configured; falling back to local or cloud candidate host."));
-
-    /// <summary>
-    /// Dispatches a Plane 2 self-improving engineering job (<c>pauseAtApprovalGate: true</c>) to an online Paired PC
-    /// advertising <c>AllowConnectedEngineering == true</c>. Returns <see langword="null"/> when no eligible PC is online,
-    /// consent is disabled, or the PC disconnects within the availability probe budget.
+    /// Dispatches a Plane 2 engineering job (<c>pauseAtApprovalGate: true</c>) to an online Paired PC advertising
+    /// <c>AllowConnectedEngineering == true</c> (<see cref="ComputeLanes.Engineering"/>).
     /// </summary>
     Task<ConnectedEngineeringResponse?> TryExecuteEngineeringOnConnectedClientAsync(
         BrainId brainId,
         ConnectedEngineeringRequest request,
         Func<EngineeringStreamChunk, Task>? onProgress = null,
         CancellationToken ct = default)
-        => Task.FromResult<ConnectedEngineeringResponse?>(null);
+        => TryExecuteAsync(ComputeLanes.EngineeringReportingTo(onProgress), brainId, request, preferredMachineId: null, ct);
 }

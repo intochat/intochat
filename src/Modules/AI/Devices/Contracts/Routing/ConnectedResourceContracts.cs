@@ -110,16 +110,6 @@ public interface IClientResourceConsent
     void SetAllowConsole(bool allow);
 }
 
-/// <summary>Transport abstraction for dispatching Mode B PC resource operations to a connected client.</summary>
-public interface IConnectedResourceTransport
-{
-    Task<PcResourceResponse?> ExecuteResourceAsync(
-        BrainId brainId,
-        ConnectedComputeNode node,
-        PcResourceRequest request,
-        CancellationToken ct = default);
-}
-
 /// <summary>
 /// Executes a Mode B <see cref="PcResourceRequest"/> locally on a Windows PC, enforcing
 /// <c>PathConfinement.Resolve</c> against user-consented roots and verifying <c>[PersonOnly]</c> approval
