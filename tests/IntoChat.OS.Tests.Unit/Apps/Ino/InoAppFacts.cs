@@ -137,7 +137,7 @@ public sealed class InoAppFacts
         var replacement = Assert.Single(convView.Entries.OfType<Said>(), static s => s.By is Participant.Assistant);
         Assert.Equal(EntryIds.Reply("run-1"), replacement.Replaces);
         Assert.Equal("Recovered answer.", replacement.Text);
-        Assert.Contains("Recovered answer.", Texts(InoDrawing.Screen(ino)));
+        Assert.Contains("Recovered answer.", await InoDrawing.ThreadTexts(os, Brain));
     }
 
     [Fact]
@@ -541,7 +541,7 @@ public sealed class InoAppFacts
 
         Assert.Equal(InoModel.Ready, ino.App.State.Status);
         Assert.Null(ino.App.State.ActiveRunId);
-        Assert.Contains("Hi from the background", Texts(InoDrawing.Screen(ino)));
+        Assert.Contains("Hi from the background", await InoDrawing.ThreadTexts(os, Brain));
         Assert.Equal(("ino", 1_000L), FakeCompute.Records.Single());
     }
 
@@ -1152,6 +1152,29 @@ public sealed class InoAppFacts
         Assert.Equal(("Earlier conversation is in the archive.", "migration"), post);
         Assert.Equal(0, RecordingConversation.Says);
         Assert.False(string.IsNullOrEmpty(ino.App.State.AgentKey));
+    }
+
+    [Fact]
+    public async Task A_turn_that_fails_to_start_leaves_no_sending_bubble_and_the_composer_open()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
+        await using var os = TestOS.Local();
+        os.RegisterCatalog();
+        os.Register<RecordingConversation>();
+        RecordingConversation.Reset();
+        var ino = await os.Install<InoApp>();
+
+        await ino.Request("send", new InoSend("hello"));
+
+        Assert.Equal(1, RecordingConversation.Says);
+        Assert.Null(ino.App.State.Pending);
+        var thread = await InoDrawing.ThreadView(os, Brain);
+        Assert.DoesNotContain(thread.Messages, static m => m.Status == "sending");
+
+        // The thread took the props of the failed start: it accepts the next message instead of refusing it as disabled.
+        await os.Get<IScreen>(new NeuronId(Brain, "app.ino", "default")).ClickChild(InoView.ConversationKey, "composer", "hello again");
+        await os.Idle();
+        Assert.Equal(2, RecordingConversation.Says);
     }
 
     [Fact]

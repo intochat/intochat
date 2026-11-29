@@ -178,8 +178,17 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         IReadOnlyDictionary<string, AppManifest?>? appManifests = null,
         string? linksJson = null)
     {
+        var previous = State;
         var clean = next with { Messages = null };
         await ApplyDecisionAsync(Decision.Accept(clean));
+        if (liveView is null)
+        {
+            // The thread takes its composer, stop and retry from the props routed with an import, so a change to what the state
+            // draws there (a pending bubble, a failed start) writes the thread again from the conversation, read now.
+            if (!ThreadInputsChanged(previous, clean)) { return; }
+            (liveView, linksJson, appManifests) = await ReadThreadInputsAsync(clean.ConversationId);
+        }
+
         var thread = InoView.Thread(clean, liveView, appManifests, linksJson);
         var viewKnown = liveView is not null;
         if (!viewKnown && thread.Count == 0) { return; }
@@ -200,6 +209,31 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
                 await ApplyDecisionAsync(Decision.Accept(clean with { ThreadFailureText = ThreadFailure }));
             }
         }
+    }
+
+    // Compared as wire JSON: the messages and props hold lists, which records compare by reference.
+    private static bool ThreadInputsChanged(InoAppState previous, InoAppState next)
+        => !string.Equals(previous.ConversationId, next.ConversationId, StringComparison.Ordinal)
+            || !string.Equals(ThreadInputsWire(previous), ThreadInputsWire(next), StringComparison.Ordinal);
+
+    private static string ThreadInputsWire(InoAppState s)
+        => DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(InoView.Thread(s, null), typeof(IReadOnlyList<ThreadMessage>)).GetRawText()
+            + DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(InoView.ThreadProps(s, null, s.RuntimeVoice, s.ThreadFailureText), typeof(ChatThreadProps)).GetRawText();
+
+    private async Task<(ConversationView? View, string? LinksJson, IReadOnlyDictionary<string, AppManifest?> AppManifests)> ReadThreadInputsAsync(string conversationId)
+    {
+        var view = await Messenger.ReadConversationAsync(conversationId);
+        if (view is null || !string.Equals(view.Id.Value, conversationId, StringComparison.Ordinal))
+        {
+            return (null, null, new Dictionary<string, AppManifest?>(StringComparer.Ordinal));
+        }
+
+        var linksJson = InoThread.HasLinkPosts(view) ? await Messenger.ReadLinksJsonAsync() : null;
+        var referenced = InoThread.ReferencedAppNames(view, linksJson);
+        IReadOnlyDictionary<string, AppManifest?> appManifests = referenced.Count > 0
+            ? await Specialists.ReadAppManifestsAsync([.. referenced])
+            : new Dictionary<string, AppManifest?>(StringComparer.Ordinal);
+        return (view, linksJson, appManifests);
     }
 
     private Task SendToThread(ImportMessages command)
@@ -786,7 +820,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         ArgumentNullException.ThrowIfNull(request);
         var sql = string.IsNullOrWhiteSpace(request.Sql) ? InoDataCards.DefaultSql : request.Sql.Trim();
         var database = string.IsNullOrWhiteSpace(State.ConnectedDatabase) ? InoDataCards.DefaultDatabase : State.ConnectedDatabase;
-        var outcome = await WorkspaceTools.QueryDbAsync(sql, database, Context.Caller?.Brain ?? default);
+        var outcome = await WorkspaceTools.QueryDbAsync(sql, database);
         await Commit(outcome.Succeeded && outcome.Result is not null
             ? InoModel.DecideQueryDbSuccess(State, outcome.Result, database)
             : State with { Status = $"Could not run the query: {outcome.ErrorMessage}" });
@@ -955,16 +989,11 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
     private async Task RefreshConversationAsync()
     {
-        var incoming = await Messenger.ReadConversationAsync(State.ConversationId);
-        if (incoming is null || !string.Equals(incoming.Id.Value, State.ConversationId, StringComparison.Ordinal)) { return; }
+        // Each change reads the whole conversation (no incremental read from a seen revision); fine at today's thread lengths.
+        var (incoming, linksJson, appManifests) = await ReadThreadInputsAsync(State.ConversationId);
+        if (incoming is null) { return; }
 
         await Messenger.MarkReadAsync(State.ConversationId, incoming.Revision);
-
-        var linksJson = InoThread.HasLinkPosts(incoming) ? await Messenger.ReadLinksJsonAsync() : null;
-        var referenced = InoThread.ReferencedAppNames(incoming, linksJson);
-        IReadOnlyDictionary<string, AppManifest?> appManifests = referenced.Count > 0
-            ? await Specialists.ReadAppManifestsAsync([.. referenced])
-            : new Dictionary<string, AppManifest?>(StringComparer.Ordinal);
 
         var hadRunningOrPending = State.ActiveRunId is not null || State.Pending is not null;
         var next = InoModel.FromConversation(State, incoming) with

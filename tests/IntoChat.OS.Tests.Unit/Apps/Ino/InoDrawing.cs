@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.UI.Controls;
@@ -26,14 +27,18 @@ internal static class InoDrawing
     internal static View Screen(InoApp app)
         => Screen(app.State, app.Voice.Hear, view: null, app.CurrentSessions, apps: null, links: null, app.Voice);
 
-    // What a running Ino shows with its live conversation read directly from the owning IConversation aggregate.
-    internal static View Screen(InstalledApp<InoApp> ino)
+    // The thread Ino projected into its ChatThread child, as the child published it: proves the reply reached the thread.
+    internal static async Task<DigitalBrain.UI.Controls.ChatThreadView> ThreadView(DigitalBrain.Testing.TestOS os, DigitalBrain.BrainId brain)
     {
-        var brain = new DigitalBrain.BrainId("local");
-        var convId = new DigitalBrain.NeuronId(brain, IConversation.Type, InoModel.ConversationKeyOf(ino.App.State.ConversationId));
-        var view = ino.OS.Get<IConversation>(convId).Read().GetAwaiter().GetResult();
-        return Screen(ino.App.State, ino.App.Voice.Hear, view, ino.App.CurrentSessions, apps: null, links: null, ino.App.Voice);
+        var threadId = new DigitalBrain.NeuronId(brain, "control.chatThread",
+            DigitalBrain.ScreenExtensions.ChildAddress(new DigitalBrain.NeuronId(brain, "app.ino", "default"), InoView.ConversationKey));
+        var published = await os.Get<DigitalBrain.IScreen>(threadId).Read() ?? throw new InvalidOperationException("The thread has no view.");
+        return (DigitalBrain.UI.Controls.ChatThreadView?)published.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web)
+            ?? throw new InvalidOperationException("The thread view has no root.");
     }
+
+    internal static async Task<IReadOnlyList<string>> ThreadTexts(DigitalBrain.Testing.TestOS os, DigitalBrain.BrainId brain)
+        => [.. (await ThreadView(os, brain)).Messages.Select(static m => m.Text)];
 
     internal static Conversation Conversation(
         InoAppState s,

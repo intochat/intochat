@@ -176,6 +176,7 @@ internal sealed partial class InoModelRuntime : Neuron, IInoModelRuntime
 
     public async Task<InoChooseModelResult> ChooseModelAsync(string model, bool makeDefault, string? statusOverride = null)
     {
+        InoCallers.RequireInoScreen(Context.Caller, Id.Brain, "Choosing the model");
         var trimmed = model.Trim();
         var card = KnownModels.Find(trimmed);
         var modelId = card?.Id ?? new ModelId(trimmed);
@@ -222,6 +223,7 @@ internal sealed partial class InoModelRuntime : Neuron, IInoModelRuntime
 
     public async Task<InoSaveProviderResult> SaveProviderCredentialAsync(string? rawProvider, string credential)
     {
+        InoCallers.RequireInoScreen(Context.Caller, Id.Brain, "Saving a provider credential");
         var provider = !string.IsNullOrWhiteSpace(rawProvider)
             ? rawProvider.Trim().ToLowerInvariant()
             : InoModelSetup.InferProviderFromCredential(credential);

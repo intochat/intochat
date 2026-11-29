@@ -45,8 +45,10 @@ internal sealed partial class InoWorkspaceTools : Neuron, IInoWorkspaceTools
         }
     }
 
-    public async Task<InoQueryDbOutcome> QueryDbAsync(string sql, string database, BrainId callerBrain)
+    public async Task<InoQueryDbOutcome> QueryDbAsync(string sql, string database)
     {
+        // The brain the query runs for is the kernel-stamped caller's, never an argument.
+        var callerBrain = Context.Caller?.Brain ?? throw new UnauthorizedAccessException("A query runs only for a stamped caller.");
         DataQueryResult result;
         try
         {

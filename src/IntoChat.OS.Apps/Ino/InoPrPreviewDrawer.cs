@@ -88,6 +88,7 @@ internal sealed partial class InoPrPreviewDrawer : Neuron, IInoPrPreviewDrawer
 
     public async Task<PrApproveOutcome> ApproveEngineerPrAsync(string flowId, string expectedSha, string? requestedBaseBranch)
     {
+        InoCallers.RequireInoScreen(Context.Caller, Id.Brain, "Approving an Engineer Draft PR");
         if (EngineerRuns is not { } runs)
         {
             return new PrApproveOutcome(false, ErrorCode: "engineer_runs_unavailable", ErrorMessage: "Engineer runs service is not available.");
@@ -164,6 +165,7 @@ internal sealed partial class InoPrPreviewDrawer : Neuron, IInoPrPreviewDrawer
 
     public async Task<PinArtifactOutcome> PinArtifactAsync(string flowId, string alias, string title, InoDrawerArtifact? existingArtifact)
     {
+        InoCallers.RequireInoScreen(Context.Caller, Id.Brain, "Pinning an app");
         var baseArtifact = existingArtifact ?? new InoDrawerArtifact($"code-orch:{flowId}", title, "code-orchestration", "done", FlowId: flowId);
         try
         {

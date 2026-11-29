@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Models;
@@ -11,6 +12,7 @@ namespace IntoChat.OS.Apps.Ino.Contracts;
 
 [NeuronAlias("ino.messenger")]
 [DefaultNeuronType("ino.messenger")]
+[Internal]
 public interface IInoMessengerStore
 {
     Task<ConversationView?> ReadConversationAsync(string conversationId);
@@ -44,6 +46,7 @@ public interface IInoMessengerStore
 
 [NeuronAlias("ino.model-runtime")]
 [DefaultNeuronType("ino.model-runtime")]
+[Internal]
 public interface IInoModelRuntime
 {
     Task<UserSettingsState?> ReadSettingsAsync();
@@ -62,6 +65,7 @@ public interface IInoModelRuntime
 
 [NeuronAlias("ino.specialists")]
 [DefaultNeuronType("ino.specialists")]
+[Internal]
 public interface IInoSpecialistsSquads
 {
     Task<SpecialistAuthoringOutcome> CreateSpecialistAsync(InoCreateSpecialist request);
@@ -79,6 +83,7 @@ public interface IInoSpecialistsSquads
 
 [NeuronAlias("ino.pr-preview-drawer")]
 [DefaultNeuronType("ino.pr-preview-drawer")]
+[Internal]
 public interface IInoPrPreviewDrawer
 {
     Task<PrDrawerInspectResult> InspectEngineerRunAsync(string flowId);
@@ -90,9 +95,10 @@ public interface IInoPrPreviewDrawer
 
 [NeuronAlias("ino.workspace-tools")]
 [DefaultNeuronType("ino.workspace-tools")]
+[Internal]
 public interface IInoWorkspaceTools
 {
     Task<InoConnectDbOutcome> ConnectDbAsync(string connectionString);
-    Task<InoQueryDbOutcome> QueryDbAsync(string sql, string database, BrainId callerBrain);
+    Task<InoQueryDbOutcome> QueryDbAsync(string sql, string database);
     Task<string> MakeAsync(string sentence, string defaultTarget);
 }

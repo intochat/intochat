@@ -37,7 +37,7 @@ public sealed class InoFormerNamesFacts
         os.Register<InoMessengerStore>();
 
         var owner = new BrainId("owner");
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", owner));
+        using var person = os.Edge.Enter(os.Edge.Module("ino-test", owner));
         var store = os.Get<IntoChat.OS.Apps.Ino.Contracts.IInoMessengerStore>(
             new NeuronId(owner, "ino.messenger", InoMessengerStore.DefaultKey));
         await store.SeatInoAsync("main", settings, settings.DefaultModel);

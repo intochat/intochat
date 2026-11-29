@@ -118,13 +118,21 @@ public sealed class InoThinScreenFacts
         }
 
         // Phase 2: Fresh TestOS + fresh InoApp grain instance seeded ONLY from persisted state (simulating Orleans deactivation/reactivation).
-        await using (var os2 = TestOS.Local())
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton<DigitalBrain.Capabilities.Secrets.ISecretRedactor, NoSecrets>(services);
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddSingleton(services, TimeProvider.System);
+        await using (var os2 = TestOS.Local(options => options.Services = Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(services)))
         {
             os2.RegisterCatalog();
+            os2.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
             os2.Register(typeof(FlutterModule).Assembly);
             os2.Register(typeof(UiModule).Assembly);
             os2.SeedStoredState(inoId, serializedState);
             using var person = os2.Edge.Enter(os2.Edge.Person("local", "local", brain));
+
+            // The transcript lives only in the conversation: a fresh grain must import it into its (empty) thread child again.
+            var conversation = os2.Get<IConversation>(new NeuronId(brain, IConversation.Type, InoModel.ConversationKeyOf("c-reactivate")));
+            await conversation.Post("Transcript after reactivation.", "reactivation-post");
 
             var ino2 = await os2.Install<InoApp>();
 
@@ -137,6 +145,7 @@ public sealed class InoThinScreenFacts
 
             var renderedJson = JsonSerializer.Serialize(ino2.App.Render(), JsonSerializerOptions.Web);
             Assert.Contains("Reactivation Preview", renderedJson, StringComparison.Ordinal);
+            Assert.Contains("Transcript after reactivation.", await InoDrawing.ThreadTexts(os2, brain));
         }
     }
 
@@ -188,6 +197,12 @@ public sealed class InoThinScreenFacts
             Assert.DoesNotContain("Shelved Render Input", json, StringComparison.Ordinal);
             Assert.DoesNotContain("Archived Render Input", json, StringComparison.Ordinal);
         });
+    }
+
+    private sealed class NoSecrets : DigitalBrain.Capabilities.Secrets.ISecretRedactor
+    {
+        public ValueTask<string?> Redact(string? text, CancellationToken cancellationToken) => ValueTask.FromResult(text);
+        public ValueTask<int> TailLength(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     }
 
     private static bool IsInitOnly(MethodInfo setter)
