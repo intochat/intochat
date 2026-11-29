@@ -362,50 +362,6 @@ internal static partial class DesktopBootstrap
         return migratedAny;
     }
 
-    /// <summary>
-    /// Ensures a master key file exists at <paramref name="masterKeyPath"/>, migrating any legacy home first
-    /// before minting and sealing a fresh key.
-    /// </summary>
-    public static byte[] EnsureMasterKey(
-        string masterKeyPath,
-        string legacyMasterKeyPath,
-        Func<string> generateKey,
-        Func<byte[], byte[]> seal,
-        string? localAppDataPath = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(masterKeyPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(legacyMasterKeyPath);
-        ArgumentNullException.ThrowIfNull(generateKey);
-        ArgumentNullException.ThrowIfNull(seal);
-
-        var secretsDir = Path.GetDirectoryName(masterKeyPath);
-        var homeDir = !string.IsNullOrWhiteSpace(secretsDir) && string.Equals(Path.GetFileName(secretsDir), "secrets", StringComparison.OrdinalIgnoreCase)
-            ? Path.GetDirectoryName(secretsDir)
-            : secretsDir;
-        if (!string.IsNullOrWhiteSpace(homeDir))
-        {
-            var layout = ResolveLayout(homeDir);
-            MigrateLegacyHome(layout, localAppDataPath);
-        }
-
-        if (File.Exists(masterKeyPath))
-        {
-            return File.ReadAllBytes(masterKeyPath);
-        }
-
-        if (File.Exists(legacyMasterKeyPath))
-        {
-            var migratedBytes = File.ReadAllBytes(legacyMasterKeyPath);
-            WriteSealedKeyBytes(masterKeyPath, migratedBytes);
-            return migratedBytes;
-        }
-
-        var freshRaw = Encoding.UTF8.GetBytes(generateKey());
-        var sealedBytes = seal(freshRaw);
-        WriteSealedKeyBytes(masterKeyPath, sealedBytes);
-        return sealedBytes;
-    }
-
     private static string? FindBestLegacyHomeDirectory(string appDataRoot, string targetHomeDirectory)
     {
         var fullTarget = Path.GetFullPath(targetHomeDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -483,22 +439,6 @@ internal static partial class DesktopBootstrap
         }
 
         return copiedAny;
-    }
-
-    private static void WriteSealedKeyBytes(string path, byte[] bytes)
-    {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrWhiteSpace(dir))
-        {
-            Directory.CreateDirectory(dir);
-            RestrictDirectoryToCurrentUser(dir);
-        }
-
-        var temp = path + ".tmp." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-        File.WriteAllBytes(temp, bytes);
-        RestrictFileToCurrentUser(temp);
-        File.Move(temp, path, overwrite: true);
-        RestrictFileToCurrentUser(path);
     }
 
     public static string GeneratePresenceToken()

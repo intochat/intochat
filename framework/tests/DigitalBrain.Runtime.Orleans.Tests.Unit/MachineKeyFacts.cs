@@ -31,6 +31,49 @@ public sealed class MachineKeyFacts : IDisposable
     public void Second_start_returns_the_same_key() => Assert.Equal(Key(), Key());
 
     [Fact]
+    public void A_start_never_rewrites_an_existing_key_file()
+    {
+        var key = Key();
+        var file = Path.Combine(_home, "secrets", MachineKeyFile.FileName);
+        var before = File.ReadAllBytes(file);
+        var stamp = File.GetLastWriteTimeUtc(file);
+
+        Assert.Equal(key, Key());
+        Assert.Equal(before, File.ReadAllBytes(file));
+        Assert.Equal(stamp, File.GetLastWriteTimeUtc(file));
+    }
+
+    [Fact]
+    public async Task Concurrent_first_starts_mint_once_and_all_return_that_key()
+    {
+        var file = Path.Combine(_home, "secrets", MachineKeyFile.FileName);
+        var state = Path.Combine(_home, "state");
+        using var start = new ManualResetEventSlim();
+        var starts = Enumerable.Range(0, 16)
+            .Select(_ => Task.Run(() => { start.Wait(); return MachineKeyFile.LoadOrMint(file, state, new KeyFileMachineKeyProtector()); }))
+            .ToArray();
+        start.Set();
+        var keys = await Task.WhenAll(starts);
+
+        Assert.Single(keys.Distinct(StringComparer.Ordinal));
+        Assert.Equal(keys[0], Convert.ToBase64String(File.ReadAllBytes(file)));
+        Assert.Equal([file], Directory.GetFiles(Path.Combine(_home, "secrets")));
+    }
+
+    [Fact]
+    public void The_earlier_text_format_opens_to_its_exact_text()
+    {
+        if (!OperatingSystem.IsWindows()) { return; } // DPAPI fact.
+        var file = Path.Combine(_home, "secrets", MachineKeyFile.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        const string text = "a key written as text, sealed without entropy";
+        File.WriteAllBytes(file, System.Security.Cryptography.ProtectedData.Protect(
+            System.Text.Encoding.UTF8.GetBytes(text), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+
+        Assert.Equal(text, Key());
+    }
+
+    [Fact]
     public void An_explicit_master_key_wins_and_no_file_is_created()
     {
         var explicitKey = new ConfigurationBuilder()

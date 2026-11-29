@@ -12,5 +12,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\IntoChat.OS.Host\Execution\ChildEnvironmentPolicy.cs" Link="Execution\ChildEnvironmentPolicy.cs" />
+    <!-- The machine key file has one owner, DigitalBrain's MachineKeyFile; the AOT launcher compiles its sources instead of loading Orleans. -->
+    <Compile Include="..\..\framework\src\DigitalBrain.Runtime.Orleans\Secrets\MachineKeyFile.cs" Link="Secrets\MachineKeyFile.cs" />
+    <Compile Include="..\..\framework\src\DigitalBrain.Runtime.Orleans\Secrets\IMachineKeyProtector.cs" Link="Secrets\IMachineKeyProtector.cs" />
+    <Compile Include="..\..\framework\src\DigitalBrain.Runtime.Orleans\Secrets\DpapiMachineKeyProtector.cs" Link="Secrets\DpapiMachineKeyProtector.cs" />
+    <Compile Include="..\..\framework\src\DigitalBrain.Runtime.Orleans\Secrets\KeyFileMachineKeyProtector.cs" Link="Secrets\KeyFileMachineKeyProtector.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
 </Project>

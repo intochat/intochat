@@ -1,10 +1,8 @@
 using System.Buffers.Text;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Security.AccessControl;
-using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Tests.Support;
@@ -36,43 +34,17 @@ public sealed class TestHome : IDisposable
         Directory.CreateDirectory(Path);
     }
 
+    // The kernel's own key file (MachineKeyFile), so a test home opens exactly as a launcher-made home does.
     public string LoadOrCreateSealedMasterKey()
-    {
-        if (File.Exists(MasterKeyPath))
+        => MachineKeyFile.LoadOrMint(MasterKeyPath, StateDirectory, MachineKeyProtectors.ForCurrentPlatform(), () =>
         {
-            return UnsealMasterKeyFile(MasterKeyPath);
-        }
-
-        if (Directory.Exists(StateDirectory) && Directory.EnumerateFileSystemEntries(StateDirectory).Any())
-        {
-            throw new InvalidOperationException(
-                $"The brain store at '{StateDirectory}' exists without '{MasterKeyPath}'.");
-        }
-
-        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        Directory.CreateDirectory(SecretsDirectory);
-        RestrictDirectoryToCurrentUser(SecretsDirectory);
-
-        var payload = OperatingSystem.IsWindows()
-            ? Dpapi.Protect(Encoding.UTF8.GetBytes(key))
-            : Encoding.UTF8.GetBytes(key);
-        var temp = MasterKeyPath + ".tmp." + Environment.ProcessId;
-        File.WriteAllBytes(temp, payload);
-        RestrictFileToCurrentUser(temp);
-        File.Move(temp, MasterKeyPath, overwrite: true);
-        RestrictFileToCurrentUser(MasterKeyPath);
-        return key;
-    }
+            Directory.CreateDirectory(SecretsDirectory);
+            RestrictDirectoryToCurrentUser(SecretsDirectory);
+        });
 
     public string ReadSealedMasterKey()
-    {
-        if (!File.Exists(MasterKeyPath))
-        {
-            throw new FileNotFoundException($"Expected sealed master key at '{MasterKeyPath}'.", MasterKeyPath);
-        }
-
-        return UnsealMasterKeyFile(MasterKeyPath);
-    }
+        => MachineKeyFile.Read(MasterKeyPath, MachineKeyProtectors.ForCurrentPlatform())
+            ?? throw new FileNotFoundException($"Expected sealed master key at '{MasterKeyPath}'.", MasterKeyPath);
 
     public static string RepoRoot()
     {
@@ -179,90 +151,4 @@ public sealed class TestHome : IDisposable
 
     public static void DeleteDirectoryIfPresent(string path)
         => DigitalBrain.Testing.TempDirectory.DeleteIfPresent(path);
-
-    private static string UnsealMasterKeyFile(string path)
-    {
-        var raw = File.ReadAllBytes(path);
-        return OperatingSystem.IsWindows()
-            ? Encoding.UTF8.GetString(Dpapi.Unprotect(raw))
-            : Encoding.UTF8.GetString(raw).Trim();
-    }
-
-    private static class Dpapi
-    {
-        private const int UiForbidden = 0x1;
-
-        public static byte[] Protect(byte[] data) => Run(data, protect: true);
-
-        public static byte[] Unprotect(byte[] data) => Run(data, protect: false);
-
-        private static byte[] Run(byte[] data, bool protect)
-        {
-            if (!OperatingSystem.IsWindows())
-            {
-                throw new PlatformNotSupportedException("DPAPI is only supported on Windows.");
-            }
-
-            var inputPtr = Marshal.AllocHGlobal(data.Length);
-            try
-            {
-                Marshal.Copy(data, 0, inputPtr, data.Length);
-                var source = new DataBlob { Size = data.Length, Data = inputPtr };
-                var ok = protect
-                    ? CryptProtectData(ref source, null, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, out var output)
-                    : CryptUnprotectData(ref source, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, UiForbidden, out output);
-                if (!ok)
-                {
-                    throw new CryptographicException(new Win32Exception(Marshal.GetLastWin32Error()).Message);
-                }
-
-                try
-                {
-                    var result = new byte[output.Size];
-                    Marshal.Copy(output.Data, result, 0, output.Size);
-                    return result;
-                }
-                finally
-                {
-                    _ = LocalFree(output.Data);
-                }
-            }
-            finally
-            {
-                Marshal.FreeHGlobal(inputPtr);
-            }
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct DataBlob
-        {
-            public int Size;
-            public IntPtr Data;
-        }
-
-        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool CryptProtectData(
-            ref DataBlob dataIn,
-            string? description,
-            IntPtr entropy,
-            IntPtr reserved,
-            IntPtr prompt,
-            int flags,
-            out DataBlob dataOut);
-
-        [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool CryptUnprotectData(
-            ref DataBlob dataIn,
-            IntPtr description,
-            IntPtr entropy,
-            IntPtr reserved,
-            IntPtr prompt,
-            int flags,
-            out DataBlob dataOut);
-
-        [DllImport("kernel32.dll")]
-        private static extern IntPtr LocalFree(IntPtr memory);
-    }
 }
