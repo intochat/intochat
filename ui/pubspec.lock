@@ -247,10 +247,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_soloud
-      sha256: "5834bd4251d5c99752875e71f3561c3acaeef14efc203b92d732ee10b4ca5f17"
+      sha256: "777b2a42147ae8d6f5c64291f3dd38a80d3a8a4f38c4904913d73c5fd8b02b6d"
       url: "https://pub.dev"
     source: hosted
-    version: "5.4.0"
+    version: "5.4.1"
   flutter_svg:
     dependency: "direct main"
     description:
