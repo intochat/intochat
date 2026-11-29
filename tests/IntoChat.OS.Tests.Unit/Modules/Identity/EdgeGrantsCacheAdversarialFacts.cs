@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class EdgeGrantsCacheAdversarialFacts
 {
     private static Caller CreateAppCaller(string appKey, string brain = "test-brain")

@@ -21,7 +21,6 @@ using IntoChat.OS.Modules.Identity.Secrets;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class IntegrationsAndZeroTokenFacts
 {
     [Fact]

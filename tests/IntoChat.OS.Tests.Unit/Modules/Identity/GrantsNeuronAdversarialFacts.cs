@@ -18,7 +18,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class GrantsNeuronAdversarialFacts
 {
     private sealed class MutableTestClock(DateTimeOffset initial) : TimeProvider

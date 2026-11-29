@@ -9,7 +9,6 @@ namespace IntoChat.OS.Authority;
 
 // The grant tuple model as the kernel must evaluate it: one relation for invocation, grants owned by the target
 // brain, legacy rows confined to their workspace, and connection use only through a use-via grant.
-[Collection("EdgeGrantsCache")]
 public sealed class GrantModelFacts
 {
     private static Caller App(string key, string brain = "test-brain")

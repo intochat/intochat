@@ -15,7 +15,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Authority.Identity;
 
-[Collection("EdgeGrantsCache")]
 public sealed class OwnerBootstrapFacts
 {
     [Fact]

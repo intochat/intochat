@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class GrantRulesAgentFacts
 {
     private static readonly string AssistantApp = CallerApps.Assistant;

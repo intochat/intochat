@@ -9,7 +9,6 @@ using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class GrantRulesChallengerFacts
 {
     private static Caller CreateAppCaller(string appKey)

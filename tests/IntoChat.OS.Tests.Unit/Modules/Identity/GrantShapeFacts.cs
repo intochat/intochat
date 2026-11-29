@@ -2,7 +2,6 @@ using DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class GrantShapeFacts
 {
     [Fact]

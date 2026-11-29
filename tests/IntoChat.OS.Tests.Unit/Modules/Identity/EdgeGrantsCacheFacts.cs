@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class EdgeGrantsCacheFacts
 {
     [Fact]
