@@ -42,19 +42,19 @@ public sealed class CandidateWorkspaceFacts : IDisposable
     {
         const string sha = "abc1234";
         var worktree = Path.Combine(_workdir, "worktrees", sha);
-        Directory.CreateDirectory(Path.Combine(worktree, "src", "Thing"));
-        File.WriteAllText(Path.Combine(worktree, "src", "Thing", "Thing.csproj"), "<Project />");
-        Directory.CreateDirectory(Path.Combine(worktree, "src", "tests", "Thing.Tests"));
-        File.WriteAllText(Path.Combine(worktree, "src", "tests", "Thing.Tests", "Thing.Tests.csproj"), "<Project />");
-        var git = new IntoChat.OS.Tests.Support.Fakes.FakeCandidateGit { Changed = ["src/Thing/Code.cs", "README.md"] };
+        Directory.CreateDirectory(Path.Combine(worktree, "lib", "Thing"));
+        File.WriteAllText(Path.Combine(worktree, "lib", "Thing", "Thing.csproj"), "<Project />");
+        Directory.CreateDirectory(Path.Combine(worktree, "lib", "tests", "Thing.Tests"));
+        File.WriteAllText(Path.Combine(worktree, "lib", "tests", "Thing.Tests", "Thing.Tests.csproj"), "<Project />");
+        var git = new IntoChat.OS.Tests.Support.Fakes.FakeCandidateGit { Changed = ["lib/Thing/Code.cs", "README.md"] };
 
         await new CandidateWorkspace(git, _ => Task.FromResult(_workdir)).BuildGate(sha, Ct);
 
         Assert.Equal($"gate {sha}", Assert.Single(git.Calls));
         Assert.Equal(
             [
-                ["build", Path.Combine(worktree, "src", "Thing", "Thing.csproj")],
-                ["test", "--project", Path.Combine(worktree, "src", "tests", "Thing.Tests")],
+                ["build", Path.Combine(worktree, "lib", "Thing", "Thing.csproj")],
+                ["test", "--project", Path.Combine(worktree, "lib", "tests", "Thing.Tests")],
             ],
             git.Dotnet);
     }

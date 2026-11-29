@@ -111,7 +111,8 @@ public static class VerificationChecks
             { return (false, $"no brainId in the answer: {context.Text}"); }
             var answered = id.GetString();
             return (answered == brain.Value, $"answers for brain '{answered}'");
-        });
+        }
+        );
         yield return ("activation", async ct =>
         {
             if (reconcile)
@@ -122,7 +123,8 @@ public static class VerificationChecks
             }
             var apps = await server.Run("neurons_list", JsonSerializer.Serialize(new { contract = AppContract }), ct);
             return (!apps.IsError, apps.IsError ? apps.Text : "the brain lists its apps");
-        });
+        }
+        );
         foreach (var call in plan.Calls)
         {
             yield return ($"call {call.Contract} {call.Key} {call.Method}", async ct =>
@@ -135,7 +137,8 @@ public static class VerificationChecks
                 var answer = await server.Run("neurons_call", body, ct);
                 var passed = !answer.IsError && (call.Expected == "*" || answer.Text.Contains(call.Expected, StringComparison.Ordinal));
                 return (passed, passed ? answer.Text : $"expected {call.Expected}; answered {answer.Text}");
-            });
+            }
+            );
         }
         foreach (var span in plan.Spans)
         {
@@ -144,7 +147,8 @@ public static class VerificationChecks
                 if (spans is null) { return (false, "no span source to read"); }
                 var count = await spans(span, ct);
                 return (count > 0, $"{count} span(s)");
-            });
+            }
+            );
         }
     }
 }
