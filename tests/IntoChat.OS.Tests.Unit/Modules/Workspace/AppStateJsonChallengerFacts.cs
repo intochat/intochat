@@ -149,7 +149,7 @@ public sealed class AppStateJsonChallengerFacts
         var state = new AppState();
         state.PutFile("synapses/spécial char/🚀 emoji.cs", "public class 🚀 { string s = \"line1\nline2\t\\\"\"; }");
         state.PutSetting("setting:with:colons", "val with = and ; and spaces");
-        state.PutConnection("conn/with/slashes", "target://host:8080/path?query=1");
+        state.ConnectionEntries = [new StringEntry("conn/with/slashes", "target://host:8080/path?query=1")];
 
         var json = JsonSerializer.Serialize(state, DigitalBrain.Invocation.RuntimeProtocol.Json);
         var read = JsonSerializer.Deserialize<AppState>(json, DigitalBrain.Invocation.RuntimeProtocol.Json);
@@ -166,7 +166,7 @@ public sealed class AppStateJsonChallengerFacts
         var state = new AppState();
         state.PutFile("file1.cs", "v1");
         state.PutSetting("setting1", "s1");
-        state.PutConnection("conn1", "c1");
+        state.ConnectionEntries = [new StringEntry("conn1", "c1")];
 
         var clone = state.Clone();
 
@@ -174,7 +174,7 @@ public sealed class AppStateJsonChallengerFacts
         state.PutFile("file1.cs", "v2");
         state.PutFile("file2.cs", "added");
         state.PutSetting("setting1", "s2");
-        state.PutConnection("conn1", "c2");
+        state.ConnectionEntries[0] = new StringEntry("conn1", "c2");
 
         // Clone should retain original values
         Assert.Equal("v1", clone.Files["file1.cs"]);

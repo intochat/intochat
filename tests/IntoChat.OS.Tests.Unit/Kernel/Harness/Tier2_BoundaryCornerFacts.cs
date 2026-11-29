@@ -546,7 +546,7 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F12")]
     public void F12_B04_AppState_Connections_UriStrings_Preserved()
     {
-        var state = new AppState { Connections = new Dictionary<string, string> { ["qdrant"] = "http://localhost:6333?api-key=test" } };
+        var state = new AppState { ConnectionEntries = [new StringEntry("qdrant", "http://localhost:6333?api-key=test")] };
         Assert.Equal("http://localhost:6333?api-key=test", state.Connections["qdrant"]);
     }
 
@@ -559,7 +559,7 @@ public sealed class Tier2_BoundaryCornerFacts
         {
             Files = new Dictionary<string, string> { ["a.txt"] = "alpha" },
             Settings = new Dictionary<string, string> { ["env"] = "test" },
-            Connections = new Dictionary<string, string> { ["db"] = "sqlite" }
+            ConnectionEntries = [new StringEntry("db", "sqlite")]
         };
 
         var json = JsonSerializer.Serialize(state);

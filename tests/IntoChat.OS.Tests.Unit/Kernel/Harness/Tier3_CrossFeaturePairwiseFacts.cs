@@ -100,11 +100,11 @@ public sealed class Tier3_CrossFeaturePairwiseFacts
                 ["THEME"] = "dark",
                 ["AUTOSAVE"] = "true"
             },
-            Connections = new Dictionary<string, string>
-            {
-                ["eventStore"] = "tcp://127.0.0.1:1113",
-                ["vectorDb"] = "http://localhost:6333"
-            }
+            ConnectionEntries =
+            [
+                new StringEntry("eventStore", "tcp://127.0.0.1:1113"),
+                new StringEntry("vectorDb", "http://localhost:6333"),
+            ]
         };
 
         var json = JsonSerializer.Serialize(originalState);

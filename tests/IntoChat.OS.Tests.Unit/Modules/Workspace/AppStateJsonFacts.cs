@@ -14,7 +14,7 @@ public sealed class AppStateJsonFacts
         var state = new AppState { Manifest = manifest, Spec = "spec", Version = "1.2.3", Status = AppStatus.Live, Origin = new("os", new AppSource.Shipped(), "echo", "1.2.3") };
         state.PutFile("synapses/echo.cs", "// echo");
         state.PutSetting("tone", "loud");
-        state.PutConnection("db", "postgres/main");
+        state.ConnectionEntries = [new StringEntry("db", "postgres/main")];
         state.History = [new AppVersionRecord("1.2.3", DateTimeOffset.UnixEpoch, manifest, "spec", state.Files)];
         var request = new AppRequested("open", "now", Guid.NewGuid());
         state.RequestRetention = [new RetainedRequest(1, request)];
