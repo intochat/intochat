@@ -121,8 +121,8 @@ public sealed class DesktopMasterKeyFacts : IDisposable
         var layout = Layout();
         var plain = new KeyFileMachineKeyProtector();
         Directory.CreateDirectory(layout.SecretsDirectory);
-        File.WriteAllText(layout.MasterKeyPath, "launcher-text-key\n");
-        Assert.Equal("launcher-text-key", Load(layout, plain));
+        File.WriteAllText(layout.MasterKeyPath, "launcher-text-key-that-is-not-base64\n");
+        Assert.Equal("launcher-text-key-that-is-not-base64", Load(layout, plain));
 
         var raw = RandomNumberGenerator.GetBytes(32);
         File.WriteAllBytes(layout.MasterKeyPath, raw);
@@ -164,7 +164,7 @@ public sealed class DesktopMasterKeyFacts : IDisposable
         var layout = Layout();
         var plain = new KeyFileMachineKeyProtector();
         // Without DPAPI the file holds the text as is, which reads back trimmed, so padded text cannot be written exactly.
-        Assert.ThrowsAny<CryptographicException>(() => DesktopMasterKey.Restore(layout.MasterKeyPath, " padded-key-text ", plain));
+        Assert.ThrowsAny<CryptographicException>(() => DesktopMasterKey.Restore(layout.MasterKeyPath, " padded-key-text-that-is-long-enough ", plain));
         Assert.Empty(Directory.GetFiles(layout.SecretsDirectory));
 
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
@@ -178,14 +178,14 @@ public sealed class DesktopMasterKeyFacts : IDisposable
         var plain = new KeyFileMachineKeyProtector();
         var source = Layout();
         Directory.CreateDirectory(source.SecretsDirectory);
-        File.WriteAllText(source.MasterKeyPath, "not-a-32-byte-key\n");
+        File.WriteAllText(source.MasterKeyPath, "not-a-32-byte-key-but-legacy-launcher-text\n");
         var backup = DesktopKeyBackup.Export(DesktopMasterKey.Read(source.MasterKeyPath, plain)!, Passphrase, iterations: 1_000);
 
         var target = DesktopBootstrap.ResolveLayout(Path.Combine(_root.FullName, "restored"));
         DesktopMasterKey.Restore(target.MasterKeyPath, DesktopKeyBackup.Import(backup, Passphrase), plain);
 
-        Assert.Equal("not-a-32-byte-key", DesktopMasterKey.Read(target.MasterKeyPath, plain));
-        Assert.Equal("not-a-32-byte-key", Load(target, plain));
+        Assert.Equal("not-a-32-byte-key-but-legacy-launcher-text", DesktopMasterKey.Read(target.MasterKeyPath, plain));
+        Assert.Equal("not-a-32-byte-key-but-legacy-launcher-text", Load(target, plain));
     }
 
     [Theory]

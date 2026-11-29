@@ -23,7 +23,7 @@ public static class MachineKeyFile
     public const int KeyLength = 32;
 
     /// <summary>The key in <paramref name="keyFile"/>; null when there is no file.</summary>
-    /// <exception cref="CryptographicException">The file cannot be opened by this user on this machine.</exception>
+    /// <exception cref="CryptographicException">The file cannot be opened by this user on this machine, or is shorter than a minted key.</exception>
     public static string? Read(string keyFile, IMachineKeyProtector protector)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyFile);
@@ -80,6 +80,12 @@ public static class MachineKeyFile
 
     private static string Decode(byte[] stored, IMachineKeyProtector protector)
     {
+        // A minted key is 32 bytes, its DPAPI blob is longer, and every launcher wrote text keys as 44-character base64. A shorter file
+        // is one caught mid-write by the exclusive-create fallback in LinkNoReplace, or truncated, and is refused rather than read as a key.
+        if (stored.Length < KeyLength)
+        {
+            throw new CryptographicException($"The master key file holds {stored.Length} bytes, fewer than a key; it is incomplete or damaged.");
+        }
         if (protector is DpapiMachineKeyProtector dpapi)
         {
             return dpapi.TryUnprotect(stored) is { } raw
@@ -162,7 +168,7 @@ public static class MachineKeyFile
 
     // On Unix File.Move(overwrite: false) checks the target and then calls rename(), which replaces a file another process moved in
     // between; link() fails atomically with EEXIST instead. A file system without hard links gets an exclusive create, which never
-    // replaces a file either.
+    // replaces a file either; a reader that catches that copy before its 32 bytes are in is refused by Decode.
     private static bool LinkNoReplace(string temp, string keyFile)
     {
         if (Libc.Link(temp, keyFile) == 0) { return true; }
@@ -190,6 +196,6 @@ public static class MachineKeyFile
         public static int Link(string existing, string created) => link(Path(existing), Path(created));
 
         // A NUL-terminated UTF-8 path, passed as a byte array so no string marshalling is involved.
-        private static byte[] Path(string path) => Encoding.UTF8.GetBytes(path + " ");
+        private static byte[] Path(string path) => Encoding.UTF8.GetBytes(path + "\0");
     }
 }

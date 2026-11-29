@@ -88,6 +88,24 @@ public sealed class MachineKeyFacts : IDisposable
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(31)]
+    public void A_key_file_shorter_than_a_minted_key_is_refused_and_left_as_it_is(int length)
+    {
+        var file = Path.Combine(_home, "secrets", MachineKeyFile.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var partial = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)[..length];
+        File.WriteAllBytes(file, partial);
+
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(() => MachineKeyFile.Read(file, new KeyFileMachineKeyProtector()));
+        Assert.ThrowsAny<System.Security.Cryptography.CryptographicException>(
+            () => MachineKeyFile.LoadOrMint(file, Path.Combine(_home, "state"), new KeyFileMachineKeyProtector()));
+        Assert.Equal(partial, File.ReadAllBytes(file));
+        Assert.Equal([file], Directory.GetFiles(Path.GetDirectoryName(file)!));
+    }
+
+    [Theory]
     [InlineData("minted")]
     [InlineData("an imported key whose text is not base64")]
     public void A_created_key_reads_back_as_the_same_string_and_is_never_replaced(string kind)
