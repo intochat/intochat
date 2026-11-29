@@ -1528,7 +1528,6 @@ public sealed class HouseRules22Facts
             "IWidgetbook",
             // The Muncly app's typed proxy over its connect-form child control (a module-internal UI seam).
             "IMunclyFormControl",
-            "ISecretVault",
             "INavigatedTo",
             "INavigatedFrom",
         };

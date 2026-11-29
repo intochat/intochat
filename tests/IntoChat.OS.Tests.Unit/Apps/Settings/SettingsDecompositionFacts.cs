@@ -19,6 +19,8 @@ using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.UI;
+using IntoChat.OS.Modules.Identity.Contracts.Entries;
+using DigitalBrain.Capabilities.Secrets;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Settings;
@@ -86,9 +88,9 @@ public sealed class SettingsDecompositionFacts
         CountingComputeNeuron.Reset();
         CountingDeviceLinkNeuron.Reset();
 
-        var vault = new CountingSecretVault();
+        var keys = new RecordingProviderKeyStatus();
         var services = new ServiceCollection()
-            .AddSingleton<ISecretVault>(vault)
+            .AddSingleton<IBrainProviderKeyStatus>(keys)
             .BuildServiceProvider();
 
         try
@@ -116,7 +118,7 @@ public sealed class SettingsDecompositionFacts
             Assert.Equal(0, CountingConnectionCatalogNeuron.ReadCalls);
             Assert.Equal(0, CountingComputeNeuron.ReadCalls);
             Assert.Equal(0, CountingDeviceLinkNeuron.StatusCalls);
-            Assert.Equal(0, vault.StatusCalls);
+            Assert.Equal(0, keys.Reads);
 
             // 2. Navigating to "notifications" queries ONLY Approvals.
             await settings.Request("navigate", new SettingsNavigate("notifications"));
@@ -126,7 +128,7 @@ public sealed class SettingsDecompositionFacts
             Assert.Equal(0, CountingConnectionCatalogNeuron.ReadCalls);
             Assert.Equal(0, CountingComputeNeuron.ReadCalls);
             Assert.Equal(0, CountingDeviceLinkNeuron.StatusCalls);
-            Assert.Equal(0, vault.StatusCalls);
+            Assert.Equal(0, keys.Reads);
 
             // 3. Navigating to "apps" queries SynapseStudio.
             await settings.Request("navigate", new SettingsNavigate("apps"));
@@ -146,11 +148,11 @@ public sealed class SettingsDecompositionFacts
             // 6. Navigating to "billing" queries Compute.
             await settings.Request("navigate", new SettingsNavigate("billing"));
             Assert.Equal(1, CountingComputeNeuron.ReadCalls);
-            Assert.Equal(0, vault.StatusCalls);
+            Assert.Equal(0, keys.Reads);
 
-            // 7. Navigating to "keys" queries SecretVault.
+            // 7. Navigating to "keys" asks Identity for key status.
             await settings.Request("navigate", new SettingsNavigate("keys"));
-            Assert.True(vault.StatusCalls > 0);
+            Assert.True(keys.Reads > 0);
             Assert.Equal(0, CountingDeviceLinkNeuron.StatusCalls);
 
             // 8. Navigating to "devices" (general/devices subpage) queries DeviceLink.
@@ -261,21 +263,21 @@ public sealed class SettingsDecompositionFacts
     [Fact]
     public void BoundedSubScreens_ResolveFocusedOptionalCollaboratorsFromDiAndSupportParameterlessCtor()
     {
-        var vault = new MemorySecretVault(["OPENAI_API_KEY"]);
+        var vault = new ReferenceSecretVaultPort();
         var tempPath = Path.Combine(Path.GetTempPath(), $"intochat-w1a-machine-{Guid.NewGuid():N}");
         var machine = new MachineId(Path.Combine(tempPath, "machine-id"));
         var sp = new ServiceCollection()
-            .AddSingleton<ISecretVault>(vault)
+            .AddSingleton<ISecretVaultPort>(vault)
             .AddSingleton(machine)
             .BuildServiceProvider();
 
         try
         {
             var modelsFromDi = ActivatorUtilities.CreateInstance<ModelsBillingSettings>(sp);
-            Assert.Same(vault, modelsFromDi.SecretVault);
+            Assert.Same(vault, modelsFromDi.SecretVaultPort);
 
             var connectionsFromDi = ActivatorUtilities.CreateInstance<ConnectionsSettings>(sp);
-            Assert.Same(vault, connectionsFromDi.SecretVault);
+            Assert.Same(vault, connectionsFromDi.SecretVaultPort);
 
             foreach (var screenType in AllSettingsScreens)
             {
@@ -286,13 +288,6 @@ public sealed class SettingsDecompositionFacts
         {
             if (Directory.Exists(tempPath)) { Directory.Delete(tempPath, recursive: true); }
         }
-    }
-
-    private sealed class CountingSecretVault : ISecretVault
-    {
-        public int StatusCalls { get; private set; }
-        public Task<bool> HasSecretAsync(string secretName, CancellationToken cancellationToken = default) { StatusCalls++; return Task.FromResult(false); }
-        public Task<string> GetSecretStatusAsync(string secretName, CancellationToken cancellationToken = default) { StatusCalls++; return Task.FromResult("Not set"); }
     }
 
     [Neuron("approvals"), StatelessNeuron]

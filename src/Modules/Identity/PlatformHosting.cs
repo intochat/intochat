@@ -62,6 +62,7 @@ public static class PlatformHosting
             ConnectorDiscovery.Collect(provider.GetRequiredService<ModuleInventory>(), provider.GetRequiredService<IReadOnlyList<IntegrationSchema>>()));
         services.TryAddSingleton(typeof(IModuleIntegrations<>), typeof(ModuleIntegrations<>));
         services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Entries.IBrainProviderKeys, IntoChat.OS.Modules.Identity.Entries.BrainProviderKeys>();
+        services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Entries.IBrainProviderKeyStatus, IntoChat.OS.Modules.Identity.Entries.BrainProviderKeyStatus>();
         services.TryAddSingleton<ConnectorCatalog>();
         services.TryAddSingleton<ICapabilities, Capabilities>();
         silo.AddStartupTask<IntegrationSeeder>();

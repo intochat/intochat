@@ -53,6 +53,14 @@ public interface IBrainProviderKeys
     Task<string?> Release(string brainId, string providerId, CancellationToken cancellationToken = default);
 }
 
+// Which provider keys the caller's own brain holds, as provider ids (KeyedProviderIds and WebSearchKeyIds) and nothing more:
+// no value, tail or length. The brain is the stamped caller's; a brainId naming any other brain is refused. Settings
+// reads it to show key status; IBrainProviderKeys stays the only door to a key itself.
+public interface IBrainProviderKeyStatus
+{
+    Task<string[]> Configured(string brainId, CancellationToken cancellationToken = default);
+}
+
 public static partial class BrainEntries
 {
     // API keys are secrets named provider:{integrationId}; no other entry may take the prefix.
