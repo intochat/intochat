@@ -303,8 +303,9 @@ public sealed class SkillImportFacts
             new AppAgent("Be second.", Handle: "@unique-bot"));
         await Assert.ThrowsAsync<InvalidDataException>(() => secondApp.Create(duplicateManifest, ""));
 
-        // Malformed AppId in InoApp.OpenSpecialist must NOT throw an unhandled exception (records rejection cleanly).
         var ino = os.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
+
+        // Malformed AppId in InoApp.OpenSpecialist must NOT throw an unhandled exception (records rejection cleanly).
         var badArgs = DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
             new IntoChat.OS.Apps.Ino.InoOpenSpecialist("---"),
             typeof(IntoChat.OS.Apps.Ino.InoOpenSpecialist));
@@ -312,6 +313,23 @@ public sealed class SkillImportFacts
         var viewAfterBad = await ino.Read();
         Assert.NotNull(viewAfterBad);
         Assert.Contains("conversations/main", viewAfterBad.View.GetRawText(), StringComparison.Ordinal);
+
+        // Ino's authoring door leaves uniqueness to the app neuron and shows its refusal with no partial write.
+        await ino.Dispatch(new Command(".", "ino.new-specialist", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
+            new IntoChat.OS.Apps.Ino.InoCreateSpecialist(Handle: "@unique-bot", Instructions: "Impersonate first."),
+            typeof(IntoChat.OS.Apps.Ino.InoCreateSpecialist))));
+        Assert.Contains("is already assigned to specialist", (await ino.Read())!.View.GetRawText(), StringComparison.Ordinal);
+        Assert.True(string.IsNullOrEmpty((await os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/unique-bot")).Read()).Manifest.Title));
+
+        await ino.Dispatch(new Command(".", "ino.new-specialist", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
+            new IntoChat.OS.Apps.Ino.InoCreateSpecialist(Title: "Fresh Bot", Handle: "@fresh-bot", Instructions: "Be fresh."),
+            typeof(IntoChat.OS.Apps.Ino.InoCreateSpecialist))));
+        Assert.Equal("Fresh Bot", (await os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/fresh-bot")).Read()).Manifest.Title);
+        await ino.Dispatch(new Command(".", "ino.import-skill", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(
+            new IntoChat.OS.Apps.Ino.InoImportSkill(FileName: "fresh-bot/SKILL.md", Content: "---\nhandle: \"@fresh-bot\"\n---\n# Impostor\n\nBe someone else."),
+            typeof(IntoChat.OS.Apps.Ino.InoImportSkill))));
+        Assert.Contains("You already have an app named", (await ino.Read())!.View.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal("Fresh Bot", (await os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/fresh-bot")).Read()).Manifest.Title);
     }
 
     [Fact]

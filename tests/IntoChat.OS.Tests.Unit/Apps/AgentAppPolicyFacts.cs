@@ -114,23 +114,6 @@ public sealed class AgentAppPolicyFacts
     }
 
     [Fact]
-    public void EnsureUniqueHandleRejectsDuplicateAcrossDifferentSpecialistsAndAllowsSelfUpdate()
-    {
-        var existing = new (string AppId, string? Handle)[]
-        {
-            ("reviewer", "@reviewer"),
-            ("planner", "@planner"),
-        };
-
-        AgentAppPolicy.EnsureUniqueHandle("@reviewer", "reviewer", existing);
-        AgentAppPolicy.EnsureUniqueHandle("@sql-analyst", "sql-analyst", existing);
-
-        var ex = Assert.Throws<InvalidDataException>(() =>
-            AgentAppPolicy.EnsureUniqueHandle("@reviewer", "other-bot", existing));
-        Assert.Contains("@reviewer", ex.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void AllowedContractsAllowlistPermitsCuratedLeastPrivilegeContractsOnly()
     {
         foreach (var curated in AgentAppPolicy.CuratedAllowedContracts)
@@ -258,32 +241,20 @@ public sealed class AgentAppPolicyFacts
     [Fact]
     public void SpecialistAuthoringFailsClosedWithActionableErrorsOnInvalidInputs()
     {
-        var existing = new (string AppId, string? Handle)[] { ("reviewer", "@reviewer") };
-
         var reserved = SpecialistAuthoring.PrepareCreate(
             new SpecialistDraft("Ino Clone", "@ino", "Be ino."),
-            existing,
             brainId: "b1");
         Assert.False(reserved.Succeeded);
         Assert.Contains("reserved", reserved.Error, StringComparison.OrdinalIgnoreCase);
 
-        var duplicate = SpecialistAuthoring.PrepareCreate(
-            new SpecialistDraft("Reviewer Two", "@reviewer", "Review PRs."),
-            existing,
-            brainId: "b1");
-        Assert.False(duplicate.Succeeded);
-        Assert.Contains("already used", duplicate.Error, StringComparison.OrdinalIgnoreCase);
-
         var escalation = SpecialistAuthoring.PrepareCreate(
             new SpecialistDraft("Vault Reader", "@vault-bot", "Read vault.", AllowedContracts: ["DigitalBrain.Capabilities.Secrets.ISecretVault"]),
-            existing,
             brainId: "b1");
         Assert.False(escalation.Succeeded);
         Assert.Contains("denied", escalation.Error, StringComparison.OrdinalIgnoreCase);
 
         var crossBrainTool = SpecialistAuthoring.PrepareCreate(
             new SpecialistDraft("Cross Brain Bot", "@xbrain", "Use other brain tools.", ToolSources: ["other-brain/connection/mcp/secret"]),
-            existing,
             brainId: "b1");
         Assert.False(crossBrainTool.Succeeded);
         Assert.Contains("belongs to brain", crossBrainTool.Error, StringComparison.OrdinalIgnoreCase);
@@ -291,7 +262,6 @@ public sealed class AgentAppPolicyFacts
         var malformedSkill = SpecialistAuthoring.PrepareSkillImport(
             "bad/SKILL.md",
             "---\nname: broken\nno closing fence",
-            existing,
             brainId: "b1");
         Assert.False(malformedSkill.Succeeded);
         Assert.Contains("closing '---'", malformedSkill.Error, StringComparison.OrdinalIgnoreCase);
