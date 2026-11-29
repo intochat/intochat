@@ -19,15 +19,14 @@ internal static class DesktopMasterKey
     public static void Restore(string keyPath, string key, IMachineKeyProtector? protector = null)
         => MachineKeyFile.Create(keyPath, key, protector ?? MachineKeyProtectors.ForCurrentPlatform(), () => PrepareFolder(keyPath));
 
-    // An older launcher kept the key in <Home>/master-key.dpapi. Once it opens, its bytes are copied to master.key where none exists;
-    // the old file stays as it is.
+    // An older launcher kept the key in <Home>/master-key.dpapi. Once it opens, a complete copy of its bytes is moved in as master.key
+    // where none exists; the old file stays as it is. Losing a race to another start leaves that start's file, which the load then reads.
     private static void AdoptLegacyKeyFile(DesktopLayout layout, IMachineKeyProtector protector)
     {
         if (File.Exists(layout.MasterKeyPath) || !File.Exists(layout.LegacyMasterKeyPath)) { return; }
         _ = MachineKeyFile.Read(layout.LegacyMasterKeyPath, protector);
         PrepareFolder(layout.MasterKeyPath);
-        try { File.Copy(layout.LegacyMasterKeyPath, layout.MasterKeyPath, overwrite: false); }
-        catch (IOException) when (File.Exists(layout.MasterKeyPath)) { }
+        _ = MachineKeyFile.CopyNew(layout.LegacyMasterKeyPath, layout.MasterKeyPath);
     }
 
     private static void PrepareFolder(string keyPath)

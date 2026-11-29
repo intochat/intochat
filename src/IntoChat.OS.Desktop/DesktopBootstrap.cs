@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Host.Execution;
 
 internal static partial class DesktopBootstrap
@@ -310,16 +311,15 @@ internal static partial class DesktopBootstrap
         {
             if (File.Exists(candidateKey))
             {
+                // Key files arrive whole or not at all, and never over a file another start already moved in.
                 if (string.Equals(Path.GetFileName(candidateKey), "master-key.dpapi", StringComparison.OrdinalIgnoreCase)
-                    && !File.Exists(layout.LegacyMasterKeyPath))
+                    && MachineKeyFile.CopyNew(candidateKey, layout.LegacyMasterKeyPath))
                 {
-                    File.Copy(candidateKey, layout.LegacyMasterKeyPath, overwrite: false);
                     RestrictFileToCurrentUser(layout.LegacyMasterKeyPath);
                 }
 
-                if (!File.Exists(layout.MasterKeyPath))
+                if (MachineKeyFile.CopyNew(candidateKey, layout.MasterKeyPath))
                 {
-                    File.Copy(candidateKey, layout.MasterKeyPath, overwrite: false);
                     RestrictFileToCurrentUser(layout.MasterKeyPath);
                 }
 
