@@ -176,6 +176,7 @@ public sealed class MultiModelEscalationFacts : IDisposable
         });
         services.AddSingleton<IAiCredentials>(credentials);
         services.AddSingleton<ModelCatalog>();
+        services.AddSingleton<IModelRoleClients, ModelRoleClients>();
         services.AddSingleton(inference);
         return services.BuildServiceProvider();
     }

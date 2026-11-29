@@ -14,35 +14,8 @@ public readonly record struct SafeRelativePath
     private SafeRelativePath(string value) => Value = value;
     public static bool TryParse(string? raw, out SafeRelativePath path)
     {
-        if (string.IsNullOrWhiteSpace(raw) || raw.Contains('\0', StringComparison.Ordinal))
-        {
-            path = default;
-            return false;
-        }
-
-        var normalized = raw.Trim().Replace('\\', '/');
-        while (normalized.StartsWith("./", StringComparison.Ordinal))
-        {
-            normalized = normalized[2..];
-        }
-
-        if (normalized.Length == 0
-            || normalized.StartsWith('/')
-            || normalized.Contains(':', StringComparison.Ordinal))
-        {
-            path = default;
-            return false;
-        }
-
-        var segments = normalized.Split('/');
-        if (segments.Any(static segment => segment.Length == 0 || segment is "." or ".."))
-        {
-            path = default;
-            return false;
-        }
-
-        path = new SafeRelativePath(string.Join('/', segments));
-        return true;
+        path = PathConfinement.TryNormalizeRelative(raw, out var normalized) ? new SafeRelativePath(normalized) : default;
+        return normalized is not null;
     }
 
     public static SafeRelativePath Parse(string raw)

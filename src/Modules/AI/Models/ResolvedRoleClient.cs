@@ -16,7 +16,7 @@ public sealed partial class ModelCatalog
         IChatClient Client,
         ResolvedModel Model,
         ModelDescriptor Descriptor,
-        ModelSelection? Selection) : IDisposable
+        ModelSelection? Selection) : IModelRoleClient
     {
         public void Dispose() => Client.Dispose();
 

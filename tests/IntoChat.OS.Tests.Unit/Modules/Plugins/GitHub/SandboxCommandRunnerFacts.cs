@@ -62,7 +62,7 @@ public sealed class SandboxCommandRunnerFacts : IDisposable
     public async Task BuildContainerArgumentsBindsWorkspaceMountEnforcesNetworkPolicyAndTranslatesHostPaths()
     {
         var lease = await PrepareContainerVolumeLeaseAsync("args");
-        var runner = ISandboxCommandRunner.CreateDefault(new SandboxCommandOptions
+        var runner = new SandboxCommandRunner(new SandboxCommandOptions
         {
             ContainerImage = "sandbox/sdk:11.0",
             NetworkPolicy = SandboxNetworkPolicy.None,
@@ -120,7 +120,7 @@ public sealed class SandboxCommandRunnerFacts : IDisposable
         var lease = await PrepareContainerVolumeLeaseAsync("container-exec");
         var fakeCliDir = BuildScriptedContainerRuntime(out var logPath);
 
-        var runner = ISandboxCommandRunner.CreateDefault(new SandboxCommandOptions
+        var runner = new SandboxCommandRunner(new SandboxCommandOptions
         {
             Mode = SandboxExecutionMode.Container,
             ContainerRuntime = "fake-container-cli",
@@ -151,7 +151,7 @@ public sealed class SandboxCommandRunnerFacts : IDisposable
     public async Task ExecuteAsyncInAutoModeRunsConfinedHostWithoutContainerDaemonAndVerifiesTripleGitLock()
     {
         var lease = await PrepareContainerVolumeLeaseAsync("auto-host");
-        var runner = ISandboxCommandRunner.CreateDefault();
+        var runner = new SandboxCommandRunner();
 
         var ok = await runner.ExecuteAsync(
             lease,

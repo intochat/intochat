@@ -277,7 +277,7 @@ internal sealed class CodeOrchestrationCompiler(
 
 /// <summary>
 /// Production <see cref="ICodeOrchestrationModel"/> backed by <see cref="IModelInference"/>
-/// and <see cref="ModelCatalog"/> (from <c>IntoChat.OS.Modules.AI</c>).
+/// and <see cref="IModelRoleClients"/> (registered by the AI module).
 /// </summary>
 internal sealed class ModelInferenceCodeOrchestrationModel(IServiceProvider services) : ICodeOrchestrationModel
 {
@@ -289,13 +289,9 @@ internal sealed class ModelInferenceCodeOrchestrationModel(IServiceProvider serv
             ?? throw new InvalidOperationException("IModelInference is not registered; cannot generate orchestration scripts.");
 
         var brainValue = prompt.BrainId.Value;
-        ModelSelection? selection = null;
-        if (services.GetService<ModelCatalog>() is { } catalog)
-        {
-            var resolved = await catalog.Decide(brainValue, ModelRole.Think, null, requiresTools: false, ct)
-                .ConfigureAwait(false);
-            selection = new ModelSelection(resolved.Model, resolved.Profile);
-        }
+        var selection = services.GetService<IModelRoleClients>() is { } roleClients
+            ? await roleClients.DecideAsync(prompt.BrainId, ModelRole.Think, ct).ConfigureAwait(false)
+            : null;
 
         var messages = BuildMessages(prompt);
         var request = new InferenceRequest(messages, Model: selection);

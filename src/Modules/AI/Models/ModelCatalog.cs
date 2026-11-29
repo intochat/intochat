@@ -272,8 +272,9 @@ public sealed partial class ModelCatalog
     /// <summary>
     /// Resolves a role client from <paramref name="services"/> via <see cref="ModelCatalog"/> when registered,
     /// or falls back to adapting a standalone <see cref="IModelInference"/> registration when running without a catalog.
+    /// Other modules reach it through <see cref="IModelRoleClients"/>.
     /// </summary>
-    public static async Task<ResolvedRoleClient> ResolveRoleClientAsync(
+    internal static async Task<ResolvedRoleClient> ResolveRoleClientAsync(
         IServiceProvider? services,
         BrainId? brain,
         ModelRole role,

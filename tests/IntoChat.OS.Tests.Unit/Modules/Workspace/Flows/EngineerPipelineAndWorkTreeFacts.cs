@@ -241,6 +241,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(new QueueInference(turns))
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .AddSingleton<IWorktreeRoslyn>(new WorktreeRoslynAnalyzer())
             .BuildServiceProvider();
 
@@ -494,6 +495,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         await using var sp = new ServiceCollection()
             .AddSingleton<IModelInference>(new QueueInference(turns))
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .BuildServiceProvider();
         var planner = new EngineerPlanner(sp);
 
@@ -1401,6 +1403,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .AddSingleton<IWorktreeRoslyn>(roslyn)
             .AddSingleton<IWorkingMemory>(repoBriefMemory)
             .AddSingleton<IModelInference>(new QueueInference(turns))
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .BuildServiceProvider();
 
         var llmPlanner = new EngineerPlanner(llmSp);

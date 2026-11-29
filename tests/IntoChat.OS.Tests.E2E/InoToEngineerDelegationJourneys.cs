@@ -92,7 +92,7 @@ public sealed class InoToEngineerDelegationJourneys
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IModelInference>(inference);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => ISandboxCommandRunner.CreateDefault(configuration: configuration));
+        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => new SandboxCommandRunner(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);

@@ -74,6 +74,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.AddHttpClient();
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
+        services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
+        services.TryAddSingleton<Workflows.IOfferedWorkflows, Workflows.OfferedWorkflows>();
         services.TryAddSingleton<InferenceService>();
         services.TryAddSingleton<IModelInference>(provider => provider.GetRequiredService<InferenceService>());
         services.TryAddSingleton<NeuronSurface>();

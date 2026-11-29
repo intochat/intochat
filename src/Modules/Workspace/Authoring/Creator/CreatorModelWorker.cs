@@ -55,7 +55,7 @@ internal static class CreatorModel
         string brainId,
         string? model,
         bool requiresTools,
-        Func<ModelCatalog.ResolvedRoleClient, Task<T>> resolvedCall,
+        Func<IModelRoleClient, Task<T>> resolvedCall,
         Func<ILLM, Task<T>> cardCall,
         CancellationToken ct)
     {
@@ -64,7 +64,7 @@ internal static class CreatorModel
             : model.Trim();
         BrainId? brain = BrainScope.IsValidId(brainId) ? new BrainId(brainId) : null;
 
-        // Route all Creator calls through ModelCatalog.ResolveRoleClientAsync(ModelRole.Think).
+        // Route all Creator calls through IModelRoleClients.ResolveAsync(ModelRole.Think).
         var candidates = explicitModel is not null
             ? new ModelSelection?[] { new(explicitModel), null }
             : [null];
@@ -73,14 +73,11 @@ internal static class CreatorModel
         {
             try
             {
-                using var resolved = await ModelCatalog.ResolveRoleClientAsync(
-                    neurons,
+                using var resolved = await RoleClients(neurons).ResolveAsync(
                     brain,
                     ModelRole.Think,
-                    candidate,
-                    requiresTools,
-                    invokesTools: false,
-                    ct: ct).ConfigureAwait(false);
+                    new ModelRoleClientRequest(candidate, requiresTools),
+                    ct).ConfigureAwait(false);
 
                 return await resolvedCall(resolved).ConfigureAwait(false);
             }
@@ -90,7 +87,7 @@ internal static class CreatorModel
                     error,
                     candidate is not null
                         ? "Explicit Creator model selection failed; retrying automatic brain code model."
-                        : "ModelCatalog code model resolution failed for Creator.");
+                        : "Model role resolution failed for Creator.");
             }
         }
 
@@ -104,6 +101,10 @@ internal static class CreatorModel
                 ? "No configured AI provider or local Ollama server is available for Creator."
                 : $"Creator model '{explicitModel}' is not configured and no fallback AI provider or local Ollama server is available.");
     }
+
+    private static IModelRoleClients RoleClients(IServiceProvider neurons)
+        => neurons.GetService<IModelRoleClients>()
+            ?? throw new NoProviderConfiguredException("No model role clients are registered; the AI module is not composed in this host.");
 
     private static ILogger CreatorLogger(IServiceProvider neurons) =>
         neurons.GetService<ILoggerFactory>()?.CreateLogger(typeof(CreatorModel)) ?? OsConsoleLog.For(typeof(CreatorModel));

@@ -70,7 +70,7 @@ public sealed class EngineerDogfoodJourneys
             RemoteCloneUrl: bareOrigin));
 
         var sandboxInvocations = new List<SandboxCommandRequest>();
-        var realSandboxRunner = ISandboxCommandRunner.CreateDefault(configuration: configuration);
+        var realSandboxRunner = new SandboxCommandRunner(configuration: configuration);
         var auditedSandboxRunner = new AuditingSandboxCommandRunner(realSandboxRunner, sandboxInvocations);
 
         var roslyn = new WorktreeRoslynAnalyzer();

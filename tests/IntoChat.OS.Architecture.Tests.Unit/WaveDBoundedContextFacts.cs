@@ -336,6 +336,30 @@ public sealed class WaveDBoundedContextFacts
         Assert.Equal("IntoChat.OS.Modules.Identity.Contracts", typeof(IntoChat.OS.Modules.Identity.Contracts.AccountId).Assembly.GetName().Name);
     }
 
+    // Builds stored before the AI contracts were merged into IntoChat.OS.Contracts (#464) name them in IntoChat.OS.Modules.AI.Contracts.
+    // That name is a real assembly again, which a load context finds before the ReplacesAssembly shim, so it forwards every public
+    // IntoChat.OS.Modules.AI type of IntoChat.OS.Contracts and defines none of them itself.
+    [Fact]
+    public void TheAiContractsAssemblyForwardsEveryAiContractOfTheSharedContracts()
+    {
+        var shared = Assembly.Load("IntoChat.OS.Contracts");
+        var ai = Assembly.Load("IntoChat.OS.Modules.AI.Contracts");
+        var expected = shared.GetExportedTypes()
+            .Where(type => type.DeclaringType is null && OwnsNamespace("IntoChat.OS.Modules.AI", type.Namespace))
+            .Select(type => type.FullName!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var forwarded = ai.GetForwardedTypes()
+            .Where(type => type.DeclaringType is null && type.Assembly == shared)
+            .Select(type => type.FullName!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, forwarded);
+        Assert.DoesNotContain(ai.GetTypes(), type => expected.Contains(type.FullName, StringComparer.Ordinal));
+    }
+
     private static bool OwnsNamespace(string moduleNamespace, string? typeNamespace)
         => typeNamespace is not null
             && (string.Equals(typeNamespace, moduleNamespace, StringComparison.Ordinal)

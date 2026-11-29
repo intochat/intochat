@@ -94,6 +94,7 @@ public sealed class NativeSliceWorkerFacts : IDisposable
 
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(inference)
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .BuildServiceProvider();
 
         var coder = new NativeSliceWorker(services, UnavailableWorktreeRoslyn.Instance);
@@ -135,6 +136,7 @@ public sealed class NativeSliceWorkerFacts : IDisposable
 
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(inference)
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .BuildServiceProvider();
         var coder = new NativeSliceWorker(services, UnavailableWorktreeRoslyn.Instance);
 
@@ -149,6 +151,7 @@ public sealed class NativeSliceWorkerFacts : IDisposable
         var inference = new SlowTimeoutInference();
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(inference)
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .BuildServiceProvider();
 
         var coder = new NativeSliceWorker(
@@ -191,6 +194,7 @@ public sealed class NativeSliceWorkerFacts : IDisposable
 
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(inference)
+            .AddSingleton<IModelRoleClients, ModelRoleClients>()
             .BuildServiceProvider();
 
         var coder = new NativeSliceWorker(services, UnavailableWorktreeRoslyn.Instance);
