@@ -219,7 +219,10 @@ public sealed class ProductHostFixture : IAsyncLifetime
             var context = new FakeNeuronContext(id, Services);
 
             // Only a neuron type the silo hosts answers an optional slot; the rest stay unbound, as on a runtime without them.
-            void RegisterProxy<T>(string key, bool hosted = false) where T : class
+            // This app runs in the test host, not as a silo grain. Its calls to its own [Internal] sub-neurons go as the
+            // person relayed through app.ino from inside the cluster, which is the caller a real app.ino grain gives them.
+            var inoScreen = new NeuronId(brainId, "app.ino", "default");
+            void RegisterProxy<T>(string key, bool hosted = false, bool viaInoScreen = false) where T : class
             {
                 try
                 {
@@ -229,6 +232,10 @@ public sealed class ProductHostFixture : IAsyncLifetime
                         ?? typeof(T).Name.ToLowerInvariant();
                     var neuronId = new NeuronId(brainId, type, key);
                     var proxy = SiloNeurons.Get<T>(Services, neuronId);
+                    if (viaInoScreen)
+                    {
+                        proxy = InsideClusterRelay<T>.Wrap(proxy, () => Edge.Enter(Edge.RelayedPerson(brain, brain, brainId, via: inoScreen, conversation: null, inside: true)));
+                    }
                     context.Proxies.Register(neuronId, proxy);
                     if (hosted) { context.RegisterClass(type, typeof(T)); }
                 }
@@ -255,11 +262,11 @@ public sealed class ProductHostFixture : IAsyncLifetime
             RegisterProxy<IAspire>("default");
             RegisterProxy<IMemory>("memory");
             RegisterProxy<IMemory>("default");
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoMessengerStore>(IntoChat.OS.Apps.Ino.InoMessengerStore.DefaultKey, hosted: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoModelRuntime>(IntoChat.OS.Apps.Ino.InoModelRuntime.DefaultKey, hosted: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoSpecialistsSquads>(IntoChat.OS.Apps.Ino.InoSpecialistsSquads.DefaultKey, hosted: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoPrPreviewDrawer>(IntoChat.OS.Apps.Ino.InoPrPreviewDrawer.DefaultKey, hosted: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoWorkspaceTools>(IntoChat.OS.Apps.Ino.InoWorkspaceTools.DefaultKey, hosted: true);
+            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoMessengerStore>(IntoChat.OS.Apps.Ino.InoMessengerStore.DefaultKey, hosted: true, viaInoScreen: true);
+            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoModelRuntime>(IntoChat.OS.Apps.Ino.InoModelRuntime.DefaultKey, hosted: true, viaInoScreen: true);
+            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoSpecialistsSquads>(IntoChat.OS.Apps.Ino.InoSpecialistsSquads.DefaultKey, hosted: true, viaInoScreen: true);
+            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoPrPreviewDrawer>(IntoChat.OS.Apps.Ino.InoPrPreviewDrawer.DefaultKey, hosted: true, viaInoScreen: true);
+            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoWorkspaceTools>(IntoChat.OS.Apps.Ino.InoWorkspaceTools.DefaultKey, hosted: true, viaInoScreen: true);
 
             // Settings composes five bounded sub-screens as its children; each is a real neuron on the silo.
             if (app is IntoChat.OS.Apps.Settings.SettingsApp)
@@ -290,6 +297,46 @@ public sealed class ProductHostFixture : IAsyncLifetime
         }
         var mainNeuron = SiloNeurons.Get<IView>(Services, appKey + "/view");
         await mainNeuron.Publish(1, main);
+    }
+
+    // Runs each call of T with the caller enter() sets, for the whole call including its awaited result.
+    private class InsideClusterRelay<T> : DispatchProxy where T : class
+    {
+        private T _inner = null!;
+        private Func<IDisposable> _enter = null!;
+
+        public static T Wrap(T inner, Func<IDisposable> enter)
+        {
+            var proxy = Create<T, InsideClusterRelay<T>>();
+            var relay = (InsideClusterRelay<T>)(object)proxy;
+            relay._inner = inner;
+            relay._enter = enter;
+            return proxy;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            ArgumentNullException.ThrowIfNull(targetMethod);
+            var returns = targetMethod.ReturnType;
+            if (returns == typeof(Task)) { return Run(targetMethod, args); }
+            if (returns.IsGenericType && returns.GetGenericTypeDefinition() == typeof(Task<>))
+            {
+                return typeof(InsideClusterRelay<T>).GetMethod(nameof(RunOf), BindingFlags.NonPublic | BindingFlags.Instance)!
+                    .MakeGenericMethod(returns.GetGenericArguments()[0]).Invoke(this, [targetMethod, args]);
+            }
+
+            using (_enter()) { return targetMethod.Invoke(_inner, args); }
+        }
+
+        private async Task Run(MethodInfo method, object?[]? args)
+        {
+            using (_enter()) { await ((Task)method.Invoke(_inner, args)!).ConfigureAwait(false); }
+        }
+
+        private async Task<TResult> RunOf<TResult>(MethodInfo method, object?[]? args)
+        {
+            using (_enter()) { return await ((Task<TResult>)method.Invoke(_inner, args)!).ConfigureAwait(false); }
+        }
     }
 
     [DigitalBrain.Modules.Module("product.host.e2e")]
