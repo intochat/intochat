@@ -1,0 +1,1772 @@
+name: intochat-os
+runtime: yaml
+description: "IntoChat OS (test) Azure infrastructure synthesized from InstallConfig and ModuleManifests (zero SessionPool)."
+
+variables:
+  clientConfig:
+    fn::invoke:
+      function: azure-native:authorization:getClientConfig
+      arguments: {}
+  logSharedKeys:
+    fn::invoke:
+      function: azure-native:operationalinsights:getSharedKeys
+      arguments:
+        resourceGroupName: "${resource-group-intochat-test.name}"
+        workspaceName: "${log-workspace-intochat-test-log.name}"
+  storageKeys:
+    fn::invoke:
+      function: azure-native:storage:listStorageAccountKeys
+      arguments:
+        resourceGroupName: "${resource-group-intochat-test.name}"
+        accountName: "${storage-account-intochattestst.name}"
+
+resources:
+  resource-group-intochat-test:
+    type: azure-native:resources:ResourceGroup
+    properties:
+      resourceGroupName: "intochat-test"
+      location: "polandcentral"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  identity-intochat-test-id:
+    type: azure-native:managedidentity:UserAssignedIdentity
+    properties:
+      resourceName: "intochat-test-id"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  log-workspace-intochat-test-log:
+    type: azure-native:operationalinsights:Workspace
+    properties:
+      workspaceName: "intochat-test-log"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      retentionInDays: 30
+      sku:
+        name: PerGB2018
+      workspaceCapping:
+        dailyQuotaGb: 0.2
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  storage-account-intochattestst:
+    type: azure-native:storage:StorageAccount
+    properties:
+      accountName: "intochattestst"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      kind: StorageV2
+      minimumTlsVersion: TLS1_2
+      allowBlobPublicAccess: false
+      sku:
+        name: "Standard_LRS"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  file-share-brainlog:
+    type: azure-native:storage:FileShare
+    properties:
+      shareName: "brainlog"
+      accountName: "${storage-account-intochattestst.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      shareQuota: 20
+  blob-container-grainstate-v1:
+    type: azure-native:storage:BlobContainer
+    properties:
+      containerName: "grainstate-v1"
+      accountName: "${storage-account-intochattestst.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      publicAccess: None
+  blob-container-brainlease-v1:
+    type: azure-native:storage:BlobContainer
+    properties:
+      containerName: "brainlease-v1"
+      accountName: "${storage-account-intochattestst.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      publicAccess: None
+  file-share-brainlog-cloud:
+    type: azure-native:storage:FileShare
+    properties:
+      shareName: "brainlog-cloud"
+      accountName: "${storage-account-intochattestst.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      shareQuota: 20
+  blob-container-grainstate-cloud-v1:
+    type: azure-native:storage:BlobContainer
+    properties:
+      containerName: "grainstate-cloud-v1"
+      accountName: "${storage-account-intochattestst.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      publicAccess: None
+  blob-container-brainlease-cloud-v1:
+    type: azure-native:storage:BlobContainer
+    properties:
+      containerName: "brainlease-cloud-v1"
+      accountName: "${storage-account-intochattestst.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      publicAccess: None
+  registry-acrintochattest:
+    type: azure-native:containerregistry:Registry
+    properties:
+      registryName: "acrintochattest"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      adminUserEnabled: false
+      sku:
+        name: "Basic"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  key-vault-intochat-test-kv:
+    type: azure-native:keyvault:Vault
+    properties:
+      vaultName: "intochat-test-kv"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      properties:
+        enableRbacAuthorization: true
+        tenantId: "${clientConfig.tenantId}"
+        sku:
+          family: A
+          name: standard
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  secret-postgres-admin-password:
+    type: azure-native:keyvault:Secret
+    properties:
+      secretName: "postgres-admin-password"
+      vaultName: "${key-vault-intochat-test-kv.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      properties:
+        value: "sentinel-postgres-admin-password"
+  postgres-intochat-test-pg:
+    type: azure-native:dbforpostgresql:Server
+    properties:
+      serverName: "intochat-test-pg"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      administratorLogin: "intochat"
+      administratorLoginPassword: "sentinel-postgres-admin-password"
+      version: "16"
+      sku:
+        name: "Standard_B1ms"
+        tier: "Burstable"
+      storage:
+        storageSizeGB: 32
+      network:
+        publicNetworkAccess: Enabled
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  postgres-intochat-test-pg-fw-azure:
+    type: azure-native:dbforpostgresql:FirewallRule
+    properties:
+      firewallRuleName: "AllowAllAzureServicesAndResourcesWithinAzureIps"
+      serverName: "${postgres-intochat-test-pg.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      startIpAddress: "0.0.0.0"
+      endIpAddress: "0.0.0.0"
+  postgres-database-intochat:
+    type: azure-native:dbforpostgresql:Database
+    properties:
+      databaseName: "intochat"
+      serverName: "${postgres-intochat-test-pg.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+  secret-postgres-connectionstring:
+    type: azure-native:keyvault:Secret
+    properties:
+      secretName: "postgres-connectionstring"
+      vaultName: "${key-vault-intochat-test-kv.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      properties:
+        value: "Host=intochat-test-pg.postgres.database.azure.com;Database=intochat;Username=intochat;Password=sentinel-postgres-admin-password"
+  policy-def-intochat-test-deny-aca-session-pools:
+    type: azure-native:authorization:PolicyDefinition
+    properties:
+      policyDefinitionName: "intochat-test-deny-aca-session-pools"
+      displayName: "IntoChat (test): Deny ACA Dynamic Session Pools"
+      description: "Permanently bans Microsoft.App/sessionPools across the entire subscription (zero exceptions)."
+      mode: All
+      policyType: Custom
+      policyRule:
+        if:
+          field: type
+          equals: Microsoft.App/sessionPools
+        then:
+          effect: deny
+  policy-assign-intochat-test-deny-aca-session-pools:
+    type: azure-native:authorization:PolicyAssignment
+    properties:
+      policyAssignmentName: "intochat-test-deny-aca-session-pools"
+      displayName: "IntoChat (test): Deny ACA Dynamic Session Pools"
+      description: "Subscription-wide hard deny on Microsoft.App/sessionPools with zero exceptions."
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+      policyDefinitionId: "${policy-def-intochat-test-deny-aca-session-pools.id}"
+      enforcementMode: Default
+  policy-def-intochat-test-deny-aca-dedicated-and-runaway-scale:
+    type: azure-native:authorization:PolicyDefinition
+    properties:
+      policyDefinitionName: "intochat-test-deny-aca-dedicated-and-runaway-scale"
+      displayName: "IntoChat (test): Deny Dedicated ACA Profiles and Runaway Scale"
+      description: "Blocks non-Consumption ACA workload profiles, ContainerApps exceeding maxReplicas=2 or cpu=1.0, and ACA Jobs violating Consumption/Manual/parallelism<=2/timeout<=900/retry==0/cpu<=2.0/memory<=4Gi ceilings."
+      mode: All
+      policyType: Custom
+      policyRule:
+        if:
+          anyOf:
+            - allOf:
+                - field: type
+                  equals: Microsoft.App/managedEnvironments
+                - count:
+                    field: Microsoft.App/managedEnvironments/workloadProfiles[*]
+                    where:
+                      field: Microsoft.App/managedEnvironments/workloadProfiles[*].workloadProfileType
+                      notEquals: Consumption
+                  greater: 0
+            - allOf:
+                - field: type
+                  equals: Microsoft.App/containerApps
+                - anyOf:
+                    - field: Microsoft.App/containerApps/template.scale.maxReplicas
+                      greater: 2
+                    - count:
+                        field: Microsoft.App/containerApps/template.containers[*]
+                        where:
+                          field: Microsoft.App/containerApps/template.containers[*].resources.cpu
+                          notIn:
+                            - 0.25
+                            - 0.5
+                            - 0.75
+                            - 1
+                      greater: 0
+            - allOf:
+                - field: type
+                  equals: Microsoft.App/jobs
+                - anyOf:
+                    - field: Microsoft.App/jobs/workloadProfileName
+                      notEquals: Consumption
+                    - field: Microsoft.App/jobs/configuration.triggerType
+                      notEquals: Manual
+                    - field: Microsoft.App/jobs/configuration.manualTriggerConfig.parallelism
+                      greater: 2
+                    - field: Microsoft.App/jobs/configuration.replicaTimeout
+                      greater: 900
+                    - field: Microsoft.App/jobs/configuration.replicaRetryLimit
+                      notEquals: 0
+                    - count:
+                        field: Microsoft.App/jobs/template.containers[*]
+                        where:
+                          field: Microsoft.App/jobs/template.containers[*].resources.cpu
+                          notIn:
+                            - 0.25
+                            - 0.5
+                            - 0.75
+                            - 1
+                            - 1.25
+                            - 1.5
+                            - 1.75
+                            - 2
+                      greater: 0
+                    - count:
+                        field: Microsoft.App/jobs/template.containers[*]
+                        where:
+                          field: Microsoft.App/jobs/template.containers[*].resources.memory
+                          notIn:
+                            - "0.5Gi"
+                            - "1Gi"
+                            - "1.5Gi"
+                            - "2Gi"
+                            - "2.5Gi"
+                            - "3Gi"
+                            - "3.5Gi"
+                            - "4Gi"
+                      greater: 0
+        then:
+          effect: deny
+  policy-assign-intochat-test-deny-aca-dedicated-and-runaway-scale:
+    type: azure-native:authorization:PolicyAssignment
+    properties:
+      policyAssignmentName: "intochat-test-deny-aca-dedicated-and-runaway-scale"
+      displayName: "IntoChat (test): Deny Dedicated ACA Profiles and Runaway Scale"
+      description: "Enforces Consumption-only ACA environments and bounded ContainerApp scale/CPU, excluding protected resource groups."
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+      policyDefinitionId: "${policy-def-intochat-test-deny-aca-dedicated-and-runaway-scale.id}"
+      enforcementMode: Default
+      notScopes:
+        - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/LeedGenerator"
+        - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/sv"
+        - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/NetworkWatcherRG"
+  policy-def-intochat-test-deny-expensive-compute-and-db-skus:
+    type: azure-native:authorization:PolicyDefinition
+    properties:
+      policyDefinitionName: "intochat-test-deny-expensive-compute-and-db-skus"
+      displayName: "IntoChat (test): Deny Expensive Compute and DB SKUs"
+      description: "Blocks non-Burstable PostgreSQL Flexible Servers, AKS, VMs, VMSS, and Provisioned Throughput AI deployments."
+      mode: All
+      policyType: Custom
+      policyRule:
+        if:
+          anyOf:
+            - allOf:
+                - field: type
+                  equals: Microsoft.DBforPostgreSQL/flexibleServers
+                - field: Microsoft.DBforPostgreSQL/flexibleServers/sku.tier
+                  notEquals: Burstable
+            - field: type
+              in:
+                - Microsoft.ContainerService/managedClusters
+                - Microsoft.Compute/virtualMachines
+                - Microsoft.Compute/virtualMachineScaleSets
+            - allOf:
+                - field: type
+                  equals: Microsoft.CognitiveServices/accounts/deployments
+                - field: Microsoft.CognitiveServices/accounts/deployments/sku.name
+                  in:
+                    - ProvisionedManaged
+                    - GlobalProvisionedManaged
+        then:
+          effect: deny
+  policy-assign-intochat-test-deny-expensive-compute-and-db-skus:
+    type: azure-native:authorization:PolicyAssignment
+    properties:
+      policyAssignmentName: "intochat-test-deny-expensive-compute-and-db-skus"
+      displayName: "IntoChat (test): Deny Expensive Compute and DB SKUs"
+      description: "Enforces Burstable PostgreSQL and blocks expensive compute SKUs while excluding protected resource groups."
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+      policyDefinitionId: "${policy-def-intochat-test-deny-expensive-compute-and-db-skus.id}"
+      enforcementMode: Default
+      notScopes:
+        - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/LeedGenerator"
+        - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/sv"
+        - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/NetworkWatcherRG"
+  automation-account-intochat-test-cost-aa:
+    type: azure-native:automation:AutomationAccount
+    properties:
+      automationAccountName: "intochat-test-cost-aa"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      sku:
+        name: Basic
+      identity:
+        type: SystemAssigned
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  role-grant-intochat-test-cost-aa-rg-contributor:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${resource-group-intochat-test}", "${automation-account-intochat-test-cost-aa}"]
+    properties:
+      roleAssignmentName: "30fff22a-afe1-2587-5040-82c737174e19"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test"
+      principalId: "${automation-account-intochat-test-cost-aa.identity.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"
+  automation-runbook-stop-intochatcostbreaker:
+    type: azure-native:automation:Runbook
+    options:
+      dependsOn: ["${automation-account-intochat-test-cost-aa}"]
+    properties:
+      runbookName: "Stop-IntoChatCostBreaker"
+      automationAccountName: "${automation-account-intochat-test-cost-aa.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      runbookType: PowerShell72
+      logProgress: true
+      logVerbose: false
+      description: "Automated IntoChat hard cost-cap kill-switch. Strictly scoped to intochat-* RGs with managed-by=intochat; excludes LeedGenerator, sv, and NetworkWatcherRG."
+      draft: {}
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  automation-runbook-stop-intochatcostbreaker-publish:
+    type: command:local:Command
+    options:
+      dependsOn: ["${automation-runbook-stop-intochatcostbreaker}"]
+    properties:
+      triggers: ["395268537bcf7c27ce446eb108b42bb3fa32a216aa170f90555e42cafebb1d53"]
+      create: |
+        set -eu
+        _tmp="$(mktemp)"
+        trap 'rm -f "$_tmp"' EXIT
+        cat <<'INTOCHAT_RUNBOOK_EOF' > "$_tmp"
+        param(
+            [Parameter(Mandatory = $false)]
+            [object]$WebhookData
+        )
+
+        $ErrorActionPreference = 'Stop'
+
+        $SubscriptionId = '2a985480-6bb9-44ff-959d-edd5efe2cdb2'
+        $TargetResourceGroup = 'intochat-test'
+        $ExcludedResourceGroups = @('LeedGenerator', 'leedgenerator', 'sv', 'NetworkWatcherRG')
+
+        function Test-IsExcludedResourceGroup {
+            param([string]$Name)
+            foreach ($excludedName in $ExcludedResourceGroups) {
+                if ([string]::Equals($Name, $excludedName, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    return $true
+                }
+            }
+            return $false
+        }
+
+        if ([string]::IsNullOrWhiteSpace($env:IDENTITY_ENDPOINT) -or [string]::IsNullOrWhiteSpace($env:IDENTITY_HEADER)) {
+            throw 'System-Assigned Managed Identity environment variables (IDENTITY_ENDPOINT / IDENTITY_HEADER) are not available.'
+        }
+
+        $tokenUri = $env:IDENTITY_ENDPOINT + '?resource=https://management.azure.com/&api-version=2019-08-01'
+        $tokenResponse = Invoke-RestMethod -Method GET -Uri $tokenUri -Headers @{ 'X-IDENTITY-HEADER' = $env:IDENTITY_HEADER }
+        $accessToken = $tokenResponse.access_token
+        if ([string]::IsNullOrWhiteSpace($accessToken)) {
+            throw 'Failed to acquire ARM access token from Automation Account System-Assigned Managed Identity.'
+        }
+
+        $headers = @{
+            'Authorization' = 'Bearer ' + $accessToken
+            'Content-Type'  = 'application/json'
+        }
+
+        $rgUri = 'https://management.azure.com/subscriptions/' + $SubscriptionId + '/resourceGroups/' + $TargetResourceGroup + '?api-version=2024-03-01'
+        $rg = Invoke-RestMethod -Method GET -Uri $rgUri -Headers $headers
+        $rgName = [string]$rg.name
+
+        if (Test-IsExcludedResourceGroup -Name $rgName) {
+            Write-Output ('SKIP protected resource group: ' + $rgName)
+            return
+        }
+
+        if ($rgName -notmatch '^intochat-') {
+            Write-Output ('SKIP non-intochat resource group (prefix allowlist): ' + $rgName)
+            return
+        }
+
+        $rgManagedBy = ''
+        if ($null -ne $rg.tags -and $null -ne $rg.tags.'managed-by') {
+            $rgManagedBy = [string]$rg.tags.'managed-by'
+        }
+        $rgHasManagedByTag = [string]::Equals($rgManagedBy, 'intochat', [System.StringComparison]::OrdinalIgnoreCase)
+
+        $stoppedResources = New-Object System.Collections.Generic.List[string]
+
+        # 1. Stop all Microsoft.App/containerApps in the matching intochat-* RG.
+        $appsUri = 'https://management.azure.com/subscriptions/' + $SubscriptionId + '/resourceGroups/' + $rgName + '/providers/Microsoft.App/containerApps?api-version=2025-01-01'
+        $appsResponse = Invoke-RestMethod -Method GET -Uri $appsUri -Headers $headers
+        foreach ($app in $appsResponse.value) {
+            $appManagedBy = ''
+            if ($null -ne $app.tags -and $null -ne $app.tags.'managed-by') {
+                $appManagedBy = [string]$app.tags.'managed-by'
+            }
+            $isManaged = $rgHasManagedByTag -or [string]::Equals($appManagedBy, 'intochat', [System.StringComparison]::OrdinalIgnoreCase)
+            if (-not $isManaged) {
+                Write-Output ('SKIP untagged ContainerApp (missing managed-by=intochat): ' + $app.id)
+                continue
+            }
+            $stopAppUri = 'https://management.azure.com' + $app.id + '/stop?api-version=2025-01-01'
+            Write-Output ('STOPPING ContainerApp: ' + $app.id)
+            Invoke-RestMethod -Method POST -Uri $stopAppUri -Headers $headers | Out-Null
+            $stoppedResources.Add([string]$app.id)
+        }
+
+        # 2. Stop all active Microsoft.App/jobs executions and prevent non-Manual triggers in the matching intochat-* RG.
+        $jobsUri = 'https://management.azure.com/subscriptions/' + $SubscriptionId + '/resourceGroups/' + $rgName + '/providers/Microsoft.App/jobs?api-version=2025-01-01'
+        $jobsResponse = Invoke-RestMethod -Method GET -Uri $jobsUri -Headers $headers
+        foreach ($job in $jobsResponse.value) {
+            $jobManagedBy = ''
+            if ($null -ne $job.tags -and $null -ne $job.tags.'managed-by') {
+                $jobManagedBy = [string]$job.tags.'managed-by'
+            }
+            $isManaged = $rgHasManagedByTag -or [string]::Equals($jobManagedBy, 'intochat', [System.StringComparison]::OrdinalIgnoreCase)
+            if (-not $isManaged) {
+                Write-Output ('SKIP untagged ContainerApps Job (missing managed-by=intochat): ' + $job.id)
+                continue
+            }
+            $execsUri = 'https://management.azure.com' + $job.id + '/executions?api-version=2025-01-01'
+            $execsResponse = Invoke-RestMethod -Method GET -Uri $execsUri -Headers $headers
+            foreach ($exec in $execsResponse.value) {
+                $execStatus = [string]$exec.properties.status
+                if ([string]::Equals($execStatus, 'Running', [System.StringComparison]::OrdinalIgnoreCase) -or [string]::Equals($execStatus, 'Processing', [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $stopExecUri = 'https://management.azure.com' + $job.id + '/executions/' + $exec.name + '/stop?api-version=2025-01-01'
+                    Write-Output ('STOPPING ContainerApps Job execution: ' + $job.id + '/executions/' + $exec.name)
+                    Invoke-RestMethod -Method POST -Uri $stopExecUri -Headers $headers | Out-Null
+                    $stoppedResources.Add([string]$job.id + '/executions/' + [string]$exec.name)
+                }
+            }
+            $triggerType = ''
+            if ($null -ne $job.properties -and $null -ne $job.properties.configuration -and $null -ne $job.properties.configuration.triggerType) {
+                $triggerType = [string]$job.properties.configuration.triggerType
+            }
+            if (-not [string]::Equals($triggerType, 'Manual', [System.StringComparison]::OrdinalIgnoreCase)) {
+                $disableTriggerBody = @{ properties = @{ configuration = @{ triggerType = 'Manual'; replicaRetryLimit = 0; manualTriggerConfig = @{ parallelism = 1; replicaCompletionCount = 1 } } } } | ConvertTo-Json -Depth 5 -Compress
+                $patchJobUri = 'https://management.azure.com' + $job.id + '?api-version=2025-01-01'
+                Write-Output ('DISABLING non-Manual trigger on ContainerApps Job: ' + $job.id)
+                try {
+                    Invoke-RestMethod -Method PATCH -Uri $patchJobUri -Headers $headers -Body $disableTriggerBody | Out-Null
+                    $stoppedResources.Add([string]$job.id + '#trigger-disabled')
+                } catch {
+                    Write-Warning ('FAILED to disable non-Manual trigger on ContainerApps Job ' + $job.id + ': ' + $_.Exception.Message)
+                }
+            }
+        }
+
+        # 3. Stop all running Microsoft.DBforPostgreSQL/flexibleServers in the matching intochat-* RG.
+        $pgUri = 'https://management.azure.com/subscriptions/' + $SubscriptionId + '/resourceGroups/' + $rgName + '/providers/Microsoft.DBforPostgreSQL/flexibleServers?api-version=2024-08-01'
+        $pgResponse = Invoke-RestMethod -Method GET -Uri $pgUri -Headers $headers
+        foreach ($server in $pgResponse.value) {
+            $pgManagedBy = ''
+            if ($null -ne $server.tags -and $null -ne $server.tags.'managed-by') {
+                $pgManagedBy = [string]$server.tags.'managed-by'
+            }
+            $isManaged = $rgHasManagedByTag -or [string]::Equals($pgManagedBy, 'intochat', [System.StringComparison]::OrdinalIgnoreCase)
+            if (-not $isManaged) {
+                Write-Output ('SKIP untagged PostgreSQL server (missing managed-by=intochat): ' + $server.id)
+                continue
+            }
+            $state = [string]$server.properties.state
+            if ([string]::Equals($state, 'Stopped', [System.StringComparison]::OrdinalIgnoreCase)) {
+                Write-Output ('ALREADY STOPPED PostgreSQL server: ' + $server.id)
+                continue
+            }
+            $stopPgUri = 'https://management.azure.com' + $server.id + '/stop?api-version=2024-08-01'
+            Write-Output ('STOPPING PostgreSQL server: ' + $server.id)
+            Invoke-RestMethod -Method POST -Uri $stopPgUri -Headers $headers | Out-Null
+            $stoppedResources.Add([string]$server.id)
+        }
+
+        Write-Output ('IntoChat Cost Breaker complete. Stopped ' + $stoppedResources.Count + ' resource(s):')
+        foreach ($rid in $stoppedResources) {
+            Write-Output ('  STOPPED: ' + $rid)
+        }
+
+        INTOCHAT_RUNBOOK_EOF
+        az rest --method PUT --uri "https://management.azure.com/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.Automation/automationAccounts/intochat-test-cost-aa/runbooks/Stop-IntoChatCostBreaker/draft/content?api-version=2023-11-01" --headers "Content-Type=text/powershell" --body @"$_tmp" >/dev/null
+        az rest --method POST --uri "https://management.azure.com/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.Automation/automationAccounts/intochat-test-cost-aa/runbooks/Stop-IntoChatCostBreaker/publish?api-version=2023-11-01" >/dev/null
+        echo "Published runbook Stop-IntoChatCostBreaker"
+  automation-webhook-intochat-test-cost-aa-uri:
+    type: command:local:Command
+    options:
+      dependsOn: ["${automation-account-intochat-test-cost-aa}"]
+      additionalSecretOutputs:
+        - stdout
+    properties:
+      logging: stderr
+      create: |
+        set -eu
+        az rest --method POST --uri "https://management.azure.com/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.Automation/automationAccounts/intochat-test-cost-aa/webhooks/generateUri?api-version=2015-10-31" --output tsv | tr -d '\r\n'
+  automation-webhook-intochat-test-cost-aa:
+    type: azure-native:automation:Webhook
+    options:
+      dependsOn: ["${automation-runbook-stop-intochatcostbreaker-publish}", "${automation-webhook-intochat-test-cost-aa-uri}"]
+      ignoreChanges:
+        - uri
+        - expiryTime
+    properties:
+      webhookName: "cost-breaker-webhook"
+      name: "cost-breaker-webhook"
+      automationAccountName: "${automation-account-intochat-test-cost-aa.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      isEnabled: true
+      expiryTime: "2030-11-01T00:00:00Z"
+      uri: "${automation-webhook-intochat-test-cost-aa-uri.stdout}"
+      runbook:
+        name: "${automation-runbook-stop-intochatcostbreaker.name}"
+  action-group-intochat-test-cost-ag:
+    type: azure-native:monitor:ActionGroup
+    options:
+      dependsOn: ["${automation-webhook-intochat-test-cost-aa}"]
+    properties:
+      actionGroupName: "intochat-test-cost-ag"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: Global
+      enabled: true
+      groupShortName: "IntochatCap"
+      emailReceivers:
+        - name: "owner-email"
+          emailAddress: "vlad@intochat.io"
+          useCommonAlertSchema: true
+      automationRunbookReceivers:
+        - name: "cost-breaker-runbook"
+          automationAccountId: "${automation-account-intochat-test-cost-aa.id}"
+          runbookName: "${automation-runbook-stop-intochatcostbreaker.name}"
+          webhookResourceId: "${automation-webhook-intochat-test-cost-aa.id}"
+          serviceUri: "${automation-webhook-intochat-test-cost-aa-uri.stdout}"
+          isGlobalRunbook: false
+          useCommonAlertSchema: true
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  consumption-budget-intochat-test-hard-cap-185eur:
+    type: azure-native:consumption:Budget
+    options:
+      dependsOn: ["${resource-group-intochat-test}", "${action-group-intochat-test-cost-ag}"]
+      ignoreChanges:
+        - timePeriod.startDate
+        - timePeriod.endDate
+    properties:
+      budgetName: "intochat-test-hard-cap-185eur"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test"
+      category: Cost
+      amount: 185
+      timeGrain: Monthly
+      timePeriod:
+        startDate: "2026-11-01T00:00:00Z"
+        endDate: "2031-11-01T00:00:00Z"
+      notifications:
+        actual-50pct:
+          enabled: true
+          operator: GreaterThanOrEqualTo
+          threshold: 50
+          thresholdType: Actual
+          contactEmails:
+            - "vlad@intochat.io"
+        actual-80pct:
+          enabled: true
+          operator: GreaterThanOrEqualTo
+          threshold: 80
+          thresholdType: Actual
+          contactEmails:
+            - "vlad@intochat.io"
+        forecasted-90pct:
+          enabled: true
+          operator: GreaterThanOrEqualTo
+          threshold: 90
+          thresholdType: Forecasted
+          contactEmails:
+            - "vlad@intochat.io"
+        actual-95pct-kill:
+          enabled: true
+          operator: GreaterThanOrEqualTo
+          threshold: 95
+          thresholdType: Actual
+          contactEmails:
+            - "vlad@intochat.io"
+          contactGroups:
+            - "${action-group-intochat-test-cost-ag.id}"
+        actual-100pct-kill:
+          enabled: true
+          operator: GreaterThanOrEqualTo
+          threshold: 100
+          thresholdType: Actual
+          contactEmails:
+            - "vlad@intochat.io"
+          contactGroups:
+            - "${action-group-intochat-test-cost-ag.id}"
+  managed-environment-intochat-test-env:
+    type: azure-native:app:ManagedEnvironment
+    properties:
+      environmentName: "intochat-test-env"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      appLogsConfiguration:
+        destination: log-analytics
+        logAnalyticsConfiguration:
+          customerId: "${log-workspace-intochat-test-log.customerId}"
+          sharedKey: "${logSharedKeys.primarySharedKey}"
+      workloadProfiles:
+        - name: Consumption
+          workloadProfileType: Consumption
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  managed-environment-intochat-test-env-storage-brainlog:
+    type: azure-native:app:ManagedEnvironmentsStorage
+    options:
+      dependsOn: ["${file-share-brainlog}"]
+    properties:
+      environmentName: "${managed-environment-intochat-test-env.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      storageName: "brainlog"
+      properties:
+        azureFile:
+          accountName: "${storage-account-intochattestst.name}"
+          accountKey: "${storageKeys.keys[0].value}"
+          shareName: "brainlog"
+          accessMode: ReadWrite
+  managed-environment-intochat-test-env-storage-brainlog-cloud:
+    type: azure-native:app:ManagedEnvironmentsStorage
+    options:
+      dependsOn: ["${file-share-brainlog-cloud}"]
+    properties:
+      environmentName: "${managed-environment-intochat-test-env.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      storageName: "brainlog-cloud"
+      properties:
+        azureFile:
+          accountName: "${storage-account-intochattestst.name}"
+          accountKey: "${storageKeys.keys[0].value}"
+          shareName: "brainlog-cloud"
+          accessMode: ReadWrite
+  role-grant-intochat-test-os-vault-secrets:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${key-vault-intochat-test-kv}"]
+    properties:
+      roleAssignmentName: "79a682a7-9a07-2d3e-d817-b9b799e34611"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.KeyVault/vaults/intochat-test-kv"
+      principalId: "${identity-intochat-test-id.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/4633458b-17de-408a-b874-0445c86b69e6"
+  role-grant-intochat-test-os-storage-blobs:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${storage-account-intochattestst}"]
+    properties:
+      roleAssignmentName: "0d0bbe2d-15c0-b093-fcf6-be6df2fec107"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.Storage/storageAccounts/intochattestst"
+      principalId: "${identity-intochat-test-id.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/ba92f5b4-2d11-453d-a403-e96b0029c9fe"
+  role-grant-intochat-test-os-storage-tables:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${storage-account-intochattestst}"]
+    properties:
+      roleAssignmentName: "d9330c87-76ad-81ff-a39e-2230b74d31e0"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.Storage/storageAccounts/intochattestst"
+      principalId: "${identity-intochat-test-id.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/0a9a7e1f-b9d0-4cc4-a60d-0319b160aaa3"
+  role-grant-intochat-test-os-registry-pull:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${registry-acrintochattest}"]
+    properties:
+      roleAssignmentName: "82ae8ef3-a6b2-a0b0-83e1-98454a8e1f26"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ContainerRegistry/registries/acrintochattest"
+      principalId: "${identity-intochat-test-id.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/7f951dda-4ed3-4680-a7ca-43fe172d538d"
+  secret-master-key:
+    type: azure-native:keyvault:Secret
+    properties:
+      secretName: "master-key"
+      vaultName: "${key-vault-intochat-test-kv.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      properties:
+        value: "sentinel-master-key"
+  secret-sandbox-enroll-key:
+    type: azure-native:keyvault:Secret
+    properties:
+      secretName: "sandbox-enroll-key"
+      vaultName: "${key-vault-intochat-test-kv.name}"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      properties:
+        value: "sentinel-sandbox-enroll-key"
+  identity-intochat-test-devslot-id:
+    type: azure-native:managedidentity:UserAssignedIdentity
+    properties:
+      resourceName: "intochat-test-devslot-id"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  role-grant-intochat-test-devslot-registry-pull:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${registry-acrintochattest}"]
+    properties:
+      roleAssignmentName: "0f16311b-6557-1e5e-8539-3c2f0253de0e"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ContainerRegistry/registries/acrintochattest"
+      principalId: "${identity-intochat-test-devslot-id.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/7f951dda-4ed3-4680-a7ca-43fe172d538d"
+  role-grant-intochat-test-os-devslot-job-contributor:
+    type: azure-native:authorization:RoleAssignment
+    options:
+      dependsOn: ["${container-apps-job-intochat-test-devslot}"]
+    properties:
+      roleAssignmentName: "544bfee1-c976-4ad6-7d98-e2f218e1ef07"
+      scope: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.App/jobs/intochat-test-devslot"
+      principalId: "${identity-intochat-test-id.principalId}"
+      principalType: ServicePrincipal
+      roleDefinitionId: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/providers/Microsoft.Authorization/roleDefinitions/b24988ac-6180-42a0-ab88-20f7382dd24c"
+  container-app-intochat-test-os-stop:
+    type: command:local:Command
+    properties:
+      interpreter: ["/bin/sh", "-c"]
+      triggers: ["636d7aa95dd7740b5954fa570bc57565f5f5cf974bd85487aa76ef6a07d9a556"]
+      create: |
+        app="intochat-test-os"; group="intochat-test"; waits=24
+        az_retry() {
+          _az_attempt=1
+          while [ "$_az_attempt" -le 5 ]; do
+            _az_err_file=$(mktemp)
+            _az_rc=0
+            _az_out=$("$@" 2>"$_az_err_file") || _az_rc=$?
+            if [ "$_az_rc" -eq 0 ]; then
+              rm -f "$_az_err_file"
+              printf '%s\n' "$_az_out"
+              return 0
+            fi
+            _az_err=$(cat "$_az_err_file")
+            rm -f "$_az_err_file"
+            case "$_az_err" in
+              *RevisionAlreadyInRequestedState*) return 0 ;;
+              *ResourceNotFound*|*ResourceGroupNotFound*) printf '%s\n' "$_az_err" >&2; return "$_az_rc" ;;
+            esac
+            if [ "$_az_attempt" -eq 5 ]; then
+              printf '%s\n' "$_az_err" >&2
+              return "$_az_rc"
+            fi
+            sleep $((_az_attempt * 2))
+            _az_attempt=$((_az_attempt + 1))
+          done
+          return 1
+        }
+        if az_retry az containerapp show -n "$app" -g "$group" --query name -o tsv >/dev/null 2>&1; then
+          _rev_mode=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.configuration.activeRevisionsMode -o tsv) || {
+            echo "Failed to read activeRevisionsMode for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          case "$_rev_mode" in
+            Multiple|multiple) ;;
+            *)
+              az_retry az containerapp revision set-mode -n "$app" -g "$group" --mode multiple >/dev/null || {
+                echo "Failed to switch $app in $group to Multiple revision mode." >&2
+                return 1 2>/dev/null || exit 1
+              }
+              ;;
+          esac
+          _deactivated_revs=""
+          _active_revs=$(az_retry az containerapp revision list -n "$app" -g "$group" --query "[?properties.active].name" -o tsv) || {
+            echo "Failed to list active revisions for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          for revision in $_active_revs; do
+            if [ -n "$revision" ]; then
+              az_retry az containerapp revision deactivate -n "$app" -g "$group" --revision "$revision" >/dev/null || {
+                echo "Failed to deactivate revision $revision of $app in $group." >&2
+                return 1 2>/dev/null || exit 1
+              }
+              _deactivated_revs="$${_deactivated_revs}$${_deactivated_revs:+ }$revision"
+            fi
+          done
+          i=0
+          while :; do
+            _nonzero_revs=$(az_retry az containerapp revision list --all -n "$app" -g "$group" --query '[?properties.replicas > `0`].name' -o tsv) || {
+              echo "Failed to list revisions for $app in $group while waiting for replicas to drain." >&2
+              return 1 2>/dev/null || exit 1
+            }
+            _nonzero_list=""
+            for _rev in $_nonzero_revs; do
+              if [ -n "$_rev" ]; then
+                _nonzero_list="$${_nonzero_list}$${_nonzero_list:+ }$_rev"
+              fi
+            done
+            _check_revs=""
+            for _rev in $_deactivated_revs $_nonzero_list; do
+              if [ -n "$_rev" ]; then
+                case " $_check_revs " in
+                  *" $_rev "*) ;;
+                  *) _check_revs="$${_check_revs}$${_check_revs:+ }$_rev" ;;
+                esac
+              fi
+            done
+            _live_replicas=""
+            for _rev in $_check_revs; do
+              _rev_replicas=$(az_retry az containerapp replica list -n "$app" -g "$group" --revision "$_rev" --query '[].name' -o tsv) || {
+                echo "Failed to list replicas for revision $_rev of $app in $group while waiting for replicas to drain." >&2
+                return 1 2>/dev/null || exit 1
+              }
+              for _rep in $_rev_replicas; do
+                if [ -n "$_rep" ]; then
+                  _live_replicas="$${_live_replicas}$${_live_replicas:+ }$${_rev}/$${_rep}"
+                fi
+              done
+            done
+            if [ -z "$_nonzero_list" ] && [ -z "$_live_replicas" ]; then
+              break
+            fi
+            if [ "$i" -ge "$waits" ]; then
+              echo "Timed out waiting for replicas of $app in $group to stop (revisions with replicas > 0: $${_nonzero_list:-none}; live replicas: $${_live_replicas:-none})." >&2
+              return 1 2>/dev/null || exit 1
+            fi
+            sleep 5; i=$((i+1))
+          done
+          # Allow a 10s post-drain buffer so Orleans finishes writing Dead to cluster membership before the new revision starts.
+          sleep 10
+        fi
+  container-app-intochat-test-os:
+    type: azure-native:app:ContainerApp
+    options:
+      dependsOn: ["${identity-intochat-test-id}", "${managed-environment-intochat-test-env}", "${managed-environment-intochat-test-env-storage-brainlog}", "${role-grant-intochat-test-os-vault-secrets}", "${role-grant-intochat-test-os-storage-blobs}", "${role-grant-intochat-test-os-storage-tables}", "${role-grant-intochat-test-os-registry-pull}", "${role-grant-intochat-test-devslot-registry-pull}", "${role-grant-intochat-test-os-devslot-job-contributor}", "${secret-postgres-admin-password}", "${secret-postgres-connectionstring}", "${secret-master-key}", "${secret-sandbox-enroll-key}", "${container-app-intochat-test-os-stop}"]
+      ignoreChanges:
+        - configuration.ingress.customDomains
+    properties:
+      containerAppName: "intochat-test-os"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      environmentId: "${managed-environment-intochat-test-env.id}"
+      workloadProfileName: Consumption
+      identity:
+        type: UserAssigned
+        userAssignedIdentities:
+          - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+      configuration:
+        activeRevisionsMode: Multiple
+        ingress:
+          external: true
+          targetPort: 8080
+          transport: Auto
+          traffic:
+            - latestRevision: true
+              weight: 100
+        registries:
+          - server: "acrintochattest.azurecr.io"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+        secrets:
+          - name: "clickhouse-connection-string"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/clickhouse-connection-string"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "github-client-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/github-client-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "github-private-key-pem"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/github-private-key-pem"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "github-webhook-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/github-webhook-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "google-auth-client-id"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/google-auth-client-id"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "google-auth-client-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/google-auth-client-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "master-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/master-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "postgres-connectionstring"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/postgres-connectionstring"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "salesforce-consumer-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/salesforce-consumer-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "salesforce-consumer-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/salesforce-consumer-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "sandbox-enroll-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/sandbox-enroll-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "web-allowed-hosts"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/web-allowed-hosts"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+      template:
+        scale:
+          minReplicas: 1
+          maxReplicas: 1
+        terminationGracePeriodSeconds: 60
+        containers:
+          - name: app
+            image: "acrintochattest.azurecr.io/os:latest"
+            resources:
+              cpu: 0.5
+              memory: "1Gi"
+            probes:
+              - type: Liveness
+                httpGet:
+                  path: "/alive"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 3
+              - type: Readiness
+                httpGet:
+                  path: "/ready"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 3
+              - type: Startup
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 30
+            env:
+              - name: "ASPNETCORE_ENVIRONMENT"
+                value: "Production"
+              - name: "AZURE_CLIENT_ID"
+                value: "${identity-intochat-test-id.clientId}"
+              - name: "IntoChatOS__Auth__Posture"
+                value: "Secured"
+              - name: "IntoChatOS__Cloud__KeyVault"
+                value: "https://intochat-test-kv.vault.azure.net/"
+              - name: "IntoChatOS__Cloud__Storage"
+                value: "https://intochattestst.blob.core.windows.net/"
+              - name: "IntoChatOS__Connections__PublicOrigin"
+                value: "https://os.test.intochat.io"
+              - name: "IntoChatOS__ForwardedHeaders__AllowedHosts__0"
+                value: "os.test.intochat.io"
+              - name: "IntoChatOS__ForwardedHeaders__AllowedHosts__1"
+                value: "intochat-test-os"
+              - name: "IntoChatOS__ForwardedHeaders__ForwardLimit"
+                value: "2"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__0"
+                value: "10.0.0.0/8"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__1"
+                value: "100.64.0.0/10"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__2"
+                value: "172.16.0.0/12"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__3"
+                value: "192.168.0.0/16"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__4"
+                value: "127.0.0.0/8"
+              - name: "IntoChatOS__Home"
+                value: "/data/brain/v1"
+              - name: "IntoChatOS__Modules__artcraft__Enabled"
+                value: "false"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__Cpu"
+                value: "2"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__JobName"
+                value: "intochat-test-devslot"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__Memory"
+                value: "4Gi"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__Parallelism"
+                value: "1"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__ReplicaTimeoutSeconds"
+                value: "900"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__ResourceGroup"
+                value: "intochat-test"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__SubscriptionId"
+                value: "2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+              - name: "IntoChatOS__Modules__aspire__Options__CandidateHostMode"
+                value: "AcaJob"
+              - name: "IntoChatOS__Modules__clickhouse__Enabled"
+                value: "false"
+              - name: "IntoChatOS__Modules__orleans__Options__GrainStateContainer"
+                value: "grainstate-v1"
+              - name: "IntoChatOS__Modules__sandbox__Options__KernelCallbackUrl"
+                value: "https://os.test.intochat.io"
+              - name: "IntoChatOS__Modules__sandbox__Options__Url"
+                value: "http://intochat-test-sandbox"
+              - name: "IntoChatOS__Platform__Storage__ConfiguredCustodyAcknowledged"
+                value: "true"
+              - name: "IntoChatOS__Platform__Storage__Ownership__ContainerUri"
+                value: "https://intochattestst.blob.core.windows.net/brainlease-v1"
+              - name: "IntoChatOS__Platform__Storage__Ownership__Kind"
+                value: "BlobLease"
+              - name: "IntoChatOS__Topology"
+                value: "cloud"
+              - name: "Logging__LogLevel__IntoChat.OS.Authority.Integrations.IntegrationSeeder"
+                value: "Information"
+              - name: "Orleans__ClusterId"
+                value: "intochat-test"
+              - name: "Orleans__ServiceId"
+                value: "intochat-test"
+              - name: "IntoChatOS__Integrations__postgres__ConnectionString"
+                secretRef: "postgres-connectionstring"
+              - name: "IntoChatOS__MasterKey"
+                secretRef: "master-key"
+              - name: "IntoChatOS__Modules__clickhouse__Secrets__connection-string"
+                secretRef: "clickhouse-connection-string"
+              - name: "IntoChatOS__Modules__github__Secrets__client-secret"
+                secretRef: "github-client-secret"
+              - name: "IntoChatOS__Modules__github__Secrets__private-key-pem"
+                secretRef: "github-private-key-pem"
+              - name: "IntoChatOS__Modules__github__Secrets__webhook-secret"
+                secretRef: "github-webhook-secret"
+              - name: "IntoChatOS__Modules__google-auth__Secrets__client-id"
+                secretRef: "google-auth-client-id"
+              - name: "IntoChatOS__Modules__google-auth__Secrets__client-secret"
+                secretRef: "google-auth-client-secret"
+              - name: "IntoChatOS__Modules__salesforce__Secrets__consumer-key"
+                secretRef: "salesforce-consumer-key"
+              - name: "IntoChatOS__Modules__salesforce__Secrets__consumer-secret"
+                secretRef: "salesforce-consumer-secret"
+              - name: "IntoChatOS__Modules__sandbox__Options__EnrollKey"
+                secretRef: "sandbox-enroll-key"
+              - name: "IntoChatOS__Modules__web__Secrets__allowed-hosts"
+                secretRef: "web-allowed-hosts"
+            volumeMounts:
+              - volumeName: "brainlog"
+                mountPath: "/data/brain/v1"
+        volumes:
+          - name: "brainlog"
+            storageType: AzureFile
+            storageName: "brainlog"
+            mountOptions: "dir_mode=0700,file_mode=0600,uid=1654,gid=1654,mfsymlinks,cache=strict,nosharesock"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  container-app-intochat-test-os-start:
+    type: command:local:Command
+    options:
+      dependsOn: ["${container-app-intochat-test-os}", "${container-app-intochat-test-os-stop}"]
+    properties:
+      interpreter: ["/bin/sh", "-c"]
+      triggers: ["636d7aa95dd7740b5954fa570bc57565f5f5cf974bd85487aa76ef6a07d9a556"]
+      create: |
+        app="intochat-test-os"; group="intochat-test"
+        az_retry() {
+          _az_attempt=1
+          while [ "$_az_attempt" -le 5 ]; do
+            _az_err_file=$(mktemp)
+            _az_rc=0
+            _az_out=$("$@" 2>"$_az_err_file") || _az_rc=$?
+            if [ "$_az_rc" -eq 0 ]; then
+              rm -f "$_az_err_file"
+              printf '%s\n' "$_az_out"
+              return 0
+            fi
+            _az_err=$(cat "$_az_err_file")
+            rm -f "$_az_err_file"
+            case "$_az_err" in
+              *RevisionAlreadyInRequestedState*) return 0 ;;
+              *ResourceNotFound*|*ResourceGroupNotFound*) printf '%s\n' "$_az_err" >&2; return "$_az_rc" ;;
+            esac
+            if [ "$_az_attempt" -eq 5 ]; then
+              printf '%s\n' "$_az_err" >&2
+              return "$_az_rc"
+            fi
+            sleep $((_az_attempt * 2))
+            _az_attempt=$((_az_attempt + 1))
+          done
+          return 1
+        }
+        if az_retry az containerapp show -n "$app" -g "$group" --query name -o tsv >/dev/null 2>&1; then
+          latest=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.latestRevisionName -o tsv) || {
+            echo "Failed to resolve latestRevisionName for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          if [ -z "$latest" ]; then
+            echo "Failed to resolve latestRevisionName for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          fi
+          if [ "$(az_retry az containerapp revision show -n "$app" -g "$group" --revision "$latest" --query properties.active -o tsv)" != "true" ]; then
+            az_retry az containerapp revision activate -n "$app" -g "$group" --revision "$latest" >/dev/null || {
+              echo "Failed to activate latest revision $latest of $app in $group." >&2
+              return 1 2>/dev/null || exit 1
+            }
+          fi
+          i=0
+          while [ $i -lt 120 ] && [ "$(az_retry az containerapp show -n "$app" -g "$group" --query properties.latestReadyRevisionName -o tsv)" != "$latest" ]; do
+            sleep 5; i=$((i+1))
+          done
+          ready=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.latestReadyRevisionName -o tsv) || ready=""
+          _has_ingress=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.configuration.ingress -o tsv 2>/dev/null) || _has_ingress=""
+          if [ "$ready" != "$latest" ]; then
+            if [ -n "$ready" ]; then
+              az_retry az containerapp revision deactivate -n "$app" -g "$group" --revision "$latest" >/dev/null || true
+              _drain_i=0
+              while [ "$_drain_i" -lt 12 ]; do
+                _latest_replicas=$(az_retry az containerapp revision show -n "$app" -g "$group" --revision "$latest" --query properties.replicas -o tsv 2>/dev/null) || _latest_replicas=""
+                _latest_live=$(az_retry az containerapp replica list -n "$app" -g "$group" --revision "$latest" --query '[].name' -o tsv 2>/dev/null) || _latest_live=""
+                if [ "$${_latest_replicas:-0}" = "0" ] && [ -z "$_latest_live" ]; then
+                  break
+                fi
+                sleep 5
+                _drain_i=$((_drain_i + 1))
+              done
+              az_retry az containerapp revision activate -n "$app" -g "$group" --revision "$ready" >/dev/null || true
+              if [ -n "$_has_ingress" ]; then
+                az_retry az containerapp ingress traffic set -n "$app" -g "$group" --revision-weight "$ready=100" >/dev/null || true
+              fi
+            fi
+            echo "Revision $latest of $app did not become ready; $ready runs again." >&2
+            return 1 2>/dev/null || exit 1
+          fi
+          if [ -n "$_has_ingress" ]; then
+            az_retry az containerapp ingress traffic set -n "$app" -g "$group" --revision-weight latest=100 >/dev/null || {
+              echo "Failed to route ingress traffic to latest revision $latest of $app in $group." >&2
+              return 1 2>/dev/null || exit 1
+            }
+          fi
+          _active_revs=$(az_retry az containerapp revision list -n "$app" -g "$group" --query "[?properties.active].name" -o tsv) || {
+            echo "Failed to list active revisions for $app in $group after activating $latest." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          for _rev in $_active_revs; do
+            if [ -n "$_rev" ] && [ "$_rev" != "$latest" ]; then
+              az_retry az containerapp revision deactivate -n "$app" -g "$group" --revision "$_rev" >/dev/null || {
+                echo "Failed to deactivate superseded revision $_rev of $app in $group." >&2
+                return 1 2>/dev/null || exit 1
+              }
+            fi
+          done
+        fi
+  container-app-intochat-test-cloud-stop:
+    type: command:local:Command
+    properties:
+      interpreter: ["/bin/sh", "-c"]
+      triggers: ["ce3ffd05e66b6ea0404d33af910ffcd63db927f62ba0148cc18367c17486b341"]
+      create: |
+        app="intochat-test-cloud"; group="intochat-test"; waits=24
+        az_retry() {
+          _az_attempt=1
+          while [ "$_az_attempt" -le 5 ]; do
+            _az_err_file=$(mktemp)
+            _az_rc=0
+            _az_out=$("$@" 2>"$_az_err_file") || _az_rc=$?
+            if [ "$_az_rc" -eq 0 ]; then
+              rm -f "$_az_err_file"
+              printf '%s\n' "$_az_out"
+              return 0
+            fi
+            _az_err=$(cat "$_az_err_file")
+            rm -f "$_az_err_file"
+            case "$_az_err" in
+              *RevisionAlreadyInRequestedState*) return 0 ;;
+              *ResourceNotFound*|*ResourceGroupNotFound*) printf '%s\n' "$_az_err" >&2; return "$_az_rc" ;;
+            esac
+            if [ "$_az_attempt" -eq 5 ]; then
+              printf '%s\n' "$_az_err" >&2
+              return "$_az_rc"
+            fi
+            sleep $((_az_attempt * 2))
+            _az_attempt=$((_az_attempt + 1))
+          done
+          return 1
+        }
+        if az_retry az containerapp show -n "$app" -g "$group" --query name -o tsv >/dev/null 2>&1; then
+          _rev_mode=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.configuration.activeRevisionsMode -o tsv) || {
+            echo "Failed to read activeRevisionsMode for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          case "$_rev_mode" in
+            Multiple|multiple) ;;
+            *)
+              az_retry az containerapp revision set-mode -n "$app" -g "$group" --mode multiple >/dev/null || {
+                echo "Failed to switch $app in $group to Multiple revision mode." >&2
+                return 1 2>/dev/null || exit 1
+              }
+              ;;
+          esac
+          _deactivated_revs=""
+          _active_revs=$(az_retry az containerapp revision list -n "$app" -g "$group" --query "[?properties.active].name" -o tsv) || {
+            echo "Failed to list active revisions for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          for revision in $_active_revs; do
+            if [ -n "$revision" ]; then
+              az_retry az containerapp revision deactivate -n "$app" -g "$group" --revision "$revision" >/dev/null || {
+                echo "Failed to deactivate revision $revision of $app in $group." >&2
+                return 1 2>/dev/null || exit 1
+              }
+              _deactivated_revs="$${_deactivated_revs}$${_deactivated_revs:+ }$revision"
+            fi
+          done
+          i=0
+          while :; do
+            _nonzero_revs=$(az_retry az containerapp revision list --all -n "$app" -g "$group" --query '[?properties.replicas > `0`].name' -o tsv) || {
+              echo "Failed to list revisions for $app in $group while waiting for replicas to drain." >&2
+              return 1 2>/dev/null || exit 1
+            }
+            _nonzero_list=""
+            for _rev in $_nonzero_revs; do
+              if [ -n "$_rev" ]; then
+                _nonzero_list="$${_nonzero_list}$${_nonzero_list:+ }$_rev"
+              fi
+            done
+            _check_revs=""
+            for _rev in $_deactivated_revs $_nonzero_list; do
+              if [ -n "$_rev" ]; then
+                case " $_check_revs " in
+                  *" $_rev "*) ;;
+                  *) _check_revs="$${_check_revs}$${_check_revs:+ }$_rev" ;;
+                esac
+              fi
+            done
+            _live_replicas=""
+            for _rev in $_check_revs; do
+              _rev_replicas=$(az_retry az containerapp replica list -n "$app" -g "$group" --revision "$_rev" --query '[].name' -o tsv) || {
+                echo "Failed to list replicas for revision $_rev of $app in $group while waiting for replicas to drain." >&2
+                return 1 2>/dev/null || exit 1
+              }
+              for _rep in $_rev_replicas; do
+                if [ -n "$_rep" ]; then
+                  _live_replicas="$${_live_replicas}$${_live_replicas:+ }$${_rev}/$${_rep}"
+                fi
+              done
+            done
+            if [ -z "$_nonzero_list" ] && [ -z "$_live_replicas" ]; then
+              break
+            fi
+            if [ "$i" -ge "$waits" ]; then
+              echo "Timed out waiting for replicas of $app in $group to stop (revisions with replicas > 0: $${_nonzero_list:-none}; live replicas: $${_live_replicas:-none})." >&2
+              return 1 2>/dev/null || exit 1
+            fi
+            sleep 5; i=$((i+1))
+          done
+          # Allow a 10s post-drain buffer so Orleans finishes writing Dead to cluster membership before the new revision starts.
+          sleep 10
+        fi
+  container-app-intochat-test-cloud:
+    type: azure-native:app:ContainerApp
+    options:
+      dependsOn: ["${identity-intochat-test-id}", "${managed-environment-intochat-test-env}", "${managed-environment-intochat-test-env-storage-brainlog-cloud}", "${role-grant-intochat-test-os-vault-secrets}", "${role-grant-intochat-test-os-storage-blobs}", "${role-grant-intochat-test-os-storage-tables}", "${role-grant-intochat-test-os-registry-pull}", "${role-grant-intochat-test-devslot-registry-pull}", "${role-grant-intochat-test-os-devslot-job-contributor}", "${secret-postgres-admin-password}", "${secret-postgres-connectionstring}", "${secret-master-key}", "${secret-sandbox-enroll-key}", "${container-app-intochat-test-cloud-stop}"]
+      ignoreChanges:
+        - configuration.ingress.customDomains
+    properties:
+      containerAppName: "intochat-test-cloud"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      environmentId: "${managed-environment-intochat-test-env.id}"
+      workloadProfileName: Consumption
+      identity:
+        type: UserAssigned
+        userAssignedIdentities:
+          - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+      configuration:
+        activeRevisionsMode: Multiple
+        ingress:
+          external: true
+          targetPort: 8080
+          transport: Auto
+          traffic:
+            - latestRevision: true
+              weight: 100
+        registries:
+          - server: "acrintochattest.azurecr.io"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+        secrets:
+          - name: "clickhouse-connection-string"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/clickhouse-connection-string"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "github-client-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/github-client-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "github-private-key-pem"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/github-private-key-pem"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "github-webhook-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/github-webhook-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "google-auth-client-id"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/google-auth-client-id"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "google-auth-client-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/google-auth-client-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "master-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/master-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "postgres-connectionstring"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/postgres-connectionstring"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "salesforce-consumer-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/salesforce-consumer-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "salesforce-consumer-secret"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/salesforce-consumer-secret"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "sandbox-enroll-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/sandbox-enroll-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+          - name: "web-allowed-hosts"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/web-allowed-hosts"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+      template:
+        scale:
+          minReplicas: 1
+          maxReplicas: 1
+        terminationGracePeriodSeconds: 60
+        containers:
+          - name: app
+            image: "acrintochattest.azurecr.io/cloud:latest"
+            resources:
+              cpu: 0.25
+              memory: "0.5Gi"
+            probes:
+              - type: Liveness
+                httpGet:
+                  path: "/alive"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 3
+              - type: Readiness
+                httpGet:
+                  path: "/ready"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 3
+              - type: Startup
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 30
+            env:
+              - name: "ASPNETCORE_ENVIRONMENT"
+                value: "Production"
+              - name: "AZURE_CLIENT_ID"
+                value: "${identity-intochat-test-id.clientId}"
+              - name: "IntoChatOS__Auth__Posture"
+                value: "Secured"
+              - name: "IntoChatOS__Cloud__KeyVault"
+                value: "https://intochat-test-kv.vault.azure.net/"
+              - name: "IntoChatOS__Cloud__Storage"
+                value: "https://intochattestst.blob.core.windows.net/"
+              - name: "IntoChatOS__Connections__PublicOrigin"
+                value: "https://os.test.intochat.io"
+              - name: "IntoChatOS__ForwardedHeaders__AllowedHosts__0"
+                value: "os.test.intochat.io"
+              - name: "IntoChatOS__ForwardedHeaders__AllowedHosts__1"
+                value: "intochat-test-os"
+              - name: "IntoChatOS__ForwardedHeaders__ForwardLimit"
+                value: "2"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__0"
+                value: "10.0.0.0/8"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__1"
+                value: "100.64.0.0/10"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__2"
+                value: "172.16.0.0/12"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__3"
+                value: "192.168.0.0/16"
+              - name: "IntoChatOS__ForwardedHeaders__KnownNetworks__4"
+                value: "127.0.0.0/8"
+              - name: "IntoChatOS__Home"
+                value: "/data/brain-cloud/v1"
+              - name: "IntoChatOS__Modules__artcraft__Enabled"
+                value: "false"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__Cpu"
+                value: "2"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__JobName"
+                value: "intochat-test-devslot"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__Memory"
+                value: "4Gi"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__Parallelism"
+                value: "1"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__ReplicaTimeoutSeconds"
+                value: "900"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__ResourceGroup"
+                value: "intochat-test"
+              - name: "IntoChatOS__Modules__aspire__Options__AcaJob__SubscriptionId"
+                value: "2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+              - name: "IntoChatOS__Modules__aspire__Options__CandidateHostMode"
+                value: "AcaJob"
+              - name: "IntoChatOS__Modules__clickhouse__Enabled"
+                value: "false"
+              - name: "IntoChatOS__Modules__orleans__Options__GrainStateContainer"
+                value: "grainstate-cloud-v1"
+              - name: "IntoChatOS__Modules__sandbox__Options__KernelCallbackUrl"
+                value: "https://os.test.intochat.io"
+              - name: "IntoChatOS__Modules__sandbox__Options__Url"
+                value: "http://intochat-test-sandbox"
+              - name: "IntoChatOS__Platform__Storage__ConfiguredCustodyAcknowledged"
+                value: "true"
+              - name: "IntoChatOS__Platform__Storage__Ownership__ContainerUri"
+                value: "https://intochattestst.blob.core.windows.net/brainlease-cloud-v1"
+              - name: "IntoChatOS__Platform__Storage__Ownership__Kind"
+                value: "BlobLease"
+              - name: "IntoChatOS__Topology"
+                value: "cloud"
+              - name: "Logging__LogLevel__IntoChat.OS.Authority.Integrations.IntegrationSeeder"
+                value: "Information"
+              - name: "Orleans__ClusterId"
+                value: "intochat-test-cloud"
+              - name: "Orleans__ServiceId"
+                value: "intochat-test-cloud"
+              - name: "IntoChatOS__Integrations__postgres__ConnectionString"
+                secretRef: "postgres-connectionstring"
+              - name: "IntoChatOS__MasterKey"
+                secretRef: "master-key"
+              - name: "IntoChatOS__Modules__clickhouse__Secrets__connection-string"
+                secretRef: "clickhouse-connection-string"
+              - name: "IntoChatOS__Modules__github__Secrets__client-secret"
+                secretRef: "github-client-secret"
+              - name: "IntoChatOS__Modules__github__Secrets__private-key-pem"
+                secretRef: "github-private-key-pem"
+              - name: "IntoChatOS__Modules__github__Secrets__webhook-secret"
+                secretRef: "github-webhook-secret"
+              - name: "IntoChatOS__Modules__google-auth__Secrets__client-id"
+                secretRef: "google-auth-client-id"
+              - name: "IntoChatOS__Modules__google-auth__Secrets__client-secret"
+                secretRef: "google-auth-client-secret"
+              - name: "IntoChatOS__Modules__salesforce__Secrets__consumer-key"
+                secretRef: "salesforce-consumer-key"
+              - name: "IntoChatOS__Modules__salesforce__Secrets__consumer-secret"
+                secretRef: "salesforce-consumer-secret"
+              - name: "IntoChatOS__Modules__sandbox__Options__EnrollKey"
+                secretRef: "sandbox-enroll-key"
+              - name: "IntoChatOS__Modules__web__Secrets__allowed-hosts"
+                secretRef: "web-allowed-hosts"
+            volumeMounts:
+              - volumeName: "brainlog"
+                mountPath: "/data/brain-cloud/v1"
+        volumes:
+          - name: "brainlog"
+            storageType: AzureFile
+            storageName: "brainlog-cloud"
+            mountOptions: "dir_mode=0700,file_mode=0600,uid=1654,gid=1654,mfsymlinks,cache=strict,nosharesock"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  container-app-intochat-test-cloud-start:
+    type: command:local:Command
+    options:
+      dependsOn: ["${container-app-intochat-test-cloud}", "${container-app-intochat-test-cloud-stop}"]
+    properties:
+      interpreter: ["/bin/sh", "-c"]
+      triggers: ["ce3ffd05e66b6ea0404d33af910ffcd63db927f62ba0148cc18367c17486b341"]
+      create: |
+        app="intochat-test-cloud"; group="intochat-test"
+        az_retry() {
+          _az_attempt=1
+          while [ "$_az_attempt" -le 5 ]; do
+            _az_err_file=$(mktemp)
+            _az_rc=0
+            _az_out=$("$@" 2>"$_az_err_file") || _az_rc=$?
+            if [ "$_az_rc" -eq 0 ]; then
+              rm -f "$_az_err_file"
+              printf '%s\n' "$_az_out"
+              return 0
+            fi
+            _az_err=$(cat "$_az_err_file")
+            rm -f "$_az_err_file"
+            case "$_az_err" in
+              *RevisionAlreadyInRequestedState*) return 0 ;;
+              *ResourceNotFound*|*ResourceGroupNotFound*) printf '%s\n' "$_az_err" >&2; return "$_az_rc" ;;
+            esac
+            if [ "$_az_attempt" -eq 5 ]; then
+              printf '%s\n' "$_az_err" >&2
+              return "$_az_rc"
+            fi
+            sleep $((_az_attempt * 2))
+            _az_attempt=$((_az_attempt + 1))
+          done
+          return 1
+        }
+        if az_retry az containerapp show -n "$app" -g "$group" --query name -o tsv >/dev/null 2>&1; then
+          latest=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.latestRevisionName -o tsv) || {
+            echo "Failed to resolve latestRevisionName for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          if [ -z "$latest" ]; then
+            echo "Failed to resolve latestRevisionName for $app in $group." >&2
+            return 1 2>/dev/null || exit 1
+          fi
+          if [ "$(az_retry az containerapp revision show -n "$app" -g "$group" --revision "$latest" --query properties.active -o tsv)" != "true" ]; then
+            az_retry az containerapp revision activate -n "$app" -g "$group" --revision "$latest" >/dev/null || {
+              echo "Failed to activate latest revision $latest of $app in $group." >&2
+              return 1 2>/dev/null || exit 1
+            }
+          fi
+          i=0
+          while [ $i -lt 120 ] && [ "$(az_retry az containerapp show -n "$app" -g "$group" --query properties.latestReadyRevisionName -o tsv)" != "$latest" ]; do
+            sleep 5; i=$((i+1))
+          done
+          ready=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.latestReadyRevisionName -o tsv) || ready=""
+          _has_ingress=$(az_retry az containerapp show -n "$app" -g "$group" --query properties.configuration.ingress -o tsv 2>/dev/null) || _has_ingress=""
+          if [ "$ready" != "$latest" ]; then
+            if [ -n "$ready" ]; then
+              az_retry az containerapp revision deactivate -n "$app" -g "$group" --revision "$latest" >/dev/null || true
+              _drain_i=0
+              while [ "$_drain_i" -lt 12 ]; do
+                _latest_replicas=$(az_retry az containerapp revision show -n "$app" -g "$group" --revision "$latest" --query properties.replicas -o tsv 2>/dev/null) || _latest_replicas=""
+                _latest_live=$(az_retry az containerapp replica list -n "$app" -g "$group" --revision "$latest" --query '[].name' -o tsv 2>/dev/null) || _latest_live=""
+                if [ "$${_latest_replicas:-0}" = "0" ] && [ -z "$_latest_live" ]; then
+                  break
+                fi
+                sleep 5
+                _drain_i=$((_drain_i + 1))
+              done
+              az_retry az containerapp revision activate -n "$app" -g "$group" --revision "$ready" >/dev/null || true
+              if [ -n "$_has_ingress" ]; then
+                az_retry az containerapp ingress traffic set -n "$app" -g "$group" --revision-weight "$ready=100" >/dev/null || true
+              fi
+            fi
+            echo "Revision $latest of $app did not become ready; $ready runs again." >&2
+            return 1 2>/dev/null || exit 1
+          fi
+          if [ -n "$_has_ingress" ]; then
+            az_retry az containerapp ingress traffic set -n "$app" -g "$group" --revision-weight latest=100 >/dev/null || {
+              echo "Failed to route ingress traffic to latest revision $latest of $app in $group." >&2
+              return 1 2>/dev/null || exit 1
+            }
+          fi
+          _active_revs=$(az_retry az containerapp revision list -n "$app" -g "$group" --query "[?properties.active].name" -o tsv) || {
+            echo "Failed to list active revisions for $app in $group after activating $latest." >&2
+            return 1 2>/dev/null || exit 1
+          }
+          for _rev in $_active_revs; do
+            if [ -n "$_rev" ] && [ "$_rev" != "$latest" ]; then
+              az_retry az containerapp revision deactivate -n "$app" -g "$group" --revision "$_rev" >/dev/null || {
+                echo "Failed to deactivate superseded revision $_rev of $app in $group." >&2
+                return 1 2>/dev/null || exit 1
+              }
+            fi
+          done
+        fi
+  container-app-intochat-test-sandbox:
+    type: azure-native:app:ContainerApp
+    options:
+      dependsOn: ["${identity-intochat-test-id}", "${managed-environment-intochat-test-env}", "${role-grant-intochat-test-os-vault-secrets}", "${role-grant-intochat-test-os-storage-blobs}", "${role-grant-intochat-test-os-storage-tables}", "${role-grant-intochat-test-os-registry-pull}", "${role-grant-intochat-test-devslot-registry-pull}", "${role-grant-intochat-test-os-devslot-job-contributor}", "${secret-postgres-admin-password}", "${secret-postgres-connectionstring}", "${secret-master-key}", "${secret-sandbox-enroll-key}"]
+      ignoreChanges:
+        - configuration.ingress.customDomains
+    properties:
+      containerAppName: "intochat-test-sandbox"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      environmentId: "${managed-environment-intochat-test-env.id}"
+      workloadProfileName: Consumption
+      identity:
+        type: UserAssigned
+        userAssignedIdentities:
+          - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+      configuration:
+        activeRevisionsMode: Single
+        ingress:
+          external: false
+          targetPort: 8080
+          transport: Auto
+        registries:
+          - server: "acrintochattest.azurecr.io"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+        secrets:
+          - name: "sandbox-enroll-key"
+            keyVaultUrl: "https://intochat-test-kv.vault.azure.net/secrets/sandbox-enroll-key"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-id"
+      template:
+        scale:
+          minReplicas: 0
+          maxReplicas: 1
+        terminationGracePeriodSeconds: 60
+        containers:
+          - name: app
+            image: "acrintochattest.azurecr.io/sandbox:latest"
+            resources:
+              cpu: 0.25
+              memory: "0.5Gi"
+            probes:
+              - type: Liveness
+                httpGet:
+                  path: "/alive"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 3
+              - type: Readiness
+                httpGet:
+                  path: "/ready"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 3
+              - type: Startup
+                httpGet:
+                  path: "/health"
+                  port: 8080
+                  scheme: HTTP
+                periodSeconds: 10
+                failureThreshold: 30
+            env:
+              - name: "ASPNETCORE_ENVIRONMENT"
+                value: "Production"
+              - name: "HOME"
+                value: "/tmp"
+              - name: "SANDBOX_KERNEL_URL"
+                value: "http://intochat-test-os"
+              - name: "SANDBOX_ENROLL_KEY"
+                secretRef: "sandbox-enroll-key"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+  container-apps-job-intochat-test-devslot:
+    type: azure-native:app:Job
+    options:
+      dependsOn: ["${managed-environment-intochat-test-env}", "${identity-intochat-test-devslot-id}", "${role-grant-intochat-test-devslot-registry-pull}"]
+    properties:
+      jobName: "intochat-test-devslot"
+      resourceGroupName: "${resource-group-intochat-test.name}"
+      location: "polandcentral"
+      environmentId: "${managed-environment-intochat-test-env.id}"
+      workloadProfileName: Consumption
+      identity:
+        type: UserAssigned
+        userAssignedIdentities:
+          - "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-devslot-id"
+      configuration:
+        triggerType: Manual
+        replicaTimeout: 900
+        replicaRetryLimit: 0
+        manualTriggerConfig:
+          parallelism: 1
+          replicaCompletionCount: 1
+        registries:
+          - server: "acrintochattest.azurecr.io"
+            identity: "/subscriptions/2a985480-6bb9-44ff-959d-edd5efe2cdb2/resourceGroups/intochat-test/providers/Microsoft.ManagedIdentity/userAssignedIdentities/intochat-test-devslot-id"
+      template:
+        containers:
+          - name: devslot
+            image: "acrintochattest.azurecr.io/devslot:latest"
+            resources:
+              cpu: 2
+              memory: "4Gi"
+            env:
+              - name: "DOTNET_CLI_HOME"
+                value: "/home/agent"
+              - name: "GIT_CONFIG_GLOBAL"
+                value: "/dev/null"
+              - name: "GIT_CONFIG_NOSYSTEM"
+                value: "1"
+              - name: "HOME"
+                value: "/home/agent"
+              - name: "IntoChatOS__Home"
+                value: "/home/agent/intochat-home"
+              - name: "IntoChatOS__Platform__Storage__ConfiguredCustodyAcknowledged"
+                value: "true"
+              - name: "PLAYWRIGHT_BROWSERS_PATH"
+                value: "/opt/playwright"
+              - name: "TMPDIR"
+                value: "/home/agent/tmp"
+              - name: "XDG_CACHE_HOME"
+                value: "/home/agent/.cache"
+              - name: "XDG_CONFIG_HOME"
+                value: "/home/agent/.config"
+              - name: "XDG_DATA_HOME"
+                value: "/home/agent/.local/share"
+      tags:
+        "env": "test"
+        "managed-by": "intochat"
+        "owner": "os"
+
+outputs:
+  resourceGroupName:
+    value: "intochat-test"
+  vaultName:
+    value: "intochat-test-kv"
+  osAppName:
+    value: "intochat-test-os"
+  osFqdn:
+    value: "${container-app-intochat-test-os.configuration.ingress.fqdn}"
+  environmentDefaultDomain:
+    value: "${managed-environment-intochat-test-env.defaultDomain}"
+  environmentStaticIp:
+    value: "${managed-environment-intochat-test-env.staticIp}"
+  customDomainVerificationId:
+    value: "${managed-environment-intochat-test-env.customDomainConfiguration.customDomainVerificationId}"
+  osImage:
+    value: "acrintochattest.azurecr.io/os:latest"
+  osMinReplicas:
+    value: 1
+  osMaxReplicas:
+    value: 1
+  moduleSecretsCount:
+    value: 12
+  moduleVariablesCount:
+    value: 35

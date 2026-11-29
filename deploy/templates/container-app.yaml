@@ -3,8 +3,7 @@ resources:
     type: azure-native:app:ContainerApp
     options:
       dependsOn: ["{{dependsOn}}"]
-      ignoreChanges:
-        - configuration.ingress.customDomains
+      # {{ignoreChanges}}
     properties:
       containerAppName: "{{appName}}"
       resourceGroupName: "${{{rgLogical}}.name}"
@@ -23,6 +22,7 @@ resources:
           transport: Auto
           # {{traffic}}
           # {{additionalPortMappings}}
+          # {{customDomains}}
         # {{registries}}
         # {{secrets}}
       template:

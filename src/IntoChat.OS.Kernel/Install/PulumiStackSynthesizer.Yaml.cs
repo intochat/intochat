@@ -359,6 +359,12 @@ public static partial class PulumiStackSynthesizer
             ? "          traffic:\n            - latestRevision: true\n              weight: 100"
             : "";
         var portMappingsBlock = BuildAdditionalPortMappingsYaml(app.InternalPorts);
+        // Without domains of its own the stack leaves the live bindings alone; with them it owns the bindings, so an update
+        // carries them instead of reverting to an older state.
+        var ignoreChangesBlock = app.Ingress.CustomDomains.Length == 0
+            ? "      ignoreChanges:\n        - configuration.ingress.customDomains"
+            : "";
+        var customDomainsBlock = BuildCustomDomainsYaml(app.Ingress.CustomDomains);
         var registriesBlock = app.RegistryServer.Length > 0
             ? $"        registries:\n          - server: \"{app.RegistryServer}\"\n            identity: \"{identityResourceId}\""
             : "";
@@ -386,7 +392,9 @@ public static partial class PulumiStackSynthesizer
             .Replace("{{memory}}", app.Memory, StringComparison.Ordinal);
 
         rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "          # {{traffic}}", trafficBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "      # {{ignoreChanges}}", ignoreChangesBlock);
         rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "          # {{additionalPortMappings}}", portMappingsBlock);
+        rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "          # {{customDomains}}", customDomainsBlock);
         rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{registries}}", registriesBlock);
         rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "        # {{secrets}}", secretsBlock);
         rendered = PulumiAssets.ReplaceOptionalBlock(rendered, "            # {{probes}}", probesBlock);
@@ -552,6 +560,22 @@ public static partial class PulumiStackSynthesizer
         return sb.ToString();
     }
 
+    private static string BuildCustomDomainsYaml(CustomDomainSpec[] domains)
+    {
+        if (domains.Length == 0)
+        {
+            return "";
+        }
+        var sb = new StringBuilder("          customDomains:\n");
+        foreach (var domain in domains)
+        {
+            sb.Append("            - name: ").Append(YamlQuote(domain.Name)).Append('\n')
+                .Append("              bindingType: ").Append(YamlQuote(domain.BindingType)).Append('\n')
+                .Append("              certificateId: ").Append(YamlQuote(domain.CertificateId)).Append('\n');
+        }
+        return sb.ToString();
+    }
+
     private static string BuildContainerAppSecretsYaml(KeyVaultSecretRef[] secrets, string identityResourceId)
     {
         if (secrets.Length == 0)
@@ -596,7 +620,10 @@ public static partial class PulumiStackSynthesizer
         var sb = new StringBuilder();
         foreach (var (name, value) in app.Variables.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
-            var resolved = value.Replace(ContainerAppSpec.IdentityClientIdToken, $"${{{identityLogical}.clientId}}", StringComparison.Ordinal);
+            // Values are literal. Pulumi YAML reads "$$" as "$", so every "$" is doubled before the identity token,
+            // the only interpolation, is put in.
+            var resolved = value.Replace("$", "$$", StringComparison.Ordinal)
+                .Replace(ContainerAppSpec.IdentityClientIdToken, $"${{{identityLogical}.clientId}}", StringComparison.Ordinal);
             sb.Append("              - name: \"").Append(name).Append("\"\n")
                 .Append("                value: ").Append(YamlQuote(resolved)).Append('\n');
         }

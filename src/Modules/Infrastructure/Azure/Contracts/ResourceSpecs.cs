@@ -126,10 +126,21 @@ public sealed record VolumeMountSpec
 }
 
 // Where an app listens. TargetPort 0 means the spec's IngressPort. External false gives environment-internal ingress.
+// CustomDomains are the bindings the Pulumi stack owns; empty leaves the live bindings to whoever made them.
+// ArmAzure ignores the field and always carries the live bindings forward.
 public sealed record IngressSpec
 {
     public bool External { get; init; } = true;
     public int TargetPort { get; init; }
+    public CustomDomainSpec[] CustomDomains { get; init; } = [];
+}
+
+// A host name bound to the app with a managed environment certificate (an ARM id).
+public sealed record CustomDomainSpec
+{
+    public string Name { get; init; } = "";
+    public string CertificateId { get; init; } = "";
+    public string BindingType { get; init; } = "SniEnabled";
 }
 
 // A Key Vault secret mounted as one file: an app secret plus a Secret volume and a sub-path mount at Path.
