@@ -38,6 +38,7 @@ internal abstract class InterleavingRunHost<TState>(
     // interleaving readers must not expose a version before its write has committed.
     private TState? _beforeWrite;
     private TaskCompletionSource? _write;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
 
     protected new TState State => _state;
     protected TState Committed => _beforeWrite ?? _state;
@@ -141,6 +142,25 @@ internal abstract class InterleavingRunHost<TState>(
         while (_write is { } pending)
         {
             await pending.Task;
+        }
+    }
+
+    // The write barrier for calls that interleave: one at a time, after any write in flight, each derives its next state from
+    // the committed one with no await between, so no interleaved write is lost even where calls run concurrently.
+    // A change that returns null writes nothing.
+    protected async Task<bool> Write(Func<TState, TState?> change, bool announce = true)
+    {
+        await _writeGate.WaitAsync();
+        try
+        {
+            await AwaitPendingWrite();
+            if (change(_state) is not { } next) { return false; }
+            await Persist(next, announce);
+            return true;
+        }
+        finally
+        {
+            _writeGate.Release();
         }
     }
 

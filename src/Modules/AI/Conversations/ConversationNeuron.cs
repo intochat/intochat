@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Compute;
@@ -51,16 +49,17 @@ internal sealed class ConversationNeuron(
     }
     private const int MaxSayCharacters = 32_000;
     private const int MaxActivityPreviewCharacters = 256;
-    private const int MaxEmojiCharacters = 32;
     private const int MaxRoomAgentContextMessages = 30;
     private const string ConversationsKeyPrefix = ConversationMigrationService.ConversationsKeyPrefix;
     private static readonly TimeSpan PresenceTtl = TimeSpan.FromMinutes(2);
 
     private readonly Dictionary<string, DateTimeOffset> _presence = new(StringComparer.Ordinal);
-    private readonly SemaphoreSlim _sharedWriteGate = new(1, 1);
+    private SharedThreadAttachments? _attachments;
     private Task? _importing;
     private (long Revision, string Text)? _pendingActivity;
 
+    private SharedThreadAttachments Attachments
+        => _attachments ??= new(Services, Context, Id, ConvId, Runner.Mask, OwnModuleIfForeign, Logger);
     private ConversationDefaults Defaults => Services.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic;
     private string DefaultAgentId => Defaults.DefaultAgentId;
     private IOffers Offers => Context.Offers;
@@ -106,6 +105,15 @@ internal sealed class ConversationNeuron(
         finally
         {
             if (_pendingActivity is { } pending && pending.Revision == nextRevision) { _pendingActivity = null; }
+        }
+    }
+
+    // The base write barrier, under the host module's authority when a friend's call made the write.
+    private async Task<bool> WriteAsModule(Func<ConversationState, ConversationState?> change, bool announce = true)
+    {
+        using (OwnModuleIfForeign())
+        {
+            return await Write(change, announce);
         }
     }
 
@@ -453,7 +461,7 @@ internal sealed class ConversationNeuron(
         await EnforceTrialTurnPolicyAsync();
 
         var sanitizedAttachments = hasAttachments
-            ? await SanitizeAndAuthorizeAttachmentsAsync(attachments!)
+            ? await Attachments.Sanitize(attachments!)
             : null;
         var masked = string.IsNullOrEmpty(normalizedText) ? string.Empty : await Runner.Mask(normalizedText);
         var runId = Guid.NewGuid().ToString("N");
@@ -475,7 +483,7 @@ internal sealed class ConversationNeuron(
             TraceId = TraceContext.Current?.TraceId,
         };
 
-        var targetAgents = ResolveSquadTargetAgents(masked);
+        var targetAgents = SquadRouting.Targets(State, masked, DefaultAgentId);
         var targetAgentId = targetAgents[0];
         var queuedAgents = targetAgents.Length > 1 ? targetAgents[1..] : null;
 
@@ -538,18 +546,15 @@ internal sealed class ConversationNeuron(
         if (hasAttachments)
         {
             sanitizedAttachments = IsSameBrainCaller()
-                ? await SealHostSharedAttachmentsAsync(attachments!)
-                : await ReceiveForeignSharedAttachmentsAsync(attachments!, RequireCaller().Brain);
+                ? await Attachments.SealForMembers(attachments!, State.Members)
+                : await Attachments.ReceiveForeign(attachments!, RequireCaller().Brain);
         }
 
-        long committedRevision;
-        await _sharedWriteGate.WaitAsync();
-        try
+        var written = await WriteAsModule(state =>
         {
-            await AwaitPendingWrite();
-            if (cleanMessageId is not null && ConversationLog.HasMessageId(State.Log, cleanMessageId, speaker))
+            if (cleanMessageId is not null && ConversationLog.HasMessageId(state.Log, cleanMessageId, speaker))
             {
-                return;
+                return null;
             }
 
             var said = new Said(
@@ -561,310 +566,27 @@ internal sealed class ConversationNeuron(
                 Attachments: sanitizedAttachments,
                 MessageId: cleanMessageId,
                 ReplyTo: replyTo);
-            var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, said);
-            var participants = WithParticipants(State.Participants, speaker);
-
-            using (OwnModuleIfForeign())
+            return state with
             {
-                await Persist(State with
-                {
-                    PostureLocked = true,
-                    Participants = participants,
-                    Log = nextLog,
-                });
-            }
-
-            committedRevision = State.Revision;
-        }
-        finally
+                PostureLocked = true,
+                Participants = WithParticipants(state.Participants, speaker),
+                Log = ConversationLog.Append(state.Log, state.Revision + 1, said),
+            };
+        });
+        if (!written)
         {
-            _sharedWriteGate.Release();
+            return;
         }
 
+        var committedRevision = State.Revision;
         await NudgeDirectoriesAsync(committedRevision);
 
         // Shared rooms enforce explicit @agentId mention trigger ONLY; normal human messages trigger 0 agent turns.
-        if (!string.IsNullOrEmpty(masked) && ResolveMentionedSharedAgent(masked) is { } mentionedAgent)
+        if (!string.IsNullOrEmpty(masked) && SquadRouting.MentionedRoomAgent(State, masked) is { } mentionedAgent)
         {
             using var module = OwnModuleIfForeign();
             _ = Context.Get<IConversationDriver>(Id).DriveSharedRoomAgent(committedRevision, mentionedAgent);
         }
-    }
-
-    private async Task<AttachmentRef[]> SealHostSharedAttachmentsAsync(AttachmentRef[] attachments)
-    {
-        var sanitized = await SanitizeAndAuthorizeAttachmentsAsync(attachments);
-        if (State.Members.Length == 0)
-        {
-            return sanitized;
-        }
-
-        var sharedRelay = Services.GetService<SharedAttachmentRelay>();
-        var signer = Services.GetService<IBrainKeySigner>();
-        if (sharedRelay is not { IsAvailable: true } || signer is null)
-        {
-            return sanitized;
-        }
-
-        var recipients = await ResolveSharedBlobRecipientsAsync(signer);
-        if (recipients.Count == 0)
-        {
-            return sanitized;
-        }
-
-        var sealedRefs = new AttachmentRef[sanitized.Length];
-        for (var i = 0; i < sanitized.Length; i++)
-        {
-            sealedRefs[i] = await sharedRelay.SealAndUploadAsync(Id.Brain, sanitized[i], recipients);
-        }
-
-        return sealedRefs;
-    }
-
-    private async Task<AttachmentRef[]> ReceiveForeignSharedAttachmentsAsync(AttachmentRef[] attachments, BrainId senderBrain)
-    {
-        var sharedRelay = Services.GetService<SharedAttachmentRelay>();
-        if (sharedRelay is not { IsAvailable: true })
-        {
-            throw new UnauthorizedAccessException("Cross-brain friend messages cannot attach owner brain blobs directly.");
-        }
-
-        var senderKeys = await ResolvePeerPublicKeysAsync(senderBrain)
-            ?? throw new UnauthorizedAccessException($"No pinned public keys are known for sender brain '{senderBrain.Value}'.");
-
-        var materialized = new AttachmentRef[attachments.Length];
-        for (var i = 0; i < attachments.Length; i++)
-        {
-            var item = attachments[i];
-            if (string.IsNullOrWhiteSpace(item.BlobId)
-                || string.IsNullOrWhiteSpace(item.BlobSha256)
-                || !string.Equals(item.SenderBrainId, senderBrain.Value, StringComparison.Ordinal))
-            {
-                throw new UnauthorizedAccessException("Cross-brain friend messages must reference E2EE relay blobs signed by the sender brain.");
-            }
-
-            var maskedTranscript = string.IsNullOrWhiteSpace(item.Transcript)
-                ? null
-                : await Runner.Mask(item.Transcript);
-
-            var (saved, _) = await sharedRelay.DownloadAndUnsealAsync(
-                Id.Brain,
-                item,
-                expectedSenderKeys: senderKeys,
-                redactedTranscript: maskedTranscript,
-                persistToLocalStore: true,
-                conversationId: ConvId);
-            materialized[i] = saved;
-        }
-
-        return materialized;
-    }
-
-    private async Task<List<(BrainId BrainId, BrainPublicKeys PublicKeys)>> ResolveSharedBlobRecipientsAsync(IBrainKeySigner signer)
-    {
-        var result = new List<(BrainId BrainId, BrainPublicKeys PublicKeys)>(State.Members.Length + 1);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-
-        var myKeys = await signer.GetPublicKeysAsync(Id.Brain);
-        if (seen.Add(Id.Brain.Value))
-        {
-            result.Add((Id.Brain, myKeys));
-        }
-
-        foreach (var member in State.Members)
-        {
-            if (string.IsNullOrWhiteSpace(member.Brain.Value) || !seen.Add(member.Brain.Value))
-            {
-                continue;
-            }
-
-            var memberKeys = await ResolvePeerPublicKeysAsync(member.Brain)
-                ?? throw new UnauthorizedAccessException($"Cannot seal shared attachment: no pinned public keys for participant brain '{member.Brain.Value}'.");
-            result.Add((member.Brain, memberKeys));
-        }
-
-        return result;
-    }
-
-    private async Task<BrainPublicKeys?> ResolvePeerPublicKeysAsync(BrainId peerBrain)
-    {
-        if (Services.GetService<IBrainKeyDirectory>() is { } directory)
-        {
-            using (OwnModuleIfForeign())
-            {
-                if (await directory.GetPinnedKeysForAsync(Id.Brain, peerBrain) is { } pinned)
-                {
-                    return pinned;
-                }
-            }
-        }
-
-        try
-        {
-            using var module = OwnModuleIfForeign();
-            var friends = await Context.Get<IFriends>(FriendsDefaults.Id(Id.Brain.Value)).List();
-            return friends.FirstOrDefault(friend => friend.Brain == peerBrain)?.PublicKeys;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            Logger.LogSwallowed(error, "resolving peer public keys from friend roster");
-            return null;
-        }
-    }
-
-    private string? ResolveMentionedSharedAgent(string text)
-    {
-        var mentions = SharedRoomAgentPolicy.ExtractMentions(text);
-        if (mentions.Length == 0)
-        {
-            return null;
-        }
-
-        foreach (var mention in mentions)
-        {
-            var seated = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, mention, StringComparison.OrdinalIgnoreCase));
-            if (seated is not null)
-            {
-                return seated.AgentId;
-            }
-            if (SharedRoomAgentPolicy.IsMentioned("@" + mention, SharedRoomAgentPolicy.DefaultRoomAgentId))
-            {
-                return SharedRoomAgentPolicy.DefaultRoomAgentId;
-            }
-        }
-        return null;
-    }
-
-    private SeatedAgent? FindSeatedAgentByMention(string? mention)
-    {
-        if (string.IsNullOrWhiteSpace(mention))
-        {
-            return null;
-        }
-
-        var token = mention.Trim().TrimStart('@');
-        if (string.IsNullOrEmpty(token))
-        {
-            return null;
-        }
-
-        foreach (var seated in State.Agents)
-        {
-            if (string.Equals(seated.AgentId, token, StringComparison.OrdinalIgnoreCase))
-            {
-                return seated;
-            }
-
-            if (!string.IsNullOrWhiteSpace(seated.Definition.Handle)
-                && string.Equals(seated.Definition.Handle.TrimStart('@'), token, StringComparison.OrdinalIgnoreCase))
-            {
-                return seated;
-            }
-
-            if (string.Equals(seated.AgentId, "agent-" + token, StringComparison.OrdinalIgnoreCase))
-            {
-                return seated;
-            }
-        }
-
-        return null;
-    }
-
-    private string[] ResolveSquadTargetAgents(string text)
-    {
-        if (State.Agents.Length > 1 || State.Kind == ThreadKind.Squad)
-        {
-            var mentions = SharedRoomAgentPolicy.ExtractMentions(text);
-            if (mentions.Length > 0)
-            {
-                var matched = new List<string>(mentions.Length);
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var mention in mentions)
-                {
-                    if (FindSeatedAgentByMention(mention) is { } agent && seen.Add(agent.AgentId))
-                    {
-                        matched.Add(agent.AgentId);
-                    }
-                }
-
-                if (matched.Count > 0)
-                {
-                    return [.. matched];
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(State.LeadAgentId)
-                && FindSeatedAgentByMention(State.LeadAgentId) is { } lead)
-            {
-                return [lead.AgentId];
-            }
-
-            if (FindSeatedAgentByMention(DefaultAgentId) is { } defaultIno)
-            {
-                return [defaultIno.AgentId];
-            }
-        }
-
-        return [State.Agents.FirstOrDefault()?.AgentId ?? DefaultAgentId];
-    }
-
-    private SeatedAgent? ResolveSquadHandoffAgent(string replyText, string currentAgentId)
-    {
-        if (State.TrustPosture != ThreadTrustPosture.OwnerTrusted || State.Kind != ThreadKind.Squad || State.Agents.Length < 2)
-        {
-            return null;
-        }
-
-        var mentions = SharedRoomAgentPolicy.ExtractMentions(replyText);
-        foreach (var mention in mentions)
-        {
-            var matched = FindSeatedAgentByMention(mention);
-            if (matched is not null
-                && !string.Equals(matched.AgentId, currentAgentId, StringComparison.OrdinalIgnoreCase))
-            {
-                return matched;
-            }
-        }
-        return null;
-    }
-
-    private static string FormatHandleToken(SeatedAgent seated)
-    {
-        if (!string.IsNullOrWhiteSpace(seated.Definition.Handle))
-        {
-            return seated.Definition.Handle.TrimStart('@');
-        }
-
-        return seated.AgentId.StartsWith("agent-", StringComparison.OrdinalIgnoreCase) && seated.AgentId.Length > 6
-            ? seated.AgentId[6..]
-            : seated.AgentId;
-    }
-
-    private SeatedAgentSummary[] ProjectSeatedAgents(ConversationState state)
-    {
-        if (state.Agents.Length == 0)
-        {
-            return [];
-        }
-
-        var leadToken = (string.IsNullOrWhiteSpace(state.LeadAgentId) ? DefaultAgentId : state.LeadAgentId).Trim().TrimStart('@');
-        return
-        [
-            .. state.Agents.Select(a =>
-            {
-                var handle = !string.IsNullOrWhiteSpace(a.Definition.Handle)
-                    ? (a.Definition.Handle.StartsWith('@') ? a.Definition.Handle : "@" + a.Definition.Handle)
-                    : "@" + FormatHandleToken(a);
-                var isLead = string.Equals(a.AgentId, leadToken, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(handle.TrimStart('@'), leadToken, StringComparison.OrdinalIgnoreCase);
-                return new SeatedAgentSummary(
-                    AgentId: a.AgentId,
-                    DisplayName: string.IsNullOrWhiteSpace(a.Definition.DisplayName) ? a.AgentId : a.Definition.DisplayName,
-                    Handle: handle,
-                    MemoryScopeKey: a.Definition.MemoryScopeKey,
-                    IsLead: isLead);
-            }),
-        ];
     }
 
     public async Task Invite(AccountId friend, BrainId? friendBrain = null, Role role = Role.Editor)
@@ -1011,33 +733,15 @@ internal sealed class ConversationNeuron(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(emoji);
         var cleanEmoji = emoji.Trim();
-        if (cleanEmoji.Length > MaxEmojiCharacters)
+        if (cleanEmoji.Length > ConversationEdits.MaxEmojiCharacters)
         {
-            throw new ArgumentException($"Reaction emoji cannot exceed {MaxEmojiCharacters} characters.", nameof(emoji));
+            throw new ArgumentException($"Reaction emoji cannot exceed {ConversationEdits.MaxEmojiCharacters} characters.", nameof(emoji));
         }
 
         await Fresh();
         var account = await RequireSeat(requireEditor: true);
-        await AwaitPendingWrite();
-
-        var nextLog = ConversationLog.Replace(State.Log, target, State.Revision + 1, said =>
-        {
-            if (said.Deleted)
-            {
-                throw new InvalidOperationException("Cannot react to a deleted message.");
-            }
-            var updated = ApplyReaction(said.Reactions ?? [], cleanEmoji, account, remove);
-            return said with { Reactions = updated.Length > 0 ? updated : null };
-        });
-
-        using (OwnModuleIfForeign())
-        {
-            await Persist(State with { Log = nextLog });
-        }
-        if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared)
-        {
-            await NudgeDirectoriesAsync(State.Revision);
-        }
+        await WriteAsModule(state => state with { Log = ConversationEdits.React(state.Log, state.Revision + 1, target, cleanEmoji, account, remove) });
+        await NudgeIfSharedAsync();
     }
 
     public async Task Edit(EntryId target, string text)
@@ -1051,31 +755,9 @@ internal sealed class ConversationNeuron(
 
         await Fresh();
         var account = await RequireSeat(requireEditor: true);
-        await AwaitPendingWrite();
-
         var masked = await Runner.Mask(trimmed);
-        var now = Clock.GetUtcNow();
-        var nextLog = ConversationLog.Replace(State.Log, target, State.Revision + 1, said =>
-        {
-            if (said.Deleted)
-            {
-                throw new InvalidOperationException("Cannot edit a deleted message.");
-            }
-            if (said.By is not Participant.Human human || !string.Equals(human.Account.Value, account, StringComparison.Ordinal))
-            {
-                throw new UnauthorizedAccessException("Only the original author may edit a message.");
-            }
-            return said with { Text = masked, EditedAt = now };
-        });
-
-        using (OwnModuleIfForeign())
-        {
-            await Persist(State with { Log = nextLog });
-        }
-        if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared)
-        {
-            await NudgeDirectoriesAsync(State.Revision);
-        }
+        await WriteAsModule(state => state with { Log = ConversationEdits.Edit(state.Log, state.Revision + 1, target, masked, account, Clock.GetUtcNow()) });
+        await NudgeIfSharedAsync();
     }
 
     public async Task Delete(EntryId target)
@@ -1083,112 +765,12 @@ internal sealed class ConversationNeuron(
         await Fresh();
         var account = await RequireSeat(requireEditor: true);
         var isOwner = IsSameBrainCaller();
-        await AwaitPendingWrite();
-
-        var now = Clock.GetUtcNow();
-        var nextLog = ConversationLog.Replace(State.Log, target, State.Revision + 1, said =>
-        {
-            var isAuthor = said.By is Participant.Human human
-                && string.Equals(human.Account.Value, account, StringComparison.Ordinal);
-            if (!isAuthor && !isOwner)
-            {
-                throw new UnauthorizedAccessException("Only the message author or thread owner may delete a message.");
-            }
-            return said with
-            {
-                Text = string.Empty,
-                Attachments = null,
-                Reactions = null,
-                EditedAt = now,
-                Deleted = true,
-            };
-        });
-
-        using (OwnModuleIfForeign())
-        {
-            await Persist(State with { Log = nextLog });
-        }
-        if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared)
-        {
-            await NudgeDirectoriesAsync(State.Revision);
-        }
+        await WriteAsModule(state => state with { Log = ConversationEdits.Delete(state.Log, state.Revision + 1, target, account, isOwner, Clock.GetUtcNow()) });
+        await NudgeIfSharedAsync();
     }
 
-    private static MessageReaction[] ApplyReaction(MessageReaction[] existing, string emoji, string account, bool remove)
-    {
-        var list = existing.ToList();
-        var idx = list.FindIndex(r => string.Equals(r.Emoji, emoji, StringComparison.Ordinal));
-        if (remove)
-        {
-            if (idx < 0) { return existing; }
-            var remaining = list[idx].Accounts.Where(a => !string.Equals(a, account, StringComparison.Ordinal)).ToArray();
-            if (remaining.Length == 0) { list.RemoveAt(idx); }
-            else { list[idx] = list[idx] with { Accounts = remaining }; }
-            return [.. list];
-        }
-
-        if (idx < 0)
-        {
-            list.Add(new MessageReaction(emoji, [account]));
-            return [.. list];
-        }
-
-        if (list[idx].Accounts.Contains(account, StringComparer.Ordinal))
-        {
-            return existing;
-        }
-
-        list[idx] = list[idx] with { Accounts = [.. list[idx].Accounts, account] };
-        return [.. list];
-    }
-
-    private async Task<AttachmentRef[]> SanitizeAndAuthorizeAttachmentsAsync(AttachmentRef[] attachments)
-    {
-        var store = Services.GetService<FileAttachmentStore>()
-            ?? throw new InvalidOperationException("Attachment store is unavailable; attachments cannot be verified.");
-
-        var result = new AttachmentRef[attachments.Length];
-        long totalStoredBytes = 0;
-        for (var i = 0; i < attachments.Length; i++)
-        {
-            var item = attachments[i];
-            var meta = await store.TryReadMetadataAsync(Id.Brain, item.Id, CancellationToken.None)
-                ?? throw new UnauthorizedAccessException($"Attachment '{item.Id}' is not accessible from this brain.");
-
-            var maxForKind = AttachmentValidator.MaxBytesForKind(meta.Kind);
-            if (meta.SizeBytes <= 0 || meta.SizeBytes > maxForKind)
-            {
-                throw new ArgumentException($"Stored attachment '{meta.Id}' exceeds the {maxForKind} byte limit.", nameof(attachments));
-            }
-
-            totalStoredBytes += meta.SizeBytes;
-            if (totalStoredBytes > AttachmentValidator.MaxTotalTurnAttachmentBytes)
-            {
-                throw new ArgumentException(
-                    $"Combined stored attachments exceed the {AttachmentValidator.MaxTotalTurnAttachmentBytes / (1024 * 1024)} MiB per-turn limit.",
-                    nameof(attachments));
-            }
-
-            var safeFileName = AttachmentValidator.SanitizeFileName(meta.FileName);
-            var safeMime = AttachmentValidator.NormalizeMediaType(meta.MediaType);
-            var maskedTranscript = string.IsNullOrWhiteSpace(meta.Transcript)
-                ? null
-                : await Runner.Mask(meta.Transcript);
-
-            result[i] = new AttachmentRef(
-                Id: meta.Id,
-                Kind: meta.Kind,
-                FileName: safeFileName,
-                MediaType: safeMime,
-                SizeBytes: meta.SizeBytes,
-                Url: $"/ai/attachments/{meta.Id}",
-                DurationMs: meta.DurationMs,
-                Transcript: maskedTranscript,
-                Sha256: meta.Sha256);
-        }
-
-        return result;
-    }
+    private Task NudgeIfSharedAsync()
+        => State.TrustPosture == ThreadTrustPosture.CrossBrainShared ? NudgeDirectoriesAsync(State.Revision) : Task.CompletedTask;
 
     private static string SummarizePromptText(string maskedText, AttachmentRef[]? attachments)
     {
@@ -1294,7 +876,7 @@ internal sealed class ConversationNeuron(
                 LeadAgentId = committed.LeadAgentId,
                 PinnedScreens = committed.PinnedScreens,
                 PresentAccounts = ActivePresence(),
-                SeatedAgents = ProjectSeatedAgents(committed),
+                SeatedAgents = SquadRouting.Project(committed, DefaultAgentId),
                 HandoffLimitNotice = committed.HandoffLimitNotice,
             };
         }
@@ -1327,11 +909,13 @@ internal sealed class ConversationNeuron(
             LeadAgentId = state.LeadAgentId,
             PinnedScreens = state.PinnedScreens,
             PresentAccounts = ActivePresence(),
-            SeatedAgents = ProjectSeatedAgents(state),
+            SeatedAgents = SquadRouting.Project(state, DefaultAgentId),
             HandoffLimitNotice = state.HandoffLimitNotice,
         };
     }
 
+    // A shared room's agent answers through the same turn engine as any other: an active run that Stop and the definition's
+    // timeout end, telemetry, masking, and the room-safe tools as the turn's whole tool set. One room turn runs at a time.
     public async Task DriveSharedRoomAgent(long triggerRevision, string agentId)
     {
         if (Context.Caller is { } caller
@@ -1347,16 +931,24 @@ internal sealed class ConversationNeuron(
             return;
         }
 
+        if (IsActive || State.ActiveRun is not null)
+        {
+            Logger.LogInformation("Room agent {AgentId} was not started for revision {Revision}: another run is active.", agentId, triggerRevision);
+            return;
+        }
+
         var seated = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, agentId, StringComparison.OrdinalIgnoreCase));
         var definition = seated is not null
             ? SharedRoomAgentPolicy.Confine(seated.Definition, State.Title)
             : SharedRoomAgentPolicy.CreateRoomAgent(State.Title);
+        // The confinement gate stands before any tool set is built.
         SharedRoomAgentPolicy.AssertConfined(definition);
 
         var resolvedAgentId = seated?.AgentId ?? SharedRoomAgentPolicy.DefaultRoomAgentId;
         var sender = seated is not null
             ? new SenderIdentity(resolvedAgentId, definition.DisplayName, SenderKind.Agent, RoomScoped: true)
             : SharedRoomAgentPolicy.RoomAgentSender;
+        var agentParticipant = new Participant.Assistant(resolvedAgentId);
 
         var snapshot = State.Log
             .Select(static l => l.Entry)
@@ -1364,95 +956,112 @@ internal sealed class ConversationNeuron(
             .Where(static s => !s.Deleted && s.Visible == Visibility.Everyone)
             .TakeLast(MaxRoomAgentContextMessages)
             .ToArray();
-
-        string? replyText = null;
-        if (Services.GetService<IModelInference>() is { } inference)
-        {
-            var aiMessages = new List<AiMessage>(snapshot.Length + 1)
-            {
-                new("system", [new AiText(definition.Instructions)]),
-            };
-            foreach (var msg in snapshot)
-            {
-                var msgSender = msg.Sender ?? ResolveDefaultSender(msg);
-                var role = msgSender.Kind == SenderKind.Agent ? "assistant" : "user";
-                var body = msgSender.Kind == SenderKind.Agent
-                    ? msg.Text
-                    : FormatAttributedMessage(msgSender, msg.Text);
-                aiMessages.Add(new AiMessage(role, [new AiText(body)]) { Sender = msgSender });
-            }
-
-            var roomTools = BuildRoomSafeTools(State.PinnedScreens);
-            try
-            {
-                const int maxRoomToolRounds = 4;
-                for (var round = 0; round < maxRoomToolRounds; round++)
-                {
-                    var result = await inference.Generate(
-                        new InferenceRequest(aiMessages, definition.Model, definition.Options, roomTools),
-                        model: null,
-                        CancellationToken.None,
-                        brainId: Id.Brain.Value);
-                    var toolCalls = result.Messages
-                        .SelectMany(static m => m.Content)
-                        .OfType<AiToolCall>()
-                        .ToArray();
-                    if (toolCalls.Length == 0)
-                    {
-                        replyText = string.Concat(result.Messages
-                            .SelectMany(static m => m.Content)
-                            .OfType<AiText>()
-                            .Select(static t => t.Text)).Trim();
-                        break;
-                    }
-
-                    aiMessages.Add(new AiMessage("assistant", toolCalls));
-                    var toolResults = new List<AiContent>(toolCalls.Length);
-                    foreach (var call in toolCalls)
-                    {
-                        var toolOutput = await ExecuteRoomSafeToolAsync(call);
-                        toolResults.Add(new AiToolResult(call.CallId, toolOutput));
-                    }
-                    aiMessages.Add(new AiMessage("tool", toolResults));
-                }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Logger.LogSwallowed(error, "room-scoped agent inference failed");
-                replyText = "I could not reach a model right now. Try mentioning the assistant again in a moment.";
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(replyText))
+        if (snapshot.Length == 0)
         {
             return;
         }
 
-        var masked = await Runner.Mask(replyText);
-        long committedRevision;
-        await _sharedWriteGate.WaitAsync();
-        try
+        var transcript = SharedRoomTurn.Transcript(snapshot);
+        var tools = SharedRoomTurn.Tools(Id.Brain, State.PinnedScreens, RequirePinnableScreen, Context.Get<IScreen>, Logger);
+        var runId = Guid.NewGuid().ToString("N");
+        var run = new AgentRun(runId, AgentRunStatus.Running, snapshot[^1].Text, Clock.GetUtcNow())
         {
-            await AwaitPendingWrite();
-            var assistantParticipant = new Participant.Assistant(resolvedAgentId);
-            var reply = new Said(
-                EntryIds.Reply(Guid.NewGuid().ToString("N")),
-                assistantParticipant,
-                Clock.GetUtcNow(),
-                masked,
-                Sender: sender);
+            TraceId = TraceContext.Current?.TraceId,
+        };
 
-            var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, reply);
-            var participants = WithParticipants(State.Participants, assistantParticipant);
-            await Persist(State with { Log = nextLog, Participants = participants });
-            committedRevision = State.Revision;
-        }
-        finally
+        var posted = false;
+        using (var activeRun = BeginRun(runId, definition.Timeout))
         {
-            _sharedWriteGate.Release();
+            var turnState = new TurnState(run);
+            var sink = new RoomTurnSink(updated => WriteAsModule(state => state with { ActiveRun = updated }, announce: false));
+            var committed = false;
+            try
+            {
+                await WriteAsModule(state => state with { ActiveRun = run });
+                var plan = new TurnPlan(
+                    Scope,
+                    FullKey,
+                    runId,
+                    transcript[..^1],
+                    Summary: null,
+                    transcript[^1],
+                    definition.Instructions,
+                    Contracts: [],
+                    Contexts: [],
+                    definition.Model,
+                    definition.Options,
+                    SharedRoomTurn.MaxModelCalls,
+                    Streaming: false)
+                {
+                    AgentName = resolvedAgentId,
+                    OnlyTools = tools,
+                };
+
+                await foreach (var ev in Runner.Stream(plan, turnState, sink, activeRun.Token))
+                {
+                    switch (ev)
+                    {
+                        case AgentTurnEvent.Completed:
+                            {
+                                var reply = string.IsNullOrWhiteSpace(turnState.Visible)
+                                    ? null
+                                    : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), turnState.Visible.Trim(), turnState.Run.Model is { Model.Length: > 0 } used ? new ModelId(used.Model) : null, Sender: sender);
+                                await WriteAsModule(state => ClosedRoomRun(state, turnState.Run, reply));
+                                committed = true;
+                                posted = reply is not null;
+                                break;
+                            }
+                        case AgentTurnEvent.TurnFailed failed:
+                            turnState.Failure = activeRun.NormalizeFailure(failed);
+                            break;
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                Logger.LogWarning(error, "Room agent turn {RunId} ended with an error.", runId);
+            }
+            finally
+            {
+                if (!committed)
+                {
+                    var closed = await FinalizeFailedRunAsync(activeRun, turnState, sink, runId);
+                    // A turn that failed or ran out of time still answers the room; one that was stopped does not.
+                    var notice = closed.Cancelled
+                        ? null
+                        : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), RoomAgentUnavailable, Sender: sender);
+                    try
+                    {
+                        await WriteAsModule(state => ClosedRoomRun(state, closed.Run, notice));
+                        posted = notice is not null;
+                    }
+                    catch (Exception persistError)
+                    {
+                        Logger.LogWarning(persistError, "Failed to persist the closed room agent run {RunId}.", runId);
+                        Abandon(persistError, runId);
+                    }
+                }
+            }
         }
-        await NudgeDirectoriesAsync(committedRevision);
+
+        if (posted)
+        {
+            await NudgeDirectoriesAsync(State.Revision);
+        }
     }
+
+    private const string RoomAgentUnavailable = "I could not reach a model right now. Try mentioning the assistant again in a moment.";
+
+    private static ConversationState ClosedRoomRun(ConversationState state, AgentRun closed, Said? reply)
+        => reply is null
+            ? state with { ActiveRun = null, Runs = Keep(state.Runs, closed) }
+            : state with
+            {
+                ActiveRun = null,
+                Runs = Keep(state.Runs, closed),
+                Log = ConversationLog.Append(state.Log, state.Revision + 1, reply),
+                Participants = WithParticipants(state.Participants, reply.By),
+            };
 
     public async Task Drive(string runId, string? model, string? replaces, string? targetAgentId = null, int depth = 0, string[]? queuedAgentIds = null)
     {
@@ -1634,7 +1243,7 @@ internal sealed class ConversationNeuron(
 
                                 // Multi-agent Squad handoff with strict cumulative maxDepth = 3 budget across both multi-mentions and handoffs.
                                 string? handoffLimitNotice = null;
-                                var requestedHandoff = ResolveSquadHandoffAgent(turnState.Visible, seated.AgentId);
+                                var requestedHandoff = SquadRouting.Handoff(State, turnState.Visible, seated.AgentId);
                                 if (requestedHandoff is not null)
                                 {
                                     if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
@@ -1646,7 +1255,7 @@ internal sealed class ConversationNeuron(
                                     }
                                     else
                                     {
-                                        handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted handoff from @{FormatHandleToken(seated)} to @{FormatHandleToken(requestedHandoff)}. Reply or @mention a seated agent to continue.";
+                                        handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted handoff from @{SquadRouting.HandleToken(seated)} to @{SquadRouting.HandleToken(requestedHandoff)}. Reply or @mention a seated agent to continue.";
                                         newEntries.Add(new Summarized(
                                             EntryIds.Summary(runId + "-handoff-limit"),
                                             agentParticipant,
@@ -1667,7 +1276,7 @@ internal sealed class ConversationNeuron(
                                     else
                                     {
                                         var haltedNext = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, queuedAgentIds[0], StringComparison.OrdinalIgnoreCase));
-                                        var haltedToken = haltedNext is not null ? FormatHandleToken(haltedNext) : queuedAgentIds[0];
+                                        var haltedToken = haltedNext is not null ? SquadRouting.HandleToken(haltedNext) : queuedAgentIds[0];
                                         handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted queued turn for @{haltedToken}. Reply or @mention a seated agent to continue.";
                                         newEntries.Add(new Summarized(
                                             EntryIds.Summary(runId + "-handoff-limit"),
@@ -1834,114 +1443,6 @@ internal sealed class ConversationNeuron(
             string.Equals(p.ScreenType, screenType, StringComparison.Ordinal)
             && string.Equals(p.ScreenKey, screenKey, StringComparison.Ordinal));
 
-    private static IReadOnlyList<InferenceTool>? BuildRoomSafeTools(PinnedScreen[] pinnedScreens)
-    {
-        if (pinnedScreens.Length == 0)
-        {
-            return null;
-        }
-
-        return
-        [
-            new InferenceTool(
-                SharedRoomAgentPolicy.RoomListPinnedAppsToolName,
-                "Lists the [Shareable] mini-apps currently pinned in this shared room.",
-                """{"type":"object","properties":{},"additionalProperties":false}"""),
-            new InferenceTool(
-                SharedRoomAgentPolicy.RoomActToolName,
-                "Dispatches a room-safe command onto a pinned [Shareable] mini-app in this room (e.g. room.checklist add/toggle).",
-                """{"type":"object","properties":{"screenType":{"type":"string"},"screenKey":{"type":"string"},"target":{"type":"string"},"signal":{"type":"string"},"args":{"type":"object"}},"required":["screenType","signal"],"additionalProperties":false}"""),
-        ];
-    }
-
-    private async Task<string> ExecuteRoomSafeToolAsync(AiToolCall call)
-    {
-        if (string.Equals(call.Name, SharedRoomAgentPolicy.RoomListPinnedAppsToolName, StringComparison.Ordinal))
-        {
-            var array = new System.Text.Json.Nodes.JsonArray();
-            foreach (var pinned in State.PinnedScreens)
-            {
-                var entry = new System.Text.Json.Nodes.JsonObject
-                {
-                    ["screenType"] = pinned.ScreenType,
-                    ["screenKey"] = pinned.ScreenKey,
-                };
-                array.Add(entry);
-            }
-
-            return new System.Text.Json.Nodes.JsonObject
-            {
-                ["pinnedApps"] = array,
-            }.ToJsonString();
-        }
-
-        if (!string.Equals(call.Name, SharedRoomAgentPolicy.RoomActToolName, StringComparison.Ordinal))
-        {
-            return new System.Text.Json.Nodes.JsonObject
-            {
-                ["error"] = $"Tool '{call.Name}' is not allowed in a CrossBrainShared room.",
-            }.ToJsonString();
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(call.ArgumentsJson) ? "{}" : call.ArgumentsJson);
-            var root = doc.RootElement;
-            var screenType = root.TryGetProperty("screenType", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString()?.Trim() : null;
-            var screenKey = root.TryGetProperty("screenKey", out var sk) && sk.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sk.GetString())
-                ? sk.GetString()!.Trim()
-                : "default";
-            var target = root.TryGetProperty("target", out var tg) && tg.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(tg.GetString())
-                ? tg.GetString()!.Trim()
-                : ".";
-            var signal = root.TryGetProperty("signal", out var sg) && sg.ValueKind == JsonValueKind.String ? sg.GetString()?.Trim() : null;
-            JsonElement? args = root.TryGetProperty("args", out var ar) && ar.ValueKind != JsonValueKind.Null && ar.ValueKind != JsonValueKind.Undefined
-                ? ar.Clone()
-                : null;
-
-            if (string.IsNullOrWhiteSpace(screenType) || string.IsNullOrWhiteSpace(signal))
-            {
-                return new System.Text.Json.Nodes.JsonObject
-                {
-                    ["error"] = "room_act requires non-empty screenType and signal.",
-                }.ToJsonString();
-            }
-
-            if (!IsPinned(screenType, screenKey))
-            {
-                return new System.Text.Json.Nodes.JsonObject
-                {
-                    ["error"] = $"Screen '{screenType}/{screenKey}' is not pinned in this room.",
-                }.ToJsonString();
-            }
-
-            // Fail-closed: enforce host-private denylist, [Shareable], category, and explicit [RoomSafe] (and non-[PersonOnly]) signal rules before dispatch.
-            var screenClass = RequirePinnableScreen(screenType);
-            SharedRoomAgentPolicy.ValidateRoomSafeScreenSignal(screenClass, signal);
-
-            var screen = Context.Get<IScreen>(new NeuronId(Id.Brain, screenType, screenKey));
-            await screen.Dispatch(new DigitalBrain.UI.Command(target, signal, args));
-            var view = await screen.Read();
-
-            return new System.Text.Json.Nodes.JsonObject
-            {
-                ["ok"] = true,
-                ["screenType"] = screenType,
-                ["screenKey"] = screenKey,
-                ["signal"] = signal,
-                ["generation"] = view?.Generation ?? 0L,
-            }.ToJsonString();
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            Logger.LogSwallowed(error, "room_act tool execution failed");
-            return new System.Text.Json.Nodes.JsonObject
-            {
-                ["error"] = error.Message,
-            }.ToJsonString();
-        }
-    }
-
     private Type RequirePinnableScreen(string screenType)
     {
         var screenClass = Context.ClassOf(screenType);
@@ -2073,31 +1574,6 @@ internal sealed class ConversationNeuron(
         return said with { Sender = new SenderIdentity(accountId, displayName, kind) };
     }
 
-    private static SenderIdentity ResolveDefaultSender(Said said)
-        => said.By switch
-        {
-            Participant.Human human => new SenderIdentity(human.Account.Value, human.Account.Value, SenderKind.Human),
-            Participant.Assistant assistant => new SenderIdentity(assistant.AgentId, assistant.AgentId, SenderKind.Agent),
-            _ => new SenderIdentity("unknown", "Unknown", SenderKind.Human),
-        };
-
-    private static string FormatAttributedMessage(SenderIdentity sender, string text)
-    {
-        var safeName = SanitizeSpeakerToken(sender.DisplayName);
-        var safeId = SanitizeSpeakerToken(sender.AccountId);
-        var framedBody = text.Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace("\r", "\n", StringComparison.Ordinal)
-            .Replace("\n", "\n  ", StringComparison.Ordinal);
-        return $"[{safeName} ({safeId})]: {framedBody}";
-    }
-
-    private static string SanitizeSpeakerToken(string value)
-        => value.Replace("\r", " ", StringComparison.Ordinal)
-            .Replace("\n", " ", StringComparison.Ordinal)
-            .Replace("[", "", StringComparison.Ordinal)
-            .Replace("]", "", StringComparison.Ordinal)
-            .Trim();
-
     private static SenderIdentity? LatestHumanSender(LoggedEntry[] log)
     {
         for (var i = log.Length - 1; i >= 0; i--)
@@ -2190,6 +1666,11 @@ internal sealed class ConversationNeuron(
             }
         }
         return list is null ? existing : [.. list];
+    }
+
+    private sealed class RoomTurnSink(Func<AgentRun, Task> store) : ITurnSink
+    {
+        public Task Store(AgentRun run) => store(run);
     }
 
     private sealed class ConversationTurnSink(Func<AgentRun, Task> store, Func<string, int, Task> shown) : ITurnSink

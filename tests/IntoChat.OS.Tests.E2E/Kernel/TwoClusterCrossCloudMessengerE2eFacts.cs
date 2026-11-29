@@ -6,13 +6,16 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Connections.Sealing;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
 using DigitalBrain.Invocation;
+using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Testing;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Kernel.Platform;
+using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Attachments;
 using IntoChat.OS.Modules.AI.Conversations;
@@ -26,6 +29,8 @@ using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
 using IntoChat.OS.Modules.Identity.Keys;
 using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.DependencyInjection;
@@ -350,8 +355,8 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
     public async Task Test04_GroupRoomAgentSafeMentionPostureImmutabilityAndImmediateUnfriendRevocation()
     {
         await using var relay = await LoopbackCloudRelayTestHost.StartAsync(Ct);
-        var recordingInference = new RecordingRoomInference();
-        await using var alice = await IsolatedOsCluster.StartAsync("alice", "alice", relay, Ct, inference: recordingInference);
+        var recordingInference = new RecordingChatClient("Sprint plan summarized safely within room scope.");
+        await using var alice = await IsolatedOsCluster.StartAsync("alice", "alice", relay, Ct, model: recordingInference);
         await using var bob = await IsolatedOsCluster.StartAsync("bob", "bob", relay, Ct);
 
         // Pair Alice & Bob.
@@ -428,14 +433,9 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
         }
 
         Assert.Equal(1, recordingInference.CallCount);
-        var lastRequest = recordingInference.LastRequest;
-        Assert.NotNull(lastRequest);
-        var systemText = string.Concat(lastRequest!.Messages
-            .Where(static m => m.Role == "system")
-            .SelectMany(static m => m.Content)
-            .OfType<AiText>()
-            .Select(static t => t.Text));
-        Assert.Contains("zero access to any participant's private brain", systemText, StringComparison.OrdinalIgnoreCase);
+        var lastRequest = Assert.Single(recordingInference.Calls);
+        Assert.Empty(lastRequest.Tools);
+        Assert.Contains("zero access to any participant's private brain", lastRequest.Instructions, StringComparison.OrdinalIgnoreCase);
 
         // 4. Posture immutability: OwnerTrusted <-> CrossBrainShared downgrade/upgrade rejected fail-closed on BOTH ConversationNeuron and ThreadDirectoryNeuron.CreateShared!
         using (alice.AsOwner())
@@ -563,7 +563,7 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
             string account,
             LoopbackCloudRelayTestHost relay,
             CancellationToken ct,
-            IModelInference? inference = null)
+            IChatClient? model = null)
         {
             var brain = new BrainId(brainId);
             var tempDir = Path.Combine(Path.GetTempPath(), $"intochat-e2e-2c-{brainId}-{Guid.NewGuid():N}");
@@ -609,9 +609,13 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
             services.AddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
             services.AddSingleton<KernelBrainKeyDirectory>(sp => new KernelBrainKeyDirectory(sp, sp.GetRequiredService<ICallerAmbient>()));
             services.AddSingleton<IBrainKeyDirectory>(static sp => sp.GetRequiredService<KernelBrainKeyDirectory>());
-            if (inference is not null)
+            if (model is not null)
             {
-                services.AddSingleton(inference);
+                services.AddSingleton(model);
+                services.AddSingleton<IAiCredentials>(new NoProviders());
+                services.AddSingleton(new NeuronSurface());
+                services.AddSingleton<ModelCatalog>();
+                services.AddOptions<AIOptions>();
             }
 
             SealedRelayBrainTransport? transport = null;
@@ -760,46 +764,13 @@ public sealed class TwoClusterCrossCloudMessengerE2eFacts
             => resolve().PostRemoteAsync(target, call, cancellationToken);
     }
 
-    private sealed class RecordingRoomInference : IModelInference
+    private sealed class NoProviders : IAiCredentials
     {
-        private int _callCount;
-        public int CallCount => Volatile.Read(ref _callCount);
-        public InferenceRequest? LastRequest { get; private set; }
-
-        public bool HasProfile(string name) => true;
-
-        public Task<ModelDescriptor> Describe(ModelSelection? selection, ModelId? model, CancellationToken cancellationToken, string? brainId)
-            => Task.FromResult(new ModelDescriptor(
-                "room-test",
-                "room-test",
-                null,
-                "test",
-                CapabilitySupport.Unsupported,
-                CapabilitySupport.Unsupported,
-                CapabilitySupport.Unsupported,
-                8192,
-                1024));
-
-        public Task<InferenceResult> Generate(InferenceRequest request, ModelId? model, CancellationToken cancellationToken, string? brainId)
-        {
-            Interlocked.Increment(ref _callCount);
-            LastRequest = request;
-            return Task.FromResult(new InferenceResult(
-                [new AiMessage("assistant", [new AiText("Sprint plan summarized safely within room scope.")])],
-                FinishReason: "stop",
-                Usage: null,
-                ResponseId: null,
-                Model: "room-test"));
-        }
-
-        public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(
-            InferenceRequest request,
-            ModelId? model,
-            [EnumeratorCancellation] CancellationToken cancellationToken,
-            string? brainId)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
+        public Task<IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
+            => Task.FromResult(new IntegrationSnapshot { IntegrationId = integrationId, Status = IntegrationStatus.Unconfigured });
+        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
+        public Task<ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
     }
 }

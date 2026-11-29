@@ -1147,6 +1147,8 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Flutter.FlutterHostKind",
             // Cross-assembly app/kernel/unit composition or Orleans-activated grains
             "IntoChat.OS.Modules.AI.Agents.AgentFailures",
+            // The bounded tool loop the Workspace Creator's builder runs over plain model calls.
+            "IntoChat.OS.Modules.AI.Agents.BoundedToolLoop",
             "IntoChat.OS.Modules.AI.Models.ModelCatalog",
             "IntoChat.OS.Modules.Devices.OllamaRuntime",
             // A host registers the workflows it offers; it carries an Agent Framework factory, so it is not a contract.

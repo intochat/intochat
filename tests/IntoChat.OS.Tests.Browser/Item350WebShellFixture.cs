@@ -22,6 +22,7 @@ using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Identity.Accounts;
@@ -87,7 +88,9 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
 
     public string Scope { get; } = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
 
-    public DeterministicModelInference Inference { get; } = new(SyntheticSecretValue);
+    public DeterministicModelInference Inference { get; } = new();
+
+    public DeterministicChatClient Model { get; } = new(SyntheticSecretValue);
 
     public DeterministicSandboxBridge Sandbox { get; } = new();
 
@@ -199,7 +202,7 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             kernelBuilder.Logging.ClearProviders();
 
             _brainOwners.Register(Scope, AccountSession.DefaultLogin);
-            var chatClient = new DeterministicChatClient();
+            var chatClient = Model;
             var voiceClients = new DeterministicVoiceClients(SyntheticSecretValue);
             var secretSource = new StaticSecretValueSource(SyntheticSecretValue);
             var astSanitizer = new CodeOrchestrationAstSanitizer();
@@ -307,14 +310,25 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private sealed class DeterministicChatClient : IChatClient
+    // Answers every chat call; a shared room's agent (its instructions carry the room persona) is recorded and answered
+    // with a reply that carries the secret canary, so the room's masking is exercised.
+    public sealed class DeterministicChatClient(string secretCanary) : IChatClient
     {
+        public ConcurrentQueue<RecordedChatCall> RoomCalls { get; } = new();
+
+        public int RoomCallCount => RoomCalls.Count;
+
+        public void ResetRoomCounters()
+        {
+            while (RoomCalls.TryDequeue(out _)) { }
+        }
+
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
             ChatOptions? options = null,
             CancellationToken cancellationToken = default)
         {
-            var reply = BuildReply(messages);
+            var reply = BuildReply(messages, options);
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply))
             {
                 ModelId = "test/item350",
@@ -326,7 +340,7 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             ChatOptions? options = null,
             [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            var reply = BuildReply(messages);
+            var reply = BuildReply(messages, options);
             await Task.Yield();
             yield return new ChatResponseUpdate(ChatRole.Assistant, reply)
             {
@@ -339,8 +353,14 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
 
         public void Dispose() { }
 
-        private static string BuildReply(IEnumerable<ChatMessage> messages)
+        private string BuildReply(IEnumerable<ChatMessage> messages, ChatOptions? options)
         {
+            if (options?.Instructions?.Contains("@Ino · Room only", StringComparison.Ordinal) == true)
+            {
+                RoomCalls.Enqueue(new RecordedChatCall([.. messages], options.Instructions, [.. (options.Tools ?? []).Select(static tool => tool.Name)]));
+                return $"Room summary for everyone: weekend plan confirmed (redacted token check: {secretCanary}).";
+            }
+
             var latestUser = messages.LastOrDefault(static m => m.Role == ChatRole.User)?.Text ?? string.Empty;
             return latestUser.Contains("[Active context:", StringComparison.Ordinal)
                 ? "Applied your follow-up iteration to the active artifact: added a reset button."
@@ -364,24 +384,13 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             => ValueTask.FromResult<IReadOnlyList<string>>([secret]);
     }
 
-    public sealed class DeterministicModelInference(string secretCanary) : IModelInference
+    public sealed class DeterministicModelInference : IModelInference
     {
-        private int _roomCallCount;
         private int _inoCallCount;
-
-        public ConcurrentQueue<InferenceRequest> RoomRequests { get; } = new();
 
         public ConcurrentQueue<InferenceRequest> InoRequests { get; } = new();
 
-        public int RoomCallCount => Volatile.Read(ref _roomCallCount);
-
         public int InoCallCount => Volatile.Read(ref _inoCallCount);
-
-        public void ResetRoomCounters()
-        {
-            Interlocked.Exchange(ref _roomCallCount, 0);
-            while (RoomRequests.TryDequeue(out _)) { }
-        }
 
         public bool HasProfile(string name) => true;
 
@@ -425,19 +434,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
 
         private string BuildReply(InferenceRequest request)
         {
-            var systemText = string.Concat(request.Messages
-                .Where(static m => string.Equals(m.Role, "system", StringComparison.OrdinalIgnoreCase))
-                .SelectMany(static m => m.Content)
-                .OfType<AiText>()
-                .Select(static t => t.Text));
-
-            if (systemText.Contains("@Ino · Room only", StringComparison.Ordinal))
-            {
-                Interlocked.Increment(ref _roomCallCount);
-                RoomRequests.Enqueue(request);
-                return $"Room summary for everyone: weekend plan confirmed (redacted token check: {secretCanary}).";
-            }
-
             Interlocked.Increment(ref _inoCallCount);
             InoRequests.Enqueue(request);
             var latestUser = string.Concat(request.Messages
