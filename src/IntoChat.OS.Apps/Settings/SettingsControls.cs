@@ -1,24 +1,23 @@
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Web;
 
 namespace IntoChat.OS.Apps.Settings;
 
-/// <summary>What the Settings view needs from its screen to draw a control neuron: a child with props (only the screen can render one).</summary>
+/// <summary>What a Settings bounded sub-screen needs to draw its controlled UI widget neurons.</summary>
 internal sealed record SettingsChildren(
     Func<string, ToggleSwitchProps, Node> ToggleSwitch,
     Func<string, ComboBoxProps, Node> ComboBox,
     Func<string, FormProps, Node> Form);
 
 /// <summary>
-/// The control neurons Settings draws, by child key. Each is controlled: the app owns the preference and passes it as the control's
-/// props value, the control only signals the person's change (Toggled, SelectionChanged, Submitted), and the app follows that signal,
-/// stores the preference and re-renders the props.
+/// Server-side UI control neuron builders and keys for Settings and its 5 bounded-context sub-screens.
+/// Every control remains a genuine DigitalBrain.UI / Kit server-side Orleans widget neuron.
 /// </summary>
 internal static class SettingsControls
 {
-    /// <summary>The brain variable that lists setting keys a brain admin locks (comma-separated): drawn disabled, refused at the child.</summary>
     public const string ManagedVariable = "SETTINGS_MANAGED";
 
     public const string AllowClientCodeSandbox = ClientComputeConsentPolicy.SettingsToggleKey;
@@ -26,22 +25,9 @@ internal static class SettingsControls
     public const string AllowConsole = ClientComputeConsentPolicy.AllowConsoleToggleKey;
     public const string AllowConnectedEngineering = ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey;
 
-    internal sealed record SettingSwitch(string Key, string Section, string Label, Func<SettingsAppState, bool> Get, Func<SettingsAppState, bool, SettingsAppState> Set);
-
-    public static IReadOnlyList<SettingSwitch> Toggles { get; } =
-    [
-        new("bar-notifications", "desktop", "Show notifications badge in OS bar", s => s.ShowOsBarNotifications, (s, on) => s with { ShowOsBarNotifications = on }),
-        new("bar-compute", "desktop", "Show live token & compute meter in OS bar", s => s.ShowOsBarComputeMeter, (s, on) => s with { ShowOsBarComputeMeter = on }),
-        new("bar-clock", "desktop", "Show clock & schedule calendar in OS bar", s => s.ShowOsBarClock, (s, on) => s with { ShowOsBarClock = on }),
-        new("notify-approvals", "notifications", "Needs you · ApprovalCards waiting for confirmation", s => s.NotifyApprovals, (s, on) => s with { NotifyApprovals = on }),
-        new("notify-jobs", "notifications", "Background jobs & long-running agent completions", s => s.NotifyBackgroundJobs, (s, on) => s with { NotifyBackgroundJobs = on }),
-        new("notify-connections", "notifications", "Connection expirations & health probe failures", s => s.NotifyConnectionHealth, (s, on) => s with { NotifyConnectionHealth = on }),
-        new("quiet-hours", "notifications", "Quiet hours schedule (22:00 – 07:00)", s => s.QuietHoursEnabled, (s, on) => s with { QuietHoursEnabled = on }),
-        new(AllowClientCodeSandbox, "models", "Run code on this PC", s => s.AllowClientCodeSandbox, (s, on) => s with { AllowClientCodeSandbox = on }),
-        new(AllowWindowsFolderGateway, "devices", "Shared folders", s => s.AllowWindowsFolderGateway, (s, on) => s with { AllowWindowsFolderGateway = on }),
-        new(AllowConsole, "devices", "Interactive shell", s => s.AllowConsole, (s, on) => s with { AllowConsole = on }),
-        new(AllowConnectedEngineering, "devices", "Self-improving engineering on this PC", s => s.AllowConnectedEngineering, (s, on) => s with { AllowConnectedEngineering = on }),
-    ];
+    public static readonly string[] DesktopToggleKeys = ["bar-notifications", "bar-compute", "bar-clock"];
+    public static readonly string[] NotificationToggleKeys = ["notify-approvals", "notify-jobs", "notify-connections", "quiet-hours"];
+    public static readonly string[] DeviceToggleKeys = [AllowClientCodeSandbox, AllowWindowsFolderGateway, AllowConsole, AllowConnectedEngineering];
 
     public const string ThemeMode = "theme-mode";
     public const string BarLayout = "bar-layout";
@@ -76,111 +62,47 @@ internal static class SettingsControls
 
     public static ModelRole? RoleOf(string? key)
     {
-        if (string.IsNullOrEmpty(key))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrEmpty(key)) { return null; }
         foreach (var role in Enum.GetValues<ModelRole>())
         {
-            if (string.Equals(RoleKey(role), key, StringComparison.Ordinal))
-            {
-                return role;
-            }
+            if (string.Equals(RoleKey(role), key, StringComparison.Ordinal)) { return role; }
         }
-
         return null;
     }
 
-    internal sealed record Combo(string Key, Func<SettingsAppState, string?> Get);
-
-    public static IReadOnlyList<Combo> Combos { get; } =
-    [
-        new(ThemeMode, s => s.ThemeMode),
-        new(BarLayout, s => s.BarLayout),
-        new(WebSearchProvider, ResolveWebSearchProvider),
-        new(ReasoningEffort, ResolveReasoningEffort),
-        new(VoicePersona, ResolveVoicePersona),
-        .. Enum.GetValues<ModelRole>().Select(role => new Combo(
-            RoleKey(role),
-            s => s.Roles.FirstOrDefault(r => r.Role == role)?.Selected
-                ?? (role == ModelRole.Chat ? s.DefaultModel : null))),
-    ];
-
-    public static string ResolveReasoningEffort(SettingsAppState state)
+    public static string ResolveReasoningEffort(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVariable = (state.Variables ?? [])
-            .FirstOrDefault(v => string.Equals(v.Key, ReasoningEffortVariable, StringComparison.Ordinal))?.Value;
-        if (TryNormalizeReasoningEffort(fromVariable) is { } varEffort)
-        {
-            return varEffort;
-        }
-
-        if (TryNormalizeReasoningEffort(state.ReasoningEffort) is { } stateEffort)
-        {
-            return stateEffort;
-        }
-
-        return "default";
+        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, ReasoningEffortVariable, StringComparison.Ordinal))?.Value;
+        return TryNormalizeReasoningEffort(fromVar) ?? TryNormalizeReasoningEffort(state.ReasoningEffort) ?? "default";
     }
 
     public static string? TryNormalizeReasoningEffort(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrWhiteSpace(raw)) { return null; }
         var trimmed = raw.Trim().ToLowerInvariant();
         return SupportedReasoningEfforts.Contains(trimmed, StringComparer.Ordinal) ? trimmed : null;
     }
 
-    public static string ResolveVoicePersona(SettingsAppState state)
+    public static string ResolveVoicePersona(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVariable = (state.Variables ?? [])
-            .FirstOrDefault(v => string.Equals(v.Key, VoicePersonaVariable, StringComparison.Ordinal))?.Value;
-        if (TryNormalizeVoicePersona(fromVariable) is { } varPersona)
-        {
-            return varPersona;
-        }
-
-        if (TryNormalizeVoicePersona(state.VoicePersona) is { } statePersona)
-        {
-            return statePersona;
-        }
-
-        return "default";
+        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, VoicePersonaVariable, StringComparison.Ordinal))?.Value;
+        return TryNormalizeVoicePersona(fromVar) ?? TryNormalizeVoicePersona(state.VoicePersona) ?? "default";
     }
 
     public static string? TryNormalizeVoicePersona(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return null;
-        }
-
+        if (string.IsNullOrWhiteSpace(raw)) { return null; }
         var trimmed = raw.Trim();
         return SupportedVoicePersonas.FirstOrDefault(p => string.Equals(p, trimmed, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static string ResolveWebSearchProvider(SettingsAppState state)
+    public static string ResolveWebSearchProvider(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVariable = (state.Variables ?? [])
-            .FirstOrDefault(v => string.Equals(v.Key, WebSearchProviderVariable, StringComparison.Ordinal))?.Value;
-        if (TryNormalizeSearchProvider(fromVariable) is { } varProvider)
-        {
-            return varProvider;
-        }
-
-        if (TryNormalizeSearchProvider(state.WebSearchProvider) is { } stateProvider)
-        {
-            return stateProvider;
-        }
-
-        return nameof(SearchProvider.Off);
+        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, WebSearchProviderVariable, StringComparison.Ordinal))?.Value;
+        return TryNormalizeSearchProvider(fromVar) ?? TryNormalizeSearchProvider(state.WebSearchProvider) ?? nameof(SearchProvider.Off);
     }
 
     public static string? TryNormalizeSearchProvider(string? raw)
@@ -190,40 +112,27 @@ internal static class SettingsControls
             ? parsed.ToString()
             : null;
 
-    public static string ResolveSearxngUrl(SettingsAppState state)
+    public static string ResolveSearxngUrl(ModelsBillingSettingsState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var fromVariable = (state.Variables ?? [])
-            .FirstOrDefault(v => string.Equals(v.Key, WebSearxngUrlVariable, StringComparison.Ordinal))?.Value;
-        if (!string.IsNullOrWhiteSpace(fromVariable))
-        {
-            return fromVariable.Trim();
-        }
-
-        return state.WebSearxngUrl?.Trim() ?? string.Empty;
+        var fromVar = (state.Variables ?? []).FirstOrDefault(v => string.Equals(v.Key, WebSearxngUrlVariable, StringComparison.Ordinal))?.Value;
+        return !string.IsNullOrWhiteSpace(fromVar) ? fromVar.Trim() : state.WebSearxngUrl?.Trim() ?? string.Empty;
     }
 
-    public static SettingSwitch? ToggleOf(string? key) => Toggles.FirstOrDefault(toggle => toggle.Key == key);
-
-    public static bool IsManaged(SettingsAppState state, string key)
-        => (state.Variables ?? []).FirstOrDefault(variable => string.Equals(variable.Key, ManagedVariable, StringComparison.OrdinalIgnoreCase)) is { } managed
-            && managed.Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(key, StringComparer.Ordinal);
-
-    public static Node ToggleSwitch(SettingsChildren children, SettingsAppState state, SettingSwitch toggle)
+    public static Node ToggleSwitch(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn)
     {
-        var managed = IsManaged(state, toggle.Key);
-        return children.ToggleSwitch(toggle.Key, new ToggleSwitchProps(managed ? $"{toggle.Label} (managed)" : toggle.Label, IsEnabled: !managed, AutomationName: toggle.Label, IsOn: toggle.Get(state)));
+        var managed = SettingsRules.IsManaged(variables, key);
+        return children.ToggleSwitch(key, new ToggleSwitchProps(managed ? $"{label} (managed)" : label, IsEnabled: !managed, AutomationName: label, IsOn: isOn));
     }
 
-    public static Node ComboBox(SettingsChildren children, SettingsAppState state, string key, string header, IReadOnlyList<ComboBoxOption> options)
+    public static Node ComboBox(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string header, string? selectedId, IReadOnlyList<ComboBoxOption> options)
     {
-        var managed = IsManaged(state, key);
-        var selected = Combos.Single(combo => combo.Key == key).Get(state);
-        return children.ComboBox(key, new ComboBoxProps(managed ? $"{header} (managed)" : header, options, IsEnabled: !managed, AutomationName: header, SelectedId: selected));
+        var managed = SettingsRules.IsManaged(variables, key);
+        return children.ComboBox(key, new ComboBoxProps(managed ? $"{header} (managed)" : header, options, IsEnabled: !managed, AutomationName: header, SelectedId: selectedId));
     }
 
-    public static Node SearchForm(SettingsChildren children, SettingsAppState state)
-        => children.Form(Search, new FormProps([new FormInput("query", "Search settings", Value: state.SearchQuery, Placeholder: "Search settings…", MaxLength: 80)], "Search", AutomationName: "Search settings"));
+    public static Node SearchForm(Func<string, FormProps, Node> formChild, string searchQuery)
+        => formChild(Search, new FormProps([new FormInput("query", "Search settings", Value: searchQuery, Placeholder: "Search settings…", MaxLength: 80)], "Search", AutomationName: "Search settings"));
 
     // Chat's "+ Add Friend" lands here: a person types a friend's @handle or the 24h code the friend shared.
     public static Node FriendHandleForm(SettingsChildren children)
@@ -238,9 +147,9 @@ internal static class SettingsControls
             "Redeem code",
             AutomationName: "Redeem a friend code"));
 
-    public static Node RegionalForm(SettingsChildren children, SettingsAppState state)
+    public static Node RegionalForm(SettingsChildren children, GeneralAppearanceState state)
     {
-        var managed = IsManaged(state, Regional);
+        var managed = SettingsRules.IsManaged(state.Variables, Regional);
         return children.Form(Regional, new FormProps(
             [
                 new FormInput("displayName", "Display name", Value: state.DisplayName, MaxLength: 64),
@@ -253,9 +162,9 @@ internal static class SettingsControls
             AutomationName: "Regional settings"));
     }
 
-    public static Node InstallModelForm(SettingsChildren children, SettingsAppState state)
+    public static Node InstallModelForm(SettingsChildren children, ModelsBillingSettingsState state)
     {
-        var managed = IsManaged(state, InstallModel);
+        var managed = SettingsRules.IsManaged(state.Variables, InstallModel);
         return children.Form(InstallModel, new FormProps(
             [new FormInput("model", "Model ID", Placeholder: "e.g. gemma4:e2b", MaxLength: 120)],
             "Install model",
@@ -263,40 +172,30 @@ internal static class SettingsControls
             AutomationName: "Install a model"));
     }
 
-    public static Node SearxngUrlForm(SettingsChildren children, SettingsAppState state)
+    public static Node SearxngUrlForm(SettingsChildren children, ModelsBillingSettingsState state)
     {
-        var managed = IsManaged(state, SearxngUrl);
+        var managed = SettingsRules.IsManaged(state.Variables, SearxngUrl);
         return children.Form(SearxngUrl, new FormProps(
-            [
-                new FormInput(
-                    "url",
-                    "SearXNG URL",
-                    Value: ResolveSearxngUrl(state),
-                    Placeholder: "http://localhost:8080",
-                    MaxLength: 256),
-            ],
+            [new FormInput("url", "SearXNG URL", Value: ResolveSearxngUrl(state), Placeholder: "http://localhost:8080", MaxLength: 256)],
             "Save SearXNG URL",
             IsEnabled: !managed,
             AutomationName: "SearXNG URL"));
     }
 
-    public static Node McpAddFormControl(SettingsChildren children, SettingsAppState state)
-    {
-        var managed = IsManaged(state, McpAddForm);
-        return children.Form(McpAddForm, new FormProps(
+    public static Node McpAddFormControl(SettingsChildren children, ConnectionsSettingsState state)
+        => children.Form(McpAddForm, new FormProps(
             [
                 new FormInput("name", "Server name", Value: "", Placeholder: "docs", MaxLength: 32),
                 new FormInput("url", "Server URL", Value: "", Placeholder: "https://example.org/mcp", MaxLength: 512),
                 new FormInput("token", "Bearer token (optional)", FormFieldKind.Secret, Placeholder: "Bearer token…"),
             ],
             "Add MCP server",
-            IsEnabled: !managed,
+            IsEnabled: !state.IsManaged(McpAddForm),
             AutomationName: "Add MCP server"));
-    }
 
-    public static Node ApiKeysForm(SettingsChildren children, SettingsAppState state)
+    public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
     {
-        var managed = IsManaged(state, ApiKeys);
+        var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
         return children.Form(ApiKeys, new FormProps(
             [
                 new FormInput("ANTHROPIC_API_KEY", "Anthropic API key", FormFieldKind.Secret, Placeholder: "sk-ant-…"),
@@ -312,10 +211,8 @@ internal static class SettingsControls
             AutomationName: "Seal API keys in Secure Vault"));
     }
 
-    public static Node GitHubPatForm(SettingsChildren children, SettingsAppState state)
-    {
-        var managed = IsManaged(state, GitHubPat);
-        return children.Form(GitHubPat, new FormProps(
+    public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)
+        => children.Form(GitHubPat, new FormProps(
             [
                 new FormInput("Repository", "Repository (owner/repo)", Placeholder: "owner/repo", MaxLength: 140),
                 new FormInput("PersonalAccessToken", "Personal access token", FormFieldKind.Secret, Placeholder: "github_pat_…"),
@@ -323,13 +220,12 @@ internal static class SettingsControls
                 new FormInput("ConnectionSlug", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
             ],
             "Seal & connect GitHub",
-            IsEnabled: !managed,
+            IsEnabled: !state.IsManaged(GitHubPat),
             AutomationName: "Connect GitHub repository"));
-    }
 
-    public static Node PairDeviceForm(SettingsChildren children, SettingsAppState state)
+    public static Node PairDeviceForm(SettingsChildren children, DevicesSettingsState state)
     {
-        var managed = IsManaged(state, PairDevice);
+        var managed = SettingsRules.IsManaged(state.Variables, PairDevice);
         return children.Form(PairDevice, new FormProps(
             [
                 new FormInput("server", "Cloud server URL", Value: state.CloudLinkUrl, Placeholder: "https://intochat.io", MaxLength: 256),
@@ -340,16 +236,13 @@ internal static class SettingsControls
             AutomationName: "Enter pairing code"));
     }
 
-    public static Node MunclyConnectForm(SettingsChildren children, SettingsAppState state)
-    {
-        var managed = IsManaged(state, MunclyConnect);
-        return children.Form(MunclyConnect, new FormProps(
+    public static Node MunclyConnectForm(SettingsChildren children, ConnectionsSettingsState state)
+        => children.Form(MunclyConnect, new FormProps(
             [
-                new FormInput("Url", "CRM URL", Value: SettingsApp.DefaultMunclyCrmUrl, Placeholder: SettingsApp.DefaultMunclyCrmUrl, MaxLength: 512),
+                new FormInput("Url", "CRM URL", Value: SettingsRules.DefaultMunclyCrmUrl, Placeholder: SettingsRules.DefaultMunclyCrmUrl, MaxLength: 512),
                 new FormInput("BearerToken", "MCP Bearer Token", FormFieldKind.Secret, Placeholder: "crm_…"),
             ],
             "Connect Muncly CRM",
-            IsEnabled: !managed,
+            IsEnabled: !state.IsManaged(MunclyConnect),
             AutomationName: "Connect Muncly CRM"));
-    }
 }

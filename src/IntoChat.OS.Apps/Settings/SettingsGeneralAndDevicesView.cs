@@ -1,4 +1,3 @@
-using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
@@ -13,35 +12,17 @@ namespace IntoChat.OS.Apps.Settings;
 /// </summary>
 internal static class SettingsGeneralAndDevicesView
 {
-    public static Node RenderGeneralSection(SettingsAppState state, string? subPage, SettingsChildren children)
-    {
-        if (string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase))
-        {
-            return VStack(Space.Md)[
-                state.IsCloudTopology
-                    ? RenderCloudConnectedDevicesCard(state)
-                    : RenderDesktopCloudPairingCard(state, children),
-                HStack(Space.Sm)[
-                    Button("Back to General", "arrow-left")
-                        .Key("settings:devices:back-general")
-                        .Small()
-                        .Sends(new SettingsNavigate("general"))
-                ]
-            ];
-        }
-
-        var connectionCount = (state.ActiveConnections ?? []).Count(static c => c.Status == ConnectionStatus.Connected);
-
-        return VStack(Space.Md)[
+    public static Node RenderGeneralSection(GeneralAppearanceState state, SettingsChildren children) =>
+        VStack(Space.Md)[
             Grid(3, Space.Md)[
                 StatCard("stat-preset", "Active UI identity", state.StylePreset, state.BarLayout, BadgeTone.Accent, "palette"),
                 StatCard("stat-model", "Default brain model", state.DefaultModel, "Local + cloud", BadgeTone.Done, "cpu"),
-                StatCard("stat-vault", "Connected integrations", $"{connectionCount}", connectionCount > 0 ? "Active" : "None yet", BadgeTone.Neutral, Icons.KeyRound)
+                StatCard("stat-vault", "Appearance mode", state.ThemeMode, state.DesktopTone, BadgeTone.Neutral, Icons.KeyRound)
             ],
             Surface(SurfaceKind.Elevated, "Appearance & Regional Preferences", "How IntoChat looks and formats dates for you")
                 .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
                 VStack(Space.Md)[
-                    SettingsControls.ComboBox(children, state, SettingsControls.ThemeMode, "Appearance mode",
+                    SettingsControls.ComboBox(children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
                     [
                         new ComboBoxOption("light", "Light"),
                         new ComboBoxOption("dark", "Dark"),
@@ -90,9 +71,8 @@ internal static class SettingsGeneralAndDevicesView
                 ]
             ]
         ];
-    }
 
-    public static Node RenderDesktopSection(SettingsAppState state, SettingsChildren children) =>
+    public static Node RenderDesktopSection(GeneralAppearanceState state, SettingsChildren children) =>
         Surface(SurfaceKind.Elevated, "Desktop & Dock", "Ambient canvas tone, adaptive bar layout, and status indicators")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
             VStack(Space.Md)[
@@ -103,18 +83,35 @@ internal static class SettingsGeneralAndDevicesView
                     SettingsViewRenderer.PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
                     SettingsViewRenderer.PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink")
                 ],
-                SettingsControls.ComboBox(children, state, SettingsControls.BarLayout, "OS bar layout",
+                SettingsControls.ComboBox(children, state.Variables, SettingsControls.BarLayout, "OS bar layout", state.BarLayout,
                 [
                     new ComboBoxOption("floating-glass", "Floating Glass"),
                     new ComboBoxOption("compact-pill", "Compact Pill"),
                     new ComboBoxOption("classic-bottom", "Classic Bottom"),
                 ]),
                 Divider("OS bar indicators"),
-                VStack(Space.Sm, [.. SettingsControls.Toggles.Where(toggle => toggle.Section == "desktop").Select(toggle => SettingsControls.ToggleSwitch(children, state, toggle))])
+                VStack(Space.Sm)[
+                    SettingsControls.ToggleSwitch(children, state.Variables, "bar-notifications", "Show notifications badge in OS bar", state.ShowOsBarNotifications),
+                    SettingsControls.ToggleSwitch(children, state.Variables, "bar-compute", "Show live token & compute meter in OS bar", state.ShowOsBarComputeMeter),
+                    SettingsControls.ToggleSwitch(children, state.Variables, "bar-clock", "Show clock & schedule calendar in OS bar", state.ShowOsBarClock)
+                ]
             ]
         ];
 
-    private static Node RenderDesktopCloudPairingCard(SettingsAppState state, SettingsChildren children)
+    public static Node RenderDevicesSection(DevicesSettingsState state, SettingsChildren children) =>
+        VStack(Space.Md)[
+            state.IsCloudTopology
+                ? RenderCloudConnectedDevicesCard(state)
+                : RenderDesktopCloudPairingCard(state, children),
+            HStack(Space.Sm)[
+                Button("Back to General", "arrow-left")
+                    .Key("settings:devices:back-general")
+                    .Small()
+                    .Sends(new SettingsNavigate("general"))
+            ]
+        ];
+
+    private static Node RenderDesktopCloudPairingCard(DevicesSettingsState state, SettingsChildren children)
     {
         var linked = state.DeviceLinkState == LinkState.Connected;
         var statusLabel = state.DeviceLinkState switch
@@ -139,11 +136,6 @@ internal static class SettingsGeneralAndDevicesView
         var capabilityPills = (state.DeviceLinkCapabilities is { Length: > 0 } caps ? caps : ["None advertised"])
             .Select(cap => (Node)new TagPill(FormatCapabilityLabel(cap), "neutral", IconForCapability(cap)))
             .ToArray();
-
-        var sandboxToggle = SettingsControls.Toggles.First(t => t.Key == SettingsControls.AllowClientCodeSandbox);
-        var foldersToggle = SettingsControls.Toggles.First(t => t.Key == SettingsControls.AllowWindowsFolderGateway);
-        var consoleToggle = SettingsControls.Toggles.First(t => t.Key == SettingsControls.AllowConsole);
-        var engineeringToggle = SettingsControls.Toggles.First(t => t.Key == SettingsControls.AllowConnectedEngineering);
 
         return Card("Connect this PC to IntoChat Cloud", "Link this Windows PC to your IntoChat Cloud brain for sandboxed code execution and consented PC access.")
             .Style(OsMixStyles.Card())[
@@ -205,19 +197,17 @@ internal static class SettingsGeneralAndDevicesView
                             .ToNode()
                         : null
                 ],
-                state.ShowManualPairingForm
-                    ? SettingsControls.PairDeviceForm(children, state)
-                    : null,
+                state.ShowManualPairingForm ? SettingsControls.PairDeviceForm(children, state) : null,
                 Divider("PC resource access"),
                 VStack(Space.Sm)[
-                    SettingsControls.ToggleSwitch(children, state, sandboxToggle),
-                    SettingsControls.ToggleSwitch(children, state, foldersToggle),
+                    SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
+                    SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
                     HStack(Space.Sm)[
-                        SettingsControls.ToggleSwitch(children, state, consoleToggle),
+                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole),
                         new TagPill("Person only", "accent", "shield-check")
                     ],
                     HStack(Space.Sm)[
-                        SettingsControls.ToggleSwitch(children, state, engineeringToggle),
+                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering),
                         new TagPill("Desktop only", "accent", "git-branch")
                     ]
                 ]
@@ -225,15 +215,12 @@ internal static class SettingsGeneralAndDevicesView
         ];
     }
 
-    private static Node RenderCloudConnectedDevicesCard(SettingsAppState state)
+    private static Node RenderCloudConnectedDevicesCard(DevicesSettingsState state)
     {
         var devices = state.EnrolledDevices ?? [];
         var rows = new List<Node>();
         foreach (var device in devices)
         {
-            var caps = device.AdvertisedCapabilities is { Length: > 0 }
-                ? device.AdvertisedCapabilities
-                : [];
             var rowItems = new List<Node?>
             {
                 Text(device.DeviceName).ToNode(),
@@ -241,7 +228,7 @@ internal static class SettingsGeneralAndDevicesView
                     device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle,
                     device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
             };
-            foreach (var cap in caps)
+            foreach (var cap in device.AdvertisedCapabilities ?? [])
             {
                 rowItems.Add(new TagPill(FormatCapabilityLabel(cap), "neutral", IconForCapability(cap)));
             }
@@ -303,9 +290,7 @@ internal static class SettingsGeneralAndDevicesView
                     ].ToNode()
                     : null,
                 devices.Length == 0
-                    ? Empty(
-                        "No connected PCs yet",
-                        "Link your Windows PC to run code and access shared folders from this cloud brain.")
+                    ? Empty("No connected PCs yet", "Link your Windows PC to run code and access shared folders from this cloud brain.")
                     : VStack(Space.Sm, rows.ToArray())
             ]
         ];

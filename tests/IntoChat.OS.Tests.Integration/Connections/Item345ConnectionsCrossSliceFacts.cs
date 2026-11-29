@@ -176,8 +176,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         // 7. Verify SettingsApp projection via real IConnectionCatalog and assert ZERO raw secret leakage.
         using (os.Edge.Enter(os.Edge.Person("ada", "ada", brain)))
         {
-            var (settingsApp, _) = await ActivateAppAsync<SettingsApp>(os, brain);
-            settingsApp.Observer = os;
+            var (settingsApp, settingsScreen) = await ActivateAppAsync<SettingsApp>(os, brain);
             await settingsApp.Navigate(new SettingsNavigate("connections"));
 
             var stateJson = JsonSerializer.Serialize(settingsApp.State);
@@ -185,6 +184,12 @@ public sealed class Item345ConnectionsCrossSliceFacts
             Assert.DoesNotContain(deviceAccessToken, stateJson, StringComparison.Ordinal);
             Assert.DoesNotContain(patSecret, stateJson, StringComparison.Ordinal);
             Assert.DoesNotContain(webhookSecret, stateJson, StringComparison.Ordinal);
+            var childView = await settingsScreen.ReadChild("connections");
+            Assert.NotNull(childView);
+            var childJson = childView!.View.GetRawText();
+            Assert.DoesNotContain(deviceAccessToken, childJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(patSecret, childJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(webhookSecret, childJson, StringComparison.Ordinal);
 
             var mainView = await os.Get<IConnection>(new NeuronId(brain, "github", "connection/github/main")).Read();
             var patView = await os.Get<IConnection>(new NeuronId(brain, "github", "connection/github/pat-repo")).Read();
@@ -488,33 +493,34 @@ public sealed class Item345ConnectionsCrossSliceFacts
 
             // Immediately reflects as Connected in Settings -> Connections via real IConnectionCatalog!
             var (settingsApp, settingsScreen) = await ActivateAppAsync<SettingsApp>(os, brain);
-            settingsApp.Observer = os;
-            await settingsApp.Navigate(new SettingsNavigate("connections"));
+            await settingsScreen.Request("settings.navigate", JsonSerializer.SerializeToElement(new SettingsNavigate("connections"), JsonSerializerOptions.Web));
+            await os.Idle();
 
-            var munclyRowInSettings = Assert.Single(settingsApp.State.ActiveConnections, r =>
-                string.Equals(r.ConnectorId, "mcp", StringComparison.Ordinal)
-                && string.Equals(r.ConnectionId, SettingsApp.MunclyMcpServerName, StringComparison.Ordinal));
-            Assert.Equal(ConnectionStatus.Connected, munclyRowInSettings.Status);
-            Assert.Equal(2, munclyRowInSettings.ToolCount);
+            var connectionsChild = await settingsScreen.ReadChild("connections");
+            Assert.NotNull(connectionsChild);
+            var connectionsJson = connectionsChild!.View.GetRawText();
+            Assert.Contains("Muncly CRM", connectionsJson, StringComparison.Ordinal);
+            Assert.Contains("Connected", connectionsJson, StringComparison.Ordinal);
 
-            // Assert zero raw Bearer token leakage in MunclyAppState and SettingsAppState.
+            // Assert zero raw Bearer token leakage in MunclyAppState, SettingsAppState, and Connections child view.
             Assert.DoesNotContain(munclyToken, JsonSerializer.Serialize(munclyApp.State), StringComparison.Ordinal);
             Assert.DoesNotContain(munclyToken, JsonSerializer.Serialize(settingsApp.State), StringComparison.Ordinal);
+            Assert.DoesNotContain(munclyToken, connectionsJson, StringComparison.Ordinal);
 
             // Direction 2: Disconnect via SettingsApp, then reconnect via SettingsApp -> reflects in MunclyApp!
-            await settingsApp.DisconnectConnection(new SettingsDisconnectConnection("mcp", SettingsApp.MunclyMcpServerName));
+            await settingsScreen.Request("settings.connection-disconnect", JsonSerializer.SerializeToElement(new SettingsDisconnectConnection("mcp", SettingsApp.MunclyMcpServerName), JsonSerializerOptions.Web));
             await os.Idle();
             await munclyApp.Open(new MunclyOpen(null, null, null, null, null));
             Assert.Equal(ConnectionStatus.Disconnected, munclyApp.State.ConnectionStatus);
 
-            await settingsApp.Navigate(new SettingsNavigate("connections"));
+            await settingsScreen.Request("settings.navigate", JsonSerializer.SerializeToElement(new SettingsNavigate("connections"), JsonSerializerOptions.Web));
             await settingsScreen.Open();
             await os.Idle();
             var settingsMunclySubmit = new Submit(
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["Url"] = SettingsApp.DefaultMunclyCrmUrl },
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["BearerToken"] = munclySecretRef });
             await settingsScreen.Dispatch(new Command(
-                SettingsControls.MunclyConnect,
+                $"connections/{SettingsControls.MunclyConnect}",
                 "control.submit",
                 JsonSerializer.SerializeToElement(settingsMunclySubmit, JsonSerializerOptions.Web)));
             await os.Idle();
@@ -590,7 +596,13 @@ public sealed class Item345ConnectionsCrossSliceFacts
             .Register<SliderNeuron>()
             .Register<QueryTableNeuron>()
             .Register(typeof(GitHubModule).Assembly)
+            .Register<IntoChat.OS.Modules.Apps.UserSettingsNeuron>()
             .Register<SettingsApp>()
+            .Register<GeneralAppearanceSettings>()
+            .Register<DevicesSettings>()
+            .Register<ConnectionsSettings>()
+            .Register<ModelsBillingSettings>()
+            .Register<WorkspacePrivacySettings>()
             .Register<MunclyApp>();
 
         osRef = os;

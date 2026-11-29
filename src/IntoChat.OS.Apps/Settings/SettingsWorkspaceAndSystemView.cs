@@ -6,12 +6,12 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.OS.Apps.Settings;
 
 /// <summary>
-/// Bounded section renderer for Apps, Billing, Team &amp; Permissions,
+/// Bounded section renderer for Apps, Variables &amp; Secrets, Billing, Team &amp; Permissions,
 /// Notifications &amp; Approvals, Keyboard shortcuts, and Danger Zone.
 /// </summary>
 internal static class SettingsWorkspaceAndSystemView
 {
-    public static Node RenderAppsSection(SettingsAppState state, string? subPage)
+    public static Node RenderAppsSection(WorkspacePrivacySettingsState state, string? subPage)
     {
         if (string.Equals(subPage, "memory", StringComparison.OrdinalIgnoreCase))
         {
@@ -84,7 +84,31 @@ internal static class SettingsWorkspaceAndSystemView
         ];
     }
 
-    public static Node RenderBillingSection(SettingsAppState state) =>
+    public static Node RenderVariablesSection(WorkspacePrivacySettingsState state)
+    {
+        IReadOnlyList<string>[] rows =
+        [
+            ["DEFAULT_MODEL", state.DefaultModel, "brain"],
+            ["STYLE_PRESET", state.StylePreset, "local"],
+            ["TIME_ZONE", state.TimeZone, "local"],
+            .. (state.Variables ?? []).Select(static variable => (IReadOnlyList<string>)
+            [
+                variable.Key,
+                SettingsRules.RedactSecretDisplay(variable.Key, variable.Value),
+                "brain",
+            ]),
+        ];
+
+        return Surface(SurfaceKind.Elevated, "Variables and secrets", "Key-value configuration scoped across local, brain, and system — secret values are always redacted")
+            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
+            VStack(Space.Md)[
+                StatusPill(StatusKind.Done, $"{rows.Length} scoped entries"),
+                Table("Variables & secrets", ["Key", "Value", "Scope"], rows, sourceNeuronUri: "neuron://local/os.settings/settings")
+            ]
+        ];
+    }
+
+    public static Node RenderBillingSection(ModelsBillingSettingsState state) =>
         Surface(SurfaceKind.Elevated, "Billing & Usage", "Real-time token consumption, credit balance, and Rule-guarded monthly spend caps")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
             VStack(Space.Md)[
@@ -104,19 +128,19 @@ internal static class SettingsWorkspaceAndSystemView
                         .Key("billing-cap-10")
                         .Small()
                         .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 10_000_000L))
-                        .Guard(SettingsAppState.ValidateBudget(10_000_000L))
+                        .Guard(SettingsRules.ValidateBudget(10_000_000L))
                         .Sends(new SettingsSetBudget(10_000_000L)),
                     (state.MonthlyBudgetMicros == 50_000_000L ? PrimaryButton("Set $50 cap", "gauge") : Button("Set $50 cap", "gauge"))
                         .Key("billing-cap-50")
                         .Small()
                         .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 50_000_000L))
-                        .Guard(SettingsAppState.ValidateBudget(50_000_000L))
+                        .Guard(SettingsRules.ValidateBudget(50_000_000L))
                         .Sends(new SettingsSetBudget(50_000_000L)),
                     (state.MonthlyBudgetMicros == 200_000_000L ? PrimaryButton("Set $200 cap", "gauge") : Button("Set $200 cap", "gauge"))
                         .Key("billing-cap-200")
                         .Small()
                         .Style(OsMixStyles.FilterPill(state.MonthlyBudgetMicros == 200_000_000L))
-                        .Guard(SettingsAppState.ValidateBudget(200_000_000L))
+                        .Guard(SettingsRules.ValidateBudget(200_000_000L))
                         .Sends(new SettingsSetBudget(200_000_000L)),
                     Button("Usage details", "wallet")
                         .Key("billing-open-usage")
@@ -129,7 +153,7 @@ internal static class SettingsWorkspaceAndSystemView
     // Usage is folded into this section (the launcher hides it); the full 30-day breakdown still opens as app.usage.
     internal const string UsageDetailsUri = "os://window/open?app=usage";
 
-    public static Node RenderTeamSection(SettingsAppState state, string? subPage, SettingsChildren children)
+    public static Node RenderTeamSection(WorkspacePrivacySettingsState state, string? subPage, SettingsChildren children)
     {
         var roster = state.TeamRoster ?? [];
         var grants = state.FriendConnectionGrants ?? [];
@@ -137,8 +161,7 @@ internal static class SettingsWorkspaceAndSystemView
         if (!string.IsNullOrWhiteSpace(subPage))
         {
             var isOwner = string.Equals(subPage, "owner", StringComparison.OrdinalIgnoreCase);
-            var matchedFriend = roster.FirstOrDefault(f =>
-                string.Equals(f.Account.Value, subPage, StringComparison.OrdinalIgnoreCase));
+            var matchedFriend = roster.FirstOrDefault(f => string.Equals(f.Account.Value, subPage, StringComparison.OrdinalIgnoreCase));
             var displayLabel = isOwner
                 ? state.DisplayName
                 : matchedFriend is not null && !string.IsNullOrWhiteSpace(matchedFriend.Name)
@@ -150,14 +173,12 @@ internal static class SettingsWorkspaceAndSystemView
             var detailChildren = new List<Node>
             {
                 Heading($"PersonPage · {displayLabel}", 3, "Individual role, connection permissions, and friend access"),
-                Table(
-                    displayLabel,
-                    ["Property", "Value"],
-                    [
-                        ["Member", displayLabel],
-                        ["Role", isOwner ? "Owner · Full brain administration" : "Friend · Cross-brain E2EE peer"],
-                        ["Write policy", isOwner ? "Gate 2.0 ApprovalCard required" : "Scoped to offered resources only"],
-                    ]),
+                Table(displayLabel, ["Property", "Value"],
+                [
+                    ["Member", displayLabel],
+                    ["Role", isOwner ? "Owner · Full brain administration" : "Friend · Cross-brain E2EE peer"],
+                    ["Write policy", isOwner ? "Gate 2.0 ApprovalCard required" : "Scoped to offered resources only"],
+                ]),
             };
 
             if (!isOwner)
@@ -206,24 +227,15 @@ internal static class SettingsWorkspaceAndSystemView
         ];
 
         var rosterActions = roster.Select(static friend => Button(
-                string.IsNullOrWhiteSpace(friend.Name) ? $"Manage @{friend.Account.Value}" : $"Manage {friend.Name}",
-                "user")
+                string.IsNullOrWhiteSpace(friend.Name) ? $"Manage @{friend.Account.Value}" : $"Manage {friend.Name}", "user")
             .Key($"team:person:{friend.Account.Value}")
             .Small()
             .Sends(new SettingsNavigate("team", friend.Account.Value))
             .ToNode()).ToArray();
 
-        var sectionNodes = new List<Node>
-        {
-            StatusPill(StatusKind.Done, $"{memberRows.Length} member(s)"),
-        };
+        var sectionNodes = new List<Node> { StatusPill(StatusKind.Done, $"{memberRows.Length} member(s)") };
+        if (!string.IsNullOrWhiteSpace(state.TeamError)) { sectionNodes.Add(Banner("People & Team", state.TeamError, tone: "error")); }
 
-        if (!string.IsNullOrWhiteSpace(state.TeamError))
-        {
-            sectionNodes.Add(Banner("People & Team", state.TeamError, tone: "error"));
-        }
-
-        // Friend Codes (24h Mint / Redeem + @handle lookup)
         var codeChildren = new List<Node>
         {
             HStack(Space.Sm)[
@@ -246,38 +258,14 @@ internal static class SettingsWorkspaceAndSystemView
         };
         codeChildren.Add(SettingsControls.FriendHandleForm(children));
         codeChildren.Add(SettingsControls.FriendRedeemForm(children));
-        if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode))
-        {
-            codeChildren.Add(Banner(
-                "Active 24h friend code",
-                state.ActiveFriendCode,
-                tone: "done"));
-        }
-        if (!string.IsNullOrWhiteSpace(state.HandleLookupResult))
-        {
-            codeChildren.Add(MutedText($"Lookup: {state.HandleLookupResult}"));
-        }
+        if (!string.IsNullOrWhiteSpace(state.ActiveFriendCode)) { codeChildren.Add(Banner("Active 24h friend code", state.ActiveFriendCode, tone: "done")); }
+        if (!string.IsNullOrWhiteSpace(state.HandleLookupResult)) { codeChildren.Add(MutedText($"Lookup: {state.HandleLookupResult}")); }
 
         sectionNodes.Add(Card("Friend codes & @handle lookup", "Mint or redeem a 24h friend code to establish an E2EE cross-brain peer connection")
-            .Style(OsMixStyles.Card())[
-            VStack(Space.Sm, [.. codeChildren])
-        ]);
-
-        sectionNodes.Add(Table(
-            "People & Team",
-            ["Member", "Role", "Status"],
-            memberRows,
-            sourceNeuronUri: "neuron://local/identity/directory"));
-
-        if (rosterActions.Length > 0)
-        {
-            sectionNodes.Add(HStack(Space.Xs, rosterActions));
-        }
-
-        sectionNodes.Add(Card(
-            "Ino and apps act as the person who asked",
-            "Nobody gets more access than their connection allows. Friends only reach explicitly offered rooms, posts, and [Shareable] mini-apps.")
-            .Style(OsMixStyles.Card()));
+            .Style(OsMixStyles.Card())[VStack(Space.Sm, [.. codeChildren])]);
+        sectionNodes.Add(Table("People & Team", ["Member", "Role", "Status"], memberRows, sourceNeuronUri: "neuron://local/identity/directory"));
+        if (rosterActions.Length > 0) { sectionNodes.Add(HStack(Space.Xs, rosterActions)); }
+        sectionNodes.Add(Card("Ino and apps act as the person who asked", "Nobody gets more access than their connection allows. Friends only reach explicitly offered rooms, posts, and [Shareable] mini-apps.").Style(OsMixStyles.Card()));
 
         return Surface(SurfaceKind.Elevated, "People & Team", "Manage friends, 24h friend codes, @handle lookup, roles, and connection permissions")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
@@ -285,9 +273,10 @@ internal static class SettingsWorkspaceAndSystemView
         ];
     }
 
-    public static Node RenderNotificationsSection(SettingsAppState state, SettingsChildren children)
+    public static Node RenderNotificationsSection(WorkspacePrivacySettingsState state, SettingsChildren children)
     {
-        var approvalCards = state.PendingApprovals.Select(static approval =>
+        var pending = state.PendingApprovals ?? [];
+        var approvalCards = pending.Select(static approval =>
         {
             var visual = VisualCatalog.ForApproval(approval.Subject);
             return (Node)new ApprovalCardNode(
@@ -307,10 +296,13 @@ internal static class SettingsWorkspaceAndSystemView
             VStack(Space.Md, [
                 HStack(Space.Sm)[
                     StatusPill(
-                        state.PendingApprovals.Count > 0 ? StatusKind.NeedsYou : StatusKind.Done,
-                        state.PendingApprovals.Count > 0 ? $"{state.PendingApprovals.Count} awaiting approval" : "No pending approvals")
+                        pending.Count > 0 ? StatusKind.NeedsYou : StatusKind.Done,
+                        pending.Count > 0 ? $"{pending.Count} awaiting approval" : "No pending approvals")
                 ],
-                .. SettingsControls.Toggles.Where(toggle => toggle.Section == "notifications").Select(toggle => SettingsControls.ToggleSwitch(children, state, toggle)),
+                SettingsControls.ToggleSwitch(children, state.Variables, "notify-approvals", "Needs you · ApprovalCards waiting for confirmation", state.NotifyApprovals),
+                SettingsControls.ToggleSwitch(children, state.Variables, "notify-jobs", "Background jobs & long-running agent completions", state.NotifyBackgroundJobs),
+                SettingsControls.ToggleSwitch(children, state.Variables, "notify-connections", "Connection expirations & health probe failures", state.NotifyConnectionHealth),
+                SettingsControls.ToggleSwitch(children, state.Variables, "quiet-hours", "Quiet hours schedule (22:00 – 07:00)", state.QuietHoursEnabled),
                 .. approvalCards,
             ])
         ];
@@ -330,11 +322,14 @@ internal static class SettingsWorkspaceAndSystemView
                 sourceNeuronUri: "neuron://local/apps/settings#keyboard")
         ];
 
-    public static Node RenderDangerSection() =>
+    public static Node RenderDangerSection(string? exportedArchiveJson) =>
         Surface(SurfaceKind.Elevated, "Danger zone", "Portable brain archive export/restore and irreversible account actions")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
             VStack(Space.Md)[
                 StatusPill(StatusKind.NeedsYou, "Two-step confirmation enforced on destructive actions"),
+                string.IsNullOrWhiteSpace(exportedArchiveJson)
+                    ? null
+                    : CodeBlock("Exported brain archive", exportedArchiveJson, "json"),
                 HStack(Space.Sm)[
                     PrimaryButton("Export brain archive", "download")
                         .Key("danger:export-brain")

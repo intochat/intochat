@@ -204,6 +204,8 @@ public sealed class Slice3PairingAndModeBFacts
 
         await using var desktopOs = TestOS.Local(o => o.Services = desktopServices)
             .RegisterCatalog()
+            .Register<GeneralAppearanceSettings>()
+            .Register<DevicesSettings>()
             .Register<FakeDeviceLink>();
 
         var desktopInstalled = await desktopOs.Install<SettingsApp>();
@@ -212,11 +214,13 @@ public sealed class Slice3PairingAndModeBFacts
         {
             // Stage a pending protocol handoff: must NOT auto-join until explicitly confirmed
             pendingStore.Stage(new Uri("https://cloud.intochat.io"), Code.New());
-            await desktopSettings.Open(new SettingsOpen("general"));
-            await desktopSettings.Navigate(new SettingsNavigate("devices"));
+            await desktopInstalled.Request("open", new SettingsOpen("general"));
+            await desktopInstalled.Request("navigate", new SettingsNavigate("devices"));
             Assert.Equal(0, FakeDeviceLink.JoinCalls);
 
-            var desktopViewJson = JsonSerializer.Serialize(desktopSettings.Render());
+            var desktopChild = await desktopInstalled.Screen.ReadChild("devices");
+            Assert.NotNull(desktopChild);
+            var desktopViewJson = desktopChild!.View.GetRawText();
             Assert.Contains("Connect this PC to IntoChat Cloud", desktopViewJson, StringComparison.Ordinal);
             Assert.Contains("Connect in browser", desktopViewJson, StringComparison.Ordinal);
             Assert.Contains("Enter pairing code", desktopViewJson, StringComparison.Ordinal);
@@ -225,29 +229,35 @@ public sealed class Slice3PairingAndModeBFacts
             Assert.Contains("Link this PC", desktopViewJson, StringComparison.Ordinal);
 
             // Cancel clears pending without joining
-            await desktopSettings.CancelPendingEnrollment(new SettingsCancelPendingEnrollment());
+            await desktopInstalled.Request("cancel-pending-enrollment", new SettingsCancelPendingEnrollment());
             Assert.Equal(0, FakeDeviceLink.JoinCalls);
             Assert.Null(pendingStore.Current);
-            Assert.Null(desktopSettings.State.PendingEnrollmentServerOrigin);
+            var cancelledJson = await DevicesView();
+            Assert.DoesNotContain("Confirm cloud link", cancelledJson, StringComparison.Ordinal);
+            Assert.Contains("Not linked", cancelledJson, StringComparison.Ordinal);
 
             // Re-stage and confirm explicitly -> joins once
             pendingStore.Stage(new Uri("https://cloud.intochat.io"), Code.New());
-            await desktopSettings.ConfirmPendingEnrollment(new SettingsConfirmPendingEnrollment());
-            Assert.Equal(LinkState.Connected, desktopSettings.State.DeviceLinkState);
+            await desktopInstalled.Request("confirm-pending-enrollment", new SettingsConfirmPendingEnrollment());
             Assert.Equal(1, FakeDeviceLink.JoinCalls);
             Assert.Null(pendingStore.Current);
+            var confirmedJson = await DevicesView();
+            Assert.Contains("Linked to", confirmedJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("Confirm cloud link", confirmedJson, StringComparison.Ordinal);
 
-            await desktopSettings.DisconnectDevice(new SettingsDisconnectDevice());
-            Assert.Equal(LinkState.NotJoined, desktopSettings.State.DeviceLinkState);
+            await desktopInstalled.Request("disconnect-device", new SettingsDisconnectDevice());
             Assert.Equal(1, FakeDeviceLink.LeaveCalls);
+            Assert.Contains("Not linked", await DevicesView(), StringComparison.Ordinal);
 
-            await desktopSettings.LaunchBrowserPairing(new SettingsLaunchBrowserPairing());
+            await desktopInstalled.Request("launch-browser-pairing", new SettingsLaunchBrowserPairing());
             Assert.Equal(new Uri("https://cloud.intochat.io/account/link-device"), launchedBrowserUrl);
 
-            await desktopSettings.PairDevice(new SettingsPairDevice("https://cloud.intochat.io", "ABCD-EFGH-JKMN"));
-            Assert.Equal(LinkState.Connected, desktopSettings.State.DeviceLinkState);
+            await desktopInstalled.Request("pair-device", new SettingsPairDevice("https://cloud.intochat.io", "ABCD-EFGH-JKMN"));
             Assert.Equal(2, FakeDeviceLink.JoinCalls);
+            Assert.Contains("Linked to", await DevicesView(), StringComparison.Ordinal);
         }
+
+        async Task<string> DevicesView() => (await desktopInstalled.Screen.ReadChild("devices"))!.View.GetRawText();
 
         // Cloud (cloud topology)
         var cloudConfig = new ConfigurationBuilder()
@@ -267,21 +277,22 @@ public sealed class Slice3PairingAndModeBFacts
             .Register<FakeDeviceEnrollment>();
 
         var cloudInstalled = await cloudOs.Install<SettingsApp>();
-        var cloudSettings = cloudInstalled.App;
         using (cloudOs.Edge.Enter(cloudOs.Edge.Person("local", "local", brain)))
         {
-            await cloudSettings.Open(new SettingsOpen("general"));
-            await cloudSettings.Navigate(new SettingsNavigate("devices"));
-            var cloudViewJson = JsonSerializer.Serialize(cloudSettings.Render());
+            await cloudInstalled.Request("open", new SettingsOpen("general"));
+            await cloudInstalled.Request("navigate", new SettingsNavigate("devices"));
+            var cloudChild = await cloudInstalled.Screen.ReadChild("devices");
+            Assert.NotNull(cloudChild);
+            var cloudViewJson = cloudChild!.View.GetRawText();
             Assert.Contains("Connected devices", cloudViewJson, StringComparison.Ordinal);
             Assert.Contains("My Windows PC", cloudViewJson, StringComparison.Ordinal);
             Assert.Contains("Link new PC", cloudViewJson, StringComparison.Ordinal);
 
-            await cloudSettings.MintEnrollmentCode(new SettingsMintEnrollmentCode());
-            Assert.False(string.IsNullOrWhiteSpace(cloudSettings.State.MintedEnrollmentCode));
-            Assert.StartsWith("intochat://enroll?", cloudSettings.State.MintedEnrollmentHandoffUri, StringComparison.Ordinal);
+            await cloudInstalled.Request("mint-enrollment-code", new SettingsMintEnrollmentCode());
+            var mintedJson = (await cloudInstalled.Screen.ReadChild("devices"))!.View.GetRawText();
+            Assert.Contains("intochat://enroll?", mintedJson, StringComparison.Ordinal);
 
-            await cloudSettings.RevokeEnrolledDevice(new SettingsRevokeEnrolledDevice("win-pc-1"));
+            await cloudInstalled.Request("revoke-enrolled-device", new SettingsRevokeEnrolledDevice("win-pc-1"));
             Assert.Contains("win-pc-1", FakeDeviceEnrollment.RevokedIds);
         }
     }

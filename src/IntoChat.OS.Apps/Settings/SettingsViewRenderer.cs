@@ -1,23 +1,28 @@
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Settings;
 
 /// <summary>
-/// Thin shell and router for the Settings screen: owns <see cref="RenderRoot"/>,
-/// navigation sidebar, header/breadcrumb bar, modal sheet overlay, and bounded-context
-/// section dispatch. Section implementations live in dedicated internal view classes.
+/// Thin shell renderer for <see cref="SettingsApp"/>: owns <see cref="RenderRoot"/>,
+/// navigation sidebar, header/breadcrumb bar, modal sheet overlay, and mounts the active
+/// bounded-context child sub-screen.
 /// </summary>
 internal static class SettingsViewRenderer
 {
-    public static Node RenderRoot(SettingsAppState state, SettingsChildren children, Rejected? lastRejection = null)
+    public static Node RenderRoot(
+        SettingsAppState state,
+        Func<string, FormProps, Node> formChild,
+        Node activeSubScreen,
+        Rejected? lastRejection = null)
     {
         var section = SettingsAppState.NormalizeSection(state.Section);
         var sectionEntry = SettingsApp.SearchIndex.First(entry => entry.SectionId == section);
 
-        var sidebar = BuildSidebar(state, section, children);
+        var sidebar = BuildSidebar(state, section, formChild);
         var contentChildren = new List<Node?>
         {
             lastRejection is not null
@@ -26,7 +31,7 @@ internal static class SettingsViewRenderer
             !string.IsNullOrEmpty(state.Sheet)
                 ? RenderModalSheet(state, state.Sheet!)
                 : null,
-            RenderSectionBody(state, section, state.SubPage, children),
+            activeSubScreen,
         };
 
         return AppShell(
@@ -37,13 +42,13 @@ internal static class SettingsViewRenderer
             transition: state.ActiveTransition);
     }
 
-    private static Node BuildSidebar(SettingsAppState state, string activeSection, SettingsChildren children)
+    private static Node BuildSidebar(SettingsAppState state, string activeSection, Func<string, FormProps, Node> formChild)
     {
         var filtered = SettingsAppState.FilterSections(state.SearchQuery);
         var groups = new[] { "Preferences", "Capabilities & Data", "Organization & System" };
         var nodes = new List<Node?>
         {
-            SettingsControls.SearchForm(children, state),
+            SettingsControls.SearchForm(formChild, state.SearchQuery),
             !string.IsNullOrWhiteSpace(state.SearchQuery)
                 ? GhostButton("Clear search", "x")
                     .Key("settings:clear-search")
@@ -118,7 +123,6 @@ internal static class SettingsViewRenderer
                     .ToNode()
                 : null,
             StatusPill(StatusKind.Idle, sectionEntry.Group),
-            StatusPill(StatusKind.Done, $"{state.StylePreset} · {state.ThemeMode}"),
         };
 
         return VStack(Space.Xs)[
@@ -133,9 +137,9 @@ internal static class SettingsViewRenderer
         {
             "install-link" => "Paste a verified Smart App link (https://intochat.app/a/...) to inspect its manifest and capability requirements.",
             "add-connection" or "google-drive" or "google_drive" => "Authorize an OAuth 2.0 or token-based integration through the zero-leakage Capability Broker.",
-            "ollama-config" => $"Configure local Ollama or LM Studio server endpoint ({state.LocalOllamaEndpoint}) and reasoning effort.",
+            "ollama-config" => $"Configure local Ollama or LM Studio server endpoint ({IntoChatOSNames.LocalOllamaEndpoint}) and reasoning effort.",
             "invite" => "Invite a teammate to this brain and assign Owner, Member, or Guest group permissions.",
-            "export-archive" => state.ExportedArchiveJson ?? "Export a portable JSON archive of this brain's settings, profile, and deployed Synapse units.",
+            "export-archive" => "Export a portable JSON archive of this brain's settings, profile, and deployed Synapse units.",
             "confirm-delete" => "Two-step confirmation required: deleting or resetting this brain permanently revokes all sessions.",
             _ => $"Active modal sheet: {sheet}",
         };
@@ -153,23 +157,6 @@ internal static class SettingsViewRenderer
             ]
         ];
     }
-
-    private static Node RenderSectionBody(SettingsAppState state, string section, string? subPage, SettingsChildren children) => section switch
-    {
-        "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state, children),
-        "apps" => SettingsWorkspaceAndSystemView.RenderAppsSection(state, subPage),
-        "connections" => SettingsConnectionsAndKeysView.RenderConnectionsSection(state, subPage, children),
-        "files" => SettingsConnectionsAndKeysView.RenderFilesSection(state),
-        "models" => SettingsModelsAndWebView.RenderModelsSection(state, subPage, children),
-        "keys" => SettingsConnectionsAndKeysView.RenderKeysSection(state, children),
-        "variables" => SettingsConnectionsAndKeysView.RenderVariablesSection(state),
-        "billing" => SettingsWorkspaceAndSystemView.RenderBillingSection(state),
-        "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(state, subPage, children),
-        "notifications" => SettingsWorkspaceAndSystemView.RenderNotificationsSection(state, children),
-        "keyboard" => SettingsWorkspaceAndSystemView.RenderKeyboardSection(),
-        "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(),
-        _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state, subPage, children),
-    };
 
     internal static Node DetailSubPage(
         string surfaceTitle,
@@ -192,10 +179,8 @@ internal static class SettingsViewRenderer
             ]
         ];
 
-    // The save a preference button sends: the current display name, theme and model with the given ones applied; style and bar
-    // layout only when a style, bar, mode or tone is given, the mode only when a mode or tone is given.
     internal static SettingsSavePreferences PrefSave(
-        SettingsAppState state,
+        GeneralAppearanceState state,
         string? theme = null,
         string? model = null,
         string? preset = null,
@@ -216,7 +201,7 @@ internal static class SettingsViewRenderer
     }
 
     internal static Node PrefButton(
-        SettingsAppState state,
+        GeneralAppearanceState state,
         string id,
         string label,
         bool selected,

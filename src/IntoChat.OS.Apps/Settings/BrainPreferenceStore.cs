@@ -15,7 +15,7 @@ public sealed class BrainPreferenceStore(IUserSettings userSettings)
         return _userSettings.Read();
     }
 
-    public async Task<UserSettingsState> SaveAsync(SettingsSavePreferences request, SettingsAppState current, CancellationToken cancellationToken = default)
+    public async Task<UserSettingsState> SaveAsync(SettingsSavePreferences request, GeneralAppearanceState current, CancellationToken cancellationToken = default)
     {
         _ = cancellationToken;
         ArgumentNullException.ThrowIfNull(request);
