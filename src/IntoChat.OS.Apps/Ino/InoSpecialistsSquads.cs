@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
+using DigitalBrain.Rules;
 using IntoChat.OS.Apps.AgentApp;
 using IntoChat.OS.Apps.Ino.Contracts;
 using IntoChat.OS.Host.Primitives;
@@ -62,7 +63,6 @@ internal sealed partial class InoSpecialistsSquads : Neuron, IInoSpecialistsSqua
 
     public async Task<SpecialistAuthoringOutcome> CreateSpecialistAsync(InoCreateSpecialist request)
     {
-        var existing = await ReadExistingSpecialistsAsync();
         var draft = new SpecialistDraft(
             Title: request.Title,
             Handle: request.Handle,
@@ -74,17 +74,15 @@ internal sealed partial class InoSpecialistsSquads : Neuron, IInoSpecialistsSqua
             Starters: request.Starters,
             Settings: request.Settings,
             Connections: request.Connections);
-        var prepared = SpecialistAuthoring.PrepareCreate(draft, existing, brainId: Id.Brain.Value);
+        var prepared = SpecialistAuthoring.PrepareCreate(draft, brainId: Id.Brain.Value);
         return await CompleteAuthoringAsync(prepared, request.Settings, request.Connections);
     }
 
     public async Task<SpecialistAuthoringOutcome> ImportSkillAsync(InoImportSkill request)
     {
-        var existing = await ReadExistingSpecialistsAsync();
         var prepared = SpecialistAuthoring.PrepareSkillImport(
             fileName: request.FileName,
             markdown: request.Content,
-            existingSpecialists: existing,
             handleOverride: request.Handle,
             allowedContractsOverride: request.AllowedContracts,
             toolSourcesOverride: request.ToolSources,
@@ -308,6 +306,14 @@ internal sealed partial class InoSpecialistsSquads : Neuron, IInoSpecialistsSqua
                 settings,
                 connections);
         }
+        catch (Exception refused) when (refused is RuleViolationException or InvalidDataException)
+        {
+            // The app neuron is the one authority on a free name and a unique @handle.
+            return new SpecialistAuthoringOutcome(
+                Succeeded: false,
+                ErrorCode: "invalid_specialist",
+                ErrorMessage: refused.Message);
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             if (Logger is { } log) { InoLog.LogOptionalUnavailable(log, error, "specialist-create"); }
@@ -321,21 +327,6 @@ internal sealed partial class InoSpecialistsSquads : Neuron, IInoSpecialistsSqua
             Succeeded: true,
             ConversationId: AgentAppPolicy.ConversationOf(prepared.AppId).Value,
             Title: prepared.Title);
-    }
-
-    private async Task<List<(string AppId, string? Handle)>> ReadExistingSpecialistsAsync()
-    {
-        var result = new List<(string AppId, string? Handle)>();
-        if (InstalledApps is null || Id.Brain.Value is not { Length: > 0 }) { return result; }
-        var tiles = await ReadOptionalAsync<AppTile[]>("installed-apps", [], InstalledApps.List);
-        foreach (var tile in tiles)
-        {
-            if (!string.Equals(tile.Kind, "agent", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(tile.Id)) { continue; }
-            AppSnapshot? snapshot = null;
-            await TryOptionalAsync("specialist-read", async () => snapshot = await Apps[AppNeuronIdOf(tile.Id)].Read());
-            if (snapshot?.Manifest?.Agent is { } agent) { result.Add((tile.Id, agent.Handle)); }
-        }
-        return result;
     }
 
     private async Task<(string AgentId, AgentDefinition Definition)?> ResolveSquadAgentAsync(

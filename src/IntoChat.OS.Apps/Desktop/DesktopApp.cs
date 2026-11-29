@@ -2,7 +2,7 @@
 # Desktop
 Role: Shell
 Shipped: true
-Operations: start, layout, open, narrow, auto-arrange, pin, close, close-app, focus, tab, newtab, unpin, favourite, widget-open, widget-close, settings, new-specialist, import-skill
+Operations: start, layout, open, narrow, auto-arrange, pin, close, close-app, focus, tab, newtab, unpin, favourite, widget-open, widget-close, settings
 
 The embedded folder scripts publish the Flutter desktop. These operations present Smart Desktop state, Whiteboard sticky-note app pinning, auto-arrange, and 3D BrainScene telemetry.
 */
@@ -43,28 +43,6 @@ namespace IntoChat.OS.Apps.Desktop;
 [Signal("desktop.widget-open")] public sealed record DesktopWidgetOpen(string? Widget = null) : Signal;
 [Signal("desktop.widget-close")] public sealed record DesktopWidgetClose(string? Widget = null) : Signal;
 [Signal("desktop.settings")] public sealed record DesktopSettings : Signal;
-
-[Signal("desktop.new-specialist")]
-public sealed record DesktopCreateSpecialist(
-    string? Title = null,
-    string? Handle = null,
-    string? Instructions = null,
-    string? Description = null,
-    string[]? AllowedContracts = null,
-    string[]? ToolSources = null,
-    string? MemoryScope = null,
-    string[]? Starters = null,
-    Dictionary<string, string>? Settings = null,
-    Dictionary<string, string>? Connections = null) : Signal;
-
-[Signal("desktop.import-skill")]
-public sealed record DesktopImportSkill(
-    string? FileName = null,
-    string? Content = null,
-    string? Handle = null,
-    string[]? AllowedContracts = null,
-    string[]? ToolSources = null,
-    string? MemoryScope = null) : Signal;
 
 [Neuron("app.desktop")]
 [Screen("app.desktop", Title = "Desktop", Icon = Icons.LayoutGrid)]
@@ -108,8 +86,6 @@ public sealed partial class DesktopApp : AggregateScreen<DesktopAppState>, IDesk
             new("widget-open", "Open the widget named by Input."),
             new("widget-close", "Close the widget named by Input."),
             new("settings", "Open the settings."),
-            new("new-specialist", "Create a new custom specialist bot from Apps and open it in Unified Messenger."),
-            new("import-skill", "Import a SKILL.md specialist bot from Apps and open it in Unified Messenger."),
         ]);
 
     [Slot(Key = IDesktopRecords.Key, Required = false)] private partial IDesktopRecords? Records { get; }

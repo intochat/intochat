@@ -31,12 +31,12 @@ public sealed record SpecialistAuthoringResult(
 /// <summary>
 /// Pure validation and manifest preparation for creating custom specialist bots and importing <c>SKILL.md</c> files.
 /// Validates everything fail-closed before any neuron write so validation errors leave zero partial writes.
+/// Handle uniqueness is not checked here: the app neuron refuses a taken name or handle when the manifest is written.
 /// </summary>
 public static class SpecialistAuthoring
 {
     public static SpecialistAuthoringResult PrepareCreate(
         SpecialistDraft draft,
-        IEnumerable<(string AppId, string? Handle)> existingSpecialists,
         string? brainId = null)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -62,7 +62,6 @@ public static class SpecialistAuthoring
 
         try
         {
-            AgentAppPolicy.EnsureUniqueHandle(normalizedHandle, appId, existingSpecialists, allowSelfUpdate: false);
             var allowedContracts = AgentAppPolicy.ValidateAllowedContracts(draft.AllowedContracts);
             var cleanStarters = (draft.Starters ?? [])
                 .Where(static s => !string.IsNullOrWhiteSpace(s))
@@ -106,7 +105,6 @@ public static class SpecialistAuthoring
     public static SpecialistAuthoringResult PrepareSkillImport(
         string? fileName,
         string? markdown,
-        IEnumerable<(string AppId, string? Handle)> existingSpecialists,
         string? handleOverride = null,
         string[]? allowedContractsOverride = null,
         string[]? toolSourcesOverride = null,
@@ -150,7 +148,6 @@ public static class SpecialistAuthoring
                 ? manifest.Agent.Handle
                 : AgentAppPolicy.NormalizeHandle(appId);
 
-            AgentAppPolicy.EnsureUniqueHandle(resolvedHandle, appId, existingSpecialists, allowSelfUpdate: false);
             _ = AgentAppPolicy.ValidateAllowedContracts(manifest.Agent?.AllowedContracts);
 
             var finalManifest = string.Equals(manifest.Agent?.Handle, resolvedHandle, StringComparison.Ordinal)

@@ -69,38 +69,6 @@ public static class AgentAppPolicy
     public static bool TryNormalizeHandle(string? rawHandle, out string normalized, out string? error)
         => AppAgentHandle.TryNormalize(rawHandle, out normalized, out error);
 
-    /// <summary>Ensures <paramref name="normalizedHandle"/> is not already claimed by another specialist app.</summary>
-    public static void EnsureUniqueHandle(
-        string normalizedHandle,
-        string appId,
-        IEnumerable<(string AppId, string? Handle)> existingSpecialists,
-        bool allowSelfUpdate = true)
-    {
-        var canonicalHandle = AppAgentHandle.Normalize(normalizedHandle);
-        var targetApp = NormalizeAppId(appId);
-        ArgumentNullException.ThrowIfNull(existingSpecialists);
-
-        foreach (var (existingAppId, existingHandle) in existingSpecialists)
-        {
-            if (string.IsNullOrWhiteSpace(existingAppId) || string.IsNullOrWhiteSpace(existingHandle))
-            {
-                continue;
-            }
-
-            if (allowSelfUpdate && string.Equals(NormalizeAppId(existingAppId), targetApp, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (AppAgentHandle.TryNormalize(existingHandle, out var otherHandle, out _)
-                && string.Equals(otherHandle, canonicalHandle, StringComparison.Ordinal))
-            {
-                throw new InvalidDataException(
-                    $"Handle '{canonicalHandle}' is already used by specialist '{existingAppId}'. Choose a unique handle.");
-            }
-        }
-    }
-
     /// <summary>Returns <see langword="true"/> only when <paramref name="contractFullName"/> is on the curated least-privilege allowlist.</summary>
     public static bool IsAllowedContract(string? contractFullName)
         => AppAgentContractPolicy.IsAllowedContract(contractFullName);
