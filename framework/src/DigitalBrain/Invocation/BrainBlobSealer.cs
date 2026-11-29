@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Invocation;
 
@@ -193,10 +194,7 @@ public static class BrainBlobSealer
             RandomNumberGenerator.Fill(contentNonce);
 
             var contentAad = BuildContentAad(senderBrain.Value, contentNonce);
-            using (var aes = new AesGcm(contentKey, TagSize))
-            {
-                aes.Encrypt(contentNonce, plaintext, ciphertext, contentTag, contentAad);
-            }
+            Aead.Encrypt(contentKey, contentNonce, plaintext, ciphertext, contentTag, contentAad);
 
             foreach (var (recipientId, publicKeys) in orderedRecipients)
             {
@@ -249,8 +247,7 @@ public static class BrainBlobSealer
             sharedSecret = ephemeral.DeriveRawSecretAgreement(recipientExchange.PublicKey);
             HKDF.DeriveKey(HashAlgorithmName.SHA256, sharedSecret, wrapKey, salt: wrapNonce, info: KeyWrapInfo);
 
-            using var aes = new AesGcm(wrapKey, TagSize);
-            aes.Encrypt(wrapNonce, contentKey, wrappedKey, wrapTag, wrapAad);
+            Aead.Encrypt(wrapKey, wrapNonce, contentKey, wrappedKey, wrapTag, wrapAad);
         }
         finally
         {
@@ -460,26 +457,10 @@ public static class BrainBlobSealer
             HKDF.DeriveKey(HashAlgorithmName.SHA256, sharedSecret, wrapKey, salt: parsed.RecipientEntry.WrapNonce, info: KeyWrapInfo);
 
             var wrapAad = BuildWrapAad(parsed.SenderBrainId, recipientBrain.Value, parsed.ContentNonce);
-            using (var wrapAes = new AesGcm(wrapKey, TagSize))
-            {
-                wrapAes.Decrypt(
-                    parsed.RecipientEntry.WrapNonce,
-                    parsed.RecipientEntry.WrappedKey,
-                    parsed.RecipientEntry.WrapTag,
-                    contentKey,
-                    wrapAad);
-            }
+            Aead.Decrypt(wrapKey, parsed.RecipientEntry.WrapNonce, parsed.RecipientEntry.WrappedKey, parsed.RecipientEntry.WrapTag, contentKey, wrapAad);
 
             var contentAad = BuildContentAad(parsed.SenderBrainId, parsed.ContentNonce);
-            using (var contentAes = new AesGcm(contentKey, TagSize))
-            {
-                contentAes.Decrypt(
-                    parsed.ContentNonce,
-                    parsed.Ciphertext,
-                    parsed.ContentTag,
-                    plaintext,
-                    contentAad);
-            }
+            Aead.Decrypt(contentKey, parsed.ContentNonce, parsed.Ciphertext, parsed.ContentTag, plaintext, contentAad);
 
             return plaintext;
         }

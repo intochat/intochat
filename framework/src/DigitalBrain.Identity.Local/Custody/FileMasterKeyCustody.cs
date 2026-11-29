@@ -2,6 +2,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Identity.Local.Custody;
 
@@ -33,7 +34,7 @@ public sealed class FileMasterKeyCustody : IMasterKeyCustody
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
         ArgumentNullException.ThrowIfNull(secret);
-        return SegmentSeal.Close(Master(accountId), context, secret);
+        return Aead.SealFrame(Master(accountId), context, secret);
     }
 
     /// <inheritdoc />
@@ -42,7 +43,7 @@ public sealed class FileMasterKeyCustody : IMasterKeyCustody
         ArgumentException.ThrowIfNullOrWhiteSpace(accountId);
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
         ArgumentNullException.ThrowIfNull(wrapped);
-        return SegmentSeal.Open(Master(accountId), context, wrapped);
+        return Aead.OpenFrame(Master(accountId), context, wrapped);
     }
 
     private byte[] Master(string accountId)

@@ -1,27 +1,20 @@
 using System.Security.Cryptography;
-using System.Text;
 using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Testing.Conformance.Secrets;
 
-// AES-256-GCM under a random per-instance key; the context is the associated data. Cipher = base64(nonce | tag | ciphertext).
+// The kit's seal: Aead under a random per-instance key, bound to the context. Cipher = base64 of the Aead versioned layout.
 internal sealed class KitSeal
 {
-    private const int NonceSize = 12;
-    private const int TagSize = 16;
-    private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
+    private readonly byte[] _key = Aead.NewKey();
 
     public string KeyId { get; } = $"memory-{Guid.NewGuid():N}";
 
     public SealedSecret Seal(string context, ReadOnlySpan<byte> plaintext)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
-        var output = new byte[NonceSize + TagSize + plaintext.Length];
-        var nonce = output.AsSpan(0, NonceSize);
-        RandomNumberGenerator.Fill(nonce);
-        using var aes = new AesGcm(_key, TagSize);
-        aes.Encrypt(nonce, plaintext, output.AsSpan(NonceSize + TagSize), output.AsSpan(NonceSize, TagSize), Encoding.UTF8.GetBytes(context));
-        return new SealedSecret { Cipher = Convert.ToBase64String(output), KeyId = KeyId };
+        return new SealedSecret { Cipher = Convert.ToBase64String(Aead.Seal(_key, context, plaintext)), KeyId = KeyId };
     }
 
     // Null for another key, a malformed cipher, another context or tampering.
@@ -32,12 +25,7 @@ internal sealed class KitSeal
         if (!string.Equals(sealedSecret.KeyId, KeyId, StringComparison.Ordinal)) { return null; }
         try
         {
-            var input = Convert.FromBase64String(sealedSecret.Cipher ?? "");
-            if (input.Length < NonceSize + TagSize) { return null; }
-            var plaintext = new byte[input.Length - NonceSize - TagSize];
-            using var aes = new AesGcm(_key, TagSize);
-            aes.Decrypt(input.AsSpan(0, NonceSize), input.AsSpan(NonceSize + TagSize), input.AsSpan(NonceSize, TagSize), plaintext, Encoding.UTF8.GetBytes(context));
-            return plaintext;
+            return Aead.Open(_key, context, Convert.FromBase64String(sealedSecret.Cipher ?? ""));
         }
         catch (FormatException)
         {

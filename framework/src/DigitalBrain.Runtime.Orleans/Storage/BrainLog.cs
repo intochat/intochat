@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using DigitalBrain.Brains;
+using DigitalBrain.Cryptography;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans.Storage;
 using DigitalBrain.Runtime.Orleans.Synapses;
@@ -420,7 +421,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
 
             var plain = serializer.SerializeToArray(brainEntry);
             if (plain.Length > MaxEntryBytes) { throw new ArgumentException("A brain change exceeds 16 MiB.", nameof(state)); }
-            var bytes = SegmentSeal.Close(key, Context("log"), plain);
+            var bytes = Aead.SealFrame(key, Context("log"), plain);
             var started = ownership.BeginWrite();
             try
             {
@@ -671,7 +672,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                     foreach (var (publisher, floor) in floors) { Trim(publisher, floor); }
                     plain = BuildSnapshotBytesLocked();
                 }
-                WriteFlushed(Path.Combine(directory, next + ".snapshot"), SegmentSeal.Close(key, Context("snapshot", next), plain));
+                WriteFlushed(Path.Combine(directory, next + ".snapshot"), Aead.SealFrame(key, Context("snapshot", next), plain));
                 WriteFlushed(Path.Combine(directory, next + ".log"), []);
                 // A writer-unique staging name, so a stale owner cannot swap its manifest in under the current owner's move.
                 var staged = Path.Combine(directory, "current." + next + ".tmp");
@@ -740,7 +741,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
                 var staged = Path.Combine(targetDirectory, "current." + next + ".tmp");
                 try
                 {
-                    WriteFlushed(Path.Combine(targetDirectory, next + ".snapshot"), SegmentSeal.Close(targetKey, Context("snapshot", next), plain));
+                    WriteFlushed(Path.Combine(targetDirectory, next + ".snapshot"), Aead.SealFrame(targetKey, Context("snapshot", next), plain));
                     WriteFlushed(Path.Combine(targetDirectory, next + ".log"), []);
                     WriteFlushed(staged, System.Text.Encoding.UTF8.GetBytes(next));
                     targetOwnership.EndWrite(started);
@@ -862,7 +863,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
         {
             generation = File.ReadAllText(manifest);
             if (!Guid.TryParseExact(generation, "N", out _)) { throw new InvalidDataException("Invalid brain checkpoint generation."); }
-            var plain = SegmentSeal.Open(key, Context("snapshot"), File.ReadAllBytes(Path.Combine(directory, generation + ".snapshot")));
+            var plain = Aead.OpenFrame(key, Context("snapshot"), File.ReadAllBytes(Path.Combine(directory, generation + ".snapshot")));
             RequireHeader(plain, plain.Length);
             var checkpoint = serializer.Deserialize<BrainSnapshot>(plain.AsSpan(SegmentHeaderBytes).ToArray())!;
             RestoreSnapshot(checkpoint);
@@ -883,7 +884,7 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
             if (stream.Length - stream.Position < length) { break; }
             var bytes = new byte[length];
             stream.ReadExactly(bytes);
-            var entry = serializer.Deserialize<BrainEntry>(SegmentSeal.Open(key, Context("log"), bytes))!;
+            var entry = serializer.Deserialize<BrainEntry>(Aead.OpenFrame(key, Context("log"), bytes))!;
             if (entry.Sequence != _journal.Sequence + 1 || entry.FirstPosition != _journal.Position + 1
                 || (entry.Signals.Length > 0 && entry.FirstSignal != _journal.LastOf(entry.Publisher) + 1))
             { throw new InvalidDataException("The local brain log is not contiguous."); }

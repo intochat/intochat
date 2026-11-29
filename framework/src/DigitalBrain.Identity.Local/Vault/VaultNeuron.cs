@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
@@ -120,6 +121,7 @@ public sealed class VaultNeuron(
             var next = Copy(State);
             next.Owner = Principal();
             var ownerKey = OwnerKey(next);
+            ResealLegacy(next, ownerKey);
             next.Fields[name] = new SecretRecord
             {
                 FieldPath = name,
@@ -127,7 +129,7 @@ public sealed class VaultNeuron(
                 IsSecret = true,
                 Label = resolvedLabel,
                 IsSet = true,
-                SealedSecret = SecretCipher.Seal(ownerKey, value),
+                SealedSecret = SecretCipher.Seal(ownerKey, FieldContext(name), value),
             };
             await Save(next, new VaultChanged(name)).ConfigureAwait(true);
         }
@@ -210,7 +212,7 @@ public sealed class VaultNeuron(
         }
 
         var ownerKey = _keys.Unwrap(State.WrappedOwnerKey);
-        return SecretCipher.Open(ownerKey, record.SealedSecret);
+        return SecretCipher.Open(ownerKey, FieldContext(name), record.SealedSecret);
     }
 
     /// <inheritdoc />
@@ -236,9 +238,9 @@ public sealed class VaultNeuron(
         var ownerKey = _keys.Unwrap(State.WrappedOwnerKey);
         return
         [
-            .. State.Fields.Values
-                .Where(record => record.IsSecret && !string.IsNullOrEmpty(record.SealedSecret))
-                .Select(record => SecretCipher.Open(ownerKey, record.SealedSecret)),
+            .. State.Fields
+                .Where(field => field.Value.IsSecret && !string.IsNullOrEmpty(field.Value.SealedSecret))
+                .Select(field => SecretCipher.Open(ownerKey, FieldContext(field.Key), field.Value.SealedSecret)),
         ];
     }
 
@@ -274,7 +276,36 @@ public sealed class VaultNeuron(
         return key;
     }
 
+    // Vault v2 binds each sealed secret to its owner and field, so a ciphertext moved to another field or vault fails to open.
+    private string FieldContext(string name) => $"vault/{Principal()}/{name}";
+
+    // Lazy v1 -> v2: the owner's write re-seals the vault's v1 secrets in the same save, so a v1 record stays stored until its v2
+    // replacement is. A record that does not open is left as it is.
+    private void ResealLegacy(VaultState next, byte[] ownerKey)
+    {
+        foreach (var (name, record) in next.Fields.ToArray())
+        {
+            if (!record.IsSecret || string.IsNullOrEmpty(record.SealedSecret)) { continue; }
+            string value;
+            bool legacy;
+            try { value = SecretCipher.Open(ownerKey, FieldContext(name), record.SealedSecret, out legacy); }
+            catch (Exception unreadable) when (unreadable is CryptographicException or FormatException) { continue; }
+            if (legacy) { next.Fields[name] = Copy(record, SecretCipher.Seal(ownerKey, FieldContext(name), value)); }
+        }
+    }
+
     private string Principal() => Context.Id.Key;
+
+    private static SecretRecord Copy(SecretRecord record, string sealedSecret) => new()
+    {
+        FieldPath = record.FieldPath,
+        Kind = record.Kind,
+        IsSecret = record.IsSecret,
+        Label = record.Label,
+        IsSet = record.IsSet,
+        SealedValue = record.SealedValue,
+        SealedSecret = sealedSecret,
+    };
 
     private static VaultState Copy(VaultState state) => new()
     {
