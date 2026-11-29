@@ -48,6 +48,7 @@ There are **zero Azure Container Apps Session Pools (`Microsoft.App/sessionPools
 - **Policy Rule C (`deny-expensive-compute-and-db-skus`)**: Blocks high-cost compute and database SKUs.
 - **Cost-Breaker Runbook (`Stop-IntoChatCostBreaker`)**: Azure Automation runbook + webhook wired to stop runaway non-protected resources automatically.
 - **Optional Cloud Devslot (`DevSlotJobConfig` / `AcaJobCandidateHost`)**: Disabled by default (`InstallConfig.DevSlotJob`); when enabled, provisions a Policy Rule B–compliant `Microsoft.App/jobs` Consumption Job for headless Plane 2 candidate verification (Paired PC Plane 2 relay remains Tier 1 at `$0` Azure compute).
+- **Per-app inputs (`InstallConfig.Apps`, `AppDeltaConfig`)**: keyed by `os` or `cloud`. `env` entries win over every variable the plan and the modules derive for that app (a name that a Key Vault secret binds is refused), and their values are literal: `PulumiStackSynthesizer` doubles each `$`, so nothing in them becomes a Pulumi interpolation. `customDomains` (`CustomDomainConfig`: host name, managed environment certificate ARM id, `SniEnabled`) become `IngressSpec.CustomDomains`; an app with domains has them written to `configuration.ingress.customDomains` and stops ignoring that path, an app without keeps `ignoreChanges` so live bindings are left alone. A domain change does not restart a single-silo app; an env change does. ARM provisioning ignores the field and keeps the live bindings.
 
 ---
 

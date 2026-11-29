@@ -48,6 +48,9 @@ public sealed partial record InstallConfig
     public string GhcrUsername { get; init; } = "";
     // Settings per module id, read by that module's deployment: { "<module>": { "<key>": "..." } }.
     public Dictionary<string, Dictionary<string, string>> Modules { get; init; } = [];
+    // Per-app inputs keyed by app role (os, cloud): env deltas that win over the module variables, and the live SNI
+    // custom domains the stack owns. Empty for an install that has none, which keeps the synthesized stack unchanged.
+    public Dictionary<string, AppDeltaConfig> Apps { get; init; } = [];
 
     public static InstallConfig Parse(string json)
     {
@@ -225,6 +228,12 @@ public sealed partial record InstallConfig
         return entry.Value is null ? ModuleSettings.Empty : new ModuleSettings(entry.Value);
     }
 
+    public AppDeltaConfig AppFor(string role)
+    {
+        var entry = Apps.FirstOrDefault(pair => string.Equals(pair.Key, role, StringComparison.OrdinalIgnoreCase));
+        return entry.Value ?? AppDeltaConfig.None;
+    }
+
     public InstallConfig Validated()
     {
         foreach (var (name, value) in new[]
@@ -271,6 +280,7 @@ public sealed partial record InstallConfig
                 throw new InvalidOperationException("The costGuardrails config needs a non-empty alertEmail.");
             }
         }
+        ValidateApps();
         var normalizedDevSlotJob = DevSlotJob;
         if (DevSlotJob.Enabled)
         {
@@ -347,6 +357,54 @@ public sealed partial record InstallConfig
         return [.. result];
     }
 
+    private void ValidateApps()
+    {
+        foreach (var (role, app) in Apps)
+        {
+            if (!AppDeltaConfig.Roles.Contains(role, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"The apps config has an unknown app '{role}'; use one of: {string.Join(", ", AppDeltaConfig.Roles)}.");
+            }
+            if (app is null) { continue; }
+            if (string.Equals(role, AppDeltaConfig.CloudRole, StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(CloudImage))
+            {
+                throw new InvalidOperationException("The apps.cloud config needs a cloudImage: without it there is no cloud app.");
+            }
+            foreach (var name in app.Env.Keys)
+            {
+                if (!EnvironmentNamePattern().IsMatch(name))
+                {
+                    throw new InvalidOperationException($"The apps.{role}.env name '{name}' is not a valid environment variable name.");
+                }
+            }
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var domain in app.CustomDomains)
+            {
+                if (!HostNamePattern().IsMatch(domain.Name) || !seen.Add(domain.Name))
+                {
+                    throw new InvalidOperationException($"The apps.{role}.customDomains name '{domain.Name}' is not a valid, unique host name.");
+                }
+                if (!string.Equals(domain.BindingType, CustomDomainConfig.SniEnabled, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"The apps.{role}.customDomains entry '{domain.Name}' needs bindingType '{CustomDomainConfig.SniEnabled}'.");
+                }
+                if (!CertificateIdPattern().IsMatch(domain.CertificateId))
+                {
+                    throw new InvalidOperationException($"The apps.{role}.customDomains entry '{domain.Name}' needs the ARM id of a managed environment certificate.");
+                }
+            }
+        }
+    }
+
+    [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]{0,255}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex EnvironmentNamePattern();
+
+    [GeneratedRegex(@"^(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex HostNamePattern();
+
+    [GeneratedRegex(@"^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[A-Za-z0-9._()-]{1,90}/providers/Microsoft\.App/managedEnvironments/[A-Za-z0-9-]{1,60}/(?:managedCertificates|certificates)/[A-Za-z0-9._-]{1,260}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex CertificateIdPattern();
+
     private static void ValidateFoundryIdentifier(string field, string value, bool required)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -367,6 +425,28 @@ public sealed partial record InstallConfig
 
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z", RegexOptions.CultureInvariant)]
     private static partial Regex FoundryIdentifierPattern();
+}
+
+// apps: { "os": { "env": { "Name": "value" }, "customDomains": [ { "name": "os.example.com", "certificateId": "/subscriptions/.../managedEnvironments/<env>/managedCertificates/<cert>" } ] } }.
+// Env values are literal: a "$" or "${" in one reaches the container as written, never as a Pulumi interpolation.
+public sealed record AppDeltaConfig
+{
+    public const string OsRole = "os";
+    public const string CloudRole = "cloud";
+    public static readonly string[] Roles = [OsRole, CloudRole];
+    public static readonly AppDeltaConfig None = new();
+
+    public Dictionary<string, string> Env { get; init; } = [];
+    public CustomDomainConfig[] CustomDomains { get; init; } = [];
+}
+
+public sealed record CustomDomainConfig
+{
+    public const string SniEnabled = "SniEnabled";
+
+    public string Name { get; init; } = "";
+    public string CertificateId { get; init; } = "";
+    public string BindingType { get; init; } = SniEnabled;
 }
 
 // registry: { "enabled": true, "sku": "Basic" }. Enabled by default.

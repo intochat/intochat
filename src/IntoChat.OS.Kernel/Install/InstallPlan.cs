@@ -188,6 +188,7 @@ public static class InstallPlan
                 .. extraSecrets,
             ]
             : [new KeyVaultSecretRef { Name = MasterKeySecret, Vault = vault, VaultSecret = MasterKeySecret, Variable = IntoChatOSNames.MasterKeyEnvironmentVariable }, .. extraSecrets];
+        var osDelta = c.AppFor(AppDeltaConfig.OsRole);
         specs.Add(In(new ContainerAppSpec
         {
             Name = app,
@@ -205,8 +206,9 @@ public static class InstallPlan
             MinReplicas = 1,
             MaxReplicas = 1,
             StopBeforeUpdate = true,
-            Variables = Variables(c, account, vault, lease, grainState, extraVariables),
+            Variables = WithDelta(Variables(c, account, vault, lease, grainState, extraVariables), osDelta, osAndCloudSecrets),
             Secrets = osAndCloudSecrets,
+            Ingress = Ingress(osDelta),
             VolumeMounts =
             [
                 new VolumeMountSpec
@@ -233,6 +235,7 @@ public static class InstallPlan
             cloudVariables[Variable(IntoChatOSNames.HomeKey)] = cloud.Home;
             cloudVariables[OrleansOption(OrleansIntegrationNames.GrainStateContainer)] = cloud.GrainState;
             cloudVariables[Variable(IntoChatOSNames.BrainStorageOwnershipContainerUriConfigurationKey)] = $"https://{account}.blob.core.windows.net/" + cloud.Lease;
+            var cloudDelta = c.AppFor(AppDeltaConfig.CloudRole);
             specs.Add(In(new ContainerAppSpec
             {
                 Name = c.CloudName,
@@ -248,8 +251,9 @@ public static class InstallPlan
                 MinReplicas = 1,
                 MaxReplicas = 1,
                 StopBeforeUpdate = true,
-                Variables = cloudVariables,
+                Variables = WithDelta(cloudVariables, cloudDelta, osAndCloudSecrets),
                 Secrets = osAndCloudSecrets,
+                Ingress = Ingress(cloudDelta),
                 VolumeMounts =
                 [
                     new VolumeMountSpec
@@ -444,6 +448,31 @@ public static class InstallPlan
         var counts = specs.GroupBy(spec => spec.Kind).OrderBy(group => group.Key, StringComparer.Ordinal).Select(group => $"{group.Key}={group.Count()}");
         return $"summary: {specs.Count} resources in {string.Join(", ", specs.Select(spec => spec.ResourceGroup).Distinct())} ({string.Join(", ", counts)})";
     }
+
+    // The app's env delta wins over everything the plan and the modules derived. A delta never shadows a secret variable,
+    // which would bind one name twice.
+    private static Dictionary<string, string> WithDelta(Dictionary<string, string> variables, AppDeltaConfig delta, KeyVaultSecretRef[] secrets)
+    {
+        foreach (var (name, value) in delta.Env)
+        {
+            if (secrets.Any(secret => string.Equals(secret.Variable, name, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException($"The apps env delta '{name}' would replace a Key Vault secret variable.");
+            }
+            variables[name] = value;
+        }
+        return variables;
+    }
+
+    private static IngressSpec Ingress(AppDeltaConfig delta) => new()
+    {
+        CustomDomains = [.. delta.CustomDomains.Select(static domain => new CustomDomainSpec
+        {
+            Name = domain.Name,
+            CertificateId = domain.CertificateId,
+            BindingType = domain.BindingType,
+        })],
+    };
 
     private static Dictionary<string, string> Variables(InstallConfig c, string account, string vault, string lease, string grainState, IReadOnlyDictionary<string, string> extra)
     {
