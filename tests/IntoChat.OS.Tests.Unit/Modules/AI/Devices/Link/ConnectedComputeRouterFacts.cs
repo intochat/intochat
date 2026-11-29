@@ -772,14 +772,15 @@ public sealed class ConnectedComputeRouterFacts
             key.ExportPkcs8PrivateKey()), Ct);
 
         // The relay knows the PC withdrew sandbox consent and allows only the console.
-        var consoleOnly = NewAdvertisement(
+        var advertised = NewAdvertisement(
             "pc-console",
             "Console PC",
             ComputeConsentMode.ExplicitToggle,
             sandboxReady: true,
             clock.GetUtcNow(),
             allowClientCodeSandbox: false,
-            advertisedCapabilities: [ClientComputeConsentPolicy.ConsoleCapability]) with { AllowConsole = true };
+            advertisedCapabilities: [ClientComputeConsentPolicy.ConsoleCapability]);
+        var consoleOnly = advertised with { AllowConsole = true };
         var nodeListCalls = 0;
         var dispatched = new List<string>();
         using var handler = new ScriptedHttpHandler((request, _) =>
