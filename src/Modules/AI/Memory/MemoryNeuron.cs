@@ -604,8 +604,9 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
     private IKnowledgeStore RequireStore()
         => TryGetStore() ?? throw new InvalidOperationException($"Memory scope '{Id.Key}' has no knowledge store, so it keeps no facts or entity links.");
 
-    // The store checks the stamped caller again. A grant on this memory admits its own store too (GrantRules), so only a caller let in
-    // here some other way (none today) would be refused the store; it reads memory without the graph rather than not at all.
+    // The store checks the stamped caller again. A grant on this memory admits only the store calls this memory makes on the caller's
+    // behalf (GrantRules: the hop's Via is this scope), never the caller's own direct calls to the store. Only a caller let in here some
+    // other way (none today) would be refused the store; it reads memory without the graph rather than not at all.
 
     // This scope's facts and relations as its store holds them; with no store, the facts it kept before the store owned them.
     private async Task<(MemoryFact[] Facts, KnowledgeEdge[] Edges)> GraphAsync()

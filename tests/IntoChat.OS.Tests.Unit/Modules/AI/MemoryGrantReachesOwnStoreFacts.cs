@@ -1,3 +1,4 @@
+using System.Reflection;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
@@ -11,7 +12,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Modules.AI;
 
-// A grant on a memory scope admits that scope's own knowledge store, and nothing more: not another scope's store, not deletes.
+// A grant on a memory scope admits that scope's own knowledge store only for the calls the memory makes there on the caller's
+// behalf, and nothing more: not a direct call to the store, not another scope's store, not deletes.
 public sealed class MemoryGrantReachesOwnStoreFacts
 {
     private const string Alpha = "memory/bots/alpha";
@@ -72,58 +74,95 @@ public sealed class MemoryGrantReachesOwnStoreFacts
     }
 
     [Fact]
-    public async Task AMemoryGrantDoesNotReachAnotherMemorysStoreNorDeleteFromItsOwn()
+    public async Task AMemoryGrantDoesNotLetTheCallerCallItsStoreDirectly()
     {
         await using var os = Os(MemoryGrant(Alpha));
         await SeedAsOwner(os);
 
         using var agent = os.Edge.Enter(os.Edge.Agent(Owner, Brain));
         var own = os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", Alpha));
-        Assert.NotEmpty((await own.GetGraphViewAsync(null, 0, TestContext.Current.CancellationToken)).Nodes);
-        var other = os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", Beta));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => other.GetGraphViewAsync(null, 0, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, Beta).Read());
-        var baseline = os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", MemoryScopes.BrainSystemKey));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => baseline.GetGraphViewAsync(null, 0, TestContext.Current.CancellationToken));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => own.DeleteNodeAsync("anything", TestContext.Current.CancellationToken));
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => own.GetGraphViewAsync(null, 0, ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => own.RecordNodeAsync(new KnowledgeNode("fact:1", "The narwhal is gone.", "fact", new Dictionary<string, string>()), ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => own.DeleteNodeAsync("anything", ct));
+        Assert.Contains((await Memory(os, Alpha).Read()).Facts, fact => fact.Text.Contains("narwhal", StringComparison.Ordinal));
     }
 
-    // The rule as the call filter applies it: a Run grant on a memory scope, and a store call with no semantic types.
+    [Fact]
+    public async Task AMemoryGrantDoesNotReachAnotherMemorysStore()
+    {
+        await using var os = Os(MemoryGrant(Alpha));
+        await SeedAsOwner(os);
+
+        using var agent = os.Edge.Enter(os.Edge.Agent(Owner, Brain));
+        var ct = TestContext.Current.CancellationToken;
+        var other = os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", Beta));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => other.GetGraphViewAsync(null, 0, ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Memory(os, Beta).Read());
+        var baseline = os.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", MemoryScopes.BrainSystemKey));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => baseline.GetGraphViewAsync(null, 0, ct));
+    }
+
+    private static readonly Member OwnerMember = new() { PrincipalId = "owner", AccountId = "owner", BrainId = "owner", Role = MemberRole.Owner, DisplayName = "Owner" };
+
+    // The caller as the runtime stamps a hop: the same agent, with the sending neuron as Via and Inside set by the kernel.
+    private static Caller Hop(Caller caller, NeuronId? via, bool inside)
+        => (Caller)typeof(Caller).GetMethod("Hop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(caller, [via, inside, null])!;
+
+    private static bool Admits(string target, string operation, NeuronId? via, bool inside = true)
+    {
+        var agent = IntoChat.OS.Tests.TestEdge.Authority.Agent(Owner, Brain);
+        var caller = via is null && !inside ? agent : Hop(agent, via, inside);
+        var request = new CallRequest { TargetNeuron = target, Operation = operation, TargetScope = target.Split('/')[1] };
+        return GrantRules.Evaluate(caller, request, OwnerMember, [MemoryGrant(Alpha)], PrincipalSet.For(agent), connectionBound: false)!.Allowed;
+    }
+
+    private static NeuronId MemoryHop(string scope) => new(Brain, "ai.memory", scope);
+
+    // The rule as the call filter applies it: a Run grant on a memory scope, and a store call the memory makes, with no semantic types.
     [Theory]
     [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "IKnowledgeStore.SemanticSearchAsync", true)]
     [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "IKnowledgeStore.RecordNodeAsync", true)]
     [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "IKnowledgeStore.AddMissingAsync", true)]
+    [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "ai.knowledge-store.RecordEdgeAsync", true)]
     [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "IKnowledgeStore.DeleteNodeAsync", false)]
     [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "IKnowledgeStore.DeleteEdgeAsync", false)]
+    [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "IOtherStore.GetAsync", false)]
+    [InlineData("ai.knowledge-store/owner/memory/bots/alpha", "GetAsync", false)]
     [InlineData("ai.knowledge-store/owner/memory/bots/beta", "IKnowledgeStore.GetAsync", false)]
     [InlineData("ai.knowledge-store/owner/memory", "IKnowledgeStore.GetAsync", false)]
     [InlineData("ai.knowledge-store/other/memory/bots/alpha", "IKnowledgeStore.GetAsync", false)]
     [InlineData("ai.knowledge-store/owner/memory/bots/alpha/x", "IKnowledgeStore.GetAsync", false)]
     [InlineData("ai.knowledge-store/owner/memory/bots/../bots/alpha", "IKnowledgeStore.GetAsync", false)]
-    public void AMemoryGrantAdmitsOnlyItsOwnStoresReadsAndAdditiveWrites(string target, string operation, bool allowed)
+    public void AMemoryGrantAdmitsOnlyItsOwnStoresReadsAndAdditiveWritesThroughTheMemory(string target, string operation, bool allowed)
+        => Assert.Equal(allowed, Admits(target, operation, MemoryHop(Alpha)));
+
+    [Theory]
+    [InlineData("IKnowledgeStore.GetAsync")]
+    [InlineData("IKnowledgeStore.RecordNodeAsync")]
+    [InlineData("IKnowledgeStore.RecordEdgeAsync")]
+    public void AMemoryGrantAdmitsNoStoreCallThatDidNotComeThroughThatMemory(string operation)
     {
-        var agent = IntoChat.OS.Tests.TestEdge.Authority.Agent(Owner, Brain);
-        var member = new Member { PrincipalId = "owner", AccountId = "owner", BrainId = "owner", Role = MemberRole.Owner, DisplayName = "Owner" };
-        var request = new CallRequest { TargetNeuron = target, Operation = operation, TargetScope = target.Split('/')[1] };
-        var decision = GrantRules.Evaluate(agent, request, member, [MemoryGrant(Alpha)], PrincipalSet.For(agent), connectionBound: false);
-        Assert.Equal(allowed, decision!.Allowed);
+        const string own = "ai.knowledge-store/owner/memory/bots/alpha";
+        Assert.False(Admits(own, operation, via: null, inside: false));
+        Assert.False(Admits(own, operation, via: null, inside: true));
+        Assert.False(Admits(own, operation, MemoryHop(Alpha), inside: false));
+        Assert.False(Admits(own, operation, MemoryHop(Beta)));
+        Assert.False(Admits(own, operation, new NeuronId(new BrainId("other"), "ai.memory", Alpha)));
+        Assert.False(Admits(own, operation, new NeuronId(Brain, "app.ino", Alpha)));
+        Assert.False(Admits(own, operation, new NeuronId(Brain, "ai.knowledge-store", Alpha)));
     }
 
     [Fact]
-    public void EveryImpliedStoreOperationIsOnTheStoreContract()
+    public void EveryImpliedStoreOperationIsAMethodOfTheStoreContract()
     {
-        var agent = IntoChat.OS.Tests.TestEdge.Authority.Agent(Owner, Brain);
-        var member = new Member { PrincipalId = "owner", AccountId = "owner", BrainId = "owner", Role = MemberRole.Owner, DisplayName = "Owner" };
-        string[] names =
-        [
-            nameof(IKnowledgeStore.GetAsync), nameof(IKnowledgeStore.QueryEdgesAsync), nameof(IKnowledgeStore.GetGraphViewAsync),
-            nameof(IKnowledgeStore.SemanticSearchAsync), nameof(IKnowledgeStore.QueryGraphAsync), nameof(IKnowledgeStore.RecordNodeAsync),
-            nameof(IKnowledgeStore.RecordEdgeAsync), nameof(IKnowledgeStore.AddMissingAsync),
-        ];
-        foreach (var name in names)
+        var methods = typeof(IKnowledgeStore).GetMethods().Select(method => method.Name).ToHashSet(StringComparer.Ordinal);
+        Assert.NotEmpty(GrantRules.OwnStoreOperations);
+        foreach (var name in GrantRules.OwnStoreOperations)
         {
-            var request = new CallRequest { TargetNeuron = "ai.knowledge-store/owner/memory/bots/alpha", Operation = "IKnowledgeStore." + name, TargetScope = "owner" };
-            Assert.True(GrantRules.Evaluate(agent, request, member, [MemoryGrant(Alpha)], PrincipalSet.For(agent), connectionBound: false)!.Allowed, name);
+            Assert.Contains(name, methods);
+            Assert.True(Admits("ai.knowledge-store/owner/memory/bots/alpha", "IKnowledgeStore." + name, MemoryHop(Alpha)), name);
         }
     }
 }

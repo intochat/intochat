@@ -196,7 +196,7 @@ public static class GrantRules
         if (semanticTypeIds.Count == 0)
         {
             if (IsGranted(GrantRelations.Run, targetNeuron ?? "", grants, principals, caller, targetScope)
-                || OwnMemoryOf(target, operation) is { } memory && IsGranted(GrantRelations.Run, memory, grants, principals, caller, targetScope))
+                || ViaOwnMemory(caller, target, operation) is { } memory && IsGranted(GrantRelations.Run, memory, grants, principals, caller, targetScope))
             {
                 return CallDecision.Allow();
             }
@@ -215,9 +215,11 @@ public static class GrantRules
     }
 
     // A memory scope keeps its facts and links in the knowledge store under its own key, so a grant on ai.memory/{brain}/{key} also
-    // admits ai.knowledge-store/{brain}/{key}: that one store, and only the reads and additive writes the memory itself makes there.
-    // Another scope's store, a key no memory scope owns, and deleting from the store still need a grant of their own.
-    private static readonly HashSet<string> OwnStoreOperations = new(StringComparer.Ordinal)
+    // admits ai.knowledge-store/{brain}/{key}, but only for the calls that memory makes there on the caller's behalf: the hop must come
+    // from inside the cluster with the kernel-stamped Via naming that same memory scope. A direct call to the store, a call relayed by
+    // another neuron or another scope, a key no memory scope owns, and deleting from the store still need a grant of their own.
+    // The store records by id and replaces, so a caller that could reach it directly could overwrite facts the memory never wrote.
+    public static IReadOnlySet<string> OwnStoreOperations { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "GetAsync",
         "QueryEdgesAsync",
@@ -229,11 +231,20 @@ public static class GrantRules
         "AddMissingAsync",
     };
 
+    // The store contract as each admission path names it: the in-process stage by its type name, the silo filter by its neuron alias.
+    private static readonly string[] StoreContractNames = ["IKnowledgeStore.", "ai.knowledge-store."];
+
+    internal static string? ViaOwnMemory(Caller caller, string target, string? operation)
+        => caller is { Inside: true, Via: { Type: "ai.memory" } via }
+            && OwnMemoryOf(target, operation) is { } memory
+            && string.Equals($"ai.memory/{via.Brain.Value}/{via.Key}", memory, StringComparison.Ordinal)
+                ? memory
+                : null;
+
     internal static string? OwnMemoryOf(string target, string? operation)
     {
         const string store = "ai.knowledge-store/";
-        if (!target.StartsWith(store, StringComparison.Ordinal) || string.IsNullOrEmpty(operation)
-            || !OwnStoreOperations.Contains(operation[(operation.LastIndexOf('.') + 1)..]))
+        if (!target.StartsWith(store, StringComparison.Ordinal) || !IsOwnStoreOperation(operation))
         {
             return null;
         }
@@ -245,6 +256,19 @@ public static class GrantRules
         var scoped = string.Equals(key, "memory", StringComparison.Ordinal)
             || key.StartsWith("memory/", StringComparison.Ordinal) && !key.Contains("..", StringComparison.Ordinal) && !key.EndsWith('/');
         return scoped ? "ai.memory/" + brainAndKey : null;
+    }
+
+    private static bool IsOwnStoreOperation(string? operation)
+    {
+        if (string.IsNullOrEmpty(operation)) { return false; }
+        foreach (var contract in StoreContractNames)
+        {
+            if (operation.StartsWith(contract, StringComparison.Ordinal) && OwnStoreOperations.Contains(operation[contract.Length..]))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // The one-time grants a successful app read just spent. An always grant is left in place; only
