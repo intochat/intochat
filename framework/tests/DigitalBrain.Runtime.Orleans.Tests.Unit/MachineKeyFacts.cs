@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Microsoft.Extensions.Configuration;
 using Orleans.Runtime;
 using Orleans.Storage;
@@ -61,9 +62,10 @@ public sealed class MachineKeyFacts : IDisposable
     }
 
     [Fact]
+    [SupportedOSPlatform("windows")] // Skipped elsewhere.
     public void The_earlier_text_format_opens_to_its_exact_text()
     {
-        if (!OperatingSystem.IsWindows()) { return; } // DPAPI fact.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
         var file = Path.Combine(_home, "secrets", MachineKeyFile.FileName);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         const string text = "a key written as text, sealed without entropy";
@@ -71,6 +73,40 @@ public sealed class MachineKeyFacts : IDisposable
             System.Text.Encoding.UTF8.GetBytes(text), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
 
         Assert.Equal(text, Key());
+    }
+
+    [Fact]
+    public void A_key_sealed_with_the_entropy_that_is_not_32_bytes_opens_as_its_text()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "DPAPI is Windows-only.");
+        var file = Path.Combine(_home, "secrets", MachineKeyFile.FileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        const string text = "a key written as text, sealed with the entropy";
+        File.WriteAllBytes(file, new DpapiMachineKeyProtector().Protect(System.Text.Encoding.UTF8.GetBytes(text)));
+
+        Assert.Equal(text, MachineKeyFile.Read(file, new DpapiMachineKeyProtector()));
+    }
+
+    [Theory]
+    [InlineData("minted")]
+    [InlineData("an imported key whose text is not base64")]
+    public void A_created_key_reads_back_as_the_same_string_and_is_never_replaced(string kind)
+    {
+        var key = kind == "minted" ? Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)) : kind;
+        var protectors = OperatingSystem.IsWindows()
+            ? new IMachineKeyProtector[] { new KeyFileMachineKeyProtector(), new DpapiMachineKeyProtector() }
+            : [new KeyFileMachineKeyProtector()];
+        foreach (var protector in protectors)
+        {
+            var file = Path.Combine(_home, protector.GetType().Name, MachineKeyFile.FileName);
+            MachineKeyFile.Create(file, key, protector);
+            var stored = File.ReadAllBytes(file);
+
+            Assert.Equal(key, MachineKeyFile.Read(file, protector));
+            Assert.Throws<InvalidOperationException>(() => MachineKeyFile.Create(file, key, protector));
+            Assert.Equal(stored, File.ReadAllBytes(file));
+            Assert.Equal([file], Directory.GetFiles(Path.GetDirectoryName(file)!));
+        }
     }
 
     [Fact]
@@ -96,9 +132,10 @@ public sealed class MachineKeyFacts : IDisposable
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")] // Skipped there.
     public void On_unix_the_key_file_is_0600()
     {
-        if (OperatingSystem.IsWindows()) { return; } // Unix-only fact; Windows uses DPAPI and the protected ACL.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix-only; Windows uses DPAPI and the protected ACL.");
         Key();
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
             File.GetUnixFileMode(Path.Combine(_home, "secrets", MachineKeyConfigurationSource.FileName)));
@@ -107,7 +144,7 @@ public sealed class MachineKeyFacts : IDisposable
     [Fact]
     public void On_windows_the_file_content_is_not_the_raw_key()
     {
-        if (!OperatingSystem.IsWindows()) { return; } // Windows-only fact.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows-only.");
         var key = Convert.FromBase64String(Key()!);
         var stored = File.ReadAllBytes(Path.Combine(_home, "secrets", MachineKeyConfigurationSource.FileName));
         Assert.NotEqual(key, stored);

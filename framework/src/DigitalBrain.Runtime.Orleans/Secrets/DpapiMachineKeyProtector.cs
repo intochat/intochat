@@ -34,10 +34,17 @@ public sealed class DpapiMachineKeyProtector : IMachineKeyProtector
     internal static byte[] UnprotectWithoutEntropy(byte[] stored)
         => OperatingSystem.IsWindows() ? Open(stored, null) : throw NotHere();
 
+    // Writes that earlier text format, for a restored key that is not the base64 text of 32 bytes.
+    internal static byte[] ProtectWithoutEntropy(byte[] text)
+        => OperatingSystem.IsWindows() ? SealWithoutEntropy(text) : throw NotHere();
+
     private static PlatformNotSupportedException NotHere() => new("DPAPI is available on Windows only.");
 
     [SupportedOSPlatform("windows")]
     private static byte[] Seal(byte[] key) => ProtectedData.Protect(key, Entropy, DataProtectionScope.CurrentUser);
+
+    [SupportedOSPlatform("windows")]
+    private static byte[] SealWithoutEntropy(byte[] text) => ProtectedData.Protect(text, null, DataProtectionScope.CurrentUser);
 
     [SupportedOSPlatform("windows")]
     private static byte[] Open(byte[] stored, byte[]? entropy) => ProtectedData.Unprotect(stored, entropy, DataProtectionScope.CurrentUser);
