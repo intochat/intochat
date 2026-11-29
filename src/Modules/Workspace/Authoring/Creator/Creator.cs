@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Brains;
 using DigitalBrain.Invocation;
 using DigitalBrain.Log;
@@ -9,6 +11,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Synapses;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Runtime;
@@ -126,28 +129,11 @@ internal sealed class Creator(
         if (request.Length > MaxRequestLength) { throw new ArgumentException($"Describe the unit in at most {MaxRequestLength} characters."); }
         var builder = new StringBuilder($"Describe the unit for this.\n\nWhat the person wants:\n{request.Trim()}");
         AppendFiles(builder, existing ?? new Dictionary<string, string>());
-        var prompt = builder.ToString();
-        for (var retry = 0; ; retry++)
+        return await Ask(brainId, AgentPrompts.AuthorUnit, builder.ToString(), CatalogContractsJson.Default.AuthoredUnit, unit =>
         {
-            ct.ThrowIfCancellationRequested();
-            try
-            {
-                var unit = ModelReply.Parse<AuthoredUnit>(await Complete(brainId, AuthorModel, AgentPrompts.AuthorUnit, prompt, ct));
-                Validate(unit);
-                _ = KeptScenarios.Merge(existing, unit.Scenarios, request);
-                return unit;
-            }
-            catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException or FormatException)
-            {
-                if (retry < MaxAuthorRetries)
-                {
-                    prompt += $"\n\nYour previous reply could not be used: {error.Message} Reply with the JSON object only.";
-                    continue;
-                }
-
-                throw;
-            }
-        }
+            Validate(unit);
+            _ = KeptScenarios.Merge(existing, unit.Scenarios, request);
+        }, ct);
     }
 
     // The Builder for an authored unit: its .cs files, checked green by check_unit, plus spec.md and scenarios.json.
@@ -185,26 +171,21 @@ internal sealed class Creator(
         }
     }
 
-    private async Task<AuthoredApp> Authored(string brainId, string prompt, CancellationToken cancellationToken)
-    {
-        for (var retry = 0; ; retry++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                return ModelReply.Parse<AuthoredApp>(await Complete(brainId, AuthorModel, AgentPrompts.Author, prompt, cancellationToken));
-            }
-            catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException)
-            {
-                if (retry < MaxAuthorRetries)
-                {
-                    prompt += $"\n\nYour previous reply could not be used: {error.Message} Reply with the JSON object only.";
-                    continue;
-                }
+    private Task<AuthoredApp> Authored(string brainId, string prompt, CancellationToken cancellationToken)
+        => Ask(brainId, AgentPrompts.Author, prompt, CreatorJson.Default.AuthoredApp, null, cancellationToken);
 
-                throw;
-            }
-        }
+    // One Author call through ModelReply: a reply that does not parse, or that validate rejects, goes back with the reason.
+    private async Task<T> Ask<T>(string brainId, string system, string prompt, JsonTypeInfo<T> type,
+        Action<T>? validate, CancellationToken ct)
+    {
+        var descriptor = await models.Describe(brainId, AuthorModel, ct);
+        return await ModelReply.Ask((request, token) => models.Generate(brainId, AuthorModel, request, token), descriptor,
+            [new AiMessage("system", [new AiText(system)]), new AiMessage("user", [new AiText(prompt)])],
+            type, MaxAuthorRetries, ct, check: validate is null ? null : value =>
+            {
+                try { validate(value); return null; }
+                catch (Exception error) when (error is InvalidDataException or ArgumentException or FormatException) { return error.Message; }
+            });
     }
 
     // The Builder works with two tools: read_contracts and check_unit. Its final files are checked again exactly as returned; a
@@ -227,14 +208,14 @@ internal sealed class Creator(
                 string problem;
                 try
                 {
-                    var built = new Dictionary<string, string>(ModelReply.Parse<BuiltUnit>(reply).Files ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+                    var built = new Dictionary<string, string>(ModelReply.Parse(reply, CreatorJson.Default.BuiltUnit).Files ?? new Dictionary<string, string>(), StringComparer.Ordinal);
                     var check = await BuilderTools.Check(Compiler, alias, built, needs, scenarios, ct);
                     if (check.Passed) { return BoundedToolLoop.Settled<Dictionary<string, string>>.Done(built); }
                     problem = "check_unit on your final files is not green. Fix these and return the corrected files JSON:\n" + JsonSerializer.Serialize(check, Json);
                 }
-                catch (Exception error) when (error is JsonException or InvalidDataException)
+                catch (InvalidDataException error)
                 {
-                    problem = $"Your reply could not be used: {error.Message} Reply with {{\"files\": {{...}}}} only.";
+                    problem = ModelReply.Correction(error.Message);
                 }
                 if (progress is not null) { await progress.Progress("working", $"round {round + 1}: correcting the final check"); }
                 return BoundedToolLoop.Settled<Dictionary<string, string>>.Retry(problem);
@@ -259,7 +240,7 @@ internal sealed class Creator(
             {
                 BuilderTools.ReadContracts => BuilderTools.Contracts,
                 BuilderTools.CheckUnit => JsonSerializer.Serialize(await BuilderTools.Check(Compiler, alias,
-                    ModelReply.Parse<BuilderTools.CheckArguments>(call.ArgumentsJson).Files ?? new Dictionary<string, string>(), needs, scenarios, cancellationToken), Json),
+                    ModelReply.Parse(call.ArgumentsJson, CreatorJson.Default.CheckArguments).Files ?? new Dictionary<string, string>(), needs, scenarios, cancellationToken), Json),
                 _ => throw new ArgumentException($"Unknown tool '{call.Name}'."),
             };
         }
@@ -270,9 +251,6 @@ internal sealed class Creator(
             return JsonSerializer.Serialize(new { error = error.Message }, Json);
         }
     }
-
-    private Task<string> Complete(string brainId, string modelName, string system, string prompt, CancellationToken ct)
-        => models.Complete(brainId, modelName, system, prompt, ct);
 
     // A unit's alias names its state: lowercase dotted words of letters and digits ("x.watch").
     internal static void ValidateAlias(string alias)
@@ -321,7 +299,15 @@ internal sealed class Creator(
         return declared is null && added.Length == 0 ? null : [.. (declared ?? []).Concat(added).Distinct(StringComparer.Ordinal)];
     }
 
-    private sealed record AuthoredApp(string Name, string Title, string Description, string Spec,
-        AppOperation[]? Operations = null, AppSetting[]? Settings = null, AppSlot[]? Slots = null, ViewRef? Entry = null);
-    private sealed record BuiltUnit(IReadOnlyDictionary<string, string>? Files);
 }
+
+internal sealed record AuthoredApp(string Name, string Title, string Description, string Spec,
+    AppOperation[]? Operations = null, AppSetting[]? Settings = null, AppSlot[]? Slots = null, ViewRef? Entry = null);
+
+internal sealed record BuiltUnit(IReadOnlyDictionary<string, string>? Files);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(AuthoredApp))]
+[JsonSerializable(typeof(BuiltUnit))]
+[JsonSerializable(typeof(BuilderTools.CheckArguments))]
+internal sealed partial class CreatorJson : JsonSerializerContext;

@@ -17,10 +17,10 @@ internal static class PolicyPrompts
         - Window: Day, Week (Monday 00:00 UTC), Month, or Rolling with a TimeSpan of at least one hour (e.g. Rolling:01:00:00); None means the limit applies to each single call.
         - Limit: a non-negative decimal.
         - Condition: optional; Fact Op Value with Op in Equals, Contains, StartsWith, EndsWith over the string facts the module passes.
-        - Anything else is refused by the parser with reason fragment grammar; you get at most one retry with the parser's message.
+        - Anything else is refused by the parser with reason fragment grammar; you get at most one correction with the parser's message.
 
-        When no declared action matches what the person asked, or the sentence cannot be expressed in this grammar, reply with one line starting with REFUSE:
-        REFUSE: <short reason, e.g. no module charges money>
+        When no declared action matches what the person asked, or the sentence cannot be expressed in this grammar, reply with the reason only:
+        {"refuse":"<short reason, e.g. no module charges money>"}
 
         Otherwise reply with JSON only, no prose and no code fences:
         {"action":"charges.charge","measure":"Sum","window":"Week","limit":300,"condition":null}
@@ -51,19 +51,6 @@ internal static class PolicyPrompts
         builder.AppendLine();
         builder.AppendLine("The person's sentence:");
         builder.Append(sentence.Trim());
-        return builder.ToString();
-    }
-
-    public static string Retry(string reply, string problem)
-    {
-        var builder = new StringBuilder();
-        builder.AppendLine("Your previous reply:");
-        builder.AppendLine(reply.Trim());
-        builder.AppendLine();
-        builder.AppendLine("It was rejected by the policy parser:");
-        builder.AppendLine(problem);
-        builder.AppendLine();
-        builder.Append("Fix the error and reply with the corrected JSON object only (or REFUSE: <reason> if the request cannot be expressed).");
         return builder.ToString();
     }
 }

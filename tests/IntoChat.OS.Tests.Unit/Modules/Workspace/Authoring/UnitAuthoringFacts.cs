@@ -44,16 +44,21 @@ public sealed class UnitAuthoringFacts
 
         public List<string> Prompts { get; } = [];
 
-        public Task<string> Complete(string brainId, string model, string system, string prompt, CancellationToken ct)
-        {
-            Prompts.Add(prompt);
-            return Task.FromResult(Completions.TryDequeue(out var reply) ? reply : throw new InvalidOperationException("no scripted completion"));
-        }
+        public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?> Describe(string brainId, string model, CancellationToken ct)
+            => Task.FromResult<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?>(null);
 
+        // A call with no tools is the Author's: it takes the next scripted completion and records its last user message.
         public Task<InferenceResult> Generate(string brainId, string model, InferenceRequest request, CancellationToken ct)
         {
+            if (request.Tools is not { Count: > 0 })
+            {
+                Prompts.Add(string.Concat(request.Messages.Last(static message => message.Role == "user").Content.OfType<AiText>().Select(static text => text.Text)));
+                var reply = Completions.TryDequeue(out var next) ? next : throw new InvalidOperationException("no scripted completion");
+                return Task.FromResult(new InferenceResult([new AiMessage("assistant", [new AiText(reply)])], "stop", null, null, model));
+            }
+
             Requests.Add(request with { Messages = [.. request.Messages] }); // the Creator keeps adding to its list
-            var turn = _turns.TryDequeue(out var next) ? next : throw new InvalidOperationException("no scripted turn");
+            var turn = _turns.TryDequeue(out var scripted) ? scripted : throw new InvalidOperationException("no scripted turn");
             return Task.FromResult(new InferenceResult([turn(request)], "stop", null, null, model));
         }
     }
@@ -509,7 +514,7 @@ public sealed class UnitAuthoringFacts
         var siloModel = new SiloCreatorModel(services);
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
-            siloModel.Complete("brain1", "missing-model", AgentPrompts.AuthorUnit, "track daily budget expenses", Ct));
+            siloModel.Describe("brain1", "missing-model", Ct));
 
         await Assert.ThrowsAnyAsync<Exception>(() =>
             siloModel.Generate("brain1", "missing-model", new InferenceRequest(

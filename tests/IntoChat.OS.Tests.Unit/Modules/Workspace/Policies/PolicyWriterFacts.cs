@@ -149,6 +149,22 @@ public sealed class PolicyWriterFacts
     }
 
     [Fact]
+    public async Task AJsonRefusalIsReported()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("b", "b", new BrainId("b")));
+        await using var os = Start();
+        var model = new FakePolicyModel("""{"refuse":"no module wires money"}""");
+        var writer = CreateWriter(os, model);
+
+        var outcome = await writer.Write("b", "do not wire more than $300 this week", Ct);
+
+        Assert.Equal(ProposalStatus.Refused, outcome.Status);
+        Assert.Equal("no module wires money", outcome.Reason);
+        Assert.Empty(os.Confirmations.Waiting);
+        Assert.Equal(1, model.Calls);
+    }
+
+    [Fact]
     public async Task ARefusalReasonIsOneBoundedLine()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("b", "b", new BrainId("b")));
@@ -166,6 +182,10 @@ public sealed class PolicyWriterFacts
 
     private sealed class ThrowingPolicyModel(Exception error) : IPolicyModel
     {
-        public Task<string> Complete(string brainId, string system, string prompt, CancellationToken ct) => throw error;
+        public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?> Describe(string brainId, CancellationToken ct)
+            => Task.FromResult<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?>(null);
+
+        public Task<IntoChat.OS.Modules.AI.Inference.InferenceResult> Generate(string brainId, IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken ct)
+            => throw error;
     }
 }

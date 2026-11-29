@@ -13,7 +13,7 @@ namespace IntoChat.OS.Modules.AI;
 [Neuron("ai.systemone")]
 internal sealed partial class SystemOneNeuron(
     HttpSystemOne? client = null,
-    ModelCatalog? catalog = null) : DigitalBrain.Neurons.Neuron, ISystemOne
+    IModelInference? inference = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
     private const int MaxSummaryChars = 2000;
     private const double LearnConfidenceThreshold = 0.6;
@@ -64,7 +64,7 @@ internal sealed partial class SystemOneNeuron(
             var escalatedRequest = request with { Questions = abstained };
             var escalated = client is not null && await client.IsReadyAsync(ct).ConfigureAwait(true)
                 ? await client.Ask(escalatedRequest, ct).ConfigureAwait(true)
-                : await LocalSystemOneEscalator.TryAskAsync(catalog, Id.Brain.Value, escalatedRequest, ct).ConfigureAwait(true);
+                : await LocalSystemOneEscalator.TryAskAsync(inference, Id.Brain.Value, escalatedRequest, ct).ConfigureAwait(true);
 
             if (escalated is not null)
             {

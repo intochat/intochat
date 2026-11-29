@@ -65,8 +65,8 @@ public sealed class BuildFlowFacts
         {
             if (sources.Length == 0) { throw new InvalidOperationException("the drafter failed"); }
             lock (AuthorExisting) { AuthorExisting.Add(existing); }
-            var unit = ModelReply.Parse<AuthoredUnit>(request.Contains("every five minutes", StringComparison.Ordinal)
-                ? Authored.Replace("\"schedule\": \"every 6m\"", "\"schedule\": \"every 5m\"", StringComparison.Ordinal) : Authored);
+            var unit = IntoChat.OS.Modules.AI.Models.ModelReply.Parse(request.Contains("every five minutes", StringComparison.Ordinal)
+                ? Authored.Replace("\"schedule\": \"every 6m\"", "\"schedule\": \"every 5m\"", StringComparison.Ordinal) : Authored, CatalogContractsJson.Default.AuthoredUnit);
             if (request.Contains("count faster", StringComparison.Ordinal))
             {
                 unit = unit with

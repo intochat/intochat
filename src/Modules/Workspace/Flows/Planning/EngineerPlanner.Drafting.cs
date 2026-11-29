@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DigitalBrain;
 using DigitalBrain.Log;
@@ -23,6 +24,9 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 
 internal sealed partial class EngineerPlanner
 {
+    // The Critic turn is the Architect's correction and the deterministic plan the Critic's, so neither turn is asked again.
+    private const int PlannerCorrections = 0;
+
     private async Task<EngineerTaskPlan?> TryDraftMultiAgentPlanAsync(
         IModelInference inference,
         string repositoryId,
@@ -69,18 +73,17 @@ internal sealed partial class EngineerPlanner
                 }
                 """;
 
-            var archResult = await inference.Generate(
-                new InferenceRequest([new AiMessage("user", [new AiText(architectPrompt)])]),
-                model: null,
-                cancellationToken: ct,
-                brainId: null);
-
-            var archReply = ExtractReplyText(archResult);
-            architectRawJson = ExtractJsonObject(archReply);
-            if (architectRawJson is not null)
+            var archReply = "";
+            try
             {
-                architectCandidate = JsonSerializer.Deserialize<EngineerTaskPlan>(architectRawJson, Json);
-                architectSummaryText = architectCandidate?.ArchitectureSummary;
+                architectCandidate = await ModelReply.Ask(inference, [new AiMessage("user", [new AiText(architectPrompt)])], null,
+                    PlannerJson.Default.EngineerTaskPlan, PlannerCorrections, ct, observe: result => archReply = ModelReply.Text(result));
+                architectRawJson = JsonSerializer.Serialize(architectCandidate, PlannerJson.Default.EngineerTaskPlan);
+                architectSummaryText = architectCandidate.ArchitectureSummary;
+            }
+            catch (InvalidDataException error)
+            {
+                _logger.LogSwallowed(error, "Architect reply was not a plan; the Critic plans from its prose.");
             }
 
             if (string.IsNullOrWhiteSpace(architectSummaryText) && !string.IsNullOrWhiteSpace(archReply))
@@ -133,20 +136,23 @@ internal sealed partial class EngineerPlanner
                 }
                 """;
 
-            var criticResult = await inference.Generate(
-                new InferenceRequest(
+            var criticReply = "";
+            EngineerTaskPlan? refinedRaw = null;
+            try
+            {
+                refinedRaw = await ModelReply.Ask(inference,
                 [
                     new AiMessage("user", [new AiText($"Goal: {goal}")]),
                     new AiMessage("assistant", [new AiText(proposalContext)]),
                     new AiMessage("user", [new AiText(criticPrompt)]),
-                ]),
-                model: null,
-                cancellationToken: ct,
-                brainId: null);
+                ], null, PlannerJson.Default.EngineerTaskPlan, PlannerCorrections, ct, observe: result => criticReply = ModelReply.Text(result));
+            }
+            catch (InvalidDataException error)
+            {
+                _logger.LogSwallowed(error, "Critic reply was not a plan; trying the Architect's candidate.");
+            }
 
-            var criticReply = ExtractReplyText(criticResult);
-            if (ExtractJsonObject(criticReply) is { } criticJson
-                && JsonSerializer.Deserialize<EngineerTaskPlan>(criticJson, Json) is { } refinedRaw)
+            if (refinedRaw is not null)
             {
                 var merged = NormalizeMultiAgentPlan(
                     goal,
@@ -291,19 +297,8 @@ internal sealed partial class EngineerPlanner
             CodeGraphDigest: string.IsNullOrWhiteSpace(digest.CompactDigest) ? null : digest.CompactDigest);
     }
 
-    private static string ExtractReplyText(InferenceResult result)
-        => string.Join("\n", result.Messages.SelectMany(static m => m.Content.OfType<AiText>()).Select(static t => t.Text)).Trim();
-
-    private static string? ExtractJsonObject(string text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var start = text.IndexOf('{');
-        var end = text.LastIndexOf('}');
-        return start >= 0 && end > start ? text[start..(end + 1)] : null;
-    }
-
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(EngineerTaskPlan))]
+internal sealed partial class PlannerJson : JsonSerializerContext;

@@ -98,7 +98,7 @@ public sealed class PlanFlow(AgentStepOptions? options = null) : AgentFlow<PlanI
     // Any shape the plan does not have fails the draft as "plan: <reason>", never as an unhandled exception out of the step.
     private static PlanSubtask[] Parse(string? reply)
     {
-        try { return ParseShape(ParseReply<JsonElement>("draft", reply, Json)); }
+        try { return ParseShape(ParseReply("draft", reply)); }
         catch (FlowFailed failed) { throw new FlowFailed("draft", "plan: " + failed.Message); }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException or OverflowException or KeyNotFoundException)
         {

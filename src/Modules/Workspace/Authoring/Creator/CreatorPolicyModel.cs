@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using Microsoft.Extensions.Options;
 
@@ -7,6 +8,9 @@ internal sealed class CreatorPolicyModel(IServiceProvider plain, IOptions<AppsOp
 {
     private string Model => options.Value.AuthorModel ?? KnownModels.Gpt56Luna.Id.Value;
 
-    public Task<string> Complete(string brainId, string system, string prompt, CancellationToken ct)
-        => CreatorModel.Complete(plain, brainId, Model, system, prompt, ct);
+    public Task<ModelDescriptor?> Describe(string brainId, CancellationToken ct)
+        => CreatorModel.Describe(plain, brainId, Model, ct);
+
+    public Task<InferenceResult> Generate(string brainId, InferenceRequest request, CancellationToken ct)
+        => CreatorModel.Generate(plain, brainId, Model, request, ct);
 }

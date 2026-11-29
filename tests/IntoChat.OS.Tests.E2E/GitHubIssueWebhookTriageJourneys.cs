@@ -925,10 +925,20 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
         public void Enqueue(string reply) => _replies.Enqueue(reply);
 
-        public Task<string> Complete(string brainId, string system, string prompt, CancellationToken ct)
-            => _replies.TryDequeue(out var reply)
-                ? Task.FromResult(reply)
-                : throw new InvalidOperationException("No queued policy reply.");
+        public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?> Describe(string brainId, CancellationToken ct)
+            => Task.FromResult<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?>(null);
+
+        public Task<IntoChat.OS.Modules.AI.Inference.InferenceResult> Generate(string brainId, IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!_replies.TryDequeue(out var reply))
+            {
+                throw new InvalidOperationException("QueuedPolicyModel has no queued reply.");
+            }
+
+            return Task.FromResult(new IntoChat.OS.Modules.AI.Inference.InferenceResult(
+                [new IntoChat.OS.Modules.AI.Inference.AiMessage("assistant", [new IntoChat.OS.Modules.AI.Inference.AiText(reply)])], "stop", null, null, "queued"));
+        }
     }
 
     private sealed class GitHubTriageCapabilityConnections(Func<IServiceProvider> servicesAccessor) : ICapabilityConnections
