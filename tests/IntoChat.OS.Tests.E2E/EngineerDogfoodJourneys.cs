@@ -7,6 +7,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -69,9 +70,8 @@ public sealed class EngineerDogfoodJourneys
             DefaultBaseBranch: "main",
             RemoteCloneUrl: bareOrigin));
 
-        var sandboxInvocations = new List<SandboxCommandRequest>();
-        var realSandboxRunner = new SandboxCommandRunner(configuration: configuration);
-        var auditedSandboxRunner = new AuditingSandboxCommandRunner(realSandboxRunner, sandboxInvocations);
+        var confinedInvocations = new List<ConfinementSpec>();
+        var auditedRunner = new AuditingConfinedRunner(ConfinedProcessRunners.ForCurrentPlatform(), confinedInvocations);
 
         var roslyn = new WorktreeRoslynAnalyzer();
         var coder = new DogfoodRoslynCoder(roslyn);
@@ -82,9 +82,9 @@ public sealed class EngineerDogfoodJourneys
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(auditedSandboxRunner);
+        serviceCollection.AddSingleton<IConfinedProcessRunner>(auditedRunner);
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
+            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(_ => new EngineerLiveVerifier(
             configuration,
             candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy()));
@@ -138,7 +138,7 @@ public sealed class EngineerDogfoodJourneys
         Assert.NotNull(waiting.ConfirmationPlanId);
         Assert.StartsWith("app:engineer:", waiting.ConfirmationPlanId!, StringComparison.Ordinal);
 
-        // Verify both parallel ContainerVolume worktrees compiled MathKit.csproj in Release via ISandboxCommandRunner and passed Roslyn + Live checks.
+        // Verify both parallel ContainerVolume worktrees compiled MathKit.csproj in Release through the confined runner and passed Roslyn + Live checks.
         var starter = os.Get<IFlowStarter>(NeuronId.Parse(flowId));
         var headAtGate = await starter.Head();
         using (var gateDoc = JsonDocument.Parse(headAtGate.InnerJson))
@@ -160,11 +160,11 @@ public sealed class EngineerDogfoodJourneys
             }
         }
 
-        Assert.True(sandboxInvocations.Count >= 2, $"Expected ISandboxCommandRunner to execute dotnet build for both parallel worktrees; got {sandboxInvocations.Count}.");
-        Assert.All(sandboxInvocations, static req =>
+        Assert.True(confinedInvocations.Count >= 2, $"Expected the confined runner to execute dotnet build for both parallel worktrees; got {confinedInvocations.Count}.");
+        Assert.All(confinedInvocations, static spec =>
         {
-            Assert.Equal("dotnet", req.Executable);
-            Assert.Contains("modules/MathKit/MathKit.csproj", req.Arguments);
+            Assert.Equal("dotnet", Path.GetFileNameWithoutExtension(spec.ExecutablePath));
+            Assert.Contains(spec.Arguments, static a => a.Replace('\\', '/').EndsWith("modules/MathKit/MathKit.csproj", StringComparison.Ordinal));
         });
 
         // Nothing is pushed to bare origin before the human owner approves the SHA-bound plan.
@@ -371,7 +371,7 @@ public sealed class EngineerDogfoodJourneys
                 [
                     new("User", "user", "Goal", goal),
                     new("Architect", "architect", "Worktree Plan", "Execute t1-subtract then t2-clamp on modules/MathKit/Calculator.cs."),
-                    new("Critic", "critic", "Quality Gates", "Compile MathKit.csproj in Release via ISandboxCommandRunner and verify 0 errors."),
+                    new("Critic", "critic", "Quality Gates", "Compile MathKit.csproj in Release through the confined runner and verify 0 errors."),
                 ],
                 Tasks:
                 [
@@ -415,27 +415,21 @@ public sealed class EngineerDogfoodJourneys
         }
     }
 
-    private sealed class AuditingSandboxCommandRunner(
-        ISandboxCommandRunner inner,
-        List<SandboxCommandRequest> sink) : ISandboxCommandRunner
+    // Every build the verifier starts goes through the Host confinement seam with no network.
+    private sealed class AuditingConfinedRunner(IConfinedProcessRunner inner, List<ConfinementSpec> sink) : IConfinedProcessRunner
     {
-        public IReadOnlyList<string> BuildContainerArguments(WorkTreeLease lease, SandboxCommandRequest request)
-            => inner.BuildContainerArguments(lease, request);
-
-        public Task<SandboxCommandResult> ExecuteAsync(WorkTreeLease lease, SandboxCommandRequest request, CancellationToken ct = default)
+        public Task<ConfinedProcessResult> RunAsync(ConfinementSpec spec, CancellationToken cancellationToken = default)
         {
-            // Verify container CLI arguments also build cleanly for every ContainerVolume verification invocation.
-            var containerArgs = inner.BuildContainerArguments(lease, request);
-            Assert.Contains("--rm", containerArgs);
-            Assert.Contains("none", containerArgs);
-
+            Assert.Equal(NetworkPolicy.None, spec.Network);
             lock (sink)
             {
-                sink.Add(request);
+                sink.Add(spec);
             }
 
-            return inner.ExecuteAsync(lease, request, ct);
+            return inner.RunAsync(spec, cancellationToken);
         }
+
+        public ConfinedProcessSession StartSession(ConfinementSpec spec) => inner.StartSession(spec);
     }
 
     private static void ClearReadOnlyAttributes(string directory)

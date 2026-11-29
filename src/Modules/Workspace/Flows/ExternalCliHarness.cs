@@ -16,13 +16,13 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 /// <summary>
 /// Optional secondary <see cref="IEngineeringHarness"/> adapter wrapping confined <c>claude</c>
 /// (<c>-p ... --output-format stream-json</c>) and <c>codex</c> (<c>exec --json ...</c>) CLIs via
-/// <see cref="ISandboxCommandRunner"/>, with <c>.worktreeinclude</c> sync, capability probing, and
+/// <see cref="EngineeringCommands"/>, with <c>.worktreeinclude</c> sync, capability probing, and
 /// identical <see cref="OperationProgressed"/> progress signals for side-by-side benchmarking against <see cref="InoNativeHarness"/>.
 /// </summary>
 internal sealed class ExternalCliHarness : IEngineeringHarness
 {
     private readonly EngineeringHarnessKind _kind;
-    private readonly ISandboxCommandRunner _sandboxRunner;
+    private readonly EngineeringCommands _commands;
     private readonly IWorktreeRoslyn? _roslyn;
     private readonly ChangePolicy? _policy;
     private readonly IConfiguration? _configuration;
@@ -30,7 +30,7 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
 
     public ExternalCliHarness(
         EngineeringHarnessKind kind,
-        ISandboxCommandRunner? sandboxRunner = null,
+        IConfinedProcessRunner? confinedRunner = null,
         IWorktreeRoslyn? roslyn = null,
         ChangePolicy? policy = null,
         IConfiguration? configuration = null,
@@ -44,7 +44,7 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
         _kind = kind;
         _configuration = configuration;
         _logger = logger ?? OsConsoleLog.For<ExternalCliHarness>();
-        _sandboxRunner = sandboxRunner ?? new SandboxCommandRunner(configuration: configuration, logger: _logger);
+        _commands = new EngineeringCommands(confinedRunner ?? ConfinedProcessRunners.ForCurrentPlatform(), _logger);
         _roslyn = roslyn;
         _policy = policy;
     }
@@ -138,27 +138,8 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
 
         var prompt = BuildPrompt(request, orchestrator.Policy);
         var cliArgs = BuildCliArguments(prompt);
-        var syntheticLease = new WorkTreeLease(
-            RunId: request.RunId,
-            RepositoryId: request.RepositoryId,
-            SourceRepoPath: request.SourceRepositoryPath ?? request.WorktreePath,
-            TreePath: request.WorktreePath,
-            RealGitDirPath: request.WorktreePath,
-            GitPointerSha256Hex: new string('0', 64),
-            BaseBranch: request.BaseBranch ?? "main",
-            BaseCommitSha: new string('0', 40),
-            BranchName: $"ino/{request.RunId}",
-            LeaseId: request.WorktreeId,
-            InstanceIndex: request.InstanceIndex,
-            Backend: WorkTreeBackendKind.ContainerVolume);
-
-        var cmdResult = await _sandboxRunner.ExecuteAsync(
-            syntheticLease,
-            new SandboxCommandRequest(
-                Executable: ExecutableName,
-                Arguments: cliArgs,
-                NetworkPolicy: SandboxNetworkPolicy.Bridge,
-                Timeout: TimeSpan.FromMinutes(4)),
+        var cmdResult = await _commands.RunAsync(
+            new EngineeringCommand(EngineeringCommandKind.Coder, ExecutableName, cliArgs, request.WorktreePath),
             ct).ConfigureAwait(false);
 
         var parsedSummary = ParseStructuredStreamSummary(cmdResult.StdOut, ExecutableName);

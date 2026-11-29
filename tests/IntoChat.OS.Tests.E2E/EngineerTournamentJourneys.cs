@@ -7,6 +7,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -80,9 +81,8 @@ public sealed class EngineerTournamentJourneys
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => new SandboxCommandRunner(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
+            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
         await using var services = serviceCollection.AddEngineering().BuildServiceProvider();

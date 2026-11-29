@@ -31,14 +31,13 @@ internal sealed record TrxParseResult(
 
 internal sealed partial class EngineerBuildVerifier(
     IConfiguration? configuration = null,
-    ISandboxCommandRunner? sandboxRunner = null,
+    IConfinedProcessRunner? confinedRunner = null,
     ILogger<EngineerBuildVerifier>? logger = null) : IEngineerBuildVerifier
 {
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>();
-    private readonly ISandboxCommandRunner _sandboxRunner = sandboxRunner
-        ?? new SandboxCommandRunner(
-            configuration: configuration,
-            logger: (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>());
+    private readonly EngineeringCommands _commands = new(
+        confinedRunner ?? ConfinedProcessRunners.ForCurrentPlatform(),
+        (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>());
 
     public Task<EngineerBuildReport> VerifyAsync(
         string worktreePath,
@@ -64,6 +63,13 @@ internal sealed partial class EngineerBuildVerifier(
         ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
         ArgumentNullException.ThrowIfNull(changedFiles);
 
+        // A leased git worktree is checked against its lease before anything runs inside it.
+        if (lease is not null
+            && (File.Exists(Path.Combine(worktreePath, ".git")) || Directory.Exists(Path.Combine(worktreePath, ".git"))))
+        {
+            await WorkTreeService.VerifyTripleGitLockAsync(lease, ct).ConfigureAwait(false);
+        }
+
         var sw = Stopwatch.StartNew();
         using var buildActivity = EngineerTelemetry.Source.StartActivity("engineer.build");
         buildActivity?.SetTag("engineer.files", changedFiles.Count);
@@ -71,19 +77,16 @@ internal sealed partial class EngineerBuildVerifier(
         var diagnostics = new List<string>();
         var warnings = 0;
         var errors = 0;
-        var useContainerVolumeSandbox = lease?.Backend == WorkTreeBackendKind.ContainerVolume;
 
         var buildProjects = DiscoverAffectedProjects(root, changedFiles);
         var dotnetBuildPassed = true;
         foreach (var csproj in buildProjects)
         {
-            var projectTarget = useContainerVolumeSandbox ? ToRelativeUnixPath(root, csproj) : csproj;
-            var res = await ExecuteVerificationToolAsync(
-                lease,
+            var res = await RunBuildCommandAsync(
                 "dotnet",
-                ["build", projectTarget, "-c", "Release", "--nologo", "--disable-build-servers", "-v", "minimal"],
+                ["build", csproj, "-c", "Release", "--nologo", "--disable-build-servers", "-v", "minimal"],
                 root,
-                relativeWorkingDir: null,
+                root,
                 ct).ConfigureAwait(false);
             var combined = res.StdOut + "\n" + res.StdErr;
             warnings += BuildWarningRegex().Matches(combined).Count;
@@ -101,18 +104,11 @@ internal sealed partial class EngineerBuildVerifier(
         var flutterDir = ResolveFlutterRoot(root);
         if (hasChangedDart && flutterDir is not null)
         {
-            var relFlutterDir = string.Equals(
-                Path.GetFullPath(flutterDir),
-                root,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
-                ? null
-                : ToRelativeUnixPath(root, flutterDir);
-            var analyze = await ExecuteVerificationToolAsync(
-                lease,
+            var analyze = await RunBuildCommandAsync(
                 "flutter",
                 ["analyze", "--no-pub"],
+                root,
                 flutterDir,
-                relFlutterDir,
                 ct).ConfigureAwait(false);
             var combined = analyze.StdOut + "\n" + analyze.StdErr;
             CollectDiagnosticLines(combined, diagnostics);
@@ -131,12 +127,9 @@ internal sealed partial class EngineerBuildVerifier(
         {
             foreach (var testProj in testProjects)
             {
-                var testTarget = useContainerVolumeSandbox ? ToRelativeUnixPath(root, testProj) : testProj;
-                var trxDir = useContainerVolumeSandbox
-                    ? Path.Combine(root, ".intochat-trx-" + Guid.NewGuid().ToString("N")[..8])
-                    : Path.Combine(Path.GetTempPath(), "intochat-trx-" + Guid.NewGuid().ToString("N")[..8]);
+                // The results folder sits inside the worktree: a confined test run can write nowhere else.
+                var trxDir = Path.Combine(root, ".intochat-trx-" + Guid.NewGuid().ToString("N")[..8]);
                 Directory.CreateDirectory(trxDir);
-                var trxDirArg = useContainerVolumeSandbox ? ToRelativeUnixPath(root, trxDir) : trxDir;
 
                 try
                 {
@@ -144,23 +137,22 @@ internal sealed partial class EngineerBuildVerifier(
                     string[] testArgs = isMtp
                         ?
                         [
-                            "test", "--project", testTarget, "-c", "Release",
-                            "--results-directory", trxDirArg,
+                            "test", "--project", testProj, "-c", "Release",
+                            "--results-directory", trxDir,
                             "--report-xunit-trx", "--report-xunit-trx-filename", "results.trx",
                         ]
                         :
                         [
-                            "test", testTarget, "-c", "Release", "--nologo", "--disable-build-servers", "-v", "minimal",
+                            "test", testProj, "-c", "Release", "--nologo", "--disable-build-servers", "-v", "minimal",
                             "--logger", "trx;LogFileName=results.trx",
-                            "--results-directory", trxDirArg,
+                            "--results-directory", trxDir,
                         ];
 
-                    var testRes = await ExecuteVerificationToolAsync(
-                        lease,
+                    var testRes = await RunBuildCommandAsync(
                         "dotnet",
                         testArgs,
                         root,
-                        relativeWorkingDir: null,
+                        root,
                         ct).ConfigureAwait(false);
                     var combined = testRes.StdOut + "\n" + testRes.StdErr;
                     CollectDiagnosticLines(combined, diagnostics);
@@ -217,32 +209,16 @@ internal sealed partial class EngineerBuildVerifier(
             Summary: summary);
     }
 
-    private async Task<(int ExitCode, string StdOut, string StdErr)> ExecuteVerificationToolAsync(
-        WorkTreeLease? lease,
+    // Every build, analyze and test run: confined, no network, the worktree its only writable tree.
+    private async Task<EngineeringCommandResult> RunBuildCommandAsync(
         string executable,
         IReadOnlyList<string> args,
-        string hostWorkingDir,
-        string? relativeWorkingDir,
+        string root,
+        string workingDirectory,
         CancellationToken ct)
-    {
-        if (lease is { Backend: WorkTreeBackendKind.ContainerVolume })
-        {
-            var sandboxResult = await _sandboxRunner.ExecuteAsync(
-                lease,
-                new SandboxCommandRequest(
-                    executable,
-                    args,
-                    RelativeWorkingDirectory: relativeWorkingDir,
-                    Timeout: TimeSpan.FromMinutes(3)),
-                ct).ConfigureAwait(false);
-            return (sandboxResult.ExitCode, sandboxResult.StdOut, sandboxResult.StdErr);
-        }
-
-        return await RunToolAsync(executable, args, hostWorkingDir, ct).ConfigureAwait(false);
-    }
-
-    private static string ToRelativeUnixPath(string root, string targetPath)
-        => Path.GetRelativePath(root, targetPath).Replace('\\', '/');
+        => await _commands.RunAsync(
+            new EngineeringCommand(EngineeringCommandKind.Build, executable, args, root, workingDirectory),
+            ct).ConfigureAwait(false);
 
     private static bool IsLiveCliVerificationEnabled(IConfiguration? cfg)
         => !string.Equals(cfg?["IntoChatOS:Engineer:RunTestSuites"], "false", StringComparison.OrdinalIgnoreCase);
@@ -692,24 +668,6 @@ internal sealed partial class EngineerBuildVerifier(
         }
 
         return (0, 0);
-    }
-
-    // A host-side build or test run: HostProcess scrubs the environment, drains both pipes and kills the tree after 3 minutes.
-    private static async Task<(int ExitCode, string StdOut, string StdErr)> RunToolAsync(
-        string executable,
-        IReadOnlyList<string> args,
-        string workingDir,
-        CancellationToken ct)
-    {
-        var result = await HostProcess.RunAsync(
-            new HostProcessRequest(executable, args)
-            {
-                WorkingDirectory = workingDir,
-                OutputEncoding = Encoding.UTF8,
-                Timeout = TimeSpan.FromMinutes(3),
-            },
-            ct).ConfigureAwait(false);
-        return (result.ExitCode, result.Output, result.Error);
     }
 
     [GeneratedRegex(@":\s*warning\s+[A-Z]+\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

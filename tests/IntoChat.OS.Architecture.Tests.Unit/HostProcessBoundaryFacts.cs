@@ -34,6 +34,26 @@ public sealed partial class HostProcessBoundaryFacts
             + string.Join('\n', offenders));
     }
 
+    [GeneratedRegex(@"\bHostProcess\s*\.\s*(?:RunAsync|Run|Detach)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex UnconfinedSpawn();
+
+    // The engineering pipeline runs code a coder just wrote and coder CLIs that act on their own: every one of those
+    // commands goes through EngineeringCommands and the Host's IConfinedProcessRunner, never an unconfined HostProcess.
+    [Fact]
+    public void TheWorkspaceModuleStartsCodersBuildsAndTestsOnlyThroughTheConfinedRunner()
+    {
+        var offenders = Repository.ProjectFiles("*.cs",
+                path => UnconfinedSpawn().IsMatch(File.ReadAllText(path)),
+                project => project.Name == "IntoChat.OS.Modules.Workspace")
+            .Select(Repository.ProjectKey)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(offenders.Length == 0,
+            "Run engineering commands through EngineeringCommands (IConfinedProcessRunner), not HostProcess:\n"
+            + string.Join('\n', offenders));
+    }
+
     [Fact]
     public void EveryAllowedSpawnSiteStillExists()
     {
