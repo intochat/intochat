@@ -137,7 +137,8 @@ public sealed class HybridMemoryFacts : IDisposable
         await memory.LinkEntities("billing-pipeline", "writes_to", "ledger-db");
 
         var pack = await memory.RecallPack("Why did invoice-worker fail?", activeScope: "repo:billing", limit: 5);
-        Assert.Contains(pack.RecalledItems, hit => hit.Text.Contains("ledger-db", StringComparison.Ordinal));
+        // The note two relations from the entity the query names is recalled itself, not only the entity the store's walk reached.
+        Assert.Contains(pack.RecalledItems, hit => hit.Kind == "preference" && hit.Text.Contains("TLS client certificates", StringComparison.Ordinal));
     }
 
     [Fact]

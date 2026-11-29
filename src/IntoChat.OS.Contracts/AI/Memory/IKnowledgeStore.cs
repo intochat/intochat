@@ -78,6 +78,9 @@ public interface IKnowledgeStore
 
     Task DeleteEdgeAsync(string sourceId, string targetId, string relation, CancellationToken ct = default);
 
+    [Description("Add the nodes and edges this store does not hold yet, in one write; a node or edge it already holds is kept as it is. Returns how many were added.")]
+    Task<int> AddMissingAsync(KnowledgeNode[] nodes, KnowledgeEdge[] edges, CancellationToken ct = default);
+
     // Subgraph & Associative Traversal
     [DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves]
     Task<KnowledgeGraphView> GetGraphViewAsync(string? rootId = null, int depth = 2, CancellationToken ct = default);

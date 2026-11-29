@@ -216,73 +216,6 @@ internal static class HybridMemoryScorer
         return (double)matched / queryTerms.Length;
     }
 
-    public static double GraphActivation(string document, string[]? noteEntities, string[] queryTerms, MemoryGraphEdge[] edges)
-    {
-        if (edges.Length == 0 || queryTerms.Length == 0)
-        {
-            return 0;
-        }
-
-        // Seed entities mentioned in the query (1-hop & 2-hop spreading activation).
-        var frontier = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        foreach (var edge in edges)
-        {
-            if (MatchesAny(edge.SourceEntity, queryTerms))
-            {
-                frontier[edge.SourceEntity] = 1.0;
-            }
-            if (MatchesAny(edge.TargetEntity, queryTerms))
-            {
-                frontier[edge.TargetEntity] = 1.0;
-            }
-        }
-
-        if (frontier.Count == 0)
-        {
-            return 0;
-        }
-
-        // 2-hop propagation with decay 0.65 per hop.
-        for (var hop = 0; hop < 2; hop++)
-        {
-            var snapshot = frontier.ToArray();
-            foreach (var (entity, activation) in snapshot)
-            {
-                foreach (var edge in edges)
-                {
-                    if (string.Equals(edge.SourceEntity, entity, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var next = activation * 0.65 * Math.Clamp(edge.Weight, 0.1, 2.0);
-                        if (!frontier.TryGetValue(edge.TargetEntity, out var current) || next > current)
-                        {
-                            frontier[edge.TargetEntity] = next;
-                        }
-                    }
-                    else if (string.Equals(edge.TargetEntity, entity, StringComparison.OrdinalIgnoreCase))
-                    {
-                        var next = activation * 0.65 * Math.Clamp(edge.Weight, 0.1, 2.0);
-                        if (!frontier.TryGetValue(edge.SourceEntity, out var current) || next > current)
-                        {
-                            frontier[edge.SourceEntity] = next;
-                        }
-                    }
-                }
-            }
-        }
-
-        double best = 0;
-        foreach (var (entity, activation) in frontier)
-        {
-            var hit = (noteEntities is not null && noteEntities.Any(e => string.Equals(e, entity, StringComparison.OrdinalIgnoreCase)))
-                || document.Contains(entity, StringComparison.OrdinalIgnoreCase);
-            if (hit && activation > best)
-            {
-                best = activation;
-            }
-        }
-        return Math.Clamp(best, 0.0, 1.0);
-    }
-
     public static bool ScopeMatches(string noteScope, string? activeScope)
     {
         if (string.IsNullOrWhiteSpace(noteScope))
@@ -297,8 +230,4 @@ internal static class HybridMemoryScorer
         return !string.IsNullOrWhiteSpace(activeScope)
             && string.Equals(noteScope, activeScope.Trim(), StringComparison.OrdinalIgnoreCase);
     }
-
-    private static bool MatchesAny(string entity, string[] queryTerms)
-        => queryTerms.Any(term => entity.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || term.Contains(entity, StringComparison.OrdinalIgnoreCase));
 }

@@ -11,6 +11,7 @@ using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Tests.Unit.Modules.AI;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.AI.Testing;
@@ -142,7 +143,8 @@ public sealed class Tier3_CrossFeaturePairwiseFacts
     public async Task TF14_KnowledgeStore_WithTestVerification_StoresAndValidatesRegressionGraph()
     {
         // F16 (Canonical Memory with Graph UI) + F20 (Reusable Testing Framework)
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         var verifier = new InMemoryTestVerificationService();
 
         var testRun = await verifier.RunTargetedSuiteAsync(new TestExecutionRequest("Tier2_BoundaryCorner"));

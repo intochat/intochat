@@ -196,7 +196,7 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
         var memory = SiloNeurons.Get<IMemory>(fixture.Services, $"{brain}/memory");
         await memory.RememberFact("architecture", "MediaProcessingService persists assets to BlobStorageS3 via cuda worker.", importance: 9);
 
-        var store = new InMemoryKnowledgeStore();
+        var store = SiloNeurons.Get<IKnowledgeStore>(fixture.Services, $"{brain}/scenario-topology");
         var nodes = new[]
         {
             new KnowledgeNode("gateway", "ApiGateway", "Entrypoint", new Dictionary<string, string> { ["protocol"] = "https" }),
