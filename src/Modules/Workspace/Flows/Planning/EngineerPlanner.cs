@@ -43,11 +43,6 @@ internal sealed partial class EngineerPlanner(
         "TestResults",
     };
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true,
-    };
-
     private static readonly string[] DeadOrLegacyMarkers =
     [
         "legacy",

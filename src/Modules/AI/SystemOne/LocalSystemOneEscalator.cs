@@ -2,14 +2,15 @@ using System.Globalization;
 using DigitalBrain.Log;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
-using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.SystemOne;
 
 // Local System-2 fallback for SystemOneNeuron when VENN abstains and no hosted TypeSafe
 // endpoint is configured. Uses the brain's already-loaded chat model (e.g. gemma4:12b)
-// with a compact JSON-only decision prompt so System One works out-of-the-box on Day 1.
+// through IModelInference with a compact JSON-only decision prompt so System One works out-of-the-box on Day 1.
 internal static class LocalSystemOneEscalator
 {
     private const string SystemPrompt =
@@ -21,49 +22,50 @@ internal static class LocalSystemOneEscalator
         + "For noul questions return {\"noul\":0.0-1.0}.";
 
     internal static async Task<SystemOneResult?> TryAskAsync(
-        ModelCatalog? catalog,
+        IModelInference? inference,
         string brainId,
         SystemOneRequest request,
         CancellationToken ct)
     {
-        if (catalog is null || request.Questions.Count == 0)
+        if (inference is null || request.Questions.Count == 0)
         {
             return null;
         }
 
-        ResolvedModel resolved;
-        IChatClient client;
+        ModelDescriptor descriptor;
         try
         {
-            resolved = await catalog.Decide(brainId, ModelRole.Chat, requiresTools: false, ct: ct).ConfigureAwait(false);
-            if (resolved.Provider == AiProvider.Device)
+            descriptor = await inference.Describe(null, null, ct, brainId).ConfigureAwait(false);
+            if (descriptor.Provider == nameof(AiProvider.Device))
             {
                 return null;
             }
-            client = await catalog.CreateClient(resolved, ct, invokesTools: false).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is NoProviderConfiguredException or ProviderUnavailableException or InvalidOperationException)
         {
             return null;
         }
 
-        var prompt = BuildPrompt(request);
-        var options = new ChatOptions
+        InferenceResult? last = null;
+        IReadOnlyDictionary<string, JsonElement> reply;
+        try
         {
-            Temperature = 0f,
-            ResponseFormat = ChatResponseFormat.Json,
-        };
+            // A classifier is not asked twice: a reply it cannot read leaves the questions unanswered.
+            reply = await ModelReply.Ask((inner, token) => inference.Generate(inner, null, token, brainId), descriptor,
+                [new AiMessage("system", [new AiText(SystemPrompt)]), new AiMessage("user", [new AiText(BuildPrompt(request))])],
+                SystemOneJson.Default.DictionaryStringJsonElement, maxCorrections: 0, ct,
+                options: descriptor.Temperature == CapabilitySupport.Supported ? new InferenceOptions(Temperature: 0f) : null,
+                observe: result => last = result).ConfigureAwait(false);
+        }
+        catch (InvalidDataException error)
+        {
+            IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(LocalSystemOneEscalator)).LogSwallowed(error, "malformed System One escalation output");
+            reply = new Dictionary<string, JsonElement>();
+        }
 
-        var response = await client.GetResponseAsync(
-            [new ChatMessage(ChatRole.System, SystemPrompt), new ChatMessage(ChatRole.User, prompt)],
-            options,
-            ct).ConfigureAwait(false);
-
-        var raw = response.Text ?? string.Empty;
-        var answers = ParseAnswers(raw, request.Questions);
-        var inputTokens = (int)(response.Usage?.InputTokenCount ?? 0);
-        var outputTokens = (int)(response.Usage?.OutputTokenCount ?? 0);
-        return new SystemOneResult(resolved.Model, answers, inputTokens, outputTokens);
+        var answers = ParseAnswers(reply, request.Questions);
+        return new SystemOneResult(last?.Model ?? descriptor.Model, answers,
+            (int)(last?.Usage?.InputTokens ?? 0), (int)(last?.Usage?.OutputTokens ?? 0));
     }
 
     internal static string BuildPrompt(SystemOneRequest request)
@@ -110,93 +112,66 @@ internal static class LocalSystemOneEscalator
     }
 
     internal static Dictionary<string, SystemOneAnswer> ParseAnswers(
-        string raw,
+        IReadOnlyDictionary<string, JsonElement> reply,
         IReadOnlyDictionary<string, SystemOneQuestion> questions)
     {
         var result = new Dictionary<string, SystemOneAnswer>(StringComparer.Ordinal);
-        var json = ExtractJsonObject(raw);
-        if (string.IsNullOrWhiteSpace(json))
+        foreach (var (key, question) in questions)
         {
-            return result;
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            if (!reply.TryGetValue(key, out var elem))
             {
-                return result;
+                continue;
             }
 
-            foreach (var (key, question) in questions)
+            switch (question)
             {
-                if (!doc.RootElement.TryGetProperty(key, out var elem))
-                {
-                    continue;
-                }
-
-                switch (question)
-                {
-                    case SystemOneQuestion.Choice choice:
+                case SystemOneQuestion.Choice choice:
+                    {
+                        var picked = elem.ValueKind == JsonValueKind.String
+                            ? elem.GetString()
+                            : TryGetString(elem, "choice") ?? TryGetString(elem, "value");
+                        if (string.IsNullOrWhiteSpace(picked) || !choice.Criteria.ContainsKey(picked))
                         {
-                            var picked = elem.ValueKind == JsonValueKind.String
-                                ? elem.GetString()
-                                : TryGetString(elem, "choice") ?? TryGetString(elem, "value");
-                            if (string.IsNullOrWhiteSpace(picked) || !choice.Criteria.ContainsKey(picked))
-                            {
-                                continue;
-                            }
-                            var conf = Math.Clamp(TryGetDouble(elem, "confidence") ?? 0.75, 0.0, 1.0);
-                            result[key] = new SystemOneAnswer.Choice(
-                                picked,
-                                new Dictionary<string, double>(StringComparer.Ordinal) { [picked] = conf },
-                                conf);
-                            break;
+                            continue;
                         }
-                    case SystemOneQuestion.Score:
+                        var conf = Math.Clamp(TryGetDouble(elem, "confidence") ?? 0.75, 0.0, 1.0);
+                        result[key] = new SystemOneAnswer.Choice(
+                            picked,
+                            new Dictionary<string, double>(StringComparer.Ordinal) { [picked] = conf },
+                            conf);
+                        break;
+                    }
+                case SystemOneQuestion.Score:
+                    {
+                        var val = elem.ValueKind == JsonValueKind.Number
+                            ? elem.GetDouble()
+                            : TryGetDouble(elem, "score") ?? TryGetDouble(elem, "value");
+                        if (val is null)
                         {
-                            var val = elem.ValueKind == JsonValueKind.Number
-                                ? elem.GetDouble()
-                                : TryGetDouble(elem, "score") ?? TryGetDouble(elem, "value");
-                            if (val is null)
-                            {
-                                continue;
-                            }
-                            var conf = Math.Clamp(TryGetDouble(elem, "confidence") ?? 0.75, 0.0, 1.0);
-                            result[key] = new SystemOneAnswer.Score(val.Value, [], conf);
-                            break;
+                            continue;
                         }
-                    case SystemOneQuestion.Noul:
+                        var conf = Math.Clamp(TryGetDouble(elem, "confidence") ?? 0.75, 0.0, 1.0);
+                        result[key] = new SystemOneAnswer.Score(val.Value, [], conf);
+                        break;
+                    }
+                case SystemOneQuestion.Noul:
+                    {
+                        var val = elem.ValueKind == JsonValueKind.Number
+                            ? elem.GetDouble()
+                            : elem.ValueKind == JsonValueKind.True ? 1.0
+                            : elem.ValueKind == JsonValueKind.False ? 0.0
+                            : TryGetDouble(elem, "noul") ?? TryGetDouble(elem, "value");
+                        if (val is null)
                         {
-                            var val = elem.ValueKind == JsonValueKind.Number
-                                ? elem.GetDouble()
-                                : elem.ValueKind == JsonValueKind.True ? 1.0
-                                : elem.ValueKind == JsonValueKind.False ? 0.0
-                                : TryGetDouble(elem, "noul") ?? TryGetDouble(elem, "value");
-                            if (val is null)
-                            {
-                                continue;
-                            }
-                            result[key] = new SystemOneAnswer.Noul(Math.Clamp(val.Value, 0.0, 1.0));
-                            break;
+                            continue;
                         }
-                }
+                        result[key] = new SystemOneAnswer.Noul(Math.Clamp(val.Value, 0.0, 1.0));
+                        break;
+                    }
             }
-        }
-        catch (JsonException error)
-        {
-            // Malformed LLM output simply leaves abstained keys unanswered.
-            IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(LocalSystemOneEscalator)).LogSwallowed(error, "malformed System One escalation output");
         }
 
         return result;
-    }
-
-    private static string? ExtractJsonObject(string raw)
-    {
-        var start = raw.IndexOf('{');
-        var end = raw.LastIndexOf('}');
-        return start >= 0 && end > start ? raw[start..(end + 1)] : null;
     }
 
     private static string? TryGetString(JsonElement elem, string prop)
@@ -221,3 +196,7 @@ internal static class LocalSystemOneEscalator
         return null;
     }
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(Dictionary<string, JsonElement>))]
+internal sealed partial class SystemOneJson : JsonSerializerContext;

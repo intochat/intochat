@@ -122,7 +122,7 @@ public sealed class HelloWorldUnitFacts
     {
         const string goal = "Create a Hello World app where clicking a button makes 'Hello, IntoChat OS!' appear (or toggles visibility)";
         var unitJson = await OfflineUnitSynthesizer.CompleteAsync("", goal, Ct);
-        var authored = ModelReply.Parse<AuthoredUnit>(unitJson);
+        var authored = IntoChat.OS.Modules.AI.Models.ModelReply.Parse(unitJson, CatalogContractsJson.Default.AuthoredUnit);
 
         Assert.Equal("hello.world", authored.Alias);
         Assert.Empty(authored.Needs.Slots);

@@ -2,6 +2,7 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Flows;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
@@ -141,14 +142,11 @@ public abstract class AgentFlow<T>(AgentStepOptions? options = null) : Flow<T> w
             ? "the agent run was cancelled"
             : (run.Error ?? "the agent run failed");
 
-    // The JSON object in a model reply: from the first '{' to the last '}', so a fenced or prefaced reply still parses.
-    internal static TReply? ParseReply<TReply>(string step, string? reply, JsonSerializerOptions options)
+    // The JSON object in an agent's reply, read by ModelReply: a fenced or prefaced reply still parses, one with none fails the step.
+    internal static JsonElement ParseReply(string step, string? reply)
     {
         var text = reply ?? throw new FlowFailed(step, "the agent did not reply");
-        var start = text.IndexOf('{', StringComparison.Ordinal);
-        var end = text.LastIndexOf('}');
-        if (start < 0 || end < start) { throw new FlowFailed(step, $"the agent's reply is not JSON: {text}"); }
-        try { return JsonSerializer.Deserialize<TReply>(text[start..(end + 1)], options); }
-        catch (JsonException error) { throw new FlowFailed(step, $"the agent's reply is not valid JSON: {error.Message}"); }
+        try { return ModelReply.Object(text); }
+        catch (InvalidDataException error) { throw new FlowFailed(step, $"the agent's reply is not JSON: {error.Message}"); }
     }
 }

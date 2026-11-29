@@ -1,6 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.SystemOne;
 using IntoChat.OS.Modules.AI.Venn;
 
@@ -135,7 +136,7 @@ public sealed class VennSystemOneFacts
         };
 
         var json = """{"route":{"choice":"settings","confidence":0.92},"urgency":{"score":0.8,"confidence":0.85},"needs_tools":{"noul":0.1}}""";
-        var parsed = LocalSystemOneEscalator.ParseAnswers(json, questions);
+        var parsed = LocalSystemOneEscalator.ParseAnswers(ModelReply.Parse(json, SystemOneJson.Default.DictionaryStringJsonElement), questions);
 
         var route = Assert.IsType<SystemOneAnswer.Choice>(parsed["route"]);
         Assert.Equal("settings", route.Value);

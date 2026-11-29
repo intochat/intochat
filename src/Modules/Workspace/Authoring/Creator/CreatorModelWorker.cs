@@ -23,17 +23,14 @@ internal static class CreatorModel
         or TimeoutException
         or ProviderUnavailableException;
 
-    public static async Task<string> Complete(IServiceProvider neurons, string brainId, string? model, string system, string prompt, CancellationToken cancellationToken = default)
+    // The descriptor of the model a call with this selection lands on; null when it falls back to the card's model neuron,
+    // which does not say, so a caller sends no response schema to it.
+    public static Task<ModelDescriptor?> Describe(IServiceProvider neurons, string brainId, string? model, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
-        var request = new InferenceRequest(
-        [
-            new AiMessage("system", [new AiText(system)]),
-            new AiMessage("user", [new AiText(prompt)]),
-        ]);
-        var result = await InvokeAsync(neurons, brainId, model, request, requiresTools: false, cancellationToken).ConfigureAwait(false);
-        return string.Concat(result.Messages.SelectMany(message => message.Content).OfType<AiText>().Select(content => content.Text)).Trim();
+        return InvokeAsync(neurons, brainId, model, requiresTools: false,
+            static resolved => Task.FromResult<ModelDescriptor?>(resolved.Descriptor), static _ => Task.FromResult<ModelDescriptor?>(null), cancellationToken);
     }
 
     public static Task<InferenceResult> Generate(IServiceProvider neurons, string brainId, string? model, InferenceRequest request, CancellationToken cancellationToken = default)
@@ -41,15 +38,25 @@ internal static class CreatorModel
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentNullException.ThrowIfNull(request);
-        return InvokeAsync(neurons, brainId, model, request, requiresTools: request.Tools is { Count: > 0 }, cancellationToken);
+        return InvokeAsync(neurons, brainId, model, requiresTools: request.Tools is { Count: > 0 },
+            resolved => resolved.GenerateAsync(Fitted(request, resolved.Descriptor), cancellationToken),
+            llm => llm.Generate(request with { Options = request.Options is { } options ? options with { ResponseSchemaJson = null } : null }, cancellationToken),
+            cancellationToken);
     }
 
-    private static async Task<InferenceResult> InvokeAsync(
+    // A fallback candidate may not take the response schema the first candidate's descriptor offered; the prompt still asks for JSON.
+    private static InferenceRequest Fitted(InferenceRequest request, ModelDescriptor descriptor)
+        => request.Options is { ResponseSchemaJson: not null } options && descriptor.StructuredOutput != CapabilitySupport.Supported
+            ? request with { Options = options with { ResponseSchemaJson = null } }
+            : request;
+
+    private static async Task<T> InvokeAsync<T>(
         IServiceProvider neurons,
         string brainId,
         string? model,
-        InferenceRequest request,
         bool requiresTools,
+        Func<ModelCatalog.ResolvedRoleClient, Task<T>> resolvedCall,
+        Func<ILLM, Task<T>> cardCall,
         CancellationToken ct)
     {
         var explicitModel = string.IsNullOrWhiteSpace(model) || string.Equals(model.Trim(), AutoModel, StringComparison.OrdinalIgnoreCase)
@@ -75,7 +82,7 @@ internal static class CreatorModel
                     invokesTools: false,
                     ct: ct).ConfigureAwait(false);
 
-                return await resolved.GenerateAsync(request, ct).ConfigureAwait(false);
+                return await resolvedCall(resolved).ConfigureAwait(false);
             }
             catch (Exception error) when (!ct.IsCancellationRequested && IsRecoverableProviderError(error))
             {
@@ -89,7 +96,7 @@ internal static class CreatorModel
 
         if (explicitModel is not null && KnownModels.Find(explicitModel) is { } card)
         {
-            return await SiloNeurons.Get<ILLM>(neurons, ILLM.Key(brainId, card.Id)).Generate(request, ct).ConfigureAwait(false);
+            return await cardCall(SiloNeurons.Get<ILLM>(neurons, ILLM.Key(brainId, card.Id))).ConfigureAwait(false);
         }
 
         throw new InvalidOperationException(
@@ -105,15 +112,15 @@ internal static class CreatorModel
 // The Creator's model calls, as a seam: a scripted model stands here in facts.
 internal interface ICreatorModel
 {
-    Task<string> Complete(string brainId, string model, string system, string prompt, CancellationToken ct);
+    Task<ModelDescriptor?> Describe(string brainId, string model, CancellationToken ct);
 
     Task<InferenceResult> Generate(string brainId, string model, InferenceRequest request, CancellationToken ct);
 }
 
 internal sealed class SiloCreatorModel(IServiceProvider neurons) : ICreatorModel
 {
-    public Task<string> Complete(string brainId, string model, string system, string prompt, CancellationToken ct)
-        => CreatorModel.Complete(neurons, brainId, model, system, prompt, ct);
+    public Task<ModelDescriptor?> Describe(string brainId, string model, CancellationToken ct)
+        => CreatorModel.Describe(neurons, brainId, model, ct);
 
     public Task<InferenceResult> Generate(string brainId, string model, InferenceRequest request, CancellationToken ct)
         => CreatorModel.Generate(neurons, brainId, model, request, ct);

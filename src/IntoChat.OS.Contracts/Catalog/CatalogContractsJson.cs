@@ -9,4 +9,5 @@ namespace IntoChat.OS.Modules.Apps;
 [JsonSerializable(typeof(Audience))]
 [JsonSerializable(typeof(AppTile))]
 [JsonSerializable(typeof(AppTile[]))]
+[JsonSerializable(typeof(AuthoredUnit))]
 public sealed partial class CatalogContractsJson : JsonSerializerContext;

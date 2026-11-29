@@ -118,7 +118,7 @@ public sealed class BtcAlertUnitFacts
             }
             """;
 
-        var unit = ModelReply.Parse<AuthoredUnit>(authoredJson);
+        var unit = IntoChat.OS.Modules.AI.Models.ModelReply.Parse(authoredJson, CatalogContractsJson.Default.AuthoredUnit);
         Assert.Equal(3, unit.Needs.Slots.Count);
         var parsed = ScenarioSteps.Parse(unit.Scenarios[0]);
         Assert.Equal(["market", "notify", "vault"], parsed.Fakes.Slots);

@@ -1,10 +1,12 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Web;
@@ -325,6 +327,7 @@ internal sealed class TaskWorkerFlow(AgentStepOptions? options = null) : AgentFl
 
     private sealed record WorkerReply(string? Summary, TaskAskPrompt? Ask, TaskArtifactLink[] Artifacts);
 
+    // The worker's JSON reply read by ModelReply; a reply that holds no usable object is kept as the prose summary.
     private static WorkerReply ParseWorkerReply(string? reply)
     {
         if (string.IsNullOrWhiteSpace(reply))
@@ -332,72 +335,25 @@ internal sealed class TaskWorkerFlow(AgentStepOptions? options = null) : AgentFl
             return new WorkerReply(null, null, []);
         }
 
-        var start = reply.IndexOf('{', StringComparison.Ordinal);
-        var end = reply.LastIndexOf('}');
-        if (start < 0 || end < start)
+        WorkerReplyJson parsed;
+        try { parsed = ModelReply.Parse(reply, TaskWorkerJson.Default.WorkerReplyJson); }
+        catch (InvalidDataException) { return new WorkerReply(reply.Trim(), null, []); }
+
+        TaskAskPrompt? ask = null;
+        var options = (parsed.Ask?.Options ?? []).OfType<string>().Where(static option => !string.IsNullOrWhiteSpace(option)).ToArray();
+        if (parsed.Ask?.Question is { } question && !string.IsNullOrWhiteSpace(question) && options.Length >= 2)
         {
-            return new WorkerReply(reply.Trim(), null, []);
+            var recommended = parsed.Ask.RecommendedIndex is { } index && index >= 0 && index < options.Length ? index : (int?)null;
+            ask = new TaskAskPrompt(question.Trim(), options, recommended);
         }
 
-        try
-        {
-            using var doc = JsonDocument.Parse(reply[start..(end + 1)]);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return new WorkerReply(reply.Trim(), null, []);
-            }
-
-            var root = doc.RootElement;
-            string? summary = root.TryGetProperty("summary", out var s) && s.ValueKind == JsonValueKind.String
-                ? s.GetString()
-                : null;
-
-            TaskAskPrompt? ask = null;
-            if (root.TryGetProperty("ask", out var askEl) && askEl.ValueKind == JsonValueKind.Object)
-            {
-                var q = askEl.TryGetProperty("question", out var qEl) && qEl.ValueKind == JsonValueKind.String
-                    ? qEl.GetString()
-                    : null;
-                var opts = askEl.TryGetProperty("options", out var oEl) && oEl.ValueKind == JsonValueKind.Array
-                    ? oEl.EnumerateArray().Where(static e => e.ValueKind == JsonValueKind.String).Select(static e => e.GetString() ?? "").Where(static x => !string.IsNullOrWhiteSpace(x)).ToArray()
-                    : [];
-                int? rec = askEl.TryGetProperty("recommendedIndex", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt32(out var idx)
-                    ? idx
-                    : null;
-                if (!string.IsNullOrWhiteSpace(q) && opts.Length >= 2)
-                {
-                    if (rec is { } r && (r < 0 || r >= opts.Length)) { rec = null; }
-                    ask = new TaskAskPrompt(q.Trim(), opts, rec);
-                }
-            }
-
-            var artifacts = new List<TaskArtifactLink>();
-            if (root.TryGetProperty("artifacts", out var artEl) && artEl.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in artEl.EnumerateArray())
-                {
-                    if (item.ValueKind != JsonValueKind.Object) { continue; }
-                    var kind = item.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
-                    var label = item.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String
-                        ? l.GetString()
-                        : (item.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null);
-                    var uri = item.TryGetProperty("uri", out var u) && u.ValueKind == JsonValueKind.String
-                        ? u.GetString()
-                        : (item.TryGetProperty("reference", out var rf) && rf.ValueKind == JsonValueKind.String ? rf.GetString() : null);
-                    var sha = item.TryGetProperty("commitSha", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
-                    if (!string.IsNullOrWhiteSpace(kind) && !string.IsNullOrWhiteSpace(label) && !string.IsNullOrWhiteSpace(uri))
-                    {
-                        artifacts.Add(new TaskArtifactLink(kind.Trim(), label.Trim(), uri.Trim(), string.IsNullOrWhiteSpace(sha) ? null : sha.Trim()));
-                    }
-                }
-            }
-
-            return new WorkerReply(summary, ask, [.. artifacts]);
-        }
-        catch (JsonException)
-        {
-            return new WorkerReply(reply.Trim(), null, []);
-        }
+        var artifacts = (parsed.Artifacts ?? [])
+            .Select(static item => (item.Kind, Label: item.Label ?? item.Title, Uri: item.Uri ?? item.Reference, item.CommitSha))
+            .Where(static item => !string.IsNullOrWhiteSpace(item.Kind) && !string.IsNullOrWhiteSpace(item.Label) && !string.IsNullOrWhiteSpace(item.Uri))
+            .Select(static item => new TaskArtifactLink(item.Kind!.Trim(), item.Label!.Trim(), item.Uri!.Trim(),
+                string.IsNullOrWhiteSpace(item.CommitSha) ? null : item.CommitSha.Trim()))
+            .ToArray();
+        return new WorkerReply(parsed.Summary, ask, artifacts);
     }
 
     private static readonly ILogger ConsoleLogger = OsConsoleLog.For<TaskWorkerFlow>();
@@ -474,3 +430,14 @@ internal sealed class TaskWorkerFlow(AgentStepOptions? options = null) : AgentFl
         }
     }
 }
+
+internal sealed record WorkerReplyJson(string? Summary, WorkerAskJson? Ask, WorkerArtifactJson[]? Artifacts);
+
+internal sealed record WorkerAskJson(string? Question, string?[]? Options, int? RecommendedIndex);
+
+// An artifact's label may come as title and its uri as reference.
+internal sealed record WorkerArtifactJson(string? Kind, string? Label, string? Title, string? Uri, string? Reference, string? CommitSha);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(WorkerReplyJson))]
+internal sealed partial class TaskWorkerJson : JsonSerializerContext;
