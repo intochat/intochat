@@ -7,7 +7,6 @@ using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class EdgeGrantsCacheAdversarialFacts
 {
     private static Caller CreateAppCaller(string appKey, string brain = "test-brain")
@@ -17,7 +16,7 @@ public sealed class EdgeGrantsCacheAdversarialFacts
     public async Task CrossBrain_ConnectionBinding_PreventsForeignBrainImpersonation()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cache = EdgeGrantsCache.Current;
+        var cache = new EdgeGrantsCache();
         var brainAlpha = "brain-alpha";
         var brainBeta = "brain-beta";
         cache.Invalidate(brainAlpha);
@@ -43,7 +42,7 @@ public sealed class EdgeGrantsCacheAdversarialFacts
     public async Task ConnectionUnbinding_ProperlyRevokesAccess()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cache = EdgeGrantsCache.Current;
+        var cache = new EdgeGrantsCache();
         var brain = "binding-revoke-brain";
         cache.Invalidate(brain);
 
@@ -66,7 +65,7 @@ public sealed class EdgeGrantsCacheAdversarialFacts
     public async Task ConcurrentHighLoad_MixedOperations_NoDeadlockOrCorruption()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cache = EdgeGrantsCache.Current;
+        var cache = new EdgeGrantsCache();
         var brain = "stress-mixed-ops-brain";
         cache.Invalidate(brain);
 
@@ -122,7 +121,7 @@ public sealed class EdgeGrantsCacheAdversarialFacts
     public async Task CrossBrain_ForeignConnectionImpersonation_AdversarialMatrix()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cache = EdgeGrantsCache.Current;
+        var cache = new EdgeGrantsCache();
 
         var alphaBrain = "brain-matrix-alpha";
         var betaBrain = "brain-matrix-beta";

@@ -225,7 +225,7 @@ public sealed class PresenceProofAndEdgeAuthFacts
     public async Task GrantPolicySource_AllowsProvenPersonInOpenPosture_WhileZeroTokenGuardStillDeniesVault()
     {
         var identity = new StubIdentityClient();
-        var mirror = new AuthorityMirror();
+        var mirror = new AuthorityMirror(new EdgeGrantsCache());
         var auth = Options.Create(new AuthOptions { Posture = IdentityPosture.Open });
         var source = new GrainGrantPolicySource(identity, mirror, auth);
         var stage = new GrantCallFilterStage(source);

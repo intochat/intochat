@@ -51,7 +51,7 @@ public sealed class GrantsNeuron(IEdgeGrantsCache? edgeCache = null) : Neuron<Gr
             Version = nextVersion,
         };
         await Save(nextState, new GrantsChanged(nextVersion));
-        (edgeCache ?? EdgeGrantsCache.Current).Invalidate(Id.Brain.Value);
+        edgeCache?.Invalidate(Id.Brain.Value);
     }
 
     public async Task Revoke(string grantId)
@@ -71,7 +71,7 @@ public sealed class GrantsNeuron(IEdgeGrantsCache? edgeCache = null) : Neuron<Gr
             Version = nextVersion,
         };
         await Save(nextState, new GrantsChanged(nextVersion));
-        (edgeCache ?? EdgeGrantsCache.Current).Invalidate(Id.Brain.Value);
+        edgeCache?.Invalidate(Id.Brain.Value);
     }
 
     public async Task<Grant[]> List()

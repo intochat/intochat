@@ -11,9 +11,9 @@ namespace IntoChat.OS.Modules.Identity.Connections;
 // R146/R155 + R6.3: an app shared into another brain uses a shared connection only as the owner's
 // connection or EdgeGrantsCache recorded it (IConnection.ShareWith the app's principal, or its ShareInto alias).
 internal sealed class ConnectionBindings(AuthorityNeurons neurons, IIdentityClient identity, ICallerAmbient callers, EdgeAuthority edge,
-    IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache? edgeCache = null) : IConnectionBindings
+    IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache edgeCache) : IConnectionBindings
 {
-    private readonly IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache _edgeCache = edgeCache ?? IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache.Current;
+    private readonly IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache _edgeCache = edgeCache ?? throw new ArgumentNullException(nameof(edgeCache));
 
     public async ValueTask<bool> IsBound(string connectionKey, CancellationToken cancellationToken = default)
     {

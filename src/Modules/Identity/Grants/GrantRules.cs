@@ -108,8 +108,8 @@ public static class GrantRules
         return false;
     }
 
-    // connectionBound: the caller's awaited answer; without one the cache is asked synchronously, which a grain turn must not do.
-    public static CallDecision? Evaluate(Caller? caller, CallRequest request, Member? member, IReadOnlyList<Grant> grants, PrincipalSet principals, bool? connectionBound = null)
+    // connectionBound: the caller's awaited answer from the edge grants cache (a grain turn must not ask it synchronously).
+    public static CallDecision? Evaluate(Caller? caller, CallRequest request, Member? member, IReadOnlyList<Grant> grants, PrincipalSet principals, bool connectionBound = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (caller is null)
@@ -137,7 +137,7 @@ public static class GrantRules
         Member? member,
         IReadOnlyList<Grant> grants,
         PrincipalSet principals,
-        bool? connectionBound = null)
+        bool connectionBound = false)
     {
         ArgumentNullException.ThrowIfNull(principals);
         grants ??= [];
@@ -162,7 +162,7 @@ public static class GrantRules
 
         // An agent reaches everything through grants only: no connection-bound shortcut, no own-target allowance.
         var isAgent = caller.Actor is Actor.Agent;
-        if (!isAgent && semanticTypeIds.Count == 0 && (connectionBound ?? EdgeGrantsCache.Current.IsConnectionBound(caller, targetNeuron)))
+        if (!isAgent && semanticTypeIds.Count == 0 && connectionBound)
         {
             return CallDecision.Allow();
         }
@@ -231,7 +231,7 @@ public static class GrantRules
         "AddMissingAsync",
     };
 
-    // The store contract as each admission path names it: the in-process stage by its type name, the silo filter by its neuron alias.
+    // The store contract by its neuron alias, as admission names it, or by its type name.
     private static readonly string[] StoreContractNames = ["IKnowledgeStore.", "ai.knowledge-store."];
 
     internal static string? ViaOwnMemory(Caller caller, string target, string? operation)

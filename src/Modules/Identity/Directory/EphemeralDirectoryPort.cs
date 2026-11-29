@@ -25,22 +25,22 @@ public sealed class EphemeralDirectoryPort : IIdentityDirectoryPort
     private readonly EdgeAuthority? _edge;
     private readonly EphemeralBrainRegistry? _ephemeral;
     private readonly IBrainBirths? _births;
-    private readonly IEdgeGrantsCache? _edgeCache;
+    private readonly IEdgeGrantsCache _edgeCache;
 
     internal EphemeralDirectoryPort(
         LocalDirectoryPort inner,
+        IEdgeGrantsCache edgeCache,
         ICallerAmbient? callers = null,
         EdgeAuthority? edge = null,
         EphemeralBrainRegistry? ephemeral = null,
-        IBrainBirths? births = null,
-        IEdgeGrantsCache? edgeCache = null)
+        IBrainBirths? births = null)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+        _edgeCache = edgeCache ?? throw new ArgumentNullException(nameof(edgeCache));
         _callers = callers;
         _edge = edge;
         _ephemeral = ephemeral;
         _births = births;
-        _edgeCache = edgeCache;
     }
 
     private async Task<T> AsPlatform<T>(Func<Task<T>> call)
@@ -185,6 +185,7 @@ public static class OsDirectoryHosting
     public static IServiceCollection AddOsDirectoryPort(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddEdgeGrantsCache();
         services.TryAddSingleton(sp => new LocalDirectoryPort(
             (contract, key) => SiloNeurons.Get(sp, contract, key),
             sp.GetService<TimeProvider>(),
@@ -192,11 +193,11 @@ public static class OsDirectoryHosting
             sp.GetService<EdgeAuthority>()));
         services.TryAddSingleton(sp => new EphemeralDirectoryPort(
             sp.GetRequiredService<LocalDirectoryPort>(),
+            sp.GetRequiredService<IEdgeGrantsCache>(),
             sp.GetService<ICallerAmbient>(),
             sp.GetService<EdgeAuthority>(),
             sp.GetService<EphemeralBrainRegistry>(),
-            sp.GetService<IBrainBirths>(),
-            sp.GetService<IEdgeGrantsCache>()));
+            sp.GetService<IBrainBirths>()));
         services.TryAddSingleton<IIdentityDirectoryPort>(sp => sp.GetRequiredService<EphemeralDirectoryPort>());
         return services;
     }

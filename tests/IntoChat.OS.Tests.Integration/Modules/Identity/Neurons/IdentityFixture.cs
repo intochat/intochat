@@ -25,6 +25,7 @@ public sealed class IdentityFixture : BothRuntimesFixture
             Posture = IdentityPosture.Open,
             TrustedIssuers = [new TrustedIssuer { Name = "known-issuer", Audience = "https://os.local" }],
         }));
+        services.TryAddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.TryAddSingleton<AuthorityMirror>();
         services.TryAddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
     }
@@ -42,6 +43,7 @@ public sealed class IdentityFixture : BothRuntimesFixture
             Posture = IdentityPosture.Open,
             TrustedIssuers = [new TrustedIssuer { Name = "known-issuer", Audience = "https://os.local" }],
         }));
+        services.TryAddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.TryAddSingleton<AuthorityMirror>();
         services.TryAddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
         services.TryAddSingleton<AuthorityNeurons>();

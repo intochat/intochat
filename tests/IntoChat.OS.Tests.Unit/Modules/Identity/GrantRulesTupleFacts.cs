@@ -6,7 +6,6 @@ using IntoChat.OS.Modules.Identity.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class GrantRulesTupleFacts
 {
     private static Caller App(string key) => IntoChat.OS.Tests.TestEdge.Authority.App(key, new Actor.Person("test-user", "test-user"), new BrainId("test-brain"));

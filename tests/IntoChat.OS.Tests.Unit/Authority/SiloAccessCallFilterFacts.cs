@@ -41,7 +41,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task SelfTargetedOrleansGrainTimerTick_IsAdmitted_AndEntersSiloOrigin()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var grainId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var observedOrigin = false;
         var context = new CallContext(
@@ -65,7 +65,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_WireSerializableInvokerWithSelfSourceId_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var grainId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var context = new CallContext(
             targetId: grainId,
@@ -82,7 +82,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_NullRequestWithSelfSourceId_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var grainId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var context = new CallContext(
             targetId: grainId,
@@ -99,7 +99,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_DifferentSourceId_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var targetId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var otherSource = GrainId.Create("client", "external-caller");
         var context = new CallContext(targetId, otherSource, new DummyGrain(), OrleansTimerInvokeMethod, CreateInternalTimerTickInvoker());
@@ -112,7 +112,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_NullSourceId_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var targetId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var context = new CallContext(targetId, sourceId: null, new DummyGrain(), OrleansTimerInvokeMethod, CreateInternalTimerTickInvoker());
 
@@ -124,7 +124,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_NullGrain_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var grainId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var context = new CallContext(grainId, sourceId: grainId, grain: null!, OrleansTimerInvokeMethod, CreateInternalTimerTickInvoker());
 
@@ -136,7 +136,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_NonTimerMethodWithSelfSourceId_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var grainId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var nonTimerMethod = typeof(INeuronHost).GetMethod(nameof(INeuronHost.InspectState))!;
         var context = new CallContext(grainId, sourceId: grainId, new DummyGrain(), nonTimerMethod, CreateInternalTimerTickInvoker());
@@ -149,7 +149,7 @@ public sealed class SiloAccessCallFilterFacts
     [Fact]
     public async Task GrainTimerSpoof_WrongMethodName_IsRejected()
     {
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var grainId = GrainId.Create("neuron.host", "owner/runtime.session/watch/test");
         var wrongMethod = typeof(IFakeTimerInvoker).GetMethod(nameof(IFakeTimerInvoker.OtherMethod))!;
         var context = new CallContext(grainId, sourceId: grainId, new DummyGrain(), wrongMethod, CreateInternalTimerTickInvoker());
@@ -182,12 +182,6 @@ public sealed class SiloAccessCallFilterFacts
     private sealed class Ambient(Caller? current) : ICallerAmbient
     {
         public Caller? Current => current;
-    }
-
-    private sealed class AllowAll : ICallFilterStage
-    {
-        public ValueTask<CallDecision?> EvaluateAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<CallDecision?>(CallDecision.Allow());
     }
 
     private sealed class CallContext(

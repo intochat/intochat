@@ -61,10 +61,22 @@ public sealed class MemoryGrantReachesOwnStoreFacts
         Assert.Contains((await Memory(os, Alpha).Read()).Facts, fact => fact.Text.Contains("okapi", StringComparison.Ordinal));
     }
 
+    // A brain that records no assistant grant at all runs the agent on the shipped assistant grants (ShippedGrants.ForAssistant),
+    // which reach every memory; once the brain records one, only what it records is reached.
+    [Fact]
+    public async Task ABrainWithNoAssistantGrantRunsTheAgentOnTheShippedOnes()
+    {
+        await using var os = Os();
+        await SeedAsOwner(os);
+
+        using var agent = os.Edge.Enter(os.Edge.Agent(Owner, Brain));
+        Assert.Contains((await Memory(os, Alpha).Read()).Facts, fact => fact.Text.Contains("narwhal", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task WithoutAMemoryGrantNeitherTheMemoryNorItsStoreIsReached()
     {
-        await using var os = Os();
+        await using var os = Os(MemoryGrant(Beta));
         await SeedAsOwner(os);
 
         using var agent = os.Edge.Enter(os.Edge.Agent(Owner, Brain));

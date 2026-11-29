@@ -74,8 +74,8 @@ public static class OsFakes
     }
 
     /// <summary>
-    /// Registers an in-memory <see cref="InMemoryGrantStore"/> and wires <see cref="GrantCallFilterStage"/> through
-    /// <see cref="IAccessAdmissionStage"/> so grant and zero-token enforcement run on both TestOS and Silo.
+    /// Runs the production grant admission path (<see cref="GrantAdmissionHosting.AddGrantAdmission"/>) on both TestOS and Silo
+    /// over an in-memory directory whose grants are <see cref="InMemoryGrantStore"/>.
     /// </summary>
     public static FakeSet Grants(this FakeSet fakes, params Grant[] initialGrants)
     {
@@ -85,8 +85,9 @@ public static class OsFakes
             .Add<InMemoryGrantStore, InMemoryGrantStore>(store)
             .Configure(services =>
             {
-                services.AddSingleton<IAccessAdmissionStage>(sp =>
-                    GrantAccessAdmissionStage.ForStore(store, sp.GetRequiredService<ICallerAmbient>()));
+                services.AddGrantAdmission();
+                services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(sp =>
+                    new InMemoryGrantDirectory(store, sp.GetRequiredService<IEdgeGrantsCache>()));
             });
     }
 

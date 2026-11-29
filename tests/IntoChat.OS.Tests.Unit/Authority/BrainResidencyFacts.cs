@@ -548,7 +548,7 @@ public sealed class BrainResidencyFacts
         // Empty service provider has no IGrainFactory: any call reaching Directory.EnsureMember/Remove* throws immediately.
         using var emptySp = new ServiceCollection().BuildServiceProvider();
         var neurons = new IntoChat.OS.Modules.Identity.AuthorityNeurons(null!, emptySp);
-        var client = new LocalIdentityClient(neurons, IntoChat.OS.Tests.TestEdge.Authority, edgeCache: null, ephemeral);
+        var client = new LocalIdentityClient(neurons, new IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache(), IntoChat.OS.Tests.TestEdge.Authority, ephemeral);
 
         var appMember = new Member
         {
@@ -586,6 +586,7 @@ public sealed class BrainResidencyFacts
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
+        services.AddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.AddSingleton<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>();
         services.AddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(
             sp => sp.GetRequiredService<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>());
@@ -603,7 +604,7 @@ public sealed class BrainResidencyFacts
             TimeProvider.System,
             os.Callers,
             os.Edge);
-        var port = new IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort(localPort, os.Callers, os.Edge);
+        var port = new IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort(localPort, new IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache(), os.Callers, os.Edge);
 
         var owner = new Member
         {

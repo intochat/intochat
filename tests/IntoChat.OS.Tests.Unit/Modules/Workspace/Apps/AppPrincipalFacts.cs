@@ -155,6 +155,7 @@ public sealed class AppPrincipalFacts
         services.AddOptions<AppsOptions>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
+        services.AddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.AddSingleton<AuthorityMirror>();
         services.AddLogging(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
 
@@ -174,7 +175,7 @@ public sealed class AppPrincipalFacts
             TimeProvider.System,
             os.Callers,
             os.Edge);
-        var port = new EphemeralDirectoryPort(localPort, os.Callers, os.Edge, ephemeral);
+        var port = new EphemeralDirectoryPort(localPort, new IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache(), os.Callers, os.Edge, ephemeral);
         var bound = new BoundIdentity(port, os.Callers);
         os.With<IIdentity>(bound);
 

@@ -18,7 +18,6 @@ using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class GrantsNeuronAdversarialFacts
 {
     private sealed class MutableTestClock(DateTimeOffset initial) : TimeProvider
@@ -286,273 +285,233 @@ public sealed class GrantsNeuronAdversarialFacts
     [Fact]
     public async Task EdgeGrantsCache_InvalidatesOnGrantsChangedSignal()
     {
-        var original = EdgeGrantsCache.Current;
-        try
-        {
-            var ct = TestContext.Current.CancellationToken;
-            var listeners = new CapturingClusterListeners();
-            var cache = new EdgeGrantsCache(services: null, listeners: listeners);
+        var ct = TestContext.Current.CancellationToken;
+        var listeners = new CapturingClusterListeners();
+        var cache = new EdgeGrantsCache(services: null, listeners: listeners);
 
-            var brainA = "brain-alpha";
-            var brainB = "brain-beta";
-            var brainC = "brain-gamma";
+        var brainA = "brain-alpha";
+        var brainB = "brain-beta";
+        var brainC = "brain-gamma";
 
-            cache.AddGrant(brainA, new Grant { Id = "g-a", Target = "res-a", Scope = "read" });
-            cache.AddGrant(brainB, new Grant { Id = "g-b", Target = "res-b", Scope = "read" });
-            cache.AddGrant(brainC, new Grant { Id = "g-c", Target = "res-c", Scope = "read" });
+        cache.AddGrant(brainA, new Grant { Id = "g-a", Target = "res-a", Scope = "read" });
+        cache.AddGrant(brainB, new Grant { Id = "g-b", Target = "res-b", Scope = "read" });
+        cache.AddGrant(brainC, new Grant { Id = "g-c", Target = "res-c", Scope = "read" });
 
-            // Verify preloaded state
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainA, ct));
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainB, ct));
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
+        // Verify preloaded state
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainA, ct));
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainB, ct));
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
 
-            // Signal 1: GrantsChanged for brain-alpha
-            var pubA = new NeuronId(new BrainId(brainA), IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey);
-            await listeners.EmitAsync(pubA, new GrantsChanged(Version: 2), ct);
+        // Signal 1: GrantsChanged for brain-alpha
+        var pubA = new NeuronId(new BrainId(brainA), IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey);
+        await listeners.EmitAsync(pubA, new GrantsChanged(Version: 2), ct);
 
-            // brain-alpha must be invalidated from cache; brain-beta and brain-gamma must remain cached
-            Assert.Empty(await cache.GetGrantsAsync(brainA, ct)); // empty because services is null and cache was removed
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainB, ct));
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
+        // brain-alpha must be invalidated from cache; brain-beta and brain-gamma must remain cached
+        Assert.Empty(await cache.GetGrantsAsync(brainA, ct)); // empty because services is null and cache was removed
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainB, ct));
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
 
-            // Signal 2: GrantsChanged for brain-beta
-            var pubB = new NeuronId(new BrainId(brainB), IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey);
-            await listeners.EmitAsync(pubB, new GrantsChanged(Version: 2), ct);
+        // Signal 2: GrantsChanged for brain-beta
+        var pubB = new NeuronId(new BrainId(brainB), IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey);
+        await listeners.EmitAsync(pubB, new GrantsChanged(Version: 2), ct);
 
-            Assert.Empty(await cache.GetGrantsAsync(brainB, ct));
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
+        Assert.Empty(await cache.GetGrantsAsync(brainB, ct));
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
 
-            // Signal 3: Empty publisher brain does not crash or invalidate brain-gamma
-            var pubEmpty = new NeuronId(new BrainId("unrelated"), IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey);
-            await listeners.EmitAsync(pubEmpty, new GrantsChanged(Version: 1), ct);
-            Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
-        }
-        finally
-        {
-            EdgeGrantsCache.Current = original;
-        }
+        // Signal 3: Empty publisher brain does not crash or invalidate brain-gamma
+        var pubEmpty = new NeuronId(new BrainId("unrelated"), IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey);
+        await listeners.EmitAsync(pubEmpty, new GrantsChanged(Version: 1), ct);
+        Assert.NotEmpty(await cache.GetGrantsAsync(brainC, ct));
     }
 
     [Fact]
     public async Task EdgeGrantsCache_30SecondTtlFallback_WhenBroadcastIsDropped()
     {
-        var original = EdgeGrantsCache.Current;
-        try
+        var ct = TestContext.Current.CancellationToken;
+        var startTime = new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTestClock(startTime);
+        var brain = "dropped-broadcast-brain";
+
+        var remoteGrants = new List<Grant>
         {
-            var ct = TestContext.Current.CancellationToken;
-            var startTime = new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero);
-            var clock = new MutableTestClock(startTime);
-            var brain = "dropped-broadcast-brain";
+            new() { Id = "g-v1", Owner = "owner", Grantee = "grantee", Target = "res-1", Scope = "read" }
+        };
+        long remoteVersion = 1;
 
-            var remoteGrants = new List<Grant>
-            {
-                new() { Id = "g-v1", Owner = "owner", Grantee = "grantee", Target = "res-1", Scope = "read" }
-            };
-            long remoteVersion = 1;
-
-            var host = new TestNeuronHost(call =>
-            {
-                if (call.Method == "List") { return remoteGrants.ToArray(); }
-                if (call.Method == "GetVersion") { return remoteVersion; }
-                throw new NotSupportedException($"Unexpected call: {call.Method}");
-            });
-
-            var grainFactory = new TestGrainFactory((_, _) => host, host);
-            var services = new ServiceCollection()
-                .AddSingleton<IGrainFactory>(grainFactory)
-                .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
-                .BuildServiceProvider();
-
-            // EdgeGrantsCache with NO cluster listeners registered (simulating dropped broadcast / disconnected cluster)
-            var cache = new EdgeGrantsCache(services: services, listeners: null, clock: clock);
-
-            // Fetch 1 at t = 0s: fetches from remote neuron, caches with Version 1
-            var result1 = await cache.GetGrantsAsync(brain, ct);
-            Assert.Single(result1);
-            Assert.Equal("g-v1", result1[0].Id);
-
-            // Simulate remote neuron state change at t = 10s: Grant-2 added, Version bumped to 2
-            // Broadcast signal is DROPPED (never emitted to cache)
-            remoteGrants.Add(new Grant { Id = "g-v2", Owner = "owner", Grantee = "grantee", Target = "res-2", Scope = "write" });
-            remoteVersion = 2;
-
-            clock.Advance(TimeSpan.FromSeconds(10)); // t = 10s (< 30s TTL)
-            var resultAt10s = await cache.GetGrantsAsync(brain, ct);
-            Assert.Single(resultAt10s); // Still returns cached v1 grants!
-            Assert.Equal("g-v1", resultAt10s[0].Id);
-
-            clock.Advance(TimeSpan.FromSeconds(15)); // t = 25s (< 30s TTL)
-            var resultAt25s = await cache.GetGrantsAsync(brain, ct);
-            Assert.Single(resultAt25s); // Still returns cached v1 grants!
-            Assert.Equal("g-v1", resultAt25s[0].Id);
-
-            clock.Advance(TimeSpan.FromSeconds(4)); // t = 29s (< 30s TTL)
-            var resultAt29s = await cache.GetGrantsAsync(brain, ct);
-            Assert.Single(resultAt29s); // Still cached v1
-
-            // Advance clock past the 30-second TTL threshold: t = 31s (> 30s)
-            clock.Advance(TimeSpan.FromSeconds(2)); // t = 31s
-            var resultAt31s = await cache.GetGrantsAsync(brain, ct);
-
-            // 30s TTL expired! Cache refetches from remote neuron and picks up v2 grants!
-            Assert.Equal(2, resultAt31s.Count);
-            Assert.Contains(resultAt31s, g => g.Id == "g-v1");
-            Assert.Contains(resultAt31s, g => g.Id == "g-v2");
-
-            // Subsequent call at t = 35s hits the newly refreshed cache
-            clock.Advance(TimeSpan.FromSeconds(4)); // t = 35s (cached at 31s, elapsed 4s < 30s)
-            var resultAt35s = await cache.GetGrantsAsync(brain, ct);
-            Assert.Equal(2, resultAt35s.Count);
-        }
-        finally
+        var host = new TestNeuronHost(call =>
         {
-            EdgeGrantsCache.Current = original;
-        }
+            if (call.Method == "List") { return remoteGrants.ToArray(); }
+            if (call.Method == "GetVersion") { return remoteVersion; }
+            throw new NotSupportedException($"Unexpected call: {call.Method}");
+        });
+
+        var grainFactory = new TestGrainFactory((_, _) => host, host);
+        var services = new ServiceCollection()
+            .AddSingleton<IGrainFactory>(grainFactory)
+            .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
+            .BuildServiceProvider();
+
+        // EdgeGrantsCache with NO cluster listeners registered (simulating dropped broadcast / disconnected cluster)
+        var cache = new EdgeGrantsCache(services: services, listeners: null, clock: clock);
+
+        // Fetch 1 at t = 0s: fetches from remote neuron, caches with Version 1
+        var result1 = await cache.GetGrantsAsync(brain, ct);
+        Assert.Single(result1);
+        Assert.Equal("g-v1", result1[0].Id);
+
+        // Simulate remote neuron state change at t = 10s: Grant-2 added, Version bumped to 2
+        // Broadcast signal is DROPPED (never emitted to cache)
+        remoteGrants.Add(new Grant { Id = "g-v2", Owner = "owner", Grantee = "grantee", Target = "res-2", Scope = "write" });
+        remoteVersion = 2;
+
+        clock.Advance(TimeSpan.FromSeconds(10)); // t = 10s (< 30s TTL)
+        var resultAt10s = await cache.GetGrantsAsync(brain, ct);
+        Assert.Single(resultAt10s); // Still returns cached v1 grants!
+        Assert.Equal("g-v1", resultAt10s[0].Id);
+
+        clock.Advance(TimeSpan.FromSeconds(15)); // t = 25s (< 30s TTL)
+        var resultAt25s = await cache.GetGrantsAsync(brain, ct);
+        Assert.Single(resultAt25s); // Still returns cached v1 grants!
+        Assert.Equal("g-v1", resultAt25s[0].Id);
+
+        clock.Advance(TimeSpan.FromSeconds(4)); // t = 29s (< 30s TTL)
+        var resultAt29s = await cache.GetGrantsAsync(brain, ct);
+        Assert.Single(resultAt29s); // Still cached v1
+
+        // Advance clock past the 30-second TTL threshold: t = 31s (> 30s)
+        clock.Advance(TimeSpan.FromSeconds(2)); // t = 31s
+        var resultAt31s = await cache.GetGrantsAsync(brain, ct);
+
+        // 30s TTL expired! Cache refetches from remote neuron and picks up v2 grants!
+        Assert.Equal(2, resultAt31s.Count);
+        Assert.Contains(resultAt31s, g => g.Id == "g-v1");
+        Assert.Contains(resultAt31s, g => g.Id == "g-v2");
+
+        // Subsequent call at t = 35s hits the newly refreshed cache
+        clock.Advance(TimeSpan.FromSeconds(4)); // t = 35s (cached at 31s, elapsed 4s < 30s)
+        var resultAt35s = await cache.GetGrantsAsync(brain, ct);
+        Assert.Equal(2, resultAt35s.Count);
     }
 
     [Fact]
     public async Task EdgeGrantsCache_GracefulFallbackToStaleCache_OnSiloException()
     {
-        var original = EdgeGrantsCache.Current;
-        try
+        var ct = TestContext.Current.CancellationToken;
+        var startTime = new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero);
+        var clock = new MutableTestClock(startTime);
+        var brain = "silo-failure-brain";
+
+        var shouldThrow = false;
+        var remoteGrants = new List<Grant>
         {
-            var ct = TestContext.Current.CancellationToken;
-            var startTime = new DateTimeOffset(2026, 11, 2, 10, 0, 0, TimeSpan.Zero);
-            var clock = new MutableTestClock(startTime);
-            var brain = "silo-failure-brain";
+            new() { Id = "g-initial", Target = "res-1", Scope = "read" }
+        };
 
-            var shouldThrow = false;
-            var remoteGrants = new List<Grant>
-            {
-                new() { Id = "g-initial", Target = "res-1", Scope = "read" }
-            };
-
-            var host = new TestNeuronHost(call =>
-            {
-                if (shouldThrow) { throw new TimeoutException("Silo unresponsive / partitioned"); }
-                if (call.Method == "List") { return remoteGrants.ToArray(); }
-                if (call.Method == "GetVersion") { return 1L; }
-                throw new NotSupportedException();
-            });
-
-            var grainFactory = new TestGrainFactory((_, _) => host, host);
-            var services = new ServiceCollection()
-                .AddSingleton<IGrainFactory>(grainFactory)
-                .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
-                .BuildServiceProvider();
-
-            var cache = new EdgeGrantsCache(services: services, listeners: null, clock: clock);
-
-            // Fetch initial grants at t = 0s
-            var initial = await cache.GetGrantsAsync(brain, ct);
-            Assert.Single(initial);
-            Assert.Equal("g-initial", initial[0].Id);
-
-            // Silo goes down!
-            shouldThrow = true;
-
-            // Advance clock past 30 seconds TTL
-            clock.Advance(TimeSpan.FromSeconds(35));
-
-            // When TTL expires, remote call throws TimeoutException.
-            // Cache MUST catch it, log swallowed warning, and gracefully fallback to stale cached grants!
-            var fallback = await cache.GetGrantsAsync(brain, ct);
-            Assert.Single(fallback);
-            Assert.Equal("g-initial", fallback[0].Id);
-        }
-        finally
+        var host = new TestNeuronHost(call =>
         {
-            EdgeGrantsCache.Current = original;
-        }
+            if (shouldThrow) { throw new TimeoutException("Silo unresponsive / partitioned"); }
+            if (call.Method == "List") { return remoteGrants.ToArray(); }
+            if (call.Method == "GetVersion") { return 1L; }
+            throw new NotSupportedException();
+        });
+
+        var grainFactory = new TestGrainFactory((_, _) => host, host);
+        var services = new ServiceCollection()
+            .AddSingleton<IGrainFactory>(grainFactory)
+            .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
+            .BuildServiceProvider();
+
+        var cache = new EdgeGrantsCache(services: services, listeners: null, clock: clock);
+
+        // Fetch initial grants at t = 0s
+        var initial = await cache.GetGrantsAsync(brain, ct);
+        Assert.Single(initial);
+        Assert.Equal("g-initial", initial[0].Id);
+
+        // Silo goes down!
+        shouldThrow = true;
+
+        // Advance clock past 30 seconds TTL
+        clock.Advance(TimeSpan.FromSeconds(35));
+
+        // When TTL expires, remote call throws TimeoutException.
+        // Cache MUST catch it, log swallowed warning, and gracefully fallback to stale cached grants!
+        var fallback = await cache.GetGrantsAsync(brain, ct);
+        Assert.Single(fallback);
+        Assert.Equal("g-initial", fallback[0].Id);
     }
 
     [Fact]
     public async Task StaticIsolation_NoStaticMemoryCollectionsInEdgeGrantsCache()
     {
-        var original = EdgeGrantsCache.Current;
-        try
+        var ct = TestContext.Current.CancellationToken;
+
+        // Check 1: EdgeGrantsCache static fields
+        var edgeFields = typeof(EdgeGrantsCache).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        foreach (var field in edgeFields)
         {
-            var ct = TestContext.Current.CancellationToken;
-
-            // Check 1: EdgeGrantsCache static fields
-            var edgeFields = typeof(EdgeGrantsCache).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            foreach (var field in edgeFields)
-            {
-                var type = field.FieldType;
-                if (type == typeof(TimeSpan) || type == typeof(EdgeGrantsCache)) { continue; }
-                Assert.False(typeof(IEnumerable).IsAssignableFrom(type),
-                    $"EdgeGrantsCache has static collection field '{field.Name}' of type '{type.Name}'. Open-ended caches must be instance fields.");
-            }
-
-            // Check 2: Instance isolation verification
-            var cache1 = new EdgeGrantsCache();
-            var cache2 = new EdgeGrantsCache();
-
-            cache1.AddGrant("isolation-brain", new Grant { Id = "c1-grant", Target = "c1-target" });
-
-            var c1List = await cache1.GetGrantsAsync("isolation-brain", ct);
-            var c2List = await cache2.GetGrantsAsync("isolation-brain", ct);
-
-            Assert.Single(c1List);
-            Assert.Empty(c2List); // cache2 must be completely isolated and unaffected by cache1
-
-            cache1.Clear();
-            Assert.Empty(await cache1.GetGrantsAsync("isolation-brain", ct));
+            var type = field.FieldType;
+            if (type == typeof(TimeSpan) || type == typeof(EdgeGrantsCache)) { continue; }
+            Assert.False(typeof(IEnumerable).IsAssignableFrom(type),
+                $"EdgeGrantsCache has static collection field '{field.Name}' of type '{type.Name}'. Open-ended caches must be instance fields.");
         }
-        finally
-        {
-            EdgeGrantsCache.Current = original;
-        }
+
+        // Check 2: Instance isolation verification
+        var cache1 = new EdgeGrantsCache();
+        var cache2 = new EdgeGrantsCache();
+
+        cache1.AddGrant("isolation-brain", new Grant { Id = "c1-grant", Target = "c1-target" });
+
+        var c1List = await cache1.GetGrantsAsync("isolation-brain", ct);
+        var c2List = await cache2.GetGrantsAsync("isolation-brain", ct);
+
+        Assert.Single(c1List);
+        Assert.Empty(c2List); // cache2 must be completely isolated and unaffected by cache1
+
+        cache1.Clear();
+        Assert.Empty(await cache1.GetGrantsAsync("isolation-brain", ct));
     }
 
     [Fact]
     public async Task EdgeGrantsCache_IsConnectionBoundAsync_AdversarialTargetMatching()
     {
-        var original = EdgeGrantsCache.Current;
-        try
+        var ct = TestContext.Current.CancellationToken;
+        var cache = new EdgeGrantsCache();
+        var brain = "binding-adversarial-brain";
+
+        var caller = IntoChat.OS.Tests.TestEdge.Authority.App("local/apps/client", new Actor.Person("user-1", "user-1"), new BrainId(brain));
+
+        // Grant with neuron:// prefix on target and app: prefix on grantee
+        var grant = new Grant
         {
-            var ct = TestContext.Current.CancellationToken;
-            var cache = new EdgeGrantsCache();
-            var brain = "binding-adversarial-brain";
+            Id = "binding-1",
+            Owner = $"brain:{brain}",
+            Grantee = "app:local/apps/client",
+            Target = $"neuron://{brain}/connection/storage/files",
+            Scope = "use-via:local/apps/client",
+            WorkspaceId = brain,
+            AppId = "local/apps/client",
+            SemanticTypeId = "use-via:local/apps/client",
+            TargetNeuronKey = $"{brain}/connection/storage/files",
+            Mode = GrantMode.Always,
+            GrantedAt = DateTimeOffset.UtcNow,
+        };
+        cache.AddGrant(brain, grant);
 
-            var caller = IntoChat.OS.Tests.TestEdge.Authority.App("local/apps/client", new Actor.Person("user-1", "user-1"), new BrainId(brain));
+        // Test with exact neuron:// target
+        Assert.True(await cache.IsConnectionBoundAsync(brain, caller, $"neuron://{brain}/connection/storage/files", ct));
 
-            // Grant with neuron:// prefix on target and app: prefix on grantee
-            var grant = new Grant
-            {
-                Id = "binding-1",
-                Owner = $"brain:{brain}",
-                Grantee = "app:local/apps/client",
-                Target = $"neuron://{brain}/connection/storage/files",
-                Scope = "use-via:local/apps/client",
-                WorkspaceId = brain,
-                AppId = "local/apps/client",
-                SemanticTypeId = "use-via:local/apps/client",
-                TargetNeuronKey = $"{brain}/connection/storage/files",
-                Mode = GrantMode.Always,
-                GrantedAt = DateTimeOffset.UtcNow,
-            };
-            cache.AddGrant(brain, grant);
+        // Test with plain {brain}/connection target
+        Assert.True(await cache.IsConnectionBoundAsync(brain, caller, $"{brain}/connection/storage/files", ct));
 
-            // Test with exact neuron:// target
-            Assert.True(await cache.IsConnectionBoundAsync(brain, caller, $"neuron://{brain}/connection/storage/files", ct));
+        // Test with unqualified subpath connection/storage/files
+        Assert.True(await cache.IsConnectionBoundAsync(brain, caller, "connection/storage/files", ct));
 
-            // Test with plain {brain}/connection target
-            Assert.True(await cache.IsConnectionBoundAsync(brain, caller, $"{brain}/connection/storage/files", ct));
+        // Test with wrong caller app
+        var stranger = IntoChat.OS.Tests.TestEdge.Authority.App("local/apps/stranger", new Actor.Person("user-2", "user-2"), new BrainId(brain));
+        Assert.False(await cache.IsConnectionBoundAsync(brain, stranger, $"{brain}/connection/storage/files", ct));
 
-            // Test with unqualified subpath connection/storage/files
-            Assert.True(await cache.IsConnectionBoundAsync(brain, caller, "connection/storage/files", ct));
-
-            // Test with wrong caller app
-            var stranger = IntoChat.OS.Tests.TestEdge.Authority.App("local/apps/stranger", new Actor.Person("user-2", "user-2"), new BrainId(brain));
-            Assert.False(await cache.IsConnectionBoundAsync(brain, stranger, $"{brain}/connection/storage/files", ct));
-
-            // Test with mismatching connection
-            Assert.False(await cache.IsConnectionBoundAsync(brain, caller, $"{brain}/connection/database/sql", ct));
-        }
-        finally
-        {
-            EdgeGrantsCache.Current = original;
-        }
+        // Test with mismatching connection
+        Assert.False(await cache.IsConnectionBoundAsync(brain, caller, $"{brain}/connection/database/sql", ct));
     }
 }

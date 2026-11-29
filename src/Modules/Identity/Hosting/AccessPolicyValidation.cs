@@ -39,7 +39,13 @@ public sealed class AccessPolicyValidation(IServiceProvider services) : IStartup
             throw new InvalidOperationException("Fail-closed security check: SiloAccessCallFilter is not registered as an IIncomingGrainCallFilter on the silo.");
         }
 
-        // 4. Grant policy source check if GrantCallFilterStage is registered
+        // 4. The one grant admission path: the AccessGate runs GrantAccessAdmissionStage for every neuron operation (fail closed)
+        if (!services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>().OfType<GrantAccessAdmissionStage>().Any())
+        {
+            throw new InvalidOperationException("Fail-closed security check: GrantAccessAdmissionStage is not registered as an IAccessAdmissionStage.");
+        }
+
+        // 5. Grant policy source check if GrantCallFilterStage is registered
         if (stages.OfType<GrantCallFilterStage>().Any())
         {
             var source = services.GetService<IGrantPolicySource>();

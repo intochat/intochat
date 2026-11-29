@@ -21,7 +21,6 @@ using IntoChat.OS.Modules.Identity.Secrets;
 
 namespace IntoChat.OS.Authority;
 
-[Collection("EdgeGrantsCache")]
 public sealed class IntegrationsAndZeroTokenFacts
 {
     [Fact]
@@ -163,38 +162,33 @@ public sealed class IntegrationsAndZeroTokenFacts
     [Fact]
     public async Task EdgeGrantsCacheAllowsTrustedFriendAppsThroughGrantRulesAndConnectionBindings()
     {
-        EdgeGrantsCache.Current.Clear();
-        try
+        var cache = new EdgeGrantsCache();
+        var friendApp = "local/apps/creator";
+        var strangerApp = "local/apps/stranger";
+        var connectionKey = ConnectionKeys.For("local", "github", "personal");
+
+        var creatorGrant = Grant.Tuple("brain:local", $"app:{friendApp}", connectionKey, "repo.contents");
+        var boundGrant = Grant.Tuple("brain:local", $"app:{friendApp}", connectionKey, $"use-via:{friendApp}");
+        cache.AddGrant("local", boundGrant);
+
+        var friendCaller = IntoChat.OS.Tests.TestEdge.Authority.App(friendApp, new Actor.Person("ada", "ada"), new BrainId("local"));
+        var strangerCaller = IntoChat.OS.Tests.TestEdge.Authority.App(strangerApp, new Actor.Person("ada", "ada"), new BrainId("local"));
+
+        var request = new CallRequest
         {
-            var friendApp = "local/apps/creator";
-            var strangerApp = "local/apps/stranger";
-            var connectionKey = ConnectionKeys.For("local", "github", "personal");
+            TargetNeuron = connectionKey,
+            Operation = "IGitHub.ReadRepo",
+            SemanticTypeIds = ["repo.contents"],
+        };
+        var friendDecision = GrantRules.Evaluate(friendCaller, request, null, [creatorGrant], PrincipalSet.For(friendCaller),
+            await cache.IsConnectionBoundAsync(friendCaller, connectionKey));
+        Assert.NotNull(friendDecision);
+        Assert.True(friendDecision!.Allowed);
 
-            var creatorGrant = Grant.Tuple("brain:local", $"app:{friendApp}", connectionKey, "repo.contents");
-            var boundGrant = Grant.Tuple("brain:local", $"app:{friendApp}", connectionKey, $"use-via:{friendApp}");
-            EdgeGrantsCache.Current.AddGrant("local", boundGrant);
-
-            var friendCaller = IntoChat.OS.Tests.TestEdge.Authority.App(friendApp, new Actor.Person("ada", "ada"), new BrainId("local"));
-            var strangerCaller = IntoChat.OS.Tests.TestEdge.Authority.App(strangerApp, new Actor.Person("ada", "ada"), new BrainId("local"));
-
-            var request = new CallRequest
-            {
-                TargetNeuron = connectionKey,
-                Operation = "IGitHub.ReadRepo",
-                SemanticTypeIds = ["repo.contents"],
-            };
-            var friendDecision = GrantRules.Evaluate(friendCaller, request, null, [creatorGrant], PrincipalSet.For(friendCaller));
-            Assert.NotNull(friendDecision);
-            Assert.True(friendDecision!.Allowed);
-
-            var strangerDecision = GrantRules.Evaluate(strangerCaller, request, null, [creatorGrant], PrincipalSet.For(strangerCaller));
-            Assert.NotNull(strangerDecision);
-            Assert.False(strangerDecision!.Allowed);
-        }
-        finally
-        {
-            EdgeGrantsCache.Current.Clear();
-        }
+        var strangerDecision = GrantRules.Evaluate(strangerCaller, request, null, [creatorGrant], PrincipalSet.For(strangerCaller),
+            await cache.IsConnectionBoundAsync(strangerCaller, connectionKey));
+        Assert.NotNull(strangerDecision);
+        Assert.False(strangerDecision!.Allowed);
     }
 
     [Fact]
