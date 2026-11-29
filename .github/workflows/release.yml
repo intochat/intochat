@@ -206,13 +206,16 @@ jobs:
   # Rolls the release's OS, Sandbox and DevSlot image digests out to the test environment (test.intochat.io) only.
   # The test stack is deployed by intochat/cloud (one Pulumi state for OS and Cloud), so this dispatches the cloud
   # release workflow with this release's digests instead of deploying from here. A change to shared contracts still
-  # needs the cloud package bump. Needs the CLOUD_DEPLOY_DISPATCH_TOKEN secret (fine-grained, intochat/cloud only,
-  # Actions: read and write); without it the job skips with a notice.
+  # needs the cloud package bump. Needs CLOUD_DEPLOY_DISPATCH_TOKEN as a secret of the test-rollout environment
+  # (fine-grained, intochat/cloud only, Actions: read and write); without it the job skips with a notice.
   rollout-test:
     name: rollout-test
     needs: [package]
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
+    # The dispatch token is an environment secret of test-rollout, which deploys from release tags (v*) only,
+    # so no other workflow or branch can read it.
+    environment: test-rollout
     timeout-minutes: 5
     permissions: {}
     env:
@@ -227,7 +230,7 @@ jobs:
           DEVSLOT_IMAGE: ${{ needs.package.outputs.devslot_image }}
         run: |
           if [ -z "${GH_TOKEN}" ]; then
-            echo "::notice title=rollout-test skipped::CLOUD_DEPLOY_DISPATCH_TOKEN is not set, so v${OS_VERSION} was not rolled out to test. Set the secret (fine-grained token, repository intochat/cloud only, Actions: read and write) to enable it."
+            echo "::notice title=rollout-test skipped::CLOUD_DEPLOY_DISPATCH_TOKEN is not set, so v${OS_VERSION} was not rolled out to test. Set it as a secret of the test-rollout environment (fine-grained token, repository intochat/cloud only, Actions: read and write) to enable it."
             exit 0
           fi
           [ "${DEPLOY_ENV}" = "test" ] || { echo "::error::rollout-test deploys to test only"; exit 1; }

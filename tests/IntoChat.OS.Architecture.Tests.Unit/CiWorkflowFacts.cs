@@ -185,6 +185,7 @@ public sealed partial class CiWorkflowFacts
         Assert.Equal(["package"], Needs(rollout));
         Assert.Contains("if: github.event_name == 'release'", rollout, StringComparison.Ordinal);
         Assert.Contains("permissions: {}", rollout, StringComparison.Ordinal);
+        Assert.Contains("environment: test-rollout", rollout, StringComparison.Ordinal);
         Assert.Contains("DEPLOY_ENV: test", rollout, StringComparison.Ordinal);
         Assert.Contains("GH_TOKEN: ${{ secrets.CLOUD_DEPLOY_DISPATCH_TOKEN }}", rollout, StringComparison.Ordinal);
         Assert.Contains("if [ -z \"${GH_TOKEN}\" ]; then", rollout, StringComparison.Ordinal);
