@@ -195,7 +195,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
     }
 
     [Fact]
-    public async Task LocalLlmCoderExecutesRoslynSymbolsEditMemberAndDiagnosticsTools()
+    public async Task NativeSliceWorkerExecutesRoslynSymbolsEditMemberAndDiagnosticsTools()
     {
         var treeDir = Path.Combine(_root, "coder-roslyn-wt");
         Directory.CreateDirectory(Path.Combine(treeDir, "code"));
@@ -244,19 +244,19 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .AddSingleton<IWorktreeRoslyn>(new WorktreeRoslynAnalyzer())
             .BuildServiceProvider();
 
-        var coder = new LocalLlmCoder(services);
-        var lease = new WorkTreeLease(
-            "run-roslyn",
-            "os",
-            treeDir,
-            treeDir,
-            treeDir,
-            new string('a', 64),
-            "main",
-            new string('0', 40),
-            "ino/roslyn-edit-run");
-
-        var edit = await coder.EditAsync(lease, "Add Triple to ServiceCalc", Ct);
+        var worker = new NativeSliceWorker(services, new WorktreeRoslynAnalyzer());
+        var edit = await worker.EditAsync(
+            new SliceWork(
+                treeDir,
+                "wt-roslyn",
+                0,
+                "os",
+                new EngineerTaskSlice("slice-1", "Add Triple", [], []),
+                "ino.slice-1",
+                "Add Triple to ServiceCalc",
+                string.Empty,
+                ChangePolicy.Default),
+            Ct);
         Assert.Equal(["code/ServiceCalc.cs"], edit.TouchedFiles);
         var onDisk = await File.ReadAllTextAsync(Path.Combine(treeDir, "code", "ServiceCalc.cs"), Ct);
         Assert.Contains("public static int Triple(int x) => x * 3;", onDisk, StringComparison.Ordinal);
@@ -315,12 +315,12 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ICoder>(coder);
+        serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(buildVerifier);
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
-        await using var services = serviceCollection.BuildServiceProvider();
+        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = services);
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", new BrainId("owner")));
@@ -625,12 +625,12 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         var coder = new CheckpointingRoslynCoder([]);
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ICoder>(coder);
+        serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(new TwoStepPlanner());
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(new DeterministicBuildVerifier());
         serviceCollection.AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier());
         serviceCollection.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
-        await using var services = serviceCollection.BuildServiceProvider();
+        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId("owner");
@@ -758,12 +758,12 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         var sp1 = new ServiceCollection()
             .AddSingleton<IWorkTree>(wt1)
-            .AddSingleton<ICoder>(new TournamentVariantCoder())
+            .AddSingleton<ISliceWorker>(new TournamentVariantCoder())
             .AddSingleton<IEngineerPlanner>(new SingleStepPlanner())
             .AddSingleton<IEngineerBuildVerifier>(new FailFirstInstanceBuildVerifier())
             .AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier())
             .AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer())
-            .BuildServiceProvider();
+            .AddEngineering().BuildServiceProvider();
 
         await using (var os1 = TestOS.Local(o => o.Services = sp1))
         {
@@ -818,12 +818,12 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         await using var sp2 = new ServiceCollection()
             .AddSingleton<IWorkTree>(wt2)
-            .AddSingleton<ICoder>(new TournamentVariantCoder())
+            .AddSingleton<ISliceWorker>(new TournamentVariantCoder())
             .AddSingleton<IEngineerPlanner>(new SingleStepPlanner())
             .AddSingleton<IEngineerBuildVerifier>(new DeterministicBuildVerifier())
             .AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier())
             .AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer())
-            .BuildServiceProvider();
+            .AddEngineering().BuildServiceProvider();
 
         await using var os2 = TestOS.Local(o => o.Services = sp2);
         var brain2 = new BrainId("owner");
@@ -942,7 +942,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         // InoNativeHarness refuses overlapping parallel slices with RuleViolationException ('overlapping_file_slices')!
         var wtDir = Path.Combine(_root, "overlap-refuse-wt");
         Directory.CreateDirectory(wtDir);
-        var harness = InoNativeHarness.CreateDefault();
+        var harness = NativeHarness();
         var badRequest = new EngineeringHarnessRequest(
             FlowId: "owner/flow.engineer/overlap1",
             RunId: "overlap1",
@@ -1016,8 +1016,8 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         var fakeJournal = new FakeSessionJournal();
         var progressSignals = new List<OperationProgressed>();
 
-        var harness = InoNativeHarness.CreateDefault(
-            coder: parallelCoder,
+        var harness = NativeHarness(
+            worker: parallelCoder,
             roslyn: roslyn,
             workingMemory: fakeMemory,
             sessionJournal: fakeJournal);
@@ -1081,7 +1081,6 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         Assert.True(File.Exists(Path.Combine(wtDir, "code", "Adder.cs")));
         Assert.True(File.Exists(Path.Combine(wtDir, "code", "Multiplier.cs")));
         Assert.True(File.Exists(Path.Combine(wtDir, "code", "Clamper.cs")));
-        Assert.Equal(0, result.SemanticErrorCount);
         Assert.Equal(3, result.CompletedSlices.Length);
         Assert.All(result.CompletedSlices, static s =>
         {
@@ -1126,12 +1125,12 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         await using var sp = new ServiceCollection()
             .AddSingleton<IWorkTree>(workTree)
-            .AddSingleton<ICoder>(new SingleFileRoslynCoder())
+            .AddSingleton<ISliceWorker>(new SingleFileRoslynCoder())
             .AddSingleton<IEngineerPlanner>(new SingleStepPlanner())
             .AddSingleton<IEngineerBuildVerifier>(new DeterministicBuildVerifier())
             .AddSingleton<ILiveVerifier>(new DeterministicLiveVerifier())
             .AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer())
-            .BuildServiceProvider();
+            .AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = sp);
         var brain = new BrainId("owner");
@@ -1265,7 +1264,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         Assert.True(File.Exists(Path.Combine(wtDir, "config", "local.settings.txt")));
         Assert.Contains("code/Calculator.cs", res.TouchedFiles);
         Assert.Equal("Applied Subtract via stream-json.", res.Summary);
-        Assert.Equal([0, 25, 60, 90, 100], claudeProgress.Select(static p => p.Percent).ToArray());
+        Assert.Equal([0, 25, 60, 100], claudeProgress.Select(static p => p.Percent).ToArray());
         Assert.Single(captured, static c => c.Executable == "claude" && c.Arguments.Contains("stream-json", StringComparer.Ordinal));
     }
 
@@ -1444,7 +1443,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         var repairingCoder = new TurnOneErrorTurnTwoRepairCoder(observedPrompts);
         var progressEvents = new List<OperationProgressed>();
 
-        var harness = InoNativeHarness.CreateDefault(coder: repairingCoder, roslyn: roslyn);
+        var harness = NativeHarness(worker: repairingCoder, roslyn: roslyn);
         var slice = new EngineerTaskSlice(
             SliceId: "slice-sub",
             Title: "Add Subtract to Calculator",
@@ -1482,7 +1481,6 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             ct: Ct);
 
         Assert.True(result.Succeeded, result.FailureDetail);
-        Assert.Equal(0, result.SemanticErrorCount);
         Assert.Equal(1, result.SelfRepairAttempts);
         var completedSlice = Assert.Single(result.CompletedSlices);
         Assert.Equal("completed", completedSlice.Status);
@@ -1508,7 +1506,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
 
         var capCoder = new AlwaysSyntaxBrokenCoder();
         var capProgress = new List<OperationProgressed>();
-        var capHarness = InoNativeHarness.CreateDefault(coder: capCoder, roslyn: roslyn);
+        var capHarness = NativeHarness(worker: capCoder, roslyn: roslyn);
         var capResult = await capHarness.ExecuteAsync(
             request with { WorktreePath = brokenWtDir, RunId = "repaircap" },
             onProgress: sig =>
@@ -1759,14 +1757,26 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         }
     }
 
-    private sealed class SingleFileRoslynCoder : ICoder
+    private static InoNativeHarness NativeHarness(
+        ISliceWorker? worker = null,
+        IWorktreeRoslyn? roslyn = null,
+        IWorkingMemory? workingMemory = null,
+        ISessionJournal? sessionJournal = null)
+    {
+        var activeRoslyn = roslyn ?? UnavailableWorktreeRoslyn.Instance;
+        var model = new NativeSliceWorker(new ServiceCollection().BuildServiceProvider(), activeRoslyn);
+        return new InoNativeHarness(worker ?? model, model, activeRoslyn, workingMemory: workingMemory, sessionJournal: sessionJournal);
+    }
+
+    private sealed class SingleFileRoslynCoder : ISliceWorker
     {
         private readonly IWorktreeRoslyn _roslyn = new WorktreeRoslynAnalyzer();
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             var edit = await _roslyn.ApplyEditsAsync(
-                lease.TreePath,
+                work.WorktreePath,
                 [
                     new WorktreeCSharpEdit(
                         WorktreeCSharpEditKind.AddOrReplaceMember,
@@ -1801,15 +1811,16 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
                 ]));
     }
 
-    private sealed class CheckpointingRoslynCoder(List<(string LeaseId, string Prompt)> log) : ICoder
+    private sealed class CheckpointingRoslynCoder(List<(string LeaseId, string Prompt)> log) : ISliceWorker
     {
         private readonly IWorktreeRoslyn _roslyn = new WorktreeRoslynAnalyzer();
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             lock (log)
             {
-                log.Add((lease.EffectiveLeaseId, goal));
+                log.Add((work.WorktreeId, goal));
             }
 
             var isStep1 = goal.Contains("t1-sub", StringComparison.Ordinal);
@@ -1817,7 +1828,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             var op = isStep1 ? "-" : "%";
 
             var edit = await _roslyn.ApplyEditsAsync(
-                lease.TreePath,
+                work.WorktreePath,
                 [
                     new WorktreeCSharpEdit(
                         WorktreeCSharpEditKind.AddOrReplaceMember,
@@ -1844,16 +1855,17 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
                 Tasks: [new("t1-variant", "Implement Calculator variant", "csharp", ["code/Calculator.cs"], [], goal)]));
     }
 
-    private sealed class TournamentVariantCoder : ICoder
+    private sealed class TournamentVariantCoder : ISliceWorker
     {
         private readonly IWorktreeRoslyn _roslyn = new WorktreeRoslynAnalyzer();
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             // Assert strategy variant prompt is injected when running parallel tournament instances
-            Assert.Contains($"Candidate w{lease.InstanceIndex + 1} Strategy", goal, StringComparison.Ordinal);
+            Assert.Contains($"Candidate w{work.InstanceIndex + 1} Strategy", goal, StringComparison.Ordinal);
 
-            WorktreeCSharpEdit[] edits = lease.InstanceIndex == 0
+            WorktreeCSharpEdit[] edits = work.InstanceIndex == 0
                 ? [
                     new(
                         WorktreeCSharpEditKind.AddOrReplaceMember,
@@ -1877,9 +1889,9 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
                         Source: "public static int AbsDifference(int a, int b) => a >= b ? a - b : b - a;"),
                 ];
 
-            var result = await _roslyn.ApplyEditsAsync(lease.TreePath, edits, ct);
+            var result = await _roslyn.ApplyEditsAsync(work.WorktreePath, edits, ct);
             Assert.True(result.Succeeded, result.Detail);
-            return new CoderEditResult($"Candidate w{lease.InstanceIndex + 1} applied {edits.Length} member(s).", result.TouchedFiles, "tournament-coder");
+            return new CoderEditResult($"Candidate w{work.InstanceIndex + 1} applied {edits.Length} member(s).", result.TouchedFiles, "tournament-coder");
         }
     }
 
@@ -1937,10 +1949,11 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         int expectedParticipants,
         Action<string> onEnter,
         Action onExit,
-        Task barrier) : ICoder
+        Task barrier) : ISliceWorker
     {
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             onEnter(goal);
             try
             {
@@ -1956,7 +1969,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
                         : ("code/Clamper.cs", "Clamper", "public static int Clamp(int v, int min, int max) => v < min ? min : (v > max ? max : v);");
 
                 var summary = await roslyn.ApplyEditsAsync(
-                    lease.TreePath,
+                    work.WorktreePath,
                     [
                         new WorktreeCSharpEdit(
                             WorktreeCSharpEditKind.CreateTypeFile,
@@ -2143,19 +2156,20 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             => Task.FromResult<ContextBriefSummary[]>([new ContextBriefSummary(briefKey, "Repository Brief", "project", briefContent.Length, DateTimeOffset.UtcNow)]);
     }
 
-    private sealed class TurnOneErrorTurnTwoRepairCoder(List<string> observedPrompts) : ICoder
+    private sealed class TurnOneErrorTurnTwoRepairCoder(List<string> observedPrompts) : ISliceWorker
     {
         private int _turn;
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             var currentTurn = Interlocked.Increment(ref _turn);
             lock (observedPrompts)
             {
                 observedPrompts.Add(goal);
             }
 
-            var targetFile = Path.Combine(lease.TreePath, "code", "Calculator.cs");
+            var targetFile = Path.Combine(work.WorktreePath, "code", "Calculator.cs");
             if (currentTurn == 1)
             {
                 await File.WriteAllTextAsync(
@@ -2189,16 +2203,18 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         }
     }
 
-    private sealed class AlwaysSyntaxBrokenCoder : ICoder
+
+    private sealed class AlwaysSyntaxBrokenCoder : ISliceWorker
     {
         private int _invocations;
 
         public int Invocations => Volatile.Read(ref _invocations);
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             Interlocked.Increment(ref _invocations);
-            var targetFile = Path.Combine(lease.TreePath, "code", "Calculator.cs");
+            var targetFile = Path.Combine(work.WorktreePath, "code", "Calculator.cs");
             await File.WriteAllTextAsync(
                 targetFile,
                 """

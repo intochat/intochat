@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Tests.E2E.Loop;
 
 /// <summary>
-/// Live real-model coding journey proving empirically that <see cref="LocalLlmCoder"/>
+/// Live real-model coding journey proving empirically that <see cref="NativeSliceWorker"/>
 /// routed through the real <see cref="ModelCatalog"/>, <see cref="IModelInference"/>,
 /// <see cref="OllamaRuntime"/> (<c>http://localhost:11434</c>, Think role <c>qwen2.5-coder:14b</c>, no cloud key),
 /// and <see cref="WorktreeRoslynAnalyzer"/> can diagnose and fix a failing C# test in a 3-file fixture repository.
@@ -31,7 +31,7 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task LocalLlmCoderWithRealOllamaThinkModelFixesFailingCalculatorTest()
+    public async Task NativeSliceWorkerWithRealOllamaThinkModelFixesFailingCalculatorTest()
     {
         var fixtureDir = Path.Combine(
             Path.GetTempPath(),
@@ -42,14 +42,14 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
         {
             SeedThreeFileFixtureRepository(fixtureDir);
 
-            // 1. Prove the defect is real before calling LocalLlmCoder.
+            // 1. Prove the defect is real before calling NativeSliceWorker.
             var before = await RunFixtureTestsAsync(fixtureDir, Ct);
             Assert.NotEqual(0, before.ExitCode);
             Assert.Contains("FAIL: Calculator.Add(2, 3) expected 5 but got -1.", before.StdErr, StringComparison.Ordinal);
             output.WriteLine($"[Before] Fixture exit={before.ExitCode}: {before.StdErr.Trim()}");
 
             // 2. Wire real OllamaRuntime (http://localhost:11434) + ModelCatalog + InferenceService
-            //    + WorktreeRoslynAnalyzer + LocalLlmCoder with NO cloud API keys.
+            //    + WorktreeRoslynAnalyzer + NativeSliceWorker with NO cloud API keys.
             var devicesSection = ModuleConfiguration.ModuleOptionsSection("devices");
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
@@ -98,8 +98,7 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
             Assert.Equal(AiProvider.Ollama, resolved.Provider);
             Assert.Equal(ExpectedThinkModel, resolved.Model);
 
-            var coder = provider.GetRequiredService<ICoder>();
-            Assert.Equal("LocalLlmCoder", coder.GetType().Name);
+            var coder = provider.GetRequiredService<NativeSliceWorker>();
 
             var lease = new WorkTreeLease(
                 RunId: "real-model-6-3",
@@ -118,9 +117,9 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
                 "Do not modify CalculatorTests.cs. " +
                 $"Current test failure:\n{before.StdErr.Trim()}";
 
-            // 3. Execute real LocalLlmCoder against local Ollama qwen2.5-coder:14b.
+            // 3. Execute real NativeSliceWorker against local Ollama qwen2.5-coder:14b.
             var sw = Stopwatch.StartNew();
-            var edit = await coder.EditAsync(lease, goal, Ct);
+            var edit = await coder.EditAsync(SliceFor(lease, goal), Ct);
             sw.Stop();
 
             // 4. Log empirical metrics.
@@ -322,4 +321,15 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
                 => throw new InvalidOperationException("Unconfigured");
         }
     }
+
+    private static SliceWork SliceFor(WorkTreeLease lease, string goal) => new(
+        WorktreePath: lease.TreePath,
+        WorktreeId: lease.EffectiveLeaseId,
+        InstanceIndex: lease.InstanceIndex,
+        RepositoryId: lease.RepositoryId,
+        Slice: new EngineerTaskSlice("slice-1", goal, [], []),
+        AgentKey: "ino.slice-1",
+        Prompt: goal,
+        HydratedContext: string.Empty,
+        Policy: ChangePolicy.ForRepository(lease.RepositoryId));
 }

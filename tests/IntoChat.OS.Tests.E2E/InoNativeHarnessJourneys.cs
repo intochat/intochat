@@ -120,14 +120,14 @@ public sealed class InoNativeHarnessJourneys
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
         serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ICoder>(coder);
+        serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
         serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => ISandboxCommandRunner.CreateDefault(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.BuildServiceProvider();
+        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inonative-{Guid.NewGuid():N}");
@@ -343,7 +343,7 @@ public sealed class InoNativeHarnessJourneys
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
         serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ICoder>(coder);
+        serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
         serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => ISandboxCommandRunner.CreateDefault(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
@@ -354,7 +354,7 @@ public sealed class InoNativeHarnessJourneys
                 services: sp,
                 candidateHostVerifier: FakeEngineerCandidateHostVerifier.Healthy()));
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.BuildServiceProvider();
+        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inonativev2-{Guid.NewGuid():N}");
@@ -574,25 +574,26 @@ public sealed class InoNativeHarnessJourneys
         IWorktreeRoslyn roslyn,
         List<(int InstanceIndex, string SliceId, string Prompt)> observedPrompts,
         Action<int> onEnter,
-        Action<int> onExit) : ICoder
+        Action<int> onExit) : ISliceWorker
     {
         private readonly ConcurrentBarrierPair _barriers = new();
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             var isCalc = goal.Contains("slice-calc", StringComparison.Ordinal);
             var sliceId = isCalc ? "slice-calc" : "slice-vec";
 
             lock (observedPrompts)
             {
-                observedPrompts.Add((lease.InstanceIndex, sliceId, goal));
+                observedPrompts.Add((work.InstanceIndex, sliceId, goal));
             }
 
-            onEnter(lease.InstanceIndex);
+            onEnter(work.InstanceIndex);
             try
             {
                 // Synchronize both Wave-0 slices inside the same worktree to prove true Level-2 Task.WhenAll concurrency!
-                await _barriers.ArriveAndWaitAsync(lease.InstanceIndex, expected: 2, ct);
+                await _barriers.ArriveAndWaitAsync(work.InstanceIndex, expected: 2, ct);
 
                 WorktreeCSharpEdit edit = isCalc
                     ? new(
@@ -600,7 +601,7 @@ public sealed class InoNativeHarnessJourneys
                         "modules/MathKit/Calculator.cs",
                         TypeName: "Calculator",
                         MemberName: "Subtract",
-                        Source: lease.InstanceIndex == 0
+                        Source: work.InstanceIndex == 0
                             ? "public static int Subtract(int a, int b) => a - b;"
                             : "public static int Subtract(int a, int b) => checked(a - b);")
                     : new(
@@ -610,28 +611,29 @@ public sealed class InoNativeHarnessJourneys
                         MemberName: "Dot",
                         Source: "public static int Dot(Vector2Int a, Vector2Int b) => (a.X * b.X) + (a.Y * b.Y);");
 
-                var result = await roslyn.ApplyEditsAsync(lease.WorkspacePath, [edit], ct);
+                var result = await roslyn.ApplyEditsAsync(work.WorktreePath, [edit], ct);
                 Assert.True(result.Succeeded, result.Detail);
                 return new CoderEditResult(
-                    $"Completed {sliceId} on w{lease.InstanceIndex + 1}.",
+                    $"Completed {sliceId} on w{work.InstanceIndex + 1}.",
                     result.TouchedFiles,
-                    $"ino-native-w{lease.InstanceIndex + 1}");
+                    $"ino-native-w{work.InstanceIndex + 1}");
             }
             finally
             {
-                onExit(lease.InstanceIndex);
+                onExit(work.InstanceIndex);
             }
         }
     }
 
     private sealed class SelfRepairingCodeGraphSliceCoder(
         IWorktreeRoslyn roslyn,
-        List<string> observedRepairPrompts) : ICoder
+        List<string> observedRepairPrompts) : ISliceWorker
     {
         private int _calcAttempts;
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             var isCalc = goal.Contains("Calculator.cs", StringComparison.Ordinal);
             if (isCalc)
             {
@@ -639,7 +641,7 @@ public sealed class InoNativeHarnessJourneys
                 if (attempt == 1)
                 {
                     // Inject a real C# type error (CS0029) on Turn 1 so InoNativeHarness triggers bounded Roslyn self-repair!
-                    var calcPath = Path.Combine(lease.WorkspacePath, "modules", "MathKit", "Calculator.cs");
+                    var calcPath = Path.Combine(work.WorktreePath, "modules", "MathKit", "Calculator.cs");
                     await File.WriteAllTextAsync(
                         calcPath,
                         """
@@ -662,7 +664,7 @@ public sealed class InoNativeHarnessJourneys
 
                 // First restore syntactically clean Calculator.cs or replace member cleanly via AST
                 var repaired = await roslyn.ApplyEditsAsync(
-                    lease.WorkspacePath,
+                    work.WorktreePath,
                     [
                         new WorktreeCSharpEdit(
                             WorktreeCSharpEditKind.AddOrReplaceMember,
@@ -677,7 +679,7 @@ public sealed class InoNativeHarnessJourneys
             }
 
             var vecEdit = await roslyn.ApplyEditsAsync(
-                lease.WorkspacePath,
+                work.WorktreePath,
                 [
                     new WorktreeCSharpEdit(
                         WorktreeCSharpEditKind.AddOrReplaceMember,

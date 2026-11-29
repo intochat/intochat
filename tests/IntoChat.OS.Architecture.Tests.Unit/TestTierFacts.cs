@@ -412,7 +412,7 @@ public sealed partial class TestTierFacts
             && identifiers.Contains("ConfigureServices")
             && (identifiers.Contains("ILocalRuntime")
                 || identifiers.Contains("IModelInference")
-                || identifiers.Contains("ICoder")
+                || identifiers.Contains("NativeSliceWorker")
                 || identifiers.Contains("ModelCatalog"));
     }
 

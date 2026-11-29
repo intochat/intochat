@@ -256,7 +256,7 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         services.AddSingleton<IWorkTree>(new ThrowingHostPublishWorkTree());
         services.AddSingleton<IConfirmationRequests>(new ApprovedConfirmations(planId, "person-vlad"));
         services.AddSingleton<IRepository>(nativeRepo);
-        using var provider = services.BuildServiceProvider();
+        using var provider = services.AddEngineering().BuildServiceProvider();
 
         var flowWithRepo = ActivatorUtilities.CreateInstance<EngineerFlow>(provider);
 
@@ -296,7 +296,7 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         var fallbackServices = new ServiceCollection();
         fallbackServices.AddSingleton<IWorkTree>(fallbackWorkTree);
         fallbackServices.AddSingleton<IConfirmationRequests>(new ApprovedConfirmations(planId, "person-vlad"));
-        using var fallbackProvider = fallbackServices.BuildServiceProvider();
+        using var fallbackProvider = fallbackServices.AddEngineering().BuildServiceProvider();
         var flowWithoutRepo = ActivatorUtilities.CreateInstance<EngineerFlow>(fallbackProvider);
 
         var fallbackPush = await (Task<DigitalBrain.Flows.StepResult<EngineerRun>>)pushStepMethod.Invoke(flowWithoutRepo, [run, Ct])!;

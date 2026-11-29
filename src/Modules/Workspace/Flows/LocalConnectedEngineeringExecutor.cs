@@ -2,30 +2,32 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Identity.Local.Machine;
+using DigitalBrain.Log;
 using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
 
 /// <summary>
-/// Paired-PC local Plane 2 self-improving engineering executor (INT-2599 Slice 2).
-/// Executes planning -> isolated git worktree -> slice edits -> build/test -> real
-/// <c>AgentDevSlotsCandidateHost</c> + <c>CandidateLiveVerifier</c> (MCP + Playwright + OTel)
-/// locally on the user's Desktop PC, streaming NDJSON <see cref="EngineeringStreamChunk"/> progress
-/// back to Cloud and always pausing at <c>approval-gate</c> (<c>PausedAtApprovalGate = true</c>)
-/// to return a SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and <see cref="EngineerVerificationReceipt"/>
-/// for human Draft PR approval in Cloud Ino ($0 Azure compute).
+/// Paired-PC engineering: runs the <see cref="EngineerPipelineStages"/> of <see cref="EngineerFlow"/> for one candidate on
+/// this Desktop PC (plan, isolated worktree, harness edit with the shared edit gates and change card, build-and-test with
+/// repair rounds, live verification) and streams each stage back to Cloud as <see cref="EngineeringStreamChunk"/>. It always
+/// stops at <c>approval-gate</c> with a SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and receipt: pushing and the
+/// Draft PR stay with the person in Cloud.
 /// </summary>
 internal sealed class LocalConnectedEngineeringExecutor(
     IWorkTree workTree,
     IEngineerPlanner planner,
     IEngineerBuildVerifier buildVerifier,
-    IEngineeringHarness? harness = null,
-    ICoder? coder = null,
+    EngineeringHarnesses harnesses,
+    IWorktreeRoslyn roslyn,
     IEngineerCandidateHostVerifier? candidateHostVerifier = null,
     ILiveVerifier? liveVerifier = null,
+    INeuronProxies? proxies = null,
     MachineId? thisMachine = null,
     ILogger<LocalConnectedEngineeringExecutor>? logger = null,
     TimeProvider? clock = null) : IStreamingLocalEngineeringExecutor
@@ -78,101 +80,67 @@ internal sealed class LocalConnectedEngineeringExecutor(
         var runId = string.IsNullOrWhiteSpace(request.RunId)
             ? Guid.NewGuid().ToString("N")[..12]
             : request.RunId.Trim();
+        var flowId = $"connected-pc/{runId}";
         var repoSlug = string.IsNullOrWhiteSpace(request.RepoSlug) ? "os" : request.RepoSlug.Trim();
         var goal = request.Goal?.Trim() ?? string.Empty;
-        var machineId = thisMachine?.Value;
         var diagnostics = new List<string>();
-        var executionTimeoutSeconds = Math.Clamp(request.TimeoutSeconds, 15, 900);
-        var executionTimeout = TimeSpan.FromSeconds(executionTimeoutSeconds);
+        var timeoutSeconds = Math.Clamp(request.TimeoutSeconds, 15, 900);
 
-        using var timeoutCts = new CancellationTokenSource(executionTimeout, _clock);
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds), _clock);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var execCt = linkedCts.Token;
+        var stage = new StageRunner(_logger, runId, timeoutSeconds, timeoutCts, ct);
+
+        EngineeringStreamChunk Fail(string stageName, string error) => new(
+            Stage: stageName,
+            Done: true,
+            Error: error,
+            Result: new ConnectedEngineeringResponse(
+                Ok: false,
+                RunId: runId,
+                Stage: stageName,
+                DiagnosticsAndTraces: diagnostics.Count > 0 ? [.. diagnostics] : null,
+                Error: error,
+                ExecutedByMachineId: thisMachine?.Value));
 
         WorkTreeLease? lease = null;
         var succeeded = false;
-
         try
         {
             if (string.IsNullOrWhiteSpace(goal))
             {
-                var invalid = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "brainstorm-and-plan",
-                    Error: "Connected engineering requires a non-empty goal.",
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "brainstorm-and-plan", Done: true, Error: invalid.Error, Result: invalid);
+                yield return Fail(EngineerPipelineStages.Plan, "Connected engineering requires a non-empty goal.");
                 yield break;
             }
 
-            RepositoryId? parsedRepo = null;
-            BranchName? parsedBase = null;
-            string? repoResolveError = null;
+            RepositoryId? repository;
             try
             {
-                parsedRepo = RepositoryId.Parse(repoSlug);
-                parsedBase = string.IsNullOrWhiteSpace(request.RequestedBaseBranch)
-                    ? null
-                    : BranchName.FromRequestedBase(request.RequestedBaseBranch);
-                _ = workTree.ResolveRepository(parsedRepo);
+                repository = RepositoryId.Parse(repoSlug);
+                _ = workTree.ResolveRepository(repository);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Could not resolve repository '{RepoSlug}' on Paired PC.", repoSlug);
-                repoResolveError = $"Could not resolve repository '{repoSlug}' on Paired PC: {ex.Message}";
+                repository = null;
+                diagnostics.Add(ex.Message);
             }
 
-            if (repoResolveError is not null || parsedRepo is null)
+            if (repository is null)
             {
-                var err = repoResolveError ?? $"Could not resolve repository '{repoSlug}' on Paired PC.";
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "brainstorm-and-plan",
-                    Error: err,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "brainstorm-and-plan", Done: true, Error: err, Result: failed);
+                yield return Fail(EngineerPipelineStages.Plan, $"Could not resolve repository '{repoSlug}' on Paired PC: {diagnostics.LastOrDefault()}");
                 yield break;
             }
 
-            // 1. Plan
             yield return new EngineeringStreamChunk(
-                Stage: "brainstorm-and-plan",
-                Progress: $"Planning '{goal}' on Paired PC for repository '{parsedRepo.Value}'...");
-
-            EngineerTaskPlan? plan = null;
-            string? planError = null;
-            try
+                Stage: EngineerPipelineStages.Plan,
+                Progress: $"Planning '{goal}' on Paired PC for repository '{repository.Value}'...");
+            var (plan, planError) = await stage.RunAsync(
+                EngineerPipelineStages.Plan,
+                () => planner.PlanAsync(repository.Value, goal, DefaultAllowedExtensions, DefaultMaxChangedFiles, execCt)).ConfigureAwait(false);
+            if (plan is null)
             {
-                plan = await planner.PlanAsync(
-                    parsedRepo.Value,
-                    goal,
-                    DefaultAllowedExtensions,
-                    DefaultMaxChangedFiles,
-                    execCt).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-            {
-                _logger.LogWarning("Planning timed out on Paired PC for run '{RunId}' after {TimeoutSeconds}s.", runId, executionTimeoutSeconds);
-                planError = $"timeout: Planning exceeded {executionTimeoutSeconds}s execution cap on Paired PC.";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Planning failed on Paired PC for run '{RunId}'.", runId);
-                planError = $"Planning failed on Paired PC: {ex.Message}";
-            }
-
-            if (planError is not null || plan is null)
-            {
-                var err = planError ?? "Planning returned no plan on Paired PC.";
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "brainstorm-and-plan",
-                    Error: err,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "brainstorm-and-plan", Done: true, Error: err, Result: failed);
+                yield return Fail(EngineerPipelineStages.Plan, planError ?? "Planning returned no plan on Paired PC.");
                 yield break;
             }
 
@@ -181,321 +149,143 @@ internal sealed class LocalConnectedEngineeringExecutor(
                 CultureInfo.InvariantCulture,
                 $"plan.connected-pc · {plan.Tasks.Length} task(s), {slices.Length} slice(s), harness={request.Harness}"));
 
-            // 2. Isolated git worktree
             yield return new EngineeringStreamChunk(
-                Stage: "prepare-worktree",
+                Stage: EngineerPipelineStages.PrepareWorktree,
                 Progress: $"Preparing isolated git worktree for run '{runId}'...");
-
-            string? worktreeError = null;
-            try
+            var requestedBase = string.IsNullOrWhiteSpace(request.RequestedBaseBranch) ? null : BranchName.FromRequestedBase(request.RequestedBaseBranch);
+            var (leases, worktreeError) = await stage.RunAsync(EngineerPipelineStages.PrepareWorktree, async () =>
+                (await EngineerPipelineStages.PrepareWorktreesAsync(
+                    workTree, repository, goal, runId, instanceCount: 1, requestedBase, [], flowId, EngineerPipelineStages.PrepareWorktree, execCt).ConfigureAwait(false)).Leases).ConfigureAwait(false);
+            lease = leases?.FirstOrDefault();
+            if (lease is null)
             {
-                lease = await workTree.PrepareAsync(parsedRepo, runId, goal, parsedBase, execCt).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-            {
-                _logger.LogWarning("Worktree preparation timed out on Paired PC for run '{RunId}' after {TimeoutSeconds}s.", runId, executionTimeoutSeconds);
-                worktreeError = $"timeout: Worktree preparation exceeded {executionTimeoutSeconds}s execution cap on Paired PC.";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Worktree preparation failed on Paired PC for run '{RunId}'.", runId);
-                worktreeError = $"Worktree preparation failed on Paired PC: {ex.Message}";
-            }
-
-            if (worktreeError is not null || lease is null)
-            {
-                var err = worktreeError ?? "Worktree preparation returned no lease.";
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "prepare-worktree",
-                    DiagnosticsAndTraces: [.. diagnostics],
-                    Error: err,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "prepare-worktree", Done: true, Error: err, Result: failed);
+                yield return Fail(EngineerPipelineStages.PrepareWorktree, worktreeError ?? "Worktree preparation returned no lease.");
                 yield break;
             }
 
-            // 3. Implement tasks & produce SHA-locked ChangeSet
+            // The relay ratified the plan in Cloud; this PC runs it as one candidate through the same stages as EngineerFlow.
+            var run = new EngineerInstanceRun(
+                FlowId: flowId,
+                RunId: runId,
+                Brain: new DigitalBrain.BrainId(request.BrainId),
+                Repository: repository,
+                Goal: goal,
+                RequestedBaseBranch: requestedBase,
+                HarnessKind: request.Harness,
+                TotalInstances: 1,
+                Plan: new RatifiedPlan(
+                    Goal: goal,
+                    ArchitectureSummary: plan.ArchitectureSummary,
+                    CleanupTargets: request.CleanupTargets ?? plan.CleanupTargets ?? [],
+                    Slices: slices,
+                    Ratified: true,
+                    RatifiedBy: "connected-pc-relay",
+                    RatifiedAt: _clock.GetUtcNow(),
+                    Harness: request.Harness,
+                    CodeGraphDigest: plan.CodeGraphDigest),
+                BrainContext: null,
+                Harness: harnesses.For(request.Harness),
+                WorkTree: workTree,
+                Gates: new EngineerEditGates(roslyn, UiIntrospectorFor(request.BrainId), ChangePolicy.ForRepository(repository.Value)),
+                OnProgress: null);
+
             yield return new EngineeringStreamChunk(
-                Stage: "implement-tasks",
+                Stage: EngineerPipelineStages.ImplementTasks,
                 Progress: $"Executing slice edits in isolated worktree '{lease.BranchName}'...");
-
-            ChangeSet? changeSet = null;
-            string? implementError = null;
-            try
+            var (implemented, implementError) = await stage.RunAsync(
+                EngineerPipelineStages.ImplementTasks,
+                () => EngineerPipelineStages.ImplementAsync(run, new EngineerInstance(0, lease, []), execCt)).ConfigureAwait(false);
+            if (implemented?.Commit is not { } changeSet)
             {
-                if (harness is not null)
-                {
-                    var ratifiedPlan = new RatifiedPlan(
-                        Goal: goal,
-                        ArchitectureSummary: plan.ArchitectureSummary,
-                        CleanupTargets: request.CleanupTargets ?? plan.CleanupTargets ?? [],
-                        Slices: slices,
-                        Ratified: true,
-                        RatifiedBy: "connected-pc-relay",
-                        RatifiedAt: _clock.GetUtcNow(),
-                        Harness: request.Harness,
-                        CodeGraphDigest: plan.CodeGraphDigest);
-
-                    var harnessRequest = new EngineeringHarnessRequest(
-                        FlowId: $"connected-pc/{runId}",
-                        RunId: runId,
-                        RepositoryId: parsedRepo.Value,
-                        Goal: goal,
-                        WorktreeId: lease.EffectiveLeaseId,
-                        WorktreePath: lease.TreePath,
-                        InstanceIndex: 0,
-                        TotalInstances: 1,
-                        Strategy: "surgical-patch",
-                        StrategyLabel: "Surgical Patch",
-                        StrategyPromptLens: "Apply minimal, clean, well-tested changes.",
-                        Harness: request.Harness,
-                        RatifiedPlan: ratifiedPlan,
-                        Brain: new DigitalBrain.BrainId(request.BrainId),
-                        BaseBranch: lease.BaseBranch,
-                        SourceRepositoryPath: lease.SourceRepoPath);
-
-                    var harnessResult = await harness.ExecuteAsync(harnessRequest, ct: execCt).ConfigureAwait(false);
-                    if (!harnessResult.Succeeded)
-                    {
-                        implementError = harnessResult.FailureDetail ?? "Engineering harness reported failure on Paired PC.";
-                    }
-                }
-                else if (coder is not null)
-                {
-                    _ = await coder.EditAsync(lease, goal, execCt).ConfigureAwait(false);
-                }
-                else
-                {
-                    implementError = "No IEngineeringHarness or ICoder is configured on this Paired PC.";
-                }
-
-                if (implementError is null)
-                {
-                    var commitMessage = $"ino: {goal}";
-                    changeSet = await workTree.VerifyAndCommitAsync(lease, commitMessage, execCt).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-            {
-                _logger.LogWarning("Implementation timed out on Paired PC for run '{RunId}' after {TimeoutSeconds}s.", runId, executionTimeoutSeconds);
-                implementError = $"timeout: Implementation exceeded {executionTimeoutSeconds}s execution cap on Paired PC.";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Implementation/commit failed on Paired PC for run '{RunId}'.", runId);
-                implementError = $"Implementation/commit failed on Paired PC: {ex.Message}";
-            }
-
-            if (implementError is not null || changeSet is null)
-            {
-                var err = implementError ?? "No verified commit produced on Paired PC.";
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "implement-tasks",
-                    DiagnosticsAndTraces: [.. diagnostics],
-                    Error: err,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "implement-tasks", Done: true, Error: err, Result: failed);
+                yield return Fail(EngineerPipelineStages.ImplementTasks, implementError ?? implemented?.FailureDetail ?? "No verified commit produced on Paired PC.");
                 yield break;
             }
 
-            var changedFiles = changeSet.ChangedFiles.Select(static f => f.Value).ToArray();
-            var commitSha = changeSet.Commit.Value;
             diagnostics.Add(string.Create(
                 CultureInfo.InvariantCulture,
-                $"commit.sha-locked · {commitSha} ({changedFiles.Length} file(s), +{changeSet.Additions}/-{changeSet.Deletions})"));
+                $"commit.sha-locked · {changeSet.Commit.Value} ({changeSet.ChangedFiles.Length} file(s), +{changeSet.Additions}/-{changeSet.Deletions})"));
 
-            // 4. Build & test gate
             yield return new EngineeringStreamChunk(
-                Stage: "build-and-test",
-                Progress: $"Running build and test verification for commit {ShortSha(commitSha)}...");
-
-            EngineerBuildReport? buildReport = null;
-            string? buildError = null;
-            try
+                Stage: EngineerPipelineStages.BuildAndTest,
+                Progress: $"Running build and test verification for commit {ShortSha(changeSet.Commit.Value)}...");
+            var (built, buildError) = await stage.RunAsync(
+                EngineerPipelineStages.BuildAndTest,
+                () => EngineerPipelineStages.BuildAndRepairAsync(run, implemented, buildVerifier, execCt)).ConfigureAwait(false);
+            if (built?.Build is { Summary: { Length: > 0 } buildSummary })
             {
-                buildReport = await buildVerifier.VerifyAsync(lease.TreePath, changedFiles, execCt).ConfigureAwait(false);
-                if (!string.IsNullOrWhiteSpace(buildReport.Summary))
-                {
-                    diagnostics.Add(buildReport.Summary);
-                }
-
-                if (!buildReport.Succeeded)
-                {
-                    buildError = buildReport.Summary ?? "Build verification failed on Paired PC.";
-                }
-            }
-            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-            {
-                _logger.LogWarning("Build verification timed out on Paired PC for run '{RunId}' after {TimeoutSeconds}s.", runId, executionTimeoutSeconds);
-                buildError = $"timeout: Build verification exceeded {executionTimeoutSeconds}s execution cap on Paired PC.";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Build verification threw on Paired PC for run '{RunId}'.", runId);
-                buildError = $"Build verification threw on Paired PC: {ex.Message}";
+                diagnostics.Add(buildSummary);
             }
 
-            if (buildError is not null || buildReport is not { Succeeded: true })
+            if (built is not { Build.Succeeded: true, Commit: { } verified })
             {
-                var err = buildError ?? "Build verification failed on Paired PC.";
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "build-and-test",
-                    DiagnosticsAndTraces: [.. diagnostics],
-                    Error: err,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "build-and-test", Done: true, Error: err, Result: failed);
+                yield return Fail(EngineerPipelineStages.BuildAndTest, buildError ?? built?.FailureDetail ?? "Build verification failed on Paired PC.");
                 yield break;
             }
 
-            // 5. Live verification via AgentDevSlotsCandidateHost + CandidateLiveVerifier (MCP + Playwright + OTel).
             // Fail closed when no live verifier is configured on this Paired PC.
-            var hasCandidateVerifier = candidateHostVerifier is { IsConfigured: true };
-            var hasLiveVerifier = liveVerifier is not null;
-            if (!hasCandidateVerifier && !hasLiveVerifier)
+            if (candidateHostVerifier is not { IsConfigured: true } && liveVerifier is null)
             {
-                const string unconfiguredError = "live-verify-unconfigured: No live verifier (CandidateLiveVerifier or ILiveVerifier) is configured on this Paired PC; fail-closed refusal.";
-                diagnostics.Add(unconfiguredError);
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "live-verify",
-                    DiagnosticsAndTraces: [.. diagnostics],
-                    Error: unconfiguredError,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "live-verify", Done: true, Error: unconfiguredError, Result: failed);
+                const string unconfigured = "live-verify-unconfigured: No live verifier (CandidateLiveVerifier or ILiveVerifier) is configured on this Paired PC; fail-closed refusal.";
+                diagnostics.Add(unconfigured);
+                yield return Fail(EngineerPipelineStages.LiveVerify, unconfigured);
                 yield break;
             }
 
-            var hostKind = hasCandidateVerifier
-                ? candidateHostVerifier!.HostKind
-                : "LocalLiveVerifier";
+            var commitSha = verified.Commit.Value;
+            var changedFiles = verified.ChangedFiles.Select(static f => f.Value).ToArray();
+            var hostKind = candidateHostVerifier is { IsConfigured: true } candidates ? candidates.HostKind : "LocalLiveVerifier";
             yield return new EngineeringStreamChunk(
-                Stage: "live-verify",
+                Stage: EngineerPipelineStages.LiveVerify,
                 Progress: $"Running live verification ({hostKind}) for commit {ShortSha(commitSha)}...");
-
-            EngineerLiveReport? liveReport = null;
-            string? liveError = null;
-            var touchesUi = changedFiles.Any(static f =>
-                f.EndsWith(".dart", StringComparison.OrdinalIgnoreCase)
-                || f.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase)
-                || f.Contains("Apps/", StringComparison.OrdinalIgnoreCase)
-                || f.Contains("UI/", StringComparison.OrdinalIgnoreCase));
-
-            try
+            var (liveReport, liveError) = await stage.RunAsync(
+                EngineerPipelineStages.LiveVerify,
+                () => VerifyLiveAsync(lease.TreePath, goal, changedFiles, commitSha, request.BrainId, execCt)).ConfigureAwait(false);
+            if (liveReport is not null)
             {
-                liveReport = hasCandidateVerifier
-                    ? await candidateHostVerifier!.VerifyCandidateAsync(
-                        new CandidateLiveVerificationRequest(
-                            WorktreePath: lease.TreePath,
-                            Goal: goal,
-                            ChangedFiles: changedFiles,
-                            CommitSha: commitSha,
-                            TouchesUi: touchesUi,
-                            BrainId: request.BrainId),
-                        execCt).ConfigureAwait(false)
-                    : await liveVerifier!.VerifyLiveAsync(
-                        lease.TreePath,
-                        goal,
-                        changedFiles,
-                        execCt).ConfigureAwait(false);
-
-                if (liveReport is not null)
-                {
-                    if (!string.IsNullOrWhiteSpace(liveReport.Summary))
-                    {
-                        diagnostics.Add(liveReport.Summary);
-                    }
-
-                    foreach (var trace in liveReport.TraceSummaries ?? [])
-                    {
-                        if (!string.IsNullOrWhiteSpace(trace))
-                        {
-                            diagnostics.Add(trace);
-                        }
-                    }
-
-                    if (!liveReport.Succeeded)
-                    {
-                        liveError = liveReport.Summary ?? "Live verification failed on Paired PC.";
-                    }
-                }
-                else
-                {
-                    liveError = "Live verification returned no report on Paired PC; fail-closed refusal.";
-                }
-            }
-            catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
-            {
-                _logger.LogWarning("Live verification timed out on Paired PC for run '{RunId}' after {TimeoutSeconds}s.", runId, executionTimeoutSeconds);
-                liveError = $"timeout: Live verification exceeded {executionTimeoutSeconds}s execution cap on Paired PC.";
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogWarning(ex, "Live verification threw on Paired PC for run '{RunId}'.", runId);
-                liveError = $"Live verification threw on Paired PC: {ex.Message}";
+                diagnostics.AddRange(liveReport.TraceSummaries.Prepend(liveReport.Summary).Where(static line => !string.IsNullOrWhiteSpace(line)));
             }
 
-            if (liveError is not null || liveReport is not { Succeeded: true })
+            if (liveReport is not { Succeeded: true })
             {
-                var err = liveError ?? "Live verification failed on Paired PC.";
-                var failed = new ConnectedEngineeringResponse(
-                    Ok: false,
-                    RunId: runId,
-                    Stage: "live-verify",
-                    DiagnosticsAndTraces: [.. diagnostics],
-                    Error: err,
-                    ExecutedByMachineId: machineId);
-                yield return new EngineeringStreamChunk(Stage: "live-verify", Done: true, Error: err, Result: failed);
+                yield return Fail(EngineerPipelineStages.LiveVerify, liveError ?? liveReport?.Summary ?? "Live verification failed on Paired PC.");
                 yield break;
             }
 
-            // 6. Always pause at approval-gate: NEVER push or open PR from the remote PC relay,
-            // and hardcode PausedAtApprovalGate = true regardless of request payload.
-            var wireChangeSet = new ConnectedEngineeringChangeSet(
-                CommitSha: commitSha,
-                BaseSha: lease.BaseCommitSha,
-                BranchName: lease.BranchName,
-                Repository: parsedRepo.Value,
-                ChangedFiles: changedFiles,
-                Additions: changeSet.Additions,
-                Deletions: changeSet.Deletions,
-                UnifiedDiff: changeSet.HostRenderedDiff);
-
-            var receipt = new EngineerVerificationReceipt(
-                CommitSha: commitSha,
-                PullRequestUrl: null,
-                PushedRef: null,
-                BuildVerified: true,
-                LiveVerified: true,
-                CandidateHostKind: $"ConnectedPC/{hostKind}",
-                VerificationSummary: liveReport.Summary ?? buildReport.Summary);
-
+            // Always pause at approval-gate: never push or open a PR from the Paired PC, whatever the request asked.
             var summaryText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Paired PC verified commit `{commitSha}` ({changedFiles.Length} file(s), +{changeSet.Additions}/-{changeSet.Deletions}) via `{hostKind}` ($0 Azure compute) and paused at `approval-gate` for human Draft PR approval.");
-
+                $"Paired PC verified commit `{commitSha}` ({changedFiles.Length} file(s), +{verified.Additions}/-{verified.Deletions}) via `{hostKind}` ($0 Azure compute) and paused at `approval-gate` for human Draft PR approval.");
             var response = new ConnectedEngineeringResponse(
                 Ok: true,
                 RunId: runId,
-                FlowId: $"connected-pc/{runId}",
-                Stage: "approval-gate",
+                FlowId: flowId,
+                Stage: EngineerPipelineStages.ApprovalGate,
                 PausedAtApprovalGate: true,
-                ChangeSet: wireChangeSet,
-                Receipt: receipt,
+                ChangeSet: new ConnectedEngineeringChangeSet(
+                    CommitSha: commitSha,
+                    BaseSha: lease.BaseCommitSha,
+                    BranchName: lease.BranchName,
+                    Repository: repository.Value,
+                    ChangedFiles: changedFiles,
+                    Additions: verified.Additions,
+                    Deletions: verified.Deletions,
+                    UnifiedDiff: verified.HostRenderedDiff),
+                Receipt: new EngineerVerificationReceipt(
+                    CommitSha: commitSha,
+                    PullRequestUrl: null,
+                    PushedRef: null,
+                    BuildVerified: true,
+                    LiveVerified: true,
+                    CandidateHostKind: $"ConnectedPC/{hostKind}",
+                    VerificationSummary: liveReport.Summary ?? built.Build.Summary),
                 DiagnosticsAndTraces: [.. diagnostics],
                 SummaryText: summaryText,
                 Error: null,
-                ExecutedByMachineId: machineId);
+                ExecutedByMachineId: thisMachine?.Value);
 
             succeeded = true;
             yield return new EngineeringStreamChunk(
-                Stage: "approval-gate",
+                Stage: EngineerPipelineStages.ApprovalGate,
                 Progress: summaryText,
                 Done: true,
                 Result: response);
@@ -506,6 +296,53 @@ internal sealed class LocalConnectedEngineeringExecutor(
             {
                 await CleanupBestEffortAsync(lease).ConfigureAwait(false);
             }
+        }
+    }
+
+    // The candidate host verifier (MCP + Playwright + OTel against an isolated candidate) when one is configured, else the
+    // installation's live verifier.
+    private async Task<EngineerLiveReport> VerifyLiveAsync(
+        string treePath,
+        string goal,
+        string[] changedFiles,
+        string commitSha,
+        string brainId,
+        CancellationToken ct)
+    {
+        var report = candidateHostVerifier is { IsConfigured: true } candidates
+            ? await candidates.VerifyCandidateAsync(
+                new CandidateLiveVerificationRequest(
+                    WorktreePath: treePath,
+                    Goal: goal,
+                    ChangedFiles: changedFiles,
+                    CommitSha: commitSha,
+                    TouchesUi: changedFiles.Any(static f =>
+                        f.EndsWith(".dart", StringComparison.OrdinalIgnoreCase)
+                        || f.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase)
+                        || f.Contains("Apps/", StringComparison.OrdinalIgnoreCase)
+                        || f.Contains("UI/", StringComparison.OrdinalIgnoreCase)),
+                    BrainId: brainId),
+                ct).ConfigureAwait(false)
+            : await liveVerifier!.VerifyLiveAsync(treePath, goal, changedFiles, ct).ConfigureAwait(false);
+        return report ?? throw new InvalidOperationException("Live verification returned no report on Paired PC; fail-closed refusal.");
+    }
+
+    // The UI state-graph gate checks against the brain's introspector when this PC hosts one.
+    private IUiIntrospector? UiIntrospectorFor(string brainId)
+    {
+        if (proxies is null || string.IsNullOrWhiteSpace(brainId))
+        {
+            return null;
+        }
+
+        try
+        {
+            return proxies.Get<IUiIntrospector>(IUiIntrospector.NeuronIdOf(new DigitalBrain.BrainId(brainId)));
+        }
+        catch (InvalidOperationException error)
+        {
+            _logger.LogSwallowed(error, "optional ui introspector is not hosted on this Paired PC");
+            return null;
         }
     }
 
@@ -543,6 +380,29 @@ internal sealed class LocalConnectedEngineeringExecutor(
         catch (OperationCanceledException ex)
         {
             _logger.LogDebug(ex, "Best-effort worktree cleanup timed out on Paired PC for run '{RunId}'.", lease.RunId);
+        }
+    }
+
+    // Runs one stage and turns what it throws into the error the relay reports: the execution cap becomes "timeout: ...",
+    // a caller's cancellation propagates, anything else names the stage that failed.
+    private sealed class StageRunner(ILogger logger, string runId, int timeoutSeconds, CancellationTokenSource timeout, CancellationToken callerCt)
+    {
+        public async Task<(T? Value, string? Error)> RunAsync<T>(string stage, Func<Task<T>> work) where T : class
+        {
+            try
+            {
+                return (await work().ConfigureAwait(false), null);
+            }
+            catch (OperationCanceledException) when (timeout.IsCancellationRequested && !callerCt.IsCancellationRequested)
+            {
+                logger.LogWarning("Stage {Stage} timed out on Paired PC for run '{RunId}' after {TimeoutSeconds}s.", stage, runId, timeoutSeconds);
+                return (null, string.Create(CultureInfo.InvariantCulture, $"timeout: {stage} exceeded {timeoutSeconds}s execution cap on Paired PC."));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Stage {Stage} failed on Paired PC for run '{RunId}'.", stage, runId);
+                return (null, $"{stage} failed on Paired PC: {ex.Message}");
+            }
         }
     }
 }

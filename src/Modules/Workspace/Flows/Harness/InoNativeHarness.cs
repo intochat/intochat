@@ -26,11 +26,14 @@ internal sealed record InoHydratedBrainSnapshot(
     string? MatchedProjectBriefKey,
     int ByteCount);
 
+// The native harness: runs the ratified slices wave by wave through its slice worker, repairs slice-level Roslyn errors
+// in bounded turns and may escalate a last turn to a frontier model. It edits only; the pipeline gates and commits.
 internal sealed partial class InoNativeHarness(
-    IServiceProvider? services = null,
-    ICoder? coder = null,
-    IWorktreeRoslyn? roslyn = null,
+    ISliceWorker sliceWorker,
+    NativeSliceWorker modelWorker,
+    IWorktreeRoslyn roslyn,
     ChangePolicy? policy = null,
+    INeuronProxies? proxies = null,
     IWorkingMemory? workingMemory = null,
     ISessionJournal? sessionJournal = null,
     IUiIntrospector? uiIntrospector = null,
@@ -45,39 +48,18 @@ internal sealed partial class InoNativeHarness(
 
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<InoNativeHarness>();
     private readonly InoCodeOrchestrator _orchestrator = new(
-        roslyn ?? services?.GetService<IWorktreeRoslyn>(),
-        policy ?? services?.GetService<ChangePolicy>() ?? ChangePolicy.Default,
+        roslyn,
+        policy ?? ChangePolicy.Default,
         (ILogger?)logger ?? OsConsoleLog.For<InoCodeOrchestrator>());
 
     public EngineeringHarnessKind Kind => EngineeringHarnessKind.InoNative;
 
-    internal InoCodeOrchestrator Orchestrator => _orchestrator;
-
-    public static InoNativeHarness CreateDefault(
-        IServiceProvider? services = null,
-        ICoder? coder = null,
-        IWorktreeRoslyn? roslyn = null,
-        ChangePolicy? policy = null,
-        IWorkingMemory? workingMemory = null,
-        ISessionJournal? sessionJournal = null,
-        IUiIntrospector? uiIntrospector = null,
-        IKnowledgeStore? knowledgeStore = null)
-        => new(services, coder, roslyn, policy, workingMemory, sessionJournal, uiIntrospector, knowledgeStore);
-
     public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
 
-    public Task<EngineeringHarnessResult> ExecuteAsync(
+    public async Task<EngineeringHarnessResult> ExecuteAsync(
         EngineeringHarnessRequest request,
         Func<OperationProgressed, Task>? onProgress = null,
         CancellationToken ct = default)
-        => ExecuteWithContextAsync(request, preHydrated: null, recordJournalMilestone: true, onProgress, ct);
-
-    internal async Task<EngineeringHarnessResult> ExecuteWithContextAsync(
-        EngineeringHarnessRequest request,
-        InoHydratedBrainSnapshot? preHydrated,
-        bool recordJournalMilestone,
-        Func<OperationProgressed, Task>? onProgress,
-        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.WorktreePath);
@@ -108,7 +90,11 @@ internal sealed partial class InoNativeHarness(
         var progressEvents = new List<OperationProgressed>();
         var progressGate = new Lock();
 
-        var hydrated = preHydrated ?? await HydrateBrainContextAsync(
+        // A pipeline that hydrated the brain context passes it in and keeps the journal itself.
+        var pipelineOwnsContext = request.BrainContext is not null;
+        var hydrated = pipelineOwnsContext
+            ? new InoHydratedBrainSnapshot(request.BrainContext!, null, 0)
+            : await HydrateBrainContextAsync(
             request.Brain,
             request.RepositoryId,
             request.Goal,
@@ -184,8 +170,6 @@ internal sealed partial class InoNativeHarness(
                         DeletedFiles: cleanupResult.DeletedFiles,
                         CompletedSlices: [.. completedSlices],
                         ProgressEvents: SnapshotProgress(progressEvents, progressGate),
-                        UiStateGraphsHealthy: true,
-                        SemanticErrorCount: outcome.SemanticErrorCount,
                         HydratedContextSummary: hydrated.CompactContext,
                         FailureDetail: outcome.FailureDetail,
                         SelfRepairAttempts: completedSlices.Sum(static s => s.SelfRepairAttempts));
@@ -210,62 +194,12 @@ internal sealed partial class InoNativeHarness(
 
         var totalSelfRepairAttempts = completedSlices.Sum(static s => s.SelfRepairAttempts);
         var touchedArray = allTouched.Order(StringComparer.Ordinal).ToArray();
-        var liveCSharpFiles = touchedArray
-            .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !cleanupResult.DeletedFiles.Contains(f, StringComparer.OrdinalIgnoreCase))
-            .ToArray();
-
-        var postDiagnostics = liveCSharpFiles.Length > 0
-            ? await _orchestrator.Roslyn.AnalyzeAsync(request.WorktreePath, liveCSharpFiles, ct).ConfigureAwait(false)
-            : [];
-        var firstError = postDiagnostics.FirstOrDefault(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase));
-        if (firstError is not null)
-        {
-            return new EngineeringHarnessResult(
-                Succeeded: false,
-                Harness: EngineeringHarnessKind.InoNative,
-                Summary: string.Join(" ", summaries),
-                ModelId: modelIds.LastOrDefault() ?? "ino-native",
-                TouchedFiles: touchedArray,
-                DeletedFiles: cleanupResult.DeletedFiles,
-                CompletedSlices: [.. completedSlices],
-                ProgressEvents: SnapshotProgress(progressEvents, progressGate),
-                UiStateGraphsHealthy: true,
-                SemanticErrorCount: postDiagnostics.Count(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase)),
-                HydratedContextSummary: hydrated.CompactContext,
-                FailureDetail: $"Roslyn error {firstError.Id} in {firstError.FilePath}:{firstError.Line}: {firstError.Message}",
-                SelfRepairAttempts: totalSelfRepairAttempts);
-        }
-
-        var uiCheck = await _orchestrator.VerifyModifiedScreensAsync(
-            request.WorktreePath,
-            liveCSharpFiles,
-            ResolveUiIntrospector(request.Brain),
-            ct).ConfigureAwait(false);
-
-        if (!uiCheck.Succeeded)
-        {
-            return new EngineeringHarnessResult(
-                Succeeded: false,
-                Harness: EngineeringHarnessKind.InoNative,
-                Summary: string.Join(" ", summaries),
-                ModelId: modelIds.LastOrDefault() ?? "ino-native",
-                TouchedFiles: touchedArray,
-                DeletedFiles: cleanupResult.DeletedFiles,
-                CompletedSlices: [.. completedSlices],
-                ProgressEvents: SnapshotProgress(progressEvents, progressGate),
-                UiStateGraphsHealthy: false,
-                SemanticErrorCount: 0,
-                HydratedContextSummary: hydrated.CompactContext,
-                FailureDetail: string.Join("; ", uiCheck.Violations),
-                SelfRepairAttempts: totalSelfRepairAttempts);
-        }
-
         var combinedSummary = summaries.Count > 0
             ? string.Join(" ", summaries.Where(static s => !string.IsNullOrWhiteSpace(s)))
             : $"Completed {completedSlices.Count} InoNative slice(s).";
         var effectiveModel = modelIds.LastOrDefault(static m => !string.IsNullOrWhiteSpace(m)) ?? "ino-native";
 
-        if (recordJournalMilestone && ResolveSessionJournal(request.Brain) is { } journal)
+        if (!pipelineOwnsContext && ResolveSessionJournal(request.Brain) is { } journal)
         {
             string[] decisions = totalSelfRepairAttempts > 0
                 ?
@@ -273,7 +207,7 @@ internal sealed partial class InoNativeHarness(
                     $"Executed {completedSlices.Count} slice(s) across {waves.Length} disjoint DAG wave(s) via InoNativeHarness ({request.Strategy}).",
                     cleanupResult.DeletedFiles.Length > 0
                         ? $"Deleted {cleanupResult.DeletedFiles.Length} dead cleanup target(s): {string.Join(", ", cleanupResult.DeletedFiles)}."
-                        : "Verified 0 Roslyn semantic errors and 0 Accordant StateGraph violations.",
+                        : "Every slice reached 0 Roslyn errors.",
                     string.Create(CultureInfo.InvariantCulture, $"Resolved intra-slice Roslyn diagnostics in {totalSelfRepairAttempts} bounded self-repair turn(s)."),
                 ]
                 :
@@ -281,7 +215,7 @@ internal sealed partial class InoNativeHarness(
                     $"Executed {completedSlices.Count} slice(s) across {waves.Length} disjoint DAG wave(s) via InoNativeHarness ({request.Strategy}).",
                     cleanupResult.DeletedFiles.Length > 0
                         ? $"Deleted {cleanupResult.DeletedFiles.Length} dead cleanup target(s): {string.Join(", ", cleanupResult.DeletedFiles)}."
-                        : "Verified 0 Roslyn semantic errors and 0 Accordant StateGraph violations.",
+                        : "Every slice reached 0 Roslyn errors.",
                 ];
 
             await RecordMilestoneBestEffortAsync(
@@ -309,8 +243,6 @@ internal sealed partial class InoNativeHarness(
             DeletedFiles: cleanupResult.DeletedFiles,
             CompletedSlices: [.. completedSlices],
             ProgressEvents: SnapshotProgress(progressEvents, progressGate),
-            UiStateGraphsHealthy: uiCheck.Succeeded,
-            SemanticErrorCount: 0,
             HydratedContextSummary: hydrated.CompactContext,
             FailureDetail: null,
             SelfRepairAttempts: totalSelfRepairAttempts);
@@ -387,15 +319,18 @@ internal sealed partial class InoNativeHarness(
                 strategyDirective,
                 memoryDirective);
 
-            var activeCoder = coder ?? services?.GetService<ICoder>();
-            var editResult = await InvokeSliceWorkerAsync(
-                request,
+            var work = new SliceWork(
+                request.WorktreePath,
+                request.WorktreeId,
+                request.InstanceIndex,
+                request.RepositoryId,
                 slice,
                 agentKey,
                 slicePrompt,
                 hydratedContext,
-                activeCoder,
-                ct).ConfigureAwait(false);
+                SlicePolicy(slice),
+                request.Brain);
+            var editResult = await EditSliceAsync(work, explicitClient: null, ct).ConfigureAwait(false);
 
             var touchedSet = new HashSet<string>(editResult.TouchedFiles, StringComparer.Ordinal);
             var latestSummary = editResult.Summary;
@@ -420,8 +355,7 @@ internal sealed partial class InoNativeHarness(
                 .Where(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
 
-            var canSelfRepair = activeCoder is not null || CanResolveModelInference();
-            while (errorDiags.Length > 0 && canSelfRepair && selfRepairAttempts < MaxSelfRepairTurns)
+            while (errorDiags.Length > 0 && selfRepairAttempts < MaxSelfRepairTurns)
             {
                 ct.ThrowIfCancellationRequested();
                 selfRepairAttempts++;
@@ -450,14 +384,7 @@ internal sealed partial class InoNativeHarness(
                     selfRepairAttempts,
                     diagnosticContext);
 
-                var repairResult = await InvokeSliceWorkerAsync(
-                    request,
-                    slice,
-                    agentKey,
-                    repairPrompt,
-                    hydratedContext,
-                    activeCoder,
-                    ct).ConfigureAwait(false);
+                var repairResult = await EditSliceAsync(work with { Prompt = repairPrompt }, explicitClient: null, ct).ConfigureAwait(false);
 
                 foreach (var repairedPath in repairResult.TouchedFiles)
                 {
@@ -486,11 +413,10 @@ internal sealed partial class InoNativeHarness(
 
             var frontierFailure = default(string);
             if (errorDiags.Length > 0
-                && canSelfRepair
                 && selfRepairAttempts >= MaxSelfRepairTurns
-                && CanResolveModelInference()
-                && EscalatesToFrontier()
-                && await LocalLlmCoder.ResolveFrontierClientAsync(services, request.Brain, _logger, ct).ConfigureAwait(false) is { } frontier)
+                && modelWorker.CanRun
+                && modelWorker.Options.EscalateToFrontierOnRepeatedFailure
+                && await modelWorker.ResolveFrontierClientAsync(request.Brain, _logger, ct).ConfigureAwait(false) is { } frontier)
             {
                 using (frontier)
                 {
@@ -521,14 +447,7 @@ internal sealed partial class InoNativeHarness(
                         latestModelId = frontier.Model.Model;
                         try
                         {
-                            var frontierResult = await RunNativeSliceModelWorkerAsync(
-                                request,
-                                slice,
-                                agentKey,
-                                escalationPrompt,
-                                hydratedContext,
-                                frontier,
-                                ct).ConfigureAwait(false);
+                            var frontierResult = await EditSliceAsync(work with { Prompt = escalationPrompt }, frontier, ct).ConfigureAwait(false);
 
                             foreach (var repairedPath in frontierResult.TouchedFiles)
                             {
@@ -586,7 +505,6 @@ internal sealed partial class InoNativeHarness(
                     TouchedFiles: [.. touchedSet.Order(StringComparer.Ordinal)],
                     Summary: latestSummary,
                     ModelId: latestModelId,
-                    SemanticErrorCount: sliceErrorCount,
                     FailureDetail: $"Roslyn error {err.Id} in {err.FilePath}:{err.Line}: {err.Message}{frontierFailure}");
             }
 
@@ -612,7 +530,6 @@ internal sealed partial class InoNativeHarness(
                 TouchedFiles: [.. touchedSet.Order(StringComparer.Ordinal)],
                 Summary: latestSummary,
                 ModelId: latestModelId,
-                SemanticErrorCount: 0,
                 FailureDetail: null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -629,123 +546,29 @@ internal sealed partial class InoNativeHarness(
                 TouchedFiles: [],
                 Summary: string.Empty,
                 ModelId: string.Empty,
-                SemanticErrorCount: 0,
                 FailureDetail: ex.Message);
         }
     }
 
-    private async Task<CoderEditResult> InvokeSliceWorkerAsync(
-        EngineeringHarnessRequest request,
-        EngineerTaskSlice slice,
-        string agentKey,
-        string prompt,
-        string hydratedContext,
-        ICoder? activeCoder,
-        CancellationToken ct)
+    // The slice worker edits; the frontier turn runs on the model worker with the escalated client. Either way the
+    // touched files must stay inside the slice it owns.
+    private async Task<CoderEditResult> EditSliceAsync(SliceWork work, ModelCatalog.ResolvedRoleClient? explicitClient, CancellationToken ct)
     {
-        if (activeCoder is not null && activeCoder is not LocalLlmCoder)
+        var result = explicitClient is null
+            ? await sliceWorker.EditAsync(work, ct).ConfigureAwait(false)
+            : await modelWorker.RunAsync(work, explicitClient, ct).ConfigureAwait(false);
+        foreach (var touched in result.TouchedFiles)
         {
-            var syntheticLease = BuildSyntheticSliceLease(request);
-            var result = await activeCoder.EditAsync(syntheticLease, prompt, ct).ConfigureAwait(false);
-            foreach (var touched in result.TouchedFiles)
-            {
-                InoCodeOrchestrator.EnsureWithinSliceOwnership(touched, slice.OwnedPaths);
-            }
-
-            return result;
+            InoCodeOrchestrator.EnsureWithinSliceOwnership(touched, work.Slice.OwnedPaths);
         }
 
-        if (CanResolveModelInference())
-        {
-            return await RunNativeSliceModelWorkerAsync(
-                request,
-                slice,
-                agentKey,
-                prompt,
-                hydratedContext,
-                resolvedClient: null,
-                ct).ConfigureAwait(false);
-        }
-
-        if (activeCoder is not null)
-        {
-            var syntheticLease = BuildSyntheticSliceLease(request);
-            var result = await activeCoder.EditAsync(syntheticLease, prompt, ct).ConfigureAwait(false);
-            foreach (var touched in result.TouchedFiles)
-            {
-                InoCodeOrchestrator.EnsureWithinSliceOwnership(touched, slice.OwnedPaths);
-            }
-
-            return result;
-        }
-
-        throw new InvalidOperationException("No IModelInference or ICoder is configured for InoNativeHarness slice execution.");
+        return result;
     }
 
-    private static WorkTreeLease BuildSyntheticSliceLease(EngineeringHarnessRequest request)
-        => new(
-            RunId: request.RunId,
-            RepositoryId: request.RepositoryId,
-            SourceRepoPath: request.SourceRepositoryPath ?? request.WorktreePath,
-            TreePath: request.WorktreePath,
-            RealGitDirPath: request.WorktreePath,
-            GitPointerSha256Hex: new string('0', 64),
-            BaseBranch: request.BaseBranch ?? "main",
-            BaseCommitSha: new string('0', 40),
-            BranchName: $"ino/{request.RunId}",
-            LeaseId: request.WorktreeId,
-            InstanceIndex: request.InstanceIndex);
-
-    private bool CanResolveModelInference()
-        => services?.GetService<ModelCatalog>() is not null || services?.GetService<IModelInference>() is not null;
-
-    private bool EscalatesToFrontier()
-        => LocalLlmCoder.BindOptions(services?.GetService<IConfiguration>()).EscalateToFrontierOnRepeatedFailure;
-
-    private Task<CoderEditResult> RunNativeSliceModelWorkerAsync(
-        EngineeringHarnessRequest request,
-        EngineerTaskSlice slice,
-        string agentKey,
-        string slicePrompt,
-        string hydratedContext,
-        ModelCatalog.ResolvedRoleClient? resolvedClient,
-        CancellationToken ct)
-    {
-        var slicePolicy = slice.OwnedPaths is { Length: > 0 } && slice.OwnedPaths.Length > _orchestrator.Policy.MaxChangedFiles
+    private ChangePolicy SlicePolicy(EngineerTaskSlice slice)
+        => slice.OwnedPaths is { Length: > 0 } && slice.OwnedPaths.Length > _orchestrator.Policy.MaxChangedFiles
             ? new ChangePolicy(slice.OwnedPaths.Length, _orchestrator.Policy.AllowedExtensions, _orchestrator.Policy.BlockedFileNames)
             : _orchestrator.Policy;
-        var ownedSummary = slice.OwnedPaths is { Length: > 0 }
-            ? $"Strictly confine all writes to your owned slice paths: {string.Join(", ", slice.OwnedPaths)}."
-            : "Confine all writes within the repository policy.";
-        var memorySection = string.IsNullOrWhiteSpace(hydratedContext) ? string.Empty : $"\nShared Hydrated Brain Context (<3KB):\n{hydratedContext}\n";
-
-        var systemPrompt = $"""
-            You are {agentKey}, an autonomous parallel AgentNeuron slice worker inside InoNativeHarness.
-            {slicePolicy.Describe()}
-            {ownedSummary}
-            {memorySection}
-            Prefer roslyn_batch_edit or roslyn_edit_member + roslyn_diagnostics for AST-safe C# edits, and write_file / replace_in_file for other allowed files.
-            Once your slice's files are updated and verified, respond with a concise 1-sentence summary.
-            """;
-
-        return LocalLlmCoder.RunToolLoopAsync(
-            services,
-            new LocalLlmCoder.ToolLoopRequest(
-                WorktreePath: request.WorktreePath,
-                SystemPrompt: systemPrompt,
-                UserPrompt: slicePrompt,
-                Policy: slicePolicy,
-                Roslyn: _orchestrator.Roslyn,
-                MaxToolRounds: 10,
-                DefaultSummary: $"[{agentKey}] Implemented slice '{slice.Title}'.",
-                NudgePrompt: "Apply the requested slice modification now using roslyn_batch_edit, roslyn_edit_member, replace_in_file, or write_file.",
-                ExhaustionMessagePrefix: $"Slice worker '{agentKey}' exhausted",
-                Brain: request.Brain,
-                SliceOwnedPaths: slice.OwnedPaths,
-                BatchOrchestrator: _orchestrator,
-                ExplicitClient: resolvedClient),
-            ct: ct);
-    }
 
     private static string BuildSelfRepairPrompt(string originalSlicePrompt, EngineerTaskSlice slice, int attempt, string diagnosticContext)
     {

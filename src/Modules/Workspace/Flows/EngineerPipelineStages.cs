@@ -19,9 +19,33 @@ internal sealed record EngineerPullRequestContext(
 
 /// <summary>
 /// The pipeline stages of <see cref="EngineerFlow"/> (<c>flow.engineer</c>): worktrees, the approval gate, push, pull request, cleanup.
+/// The Paired-PC executor runs the same stages, under the same names, up to the approval gate.
 /// </summary>
-internal static class EngineerPipelineStages
+internal static partial class EngineerPipelineStages
 {
+    internal const string Plan = "brainstorm-and-plan";
+    internal const string PrepareWorktree = "prepare-worktree";
+    internal const string ImplementTasks = "implement-tasks";
+    internal const string BuildAndTest = "build-and-test";
+    internal const string LiveVerify = "live-verify";
+    internal const string ApprovalGate = "approval-gate";
+    internal const string Push = "push";
+    internal const string PullRequest = "pr";
+    internal const string Clean = "clean";
+
+    internal static readonly string[] Names =
+    [
+        Plan,
+        PrepareWorktree,
+        ImplementTasks,
+        BuildAndTest,
+        LiveVerify,
+        ApprovalGate,
+        Push,
+        PullRequest,
+        Clean,
+    ];
+
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     internal static readonly TimeSpan DefaultApprovalWindow = TimeSpan.FromHours(48);
@@ -186,17 +210,22 @@ internal static class EngineerPipelineStages
         ChangeSet committed,
         string stepName)
     {
+        if (CardRefusal(previewChangeFactory, committed) is { } refusal)
+        {
+            throw new FlowFailed(stepName, refusal);
+        }
+    }
+
+    // The change card must be able to show the committed diff; the preview is built from the commit without its diff.
+    internal static string? CardRefusal(Func<ChangeSet, Change> previewChangeFactory, ChangeSet committed)
+    {
         var metadataWithoutDiff = ChangeSet.Create(
             committed.Commit,
             committed.ChangedFiles,
             string.Empty,
             committed.Additions,
             committed.Deletions);
-        var preview = previewChangeFactory(metadataWithoutDiff);
-        if (ChangeCard.Refusal(preview, committed.HostRenderedDiff) is { } refusal)
-        {
-            throw new FlowFailed(stepName, refusal);
-        }
+        return ChangeCard.Refusal(previewChangeFactory(metadataWithoutDiff), committed.HostRenderedDiff);
     }
 
     internal static (string PlanId, DateTimeOffset Expires) PrepareApprovalGate(

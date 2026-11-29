@@ -67,20 +67,12 @@ public sealed record PublishedPrResult(
     string? PullRequestUrl);
 
 /// <summary>
-/// Result of an <see cref="ICoder.EditAsync"/> coding pass inside an isolated worktree.
+/// Result of one coding pass inside an isolated worktree: what the coder said it did, the files it touched and the model that did it.
 /// </summary>
 public sealed record CoderEditResult(
     string Summary,
     IReadOnlyList<string> TouchedFiles,
     string ModelId);
-
-/// <summary>
-/// Pluggable coding capability invoked between <see cref="IWorkTree.PrepareAsync"/> and <see cref="IWorkTree.VerifyAndCommitAsync"/>.
-/// </summary>
-public interface ICoder
-{
-    Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default);
-}
 
 /// <summary>
 /// Host-enforced Git worktree isolation (across local checkouts and container/sandbox volumes), Triple Git Lock (R10),

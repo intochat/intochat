@@ -67,6 +67,7 @@ public sealed class EngineerFlowSelfReviewFacts : IDisposable
             services.AddSingleton(buildVerifier);
             services.AddSingleton(liveVerifier);
             services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
+            services.AddEngineering();
         }
     }
 

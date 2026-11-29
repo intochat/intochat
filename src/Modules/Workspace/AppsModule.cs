@@ -67,15 +67,8 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
 
-        services.TryAddSingleton<IWorkTree, WorkTreeService>();
-        services.TryAddSingleton<ICoder, LocalLlmCoder>();
-        services.TryAddSingleton<IWorktreeRoslyn>(UnavailableWorktreeRoslyn.Instance);
+        services.AddEngineering();
         services.TryAddSingleton<ICodeOrchestrationAstSanitizer>(UnavailableCodeOrchestrationAstSanitizer.Instance);
-        services.TryAddSingleton<IEngineeringHarness>(sp => InoNativeHarness.CreateDefault(sp));
-        services.TryAddSingleton<IEngineerPlanner, EngineerPlanner>();
-        services.TryAddSingleton<IEngineerBuildVerifier, EngineerBuildVerifier>();
-        services.TryAddSingleton<ILiveVerifier, EngineerLiveVerifier>();
-        services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalEngineeringExecutor, LocalConnectedEngineeringExecutor>();
         services.TryAddSingleton<AppOperationCatalog>();
         services.AddHostedService<AppMenuHost>();
         services.AddNeuronProxies();

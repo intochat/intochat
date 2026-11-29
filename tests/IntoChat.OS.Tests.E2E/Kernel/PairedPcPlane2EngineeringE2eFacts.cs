@@ -332,8 +332,8 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 workTree,
                 new DeterministicPlanner(),
                 new PassingBuildVerifier(),
-                harness,
-                coder: null,
+                new EngineeringHarnesses([harness]),
+                UnavailableWorktreeRoslyn.Instance,
                 candidateHostVerifier: liveVerifier,
                 liveVerifier: null);
 

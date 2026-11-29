@@ -113,7 +113,7 @@ internal sealed class EngineerRunsKit : IDisposable
         IWorkTree workTree,
         IEngineerBuildVerifier buildVerifier,
         ILiveVerifier? liveVerifier,
-        ICoder? coder = null) : BothRuntimesFixture
+        ISliceWorker? coder = null) : BothRuntimesFixture
     {
         protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
 
@@ -141,6 +141,7 @@ internal sealed class EngineerRunsKit : IDisposable
             else { services.AddSingleton<ILiveVerifier, EngineerLiveVerifier>(); }
             services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
             if (coder is not null) { services.AddSingleton(coder); }
+            services.AddEngineering();
         }
     }
 

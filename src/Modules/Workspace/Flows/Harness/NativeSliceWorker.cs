@@ -20,25 +20,45 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
 
-/// <summary>
-/// Options controlling <see cref="LocalLlmCoder"/> model selection, tool round budget, timeout, and frontier escalation.
-/// </summary>
-internal sealed class LocalLlmCoderOptions
+// The work handed to a slice worker: one ratified slice of an engineering run, the prompt built for it, and where it may write.
+internal sealed record SliceWork(
+    string WorktreePath,
+    string WorktreeId,
+    int InstanceIndex,
+    string RepositoryId,
+    EngineerTaskSlice Slice,
+    string AgentKey,
+    string Prompt,
+    string HydratedContext,
+    ChangePolicy Policy,
+    BrainId? Brain = null);
+
+// How InoNativeHarness gets one slice edited. NativeSliceWorker runs the model tool loop; a fact replaces it with a scripted worker.
+internal interface ISliceWorker
+{
+    Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct);
+}
+
+// Configured under IntoChatOS:Coder. Unset values keep the slice worker's defaults.
+internal sealed class NativeSliceWorkerOptions
 {
     public string? PreferredModel { get; set; }
-    public int MaxToolRounds { get; set; } = 12;
+    public int MaxToolRounds { get; set; } = 10;
     public TimeSpan? Timeout { get; set; }
-    public int? ContextWindowTokens { get; set; } = 16384;
+    public int? ContextWindowTokens { get; set; }
     public bool EscalateToFrontierOnRepeatedFailure { get; set; } = true;
 }
 
 /// <summary>
-/// Local-first <see cref="ICoder"/> and shared tool-calling loop used by both <see cref="LocalLlmCoder"/>
-/// and <see cref="InoNativeHarness"/> slice workers. Routes through <see cref="ModelCatalog.ResolveRoleClientAsync"/>
+/// The model slice worker of <see cref="InoNativeHarness"/>: routes through <see cref="ModelCatalog.ResolveRoleClientAsync"/>
 /// and <see cref="Microsoft.Extensions.AI"/> <c>UseFunctionInvocation</c>, confining all file and Roslyn operations
 /// inside the worktree via <see cref="ConfinedWorkTreeSandbox"/> and <see cref="ChangePolicy"/>.
 /// </summary>
-internal sealed class LocalLlmCoder : ICoder
+internal sealed class NativeSliceWorker(
+    IServiceProvider services,
+    IWorktreeRoslyn roslyn,
+    IConfiguration? configuration = null,
+    NativeSliceWorkerOptions? options = null) : ISliceWorker
 {
     private const int MaxListedFiles = 200;
     private const int MaxReadCharacters = 24_000;
@@ -57,109 +77,74 @@ internal sealed class LocalLlmCoder : ICoder
         string[]? SliceOwnedPaths = null,
         InoCodeOrchestrator? BatchOrchestrator = null,
         ModelCatalog.ResolvedRoleClient? ExplicitClient = null,
-        LocalLlmCoderOptions? Options = null,
-        bool RejectTierDowngrade = false);
+        NativeSliceWorkerOptions? Options = null);
 
-    private readonly IServiceProvider? _services;
-    private readonly LocalLlmCoderOptions _options;
-    private readonly ILogger<LocalLlmCoder> _logger;
-    private readonly ChangePolicy _policy;
-    private readonly IWorktreeRoslyn _roslyn;
+    public NativeSliceWorkerOptions Options { get; } = options ?? BindOptions(configuration);
 
-    public LocalLlmCoder(
-        IServiceProvider? services = null,
-        IConfiguration? configuration = null,
-        LocalLlmCoderOptions? options = null,
-        ILogger<LocalLlmCoder>? logger = null,
-        ChangePolicy? policy = null,
-        IWorktreeRoslyn? roslyn = null)
+    // A model is only reachable when the host registered the model catalog or a model inference.
+    public bool CanRun => services.GetService<ModelCatalog>() is not null || services.GetService<IModelInference>() is not null;
+
+    public Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
+        => RunAsync(work, explicitClient: null, ct);
+
+    // Runs the slice on the given frontier client instead of the role's default model (the harness escalates with it).
+    internal async Task<CoderEditResult> RunAsync(SliceWork work, ModelCatalog.ResolvedRoleClient? explicitClient, CancellationToken ct)
     {
-        _services = services;
-        _logger = logger ?? OsConsoleLog.For<LocalLlmCoder>();
-        _options = options ?? BindOptions(configuration);
-        _policy = policy ?? services?.GetService<ChangePolicy>() ?? ChangePolicy.Default;
-        _roslyn = roslyn ?? services?.GetService<IWorktreeRoslyn>() ?? UnavailableWorktreeRoslyn.Instance;
-    }
-
-    public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(lease);
-        ArgumentException.ThrowIfNullOrWhiteSpace(goal);
-
-        var sandbox = new ConfinedWorkTreeSandbox(lease.TreePath, _policy, _roslyn);
-        var initialListing = sandbox.ListFiles(null, null, maxItems: 60);
-        var userPrompt = $"Repository: {lease.RepositoryId} (base branch: {lease.BaseBranch})\nGoal: {goal}\n\nTop-level / initial files in worktree:\n{initialListing}\n\nUse the file tools to inspect and apply the requested change now.";
-        var loopRequest = new ToolLoopRequest(
-            WorktreePath: lease.TreePath,
-            SystemPrompt: BuildSystemPrompt(_policy),
-            UserPrompt: userPrompt,
-            Policy: _policy,
-            Roslyn: _roslyn,
-            MaxToolRounds: _options.MaxToolRounds,
-            DefaultSummary: "Applied requested code changes.",
-            NudgePrompt: "No files have been modified yet. Call replace_in_file or write_file to make the requested change on disk, then summarize.",
-            ExhaustionMessagePrefix: "Coder exhausted",
-            Options: _options,
-            RejectTierDowngrade: true);
-
-        string? attemptedModelId = null;
-        ExceptionDispatchInfo failure;
-        try
+        ArgumentNullException.ThrowIfNull(work);
+        if (!CanRun)
         {
-            return await RunWithTimeoutAsync(sandbox, loopRequest, explicitClient: null, m => attemptedModelId = m, ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogInformation(ex, "Local LLM coder model '{Model}' failed the coding task.", attemptedModelId ?? "unresolved");
-            failure = ExceptionDispatchInfo.Capture(ex);
+            throw new InvalidOperationException("No IModelInference is configured for InoNativeHarness slice execution.");
         }
 
-        if (failure.SourceException is not SecurityException
-            && _options.EscalateToFrontierOnRepeatedFailure
-            && await ResolveFrontierClientAsync(_services, brain: null, _logger, ct).ConfigureAwait(false) is { } frontier)
+        var slice = work.Slice;
+        var ownedSummary = slice.OwnedPaths is { Length: > 0 }
+            ? $"Strictly confine all writes to your owned slice paths: {string.Join(", ", slice.OwnedPaths)}."
+            : "Confine all writes within the repository policy.";
+        var memorySection = string.IsNullOrWhiteSpace(work.HydratedContext) ? string.Empty : $"\nShared Hydrated Brain Context (<3KB):\n{work.HydratedContext}\n";
+        var systemPrompt = $"""
+            You are {work.AgentKey}, an autonomous parallel AgentNeuron slice worker inside InoNativeHarness.
+            {work.Policy.Describe()}
+            {ownedSummary}
+            {memorySection}
+            Prefer roslyn_batch_edit or roslyn_edit_member + roslyn_diagnostics for AST-safe C# edits, and write_file / replace_in_file for other allowed files.
+            Once your slice's files are updated and verified, respond with a concise 1-sentence summary.
+            """;
+
+        var request = new ToolLoopRequest(
+            WorktreePath: work.WorktreePath,
+            SystemPrompt: systemPrompt,
+            UserPrompt: work.Prompt,
+            Policy: work.Policy,
+            Roslyn: roslyn,
+            MaxToolRounds: Options.MaxToolRounds,
+            DefaultSummary: $"[{work.AgentKey}] Implemented slice '{slice.Title}'.",
+            NudgePrompt: "Apply the requested slice modification now using roslyn_batch_edit, roslyn_edit_member, replace_in_file, or write_file.",
+            ExhaustionMessagePrefix: $"Slice worker '{work.AgentKey}' exhausted",
+            Brain: work.Brain,
+            SliceOwnedPaths: slice.OwnedPaths,
+            BatchOrchestrator: new InoCodeOrchestrator(roslyn, work.Policy),
+            ExplicitClient: explicitClient,
+            Options: Options);
+
+        if (Options.Timeout is not { } timeout)
         {
-            using (frontier)
-            {
-                if (!string.Equals(frontier.Model.Model, attemptedModelId, StringComparison.OrdinalIgnoreCase))
-                {
-                    _logger.LogInformation("frontier-escalation: escalating from local coder model '{LocalModel}' to frontier model '{FrontierModel}'.", attemptedModelId ?? "unresolved", frontier.Model.Model);
-                    try
-                    {
-                        return await RunWithTimeoutAsync(sandbox, loopRequest, frontier, m => attemptedModelId = m, ct).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        _logger.LogWarning(ex, "frontier-escalation: frontier model '{FrontierModel}' also failed the coding task.", frontier.Model.Model);
-                        failure = ExceptionDispatchInfo.Capture(ex);
-                    }
-                }
-            }
+            return await RunToolLoopAsync(services, request, ct: ct).ConfigureAwait(false);
         }
 
-        failure.Throw();
-        throw new UnreachableException();
-    }
-
-    private async Task<CoderEditResult> RunWithTimeoutAsync(
-        ConfinedWorkTreeSandbox sandbox,
-        ToolLoopRequest request,
-        ModelCatalog.ResolvedRoleClient? explicitClient,
-        Action<string> onModelResolved,
-        CancellationToken ct)
-    {
-        var timeout = _options.Timeout ?? TimeSpan.FromMinutes(4);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(timeout);
-
         try
         {
-            return await RunToolLoopAsync(_services, request with { ExplicitClient = explicitClient }, sandbox, onModelResolved, timeoutCts.Token).ConfigureAwait(false);
+            return await RunToolLoopAsync(services, request, ct: timeoutCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException($"Local LLM coder timed out after {timeout}.");
+            throw new TimeoutException($"Slice worker '{work.AgentKey}' timed out after {timeout}.");
         }
     }
+
+    internal Task<ModelCatalog.ResolvedRoleClient?> ResolveFrontierClientAsync(BrainId? brain, ILogger logger, CancellationToken ct)
+        => ResolveFrontierClientAsync(services, brain, logger, ct);
 
     internal static async Task<CoderEditResult> RunToolLoopAsync(
         IServiceProvider? services,
@@ -181,7 +166,6 @@ internal sealed class LocalLlmCoder : ICoder
             requiresTools: true,
             invokesTools: false,
             ollamaContextWindowTokens: request.Options?.ContextWindowTokens,
-            rejectDowngradedThink: request.RejectTierDowngrade,
             ct: ct).ConfigureAwait(false);
 
         try
@@ -368,9 +352,9 @@ internal sealed class LocalLlmCoder : ICoder
         }
     }
 
-    internal static LocalLlmCoderOptions BindOptions(IConfiguration? configuration)
+    internal static NativeSliceWorkerOptions BindOptions(IConfiguration? configuration)
     {
-        var opts = new LocalLlmCoderOptions();
+        var opts = new NativeSliceWorkerOptions();
         if (configuration is null) { return opts; }
 
         opts.PreferredModel = configuration["IntoChatOS:Coder:Model"];
@@ -397,15 +381,6 @@ internal sealed class LocalLlmCoder : ICoder
         using var doc = JsonDocument.Parse(EnsureJsonToolResult(output));
         return doc.RootElement.Clone();
     }
-
-    private static string BuildSystemPrompt(ChangePolicy policy) => $"""
-        You are Ino's surgical coding engine operating inside an isolated Git worktree.
-        Rules:
-        {policy.Describe()}
-        3. Always inspect existing files with list_files / read_file / roslyn_symbols before editing, unless creating a brand-new file explicitly requested by the goal.
-        4. Prefer roslyn_edit_member + roslyn_diagnostics for C# AST-validated edits, and replace_in_file or write_file for Dart (.dart), Markdown (.md), or small file edits.
-        5. Once you have made at least one real file modification that satisfies the goal, reply with a concise 1-2 sentence summary of the change and stop calling tools.
-        """;
 
     internal sealed class ConfinedWorkTreeSandbox
     {
@@ -552,7 +527,7 @@ internal sealed class LocalLlmCoder : ICoder
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                OsConsoleLog.For<LocalLlmCoder>().LogSwallowed(ex, $"sandbox tool '{name}' failed");
+                OsConsoleLog.For<NativeSliceWorker>().LogSwallowed(ex, $"sandbox tool '{name}' failed");
                 return ParseJsonToolResult(JsonSerializer.Serialize(new RoslynBatchErrorPayload(false, ex.Message), CatalogAotJsonContext.Relaxed.RoslynBatchErrorPayload));
             }
         }
@@ -569,7 +544,7 @@ internal sealed class LocalLlmCoder : ICoder
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                OsConsoleLog.For<LocalLlmCoder>().LogSwallowed(ex, $"sandbox tool '{name}' failed");
+                OsConsoleLog.For<NativeSliceWorker>().LogSwallowed(ex, $"sandbox tool '{name}' failed");
                 return ParseJsonToolResult(JsonSerializer.Serialize(new RoslynBatchErrorPayload(false, ex.Message), CatalogAotJsonContext.Relaxed.RoslynBatchErrorPayload));
             }
         }
