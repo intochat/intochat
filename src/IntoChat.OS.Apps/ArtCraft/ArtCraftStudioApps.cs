@@ -6,10 +6,9 @@ Operations: open, edit, run-command, switch-mode
 
 Unified, catalog-driven implementation for the getartcraft.com (storytold) open-source Rust creative and productivity suite:
 - ArtCraft, VectorCraft, LightCraft, EffectCraft, DesignCraft, PdfCraft, WordCraft, SoundCraft, DeckCraft, CADCraft, GridCraft, FigCraft, TextureCraft, MaterialCraft, SolidCraft.
-Each app supports:
-1. Interactive WASM Web UI mode (UI.WebBrowser)
-2. MCP Server mode (IArtCraftStudio + IMcpServer at {brain}/mcp/{appId})
-3. Native Linux CLI mode (craft-cli / <app>-cli)
+Each app runs its commands through the ArtCraft engine (apps.artcraft-engine) on the studio's MCP server
+(IArtCraftStudio + IMcpServer at {brain}/mcp/{appId}), and shows either its own native canvas (mcp) or the studio's
+interactive WASM Web UI page (wasm-ui).
 */
 using System.Text.Json.Serialization;
 using DigitalBrain;
@@ -45,7 +44,6 @@ public sealed record ArtCraftStudioAppState(
     string OutputDocument,
     string LastCommandId,
     string LastCommandTitle,
-    string LastCliInvocation,
     string Status,
     string[] LayersOrTracks,
     string? WebUrl,
@@ -53,33 +51,23 @@ public sealed record ArtCraftStudioAppState(
 {
     public ArtCraftStudioAppState() : this(
         "artcraft", "wasm-ui", "/work/project.craft", "/work/project.export.png", "suite.inspect",
-        "Inspect ArtCraft Workspace", string.Empty,
+        "Inspect ArtCraft Workspace",
         "ArtCraft WASM Studio ready.",
         ["ArtCraft Suite Hub · Ready"], "/artcraft/artcraft/index.html", "neuron://local/mcp/artcraft")
     { }
 
-    [Invariant("ExecutionMode is wasm-ui, mcp, or native-linux."), JsonIgnore]
-    public bool ValidExecutionMode => ExecutionMode is "wasm-ui" or "mcp" or "native-linux";
+    [Invariant(ArtCraftStudioModes.Invariant), JsonIgnore]
+    public bool ValidExecutionMode => ArtCraftStudioModes.IsValid(ExecutionMode);
 
     [Invariant("AppId and ActiveDocument are non-empty."), JsonIgnore]
     public bool NonEmptyIdentity => !string.IsNullOrWhiteSpace(AppId) && !string.IsNullOrWhiteSpace(ActiveDocument);
 
-    public Rule SupportedExecutionMode(string? mode) => Decision.Rule(
-        "invalid_execution_mode",
-        mode,
-        static m => string.IsNullOrWhiteSpace(m) || m.Trim().ToLowerInvariant() is not ("wasm-ui" or "mcp" or "native-linux"),
-        "Execution mode must be wasm-ui, mcp, or native-linux.");
-
-    public Decision<ArtCraftStudioAppState> SwitchExecutionMode([Sample("wasm-ui", "mcp", "native-linux", "unsupported")] string mode)
-    {
-        if (Decision.Check("switch-mode", SupportedExecutionMode(mode)) is { } refusal) { return refusal; }
-        var normalized = mode.Trim().ToLowerInvariant();
-        return Decision.Accept(this with { ExecutionMode = normalized, Status = $"Switched execution backend to {normalized}." });
-    }
+    public Decision<ArtCraftStudioAppState> SwitchExecutionMode([Sample("wasm-ui", "mcp", "native-linux")] string mode)
+        => ArtCraftStudioModes.Switch(this, mode, static (state, next) => state with { ExecutionMode = next, Status = $"Switched execution backend to {next}." });
 
     [IgnoreExplore]
     public ArtCraftStudioAppState ApplyEngineOutcome(ArtCraftEngineResult result) => !result.IsValidCommand
-        ? this with { ExecutionMode = result.ExecutionMode, LastCommandId = result.CommandId, LastCommandTitle = result.CommandTitle, LastCliInvocation = string.Empty, Status = result.Summary }
+        ? this with { ExecutionMode = result.ExecutionMode, LastCommandId = result.CommandId, LastCommandTitle = result.CommandTitle, Status = result.Summary }
         : this with
         {
             ExecutionMode = result.ExecutionMode,
@@ -87,7 +75,6 @@ public sealed record ArtCraftStudioAppState(
             OutputDocument = result.OutputDocument,
             LastCommandId = result.CommandId,
             LastCommandTitle = result.CommandTitle,
-            LastCliInvocation = result.CliInvocation,
             Status = result.Summary,
             LayersOrTracks = result.LayersOrTracks,
         };
@@ -95,11 +82,33 @@ public sealed record ArtCraftStudioAppState(
     public static ArtCraftStudioAppState For(string appId, string? executionMode = null)
     {
         var d = ArtCraftCatalog.Get(appId);
-        var mode = string.IsNullOrWhiteSpace(executionMode) ? "wasm-ui" : ArtCraftEngineRunner.NormalizeMode(executionMode);
+        var mode = string.IsNullOrWhiteSpace(executionMode) ? ArtCraftEngineRunner.WasmUiMode : ArtCraftEngineRunner.NormalizeMode(executionMode);
         return new(
             d.Id, mode, d.DefaultDocument, d.DefaultOutputDocument, d.DefaultCommandId, $"Ready · {d.Title}",
-            string.Empty, mode == "wasm-ui" ? $"{d.Title} WASM Studio ready." : $"{d.Title} MCP server not connected.",
+            mode == ArtCraftEngineRunner.WasmUiMode ? $"{d.Title} WASM Studio ready." : $"{d.Title} MCP server not connected.",
             d.DefaultLayersOrTracks, d.StaticWebPath, $"neuron://local/mcp/{d.Id}");
+    }
+}
+
+// The studios' one execution-mode rule. mcp runs commands and shows the native canvas; wasm-ui shows the studio's page and still
+// sends its commands to MCP. A stored mode outside the two (the retired native-linux) reads as mcp and is never rewritten.
+public static class ArtCraftStudioModes
+{
+    public const string Invariant = "ExecutionMode is wasm-ui or mcp.";
+
+    public static bool IsValid(string? mode) => mode is ArtCraftEngineRunner.McpMode or ArtCraftEngineRunner.WasmUiMode;
+
+    public static Rule Supported(string? mode) => Decision.Rule(
+        "invalid_execution_mode",
+        mode,
+        static m => !IsValid(m?.Trim().ToLowerInvariant()),
+        "Execution mode must be wasm-ui or mcp.");
+
+    public static Decision<TState> Switch<TState>(TState state, string mode, Func<TState, string, TState> switched)
+        where TState : class
+    {
+        if (Decision.Check("switch-mode", Supported(mode)) is { } refusal) { return refusal; }
+        return Decision.Accept(switched(state, mode.Trim().ToLowerInvariant()));
     }
 }
 
@@ -116,7 +125,6 @@ public abstract partial class ArtCraftStudioAppCore<TState>(string appId, ILogge
     [Slot(Key = IArtCraftStudio.StudioKey, Required = false)] private partial IArtCraftStudio? Studio { get; }
     [Slot(Key = "apps/artcraft-engine", Required = false)] private partial IArtCraftEngine? Engine { get; }
     [Slot(Required = false)] private partial IUserSettings? UserSettings { get; }
-    [Slot(Required = false)] private partial DigitalBrain.Components.SlotCollection<IMcpToolConnection> McpServers { get; }
     // The brain's workspace files: the document a studio opens is a workspace file when there is one.
     [Slot(Key = WorkspaceFilesDefaults.Key, Required = false)] private partial IWorkspaceFiles? WorkspaceFiles { get; }
 
@@ -179,32 +187,46 @@ public abstract partial class ArtCraftStudioAppCore<TState>(string appId, ILogge
         }
     }
 
+    // The one door: the engine neuron, admitted by the grant filter, runs every command (and reaches the workspace itself). A
+    // refusal or a failure there is the result the screen shows; nothing runs around it.
     protected async Task<ArtCraftEngineResult> ExecuteStudioCommandAsync(
         string instructionOrCommand, string? explicitParamsJson, string targetDoc, string mode)
     {
-        ArtCraftEngineResult? result = null;
-        // The engine neuron reaches the workspace itself (through the broker), for the commands it runs.
-        if (Engine is { } engine)
+        var normalized = ArtCraftEngineRunner.NormalizeMode(mode);
+        if (Engine is not { } engine)
         {
-            try { result = await engine.Execute(Descriptor.Id, instructionOrCommand, explicitParamsJson, targetDoc, mode); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                AppLogger.LogDebug(error, "ArtCraftEngineNeuron is optional when running {App} standalone.", Descriptor.Title);
-            }
+            return NotRun(instructionOrCommand, targetDoc, normalized, $"The ArtCraft engine is not available to {Descriptor.Title}.");
         }
 
-        return result ?? await ArtCraftEngineRunner.ExecuteAsync(
-            Descriptor.Id, instructionOrCommand, explicitParamsJson, targetDoc, mode,
-            Studio,
-            TryGetMcpServer,
-            (err, reason) => AppLogger.LogDebug(err, "{Reason}", reason));
+        try { return await engine.Execute(Descriptor.Id, instructionOrCommand, explicitParamsJson, targetDoc, normalized); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            AppLogger.LogWarning(error, "The ArtCraft engine did not run {App} command {Command}.", Descriptor.Title, instructionOrCommand);
+            return NotRun(instructionOrCommand, targetDoc, normalized, $"The ArtCraft engine did not run '{instructionOrCommand}': {error.Message}");
+        }
+    }
+
+    private ArtCraftEngineResult NotRun(string command, string targetDoc, string mode, string summary) => new(
+        Descriptor.Id, mode, command, Descriptor.Title, "{}", targetDoc, string.Empty, summary, string.Empty, [], IsValidCommand: false);
+
+    // The two mode buttons every studio shows, with the active (normalized) mode highlighted.
+    protected static Node[] ModeButtons<TSwitch>(string executionMode, Func<string, TSwitch> switchTo)
+        where TSwitch : Signal
+    {
+        var mode = ArtCraftEngineRunner.NormalizeMode(executionMode);
+        return
+        [
+            (mode == ArtCraftEngineRunner.McpMode ? Button("MCP") : GhostButton("MCP")).Key("mode-mcp").Small().Sends(switchTo(ArtCraftEngineRunner.McpMode)),
+            (mode == ArtCraftEngineRunner.WasmUiMode ? Button("WASM") : GhostButton("WASM")).Key("mode-wasm-ui").Small().Sends(switchTo(ArtCraftEngineRunner.WasmUiMode)),
+        ];
     }
 
     protected Node RenderStudioShell(
         string status, string activeDoc, string outputDoc, string? webUrl, string executionMode,
         string itemsTitle, IReadOnlyList<string> items, Node?[]? headerActions = null, Node?[]? inspectorExtras = null,
-        Node? nativeCanvas = null, string? cliInvocation = null, string? mcpUri = null)
+        Node? nativeCanvas = null, string? mcpUri = null)
     {
+        executionMode = ArtCraftEngineRunner.NormalizeMode(executionMode);
         var pillKind = executionMode == "wasm-ui" ? StatusKind.Working : StatusKind.Done;
         var toolbar = HeaderBar(Descriptor.Title, status, [StatusPill(pillKind, FormatModeLabel(executionMode)), .. headerActions ?? []]);
 
@@ -250,11 +272,11 @@ public abstract partial class ArtCraftStudioAppCore<TState>(string appId, ILogge
                 edgeToEdge: true);
         }
 
-        var body = nativeCanvas ?? BuildDefaultNativeCanvas(activeDoc, outputDoc, executionMode, itemsTitle, items, cliInvocation, mcpUri);
+        var body = nativeCanvas ?? BuildDefaultNativeCanvas(activeDoc, outputDoc, executionMode, itemsTitle, items, mcpUri);
         return AppShell($"{Descriptor.Id}-shell", sidebar: sidebar, body: body, toolbar: toolbar);
     }
 
-    protected async Task<string> ResolvePreferredExecutionModeAsync(string fallback = "wasm-ui")
+    protected async Task<string> ResolvePreferredExecutionModeAsync(string fallback = ArtCraftEngineRunner.WasmUiMode)
     {
         try
         {
@@ -294,18 +316,16 @@ public abstract partial class ArtCraftStudioAppCore<TState>(string appId, ILogge
                || webUrl.StartsWith("http://127.0.0.1:180", StringComparison.OrdinalIgnoreCase));
 
     private Node BuildDefaultNativeCanvas(
-        string activeDoc, string outputDoc, string executionMode, string itemsTitle, IReadOnlyList<string> items, string? cliInvocation, string? mcpUri)
+        string activeDoc, string outputDoc, string executionMode, string itemsTitle, IReadOnlyList<string> items, string? mcpUri)
     {
         return VStack(Space.Md)[
             Grid(2, Space.Sm)[
                 Metric("Active Document", activeDoc, Descriptor.Category, BadgeTone.Accent, Icons.FileText),
                 Metric("Output Target", outputDoc, FormatModeLabel(executionMode), BadgeTone.Done, Icons.Sparkles)
             ],
-            !string.IsNullOrWhiteSpace(cliInvocation)
-                ? CodeBlock($"Execution Log · {FormatModeLabel(executionMode)}", cliInvocation, "bash", maxHeight: 160)
-                : Surface(SurfaceKind.Elevated, "Studio Canvas", "Connect an ArtCraft MCP server in Settings to render previews and execute commands.")[
-                    MutedText($"{Descriptor.Title} · {activeDoc} -> {outputDoc}")
-                ],
+            Surface(SurfaceKind.Elevated, "Studio Canvas", "Connect an ArtCraft MCP server in Settings to render previews and execute commands.")[
+                MutedText($"{Descriptor.Title} · {activeDoc} -> {outputDoc}")
+            ],
             !string.IsNullOrWhiteSpace(mcpUri)
                 ? MutedText($"MCP Endpoint: {mcpUri} · Supported formats: {string.Join(", ", Descriptor.SupportedExtensions)}").Tabular().ToNode()
                 : null,
@@ -315,28 +335,15 @@ public abstract partial class ArtCraftStudioAppCore<TState>(string appId, ILogge
         ];
     }
 
-    protected string FormatModeLabel(string mode) => mode switch
-    {
-        "mcp" => $"MCP Server ({Descriptor.Id}-mcp)",
-        "wasm-ui" => "WASM Web UI",
-        _ => $"Studio Runtime ({mode})",
-    };
+    protected string FormatModeLabel(string mode) => ArtCraftEngineRunner.NormalizeMode(mode) == ArtCraftEngineRunner.WasmUiMode
+        ? "WASM Web UI"
+        : $"MCP Server ({Descriptor.Id}-mcp)";
 
     protected static string NormalizeModeOrCurrent(string? requestedMode, string currentMode) =>
-        string.IsNullOrWhiteSpace(requestedMode) ? currentMode : ArtCraftEngineRunner.NormalizeMode(requestedMode);
+        ArtCraftEngineRunner.NormalizeMode(string.IsNullOrWhiteSpace(requestedMode) ? currentMode : requestedMode);
 
     protected static string NormalizeTextOrCurrent(string? requested, string fallback) =>
         string.IsNullOrWhiteSpace(requested) ? fallback : requested.Trim();
-
-    private IMcpToolConnection? TryGetMcpServer(string mcpKey)
-    {
-        try { return McpServers.TryGet(mcpKey); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            AppLogger.LogDebug(error, "McpToolConnection is optional when running {App} in unit tests.", Descriptor.Title);
-            return null;
-        }
-    }
 }
 
 public abstract class ArtCraftStudioAppBase(string appId, ILogger? logger = null) : ArtCraftStudioAppCore<ArtCraftStudioAppState>(appId, logger)
@@ -372,8 +379,8 @@ public abstract class ArtCraftStudioAppBase(string appId, ILogger? logger = null
             [
                 new("open", $"Connect {d.Title} studio and open or inspect a document."),
                 new("edit", $"Edit a {d.Title} document from natural language or command instructions."),
-                new("run-command", $"Execute a {d.Title} command ID directly via Native Linux CLI or MCP."),
-                new("switch-mode", "Switch execution backend between native-linux, mcp, and wasm-ui."),
+                new("run-command", $"Execute a {d.Title} command ID directly on its MCP server."),
+                new("switch-mode", "Switch the studio view between mcp (native canvas) and wasm-ui (the studio's web page)."),
             ],
             toolbar: [new("open", Icon: "link", Label: "Connect studio"), new("run-command", Icon: d.Icon, Label: d.DefaultCommandTitle)]);
     }
@@ -418,13 +425,10 @@ public abstract class ArtCraftStudioAppBase(string appId, ILogger? logger = null
         "Layers & Channels", state.LayersOrTracks ?? [],
         headerActions:
         [
-            (state.ExecutionMode == "mcp" ? Button("MCP") : GhostButton("MCP")).Key("mode-mcp").Small().Sends(new ArtCraftStudioAppSwitchMode("mcp")),
-            (state.ExecutionMode == "native-linux" ? Button("CLI") : GhostButton("CLI")).Key("mode-native-linux").Small().Sends(new ArtCraftStudioAppSwitchMode("native-linux")),
-            (state.ExecutionMode == "wasm-ui" ? Button("WASM") : GhostButton("WASM")).Key("mode-wasm-ui").Small().Sends(new ArtCraftStudioAppSwitchMode("wasm-ui")),
+            .. ModeButtons(state.ExecutionMode, static mode => new ArtCraftStudioAppSwitchMode(mode)),
             PrimaryButton(Descriptor.DefaultCommandTitle, Icons.Play).Key("run-default").Small().Sends(new ArtCraftStudioAppRunCommand(Descriptor.DefaultCommandId, Descriptor.DefaultParametersJson, state.ActiveDocument, state.ExecutionMode)),
         ],
         inspectorExtras: [Text(state.LastCommandTitle).Muted()],
-        cliInvocation: state.LastCliInvocation,
         mcpUri: state.McpEndpointUri);
 
     protected async Task ApplyExecutionAsync(string instructionOrCommand, string? explicitParamsJson, string targetDoc, string mode) =>

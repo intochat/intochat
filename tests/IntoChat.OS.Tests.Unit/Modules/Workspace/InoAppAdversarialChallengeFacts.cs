@@ -94,31 +94,31 @@ public sealed class InoAppAdversarialChallengeFacts
     [Fact]
     public async Task ArtCraftEngineRunner_RejectsUnrecognizedConversationalPrompts_WithoutFabricatingRemoveBackground()
     {
-        var photoResult = await ArtCraftEngineRunner.ExecutePhotoCraftAsync(
+        var photoResult = await ArtCraftEngineRunner.ExecuteAsync(
+            ShippedApps.PhotoCraft,
             "hey, what can you do?",
             explicitParamsJson: null,
             currentDocument: null,
-            executionMode: "native-linux",
+            executionMode: ArtCraftEngineRunner.McpMode,
             studio: null,
             mcpResolver: null);
 
         Assert.False(photoResult.IsValidCommand);
         Assert.Equal("clarification.required", photoResult.CommandId);
-        Assert.Empty(photoResult.CliInvocation);
         Assert.Empty(photoResult.OutputDocument);
         Assert.DoesNotContain("layer.removeBackground", photoResult.Summary, StringComparison.OrdinalIgnoreCase);
 
-        var filmResult = await ArtCraftEngineRunner.ExecuteFilmCraftAsync(
+        var filmResult = await ArtCraftEngineRunner.ExecuteAsync(
+            ShippedApps.FilmCraft,
             "hey, what can you do?",
             explicitParamsJson: null,
-            currentSequence: null,
-            executionMode: "native-linux",
+            currentDocument: null,
+            executionMode: ArtCraftEngineRunner.McpMode,
             studio: null,
             mcpResolver: null);
 
         Assert.False(filmResult.IsValidCommand);
         Assert.Equal("clarification.required", filmResult.CommandId);
-        Assert.Empty(filmResult.CliInvocation);
         Assert.Empty(filmResult.OutputDocument);
     }
 }

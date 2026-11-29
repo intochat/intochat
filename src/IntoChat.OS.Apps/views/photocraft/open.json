@@ -73,39 +73,6 @@
           },
           {
             "kind": "button",
-            "key": "mode-native-linux",
-            "label": "CLI",
-            "command": {
-              "target": ".",
-              "signal": "photocraft.switch-mode",
-              "args": {
-                "mode": "native-linux"
-              }
-            },
-            "intent": null,
-            "enabled": true,
-            "tone": "neutral",
-            "tooltip": null,
-            "visible": true,
-            "automationName": "mode-native-linux",
-            "style": {
-              "tone": "ghost",
-              "typography": "label",
-              "motion": "snappy",
-              "paddingX": 9,
-              "paddingY": 5,
-              "radius": 8,
-              "hover": {
-                "tone": "subtle"
-              },
-              "press": {
-                "scale": 0.97
-              }
-            },
-            "small": true
-          },
-          {
-            "kind": "button",
             "key": "mode-wasm-ui",
             "label": "WASM",
             "command": {

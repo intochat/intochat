@@ -142,9 +142,9 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Contains("not connected", photo.State.Status, StringComparison.OrdinalIgnoreCase);
 
         await photo.RemoveBackground(new PhotoCraftRemoveBackground("/work/hero-product.png", "native-linux"));
-        Assert.Equal("native-linux", photo.State.ExecutionMode);
+        // The retired native-linux mode reads as mcp.
+        Assert.Equal("mcp", photo.State.ExecutionMode);
         Assert.Contains("not connected", photo.State.Status, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(string.Empty, photo.State.LastCliInvocation);
         Assert.Empty(photo.State.History);
 
         await photo.SwitchMode(new PhotoCraftSwitchMode("mcp"));
@@ -162,16 +162,14 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
 
         await film.Edit(new FilmCraftStudioEdit("razor split timeline at 00:00:03:12", "/work/launch-trailer.fcproj", "native-linux"));
-        Assert.Equal("native-linux", film.State.ExecutionMode);
+        Assert.Equal("mcp", film.State.ExecutionMode);
         Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(string.Empty, film.State.LastCliInvocation);
 
         await film.SwitchMode(new FilmCraftSwitchMode("mcp"));
         Assert.Equal("mcp", film.State.ExecutionMode);
         await film.Export(new FilmCraftExport("h264-1080p60", "/work/launch-trailer.fcproj", "mcp"));
         Assert.Contains("MCP server 'filmcraft-mcp' is not connected", film.State.Status, StringComparison.Ordinal);
         Assert.Equal("/work/launch-trailer.cut.mp4", film.State.OutputFile);
-        Assert.Equal(string.Empty, film.State.LastCliInvocation);
 
         await fixture.PublishAppViewToSiloAsync(brain, "filmcraft", null, film.Render());
         var filmView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/filmcraft/view").Read();

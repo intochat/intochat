@@ -70,7 +70,6 @@ public sealed class ProductScenarioFacts(ProductHostFixture fixture)
         await film.Export(new FilmCraftExport("h264-1080p60", "/work/timeline.fcproj", "mcp"));
         Assert.Contains("MCP server 'filmcraft-mcp' is not connected", film.State.Status, StringComparison.Ordinal);
         Assert.Equal("/work/launch-trailer.cut.mp4", film.State.OutputFile);
-        Assert.Equal(string.Empty, film.State.LastCliInvocation);
 
         const int totalFrames = 500;
         for (int frame = 1; frame <= totalFrames; frame++)

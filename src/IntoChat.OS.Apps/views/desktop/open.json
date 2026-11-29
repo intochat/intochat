@@ -722,7 +722,7 @@
               "launch": 1,
               "dock": null,
               "appKind": "compiled",
-              "description": "Premiere-compatible non-linear video editor (VideoCraft / FilmCraft) with full-card WASM Web UI, Native Linux CLI (filmcraft-cli), and MCP Server.",
+              "description": "Premiere-compatible non-linear video editor (VideoCraft / FilmCraft) with full-card WASM Web UI and an MCP Server.",
               "command": {
                 "target": ".",
                 "signal": "desktop.open",

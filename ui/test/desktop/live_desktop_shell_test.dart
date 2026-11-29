@@ -601,7 +601,7 @@ void main() {
       expect(find.byKey(const ValueKey('exec-mode-mcp')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exec-mode-native-linux')),
-        findsOneWidget,
+        findsNothing,
       );
 
       await tester.tap(find.byKey(const ValueKey('exec-mode-mcp')));

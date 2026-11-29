@@ -70,7 +70,8 @@ public sealed class StudioAndCraftReactorFacts
         Assert.Contains(photoGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_execution_mode"));
 
         var filmGraph = AggregateExplorer<FilmCraftAppState>.ExploreScreen<FilmCraftApp>(maxStates: 16).EnsureHealthy();
-        Assert.Contains(filmGraph.AcceptedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"native-linux\")", StringComparison.Ordinal));
+        Assert.Contains(filmGraph.AcceptedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"mcp\")", StringComparison.Ordinal));
+        Assert.Contains(filmGraph.RejectedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"native-linux\")", StringComparison.Ordinal));
         Assert.Contains(filmGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_execution_mode"));
 
         var markdrawGraph = AggregateExplorer<MarkdrawAppState>.ExploreScreen<MarkdrawApp>(maxStates: 24).EnsureHealthy();

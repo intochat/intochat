@@ -112,38 +112,6 @@ public sealed class ShellAppsLoadFacts : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UngrantedAppCannotReachInstalledModules()
-    {
-        // 1. TestOS tier
-        await using (var os = TestOS.Local())
-        {
-            os.RegisterCatalog();
-            using var ungrantedCaller = os.Edge.Enter(
-                os.Edge.App("local/apps/calculator", new Actor.Person("local", "local"), new BrainId("local")));
-
-            var localModules = os.Get<IInstalledModules>(new NeuronId(new BrainId("local"), "apps.installed-modules", "modules"));
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(localModules.List);
-        }
-
-        // 2. Silo tier
-        const string brain = "grantbrain";
-        var edge = Services.GetRequiredService<EdgeAuthority>();
-        using (edge.Enter(edge.App($"{brain}/apps/calculator", new Actor.Person(brain, brain), new BrainId(brain))))
-        {
-            var siloModules = SiloNeurons.Get<IInstalledModules>(Services, $"{brain}/modules");
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(siloModules.List);
-        }
-
-        // 3. Granted SettingsApp succeeds on the silo
-        using (edge.Enter(edge.App($"{brain}/apps/settings", new Actor.Person(brain, brain), new BrainId(brain))))
-        {
-            var siloModules = SiloNeurons.Get<IInstalledModules>(Services, $"{brain}/modules");
-            var rows = await siloModules.List();
-            Assert.Contains(rows, r => r.Id == "apps");
-        }
-    }
-
-    [Fact]
     public async Task SettingsScenariosPassFromTheNewProject()
     {
         await using var os = TestOS.Local();

@@ -9,20 +9,9 @@ public interface IArtCraftEngine
         string? explicitParamsJson,
         string? currentDocument,
         string executionMode);
-
-    Task<ArtCraftEngineResult> ExecutePhotoCraft(
-        string? instructionOrCommand,
-        string? explicitParamsJson,
-        string? currentDocument,
-        string executionMode);
-
-    Task<ArtCraftEngineResult> ExecuteFilmCraft(
-        string? instructionOrCommand,
-        string? explicitParamsJson,
-        string? currentSequence,
-        string executionMode);
 }
 
+// Id(7) is reserved: it carried the never-filled CLI invocation of the retired native-linux mode.
 [GenerateSerializer, Alias("apps.artcraft.result")]
 public sealed record ArtCraftEngineResult(
     [property: Id(0)] string App,
@@ -32,7 +21,6 @@ public sealed record ArtCraftEngineResult(
     [property: Id(4)] string ParametersJson,
     [property: Id(5)] string InputDocument,
     [property: Id(6)] string OutputDocument,
-    [property: Id(7)] string CliInvocation,
     [property: Id(8)] string Summary,
     [property: Id(9)] string PreviewDataUrl,
     [property: Id(10)] string[] LayersOrTracks,

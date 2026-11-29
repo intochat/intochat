@@ -1,0 +1,82 @@
+using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Testing;
+using IntoChat.OS.Apps.ArtCraft;
+using IntoChat.OS.Apps.FilmCraft;
+using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.OS.Modules.Apps;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IntoChat.OS.Apps.Tests.Unit.PhotoCraft;
+
+// A studio screen has one door to execution: the ArtCraft engine neuron, which the grant filter admits. A refusal there is the
+// result the screen shows; the screen never runs the command some other way. The retired native-linux mode reads as mcp.
+public sealed class StudioEngineDoorFacts
+{
+    private const string Refusal = "App 'photocraft' requires a valid grant or binding to access 'apps.artcraft-engine'.";
+
+    private static TestOS RefusingTheEngine()
+    {
+        var services = new ServiceCollection().AddSingleton<IAccessAdmissionStage>(new RefuseEngine()).BuildServiceProvider();
+        var os = TestOS.Local(options => options.Services = services);
+        os.RegisterCatalog();
+        return os;
+    }
+
+    [Fact]
+    public async Task ARefusedEngineCallIsWhatPhotoCraftShowsAndNothingRunsAroundIt()
+    {
+        await using var os = RefusingTheEngine();
+        var installed = await os.Install<PhotoCraftApp>();
+
+        await installed.Request("remove-background", new PhotoCraftRemoveBackground("/work/portrait.png", "mcp"));
+
+        Assert.Contains(Refusal, installed.App.State.Status, StringComparison.Ordinal);
+        Assert.DoesNotContain("not connected", installed.App.State.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(installed.App.State.History);
+        Assert.Equal(string.Empty, installed.App.State.PreviewDataUrl);
+    }
+
+    [Fact]
+    public async Task ARefusedEngineCallIsWhatFilmCraftShows()
+    {
+        await using var os = RefusingTheEngine();
+        var installed = await os.Install<FilmCraftApp>();
+
+        await installed.Request("export", new FilmCraftExport("h264-1080p60", "/work/clip.fcproj", "mcp"));
+
+        Assert.Contains(Refusal, installed.App.State.Status, StringComparison.Ordinal);
+        Assert.DoesNotContain("not connected", installed.App.State.Status, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task NativeLinuxReadsAsMcpWithoutRewritingTheStoredValue()
+    {
+        Assert.Equal(ArtCraftEngineRunner.McpMode, ArtCraftEngineRunner.NormalizeMode("native-linux"));
+        Assert.Equal(ArtCraftEngineRunner.McpMode, ArtCraftStudioAppState.For("artcraft", "native-linux").ExecutionMode);
+
+        // A stored screen state still naming native-linux renders the mcp view and leaves the value as it was.
+        var stored = new PhotoCraftAppState() with { ExecutionMode = "native-linux" };
+        var json = JsonSerializer.Serialize(Activator.CreateInstance<PhotoCraftApp>().PreviewView(stored), DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(DigitalBrain.UI.View)));
+        Assert.Contains("\"kind\":\"appShell\"", json, StringComparison.Ordinal);
+        Assert.Contains("MCP Server (photocraft-mcp)", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("mode-native-linux", json, StringComparison.Ordinal);
+        Assert.Equal("native-linux", stored.ExecutionMode);
+
+        // A command sent from it goes to the engine as mcp.
+        await using var os = TestOS.Local();
+        os.RegisterCatalog();
+        var film = await os.Install<FilmCraftApp>();
+        await film.Request("export", new FilmCraftExport("h264-1080p60", "/work/clip.fcproj", "native-linux"));
+        Assert.Equal(ArtCraftEngineRunner.McpMode, film.App.State.ExecutionMode);
+        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", film.App.State.Status, StringComparison.Ordinal);
+    }
+
+    // Stands in for the grant filter refusing the studio's call to the engine.
+    private sealed class RefuseEngine : IAccessAdmissionStage
+    {
+        public ValueTask AdmitAsync(NeuronId target, AccessCall call, CancellationToken cancellationToken = default)
+            => target.Type == "apps.artcraft-engine" ? throw new UnauthorizedAccessException(Refusal) : ValueTask.CompletedTask;
+    }
+}
