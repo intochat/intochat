@@ -71,7 +71,7 @@ Memory is one `MemoryNeuron` per scope, with the `IMemory` contract. `MemoryScop
 | Squad shared | `memory/squads/{conversationId}` | itself and `memory` |
 | App memory | `memory/apps/{appId}` | itself |
 
-No scope reads a sibling, and `memory` never reads down. Each scope has its own knowledge store under the same key, and only the `memory` store feeds the brain graph. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key.
+No scope reads a sibling, and `memory` never reads down. Each scope has its own knowledge store under the same key, and only the `memory` store feeds the brain graph. A grant on a scope's `ai.memory` neuron also admits that scope's own store (`GrantRules`): its reads and the additive writes memory makes there, so a caller granted the memory recalls its graph. It reaches no other scope's store, and deleting from the store still needs a grant on the store itself. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key.
 
 A scope keeps four kinds of things, with no external database:
 

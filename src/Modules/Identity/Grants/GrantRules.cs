@@ -195,7 +195,8 @@ public static class GrantRules
 
         if (semanticTypeIds.Count == 0)
         {
-            if (IsGranted(GrantRelations.Run, targetNeuron ?? "", grants, principals, caller, targetScope))
+            if (IsGranted(GrantRelations.Run, targetNeuron ?? "", grants, principals, caller, targetScope)
+                || OwnMemoryOf(target, operation) is { } memory && IsGranted(GrantRelations.Run, memory, grants, principals, caller, targetScope))
             {
                 return CallDecision.Allow();
             }
@@ -211,6 +212,39 @@ public static class GrantRules
         }
 
         return CallDecision.Allow();
+    }
+
+    // A memory scope keeps its facts and links in the knowledge store under its own key, so a grant on ai.memory/{brain}/{key} also
+    // admits ai.knowledge-store/{brain}/{key}: that one store, and only the reads and additive writes the memory itself makes there.
+    // Another scope's store, a key no memory scope owns, and deleting from the store still need a grant of their own.
+    private static readonly HashSet<string> OwnStoreOperations = new(StringComparer.Ordinal)
+    {
+        "GetAsync",
+        "QueryEdgesAsync",
+        "GetGraphViewAsync",
+        "SemanticSearchAsync",
+        "QueryGraphAsync",
+        "RecordNodeAsync",
+        "RecordEdgeAsync",
+        "AddMissingAsync",
+    };
+
+    internal static string? OwnMemoryOf(string target, string? operation)
+    {
+        const string store = "ai.knowledge-store/";
+        if (!target.StartsWith(store, StringComparison.Ordinal) || string.IsNullOrEmpty(operation)
+            || !OwnStoreOperations.Contains(operation[(operation.LastIndexOf('.') + 1)..]))
+        {
+            return null;
+        }
+
+        var brainAndKey = target[store.Length..];
+        var slash = brainAndKey.IndexOf('/', StringComparison.Ordinal);
+        if (slash <= 0) { return null; }
+        var key = brainAndKey[(slash + 1)..];
+        var scoped = string.Equals(key, "memory", StringComparison.Ordinal)
+            || key.StartsWith("memory/", StringComparison.Ordinal) && !key.Contains("..", StringComparison.Ordinal) && !key.EndsWith('/');
+        return scoped ? "ai.memory/" + brainAndKey : null;
     }
 
     // The one-time grants a successful app read just spent. An always grant is left in place; only
