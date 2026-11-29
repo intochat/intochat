@@ -4,10 +4,9 @@ Role: Default
 Shipped: true
 Operations: open, edit, remove-background, run-command, switch-mode, toggle-layer, apply-preset
 
-Open-source Photoshop-compatible layered image editor (PSD, layers, alpha masks, adjustments) with dual execution:
-1. Native Linux CLI mode (photocraft-cli / craft-cli run | serve) for fast headless/cloud execution without WASM overhead.
-2. MCP Server mode (IArtCraftStudio + IMcpServer at {brain}/mcp/photocraft) for multi-step agentic tool workflows.
-3. Interactive WASM Web UI + instant local Windows raster preview mode for full-card canvas editing.
+Open-source Photoshop-compatible layered image editor (PSD, layers, alpha masks, adjustments). Its commands run through the
+ArtCraft engine on the PhotoCraft MCP server (IArtCraftStudio + IMcpServer at {brain}/mcp/photocraft); the screen shows the
+native layer canvas (mcp) or the studio's interactive WASM Web UI page (wasm-ui).
 */
 using IntoChat.OS.Host.Apps;
 using System.Text.Json;
@@ -46,7 +45,7 @@ public sealed record PhotoCraftToggleLayer(int? LayerIndex = null, string? Layer
 [Signal("photocraft.apply-preset")]
 public sealed record PhotoCraftApplyPreset(string? Preset = null, string? Document = null, string? Mode = null) : Signal;
 
-public sealed record PhotoCraftHistoryEntry(string Id, string CommandId, string Title, string ExecutionMode, string OutputDocument, string CliInvocation);
+public sealed record PhotoCraftHistoryEntry(string Id, string CommandId, string Title, string ExecutionMode, string OutputDocument);
 
 public sealed record PhotoCraftAppState(
     string ExecutionMode,
@@ -54,7 +53,6 @@ public sealed record PhotoCraftAppState(
     string OutputDocument,
     string LastCommandId,
     string LastCommandTitle,
-    string LastCliInvocation,
     string PreviewDataUrl,
     string Status,
     string[] Layers,
@@ -66,25 +64,18 @@ public sealed record PhotoCraftAppState(
 {
     public PhotoCraftAppState() : this(
         "wasm-ui", "/work/portrait.png", "/work/portrait.nobg.png", "layer.removeBackground", "Ready · PhotoCraft Studio",
-        string.Empty,
         string.Empty, "PhotoCraft WASM Studio ready.",
         ["Subject Layer (100% · Normal)", "Background Layer (Locked · 100%)"], [], "/artcraft/photocraft/index.html")
     { }
 
-    [Invariant("ExecutionMode is wasm-ui, mcp, or native-linux."), JsonIgnore]
-    public bool ValidExecutionMode => ExecutionMode is "wasm-ui" or "mcp" or "native-linux";
+    [Invariant(ArtCraftStudioModes.Invariant), JsonIgnore]
+    public bool ValidExecutionMode => ArtCraftStudioModes.IsValid(ExecutionMode);
 
     [Invariant("Edit history is bounded at 10 entries."), JsonIgnore]
     public bool HistoryBounded => (History?.Length ?? 0) <= 10;
 
     [Invariant("PreviewDataUrl is empty or an inline PNG data URL."), JsonIgnore]
     public bool ValidPngPreview => string.IsNullOrEmpty(PreviewDataUrl) || PreviewDataUrl.StartsWith("data:image/png;base64,", StringComparison.Ordinal);
-
-    public Rule SupportedExecutionMode(string? mode) => Decision.Rule(
-        "invalid_execution_mode",
-        mode,
-        static m => string.IsNullOrWhiteSpace(m) || m.Trim().ToLowerInvariant() is not ("wasm-ui" or "mcp" or "native-linux"),
-        "Execution mode must be wasm-ui, mcp, or native-linux.");
 
     public Rule ValidLayerIndex(int index) => Decision.Rule(
         "layer_out_of_range",
@@ -94,12 +85,8 @@ public sealed record PhotoCraftAppState(
 
     private string[] EffectiveLayers => Layers is { Length: > 0 } ? Layers : ["Subject Layer (100% · Normal)", "Background Layer (Locked · 100%)"];
 
-    public Decision<PhotoCraftAppState> SwitchExecutionMode([Sample("wasm-ui", "mcp", "native-linux", "invalid")] string mode)
-    {
-        if (Decision.Check("switch-mode", SupportedExecutionMode(mode)) is { } refusal) { return refusal; }
-        var normalized = mode.Trim().ToLowerInvariant();
-        return Decision.Accept(this with { ExecutionMode = normalized, Status = $"Switched PhotoCraft execution backend to {normalized}." });
-    }
+    public Decision<PhotoCraftAppState> SwitchExecutionMode([Sample("wasm-ui", "mcp", "native-linux")] string mode)
+        => ArtCraftStudioModes.Switch(this, mode, static (state, next) => state with { ExecutionMode = next, Status = $"Switched PhotoCraft execution backend to {next}." });
 
     public Decision<PhotoCraftAppState> ToggleLayerByIndex([Sample(0, 1, 9)] int index)
     {
@@ -119,8 +106,7 @@ public sealed record PhotoCraftAppState(
         var currentHistory = History ?? [];
         var entry = new PhotoCraftHistoryEntry(
             $"edit-{currentHistory.Length + 1}", "layer.toggleVisibility", $"{(nowHidden ? "Hide" : "Show")} Layer {index + 1}",
-            ExecutionMode, OutputDocument,
-            string.Empty);
+            ExecutionMode, OutputDocument);
 
         return Decision.Accept(this with
         {
@@ -128,7 +114,6 @@ public sealed record PhotoCraftAppState(
             HiddenLayerIndices = [.. hiddenSet.Order()],
             LastCommandId = entry.CommandId,
             LastCommandTitle = entry.Title,
-            LastCliInvocation = string.Empty,
             Status = $"{(nowHidden ? "Hid" : "Revealed")} layer {index + 1} ({updatedLayers[index]})",
             History = [.. currentHistory.TakeLast(9), entry],
         });
@@ -139,11 +124,11 @@ public sealed record PhotoCraftAppState(
     {
         if (!result.IsValidCommand)
         {
-            return this with { ExecutionMode = result.ExecutionMode, LastCommandId = result.CommandId, LastCommandTitle = result.CommandTitle, LastCliInvocation = string.Empty, Status = result.Summary };
+            return this with { ExecutionMode = result.ExecutionMode, LastCommandId = result.CommandId, LastCommandTitle = result.CommandTitle, Status = result.Summary };
         }
 
         var currentHistory = History ?? [];
-        var entry = new PhotoCraftHistoryEntry($"edit-{currentHistory.Length + 1}", result.CommandId, result.CommandTitle, result.ExecutionMode, result.OutputDocument, result.CliInvocation);
+        var entry = new PhotoCraftHistoryEntry($"edit-{currentHistory.Length + 1}", result.CommandId, result.CommandTitle, result.ExecutionMode, result.OutputDocument);
         return this with
         {
             ExecutionMode = result.ExecutionMode,
@@ -151,7 +136,6 @@ public sealed record PhotoCraftAppState(
             OutputDocument = result.OutputDocument,
             LastCommandId = result.CommandId,
             LastCommandTitle = result.CommandTitle,
-            LastCliInvocation = result.CliInvocation,
             PreviewDataUrl = result.PreviewDataUrl ?? string.Empty,
             Status = result.Summary,
             Layers = result.LayersOrTracks,
@@ -181,8 +165,8 @@ public sealed class PhotoCraftApp : ArtCraftStudioAppCore<PhotoCraftAppState>
             new("open", "Connect PhotoCraft studio and open or inspect a document."),
             new("edit", "Edit an image from natural language (e.g. remove background, select subject, desaturate, gradient)."),
             new("remove-background", "Run AI background removal (layer.removeBackground) on the active or specified image."),
-            new("run-command", "Execute a PhotoCraft engine command ID directly via Native Linux CLI or MCP."),
-            new("switch-mode", "Switch execution backend between native-linux, mcp, and wasm-ui."),
+            new("run-command", "Execute a PhotoCraft engine command ID directly on the PhotoCraft MCP server."),
+            new("switch-mode", "Switch the studio view between mcp (native layer canvas) and wasm-ui (the studio's web page)."),
             new("toggle-layer", "Toggle visibility of a raster/adjustment layer by index or name."),
             new("apply-preset", "Apply a local filter preset (warm, vivid, monochrome, cutout, gradient) with instant preview."),
         ],
@@ -304,9 +288,6 @@ public sealed class PhotoCraftApp : ArtCraftStudioAppCore<PhotoCraftAppState>
                 : Surface(SurfaceKind.Elevated, "Canvas Preview", "Connect PhotoCraft MCP in Settings to render live previews.")[
                     MutedText($"No raster preview rendered ({state.ActiveDocument} -> {state.OutputDocument}).")
                 ],
-            !string.IsNullOrWhiteSpace(state.LastCliInvocation)
-                ? CodeBlock($"Execution Log · {FormatModeLabel(state.ExecutionMode)}", state.LastCliInvocation, "bash", maxHeight: 140)
-                : null,
             history.Length > 0
                 ? Table(
                     $"Edit History ({history.Length}/10)",
@@ -320,15 +301,13 @@ public sealed class PhotoCraftApp : ArtCraftStudioAppCore<PhotoCraftAppState>
             "Layer Stack", [],
             headerActions:
             [
-                (state.ExecutionMode == "mcp" ? Button("MCP") : GhostButton("MCP")).Key("mode-mcp").Small().Sends(new PhotoCraftSwitchMode("mcp")),
-                (state.ExecutionMode == "native-linux" ? Button("CLI") : GhostButton("CLI")).Key("mode-native-linux").Small().Sends(new PhotoCraftSwitchMode("native-linux")),
-                (state.ExecutionMode == "wasm-ui" ? Button("WASM") : GhostButton("WASM")).Key("mode-wasm-ui").Small().Sends(new PhotoCraftSwitchMode("wasm-ui")),
+                .. ModeButtons(state.ExecutionMode, static mode => new PhotoCraftSwitchMode(mode)),
                 PrimaryButton("Remove Background", "wand-sparkles").Key("preset-cutout").Small().Sends(new PhotoCraftRemoveBackground(state.ActiveDocument, state.ExecutionMode)),
             ],
             inspectorExtras:
             [
                 MutedText($"Preview ({(string.IsNullOrEmpty(state.PreviewDataUrl) ? "pending" : "PNG inline")}) · History: {history.Length}/10").Tabular(),
-                state.ExecutionMode == "wasm-ui" ? presetBar : null,
+                ArtCraftEngineRunner.NormalizeMode(state.ExecutionMode) == ArtCraftEngineRunner.WasmUiMode ? presetBar : null,
                 SectionHeader("Layers", $"{layers.Length} layer(s)"),
                 VStack(Space.Xs, [.. layers.Select((layer, idx) =>
                 {
@@ -344,7 +323,6 @@ public sealed class PhotoCraftApp : ArtCraftStudioAppCore<PhotoCraftAppState>
                 })]),
             ],
             nativeCanvas: studioCanvas,
-            cliInvocation: state.LastCliInvocation,
             mcpUri: state.McpEndpointUri);
     }
 

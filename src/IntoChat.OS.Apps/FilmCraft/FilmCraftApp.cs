@@ -4,11 +4,9 @@ Role: Default
 Shipped: true
 Operations: open, edit, run-command, export, switch-mode
 
-Open-source Premiere-compatible non-linear video editor (timeline tracks, razor split, ripple trim, Lumetri color, MP4 export)
-with dual execution:
-1. Native Linux CLI mode (filmcraft-cli / craft-cli exec | render | export) for fast headless/cloud timeline processing.
-2. MCP Server mode (IArtCraftStudio + IMcpServer at {brain}/mcp/filmcraft) for agentic timeline tool calls.
-3. Interactive WASM Web UI mode for full-card browser timeline editing.
+Open-source Premiere-compatible non-linear video editor (timeline tracks, razor split, ripple trim, Lumetri color, MP4 export).
+Its commands run through the ArtCraft engine on the FilmCraft MCP server (IArtCraftStudio + IMcpServer at {brain}/mcp/filmcraft);
+the screen shows the native timeline (mcp) or the studio's interactive WASM Web UI page (wasm-ui).
 */
 using IntoChat.OS.Host.Apps;
 using System.Text.Json.Serialization;
@@ -46,7 +44,6 @@ public sealed record FilmCraftAppState(
     string OutputFile,
     string LastCommandId,
     string LastCommandTitle,
-    string LastCliInvocation,
     string Status,
     string[] Tracks,
     string? WebUrl = null,
@@ -54,34 +51,23 @@ public sealed record FilmCraftAppState(
 {
     public FilmCraftAppState() : this(
         "wasm-ui", "/work/launch-trailer.fcproj", "/work/launch-trailer.cut.mp4", "timeline.razor", "Ready · FilmCraft Studio",
-        string.Empty,
         "FilmCraft WASM Studio ready.",
         ["V2 · Title Overlay (00:00:00:00 -> 00:00:05:00)", "V1 · A-Roll Main Camera (00:00:00:00 -> 00:00:14:00)", "A1 · Master Dialogue Bus (-14 LUFS)"],
         "/artcraft/filmcraft/index.html")
     { }
 
-    [Invariant("ExecutionMode is wasm-ui, mcp, or native-linux."), JsonIgnore]
-    public bool ValidExecutionMode => ExecutionMode is "wasm-ui" or "mcp" or "native-linux";
+    [Invariant(ArtCraftStudioModes.Invariant), JsonIgnore]
+    public bool ValidExecutionMode => ArtCraftStudioModes.IsValid(ExecutionMode);
 
     [Invariant("ActiveSequence and Tracks are non-empty."), JsonIgnore]
     public bool HasTimeline => !string.IsNullOrWhiteSpace(ActiveSequence) && Tracks is { Length: > 0 };
 
-    public Rule SupportedExecutionMode(string? mode) => Decision.Rule(
-        "invalid_execution_mode",
-        mode,
-        static m => string.IsNullOrWhiteSpace(m) || m.Trim().ToLowerInvariant() is not ("wasm-ui" or "mcp" or "native-linux"),
-        "Execution mode must be wasm-ui, mcp, or native-linux.");
-
-    public Decision<FilmCraftAppState> SwitchExecutionMode([Sample("wasm-ui", "mcp", "native-linux", "invalid")] string mode)
-    {
-        if (Decision.Check("switch-mode", SupportedExecutionMode(mode)) is { } refusal) { return refusal; }
-        var normalized = mode.Trim().ToLowerInvariant();
-        return Decision.Accept(this with { ExecutionMode = normalized, Status = $"Switched FilmCraft execution backend to {normalized}." });
-    }
+    public Decision<FilmCraftAppState> SwitchExecutionMode([Sample("wasm-ui", "mcp", "native-linux")] string mode)
+        => ArtCraftStudioModes.Switch(this, mode, static (state, next) => state with { ExecutionMode = next, Status = $"Switched FilmCraft execution backend to {next}." });
 
     [IgnoreExplore]
     public FilmCraftAppState ApplyTimelineOutcome(ArtCraftEngineResult result) => !result.IsValidCommand
-        ? this with { ExecutionMode = result.ExecutionMode, LastCommandId = result.CommandId, LastCommandTitle = result.CommandTitle, LastCliInvocation = string.Empty, Status = result.Summary }
+        ? this with { ExecutionMode = result.ExecutionMode, LastCommandId = result.CommandId, LastCommandTitle = result.CommandTitle, Status = result.Summary }
         : this with
         {
             ExecutionMode = result.ExecutionMode,
@@ -89,7 +75,6 @@ public sealed record FilmCraftAppState(
             OutputFile = result.OutputDocument,
             LastCommandId = result.CommandId,
             LastCommandTitle = result.CommandTitle,
-            LastCliInvocation = result.CliInvocation,
             Status = result.Summary,
             Tracks = result.LayersOrTracks,
         };
@@ -109,14 +94,14 @@ public sealed class FilmCraftApp : ArtCraftStudioAppCore<FilmCraftAppState>
 
     public static AppBundle Bundle => AppBundle.FromScreen<FilmCraftApp>(
         "filmcraft", "1.1.0",
-        description: "Premiere-compatible non-linear video editor (VideoCraft / FilmCraft) with full-card WASM Web UI, Native Linux CLI (filmcraft-cli), and MCP Server.",
+        description: "Premiere-compatible non-linear video editor (VideoCraft / FilmCraft) with full-card WASM Web UI and an MCP Server.",
         operations:
         [
             new("open", "Connect FilmCraft studio and load a sequence."),
             new("edit", "Edit a video sequence from natural language (razor split, ripple trim, Lumetri color, export)."),
-            new("run-command", "Execute a FilmCraft timeline command ID via Native Linux CLI or MCP."),
+            new("run-command", "Execute a FilmCraft timeline command ID on the FilmCraft MCP server."),
             new("export", "Render and export the active video sequence to H.264 MP4."),
-            new("switch-mode", "Switch execution backend between native-linux, mcp, and wasm-ui."),
+            new("switch-mode", "Switch the studio view between mcp (native timeline) and wasm-ui (the studio's web page)."),
         ],
         studio: true,
         toolbar: [new("open", Icon: "link", Label: "Connect editor"), new("export", Icon: "film", Label: "Export MP4")]);
@@ -193,10 +178,7 @@ public sealed class FilmCraftApp : ArtCraftStudioAppCore<FilmCraftAppState>
             Surface(SurfaceKind.Elevated, "Program Monitor", "Connect FilmCraft MCP in Settings to render preview frames.")[
                 MutedText($"No monitor frame rendered ({state.ActiveSequence} -> {state.OutputFile}).")
             ],
-            Table("Non-Linear Sequence Tracks", ["Track", "Timeline Span & Routing"], [.. tracks.Select((t, idx) => (IReadOnlyList<string>)[$"T{idx + 1}", t])]),
-            !string.IsNullOrWhiteSpace(state.LastCliInvocation)
-                ? CodeBlock($"Execution Log · {FormatModeLabel(state.ExecutionMode)}", state.LastCliInvocation, "bash", maxHeight: 140)
-                : null
+            Table("Non-Linear Sequence Tracks", ["Track", "Timeline Span & Routing"], [.. tracks.Select((t, idx) => (IReadOnlyList<string>)[$"T{idx + 1}", t])])
         ];
 
         return RenderStudioShell(
@@ -204,15 +186,12 @@ public sealed class FilmCraftApp : ArtCraftStudioAppCore<FilmCraftAppState>
             "Timeline Tracks", tracks,
             headerActions:
             [
-                (state.ExecutionMode == "mcp" ? Button("MCP") : GhostButton("MCP")).Key("mode-mcp").Small().Sends(new FilmCraftSwitchMode("mcp")),
-                (state.ExecutionMode == "native-linux" ? Button("CLI") : GhostButton("CLI")).Key("mode-native-linux").Small().Sends(new FilmCraftSwitchMode("native-linux")),
-                (state.ExecutionMode == "wasm-ui" ? Button("WASM") : GhostButton("WASM")).Key("mode-wasm-ui").Small().Sends(new FilmCraftSwitchMode("wasm-ui")),
+                .. ModeButtons(state.ExecutionMode, static mode => new FilmCraftSwitchMode(mode)),
                 Button("Razor Split", "scissors").Key("razor-split").Small().Sends(new FilmCraftRunCommand("timeline.razor", Sequence: state.ActiveSequence, Mode: state.ExecutionMode)),
                 PrimaryButton("Export MP4", "film").Key("export-mp4").Small().Sends(new FilmCraftExport(Sequence: state.ActiveSequence, Mode: state.ExecutionMode)),
             ],
             inspectorExtras: [Text(state.LastCommandTitle).Muted()],
             nativeCanvas: timelineCanvas,
-            cliInvocation: state.LastCliInvocation,
             mcpUri: state.McpEndpointUri);
     }
 

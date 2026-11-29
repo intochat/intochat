@@ -38,7 +38,6 @@ class DesktopWindowState extends ChangeNotifier {
     return switch (mode.toLowerCase()) {
       'wasm-ui' => 'WASM Web UI',
       'mcp' => 'MCP Server',
-      'native-linux' => 'Native Linux CLI',
       _ => mode,
     };
   }

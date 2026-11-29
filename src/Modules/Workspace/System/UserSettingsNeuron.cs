@@ -117,7 +117,7 @@ public sealed class UserSettingsNeuron : DigitalBrain.Neurons.Neuron<UserSetting
     {
         var normalizedArtCraftMode = string.IsNullOrWhiteSpace(artCraftDefaultMode)
             ? State.ArtCraftDefaultMode
-            : artCraftDefaultMode.Trim().ToLowerInvariant() is "wasm-ui" or "mcp" or "native-linux"
+            : artCraftDefaultMode.Trim().ToLowerInvariant() is ArtCraftEngineRunner.WasmUiMode or ArtCraftEngineRunner.McpMode
                 ? artCraftDefaultMode.Trim().ToLowerInvariant()
                 : State.ArtCraftDefaultMode;
 

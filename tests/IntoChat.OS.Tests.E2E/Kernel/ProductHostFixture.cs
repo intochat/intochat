@@ -253,7 +253,7 @@ public sealed class ProductHostFixture : IAsyncLifetime
             RegisterProxy<IntoChat.OS.Modules.Apps.ISynapseStudio>("ino/synapses");
             RegisterProxy<IntoChat.OS.Modules.Apps.IData>("ino/data");
             RegisterProxy<IntoChat.OS.Modules.ArtCraft.IArtCraftStudio>("artcraft");
-            RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("apps/artcraft-engine");
+            RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("apps/artcraft-engine", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("default");
             RegisterProxy<IntoChat.OS.Modules.AI.Agents.IAgent>("ino/conversations/default");
             RegisterProxy<IntoChat.OS.Modules.AI.Agents.IAgent>("ino/conversations/main");

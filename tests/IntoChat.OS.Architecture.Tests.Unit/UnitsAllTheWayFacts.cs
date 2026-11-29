@@ -187,12 +187,12 @@ public sealed partial class UnitsAllTheWayFacts
     private static IEnumerable<string> Literals(string text) => QuotedLiteral().Matches(text).Select(match => match.Groups[1].Value);
 
     // The files that may reference a ShippedApps key constant: the declaration, the apps that alias it as their AppName, and the hosts
-    // that must name a shipped app (the ArtCraft engine checks its studios' calls; the installed-modules grant names Settings; the
+    // that must name a shipped app (the ArtCraft engine resolves PhotoCraft and FilmCraft commands by their keyword tables; the
     // shipped grants are per app; the files workspace hands a file to Ino).
     private static readonly string[] KeyReferenceFiles =
     [
         "ShippedApps.cs", "SettingsApp.cs", "PhotoCraftApp.cs", "FilmCraftApp.cs", "CreatorApp.cs",
-        "ArtCraftEngineNeuron.cs", "ArtCraftEngineRunner.cs", "InstalledModulesNeuron.cs",
+        "ArtCraftEngineRunner.cs",
         "ShippedGrants.cs", "FilesWorkspaceScreen.cs",
     ];
 

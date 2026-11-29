@@ -39,24 +39,20 @@ public sealed class PhotoCraftAppFacts
         Assert.Equal("wasm-ui", installed.App.State.ExecutionMode);
         Assert.Equal("/artcraft/photocraft/index.html", installed.App.State.WebUrl);
         Assert.Equal(string.Empty, installed.App.State.PreviewDataUrl);
-        Assert.Equal(string.Empty, installed.App.State.LastCliInvocation);
 
-        // 1. Open without MCP backend leaves PreviewDataUrl & LastCliInvocation empty (no procedural PNG / fake CLI)
+        // 1. Open without MCP backend leaves PreviewDataUrl empty (no procedural PNG)
         await installed.Request("open", new PhotoCraftStudioOpen("/work/portrait.png", "wasm-ui"));
         Assert.Equal(string.Empty, installed.App.State.PreviewDataUrl);
-        Assert.Equal(string.Empty, installed.App.State.LastCliInvocation);
         Assert.Empty(installed.App.State.History);
 
         // 2. Remove background / apply-preset without connected MCP server fails honestly without inventing edits
         await installed.Request("remove-background", new PhotoCraftRemoveBackground("/work/portrait.png", "wasm-ui"));
         Assert.Equal(string.Empty, installed.App.State.PreviewDataUrl);
-        Assert.Equal(string.Empty, installed.App.State.LastCliInvocation);
         Assert.Empty(installed.App.State.History);
         Assert.Contains("not connected", installed.App.State.Status, StringComparison.OrdinalIgnoreCase);
 
         await installed.Request("apply-preset", new PhotoCraftApplyPreset("warm"));
         Assert.Equal(string.Empty, installed.App.State.PreviewDataUrl);
-        Assert.Equal(string.Empty, installed.App.State.LastCliInvocation);
         Assert.Empty(installed.App.State.History);
         Assert.Contains("not connected", installed.App.State.Status, StringComparison.OrdinalIgnoreCase);
 

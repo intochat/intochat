@@ -780,7 +780,6 @@ class AppTestingMenuPopover extends StatelessWidget {
   static const _modes = [
     ('wasm-ui', 'WASM Web UI', LucideIcons.globe),
     ('mcp', 'MCP Server', LucideIcons.server),
-    ('native-linux', 'Native Linux CLI', LucideIcons.terminal),
   ];
 
   @override

@@ -193,11 +193,12 @@ void main() {
         // Re-open popover and switch execution mode -> updates state, emits toast, dismisses
         await tester.tap(find.byKey(const ValueKey('window-settings-btn-11')));
         await tester.pump();
-        await tester.tap(find.byKey(const ValueKey('exec-mode-native-linux')));
+        expect(find.byKey(const ValueKey('exec-mode-native-linux')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('exec-mode-mcp')));
         await tester.pump();
-        expect(state.executionMode, 'native-linux');
-        expect(calls.contains('mode:native-linux'), isTrue);
-        expect(toasts.last, 'Switched execution mode to Native Linux CLI');
+        expect(state.executionMode, 'mcp');
+        expect(calls.contains('mode:mcp'), isTrue);
+        expect(toasts.last, 'Switched execution mode to MCP Server');
         expect(
           find.byKey(const ValueKey('window-settings-popover-11')),
           findsNothing,
