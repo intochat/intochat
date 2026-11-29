@@ -55,7 +55,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             })
             .Build();
 
-        var modelKeyName = CandidateGitWorkspace.IntegrationVariable("openai", "ApiKey");
+        var modelKeyName = CandidateWorkspace.IntegrationVariable("openai", "ApiKey");
         var slotOptions = new CandidateSlotPoolOptions
         {
             MaxSlots = 2,
@@ -122,7 +122,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.Equal(AgentDevSlotsCandidateHost.ContainerHomePath, env["HOME"]);
         Assert.Equal("/dev/null", env["GIT_CONFIG_GLOBAL"]);
         Assert.Equal("1", env["GIT_CONFIG_NOSYSTEM"]);
-        Assert.Equal(AgentDevSlotsCandidateHost.ContainerIntoChatHomePath, env[CandidateGitWorkspace.Env(IntoChatOSNames.HomeKey)]);
+        Assert.Equal(AgentDevSlotsCandidateHost.ContainerIntoChatHomePath, env[CandidateWorkspace.Env(IntoChatOSNames.HomeKey)]);
         Assert.Equal("explicit-candidate-openai-key", env[modelKeyName]);
 
         // Fresh master key (never host master key) and zero ambient secrets.
@@ -136,9 +136,9 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.False(env.ContainsKey("AWS_SECRET_ACCESS_KEY"));
 
         // Aspire service connection strings point to slot-isolated databases.
-        Assert.Contains(lease.PostgresDatabaseName, env[CandidateGitWorkspace.IntegrationVariable("postgres", "ConnectionString")], StringComparison.Ordinal);
-        Assert.Contains(lease.ClickHouseDatabaseName, env[CandidateGitWorkspace.IntegrationVariable("clickhouse", "ConnectionString")], StringComparison.Ordinal);
-        Assert.Contains(AgentDevSlotsCandidateHost.AzuriteOf(lease.SlotId), env[CandidateGitWorkspace.IntegrationVariable("orleans", "GrainState")], StringComparison.Ordinal);
+        Assert.Contains(lease.PostgresDatabaseName, env[CandidateWorkspace.IntegrationVariable("postgres", "ConnectionString")], StringComparison.Ordinal);
+        Assert.Contains(lease.ClickHouseDatabaseName, env[CandidateWorkspace.IntegrationVariable("clickhouse", "ConnectionString")], StringComparison.Ordinal);
+        Assert.Contains(AgentDevSlotsCandidateHost.AzuriteOf(lease.SlotId), env[CandidateWorkspace.IntegrationVariable("orleans", "GrainState")], StringComparison.Ordinal);
 
         await host.WaitHealthy("a1b2c3d", TimeSpan.FromSeconds(5), Ct);
 
@@ -416,12 +416,16 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             http: http,
             processFallback: fallbackHost);
 
+        // Publish is the same for both ways of running; Run decides once, from the daemon probe.
         var buildPath = await host.Publish("f00ba12", Ct);
         Assert.EndsWith(Path.Combine("builds", "f00ba12"), buildPath, StringComparison.Ordinal);
-        Assert.True(host.IsUsingProcessFallback("f00ba12"));
-        Assert.Equal(1, host.ProcessFallbackCount);
+        Assert.False(host.IsUsingProcessFallback("f00ba12"));
+        Assert.Equal(0, host.ProcessFallbackCount);
 
         var running = await host.Run("f00ba12", Ct);
+        Assert.True(host.IsUsingProcessFallback("f00ba12"));
+        Assert.Equal(1, host.ProcessFallbackCount);
+        Assert.Single(runner.Calls, c => c.File == "docker" && c.Args is ["info", ..]);
         Assert.Equal("proc-f00ba12", running.Container);
         Assert.Equal("http://127.0.0.1:5789", running.Endpoints.Ui);
         Assert.Equal(0, pool.ActiveCount);
@@ -492,6 +496,11 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             if (file == "docker" && args is ["ps", "-a", ..])
             {
                 return Task.FromResult(new HostProcessResult(0, ListedContainers, ""));
+            }
+
+            if (file == "dotnet" && args.Contains("-getProperty:ContainerBaseImage"))
+            {
+                return Task.FromResult(new HostProcessResult(0, "mcr.microsoft.com/dotnet/aspnet:10.0", ""));
             }
 
             return Task.FromResult(new HostProcessResult(0, "", ""));

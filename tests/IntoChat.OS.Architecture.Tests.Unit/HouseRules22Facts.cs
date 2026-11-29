@@ -1521,7 +1521,7 @@ public sealed class HouseRules22Facts
             "IDeploymentDriver",
             "IClusterHost",
             "IProcessRunner",
-            "ICandidateHost",
+            "ICandidateRuntime",
             "IAspireRuntimeBridge",
             "IGrantPolicySource",
             "IPrincipalCredential",

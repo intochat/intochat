@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Orleans;
 using Orleans.Serialization;
 using IntoChat.Aspire;
+using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 

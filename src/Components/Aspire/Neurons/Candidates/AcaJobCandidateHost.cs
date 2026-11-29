@@ -45,8 +45,8 @@ internal sealed class DefaultAzureAcaJobTokenProvider : IAcaJobTokenProvider
 
 // Cloud candidate host backed by policy-compliant Azure Container Apps Consumption Jobs (Microsoft.App/jobs).
 // Enforces Policy Rule B ceilings, strict ARM host/identifier validation (SSRF prevention), Managed Identity auth,
-// and secret-scrubbed execution environment overrides via CandidateGitWorkspace.
-internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
+// and secret-scrubbed execution environment overrides via CandidateWorkspace.
+internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposable
 {
     public const string CandidateShaEnvKey = "INTOCHAT_CANDIDATE_SHA";
     public const string ContainerHomePath = "/home/agent";
@@ -61,7 +61,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
     private readonly string _jobBasePath;
     private readonly Func<CancellationToken, Task<string>> _workdir;
     private readonly Func<CancellationToken, Task<CandidateSecrets>> _secrets;
-    private readonly CandidateGitWorkspace _workspace;
     private readonly IAcaJobTokenProvider _tokenProvider;
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
@@ -71,11 +70,9 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
     public AcaJobCandidateHost(
         IModuleIntegrations<AspireModule> integrations,
         IConfiguration configuration,
-        IProcessRunner processes,
         IOptions<AspireOptions> options,
         IAcaJobTokenProvider tokenProvider)
         : this(
-            processes,
             configuration,
             options?.Value.AcaJob ?? throw new ArgumentNullException(nameof(options)),
             ct => Workdir(integrations, ct),
@@ -86,7 +83,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
     }
 
     internal AcaJobCandidateHost(
-        IProcessRunner processes,
         IConfiguration configuration,
         AcaJobCandidateOptions options,
         Func<CancellationToken, Task<string>> workdir,
@@ -94,7 +90,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
         HttpClient? http = null,
         Func<CancellationToken, Task<CandidateSecrets>>? secrets = null)
     {
-        ArgumentNullException.ThrowIfNull(processes);
         _live = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _armBaseUri = _options.ValidateAndGetArmBaseUri();
@@ -103,7 +98,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
         _workdir = workdir ?? throw new ArgumentNullException(nameof(workdir));
         _tokenProvider = tokenProvider ?? throw new ArgumentNullException(nameof(tokenProvider));
         _secrets = secrets ?? (_ => Task.FromResult(new CandidateSecrets(new Dictionary<string, string>())));
-        _workspace = new CandidateGitWorkspace(processes, _workdir);
 
         if (http is null)
         {
@@ -121,50 +115,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
     }
 
     public IReadOnlyDictionary<string, string> LastRunEnvironment { get; private set; } = new Dictionary<string, string>();
-
-    public Task<PreparedCandidate> Prepare(
-        string baseSha,
-        string summary,
-        IReadOnlyDictionary<string, string> files,
-        CancellationToken ct)
-        => _workspace.Prepare(baseSha, summary, files, ct);
-
-    public async Task BuildGate(string sha, CancellationToken ct)
-    {
-        Checked(sha);
-        var root = await _workdir(ct).ConfigureAwait(false);
-        var worktree = WorktreeOf(root, sha);
-        string[] changed;
-        try
-        {
-            changed = await _workspace.ChangedFiles(root, worktree, "HEAD~1", ct).ConfigureAwait(false);
-        }
-        catch (InvalidOperationException error)
-        {
-            throw new CandidateHostException("gate", error.Message);
-        }
-
-        var projects = changed
-            .Select(file => ProjectOf(worktree, file))
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        foreach (var project in projects)
-        {
-            await _workspace.Dotnet("gate", worktree, ct, "build", project).ConfigureAwait(false);
-        }
-
-        var tests = projects
-            .Select(project => Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(project)!)!, "tests"))
-            .Where(Directory.Exists)
-            .SelectMany(folder => Directory.GetDirectories(folder).Where(dir => Directory.EnumerateFiles(dir, "*.csproj").Any()))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        foreach (var test in tests)
-        {
-            await _workspace.Dotnet("gate", worktree, ct, "test", "--project", test).ConfigureAwait(false);
-        }
-    }
 
     public async Task<string> Publish(string sha, CancellationToken ct)
     {
@@ -245,12 +195,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
             throw new TimeoutException($"ACA Job execution '{executionName}' did not reach Running/Succeeded within {effectiveBudget}.");
         }
     }
-
-    public Task<string?> Commit(string sha, CancellationToken ct)
-        => _workspace.Commit(sha, ct);
-
-    public Task Uncommit(string sha, string? previous, CancellationToken ct)
-        => _workspace.Uncommit(sha, previous, ct);
 
     public async Task Remove(string sha, CancellationToken ct)
     {
@@ -335,7 +279,7 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
         string sha,
         IReadOnlyDictionary<string, string> modelSecrets)
     {
-        var environment = CandidateGitWorkspace.CopySafeHostConfiguration(_live, rewriteLoopbackForContainer: true);
+        var environment = CopySafeHostConfiguration(_live, rewriteLoopbackForContainer: true);
         foreach (var (key, value) in modelSecrets)
         {
             if (ChildEnvironmentPolicy.IsHostCustodySecret(key)
@@ -356,8 +300,8 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
         environment["DOTNET_CLI_HOME"] = ContainerHomePath;
         environment["GIT_CONFIG_NOSYSTEM"] = "1";
         environment["GIT_CONFIG_GLOBAL"] = "/dev/null";
-        environment[CandidateGitWorkspace.Env(IntoChatOSNames.HomeKey)] = ContainerIntoChatHomePath;
-        environment[CandidateGitWorkspace.Env(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)] = "true";
+        environment[Env(IntoChatOSNames.HomeKey)] = ContainerIntoChatHomePath;
+        environment[Env(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)] = "true";
 
         return environment;
     }
@@ -519,20 +463,6 @@ internal sealed partial class AcaJobCandidateHost : ICandidateHost, IDisposable
 
     private static string Truncate(string value)
         => string.IsNullOrEmpty(value) ? "(empty)" : value.Length <= 400 ? value : value[..400] + "...";
-
-    private static string? ProjectOf(string worktree, string file)
-    {
-        var full = Path.GetFullPath(worktree);
-        for (var dir = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(full, file))); dir is not null && dir.Length > full.Length; dir = Path.GetDirectoryName(dir))
-        {
-            if (Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*.csproj").FirstOrDefault() is { } project)
-            {
-                return project;
-            }
-        }
-
-        return null;
-    }
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9-]{0,127}\z", RegexOptions.CultureInvariant)]
     private static partial Regex ExecutionNamePattern();

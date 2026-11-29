@@ -12,6 +12,8 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     private static readonly string Ai = SolutionPaths.Directory("IntoChat.OS.Modules.AI");
     private static readonly string Ui = SolutionPaths.Directory("IntoChat.OS.UI");
 
+    private static readonly DigitalBrain.BrainId Owner = new("owner");
+
     private readonly string _worktree;
 
     public EngineerLiveVerifierFacts()
@@ -42,7 +44,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
         string[] changed = [$"{Aspire}/Screens/AspireApp.cs"];
 
         Assert.True(EngineerLiveVerifier.TouchesUiSurface(changed));
-        Assert.Contains(EngineerLiveVerifier.DeriveVerificationPlan(changed).McpCalls, call => call.Target == "app.aspire" && call.Method == "Read");
+        Assert.Contains(EngineerLiveVerifier.DeriveVerificationPlan(changed, Owner).Calls, call => Reads(call, "app.aspire"));
     }
 
     [Fact]
@@ -51,7 +53,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
         string[] changed = [$"{Aspire}/Neurons/Telemetry/AspireNeuron.cs"];
 
         Assert.False(EngineerLiveVerifier.TouchesUiSurface(changed));
-        Assert.DoesNotContain(EngineerLiveVerifier.DeriveVerificationPlan(changed).McpCalls, call => call.Target.StartsWith("app.", StringComparison.Ordinal));
+        Assert.Empty(EngineerLiveVerifier.DeriveVerificationPlan(changed, Owner).Calls);
     }
 
     [Theory]
@@ -61,34 +63,36 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
     {
         var full = underApps ? $"{Apps}/{path}" : path;
         Assert.True(EngineerLiveVerifier.TouchesUiSurface([full]));
-        Assert.Contains(EngineerLiveVerifier.DeriveVerificationPlan([full]).McpCalls, call => call.Target == target && call.Method == "Read");
+        Assert.Contains(EngineerLiveVerifier.DeriveVerificationPlan([full], Owner).Calls, call => Reads(call, target));
     }
 
     [Theory]
     [InlineData("Neurons/Telemetry/AspireNeuron.cs")]
     [InlineData("Contracts/IAspire.cs")]
     [InlineData("AspireModule.cs")]
-    public void AChangeToComponentCodePlansAListOfItsModule(string relativePath)
-    {
-        var calls = EngineerLiveVerifier.DeriveVerificationPlan([$"{Aspire}/{relativePath}"]).McpCalls;
-
-        Assert.Equal([new EngineerVerificationCall("module.aspire", "neurons_list", "ok")], calls);
-    }
+    public void AChangeToComponentCodeAddsNoCallBeyondTheAppsListingEveryPlanRuns(string relativePath)
+        => Assert.Empty(EngineerLiveVerifier.DeriveVerificationPlan([$"{Aspire}/{relativePath}"], Owner).Calls);
 
     [Fact]
     public void AChangeToComponentHostingPlansWhatAnAppHostChangePlans()
     {
-        var hosting = EngineerLiveVerifier.DeriveVerificationPlan([$"{Aspire}/Hosting/AspireModuleHosting.cs"]).McpCalls;
-        var appHost = EngineerLiveVerifier.DeriveVerificationPlan([$"{AppHost}/Program.cs"]).McpCalls;
+        var hosting = EngineerLiveVerifier.DeriveVerificationPlan([$"{Aspire}/Hosting/AspireModuleHosting.cs"], Owner).Calls;
+        var appHost = EngineerLiveVerifier.DeriveVerificationPlan([$"{AppHost}/Program.cs"], Owner).Calls;
 
         Assert.Equal(appHost, hosting);
     }
 
     [Fact]
-    public void AChangeToAModuleStillPlansAListOfItsModule()
-        => Assert.Equal(
-            [new EngineerVerificationCall("module.ai", "neurons_list", "ok")],
-            EngineerLiveVerifier.DeriveVerificationPlan([$"{Ai}/Devices/DevicesModule.cs"]).McpCalls);
+    public void AChangeToAModuleAddsNoCallBeyondTheAppsListingEveryPlanRuns()
+        => Assert.Empty(EngineerLiveVerifier.DeriveVerificationPlan([$"{Ai}/Devices/DevicesModule.cs"], Owner).Calls);
+
+    // A read of app through the app contract, under the owner's brain, answering anything that is not an error.
+    private static bool Reads(NeuronExpectation call, string app)
+        => call.Contract == VerificationChecks.AppContract
+            && call.Key == new DigitalBrain.NeuronId(Owner, app, app).FullKey()
+            && call.Method == "Read"
+            && call.Arguments == "[]"
+            && call.Expected == "*";
 
     [Fact]
     public void AChangeToTheUiKitIsAUiChange()
@@ -227,8 +231,8 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
 
         Assert.NotNull(observedRequest);
         Assert.Equal("/health", observedRequest.HealthPath);
-        Assert.NotNull(observedRequest.McpCalls);
-        Assert.Contains(observedRequest.McpCalls, static c => c.Target == "app.calculator");
+        Assert.NotNull(observedRequest.Plan);
+        Assert.Contains(observedRequest.Plan.Calls, static c => Reads(c, "app.calculator"));
 
         Assert.True(report.Succeeded, report.Summary);
         Assert.True(report.HostHealthy);

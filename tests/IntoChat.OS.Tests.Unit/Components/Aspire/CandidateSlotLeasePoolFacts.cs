@@ -331,7 +331,7 @@ public sealed class CandidateSlotLeasePoolFacts : IDisposable
         services.AddSingleton<IConfiguration>(config);
         AspireModule.ConfigureServices(services, config);
 
-        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateHost));
+        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateRuntime));
         Assert.Equal(typeof(AgentDevSlotsCandidateHost), hostRegistration.ImplementationType);
 
         var poolRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateSlotPool));
@@ -354,11 +354,35 @@ public sealed class CandidateSlotLeasePoolFacts : IDisposable
         services.AddSingleton(Options.Create(new AspireOptions { CandidateHostMode = CandidateHostMode.AgentDevSlots }));
         AspireModule.ConfigureServices(services, config);
 
-        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateHost));
+        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateRuntime));
         Assert.Equal(typeof(AgentDevSlotsCandidateHost), hostRegistration.ImplementationType);
 
         var poolRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateSlotPool));
         Assert.NotNull(poolRegistration.ImplementationFactory);
+    }
+
+    // ConnectedDevice ran every candidate on AgentDevSlots; stored configuration that names it still binds and gets that runtime.
+    [Fact]
+    public void AspireModule_RunsAConnectedDeviceModeOnAgentDevSlots()
+    {
+        var section = DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection("aspire");
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"{section}:{nameof(AspireOptions.CandidateHostMode)}"] = nameof(CandidateHostMode.ConnectedDevice),
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        AspireModule.ConfigureServices(services, config);
+
+        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateRuntime));
+        Assert.Equal(typeof(AgentDevSlotsCandidateHost), hostRegistration.ImplementationType);
+        Assert.Equal(4, (int)CandidateHostMode.ConnectedDevice);
+        Assert.Equal(CandidateHostMode.AgentDevSlots, AspireModule.RuntimeMode("ConnectedDevice"));
+        Assert.Equal(CandidateHostMode.AgentDevSlots, AspireModule.RuntimeMode("4"));
+        Assert.Equal(CandidateHostMode.Process, AspireModule.RuntimeMode("Process"));
     }
 
     private sealed class ControllableTimeProvider(DateTimeOffset initial) : TimeProvider

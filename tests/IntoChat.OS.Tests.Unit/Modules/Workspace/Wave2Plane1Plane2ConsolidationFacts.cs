@@ -21,6 +21,8 @@ using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Modules.Tools;
+using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -201,12 +203,12 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
     }
 
     [Fact]
-    public async Task EngineerLiveVerifierWiresToICandidateHostFailsClosedAndScrubsHostCustodySecrets()
+    public async Task EngineerLiveVerifierWiresToTheCandidateRuntimeFailsClosedAndScrubsHostCustodySecrets()
     {
         const string sampleFile = "Flows/EngineerFlow.cs";
 
         // 1. Unconfigured CandidateLiveVerifier fails closed (never placebo green).
-        var unconfiguredBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(candidateHost: null);
+        var unconfiguredBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(workspace: null, runtime: null);
         Assert.False(unconfiguredBridge.IsConfigured);
 
         var unconfiguredReport = await unconfiguredBridge.VerifyCandidateAsync(
@@ -216,12 +218,14 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         Assert.False(unconfiguredReport.HostHealthy);
         Assert.Contains(unconfiguredReport.Probes, static p => p.Name == "candidate-host-required" && !p.Passed);
 
-        // 2. Wired ICandidateHost via DI configures EngineerLiveVerifier, boots directly from CommitSha (no double-Prepare),
-        //    and runs real /brains/{brainId}/mcp JSON-RPC checks (neurons_context + neurons_list).
+        // 2. A wired candidate runtime configures EngineerLiveVerifier, boots directly from CommitSha (no double-Prepare),
+        //    gates it, and runs the plan's checks against /brains/{brainId}/mcp (neurons_context + neurons_list).
         var fakeHost = new RecordingCandidateHost(healthy: true);
         var mcpHandler = new StubHttpHandler(HttpStatusCode.OK, "{\"status\":\"Healthy\"}");
         var okHttp = new HttpClient(mcpHandler);
-        var hostBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(fakeHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var mcp = new FakeCandidateMcp();
+        var git = new FakeCandidateGit();
+        var hostBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(git), fakeHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: mcp);
         Assert.True(hostBridge.IsConfigured);
 
         await using var sp = new ServiceCollection()
@@ -242,12 +246,15 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         Assert.True(passReport.HostHealthy);
         Assert.True(passReport.McpProbesPassed);
         Assert.Equal(["publish:0123456789ab", "run:0123456789ab", "healthy:0123456789ab", "remove:0123456789ab"], fakeHost.Calls);
-        Assert.Contains(mcpHandler.PostPaths, static p => p.EndsWith("/brains/owner/mcp", StringComparison.Ordinal));
+        Assert.Contains("gate 0123456789ab", git.Calls);
+        Assert.Contains(mcp.Connected, static url => url.EndsWith("/brains/owner/mcp", StringComparison.Ordinal));
+        Assert.Contains("neurons_context", mcp.Calls);
+        Assert.Contains("neurons_list", mcp.Calls);
 
-        // 2b. MCP JSON-RPC error fails closed even when /health returns 200.
+        // 2b. An MCP tool error fails closed even when /health returns 200.
         var errorMcpHost = new RecordingCandidateHost(healthy: true);
-        var errorMcpHttp = new HttpClient(new StubHttpHandler(HttpStatusCode.OK, "{\"status\":\"Healthy\"}", mcpJsonRpcError: true));
-        var errorMcpBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(errorMcpHost, httpClient: errorMcpHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var errorMcp = new FakeCandidateMcp { Answer = static (tool, _) => tool == "neurons_list" ? new ToolResult(true, "tool failed", []) : null };
+        var errorMcpBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), errorMcpHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: errorMcp);
         var errorMcpReport = await errorMcpBridge.VerifyCandidateAsync(
             new CandidateLiveVerificationRequest(Path.GetTempPath(), "MCP error fails closed", [sampleFile], CommitSha: "3334567890ab", BrainId: "owner"),
             Ct);
@@ -257,7 +264,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
 
         // 3. Failing candidate host fails closed and still cleans up the candidate.
         var failingHost = new RecordingCandidateHost(healthy: false);
-        var failingBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(failingHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var failingBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failingHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
         using var failingVerifier = new EngineerLiveVerifier(candidateHostVerifier: failingBridge);
 
         var failReport = await failingVerifier.VerifyLiveAsync(
@@ -271,9 +278,9 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         Assert.False(failReport.HostHealthy);
         Assert.Contains("remove:abcdef012345", failingHost.Calls);
 
-        // 3b. Null HttpClient / IHttpClientFactory fails closed, and invalid HealthPath is rejected fail-closed.
+        // 3b. No HttpClient and no brain client fails closed, and invalid HealthPath is rejected fail-closed.
         var noHttpHost = new RecordingCandidateHost(healthy: true);
-        var noHttpBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(noHttpHost, httpClient: null, healthBudget: TimeSpan.FromSeconds(5));
+        var noHttpBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), noHttpHost, httpClient: null, healthBudget: TimeSpan.FromSeconds(5));
         var noHttpReport = await noHttpBridge.VerifyCandidateAsync(
             new CandidateLiveVerificationRequest(Path.GetTempPath(), "No http client", [sampleFile], CommitSha: "1234567890ab"),
             Ct);
@@ -284,7 +291,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         Assert.Contains("remove:1234567890ab", noHttpHost.Calls);
 
         var badPathHost = new RecordingCandidateHost(healthy: true);
-        var badPathBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(badPathHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var badPathBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), badPathHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
         var badPathReport = await badPathBridge.VerifyCandidateAsync(
             new CandidateLiveVerificationRequest(Path.GetTempPath(), "Bad health path", [sampleFile], CommitSha: "2234567890ab", HealthPath: "//evil.example/health"),
             Ct);
@@ -351,7 +358,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         var passTimeline = new List<string>();
         var passHost = new RecordingCandidateHost(healthy: true, timeline: passTimeline);
         var passSession = new RecordingBrowserPageSession(passTimeline, throwOnNavigate: null);
-        var passBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(passHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var passBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), passHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         await using (var sp = new ServiceCollection()
             .AddSingleton<IEngineerCandidateHostVerifier>(passBridge)
@@ -379,7 +386,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         var failTimeline = new List<string>();
         var failHost = new RecordingCandidateHost(healthy: true, timeline: failTimeline);
         var failSession = new RecordingBrowserPageSession(failTimeline, throwOnNavigate: new InvalidOperationException("Browser crashed during navigation"));
-        var failBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(failHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var failBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         await using (var sp = new ServiceCollection()
             .AddSingleton<IEngineerCandidateHostVerifier>(failBridge)
@@ -406,7 +413,7 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         // 3. Direct CandidateLiveVerifier VerifyUiAsync exception still cleans up in finally.
         var hookTimeline = new List<string>();
         var hookHost = new RecordingCandidateHost(healthy: true, timeline: hookTimeline);
-        var hookBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(hookHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var hookBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), hookHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
         var hookReport = await hookBridge.VerifyCandidateAsync(
             new CandidateLiveVerificationRequest(
                 Path.GetTempPath(),
@@ -493,14 +500,12 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             => Task.FromResult<IReadOnlyList<DeployedSource>>([]);
     }
 
-    private sealed class RecordingCandidateHost(bool healthy, List<string>? timeline = null) : ICandidateHost
+    private static CandidateWorkspace Workspace(FakeCandidateGit? git = null)
+        => new(git ?? new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-wave2", ".intochat-os")));
+
+    private sealed class RecordingCandidateHost(bool healthy, List<string>? timeline = null) : ICandidateRuntime
     {
         public List<string> Calls { get; } = timeline ?? [];
-
-        public Task<PreparedCandidate> Prepare(string baseSha, string summary, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-            => Task.FromResult(new PreparedCandidate("abcdef1", Path.GetTempPath()));
-
-        public Task BuildGate(string sha, CancellationToken ct) => Task.CompletedTask;
 
         public Task<string> Publish(string sha, CancellationToken ct)
         {
@@ -525,9 +530,6 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
             return Task.CompletedTask;
         }
 
-        public Task<string?> Commit(string sha, CancellationToken ct) => Task.FromResult<string?>(null);
-        public Task Uncommit(string sha, string? previous, CancellationToken ct) => Task.CompletedTask;
-
         public Task Remove(string sha, CancellationToken ct)
         {
             Calls.Add($"remove:{sha}");
@@ -537,24 +539,10 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
         public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
     }
 
-    private sealed class StubHttpHandler(HttpStatusCode status, string body, bool mcpJsonRpcError = false) : HttpMessageHandler
+    private sealed class StubHttpHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {
-        public List<string> PostPaths { get; } = [];
-
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            if (request.Method == HttpMethod.Post && request.RequestUri is { } uri)
-            {
-                PostPaths.Add(uri.AbsolutePath);
-                var mcpBody = mcpJsonRpcError
-                    ? """{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"tool failed"}]}}"""
-                    : """{"jsonrpc":"2.0","id":1,"result":{"isError":false,"content":[{"type":"text","text":"{\"brainId\":\"owner\"}"}]}}""";
-                return Task.FromResult(new HttpResponseMessage(status)
-                {
-                    Content = new StringContent(mcpBody, Encoding.UTF8, "application/json"),
-                });
-            }
-
             return Task.FromResult(new HttpResponseMessage(status)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),

@@ -149,8 +149,8 @@ public sealed class AspireFacts
 
             await host.WaitHealthy("a1b2c3d", TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
-            await host.Uncommit("a1b2c3d", "0123456", TestContext.Current.CancellationToken);
-            Assert.Contains(runner.Calls, c => c.File == "git" && c.Args.Contains("update-ref") && c.Args.Contains(CandidateGitWorkspace.LiveRef) && c.Args.Contains("0123456"));
+            await new CandidateWorkspace(runner, _ => Task.FromResult(tempWorkdir)).Uncommit("a1b2c3d", "0123456", TestContext.Current.CancellationToken);
+            Assert.Contains(runner.Calls, c => c.File == "git" && c.Args.Contains("update-ref") && c.Args.Contains(CandidateWorkspace.LiveRef) && c.Args.Contains("0123456"));
 
             await host.Remove("a1b2c3d", TestContext.Current.CancellationToken);
         }
@@ -175,6 +175,10 @@ public sealed class AspireFacts
             if (file == "docker" && args is ["inspect", "-f", "{{.State.Running}}", _])
             {
                 return Task.FromResult(new HostProcessResult(0, "true\n", ""));
+            }
+            if (file == "dotnet" && args.Contains("-getProperty:ContainerBaseImage"))
+            {
+                return Task.FromResult(new HostProcessResult(0, "mcr.microsoft.com/dotnet/aspnet:10.0", ""));
             }
             if (file == "git" && args.Contains("rev-parse"))
             {

@@ -90,22 +90,12 @@ public interface ILiveVerifier
         CancellationToken ct = default);
 }
 
-/// <summary>Planned MCP verification call for <see cref="CandidateLiveVerificationRequest"/>.</summary>
-public sealed record CandidateMcpCall(
-    string Target,
-    string Method,
-    string Expected = "ok");
-
-/// <summary>Result of a live UI verification hook (e.g. headless Playwright) executed against a running candidate before teardown.</summary>
-public sealed record CandidateUiVerificationResult(
-    bool Passed,
-    int Http4xxCount,
-    int Http5xxCount,
-    int ErrorLogCount,
-    IReadOnlyList<EngineerLiveProbe> Probes,
-    IReadOnlyList<string> TraceSummaries);
-
 /// <summary>Request sent by <c>EngineerLiveVerifier</c> to verify a candidate worktree through <c>CandidateLiveVerifier</c>.</summary>
+/// <remarks>
+/// <see cref="Plan"/> is what the candidate is asked (the same <see cref="VerificationPlan"/> a durable candidate carries);
+/// <see cref="HealthPath"/> and <see cref="TouchesUi"/> say how its HTTP surface is probed. <see cref="VerifyUiAsync"/> runs
+/// against the candidate's UI root before teardown and answers with the UI part of the report.
+/// </remarks>
 public sealed record CandidateLiveVerificationRequest(
     string WorktreePath,
     string Goal,
@@ -115,11 +105,11 @@ public sealed record CandidateLiveVerificationRequest(
     bool TouchesUi = false,
     string? TraceId = null,
     string? BrainId = null,
-    IReadOnlyList<CandidateMcpCall>? McpCalls = null,
-    Func<string, CancellationToken, Task<CandidateUiVerificationResult>>? VerifyUiAsync = null);
+    VerificationPlan? Plan = null,
+    Func<string, CancellationToken, Task<EngineerLiveReport>>? VerifyUiAsync = null);
 
 /// <summary>
-/// DI bridge implemented by the Aspire component (<c>CandidateLiveVerifier</c>) over <c>ICandidateHost</c>
+/// DI bridge implemented by the Aspire component (<c>CandidateLiveVerifier</c>) over its candidate workspace and runtime
 /// so <c>EngineerLiveVerifier</c> executes real isolated candidates with MCP, Playwright, and OTel checks.
 /// </summary>
 public interface IEngineerCandidateHostVerifier
@@ -142,25 +132,4 @@ public interface IEngineerCandidateHostVerifier
 public interface ILiveEnvironment
 {
     bool Configured { get; }
-}
-
-/// <summary>
-/// Result of probing Tier 1 Connected PC engineering availability (<c>AllowConnectedEngineering == true</c>)
-/// across module boundaries for <c>ConnectedDeviceCandidateHost</c>.
-/// </summary>
-public sealed record ConnectedCandidateTarget(
-    string MachineId,
-    string DeviceName,
-    string Reason);
-
-/// <summary>
-/// Cross-module DI bridge implemented by the Devices module over <c>IConnectedComputeRouter</c>
-/// so <c>IntoChat.Aspire</c>'s <c>ConnectedDeviceCandidateHost</c> can detect eligible online Paired PCs
-/// without referencing <c>IntoChat.OS.Modules.AI</c>.
-/// </summary>
-public interface IConnectedCandidateRelay
-{
-    Task<ConnectedCandidateTarget?> TrySelectEligibleDeviceAsync(
-        BrainId brainId,
-        CancellationToken ct = default);
 }

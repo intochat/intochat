@@ -6,7 +6,7 @@ namespace IntoChat.Aspire.Candidates;
 // At most one candidate is live per brain; the rest wait here in proposal order.
 // A plain neuron since 06-06d.
 [DigitalBrain.Neurons.Neuron("aspire.candidates")]
-internal sealed partial class CandidateQueueNeuron(ICandidateHost host) : DigitalBrain.Neurons.Neuron<CandidateQueueState>, ICandidates
+internal sealed partial class CandidateQueueNeuron(CandidateWorkspace workspace, ICandidateRuntime runtime) : DigitalBrain.Neurons.Neuron<CandidateQueueState>, ICandidates
 {
     [DigitalBrain.Slot(Key = IDeployment.Relative)]
     private partial IDeployment LiveCluster { get; }
@@ -22,7 +22,7 @@ internal sealed partial class CandidateQueueNeuron(ICandidateHost host) : Digita
         ArgumentNullException.ThrowIfNull(proposal);
         await Heal();
         var cluster = await LiveCluster.Read();
-        var prepared = await host.Prepare(cluster.CurrentSha, proposal.Summary, proposal.Files, CancellationToken.None);
+        var prepared = await workspace.Prepare(cluster.CurrentSha, proposal.Summary, proposal.Files, CancellationToken.None);
         var candidate = Candidate(prepared.Sha);
         await candidate.Propose(proposal.Branch, proposal.Summary, proposal.Plan);
         if (Snapshot.Live is null)
@@ -51,7 +51,7 @@ internal sealed partial class CandidateQueueNeuron(ICandidateHost host) : Digita
             // Begin is a no-op past Queued, so a Begin that did arrive and is still building is not repeated.
             else if (stage is CandidateStage.Proposed or CandidateStage.Queued) { await Candidate(live).Begin(); }
         }
-        await host.Orphans(await Known(), CancellationToken.None);
+        await runtime.Orphans(await Known(), CancellationToken.None);
     }
 
     private static bool Ended(CandidateStage stage) => stage is CandidateStage.Promoted or CandidateStage.Discarded or CandidateStage.Failed;

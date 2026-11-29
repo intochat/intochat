@@ -16,6 +16,7 @@ using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -327,7 +328,12 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             var harness = new RealWorkTreeModifyingHarness();
             var candidateHost = new FakeCandidateHost();
             var liveVerifyHttp = new HttpClient(new StubLiveHttpHandler());
-            var liveVerifier = new CandidateLiveVerifier(candidateHost, liveVerifyHttp, healthBudget: TimeSpan.FromSeconds(5));
+            var liveVerifier = new CandidateLiveVerifier(
+                new CandidateWorkspace(new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-pairedpc-e2e", ".intochat-os"))),
+                candidateHost,
+                liveVerifyHttp,
+                healthBudget: TimeSpan.FromSeconds(5),
+                brains: new FakeCandidateMcp());
             var localExecutor = new LocalConnectedEngineeringExecutor(
                 workTree,
                 new DeterministicPlanner(),
@@ -549,17 +555,12 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 "Build & tests passed."));
     }
 
-    private sealed class FakeCandidateHost : ICandidateHost
+    private sealed class FakeCandidateHost : ICandidateRuntime
     {
         public List<string> Calls { get; } = [];
-        public Task<PreparedCandidate> Prepare(string baseSha, string summary, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-            => Task.FromResult(new PreparedCandidate(baseSha, Path.GetTempPath()));
-        public Task BuildGate(string sha, CancellationToken ct) => Task.CompletedTask;
         public Task<string> Publish(string sha, CancellationToken ct) { Calls.Add($"publish:{sha}"); return Task.FromResult(Path.GetTempPath()); }
         public Task<RunningCandidate> Run(string sha, CancellationToken ct) { Calls.Add($"run:{sha}"); return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:52199", "http://127.0.0.1:52199"), $"slot-{sha}")); }
         public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) { Calls.Add($"healthy:{sha}"); return Task.CompletedTask; }
-        public Task<string?> Commit(string sha, CancellationToken ct) => Task.FromResult<string?>(null);
-        public Task Uncommit(string sha, string? previous, CancellationToken ct) => Task.CompletedTask;
         public Task Remove(string sha, CancellationToken ct) { Calls.Add($"remove:{sha}"); return Task.CompletedTask; }
         public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
     }
@@ -568,12 +569,9 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var body = request.Method == HttpMethod.Post
-                ? """{"jsonrpc":"2.0","id":1,"result":{"isError":false,"content":[{"type":"text","text":"{\"brainId\":\"owner\"}"}]}}"""
-                : """{"status":"Healthy"}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                Content = new StringContent("""{"status":"Healthy"}""", Encoding.UTF8, "application/json"),
             });
         }
     }

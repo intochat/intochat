@@ -1,8 +1,6 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using IntoChat.Aspire.Candidates;
@@ -18,42 +16,38 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Aspire.Verification;
 
-/// <summary>
-/// Unified live verifier for both <see cref="ICandidateVerifier"/> (<see cref="CandidateNeuron"/>) and
-/// <see cref="IEngineerCandidateHostVerifier"/> (<c>EngineerFlow</c> / <c>EngineerLiveVerifier</c>).
-/// Boots candidates directly from an already-committed <c>WorkTreeLease</c> SHA (avoiding the double-commit
-/// <c>Prepare</c> bug and pure-deletion mismatch) and executes real <c>/brains/{brainId}/mcp</c> JSON-RPC checks
-/// (<c>neurons_context</c>, <c>neurons_list</c>, <c>neurons_call</c>), Playwright UI checks when <c>TouchesUi</c>,
-/// and OTel span verification.
-/// </summary>
+// Verifies a running candidate for both drivers: the durable CandidateNeuron (ICandidateVerifier, its plan's checks only)
+// and an engineering run's live-verify (IEngineerCandidateHostVerifier), which boots an ephemeral candidate through the
+// same workspace and runtime (BuildGate, Publish, Run, WaitHealthy, then Remove), runs the same checks
+// (VerificationChecks) and maps their VerificationReport into the run's EngineerLiveReport here, beside the HTTP, UI
+// and OTel probes.
 internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandidateHostVerifier
 {
-    private const string AppContract = "IntoChat.OS.Modules.Apps.IApp";
-    private const string ReconcilerContract = "IntoChat.OS.Modules.Apps.IFeatureReconciler";
     private static readonly TimeSpan DefaultHealthBudget = TimeSpan.FromMinutes(2);
 
-    private readonly ICandidateHost? _candidateHost;
+    private readonly CandidateWorkspace? _workspace;
+    private readonly ICandidateRuntime? _runtime;
     private readonly IIntoChatOSBrains? _brains;
     private readonly IClusterHost? _cluster;
     private readonly LiveHttpProber _httpProber;
     private readonly TimeSpan _healthBudget;
     private readonly ILogger _logger;
 
-    private sealed record Check(string Name, Func<CancellationToken, Task<(bool Passed, string Detail)>> Run);
-
     [ActivatorUtilitiesConstructor]
     public CandidateLiveVerifier(
-        ICandidateHost? candidateHost = null,
+        CandidateWorkspace? workspace = null,
+        ICandidateRuntime? runtime = null,
         IIntoChatOSBrains? brains = null,
         IClusterHost? cluster = null,
         IHttpClientFactory? httpClientFactory = null,
         ILogger<CandidateLiveVerifier>? logger = null)
-        : this(candidateHost, httpClient: null, DefaultHealthBudget, brains, cluster, httpClientFactory, logger)
+        : this(workspace, runtime, httpClient: null, DefaultHealthBudget, brains, cluster, httpClientFactory, logger)
     {
     }
 
     internal CandidateLiveVerifier(
-        ICandidateHost? candidateHost,
+        CandidateWorkspace? workspace,
+        ICandidateRuntime? runtime,
         HttpClient? httpClient,
         TimeSpan? healthBudget = null,
         IIntoChatOSBrains? brains = null,
@@ -61,7 +55,8 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         IHttpClientFactory? httpClientFactory = null,
         ILogger? logger = null)
     {
-        _candidateHost = candidateHost;
+        _workspace = workspace;
+        _runtime = runtime;
         _brains = brains;
         _cluster = cluster;
         _healthBudget = healthBudget is { } b && b > TimeSpan.Zero ? b : DefaultHealthBudget;
@@ -69,11 +64,11 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         _httpProber = new LiveHttpProber(httpClientFactory, httpClient, _logger);
     }
 
-    public bool IsConfigured => _candidateHost is not null;
+    public bool IsConfigured => _workspace is not null && _runtime is not null;
 
-    public string HostKind => _candidateHost?.GetType().Name ?? "Unconfigured";
+    public string HostKind => _runtime?.GetType().Name ?? "Unconfigured";
 
-    public async Task<VerificationReport> Verify(
+    public Task<VerificationReport> Verify(
         string brainId,
         string sha,
         CandidateEndpoints endpoints,
@@ -82,53 +77,15 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(plan);
-        if (_brains is null || _cluster is null)
+        if (_brains is null)
         {
-            throw new InvalidOperationException("CandidateLiveVerifier requires IIntoChatOSBrains and IClusterHost for ICandidateVerifier.Verify.");
+            throw new InvalidOperationException("CandidateLiveVerifier requires IIntoChatOSBrains to reach the candidate's MCP server.");
         }
 
-        var clock = Stopwatch.StartNew();
         var brain = brainId is ['@', .. var sys] ? DigitalBrain.BrainId.System(sys) : new DigitalBrain.BrainId(brainId);
         var server = _brains.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, $"candidate-{sha}").FullKey());
-        List<VerificationCheck> checks = [];
-        try { await server.ConnectServer(new McpConnectionConfig($"{endpoints.Mcp}/brains/{brainId}/mcp", $"candidate {sha}"), ct); }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogWarning(error, "Connecting to candidate {Sha} MCP server failed.", sha);
-            checks.Add(new("connect", false, error.Message));
-            return new([.. checks], clock.Elapsed);
-        }
-
-        try
-        {
-            foreach (var check in Checks(brain, sha, plan, server))
-            {
-                VerificationCheck outcome;
-                try
-                {
-                    var (passed, detail) = await check.Run(ct);
-                    outcome = new(check.Name, passed, detail);
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    _logger.LogWarning(error, "Candidate {Sha} verification check '{Check}' failed.", sha, check.Name);
-                    outcome = new(check.Name, false, error.Message);
-                }
-
-                checks.Add(outcome);
-                if (!outcome.Passed) { break; }
-            }
-        }
-        finally
-        {
-            try { await server.DisconnectServer(CancellationToken.None); }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogWarning(error, "Disconnecting candidate {Sha}'s MCP server failed", sha);
-            }
-        }
-
-        return new([.. checks], clock.Elapsed);
+        Func<string, CancellationToken, Task<int>>? spans = _cluster is { } cluster ? (span, token) => cluster.Spans($"candidate-{sha}", span, token) : null;
+        return VerificationChecks.Run(server, endpoints.Mcp, brain, $"candidate {sha}", plan, reconcile: true, spans, _logger, ct);
     }
 
     public async Task<EngineerLiveReport> VerifyCandidateAsync(
@@ -137,7 +94,7 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (_candidateHost is null)
+        if (_workspace is null || _runtime is null)
         {
             const string detail = "Candidate host is not configured; fail-closed live verification refused.";
             return FailReport(
@@ -164,10 +121,11 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         var hasCommittedSha = !string.IsNullOrWhiteSpace(request.CommitSha);
         var sha = NormalizeCandidateSha(request.CommitSha, request.WorktreePath);
         var brainId = string.IsNullOrWhiteSpace(request.BrainId) ? "owner" : request.BrainId.Trim();
+        var plan = request.Plan ?? new VerificationPlan([], [], _healthBudget);
         var probes = new List<EngineerLiveProbe>();
         var traces = new List<string>();
+        var prepared = false;
         var published = false;
-        var started = false;
         var count4xx = 0;
         var count5xx = 0;
         var errorSpans = 0;
@@ -175,30 +133,31 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
 
         try
         {
-            // Boot directly from EngineerFlow's already-committed WorkTreeLease SHA.
-            // Only invoke Prepare(...) for uncommitted ad-hoc worktrees (fixes the double-commit "nothing to commit" bug
-            // and pure-deletion path mismatch).
+            // An engineering run boots the SHA its WorkTreeLease already committed; only an uncommitted ad-hoc worktree
+            // is prepared here (preparing a committed one again would commit nothing).
             if (!hasCommittedSha)
             {
                 var stagedFiles = ReadStagedTouchedFiles(request.WorktreePath, request.ChangedFiles);
                 if (stagedFiles.Count > 0)
                 {
-                    var prepared = await _candidateHost.Prepare(sha, request.Goal, stagedFiles, ct).ConfigureAwait(false);
-                    sha = prepared.Sha;
-                    published = true;
+                    var preparedCandidate = await _workspace.Prepare(sha, request.Goal, stagedFiles, ct).ConfigureAwait(false);
+                    sha = preparedCandidate.Sha;
+                    prepared = true;
                     traces.Add($"span candidate.prepare host={HostKind} sha={sha} files={stagedFiles.Count} passed=True");
                 }
             }
 
+            await _workspace.BuildGate(sha, ct).ConfigureAwait(false);
+            traces.Add($"span candidate.gate host={HostKind} sha={sha} passed=True");
+
             published = true;
-            await _candidateHost.Publish(sha, ct).ConfigureAwait(false);
+            await _runtime.Publish(sha, ct).ConfigureAwait(false);
             traces.Add($"span candidate.publish host={HostKind} sha={sha} passed=True");
 
-            started = true;
-            var running = await _candidateHost.Run(sha, ct).ConfigureAwait(false);
+            var running = await _runtime.Run(sha, ct).ConfigureAwait(false);
             traces.Add($"span candidate.run host={HostKind} sha={sha} container={running.Container} passed=True");
 
-            await _candidateHost.WaitHealthy(sha, _healthBudget, ct).ConfigureAwait(false);
+            await _runtime.WaitHealthy(sha, _healthBudget, ct).ConfigureAwait(false);
             probes.Add(new EngineerLiveProbe(
                 "candidate-host-health",
                 "host",
@@ -207,20 +166,21 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
                 $"{HostKind} started isolated candidate '{running.Container}' ({sha}) and passed readiness check."));
             traces.Add($"span candidate.healthy host={HostKind} sha={sha} passed=True");
 
-            // 1. Real HTTP readiness probe on candidate UI endpoint.
             var uiBaseUrl = running.Endpoints.Ui.TrimEnd('/');
             var uiProbe = await ProbeHttpAsync("candidate-http-health", "host", uiBaseUrl + validHealthPath, ct).ConfigureAwait(false);
             RecordProbe(uiProbe, probes, traces, $"span candidate.http_probe url={uiBaseUrl}{validHealthPath}", ref count4xx, ref count5xx, ref errorLogs);
 
-            // 2. Real MCP JSON-RPC 2.0 checks against /brains/{brainId}/mcp (neurons_context, neurons_list, neurons_call).
-            var mcpBase = (!string.IsNullOrWhiteSpace(running.Endpoints.Mcp) ? running.Endpoints.Mcp : running.Endpoints.Ui).TrimEnd('/');
-            var mcpUrl = $"{mcpBase}/brains/{Uri.EscapeDataString(brainId)}/mcp";
-            var (mcpProbesPassed, m4xx, m5xx, mErr) = await RunMcpJsonRpcChecksAsync(mcpUrl, brainId, request.McpCalls, probes, traces, ct).ConfigureAwait(false);
-            count4xx += m4xx;
-            count5xx += m5xx;
-            errorLogs += mErr;
+            // The plan's checks, the same ones a durable candidate runs.
+            var report = await ChecksOf(brainId, sha, running.Endpoints, plan, ct).ConfigureAwait(false);
+            foreach (var check in report.Checks)
+            {
+                var probe = new EngineerLiveProbe($"candidate-mcp-{check.Name}", "mcp", check.Passed, check.Passed ? 200 : 500, check.Detail);
+                RecordProbe(probe, probes, traces, $"span candidate.check name={check.Name}", ref count4xx, ref count5xx, ref errorLogs);
+            }
 
-            // 3. Real UI surface check when TouchesUi is set (runs against the live candidate BEFORE finally teardown).
+            var mcpProbesPassed = report.Passed;
+
+            // The UI surface, checked against the live candidate before teardown.
             var playwrightPassed = uiProbe.Passed;
             if (request.TouchesUi)
             {
@@ -233,13 +193,13 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
                 {
                     try
                     {
-                        var uiResult = await request.VerifyUiAsync(uiRootUrl, ct).ConfigureAwait(false);
-                        probes.AddRange(uiResult.Probes);
-                        traces.AddRange(uiResult.TraceSummaries);
-                        count4xx += uiResult.Http4xxCount;
-                        count5xx += uiResult.Http5xxCount;
-                        errorLogs += uiResult.ErrorLogCount;
-                        if (!uiResult.Passed) { playwrightPassed = false; }
+                        var ui = await request.VerifyUiAsync(uiRootUrl, ct).ConfigureAwait(false);
+                        probes.AddRange(ui.Probes);
+                        traces.AddRange(ui.TraceSummaries);
+                        count4xx += ui.Http4xxCount;
+                        count5xx += ui.Http5xxCount;
+                        errorLogs += ui.ErrorLogCount;
+                        if (!ui.Succeeded) { playwrightPassed = false; }
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -253,7 +213,7 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
                 }
             }
 
-            // 4. Optional cluster OTel span check when IClusterHost is wired.
+            // The candidate's own error spans, when the cluster's telemetry can be read.
             if (_cluster is not null)
             {
                 try
@@ -307,221 +267,31 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
         }
         finally
         {
-            if (published || started)
+            using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            if (published)
             {
-                try
-                {
-                    using var cleanupCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-                    await _candidateHost.Remove(sha, cleanupCts.Token).ConfigureAwait(false);
-                }
-                catch (Exception cleanupEx)
-                {
-                    _logger.LogSwallowed(cleanupEx, $"Best-effort candidate cleanup failed for '{sha}' on '{HostKind}'.");
-                }
+                try { await _runtime.Remove(sha, cleanup.Token).ConfigureAwait(false); }
+                catch (Exception cleanupEx) { _logger.LogSwallowed(cleanupEx, $"Best-effort candidate cleanup failed for '{sha}' on '{HostKind}'."); }
+            }
+
+            // Only the worktree prepared here: a committed SHA's worktree belongs to the engineering run.
+            if (prepared)
+            {
+                try { await _workspace.Remove(sha, cleanup.Token).ConfigureAwait(false); }
+                catch (Exception cleanupEx) { _logger.LogSwallowed(cleanupEx, $"Best-effort worktree cleanup failed for '{sha}'."); }
             }
         }
     }
 
-    private async Task<(bool Passed, int Count4xx, int Count5xx, int ErrorLogs)> RunMcpJsonRpcChecksAsync(
-        string mcpUrl,
-        string brainId,
-        IReadOnlyList<CandidateMcpCall>? plannedCalls,
-        List<EngineerLiveProbe> probes,
-        List<string> traces,
-        CancellationToken ct)
+    // The engineering run's checks fail closed, as a failed check, when the brains cannot be reached.
+    private async Task<VerificationReport> ChecksOf(string brainId, string sha, CandidateEndpoints endpoints, VerificationPlan plan, CancellationToken ct)
     {
-        var allPassed = true;
-        int count4xx = 0, count5xx = 0, errorLogs = 0;
-
-        // 1. Always verify neurons_context answers for the target brainId.
-        var ctxProbe = await CallMcpToolAsync(
-            mcpUrl,
-            probeName: "candidate-mcp-context",
-            toolName: "neurons_context",
-            arguments: new Dictionary<string, object?>(),
-            expectedSubstring: brainId,
-            ct).ConfigureAwait(false);
-        RecordProbe(ctxProbe, probes, traces, $"span candidate.mcp_context url={mcpUrl}", ref count4xx, ref count5xx, ref errorLogs);
-        if (!ctxProbe.Passed) { return (false, count4xx, count5xx, errorLogs); }
-
-        // 2. Execute planned MCP calls (neurons_list / neurons_call) derived from changed files.
-        if (plannedCalls is { Count: > 0 })
+        if (_brains is null)
         {
-            foreach (var call in plannedCalls)
-            {
-                if (string.Equals(call.Target, "neurons_context", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                string toolName;
-                Dictionary<string, object?> args;
-                if (string.Equals(call.Method, "neurons_list", StringComparison.OrdinalIgnoreCase))
-                {
-                    toolName = "neurons_list";
-                    args = new() { ["contract"] = AppContract };
-                }
-                else
-                {
-                    var brain = brainId is ['@', .. var sys] ? DigitalBrain.BrainId.System(sys) : new DigitalBrain.BrainId(brainId);
-                    toolName = "neurons_call";
-                    args = new()
-                    {
-                        ["contract"] = AppContract,
-                        ["key"] = new DigitalBrain.NeuronId(brain, call.Target, call.Target).FullKey(),
-                        ["method"] = call.Method,
-                        ["arguments"] = "[]",
-                    };
-                }
-
-                var callProbe = await CallMcpToolAsync(
-                    mcpUrl,
-                    probeName: $"candidate-mcp-{call.Target}",
-                    toolName: toolName,
-                    arguments: args,
-                    expectedSubstring: null,
-                    ct).ConfigureAwait(false);
-                RecordProbe(callProbe, probes, traces, $"span candidate.mcp_call tool={toolName} target={call.Target}", ref count4xx, ref count5xx, ref errorLogs);
-                if (!callProbe.Passed) { allPassed = false; }
-            }
-        }
-        else
-        {
-            // Default behavioral check: neurons_list returns without error.
-            var listProbe = await CallMcpToolAsync(
-                mcpUrl,
-                probeName: "candidate-mcp-list",
-                toolName: "neurons_list",
-                arguments: new Dictionary<string, object?> { ["contract"] = AppContract },
-                expectedSubstring: null,
-                ct).ConfigureAwait(false);
-            RecordProbe(listProbe, probes, traces, $"span candidate.mcp_list url={mcpUrl}", ref count4xx, ref count5xx, ref errorLogs);
-            if (!listProbe.Passed) { allPassed = false; }
+            return new VerificationReport([new VerificationCheck("connect", false, "no brain client to reach the candidate's MCP server")], TimeSpan.Zero);
         }
 
-        return (allPassed, count4xx, count5xx, errorLogs);
-    }
-
-    private async Task<EngineerLiveProbe> CallMcpToolAsync(
-        string mcpUrl,
-        string probeName,
-        string toolName,
-        Dictionary<string, object?> arguments,
-        string? expectedSubstring,
-        CancellationToken ct)
-    {
-        var payload = JsonSerializer.Serialize(new
-        {
-            jsonrpc = "2.0",
-            id = 1,
-            method = "tools/call",
-            @params = new { name = toolName, arguments },
-        });
-
-        var outcome = await _httpProber.PostJsonAsync(mcpUrl, payload, $"MCP '{toolName}'", ct: ct).ConfigureAwait(false);
-        if (!outcome.Passed)
-        {
-            var detail = outcome.Body is not null
-                ? $"MCP {toolName} -> HTTP {outcome.StatusCode}: {Truncate(outcome.Body, 200)}"
-                : outcome.Detail;
-            return new EngineerLiveProbe(probeName, "mcp", false, outcome.StatusCode ?? 503, detail);
-        }
-
-        return ValidateMcpJsonRpcBody(probeName, toolName, outcome.Body ?? string.Empty, expectedSubstring, outcome.StatusCode ?? 200);
-    }
-
-    internal static EngineerLiveProbe ValidateMcpJsonRpcBody(
-        string probeName,
-        string toolName,
-        string body,
-        string? expectedSubstring,
-        int httpStatus)
-    {
-        if (string.IsNullOrWhiteSpace(body))
-        {
-            return new EngineerLiveProbe(probeName, "mcp", false, 502, $"MCP {toolName} returned empty JSON-RPC response.");
-        }
-
-        try
-        {
-            using var doc = JsonDocument.Parse(body);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
-            {
-                return new EngineerLiveProbe(probeName, "mcp", false, 502, $"MCP {toolName} returned non-object JSON.");
-            }
-
-            if (root.TryGetProperty("error", out var rpcErr) && rpcErr.ValueKind != JsonValueKind.Null)
-            {
-                return new EngineerLiveProbe(probeName, "mcp", false, 500, $"MCP {toolName} JSON-RPC error: {Truncate(rpcErr.GetRawText(), 200)}");
-            }
-
-            if (!root.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Object)
-            {
-                return new EngineerLiveProbe(probeName, "mcp", false, 502, $"MCP {toolName} missing JSON-RPC 'result' object.");
-            }
-
-            if (result.TryGetProperty("isError", out var isErr) && isErr.ValueKind == JsonValueKind.True)
-            {
-                return new EngineerLiveProbe(probeName, "mcp", false, 500, $"MCP {toolName} returned isError=true: {Truncate(result.GetRawText(), 200)}");
-            }
-
-            var rawResult = result.GetRawText();
-            if (!string.IsNullOrWhiteSpace(expectedSubstring) && !rawResult.Contains(expectedSubstring, StringComparison.Ordinal))
-            {
-                return new EngineerLiveProbe(probeName, "mcp", false, 500, $"MCP {toolName} answer did not contain expected '{expectedSubstring}': {Truncate(rawResult, 200)}");
-            }
-
-            return new EngineerLiveProbe(probeName, "mcp", true, httpStatus, $"MCP {toolName} -> HTTP {httpStatus} ok.");
-        }
-        catch (JsonException ex)
-        {
-            return new EngineerLiveProbe(probeName, "mcp", false, 502, $"MCP {toolName} returned invalid JSON: {ex.Message}");
-        }
-    }
-
-    private IEnumerable<Check> Checks(DigitalBrain.BrainId brain, string sha, VerificationPlan plan, IMcpToolConnection server)
-    {
-        yield return new("context", async ct =>
-        {
-            var context = await server.Run("neurons_context", "{}", ct);
-            if (context.IsError) { return (false, context.Text); }
-            using var document = JsonDocument.Parse(context.Text);
-            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("brainId", out var id) || id.ValueKind != JsonValueKind.String)
-            { return (false, $"no brainId in the candidate's answer: {context.Text}"); }
-            var answered = id.GetString();
-            return (answered == brain.Value, $"candidate answers for brain '{answered}'");
-        });
-        yield return new("activation", async ct =>
-        {
-            var reconcile = JsonSerializer.Serialize(new { contract = ReconcilerContract, key = new DigitalBrain.NeuronId(brain, "apps.reconciler", "apps-reconciler").FullKey(), method = "Reconcile", arguments = "[]" });
-            var reconciled = await server.Run("neurons_call", reconcile, ct);
-            if (reconciled.IsError) { return (false, $"reconciling features failed: {reconciled.Text}"); }
-            var apps = await server.Run("neurons_list", JsonSerializer.Serialize(new { contract = AppContract }), ct);
-            return (!apps.IsError, apps.IsError ? apps.Text : "the brain's apps list from the copied state");
-        });
-        foreach (var call in plan.Calls)
-        {
-            yield return new($"call {call.Contract} {call.Key} {call.Method}", async ct =>
-            {
-                using (var arguments = JsonDocument.Parse(call.Arguments))
-                {
-                    if (arguments.RootElement.ValueKind != JsonValueKind.Array) { return (false, $"arguments must be a JSON array: {call.Arguments}"); }
-                }
-                var body = JsonSerializer.Serialize(new { contract = call.Contract, key = call.Key, method = call.Method, arguments = call.Arguments });
-                var answer = await server.Run("neurons_call", body, ct);
-                var passed = !answer.IsError && (call.Expected == "*" || answer.Text.Contains(call.Expected, StringComparison.Ordinal));
-                return (passed, passed ? answer.Text : $"expected {call.Expected}; answered {answer.Text}");
-            });
-        }
-        foreach (var span in plan.Spans)
-        {
-            yield return new($"span {span}", async ct =>
-            {
-                var count = await _cluster!.Spans($"candidate-{sha}", span, ct);
-                return (count > 0, $"{count} span(s)");
-            });
-        }
+        return await Verify(brainId, sha, endpoints, plan, ct).ConfigureAwait(false);
     }
 
     private async Task<EngineerLiveProbe> ProbeHttpAsync(string probeName, string category, string url, CancellationToken ct)
@@ -622,7 +392,4 @@ internal sealed class CandidateLiveVerifier : ICandidateVerifier, IEngineerCandi
 
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(worktreePath ?? "candidate")))[..12];
     }
-
-    private static string Truncate(string text, int max)
-        => text.Length <= max ? text : text[..max] + "...";
 }

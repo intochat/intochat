@@ -80,12 +80,13 @@ internal sealed class EngineerUiAuditor(IServiceProvider? services, ILogger logg
         return (audited, violationsTotal, mcpPassed, playwrightPassed, errorLogs);
     }
 
-    public async Task<CandidateUiVerificationResult> VerifyPlaywrightUiAsync(string uiUrl, CancellationToken ct)
+    // The UI part of a candidate's live report: only its Playwright counts, probes and traces are set.
+    public async Task<EngineerLiveReport> VerifyPlaywrightUiAsync(string uiUrl, CancellationToken ct)
     {
         var probes = new List<EngineerLiveProbe>();
         var traces = new List<string>();
         var pw = await ProbePlaywrightIfRegisteredAsync(touchesUi: true, uiUrl, probes, traces, ct).ConfigureAwait(false);
-        return new CandidateUiVerificationResult(pw.Passed, pw.Count4xx, pw.Count5xx, pw.ErrorLogs, [.. probes], [.. traces]);
+        return new EngineerLiveReport(pw.Passed, HostHealthy: true, McpProbesPassed: true, pw.Passed, pw.Count4xx, pw.Count5xx, ErrorSpanCount: 0, pw.ErrorLogs, [.. probes], [.. traces], $"Playwright={pw.Passed}");
     }
 
     public async Task<(bool Passed, int Count4xx, int Count5xx, int ErrorLogs)> ProbePlaywrightIfRegisteredAsync(

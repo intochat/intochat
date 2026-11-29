@@ -54,7 +54,7 @@ public sealed class ChildEnvironmentHostingFacts
     }
 
     [Fact]
-    public void CandidateGitWorkspace_ScrubsLiveMasterKeyAndPresenceTokenFromCopiedHostConfiguration()
+    public void CandidateWorkspace_ScrubsLiveMasterKeyAndPresenceTokenFromCopiedHostConfiguration()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -66,7 +66,7 @@ public sealed class ChildEnvironmentHostingFacts
             })
             .Build();
 
-        var copiedEnv = CandidateGitWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: true);
+        var copiedEnv = CandidateWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: true);
         Assert.False(copiedEnv.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
         Assert.False(copiedEnv.ContainsKey(PresenceTokenEnvVar));
         Assert.False(copiedEnv.ContainsKey(PresenceProof.TokenHashEnvironmentVariable));

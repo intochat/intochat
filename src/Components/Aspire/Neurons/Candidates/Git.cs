@@ -4,10 +4,18 @@ namespace IntoChat.Aspire.Candidates;
 
 internal sealed class Git(IProcessRunner processes, string repository)
 {
+    // Candidate git never asks anyone anything: no credential prompt, and no machine-wide config that could install one.
+    internal static readonly IReadOnlyDictionary<string, string> NonInteractive = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["GIT_TERMINAL_PROMPT"] = "0",
+        ["GCM_INTERACTIVE"] = "never",
+        ["GIT_CONFIG_NOSYSTEM"] = "1",
+    };
+
     public async Task<string> Run(string workingDirectory, CancellationToken ct, params string[] args)
     {
         // Worktrees nest the repository under .intochat-os; Windows paths overflow without long-path support.
-        var result = await processes.RunAsync("git", ["-c", "core.longpaths=true", .. args], workingDirectory, null, ct);
+        var result = await processes.RunAsync("git", ["-c", "core.longpaths=true", .. args], workingDirectory, NonInteractive, ct);
         if (result.ExitCode != 0) { throw new InvalidOperationException($"git {string.Join(' ', args)} failed: {result.Error}"); }
         return result.Output.Trim();
     }
@@ -33,7 +41,7 @@ internal sealed class Git(IProcessRunner processes, string repository)
         if (current == target) { return current; }
         if (current is not null)
         {
-            var ancestor = await processes.RunAsync("git", ["merge-base", "--is-ancestor", current, target], repository, null, ct);
+            var ancestor = await processes.RunAsync("git", ["merge-base", "--is-ancestor", current, target], repository, NonInteractive, ct);
             if (ancestor.ExitCode != 0) { throw new InvalidOperationException($"{reference} is at {current}, which {sha} does not descend from."); }
         }
         await Run(repository, ct, "update-ref", "-m", $"promote {sha}", reference, target, current ?? NoCommit);
@@ -51,7 +59,7 @@ internal sealed class Git(IProcessRunner processes, string repository)
 
     public async Task<string?> Resolve(string reference, CancellationToken ct)
     {
-        var result = await processes.RunAsync("git", ["rev-parse", "--verify", "--quiet", reference + "^{commit}"], repository, null, ct);
+        var result = await processes.RunAsync("git", ["rev-parse", "--verify", "--quiet", reference + "^{commit}"], repository, NonInteractive, ct);
         return result.ExitCode == 0 ? result.Output.Trim() : null;
     }
 

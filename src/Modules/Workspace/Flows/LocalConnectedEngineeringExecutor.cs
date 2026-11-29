@@ -321,7 +321,8 @@ internal sealed class LocalConnectedEngineeringExecutor(
                         || f.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase)
                         || f.Contains("Apps/", StringComparison.OrdinalIgnoreCase)
                         || f.Contains("UI/", StringComparison.OrdinalIgnoreCase)),
-                    BrainId: brainId),
+                    BrainId: brainId,
+                    Plan: EngineerLiveVerifier.DeriveVerificationPlan(changedFiles, EngineerLiveVerifier.BrainOf(brainId))),
                 ct).ConfigureAwait(false)
             : await liveVerifier!.VerifyLiveAsync(treePath, goal, changedFiles, ct).ConfigureAwait(false);
         return report ?? throw new InvalidOperationException("Live verification returned no report on Paired PC; fail-closed refusal.");
