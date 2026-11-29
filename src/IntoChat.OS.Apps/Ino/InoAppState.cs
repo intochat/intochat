@@ -1,11 +1,48 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Rules;
+using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Ino;
+
+/// <summary>
+/// Compact immutable header projection of the active conversation needed for synchronous screen rendering
+/// without storing transcript messages or holding mutable grain fields.
+/// </summary>
+public sealed record InoConversationHeader(
+    ThreadKind Kind = ThreadKind.DirectAssistant,
+    ThreadTrustPosture TrustPosture = ThreadTrustPosture.OwnerTrusted,
+    string? Title = null,
+    string? LeadAgentId = null,
+    SeatedAgentSummary[]? SeatedAgents = null,
+    PinnedScreen[]? PinnedScreens = null,
+    string? HandoffLimitNotice = null,
+    bool HasMessages = false,
+    string[]? ProjectedCardIds = null,
+    bool LastReplyFailed = false)
+{
+    public static InoConversationHeader FromView(ConversationView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        return new InoConversationHeader(
+            Kind: view.Kind,
+            TrustPosture: view.TrustPosture,
+            Title: view.Title,
+            LeadAgentId: view.LeadAgentId,
+            SeatedAgents: view.SeatedAgents,
+            PinnedScreens: view.PinnedScreens,
+            HandoffLimitNotice: view.HandoffLimitNotice,
+            HasMessages: view.Entries.Length > 0,
+            ProjectedCardIds: [.. InoThread.ProjectedCardIds(view)],
+            LastReplyFailed: InoThread.Messages(view, new Dictionary<string, AppManifest?>(StringComparer.Ordinal), null) is { Count: > 0 } shown
+                && shown[^1] is { Role: "assistant", IsFailed: true });
+    }
+}
 
 public sealed record InoTurn(
     string UserMessage,
@@ -370,6 +407,19 @@ public sealed record InoAppState(
     public bool SidebarCollapsed { get; init; }
     public bool NewMenuOpen { get; init; }
     public bool HistoryOpen { get; init; }
+    public VoiceAbilities RuntimeVoice { get; init; } = VoiceAbilities.None;
+    public string? ThreadFailureText { get; init; }
+    public string? LastCompletedRunId { get; init; }
+    public ModelChoice[]? PickerChoices { get; init; }
+    public string? ActiveModelDownloadNote { get; init; }
+    public InoConversationHeader? ActiveThreadHeader { get; init; }
+
+    // Render-only inputs: read from ino.messenger on every save and never serialized, so the thread directory stays their only store.
+    [JsonIgnore]
+    public ThreadShelf? Shelf { get; init; }
+
+    [JsonIgnore]
+    public ThreadPage? ArchivedSessions { get; init; }
 
     // ── Domain Invariants ────────────────────────────────────────────────────
 

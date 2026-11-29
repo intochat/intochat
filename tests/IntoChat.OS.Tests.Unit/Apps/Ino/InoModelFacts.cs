@@ -204,32 +204,7 @@ public sealed class InoModelFacts
                 new ModelAvailability(KnownModels.Kokoro82M.Id, Ready: false, Reason: "Not installed"),
             ]);
 
-        var host = new InoSetupHost(
-            GetState: static () => new InoAppState(),
-            ShowState: static _ => Task.CompletedTask,
-            GetBrain: static () => new BrainId("local"),
-            GetCatalog: () => catalog,
-            GetDevice: static () => null,
-            GetSettings: static () => throw new NotSupportedException(),
-            GetConversation: static _ => throw new NotSupportedException(),
-            GetSessions: static () => throw new NotSupportedException(),
-            GetGrants: static () => throw new NotSupportedException(),
-            GetApprovals: static () => throw new NotSupportedException(),
-            GetProfileWriter: static () => throw new NotSupportedException(),
-            FollowConversation: static _ => Task.CompletedTask,
-            RefreshConversation: static _ => Task.CompletedTask,
-            TryOptional: static (_, _) => Task.CompletedTask,
-            ReadBoolOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadApprovalsOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadStringArrayOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadSettingsOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadDeviceOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadCatalogOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            ReadSessionPageOptional: static (_, fallback, _) => Task.FromResult(fallback),
-            LogOptional: static (_, _) => { },
-            Logger: null);
-
-        var voice = await InoModelSetup.ReadVoiceAsync(host);
+        var voice = await InoModelSetup.ReadVoiceAsync(catalog);
 
         Assert.True(voice.Hear);
         Assert.True(voice.Speak);

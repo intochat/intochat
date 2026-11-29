@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.UI.Controls;
@@ -22,9 +23,22 @@ internal static class InoDrawing
         VoiceAbilities? voice = null)
         => InoView.Screen(s, voice ?? new VoiceAbilities(dictation, false, false), props => Thread(s, view, apps, links, props), view, sessions);
 
-    // What a running Ino shows: its state with the conversation view it last read (messages live in the thread, never in stored state).
+    // What a running Ino shows: its immutable state (without any cached grain fields).
     internal static View Screen(InoApp app)
-        => Screen(app.State, app.Voice.Hear, app.CurrentView, app.CurrentSessions, app.CurrentApps, app.CurrentLinks, app.Voice);
+        => Screen(app.State, app.Voice.Hear, view: null, app.CurrentSessions, apps: null, links: null, app.Voice);
+
+    // The thread Ino projected into its ChatThread child, as the child published it: proves the reply reached the thread.
+    internal static async Task<DigitalBrain.UI.Controls.ChatThreadView> ThreadView(DigitalBrain.Testing.TestOS os, DigitalBrain.BrainId brain)
+    {
+        var threadId = new DigitalBrain.NeuronId(brain, "control.chatThread",
+            DigitalBrain.ScreenExtensions.ChildAddress(new DigitalBrain.NeuronId(brain, "app.ino", "default"), InoView.ConversationKey));
+        var published = await os.Get<DigitalBrain.IScreen>(threadId).Read() ?? throw new InvalidOperationException("The thread has no view.");
+        return (DigitalBrain.UI.Controls.ChatThreadView?)published.View.GetProperty("root").Deserialize<Node>(JsonSerializerOptions.Web)
+            ?? throw new InvalidOperationException("The thread view has no root.");
+    }
+
+    internal static async Task<IReadOnlyList<string>> ThreadTexts(DigitalBrain.Testing.TestOS os, DigitalBrain.BrainId brain)
+        => [.. (await ThreadView(os, brain)).Messages.Select(static m => m.Text)];
 
     internal static Conversation Conversation(
         InoAppState s,

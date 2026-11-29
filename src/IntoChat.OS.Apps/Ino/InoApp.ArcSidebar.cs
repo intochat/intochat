@@ -6,12 +6,6 @@ namespace IntoChat.OS.Apps.Ino;
 
 public sealed partial class InoApp
 {
-    private ThreadShelf? ThreadShelfSnapshot { get; set; }
-    private ThreadPage? ArchivedSessionsPage { get; set; }
-
-    internal ThreadShelf? CurrentShelf => ThreadShelfSnapshot;
-    internal ThreadPage? CurrentArchivedSessions => ArchivedSessionsPage;
-
     private async Task ActivateArcSidebarAsync()
     {
         await TryOptionalAsync("thread-directory-follow", async () =>
@@ -24,26 +18,26 @@ public sealed partial class InoApp
 
     private async Task RefreshShelfAsync(bool commit = true)
     {
-        var shelf = await ReadOptionalAsync<ThreadShelf?>("thread-shelf", null, async () => await SessionList.Shelf());
-        var changed = false;
-        if (shelf is not null)
+        var next = await WithThreadListsAsync(State);
+        var changed = (next.Shelf is { } shelf && ShelfChanged(State.Shelf, shelf))
+            || (next.HistoryOpen && next.ArchivedSessions is { } archived && PageChanged(State.ArchivedSessions, archived));
+        if (!changed)
         {
-            changed = ShelfChanged(ThreadShelfSnapshot, shelf);
-            ThreadShelfSnapshot = shelf;
-            SessionsPage = new ThreadPage(shelf.Entries, shelf.Entries.Length);
+            return;
         }
 
-        if (State.HistoryOpen)
+        if (commit)
         {
-            ArchivedSessionsPage = await ReadOptionalAsync<ThreadPage?>("thread-history", null, async () => await SessionList.List(archived: true, skip: 0, take: 50));
-            changed = true;
+            await CommitRead(next);
         }
-
-        if (commit && shelf is not null && changed)
+        else
         {
-            await Commit(State);
+            await Show(next with { Messages = null });
         }
     }
+
+    private static bool PageChanged(ThreadPage? previous, ThreadPage next)
+        => previous is null || previous.Total != next.Total || !EntriesVisiblyEqual(previous.Entries, next.Entries);
 
     private static bool ShelfChanged(ThreadShelf? previous, ThreadShelf next)
         => previous is null
@@ -55,11 +49,7 @@ public sealed partial class InoApp
 
     private static bool EntriesVisiblyEqual(ThreadEntry[] left, ThreadEntry[] right)
     {
-        if (left.Length != right.Length)
-        {
-            return false;
-        }
-
+        if (left.Length != right.Length) { return false; }
         for (var i = 0; i < left.Length; i++)
         {
             var a = left[i];
@@ -78,18 +68,7 @@ public sealed partial class InoApp
                 return false;
             }
         }
-
         return true;
-    }
-
-    private Task MarkCurrentThreadReadAsync(long revision)
-    {
-        if (revision <= 0 || string.IsNullOrWhiteSpace(State.ConversationId))
-        {
-            return Task.CompletedTask;
-        }
-
-        return TryOptionalAsync("thread-mark-read", () => SessionList.MarkRead(State.ConversationId, revision));
     }
 
     [On]
@@ -118,12 +97,7 @@ public sealed partial class InoApp
     public async Task ToggleHistory(InoToggleHistory request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var nextOpen = !State.HistoryOpen;
-        if (nextOpen)
-        {
-            ArchivedSessionsPage = await ReadOptionalAsync<ThreadPage?>("thread-history", new ThreadPage([], 0), async () => await SessionList.List(archived: true, skip: 0, take: 50));
-        }
-        await Commit(State with { HistoryOpen = nextOpen });
+        await Commit(State with { HistoryOpen = !State.HistoryOpen });
     }
 
     [On]
@@ -131,7 +105,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await TryOptionalAsync("thread-favourite", () => SessionList.SetFavourite(targetId, request.Favourite));
+        await Messenger.SetFavouriteAsync(targetId, request.Favourite);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -140,7 +114,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await TryOptionalAsync("thread-pin", () => SessionList.SetPinned(targetId, request.Pinned));
+        await Messenger.SetPinnedAsync(targetId, request.Pinned);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -149,7 +123,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await TryOptionalAsync("thread-folder", () => SessionList.SetFolder(targetId, request.Folder));
+        await Messenger.SetFolderAsync(targetId, request.Folder);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -158,7 +132,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await TryOptionalAsync("thread-archive", () => SessionList.Archive(targetId));
+        await Messenger.ArchiveAsync(targetId);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -166,12 +140,8 @@ public sealed partial class InoApp
     public async Task RestoreThread(InoRestoreThread request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.ConversationId))
-        {
-            return;
-        }
-        await TryOptionalAsync("thread-unarchive", () => SessionList.Unarchive(request.ConversationId.Trim()));
-        ArchivedSessionsPage = await ReadOptionalAsync<ThreadPage?>("thread-history", new ThreadPage([], 0), async () => await SessionList.List(archived: true, skip: 0, take: 50));
+        if (string.IsNullOrWhiteSpace(request.ConversationId)) { return; }
+        await Messenger.UnarchiveAsync(request.ConversationId.Trim());
         await RefreshShelfAsync(commit: true);
     }
 
@@ -179,17 +149,7 @@ public sealed partial class InoApp
     public async Task ClearToday(InoClearToday request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var shelf = ThreadShelfSnapshot ?? await ReadOptionalAsync<ThreadShelf?>("thread-shelf", null, async () => await SessionList.Shelf());
-        if (shelf is not null)
-        {
-            var today = shelf.Entries
-                .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsFavourite && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
-                .ToArray();
-            foreach (var entry in today)
-            {
-                await TryOptionalAsync("thread-clear-today", () => SessionList.Archive(entry.Id));
-            }
-        }
+        await Messenger.ClearTodayAsync();
         await RefreshShelfAsync(commit: true);
     }
 
@@ -201,13 +161,13 @@ public sealed partial class InoApp
         var kind = string.Equals(request.Kind, "DirectPerson", StringComparison.OrdinalIgnoreCase)
             ? ThreadKind.DirectPerson
             : ThreadKind.SharedRoom;
-        var roomId = await ReadOptionalAsync<NeuronId?>("create-shared-room", null, async () => await SessionList.CreateShared(title, kind));
+        var roomId = await Messenger.CreateSharedRoomAsync(title, kind);
         if (roomId is null)
         {
             await Commit(State with { NewMenuOpen = false });
             return;
         }
-        await TryOptionalAsync("configure-shared-room", () => Conversations[roomId.Value.Key].Configure(ThreadTrustPosture.CrossBrainShared, kind, title));
+        await Messenger.ConfigureSharedRoomAsync(roomId.Value.Key, ThreadTrustPosture.CrossBrainShared, kind, title);
         await RefreshShelfAsync(commit: false);
         var entryId = Threads.EntryIdFor(CurrentBrain, roomId.Value);
         await Commit(State with { NewMenuOpen = false });

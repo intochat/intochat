@@ -105,6 +105,14 @@ public static class TestOsAppExtensions
                 .Register<IntoChat.OS.Apps.Settings.ModelsBillingSettings>()
                 .Register<IntoChat.OS.Apps.Settings.WorkspacePrivacySettings>();
         }
+        if (typeof(TApp) == typeof(IntoChat.OS.Apps.Ino.InoApp))
+        {
+            os.Register<IntoChat.OS.Apps.Ino.InoMessengerStore>()
+                .Register<IntoChat.OS.Apps.Ino.InoModelRuntime>()
+                .Register<IntoChat.OS.Apps.Ino.InoSpecialistsSquads>()
+                .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
+                .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
+        }
         // An app's views slot the shipped control neurons (the product registers them with the app assembly).
         os.Register<IntoChat.OS.Modules.UI.Controls.ToggleSwitchNeuron>().Register<IntoChat.OS.Modules.UI.Controls.ComboBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.FormNeuron>()
             .Register<IntoChat.OS.Modules.UI.Controls.ChatThreadNeuron>().Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>()
