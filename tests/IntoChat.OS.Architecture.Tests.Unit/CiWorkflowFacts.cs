@@ -9,7 +9,8 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 // Only ci.yml, release.yml, artcraft-images.yml, and codeql.yml exist in .github/workflows/; codeql.yml scans with
 // .github/codeql/codeql-config.yml, which keeps generated web builds out of the scan.
 // ci.yml runs unit, integration, e2e, and flutter jobs against a single build.
-// release.yml builds images once and packages releases with no deploy scripts; deploy jobs live in the private cloud repository.
+// release.yml builds images once and packages releases with no deploy scripts; deploy jobs live in the private cloud repository,
+// and rollout-test only dispatches the cloud's test deploy with the release's image digests.
 // No workflow references scripts/ directory or PACKAGE_TOKEN or DEPLOYMENT_VALUES_TOKEN.
 // release.yml packages all 5 platforms with eng/package.cs and attaches versioned and stable release assets;
 // ci.yml dry-runs eng/package.cs on Windows so it cannot rot between releases.
@@ -165,6 +166,36 @@ public sealed partial class CiWorkflowFacts
 
         // rollback_tag support
         Assert.Contains("rollback_tag", release, StringComparison.Ordinal);
+    }
+
+    // A published release rolls its image digests out to test by dispatching the cloud's release workflow, which owns
+    // the one Pulumi state of the test stack. Nothing here deploys, nothing names prod, and no token means a skip.
+    [Fact]
+    public void ReleaseRollsItsDigestsOutToTestThroughTheCloudDeployOnly()
+    {
+        var release = Workflow("release.yml");
+        var package = Job(release, "package");
+        var rollout = Job(release, "rollout-test");
+
+        foreach (var output in new[] { "os_image", "sandbox_image", "devslot_image" })
+        {
+            Assert.Contains($"{output}: ${{{{ steps.manifest.outputs.{output} }}}}", package, StringComparison.Ordinal);
+            Assert.Contains($"-f {output}=", rollout, StringComparison.Ordinal);
+        }
+        Assert.Equal(["package"], Needs(rollout));
+        Assert.Contains("if: github.event_name == 'release'", rollout, StringComparison.Ordinal);
+        Assert.Contains("permissions: {}", rollout, StringComparison.Ordinal);
+        Assert.Contains("environment: test-rollout", rollout, StringComparison.Ordinal);
+        Assert.Contains("DEPLOY_ENV: test", rollout, StringComparison.Ordinal);
+        Assert.Contains("GH_TOKEN: ${{ secrets.CLOUD_DEPLOY_DISPATCH_TOKEN }}", rollout, StringComparison.Ordinal);
+        Assert.Contains("if [ -z \"${GH_TOKEN}\" ]; then", rollout, StringComparison.Ordinal);
+        Assert.Contains("gh workflow run release.yml --repo intochat/cloud --ref master", rollout, StringComparison.Ordinal);
+        Assert.Contains(@"@sha256:[0-9a-f]{64}$", rollout, StringComparison.Ordinal);
+        Assert.Empty(Uses(rollout));
+        foreach (var forbidden in new[] { "pulumi", "az ", "prod", "PACKAGE_TOKEN" })
+        {
+            Assert.DoesNotContain(forbidden, rollout, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private static string[] Needs(string job)
