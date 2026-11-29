@@ -41,6 +41,8 @@ public sealed class AppState
     [Id(31)] public AppPresentation? Presentation { get; set; }
     [Id(38)] public StringEntry[] FileEntries { get; set; } = [];
     [Id(39)] public StringEntry[] SettingEntries { get; set; } = [];
+    // Legacy (import only): slot bindings live in IInstalls. A record stored before OS-41 is imported once on activation; nothing
+    // writes this field and nothing clears it, so stored data is never lost (OWED.md tracks its removal).
     [Id(40)] public StringEntry[] ConnectionEntries { get; set; } = [];
     [Id(43)] public long SignalCursor { get; set; }
     [Id(44)] public DeadLetterEntry[] DeadLetters { get; set; } = [];
@@ -67,15 +69,10 @@ public sealed class AppState
     }
 
     [IgnoreDataMember, System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyDictionary<string, string> Connections
-    {
-        get => StringEntry.ToMap(ConnectionEntries);
-        set => ConnectionEntries = StringEntry.From(value);
-    }
+    public IReadOnlyDictionary<string, string> Connections => StringEntry.ToMap(ConnectionEntries);
 
     public void PutFile(string path, string source) => Files = With(Files, path, source);
     public void PutSetting(string name, string value) => Settings = With(Settings, name, value);
-    public void PutConnection(string slot, string id) => Connections = With(Connections, slot, id);
 
     private static Dictionary<string, string> With(IReadOnlyDictionary<string, string> map, string key, string value)
     {

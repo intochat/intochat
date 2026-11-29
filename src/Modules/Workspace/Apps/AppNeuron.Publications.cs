@@ -56,7 +56,7 @@ internal sealed partial class AppNeuron
         {
             await Marketplace.Upsert(release.ToMarketplaceListing());
         }
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task<AppBundle> ExportPublished()

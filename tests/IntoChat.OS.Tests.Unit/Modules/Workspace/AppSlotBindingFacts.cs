@@ -1,7 +1,9 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Testing;
+using DigitalBrain.Units;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,6 +72,95 @@ public sealed class AppSlotBindingFacts
 
         var read = await app.Read();
         Assert.Equal(canonicalKey, read.Connections["treg"]);
+    }
+
+    private static IInstalls Installs(TestOS os) => os.Get<IInstalls>(new NeuronId(Brain, "synapse.installs", "default"));
+
+    [Fact]
+    public async Task BindingIsRecordedInTheInstallsLedgerTheRuntimeResolvesSlotsFrom()
+    {
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        var ct = TestContext.Current.CancellationToken;
+
+        var app = GetApp(os, "treg");
+        await app.Create(AgentManifest(), "");
+        await app.BindSlots(new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = "owner/connection/mcp/treg-main" }, ct);
+
+        var record = await Installs(os).Describe("app.treg", ct);
+        var binding = Assert.Single(record!.Typed ?? []);
+        Assert.Equal("treg", binding.Slot);
+        Assert.Equal(new BindingTarget.Connection("owner/connection/mcp/treg-main"), binding.Target);
+        Assert.Equal("owner/connection/mcp/treg-main", (await app.Read()).Connections["treg"]);
+    }
+
+    [Fact]
+    public async Task DeletedAppLeavesNoBindingsForAnAppRecreatedUnderItsName()
+    {
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        var ct = TestContext.Current.CancellationToken;
+
+        var app = GetApp(os, "treg");
+        await app.Create(AgentManifest(), "");
+        await app.BindSlots(new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = "owner/connection/mcp/treg-old" }, ct);
+        await app.Delete();
+
+        var recreated = await app.Create(AgentManifest(), "");
+
+        Assert.Empty(recreated.Connections);
+        Assert.Empty((await Installs(os).Describe("app.treg", ct))?.Typed ?? []);
+    }
+
+    [Fact]
+    public async Task ATakenNameDropsStaleConnectionsAndBindingKeepsTheAppsOtherTypedBindings()
+    {
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        var ct = TestContext.Current.CancellationToken;
+        var offered = new Binding("customers", new BindingTarget.Offered(new BrainId("friend"), new NeuronId(new BrainId("friend"), "postgres.table", "customers")));
+        // A record left by an app deleted before Delete cleared its bindings, plus a binding the app's own screen wrote.
+        await Installs(os).BindComponent(new ComponentId("app.treg"), [new Binding("treg", new BindingTarget.Connection("owner/connection/mcp/stale")), offered], ct);
+
+        var app = GetApp(os, "treg");
+        var created = await app.Create(AgentManifest(), "");
+        Assert.Empty(created.Connections);
+        Assert.Equal([offered], (await Installs(os).Describe("app.treg", ct))!.Typed ?? []);
+
+        await app.BindSlots(new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = "owner/connection/mcp/treg-main" }, ct);
+
+        var typed = (await Installs(os).Describe("app.treg", ct))!.Typed ?? [];
+        Assert.Equal(2, typed.Length);
+        Assert.Contains(offered, typed);
+        Assert.Contains(new Binding("treg", new BindingTarget.Connection("owner/connection/mcp/treg-main")), typed);
+    }
+
+    [Fact]
+    public async Task ALegacyRecordsConnectionsAreImportedOnceBesideTheAppsOtherTypedBindings()
+    {
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        var ct = TestContext.Current.CancellationToken;
+        var offered = new Binding("customers", new BindingTarget.Offered(new BrainId("friend"), new NeuronId(new BrainId("friend"), "postgres.table", "customers")));
+        await Installs(os).BindComponent(new ComponentId("app.treg"), [offered], ct);
+        var legacy = new AppState
+        {
+            Manifest = AgentManifest(),
+            Version = "0.1.0",
+            Status = AppStatus.Live,
+            BrainScopeId = Brain.Value,
+            ConnectionEntries = [new StringEntry("treg", "treg-main")],
+        };
+        os.SeedStoredState(
+            new NeuronId(Brain, AppGrainType.Name, "apps/treg"),
+            System.Text.Json.JsonSerializer.Serialize(legacy, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(AppState))));
+
+        var read = await GetApp(os, "treg").Read();
+
+        Assert.Equal("owner/connection/mcp/treg-main", read.Connections["treg"]);
+        var typed = (await Installs(os).Describe("app.treg", ct))!.Typed ?? [];
+        Assert.Equal(2, typed.Length);
+        Assert.Contains(offered, typed);
     }
 
     [Fact]

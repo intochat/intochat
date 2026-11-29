@@ -34,7 +34,7 @@ internal sealed partial class AppNeuron
             await ValidateInstallation("Import", bundle, origin, installation);
             if (State.Manifest is not null && State.Installation == installation)
             {
-                if (State.Edited || State.Status == AppStatus.Live) { return Describe(State); }
+                if (State.Edited || State.Status == AppStatus.Live) { return await Snapshot(); }
                 var held = new AppBundle(Name(), State.Version, State.Manifest, State.Spec, new(State.Files, StringComparer.Ordinal));
                 await Check("Import", new InstalledCopyIsUnchanged(held, installation));
                 return await Land(State.Clone());
@@ -53,10 +53,10 @@ internal sealed partial class AppNeuron
         {
             next.PutSetting(AppTrust.CompiledTypeSetting, bundle.CompiledType);
         }
-        next.Connections = new Dictionary<string, string>();
         next.Version = bundle.Version;
         next.Installation = installation;
         Adopt(next, origin);
+        await ForgetConnections(CancellationToken.None);
         await Reopen();
         return await Land(next);
     }
@@ -78,7 +78,7 @@ internal sealed partial class AppNeuron
             && files.All(file => State.Files.TryGetValue(file.Key, out var held) && held == file.Value)
             && State.Status == AppStatus.Live)
         {
-            if (origin is null || (origin with { Version = bundle.Version } == State.Origin && !State.Edited)) { return Describe(State); }
+            if (origin is null || (origin with { Version = bundle.Version } == State.Origin && !State.Edited)) { return await Snapshot(); }
             // The same program under a different shipped package is a different running program: it is assigned.
             var repackaged = origin.PackageDigest != State.Origin?.PackageDigest || (State.Edited && origin.PackageDigest is not null);
             var attached = State.Clone();
@@ -86,7 +86,7 @@ internal sealed partial class AppNeuron
             await Persist(attached);
             await RecordFeature();
             if (repackaged) { await Deploy(); }
-            return Describe(State);
+            return await Snapshot();
         }
         var manifest = bundle.Manifest.Validated();
         var next = State.Clone();
@@ -145,7 +145,7 @@ internal sealed partial class AppNeuron
         var live = State.Clone();
         live.Status = AppStatus.Live;
         await Persist(live);
-        return Describe(State);
+        return await Snapshot();
     }
 
     private Task RequireBundleFor(string operation, AppBundle bundle)
@@ -219,7 +219,7 @@ internal sealed partial class AppNeuron
         }
 
         var hosted = hostedAppTypes ?? services?.GetService<IHostedAppTypes>();
-        var isUneditedShipped = ShippedApps.Is(Describe(State), Name());
+        var isUneditedShipped = ShippedApps.Is(Describe(State, []), Name());
         if (hosted is not null && isUneditedShipped && hosted.IsHostLoaded(Name()))
         {
             return;

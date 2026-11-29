@@ -41,11 +41,10 @@ public sealed class AppInstallationBindingFacts
         var legacyJson = JsonSerializer.Serialize(legacyState, RuntimeProtocol.OptionsFor(typeof(AppState)));
         await os.Runtime.SeedState(appRef.Neuron, legacyJson, ct);
 
-        // Reading the app activates AppNeuron, triggering legacy connection migration into IInstalls.
-        var snapshot = await ada.Get<IApp>(appRef.Neuron).Read();
-        Assert.Equal("c1", snapshot.Connections["tables"]);
-
+        // Reading the app activates AppNeuron, which imports the legacy connections into IInstalls once; the snapshot reads them from there.
         var expectedKey = $"{ada.Brain.Value}/connection/postgres/c1";
+        var snapshot = await ada.Get<IApp>(appRef.Neuron).Read();
+        Assert.Equal(expectedKey, snapshot.Connections["tables"]);
         var installs = ada.Get<IInstalls>(new NeuronId(ada.Brain, "synapse.installs", "default"));
         var record = await installs.Describe("app.bookmarks", ct);
         Assert.NotNull(record);
@@ -96,6 +95,33 @@ public sealed class AppInstallationBindingFacts
         {
             var resolved = await TablesSlot.BoundConnection(os.Runtime.Services, new TableOwner(ada.Brain.Value, appRef.Key));
             Assert.Equal(expectedKey, resolved);
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
+    public async Task AnAppRecreatedUnderADeletedAppsNameResolvesNoTablesConnection(NeuronRuntimeKind kind)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var os = await Journey.Start(kind, f => f.Postgres(), ct);
+        var ada = os.Person("ada");
+        var appRef = HostAppRef.Of(ada.Brain, "notes");
+        var app = ada.Get<IApp>(appRef.Neuron);
+        var manifest = new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]);
+
+        await app.Create(manifest, "Notes app");
+        await app.Configure(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["tables"] = "c2" });
+        await app.Delete();
+        var recreated = await app.Create(manifest, "Notes app");
+
+        Assert.Empty(recreated.Connections);
+        var installs = ada.Get<IInstalls>(new NeuronId(ada.Brain, "synapse.installs", "default"));
+        Assert.Null(await installs.Describe("app.notes", ct));
+        using (ada.EnterAsApp("notes"))
+        {
+            Assert.Null(await TablesSlot.BoundConnection(os.Runtime.Services, new TableOwner(ada.Brain.Value, appRef.Key)));
         }
     }
 }

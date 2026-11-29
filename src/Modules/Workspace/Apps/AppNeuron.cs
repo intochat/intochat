@@ -112,76 +112,75 @@ internal sealed partial class AppNeuron(
         if (next.MigrateLegacyPrincipal()) { await Store(next); }
     }
 
-    // Mirrors legacy AppState.Connections into IInstalls typed bindings when IInstalls does not yet hold typed bindings for this app.
+    // IInstalls is the one ledger of this app's slot bindings; the runtime resolves the app's slots from the same record.
+    private IInstalls Installs => Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
+
+    // The one-time import of the legacy AppState.Connections (kept only to be read here) while IInstalls holds no connection of the app.
+    // A failure is logged, never thrown at the first caller; the field stays, so the next activation imports it.
     private async Task MigrateLegacyConnections(CancellationToken cancellationToken)
     {
-        if (State.ConnectionEntries.Length == 0) { return; }
-        var bindings = TypedConnectionBindings(State);
-        if (bindings.Length == 0) { return; }
+        var legacy = LegacyConnections(State);
+        if (legacy.Count == 0) { return; }
         try
         {
-            var installs = Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
-            var existing = await installs.Describe(AppComponentId.Value, cancellationToken);
-            if (existing?.Typed is { Length: > 0 }) { return; }
-            await installs.BindComponent(AppComponentId, bindings, cancellationToken);
+            if ((await Connections(cancellationToken)).Count > 0) { return; }
+            await BindConnections(legacy, cancellationToken);
         }
         catch (InvalidOperationException error)
         {
-            (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogDebug(
-                error, "Could not migrate legacy connections for app {App} because installs neuron is unavailable.", Key);
+            (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogWarning(
+                error, "Could not import the legacy connections of app {App} into IInstalls.", Key);
         }
     }
 
-    // Writes connection slot bindings into IInstalls alongside any existing non-connection typed bindings.
-    private async Task SyncConnectionBindings(AppState state, CancellationToken cancellationToken)
+    // The legacy map held either connection keys or short ids of the slot's declared connector.
+    private Dictionary<string, string> LegacyConnections(AppState state)
     {
-        var bindings = TypedConnectionBindings(state);
-        if (bindings.Length == 0) { return; }
-        try
-        {
-            var installs = Get<IInstalls>(new DigitalBrain.NeuronId(Id.Brain, "synapse.installs", "default"));
-            var existing = await installs.Describe(AppComponentId.Value, cancellationToken);
-            var merged = MergeTypedBindings(existing?.Typed, bindings);
-            await installs.BindComponent(AppComponentId, merged, cancellationToken);
-        }
-        catch (InvalidOperationException error)
-        {
-            (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogDebug(
-                error, "Could not sync typed bindings for app {App} because installs neuron is unavailable.", Key);
-        }
-    }
-
-    private Binding[] TypedConnectionBindings(AppState state)
-    {
-        var connections = state.Connections;
-        if (connections.Count == 0) { return []; }
-        var brain = BrainId();
         var slots = state.Manifest?.Slots ?? [];
-        var result = new List<Binding>(connections.Count);
-        foreach (var (slot, connectionId) in connections)
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (slot, connectionId) in state.Connections)
         {
             if (string.IsNullOrWhiteSpace(slot) || string.IsNullOrWhiteSpace(connectionId)) { continue; }
-            string key;
-            if (ConnectionKeys.Is(connectionId))
-            {
-                key = connectionId;
-            }
-            else
-            {
-                var declared = slots.FirstOrDefault(s => string.Equals(s.Name, slot, StringComparison.Ordinal));
-                if (string.IsNullOrWhiteSpace(declared?.Connector)) { continue; }
-                key = ConnectionKeys.For(brain, declared.Connector, connectionId);
-            }
-            result.Add(new Binding(slot, new BindingTarget.Connection(key)));
+            if (ConnectionKeys.Is(connectionId)) { result[slot] = connectionId; continue; }
+            var declared = slots.FirstOrDefault(s => string.Equals(s.Name, slot, StringComparison.Ordinal));
+            if (!string.IsNullOrWhiteSpace(declared?.Connector)) { result[slot] = ConnectionKeys.For(BrainId(), declared.Connector, connectionId); }
         }
-        return [.. result];
+        return result;
     }
 
-    private static Binding[] MergeTypedBindings(Binding[]? existing, Binding[] updated)
+    // The app's slot -> connection key bindings, as IInstalls records them.
+    private async Task<Dictionary<string, string>> Connections(CancellationToken ct)
     {
-        if (existing is not { Length: > 0 }) { return updated; }
-        var updatedSlots = new HashSet<string>(updated.Select(b => b.Slot), StringComparer.Ordinal);
-        return [.. existing.Where(b => !updatedSlots.Contains(b.Slot)), .. updated];
+        var connections = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!Exists) { return connections; }
+        var record = await Installs.Describe(AppComponentId.Value, ct);
+        foreach (var binding in record?.Typed ?? [])
+        {
+            if (binding.Target is BindingTarget.Connection { ConnectionKey: { Length: > 0 } key }) { connections[binding.Slot] = key; }
+        }
+        return connections;
+    }
+
+    // Records connection bindings in IInstalls, replacing those slots and keeping every other typed binding of the app.
+    // It runs before the app's own save, so a ledger failure refuses the call instead of leaving the two out of step.
+    private async Task BindConnections(IReadOnlyDictionary<string, string> connections, CancellationToken ct)
+    {
+        if (connections.Count == 0) { return; }
+        var record = await Installs.Describe(AppComponentId.Value, ct);
+        Binding[] bindings =
+        [
+            .. (record?.Typed ?? []).Where(binding => !connections.ContainsKey(binding.Slot)),
+            .. connections.Select(pair => new Binding(pair.Key, new BindingTarget.Connection(pair.Value))),
+        ];
+        await Installs.BindComponent(AppComponentId, bindings, ct);
+    }
+
+    // A name taken afresh starts with no connections: a record left by an app deleted before Delete cleared it loses its connection slots.
+    private async Task ForgetConnections(CancellationToken ct)
+    {
+        if (await Installs.Describe(AppComponentId.Value, ct) is not { Typed: { Length: > 0 } typed }) { return; }
+        var kept = typed.Where(binding => binding.Target is not BindingTarget.Connection).ToArray();
+        if (kept.Length != typed.Length) { await Installs.BindComponent(AppComponentId, kept, ct); }
     }
 
     private Task Save(AppState next, DigitalBrain.Signal first, DigitalBrain.Signal second, DigitalBrain.Signal third) => base.Save(next, [first, second, third]);
@@ -216,7 +215,7 @@ internal sealed partial class AppNeuron(
         => caller is { Direct: true, Conversation: null, Actor: Actor.Person }
             && string.Equals(caller.Brain.Value, BrainId(), StringComparison.Ordinal);
 
-    public Task<AppSnapshot> Read() => Task.FromResult(Describe(State));
+    public Task<AppSnapshot> Read() => Snapshot();
 
     public async Task<AppSnapshot> Create(AppManifest manifest, string spec)
     {
@@ -233,18 +232,19 @@ internal sealed partial class AppNeuron(
         next.Version = "0.1.0";
         // Pure-data Rung 1 agent apps require no code build and transition directly to Live.
         next.Status = validated.Agent is not null && next.FileEntries.Length == 0 ? AppStatus.Live : AppStatus.Drafted;
+        await ForgetConnections(CancellationToken.None);
         await Reopen();
         Record(next);
         await Persist(next);
         await EnsureAppPrincipal();
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task<AppSnapshot> SaveSpec(string spec, Guid operationId)
     {
         await RequireCreated("SaveSpec");
         ArgumentException.ThrowIfNullOrWhiteSpace(spec);
-        if (Replayed(operationId)) { return Describe(State); }
+        if (Replayed(operationId)) { return await Snapshot(); }
         var next = State.Clone();
         next.Edited = true;
         next.Spec = spec;
@@ -252,14 +252,14 @@ internal sealed partial class AppNeuron(
         Record(next);
         Receipt(next, operationId);
         await Persist(next);
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId)
     {
         await RequireCreated("SaveManifest");
         ArgumentNullException.ThrowIfNull(manifest);
-        if (Replayed(operationId)) { return Describe(State); }
+        if (Replayed(operationId)) { return await Snapshot(); }
         var validated = manifest.Validated();
         await EnsureAgentHandleUniqueAsync(validated.Agent?.Handle);
         var next = State.Clone();
@@ -272,7 +272,7 @@ internal sealed partial class AppNeuron(
         Record(next);
         Receipt(next, operationId);
         await Persist(next);
-        return Describe(State);
+        return await Snapshot();
     }
 
     private async Task EnsureAgentHandleUniqueAsync(string? handle)
@@ -315,8 +315,9 @@ internal sealed partial class AppNeuron(
         Dictionary<string, string>? canonicalConnections = null;
         if (connections is { Count: > 0 })
         {
+            var bound = await Connections(CancellationToken.None);
             var changesConnections = connections.Any(pair =>
-                !State.Connections.TryGetValue(pair.Key, out var existing)
+                !bound.TryGetValue(pair.Key, out var existing)
                 || !string.Equals(existing, pair.Value, StringComparison.Ordinal));
             if (changesConnections && !IsDirectPerson(Context.Caller))
             {
@@ -329,29 +330,18 @@ internal sealed partial class AppNeuron(
                 throw new InvalidOperationException(refusal);
             }
             canonicalConnections = resolved;
-
-            // A storage hook vetoes a binding change its data depends on, before anything changes.
-            foreach (var (slot, id) in canonicalConnections!)
-            {
-                if (State.Connections.TryGetValue(slot, out var current) && current == id) { continue; }
-                foreach (var hook in storageHooks)
-                { await hook.RequireRebindable(State.BrainScopeId ?? "", Key, slot, CancellationToken.None); }
-            }
+            await RequireRebindable(canonicalConnections!, CancellationToken.None);
         }
 
+        if (canonicalConnections is not null) { await BindConnections(canonicalConnections, CancellationToken.None); }
         var next = State.Clone();
         foreach (var (name, value) in settings ?? []) { next.PutSetting(name, value); }
-        foreach (var (slot, id) in canonicalConnections ?? []) { next.PutConnection(slot, id); }
         AdvanceProgram(next);
         await Persist(next);
-        if (canonicalConnections is { Count: > 0 })
-        {
-            await SyncConnectionBindings(next, CancellationToken.None);
-        }
         // The running program reads its settings from the deployment configuration, so a
         // configure hands it the whole thing again.
         await Deploy();
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task<SlotBindingOutcome> BindSlots(Dictionary<string, string> bindings, CancellationToken ct = default)
@@ -362,26 +352,22 @@ internal sealed partial class AppNeuron(
 
         if (bindings is null || bindings.Count == 0)
         {
-            return SlotBindingOutcome.Bound(Describe(State));
+            return SlotBindingOutcome.Bound(await Snapshot());
         }
 
-        var (canonical, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, bindings, ct);
+        var (resolved, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, bindings, ct);
         if (refusal is not null)
         {
             return SlotBindingOutcome.Refused(refusal);
         }
 
-        foreach (var (slot, id) in canonical!)
-        {
-            if (State.Connections.TryGetValue(slot, out var current) && string.Equals(current, id, StringComparison.Ordinal)) { continue; }
-            foreach (var hook in storageHooks)
-            { await hook.RequireRebindable(State.BrainScopeId ?? "", Key, slot, ct); }
-        }
+        var canonical = resolved!;
+        await RequireRebindable(canonical, ct);
 
         if (IsDirectPerson(Context.Caller))
         {
             await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
-            return SlotBindingOutcome.Bound(Describe(State));
+            return SlotBindingOutcome.Bound(await Snapshot());
         }
 
         if (Confirmations is null)
@@ -395,7 +381,7 @@ internal sealed partial class AppNeuron(
         if (immediate is { Approved: true, Skipped: false, Approver.IsHuman: true })
         {
             await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
-            return SlotBindingOutcome.Bound(Describe(State));
+            return SlotBindingOutcome.Bound(await Snapshot());
         }
 
         if (immediate is not null)
@@ -431,13 +417,7 @@ internal sealed partial class AppNeuron(
             && State.Refused is null)
         {
             var bindings = StringEntry.ToMap(pending.Bindings);
-            foreach (var (slot, id) in bindings)
-            {
-                if (State.Connections.TryGetValue(slot, out var current) && string.Equals(current, id, StringComparison.Ordinal)) { continue; }
-                foreach (var hook in storageHooks)
-                { await hook.RequireRebindable(State.BrainScopeId ?? "", Key, slot, CancellationToken.None); }
-            }
-
+            await RequireRebindable(bindings, CancellationToken.None);
             await ApplySlotBindingsAsync(bindings, pendingPlanIdToClear: resolved.PlanId, CancellationToken.None);
             return;
         }
@@ -452,19 +432,27 @@ internal sealed partial class AppNeuron(
         string? pendingPlanIdToClear,
         CancellationToken ct)
     {
+        await BindConnections(canonicalBindings, ct);
         var next = State.Clone();
-        foreach (var (slot, key) in canonicalBindings)
-        {
-            next.PutConnection(slot, key);
-        }
         if (pendingPlanIdToClear is not null)
         {
             next.PendingSlotBindings = [.. next.PendingSlotBindings.Where(p => !string.Equals(p.PlanId, pendingPlanIdToClear, StringComparison.Ordinal))];
         }
         AdvanceProgram(next);
         await Persist(next);
-        await SyncConnectionBindings(next, ct);
         await Deploy();
+    }
+
+    // A storage hook vetoes a binding change its data depends on, before anything changes.
+    private async Task RequireRebindable(IReadOnlyDictionary<string, string> requested, CancellationToken ct)
+    {
+        var bound = await Connections(ct);
+        foreach (var (slot, id) in requested)
+        {
+            if (bound.TryGetValue(slot, out var current) && string.Equals(current, id, StringComparison.Ordinal)) { continue; }
+            foreach (var hook in storageHooks)
+            { await hook.RequireRebindable(State.BrainScopeId ?? "", Key, slot, ct); }
+        }
     }
 
     private async Task<(Dictionary<string, string>? Canonical, string? Refusal)> ResolveSlotBindingsAsync(
@@ -618,7 +606,7 @@ internal sealed partial class AppNeuron(
         await Persist(next);
         // Programs the target version lacks stop with the rest: one program, assigned whole.
         await Deploy();
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task<AppSnapshot> BeginBuild(string? instruction)
@@ -635,7 +623,7 @@ internal sealed partial class AppNeuron(
         await Context.Wires.EnsureBrainWide(typeof(DigitalBrain.Flows.FlowDone));
         next.Activity = string.IsNullOrWhiteSpace(instruction) ? ["build started"] : ["build started: " + instruction.Trim()];
         await Persist(next);
-        return Describe(State);
+        return await Snapshot();
     }
 
     private static readonly string[] LiveStates = ["working", "reading", "searching", "accepted"];
@@ -688,7 +676,7 @@ internal sealed partial class AppNeuron(
 
     public async Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, DigitalBrain.Units.InstallStatus status, string sentence)
     {
-        if (State.Status != AppStatus.Building || attempt != State.BuildAttempt) { return Describe(State); }
+        if (State.Status != AppStatus.Building || attempt != State.BuildAttempt) { return await Snapshot(); }
         var next = State.Clone();
         if (status is DigitalBrain.Units.InstallStatus.Installed or DigitalBrain.Units.InstallStatus.Updated or DigitalBrain.Units.InstallStatus.Unchanged)
         {
@@ -701,27 +689,29 @@ internal sealed partial class AppNeuron(
         {
             // Pending: the unit is deployed but its needs wait for the person; the app stays Building until they are installed.
             var line = $"waiting for approval: {sentence}";
-            if (next.Activity.LastOrDefault() == line) { return Describe(State); }
+            if (next.Activity.LastOrDefault() == line) { return await Snapshot(); }
             next.Activity = [.. next.Activity.TakeLast(MaxActivity - 1), line];
         }
         await Persist(next);
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null)
     {
-        if (State.Status != AppStatus.Building || attempt != State.BuildAttempt) { return Describe(State); }
+        if (State.Status != AppStatus.Building || attempt != State.BuildAttempt) { return await Snapshot(); }
         var next = State.Clone();
         next.Status = AppStatus.Failed;
         next.Activity = [.. next.Activity.TakeLast(MaxActivity - 1), "build failed: " + (error ?? "the legacy file builder is retired; units use CompleteUnitBuild")];
         await Persist(next);
-        return Describe(State);
+        return await Snapshot();
     }
 
     public async Task Delete()
     {
         if (State.Manifest is null) { return; }
         var key = Key;
+        // The bindings go first: a name taken again later starts with none, and a failure here leaves the app standing.
+        await Installs.Uninstall(AppComponentId.Value);
         // Only this app's own listing comes down with it.
         if (State.Publisher is { } publisher)
         {
@@ -834,13 +824,15 @@ internal sealed partial class AppNeuron(
                 new PresentationChanged(Key, next.ProgramRevision, 0));
     }
 
-    private AppSnapshot Describe(AppState state) => new(
+    private async Task<AppSnapshot> Snapshot() => Describe(State, await Connections(CancellationToken.None));
+
+    private AppSnapshot Describe(AppState state, Dictionary<string, string> connections) => new(
         Name(),
         state.Manifest ?? new("", "", [], [], []),
         state.Spec,
         new(state.Files, StringComparer.Ordinal),
         new(state.Settings, StringComparer.Ordinal),
-        new(state.Connections, StringComparer.Ordinal),
+        connections,
         state.Version,
         state.Status,
         [.. state.Activity],
