@@ -335,6 +335,228 @@ public sealed class SettingsGitHubHubFacts
     }
 
     [Fact]
+    public async Task GitHubPatFormSubmission_FailsClosedOnVaultUnsealFailureAndConnectFailure()
+    {
+        FakeGitHubConnectionNeuron.Reset();
+        var pat = "github_pat_" + new string('b', 32);
+        var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
+        var webhookRef = SecretReferences.For("local", "app.settings/default/github-pat/WebhookSecret", "Webhook secret", isSet: true).Reference;
+        var vault = new MemorySecretVault();
+        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+
+        try
+        {
+            var brain = new BrainId("local");
+            await using var os = TestOS.Local(o => o.Services = sp)
+                .RegisterCatalog()
+                .RegisterSettingsSubScreens()
+                .Register<FakeGitHubConnectionNeuron>();
+            using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+            var settings = await os.Install<SettingsApp>();
+            await settings.App.NavigateToAsync(new SettingsNavArgs("connections"), cancellationToken: Ct);
+            await os.Idle();
+
+            // 1. An unopenable PAT ref fails closed: the secret:// reference is never passed on as a token, and the row is Failing.
+            await SubmitForm(
+                settings,
+                SettingsControls.GitHubPat,
+                new Dictionary<string, string> { ["Repository"] = "intochat/os", ["ConnectionSlug"] = "main" },
+                new Dictionary<string, string> { ["PersonalAccessToken"] = patRef });
+
+            Assert.Null(FakeGitHubConnectionNeuron.LastGrant);
+            var patFail = await settings.ReadChildJsonAsync("connections", brain);
+            Assert.Contains("Failed to unseal GitHub Personal Access Token from vault.", patFail, StringComparison.Ordinal);
+            Assert.DoesNotContain(patRef, patFail, StringComparison.Ordinal);
+            Assert.Contains("unseal", settings.App.State.Status, StringComparison.OrdinalIgnoreCase);
+
+            // 2. A valid PAT with an unopenable webhook secret fails closed: it never claims "Webhook secret sealed".
+            vault.SetSecret(patRef, pat);
+            await SubmitForm(
+                settings,
+                SettingsControls.GitHubPat,
+                new Dictionary<string, string> { ["Repository"] = "intochat/os", ["ConnectionSlug"] = "main" },
+                new Dictionary<string, string> { ["PersonalAccessToken"] = patRef, ["WebhookSecret"] = webhookRef });
+
+            Assert.Null(FakeGitHubConnectionNeuron.LastGrant);
+            var webhookFail = await settings.ReadChildJsonAsync("connections", brain);
+            Assert.Contains("Failed to unseal GitHub Webhook Secret from vault.", webhookFail, StringComparison.Ordinal);
+            Assert.DoesNotContain("Webhook secret sealed", webhookFail, StringComparison.OrdinalIgnoreCase);
+
+            // 3. A valid PAT whose AcceptGrant and Connect both fail is Failing, never Connected, and the parent says why.
+            FakeGitHubConnectionNeuron.ThrowOnConnect = new InvalidOperationException("Bad credentials");
+            await SubmitForm(
+                settings,
+                SettingsControls.GitHubPat,
+                new Dictionary<string, string> { ["Repository"] = "intochat/os", ["ConnectionSlug"] = "main" },
+                new Dictionary<string, string> { ["PersonalAccessToken"] = patRef });
+
+            var connectFail = await settings.ReadChildJsonAsync("connections", brain);
+            Assert.Contains("Bad credentials", connectFail, StringComparison.Ordinal);
+            Assert.DoesNotContain(pat, connectFail, StringComparison.Ordinal);
+            Assert.Contains("Bad credentials", settings.App.State.Status, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FakeGitHubConnectionNeuron.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task ManagedConnectionForms_AreDrawnDisabledAndRefused()
+    {
+        FakeGitHubConnectionNeuron.Reset();
+        FakeBearerMcpConnectionNeuron.Reset();
+        try
+        {
+            var brain = new BrainId("local");
+            await using var os = TestOS.Local()
+                .RegisterCatalog()
+                .RegisterSettingsSubScreens()
+                .Register<FakeGitHubConnectionNeuron>()
+                .Register<FakeBearerMcpConnectionNeuron>();
+            using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+            var settings = await os.Install<SettingsApp>();
+            await settings.Request("set-variable", new SettingsSetVariable(
+                SettingsControls.ManagedVariable,
+                $"{SettingsControls.McpAddForm},{SettingsControls.GitHubPat},{SettingsControls.MunclyConnect}"));
+            await settings.App.NavigateToAsync(new SettingsNavArgs("connections"), cancellationToken: Ct);
+            await os.Idle();
+
+            var view = await settings.ReadChildViewAsync("connections", brain);
+            foreach (var form in new[] { SettingsControls.McpAddForm, SettingsControls.GitHubPat, SettingsControls.MunclyConnect })
+            {
+                Assert.False(FormIsEnabled(view.View, form), $"{form} is drawn enabled although SETTINGS_MANAGED lists it.");
+                var refused = await Assert.ThrowsAsync<ActivationRefusedException>(() => SubmitForm(
+                    settings,
+                    form,
+                    new Dictionary<string, string> { ["Repository"] = "intochat/os", ["Url"] = "https://mcpdemo-crm.munc.ly", ["name"] = "docs", ["url"] = "https://example.org/mcp" }));
+                Assert.Equal(ControlProps.Disabled, refused.Reason);
+            }
+
+            Assert.Null(FakeGitHubConnectionNeuron.LastGrant);
+            Assert.Null(FakeBearerMcpConnectionNeuron.LastConnectedKey);
+
+            // The operation an agent calls is refused by the child too, and the refusal reaches the caller of app.settings.
+            await settings.Request("mcp-add", new SettingsMcpAdd("docs", "https://example.org/mcp"));
+            Assert.NotNull(settings.App.LastRejection);
+            Assert.Contains("settings_managed", settings.App.LastRejection!.Rules);
+        }
+        finally
+        {
+            FakeGitHubConnectionNeuron.Reset();
+            FakeBearerMcpConnectionNeuron.Reset();
+        }
+    }
+
+    [Fact]
+    public async Task SubScreenRejections_ShowTheBannerAndReachTheOperationCaller()
+    {
+        var brain = new BrainId("local");
+        await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+        var settings = await os.Install<SettingsApp>();
+        await settings.App.NavigateToAsync(new SettingsNavArgs("connections"), cancellationToken: Ct);
+        await os.Idle();
+
+        // The MCP form inside the Connections sub-screen: a bad URL is refused there and shown as the Settings banner.
+        await SubmitForm(settings, SettingsControls.McpAddForm, new Dictionary<string, string> { ["name"] = "docs", ["url"] = "not a url" });
+        Assert.NotNull(settings.App.LastRejection);
+        Assert.Equal("mcp-add", settings.App.LastRejection!.Operation);
+        Assert.Contains("Invalid setting value", JsonSerializer.Serialize(settings.App.Render()), StringComparison.Ordinal);
+
+        // The same refusal through the app.settings operation.
+        await settings.Request("navigate", new SettingsNavigate("general"));
+        Assert.Null(settings.App.LastRejection);
+        await settings.Request("mcp-add", new SettingsMcpAdd("docs", "not a url"));
+        Assert.NotNull(settings.App.LastRejection);
+        Assert.Equal("mcp-add", settings.App.LastRejection!.Operation);
+
+        // Devices is followed for outcomes like every other sub-screen: a pairing code it cannot parse reaches the status line.
+        await settings.Request("navigate", new SettingsNavigate("general", "devices"));
+        await settings.SendChildCommandAsync("devices", new SettingsPairDevice("https://intochat.io", "nope"), brain);
+        Assert.NotEqual("Settings", settings.App.State.Status);
+        Assert.Contains(settings.App.State.Status, await settings.ReadChildJsonAsync("devices", brain), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task McpServersTable_ShowsEveryServerAndRemovesOneFromItsRow()
+    {
+        FakeBearerMcpConnectionNeuron.Reset();
+        try
+        {
+            var brain = new BrainId("local");
+            await using var os = TestOS.Local()
+                .RegisterCatalog()
+                .RegisterSettingsSubScreens()
+                .Register<FakeBearerMcpConnectionNeuron>();
+            using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+            var settings = await os.Install<SettingsApp>();
+            await settings.App.NavigateToAsync(new SettingsNavArgs("connections"), cancellationToken: Ct);
+            await os.Idle();
+
+            var empty = await settings.ReadChildJsonAsync("connections", brain);
+            Assert.Contains("MCP tool servers", empty, StringComparison.Ordinal);
+            Assert.Contains("No MCP servers configured yet.", empty, StringComparison.Ordinal);
+
+            await SubmitForm(settings, SettingsControls.McpAddForm, new Dictionary<string, string> { ["name"] = "docs", ["url"] = "https://example.org/mcp" });
+
+            var listed = await settings.ReadChildJsonAsync("connections", brain);
+            Assert.Contains("MCP servers", listed, StringComparison.Ordinal);
+            Assert.Contains("https://example.org/mcp", listed, StringComparison.Ordinal);
+            Assert.Contains("mcp:docs", listed, StringComparison.Ordinal);
+
+            // Clicking the row's Remove button reaches the Connections sub-screen and disconnects the server.
+            Assert.Contains("settings.mcp-remove", listed, StringComparison.Ordinal);
+            await settings.SendChildCommandAsync("connections", new SettingsMcpRemove("docs"), brain);
+            Assert.Contains("Disconnected MCP server 'docs'.", settings.App.State.Status, StringComparison.Ordinal);
+            var removed = await settings.ReadChildJsonAsync("connections", brain);
+            Assert.Contains("Disconnected", removed, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FakeBearerMcpConnectionNeuron.Reset();
+        }
+    }
+
+    private static bool FormIsEnabled(JsonElement view, string key)
+    {
+        foreach (var node in Descendants(view))
+        {
+            if (node.TryGetProperty("refKind", out var kind) && kind.GetString() == "child"
+                && node.TryGetProperty("neuronUri", out var uri) && uri.GetString()!.EndsWith("/" + key, StringComparison.Ordinal)
+                && node.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object)
+            {
+                return !props.TryGetProperty("isEnabled", out var enabled) || enabled.ValueKind != JsonValueKind.False;
+            }
+        }
+
+        throw new InvalidOperationException($"The view draws no '{key}' control.");
+    }
+
+    private static IEnumerable<JsonElement> Descendants(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            yield return element;
+            foreach (var property in element.EnumerateObject())
+            {
+                foreach (var child in Descendants(property.Value)) { yield return child; }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                foreach (var child in Descendants(item)) { yield return child; }
+            }
+        }
+    }
+
+    [Fact]
     public void InoAgentDefinition_ReferencesGitHubMcpTools_WithoutRetiredSynapseHint()
     {
         var def = InoAgentDefinition.For(new UserSettingsState("Ada", "dark", "qwen3.5:4b", []));

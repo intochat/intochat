@@ -182,7 +182,7 @@ internal static class SettingsControls
             AutomationName: "SearXNG URL"));
     }
 
-    public static Node McpAddFormControl(SettingsChildren children)
+    public static Node McpAddFormControl(SettingsChildren children, ConnectionsSettingsState state)
         => children.Form(McpAddForm, new FormProps(
             [
                 new FormInput("name", "Server name", Value: "", Placeholder: "docs", MaxLength: 32),
@@ -190,7 +190,7 @@ internal static class SettingsControls
                 new FormInput("token", "Bearer token (optional)", FormFieldKind.Secret, Placeholder: "Bearer token…"),
             ],
             "Add MCP server",
-            IsEnabled: true,
+            IsEnabled: !state.IsManaged(McpAddForm),
             AutomationName: "Add MCP server"));
 
     public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
@@ -211,7 +211,7 @@ internal static class SettingsControls
             AutomationName: "Seal API keys in Secure Vault"));
     }
 
-    public static Node GitHubPatForm(SettingsChildren children)
+    public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)
         => children.Form(GitHubPat, new FormProps(
             [
                 new FormInput("Repository", "Repository (owner/repo)", Placeholder: "owner/repo", MaxLength: 140),
@@ -220,7 +220,7 @@ internal static class SettingsControls
                 new FormInput("ConnectionSlug", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
             ],
             "Seal & connect GitHub",
-            IsEnabled: true,
+            IsEnabled: !state.IsManaged(GitHubPat),
             AutomationName: "Connect GitHub repository"));
 
     public static Node PairDeviceForm(SettingsChildren children, DevicesSettingsState state)
@@ -236,13 +236,13 @@ internal static class SettingsControls
             AutomationName: "Enter pairing code"));
     }
 
-    public static Node MunclyConnectForm(SettingsChildren children)
+    public static Node MunclyConnectForm(SettingsChildren children, ConnectionsSettingsState state)
         => children.Form(MunclyConnect, new FormProps(
             [
                 new FormInput("Url", "CRM URL", Value: SettingsRules.DefaultMunclyCrmUrl, Placeholder: SettingsRules.DefaultMunclyCrmUrl, MaxLength: 512),
                 new FormInput("BearerToken", "MCP Bearer Token", FormFieldKind.Secret, Placeholder: "crm_…"),
             ],
             "Connect Muncly CRM",
-            IsEnabled: true,
+            IsEnabled: !state.IsManaged(MunclyConnect),
             AutomationName: "Connect Muncly CRM"));
 }

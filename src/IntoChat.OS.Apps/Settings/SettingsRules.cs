@@ -222,8 +222,16 @@ public static class SettingsRules
     }
 
     public static bool IsManaged(IReadOnlyList<UserVariableEntry>? variables, string key)
-        => (variables ?? []).FirstOrDefault(v => string.Equals(v.Key, SettingsControls.ManagedVariable, StringComparison.OrdinalIgnoreCase)) is { } managed
-            && managed.Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(key, StringComparer.Ordinal);
+        => ManagedControls(variables).Contains(key, StringComparer.Ordinal);
+
+    // The control keys a brain admin locked through SETTINGS_MANAGED.
+    public static string[] ManagedControls(IReadOnlyList<UserVariableEntry>? variables)
+        => (variables ?? []).FirstOrDefault(v => string.Equals(v.Key, SettingsControls.ManagedVariable, StringComparison.OrdinalIgnoreCase)) is { Value: { } value }
+            ? value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            : [];
+
+    public static Rejected ManagedRejection(string operation)
+        => new(operation, ["settings_managed"], ["This setting is managed by your brain admin."]);
 
     private static bool IsValidMcpServerName(string value)
     {

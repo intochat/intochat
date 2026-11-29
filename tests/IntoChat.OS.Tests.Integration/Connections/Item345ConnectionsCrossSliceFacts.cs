@@ -596,6 +596,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             .Register<SliderNeuron>()
             .Register<QueryTableNeuron>()
             .Register(typeof(GitHubModule).Assembly)
+            .Register<IntoChat.OS.Modules.Apps.UserSettingsNeuron>()
             .Register<SettingsApp>()
             .Register<GeneralAppearanceSettings>()
             .Register<DevicesSettings>()

@@ -87,8 +87,19 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
 
         // 2. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
+        var settingsId = new NeuronId(new BrainId(brain), "settingsapp", "settingsapp");
+        async Task<string> SettingsChildView(string type, string key)
+        {
+            var child = await SiloNeurons.Get<IScreen>(fixture.Services, new NeuronId(new BrainId(brain), type, ScreenExtensions.ChildAddress(settingsId, key))).Read();
+            Assert.NotNull(child);
+            return child!.View.GetRawText();
+        }
+
         await settingsApp.Open(new SettingsOpen());
         Assert.Equal("general", settingsApp.State.Section);
+        var hydrated = await SettingsChildView("settings.general", "general");
+        Assert.Contains("Ada Lovelace", hydrated, StringComparison.Ordinal);
+        Assert.Contains("gpt-5", hydrated, StringComparison.Ordinal);
 
         await settingsApp.SavePreferences(new SettingsSavePreferences(
             DisplayName: "Grace Hopper",
@@ -97,13 +108,8 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
             StylePreset: "cyber-synaptic",
             BarLayout: "split-top-dock"));
 
-        // Settings hands the save to its General sub-screen one-way; the person's settings neuron is where it lands.
+        // Settings awaits its General sub-screen's save, so the person's settings neuron holds it when the call returns.
         var persistedSettings = await settingsNeuron.Read();
-        for (var attempt = 0; attempt < 50 && persistedSettings.BarLayout != "split-top-dock"; attempt++)
-        {
-            await Task.Delay(100, TestContext.Current.CancellationToken);
-            persistedSettings = await settingsNeuron.Read();
-        }
         Assert.Equal("Grace Hopper", persistedSettings.DisplayName);
         Assert.Equal("dark", persistedSettings.Theme);
         Assert.Equal("qwen3.5:4b", persistedSettings.DefaultModel);
@@ -113,6 +119,8 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         await settingsApp.RefreshConnections(new SettingsRefreshConnections(
             ConnectionKey: "neuron://local/connection/postgres/analytics",
             FriendApp: "app:local/apps/datavisualizer"));
+        Assert.Contains("Grace Hopper", await SettingsChildView("settings.general", "general"), StringComparison.Ordinal);
+        Assert.Contains("connection/postgres/analytics", await SettingsChildView("settings.connections", "connections"), StringComparison.Ordinal);
 
         await fixture.PublishAppViewToSiloAsync(brain, "settings", null, settingsApp.Render());
         var settingsView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/settings/view").Read();

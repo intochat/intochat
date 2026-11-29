@@ -139,15 +139,18 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
 
     [On] public Task OnSync(SettingsSubScreenSync _) => Sync();
     [On] public Task OnClientComputeConsentChanged(SettingsClientComputeConsentChanged changed) => SetAllowClientCodeSandbox(changed.AllowClientCodeSandbox);
-    [On] public Task OnLaunchBrowserPairing(SettingsLaunchBrowserPairing request) => LaunchBrowserPairing(request);
-    [On] public Task OnToggleManualPairing(SettingsToggleManualPairing _) => ToggleManualPairing();
-    [On] public Task OnPairDevice(SettingsPairDevice request) => PairDevice(request);
-    [On] public Task OnDisconnectDevice(SettingsDisconnectDevice _) => DisconnectDevice();
-    [On] public Task OnMintEnrollmentCode(SettingsMintEnrollmentCode request) => MintEnrollmentCode(request);
-    [On] public Task OnRevokeEnrolledDevice(SettingsRevokeEnrolledDevice request) => RevokeEnrolledDevice(request);
-    [On] public Task OnConfirmPendingEnrollment(SettingsConfirmPendingEnrollment _) => ConfirmPendingEnrollment();
-    [On] public Task OnCancelPendingEnrollment(SettingsCancelPendingEnrollment _) => CancelPendingEnrollment();
+    [On] public Task OnLaunchBrowserPairing(SettingsLaunchBrowserPairing request) => Report(LaunchBrowserPairing(request));
+    [On] public Task OnToggleManualPairing(SettingsToggleManualPairing _) => Report(ToggleManualPairing());
+    [On] public Task OnPairDevice(SettingsPairDevice request) => Report(PairDevice(request));
+    [On] public Task OnDisconnectDevice(SettingsDisconnectDevice _) => Report(DisconnectDevice());
+    [On] public Task OnMintEnrollmentCode(SettingsMintEnrollmentCode request) => Report(MintEnrollmentCode(request));
+    [On] public Task OnRevokeEnrolledDevice(SettingsRevokeEnrolledDevice request) => Report(RevokeEnrolledDevice(request));
+    [On] public Task OnConfirmPendingEnrollment(SettingsConfirmPendingEnrollment _) => Report(ConfirmPendingEnrollment());
+    [On] public Task OnCancelPendingEnrollment(SettingsCancelPendingEnrollment _) => Report(CancelPendingEnrollment());
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
+
+    // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
+    private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
 
     public async Task<SettingsActionResult> LaunchBrowserPairing(SettingsLaunchBrowserPairing request)
     {
@@ -382,7 +385,16 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
     {
         ArgumentNullException.ThrowIfNull(toggled);
         var key = SignalChild;
-        if (string.IsNullOrEmpty(key)) { return; }
+        bool? current = key switch
+        {
+            SettingsControls.AllowClientCodeSandbox => State.AllowClientCodeSandbox,
+            SettingsControls.AllowWindowsFolderGateway => State.AllowWindowsFolderGateway,
+            SettingsControls.AllowConsole => State.AllowConsole,
+            SettingsControls.AllowConnectedEngineering => State.AllowConnectedEngineering,
+            _ => null,
+        };
+        // A switch echoes its own value back on render; only a real change persists and reaches the device link.
+        if (string.IsNullOrEmpty(key) || current is null || current == toggled.IsOn) { return; }
 
         try { await UserSettings.SetVariable($"settings.toggle.{key}", toggled.IsOn ? "true" : "false"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping device toggle persistence."); }
@@ -419,7 +431,7 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
         ArgumentNullException.ThrowIfNull(submitted);
         if (!string.Equals(SignalChild, SettingsControls.PairDevice, StringComparison.Ordinal)) { return Task.CompletedTask; }
         string? Val(string f) => submitted.Values.TryGetValue(f, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
-        return PairDevice(new SettingsPairDevice(Val("server"), Val("code")));
+        return Report(PairDevice(new SettingsPairDevice(Val("server"), Val("code"))));
     }
 
     protected override Node Render(DevicesSettingsState state)

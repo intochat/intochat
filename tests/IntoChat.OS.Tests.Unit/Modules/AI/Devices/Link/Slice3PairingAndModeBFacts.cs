@@ -232,22 +232,32 @@ public sealed class Slice3PairingAndModeBFacts
             await desktopInstalled.Request("cancel-pending-enrollment", new SettingsCancelPendingEnrollment());
             Assert.Equal(0, FakeDeviceLink.JoinCalls);
             Assert.Null(pendingStore.Current);
+            var cancelledJson = await DevicesView();
+            Assert.DoesNotContain("Confirm cloud link", cancelledJson, StringComparison.Ordinal);
+            Assert.Contains("Not linked", cancelledJson, StringComparison.Ordinal);
 
             // Re-stage and confirm explicitly -> joins once
             pendingStore.Stage(new Uri("https://cloud.intochat.io"), Code.New());
             await desktopInstalled.Request("confirm-pending-enrollment", new SettingsConfirmPendingEnrollment());
             Assert.Equal(1, FakeDeviceLink.JoinCalls);
             Assert.Null(pendingStore.Current);
+            var confirmedJson = await DevicesView();
+            Assert.Contains("Linked to", confirmedJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("Confirm cloud link", confirmedJson, StringComparison.Ordinal);
 
             await desktopInstalled.Request("disconnect-device", new SettingsDisconnectDevice());
             Assert.Equal(1, FakeDeviceLink.LeaveCalls);
+            Assert.Contains("Not linked", await DevicesView(), StringComparison.Ordinal);
 
             await desktopInstalled.Request("launch-browser-pairing", new SettingsLaunchBrowserPairing());
             Assert.Equal(new Uri("https://cloud.intochat.io/account/link-device"), launchedBrowserUrl);
 
             await desktopInstalled.Request("pair-device", new SettingsPairDevice("https://cloud.intochat.io", "ABCD-EFGH-JKMN"));
             Assert.Equal(2, FakeDeviceLink.JoinCalls);
+            Assert.Contains("Linked to", await DevicesView(), StringComparison.Ordinal);
         }
+
+        async Task<string> DevicesView() => (await desktopInstalled.Screen.ReadChild("devices"))!.View.GetRawText();
 
         // Cloud (cloud topology)
         var cloudConfig = new ConfigurationBuilder()

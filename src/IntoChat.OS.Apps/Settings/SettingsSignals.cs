@@ -113,7 +113,8 @@ public sealed record SettingsSetFriendPermission(string? Account = null, string?
 public sealed record SettingsSubScreenSync(
     string Section = "general",
     string? SubPage = null,
-    bool ResolveAutomaticModel = false) : Signal;
+    bool ResolveAutomaticModel = false,
+    string[]? ManagedControls = null) : Signal;
 
 [Signal("settings.subscreen-nav")]
 public sealed record SettingsSubScreenNavRequested(
@@ -123,12 +124,18 @@ public sealed record SettingsSubScreenNavRequested(
     bool GoBack = false,
     string? Status = null) : Signal;
 
-[Signal("settings.subscreen-rejected")]
-public sealed record SettingsSubScreenRejected(
-    string Operation = "",
+// A sub-screen's answer to one action: the status it reached and where Settings should land, or the rejection.
+[Signal("settings.subscreen-outcome")]
+public sealed record SettingsSubScreenOutcome(
+    string Status = "",
+    string? Section = null,
+    string? SubPage = null,
+    string? Sheet = null,
+    string? Operation = null,
     string[]? Rules = null,
     string[]? Messages = null) : Signal;
 
+// What changed on People & Team after Settings acted on the friends directory; the Workspace sub-screen redraws from it.
 [Signal("settings.team-sync")]
 public sealed record SettingsTeamSynced(
     string? ActiveFriendCode = null,

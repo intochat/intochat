@@ -1,3 +1,4 @@
+using System.Globalization;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.UI;
 using IntoChat.OS.UI;
@@ -172,12 +173,12 @@ internal static class SettingsConnectionsAndKeysView
                             ].ToNode()
                             : !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null,
                         MutedText($"Webhook endpoint: {webhookUrl}"),
-                        SettingsControls.GitHubPatForm(children)
+                        SettingsControls.GitHubPatForm(children, state)
                     ]
                 ],
                 Card("Muncly CRM", "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm")
                     .Style(OsMixStyles.Card())[
-                    SettingsControls.MunclyConnectForm(children)
+                    SettingsControls.MunclyConnectForm(children, state)
                 ],
                 oauthRows.Length > 0
                     ? Card("Cloud Services (OAuth)", "Authorize Google Drive, Gmail, Salesforce, and other catalog connectors")
@@ -185,10 +186,58 @@ internal static class SettingsConnectionsAndKeysView
                         VStack(Space.Sm, oauthRows)
                     ].ToNode()
                     : null,
+                RenderMcpServers(state),
                 Card("Add Authenticated MCP Server", "Connect any Streamable HTTP MCP server with an optional Bearer token sealed in your vault")
                     .Style(OsMixStyles.Card())[
-                    SettingsControls.McpAddFormControl(children)
+                    SettingsControls.McpAddFormControl(children, state)
                 ]
+            ]
+        ];
+    }
+
+    // Every MCP server this brain knows, connected or not, with its tools and last error and a way to remove it.
+    private static Node RenderMcpServers(ConnectionsSettingsState state)
+    {
+        var servers = (state.McpServers ?? [])
+            .Where(static s => !string.IsNullOrWhiteSpace(s.Name))
+            .GroupBy(static s => s.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(static g => g.First())
+            .OrderBy(static s => s.Name, StringComparer.Ordinal)
+            .ToArray();
+
+        var rows = servers
+            .Select(static s => (IReadOnlyList<string>)
+            [
+                string.IsNullOrWhiteSpace(s.Title) ? s.Name : s.Title,
+                s.Url,
+                s.Connected ? "Connected" : "Disconnected",
+                s.ToolCount.ToString(CultureInfo.InvariantCulture),
+                s.Error ?? "",
+            ])
+            .ToArray();
+
+        var actions = servers
+            .Select(static server => (Node)HStack(Space.Sm)[
+                Text(string.IsNullOrWhiteSpace(server.Title) ? server.Name : server.Title),
+                MutedText(server.Url),
+                FlexSpacer(),
+                StatusPill(
+                    server.Connected ? StatusKind.Done : !string.IsNullOrWhiteSpace(server.Error) ? StatusKind.Error : StatusKind.Idle,
+                    server.Connected ? $"Connected · {server.ToolCount} tool(s)" : !string.IsNullOrWhiteSpace(server.Error) ? server.Error! : "Disconnected"),
+                DangerButton("Remove", Icons.Trash2)
+                    .Key($"mcp:{server.Name}")
+                    .Small()
+                    .Sends(new SettingsMcpRemove(server.Name))
+            ])
+            .ToArray();
+
+        return Card("MCP tool servers", "Streamable HTTP MCP servers whose tools reach Ino")
+            .Style(OsMixStyles.Card())[
+            VStack(Space.Sm)[
+                servers.Length > 0
+                    ? Table("MCP servers", ["Title", "URL", "Status", "Tools", "Error"], rows)
+                    : MutedText("No MCP servers configured yet.").ToNode(),
+                actions.Length > 0 ? VStack(Space.Xs, actions).ToNode() : null
             ]
         ];
     }

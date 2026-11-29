@@ -73,6 +73,62 @@ public sealed class SettingsControlsFacts
     }
 
     [Fact]
+    public async Task A_toggle_updates_the_preference_without_anything_pushed_to_the_switch()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var settings = await Settings(os, "notifications");
+
+        await Send(settings, "workspace/notify-jobs", new SetChecked(false));
+
+        var stored = await ReadUserSettingsAsync(os);
+        Assert.Contains(stored.Variables ?? [], v => v.Key == "settings.toggle.notify-jobs" && v.Value == "false");
+        var workspace = new NeuronId(Brain, "settings.workspace", ScreenExtensions.ChildAddress(new NeuronId(Brain, "app.settings", "default"), "workspace"));
+        var toggle = new NeuronId(Brain, "control.toggleSwitch", ScreenExtensions.ChildAddress(workspace, "notify-jobs"));
+        var signals = os.Journal(Brain).Signals(toggle).Select(entry => entry.Signal)
+            .Where(signal => signal is not StateChanged and not ViewChanged).ToArray();
+        Assert.Equal([new Toggled(false)], signals);
+    }
+
+    [Fact]
+    public async Task The_AI_section_hydrates_allow_client_code_sandbox_from_the_persisted_variable()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var settings = await Settings(os, "models");
+
+        foreach (var allow in new[] { false, true })
+        {
+            await settings.Request("set-variable", new SettingsSetVariable(ClientComputeConsentPolicy.SettingsVariableKey, allow ? "true" : "false"));
+            await settings.Request("navigate", new SettingsNavigate("models"));
+            var view = await settings.ReadChildViewAsync("models", Brain);
+            var toggle = Slots(view.View).Single(node =>
+                node.GetProperty("neuronUri").GetString()!.EndsWith("/" + ClientComputeConsentPolicy.SettingsToggleKey, StringComparison.Ordinal));
+            Assert.Equal(allow, toggle.GetProperty("props").GetProperty("isOn").GetBoolean());
+        }
+    }
+
+    [Fact]
+    public async Task A_device_toggle_that_did_not_change_touches_neither_the_variable_nor_the_device_link()
+    {
+        RecordingDeviceLink.Reset();
+        try
+        {
+            await using var os = TestOS.Local().RegisterCatalog().Register<RecordingDeviceLink>();
+            var settings = await Settings(os, "general", "devices");
+            var current = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
+
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(current));
+            Assert.Empty(RecordingDeviceLink.Calls);
+
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(!current));
+            Assert.Equal([!current], RecordingDeviceLink.Calls);
+        }
+        finally
+        {
+            RecordingDeviceLink.Reset();
+        }
+    }
+
+    [Fact]
     public async Task Choosing_a_bar_layout_through_its_ComboBox_slot_saves_it()
     {
         await using var os = TestOS.Local().RegisterCatalog();
@@ -116,6 +172,19 @@ public sealed class SettingsControlsFacts
         await Send(settings, $"workspace/{SettingsControls.FriendHandle}", new Submit(new Dictionary<string, string> { ["handle"] = "@grace" }));
 
         Assert.Contains("Lookup: @grace not found", await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_friend_code_form_hands_the_code_to_settings_which_refuses_a_bad_one()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var settings = await Settings(os, "team");
+
+        await Send(settings, $"workspace/{SettingsControls.FriendRedeem}", new Submit(new Dictionary<string, string> { ["code"] = "not-a-code" }));
+
+        Assert.NotNull(settings.App.LastRejection);
+        Assert.Equal("redeem-friend-code", settings.App.LastRejection!.Operation);
+        Assert.Contains("invalid_code", settings.App.LastRejection.Rules);
     }
 
     [Fact]

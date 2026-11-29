@@ -9,10 +9,8 @@ Composes 5 bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettin
 `ConnectionsSettings`, `ModelsBillingSettings`, `WorkspacePrivacySettings`) with <= 5 [Slot]s each,
 zero mutable grain fields, and pure UI navigation state (`SettingsAppState`).
 */
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Components;
-using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -36,6 +34,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
     public const string FriendGrantsVariable = SettingsRules.FriendGrantsVariable;
 
     [Slot(Required = false)] private partial SlotCollection<IScreen> SubScreens { get; }
+    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
     [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
 
     public SettingsApp() { }
@@ -100,25 +99,19 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<IFormControl, Submitted>(SettingsControls.Search);
-        await TryFollowChildAsync<GeneralAppearanceSettings, SettingsSubScreenNavRequested>("general");
-        await TryFollowChildAsync<GeneralAppearanceSettings, SettingsSubScreenRejected>("general");
-        await TryFollowChildAsync<DevicesSettings, SettingsSubScreenNavRequested>("devices");
-        await TryFollowChildAsync<ConnectionsSettings, SettingsSubScreenNavRequested>("connections");
-        await TryFollowChildAsync<ConnectionsSettings, SettingsSubScreenRejected>("connections");
-        await TryFollowChildAsync<ModelsBillingSettings, SettingsSubScreenNavRequested>("models");
-        await TryFollowChildAsync<ModelsBillingSettings, SettingsSubScreenRejected>("models");
-        await TryFollowChildAsync<ModelsBillingSettings, SettingsClientComputeConsentChanged>("models");
-        await TryFollowChildAsync<WorkspacePrivacySettings, SettingsSubScreenNavRequested>("workspace");
-        await TryFollowChildAsync<WorkspacePrivacySettings, SettingsSubScreenRejected>("workspace");
+        await FollowSubScreen<GeneralAppearanceSettings>("general");
+        await FollowSubScreen<DevicesSettings>("devices");
+        await FollowSubScreen<ConnectionsSettings>("connections");
+        await FollowSubScreen<ModelsBillingSettings>("models");
+        await FollowChild<ModelsBillingSettings, SettingsClientComputeConsentChanged>("models");
+        await FollowSubScreen<WorkspacePrivacySettings>("workspace");
+        await FollowChild<WorkspacePrivacySettings, SettingsRedeemFriendCode>("workspace");
     }
 
-    private async Task TryFollowChildAsync<TChild, TSignal>(string key) where TChild : class where TSignal : Signal
+    private async Task FollowSubScreen<TChild>(string key) where TChild : class
     {
-        try { await FollowChild<TChild, TSignal>(key); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogDebug(ex, "Skipping FollowChild<{Child},{Signal}>('{Key}') in minimal test host.", typeof(TChild).Name, typeof(TSignal).Name, key);
-        }
+        await FollowChild<TChild, SettingsSubScreenNavRequested>(key);
+        await FollowChild<TChild, SettingsSubScreenOutcome>(key);
     }
 
     public async Task OnNavigatedTo(NavigationArrival<SettingsNavArgs> arrival, CancellationToken cancellationToken = default)
@@ -206,22 +199,36 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         await UpdateAsync(string.IsNullOrWhiteSpace(nav.Status) ? next : next with { Status = nav.Status });
     }
 
+    // A sub-screen's action ended: a rejection becomes the banner and the Rejected an operation caller reads; anything else is the status.
     [On]
-    public Task OnChildRejected(SettingsSubScreenRejected rejected)
+    public async Task OnSubScreenOutcome(SettingsSubScreenOutcome outcome)
     {
-        ArgumentNullException.ThrowIfNull(rejected);
-        var rules = rejected.Rules ?? [];
-        var messages = rejected.Messages ?? [];
-        if (rules.Length == 0 && messages.Length == 0) { return Task.CompletedTask; }
-        var domainRejection = new Rejected(rejected.Operation, rules, messages);
-        return Show(State with { LastRejection = domainRejection, Status = string.Join(" ", messages) });
+        ArgumentNullException.ThrowIfNull(outcome);
+        if (outcome.Rules is { Length: > 0 } || outcome.Messages is { Length: > 0 })
+        {
+            await RejectAsync(new Rejected(outcome.Operation ?? "", outcome.Rules ?? [], outcome.Messages ?? []));
+            return;
+        }
+
+        var section = string.IsNullOrWhiteSpace(outcome.Section) ? State.Section : NormalizeSection(outcome.Section);
+        var moved = !string.Equals(section, State.Section, StringComparison.Ordinal)
+            || (outcome.SubPage is not null && !string.Equals(outcome.SubPage, State.SubPage, StringComparison.Ordinal));
+        var next = State with
+        {
+            Section = section,
+            SubPage = outcome.SubPage ?? (moved ? null : State.SubPage),
+            Sheet = outcome.Sheet ?? (moved ? null : State.Sheet),
+            Status = string.IsNullOrWhiteSpace(outcome.Status) ? State.Status : outcome.Status,
+        };
+        if (moved) { await SyncActiveSubScreenAsync(next.Section, next.SubPage); }
+        await UpdateAsync(next);
     }
 
     [On]
     public Task OnClientComputeConsentChanged(SettingsClientComputeConsentChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        return ForwardAsync("settings.devices", "devices", "settings.client-compute-consent", changed);
+        return ForwardAsync("devices", changed);
     }
 
     [On]
@@ -241,43 +248,24 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             return;
         }
 
-        await ForwardAsync("settings.general", "general", "settings.save-preferences", req);
-        await UpdateAsync(State with { Title = "Settings", Status = "Saved preferences." });
+        await ForwardAsync("general", req);
     }
 
-    [On] public Task ReloadPreferences(SettingsReloadPreferences req) => ForwardAsync("settings.general", "general", "settings.reload-preferences", req);
+    [On] public Task ReloadPreferences(SettingsReloadPreferences req) => ForwardAsync("general", req);
     [On] public Task ReconcilePreferences(SettingsReconcilePreferences _) => UpdateAsync(State with { Title = "Settings", Status = "Settings" });
 
-    [On]
-    public async Task ExportBrain(SettingsExportBrain req)
-    {
-        ArgumentNullException.ThrowIfNull(req);
-        await ForwardAsync("settings.general", "general", "settings.export-brain", req);
-        await UpdateAsync(State with { Section = "danger", Sheet = "export-archive", Status = "Exported portable brain archive." });
-    }
+    // The archive lives with the General sub-screen, which draws the Danger zone; a restore without JSON uses the last export there.
+    [On] public Task ExportBrain(SettingsExportBrain req) => ForwardAsync("general", req);
+    [On] public Task ImportBrain(SettingsImportBrain req) => ForwardAsync("general", req);
 
-    [On]
-    public async Task ImportBrain(SettingsImportBrain req)
-    {
-        ArgumentNullException.ThrowIfNull(req);
-        if (string.IsNullOrWhiteSpace(req.ArchiveJson) && Decision.Check("import-brain", SettingsRules.HasPortableArchiveRule(req.ArchiveJson, null)) is { } refused)
-        {
-            await RejectAsync(refused.Rejection);
-            return;
-        }
-
-        await ForwardAsync("settings.general", "general", "settings.import-brain", req);
-        await UpdateAsync(State with { Section = "danger", Status = "Restored portable brain archive." });
-    }
-
-    [On] public Task LaunchBrowserPairing(SettingsLaunchBrowserPairing req) => ForwardAsync("settings.devices", "devices", "settings.launch-browser-pairing", req);
-    [On] public Task ToggleManualPairing(SettingsToggleManualPairing req) => ForwardAsync("settings.devices", "devices", "settings.toggle-manual-pairing", req);
-    [On] public Task PairDevice(SettingsPairDevice req) => ForwardAsync("settings.devices", "devices", "settings.pair-device", req);
-    [On] public Task DisconnectDevice(SettingsDisconnectDevice req) => ForwardAsync("settings.devices", "devices", "settings.disconnect-device", req);
-    [On] public Task MintEnrollmentCode(SettingsMintEnrollmentCode req) => ForwardAsync("settings.devices", "devices", "settings.mint-enrollment-code", req);
-    [On] public Task RevokeEnrolledDevice(SettingsRevokeEnrolledDevice req) => ForwardAsync("settings.devices", "devices", "settings.revoke-enrolled-device", req);
-    [On] public Task ConfirmPendingEnrollment(SettingsConfirmPendingEnrollment req) => ForwardAsync("settings.devices", "devices", "settings.confirm-pending-enrollment", req);
-    [On] public Task CancelPendingEnrollment(SettingsCancelPendingEnrollment req) => ForwardAsync("settings.devices", "devices", "settings.cancel-pending-enrollment", req);
+    [On] public Task LaunchBrowserPairing(SettingsLaunchBrowserPairing req) => ForwardAsync("devices", req);
+    [On] public Task ToggleManualPairing(SettingsToggleManualPairing req) => ForwardAsync("devices", req);
+    [On] public Task PairDevice(SettingsPairDevice req) => ForwardAsync("devices", req);
+    [On] public Task DisconnectDevice(SettingsDisconnectDevice req) => ForwardAsync("devices", req);
+    [On] public Task MintEnrollmentCode(SettingsMintEnrollmentCode req) => ForwardAsync("devices", req);
+    [On] public Task RevokeEnrolledDevice(SettingsRevokeEnrolledDevice req) => ForwardAsync("devices", req);
+    [On] public Task ConfirmPendingEnrollment(SettingsConfirmPendingEnrollment req) => ForwardAsync("devices", req);
+    [On] public Task CancelPendingEnrollment(SettingsCancelPendingEnrollment req) => ForwardAsync("devices", req);
 
     [On]
     public async Task RefreshConnections(SettingsRefreshConnections req)
@@ -288,15 +276,15 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             await RejectAsync(Decision.Check("register-connection", SettingsRules.ValidateConnectionKey(req.ConnectionKey))!.Rejection);
             return;
         }
-        await ForwardAsync("settings.connections", "connections", "settings.refresh-connections", req);
+        await ForwardAsync("connections", req);
     }
 
-    [On] public Task ProbeConnection(SettingsProbeConnection req) => ForwardAsync("settings.connections", "connections", "settings.connection-probe", req);
-    [On] public Task DisconnectConnection(SettingsDisconnectConnection req) => ForwardAsync("settings.connections", "connections", "settings.connection-disconnect", req);
-    [On] public Task StartDeviceFlow(SettingsStartDeviceFlow req) => ForwardAsync("settings.connections", "connections", "settings.device-flow-start", req);
-    [On] public Task CompleteDeviceFlow(SettingsCompleteDeviceFlow req) => ForwardAsync("settings.connections", "connections", "settings.device-flow-complete", req);
-    [On] public Task McpAdd(SettingsMcpAdd req) => ForwardAsync("settings.connections", "connections", "settings.mcp-add", req);
-    [On] public Task McpRemove(SettingsMcpRemove req) => ForwardAsync("settings.connections", "connections", "settings.mcp-remove", req);
+    [On] public Task ProbeConnection(SettingsProbeConnection req) => ForwardAsync("connections", req);
+    [On] public Task DisconnectConnection(SettingsDisconnectConnection req) => ForwardAsync("connections", req);
+    [On] public Task StartDeviceFlow(SettingsStartDeviceFlow req) => ForwardAsync("connections", req);
+    [On] public Task CompleteDeviceFlow(SettingsCompleteDeviceFlow req) => ForwardAsync("connections", req);
+    [On] public Task McpAdd(SettingsMcpAdd req) => ForwardAsync("connections", req);
+    [On] public Task McpRemove(SettingsMcpRemove req) => ForwardAsync("connections", req);
 
     [On]
     public async Task SetBudget(SettingsSetBudget req)
@@ -308,8 +296,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             return;
         }
 
-        await ForwardAsync("settings.models", "models", "settings.set-budget", req);
-        await UpdateAsync(State with { Section = "billing", Status = $"Updated monthly compute cap to {SettingsRules.FormatUsd(req.MonthlyBudgetMicros)}." });
+        await ForwardAsync("models", req);
     }
 
     [On]
@@ -322,33 +309,31 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             return;
         }
 
-        await ForwardAsync("settings.workspace", "workspace", "settings.set-variable", req);
-        await UpdateAsync(State with { Section = "variables", Status = $"Saved variable {req.Key!.Trim()}." });
+        await ForwardAsync("workspace", req);
     }
 
+    // The friends directory takes a person's acts only through app.settings (PersonActs), so Settings alone mints, redeems and
+    // unfriends; the Workspace sub-screen draws People & Team and redraws from SettingsTeamSynced.
     [On]
     public async Task MintFriendCode(SettingsMintFriendCode _)
     {
-        if (Friends is not { } friends)
-        {
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: "Friends directory is unavailable."));
-            return;
-        }
+        if (Friends is not { } friends) { await TeamFailedAsync("Friends directory is unavailable."); return; }
 
         try
         {
             var code = await friends.Mint();
             var expiresAt = Context.Time.GetUtcNow().AddHours(24);
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(ActiveFriendCode: code.Value, ActiveFriendCodeExpiresAt: expiresAt));
+            await ForwardAsync("workspace", new SettingsTeamSynced(ActiveFriendCode: code.Value, ActiveFriendCodeExpiresAt: expiresAt));
             await UpdateAsync(State with { Section = "team", Status = "Minted 24h friend code." });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Failed to mint 24h friend code.");
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: ex.Message));
+            await TeamFailedAsync(ex.Message);
         }
     }
 
+    // The operation, and the Workspace sub-screen's redeem form, which hands its code here.
     [On]
     public async Task RedeemFriendCode(SettingsRedeemFriendCode req)
     {
@@ -360,23 +345,19 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             return;
         }
 
-        if (Friends is not { } friends)
-        {
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: "Friends directory is unavailable."));
-            return;
-        }
+        if (Friends is not { } friends) { await TeamFailedAsync("Friends directory is unavailable."); return; }
 
         try
         {
             var added = await friends.Redeem(code);
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced());
+            await ForwardAsync("workspace", new SettingsTeamSynced());
             var label = string.IsNullOrWhiteSpace(added.Name) ? $"@{added.Account.Value}" : added.Name;
             await UpdateAsync(State with { Section = "team", Status = $"Connected with {label}." });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Failed to redeem friend code.");
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: ex.Message));
+            await TeamFailedAsync(ex.Message);
         }
     }
 
@@ -391,16 +372,12 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             return;
         }
 
-        if (Friends is not { } friends)
-        {
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: "Friends directory is unavailable."));
-            return;
-        }
+        if (Friends is not { } friends) { await TeamFailedAsync("Friends directory is unavailable."); return; }
 
         try
         {
             await friends.Unfriend(new AccountId(account));
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(RemovedAccount: account));
+            await ForwardAsync("workspace", new SettingsTeamSynced(RemovedAccount: account));
             await UpdateAsync(State with
             {
                 Section = "team",
@@ -411,59 +388,61 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogWarning(ex, "Failed to unfriend account {Account}.", account);
-            await ForwardAsync("settings.workspace", "workspace", "settings.team-sync", new SettingsTeamSynced(TeamError: ex.Message));
+            await TeamFailedAsync(ex.Message);
         }
     }
 
-    [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("settings.workspace", "workspace", "settings.lookup-handle", req);
-    [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("settings.workspace", "workspace", "settings.set-friend-permission", req);
+    // A friends-directory failure is shown on People & Team and in the status line; it never reads as success.
+    private async Task TeamFailedAsync(string error)
+    {
+        await ForwardAsync("workspace", new SettingsTeamSynced(TeamError: error));
+        await UpdateAsync(State with { Section = "team", Status = error });
+    }
+
+    [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("workspace", req);
+    [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("workspace", req);
 
     protected override Node Render(SettingsAppState state)
     {
-        var section = SettingsAppState.NormalizeSection(state.Section);
-        Node activeChild = section switch
+        var activeChild = SubScreenOf(state.Section, state.SubPage) switch
         {
-            "general" when string.Equals(state.SubPage, "devices", StringComparison.OrdinalIgnoreCase) => Child<DevicesSettings>("devices"),
-            "general" or "desktop" => Child<GeneralAppearanceSettings>("general"),
-            "connections" or "files" => Child<ConnectionsSettings>("connections"),
-            "models" or "billing" or "keys" => Child<ModelsBillingSettings>("models"),
+            "devices" => Child<DevicesSettings>("devices"),
+            "general" => Child<GeneralAppearanceSettings>("general"),
+            "connections" => Child<ConnectionsSettings>("connections"),
+            "models" => Child<ModelsBillingSettings>("models"),
             _ => Child<WorkspacePrivacySettings>("workspace"),
         };
 
         return SettingsViewRenderer.RenderRoot(state, Child<IFormControl, FormProps>, activeChild, state.LastRejection ?? base.LastRejection);
     }
 
-    private Task SyncActiveSubScreenAsync(string section, string? subPage, bool resolveAutomaticModel = false)
+    // The child key of the sub-screen that draws a section; its neuron type is "settings.<key>".
+    private static string SubScreenOf(string section, string? subPage) => SettingsAppState.NormalizeSection(section) switch
+    {
+        "general" when string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase) => "devices",
+        "general" or "desktop" or "danger" => "general",
+        "connections" or "files" => "connections",
+        "models" or "billing" or "keys" => "models",
+        _ => "workspace",
+    };
+
+    private async Task SyncActiveSubScreenAsync(string section, string? subPage, bool resolveAutomaticModel = false)
     {
         var normalized = SettingsAppState.NormalizeSection(section);
-        var (neuronType, childKey) = normalized switch
-        {
-            "general" when string.Equals(subPage, "devices", StringComparison.OrdinalIgnoreCase) => ("settings.devices", "devices"),
-            "general" or "desktop" => ("settings.general", "general"),
-            "connections" or "files" => ("settings.connections", "connections"),
-            "models" or "billing" or "keys" => ("settings.models", "models"),
-            _ => ("settings.workspace", "workspace"),
-        };
-        return ForwardAsync(neuronType, childKey, "settings.subscreen-sync", new SettingsSubScreenSync(normalized, subPage, resolveAutomaticModel));
+        var childKey = SubScreenOf(normalized, subPage);
+        // The brain admin's SETTINGS_MANAGED list locks controls; a sub-screen without the settings slot learns it here.
+        var user = await UserSettings.Read();
+        var managed = SettingsRules.ManagedControls(user.Variables);
+        await ForwardAsync(childKey, new SettingsSubScreenSync(normalized, subPage, resolveAutomaticModel, managed));
     }
 
-    private async Task ForwardAsync<TSignal>(string neuronType, string childKey, string signalAlias, TSignal payload) where TSignal : Signal
+    // Awaited Dispatch, not one-way Request: a sub-screen's failure reaches this handler and its caller instead of a false success.
+    private Task ForwardAsync<TSignal>(string childKey, TSignal payload) where TSignal : Signal
     {
-        if (ResolveBrainId(err => Log.LogDebug(err, "Settings brain id unavailable.")) is not { Value.Length: > 0 } brain)
-        {
-            return;
-        }
-
-        var childId = new NeuronId(brain, neuronType, ScreenExtensions.ChildAddress(Id, childKey));
-        try
-        {
-            var json = JsonSerializer.SerializeToElement(payload, RuntimeProtocol.OptionsFor(typeof(TSignal)));
-            await SubScreens[childId].Request(signalAlias, json);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogDebug(ex, "Sub-screen request '{Signal}' on '{Child}' skipped in minimal test host.", signalAlias, childKey);
-        }
+        var brain = ResolveBrainId(err => Log.LogWarning(err, "Settings brain id unavailable."))
+            ?? throw new InvalidOperationException($"Settings cannot reach its '{childKey}' sub-screen without a brain.");
+        var childId = new NeuronId(brain, $"settings.{childKey}", ScreenExtensions.ChildAddress(Id, childKey));
+        return SubScreens[childId].Dispatch(Sends(payload));
     }
 
     private async Task RejectAsync(Rejected rejection)

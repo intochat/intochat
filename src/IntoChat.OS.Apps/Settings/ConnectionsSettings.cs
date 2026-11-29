@@ -29,8 +29,12 @@ public sealed record ConnectionsSettingsState(
     SettingsConnectorOffer[]? AvailableConnectors = null,
     McpServerRow[]? McpServers = null,
     string WebhookBaseUrl = SettingsRules.DefaultWebhookBaseUrl,
-    IReadOnlyList<string>? FriendGrants = null)
+    IReadOnlyList<string>? FriendGrants = null,
+    string[]? ManagedControls = null)
 {
+    // A control the brain admin listed in SETTINGS_MANAGED is drawn disabled and refused here.
+    public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
+
     public ConnectionsSettingsState() : this("connections") { }
 
     [JsonIgnore] public string? DeviceFlowId { get; init; }
@@ -118,23 +122,26 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
 
     public Task<ConnectionsSettingsState> ReadState() => Task.FromResult(State);
 
-    public async Task<SettingsActionResult> Sync(string section, string? subPage)
+    public async Task<SettingsActionResult> Sync(string section, string? subPage, string[]? managedControls = null)
     {
-        var next = await RefreshProjectionAsync(State with { Section = section, SubPage = subPage });
+        var next = await RefreshProjectionAsync(State with { Section = section, SubPage = subPage, ManagedControls = managedControls ?? [] });
         await Show(next);
         return new SettingsActionResult($"Settings · {section}");
     }
 
-    [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage);
+    [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage, sync.ManagedControls);
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
     [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
-    [On] public Task OnRefreshConnections(SettingsRefreshConnections req) => RefreshConnections(req);
-    [On] public Task OnProbeConnection(SettingsProbeConnection req) => ProbeConnection(req);
-    [On] public Task OnDisconnectConnection(SettingsDisconnectConnection req) => DisconnectConnection(req);
-    [On] public Task OnStartDeviceFlow(SettingsStartDeviceFlow req) => StartDeviceFlow(req);
-    [On] public Task OnCompleteDeviceFlow(SettingsCompleteDeviceFlow req) => CompleteDeviceFlow(req);
-    [On] public Task OnMcpAdd(SettingsMcpAdd req) => McpAdd(req);
-    [On] public Task OnMcpRemove(SettingsMcpRemove req) => McpRemove(req);
+    [On] public Task OnRefreshConnections(SettingsRefreshConnections req) => Report(RefreshConnections(req));
+    [On] public Task OnProbeConnection(SettingsProbeConnection req) => Report(ProbeConnection(req));
+    [On] public Task OnDisconnectConnection(SettingsDisconnectConnection req) => Report(DisconnectConnection(req));
+    [On] public Task OnStartDeviceFlow(SettingsStartDeviceFlow req) => Report(StartDeviceFlow(req));
+    [On] public Task OnCompleteDeviceFlow(SettingsCompleteDeviceFlow req) => Report(CompleteDeviceFlow(req));
+    [On] public Task OnMcpAdd(SettingsMcpAdd req) => Report(McpAdd(req));
+    [On] public Task OnMcpRemove(SettingsMcpRemove req) => Report(McpRemove(req));
+
+    // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
+    private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
 
     public async Task<SettingsActionResult> RefreshConnections(SettingsRefreshConnections request)
     {
@@ -142,8 +149,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         if (request.ConnectionKey is not null && string.IsNullOrWhiteSpace(request.ConnectionKey) && string.IsNullOrWhiteSpace(request.FriendApp))
         {
             var refused = Decision.Check("register-connection", SettingsRules.ValidateConnectionKey(request.ConnectionKey))!;
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var refreshed = await RefreshProjectionAsync(State);
@@ -260,8 +266,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("probe-connection", SettingsRules.ValidateConnectionKey(request.ConnectorId), SettingsRules.ValidateConnectionKey(request.ConnectionId)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var connectorId = request.ConnectorId.Trim().ToLowerInvariant();
@@ -305,8 +310,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("disconnect-connection", SettingsRules.ValidateConnectionKey(request.ConnectorId), SettingsRules.ValidateConnectionKey(request.ConnectionId)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var connectorId = request.ConnectorId.Trim().ToLowerInvariant();
@@ -341,7 +345,9 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public Task<SettingsActionResult> McpAdd(SettingsMcpAdd request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return McpAddAsync(request.Name, request.Url, secretRefs: null, rawTitle: request.Title);
+        return State.IsManaged(SettingsControls.McpAddForm)
+            ? Task.FromResult(SettingsActionResult.Refused(SettingsRules.ManagedRejection("mcp-add")))
+            : McpAddAsync(request.Name, request.Url, secretRefs: null, rawTitle: request.Title);
     }
 
     public async Task<SettingsActionResult> McpRemove(SettingsMcpRemove request)
@@ -349,8 +355,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("mcp-remove", SettingsRules.ValidateMcpServerNameRule(request.Name)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var name = request.Name!.Trim().ToLowerInvariant();
@@ -374,11 +379,17 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     {
         ArgumentNullException.ThrowIfNull(submitted);
         string? Val(string f) => submitted.Values.TryGetValue(f, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
-        return SignalChild switch
+        var form = SignalChild;
+        if (form is SettingsControls.GitHubPat or SettingsControls.MunclyConnect or SettingsControls.McpAddForm && State.IsManaged(form))
         {
-            SettingsControls.GitHubPat => ConnectGitHubAsync(Val("Repository"), Val("ConnectionSlug"), submitted.SecretRefs),
-            SettingsControls.MunclyConnect => ConnectMunclyAsync(Val("Url"), submitted.SecretRefs),
-            SettingsControls.McpAddForm => McpAddAsync(Val("name"), Val("url"), submitted.SecretRefs),
+            return Report(Task.FromResult(SettingsActionResult.Refused(SettingsRules.ManagedRejection(form))));
+        }
+
+        return form switch
+        {
+            SettingsControls.GitHubPat => Report(ConnectGitHubAsync(Val("Repository"), Val("ConnectionSlug"), submitted.SecretRefs)),
+            SettingsControls.MunclyConnect => Report(ConnectMunclyAsync(Val("Url"), submitted.SecretRefs)),
+            SettingsControls.McpAddForm => Report(McpAddAsync(Val("name"), Val("url"), submitted.SecretRefs)),
             _ => Task.CompletedTask,
         };
     }
@@ -387,13 +398,11 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         ? SettingsConnectionsAndKeysView.RenderFilesSection(state)
         : SettingsConnectionsAndKeysView.RenderConnectionsSection(state, state.SubPage, ChildBuilders);
 
-    private async Task ConnectGitHubAsync(string? rawRepository, string? rawSlug, IReadOnlyDictionary<string, string>? secretRefs)
+    private async Task<SettingsActionResult> ConnectGitHubAsync(string? rawRepository, string? rawSlug, IReadOnlyDictionary<string, string>? secretRefs)
     {
         if (Decision.Check("connect-github-pat", SettingsRules.ValidateGitHubRepositoryRule(rawRepository)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            await Publish(new SettingsSubScreenRejected(refused.Rejection.Operation, refused.Rejection.Rules, refused.Rejection.Messages));
-            return;
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var normalizedRepo = SettingsRules.NormalizeGitHubRepository(rawRepository)!;
@@ -406,8 +415,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         if (string.IsNullOrWhiteSpace(unsealedPat))
         {
             var reason = string.IsNullOrWhiteSpace(patRef) ? "Personal Access Token is required to connect GitHub." : "Failed to unseal GitHub Personal Access Token from vault.";
-            await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, reason);
-            return;
+            return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, reason);
         }
 
         string? unsealedWebhook = null;
@@ -416,8 +424,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             unsealedWebhook = await TryOpenSecretRefAsync(webhookRef, "WebhookSecret");
             if (string.IsNullOrWhiteSpace(unsealedWebhook))
             {
-                await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Failed to unseal GitHub Webhook Secret from vault.");
-                return;
+                return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Failed to unseal GitHub Webhook Secret from vault.");
             }
         }
 
@@ -460,22 +467,24 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             detail = "Brain context is unavailable for GitHub connection.";
         }
 
-        await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, status, detail);
+        return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, status, detail);
     }
 
-    private async Task RecordGitHubOutcomeAsync(string key, string slug, string repo, ConnectionStatus status, string? detail)
+    private async Task<SettingsActionResult> RecordGitHubOutcomeAsync(string key, string slug, string repo, ConnectionStatus status, string? detail)
     {
         var row = new SettingsConnectionRow(key, "github", slug, $"GitHub · {slug}", status, repo, Endpoint: $"{ResolveWebhookBaseUrl()}/integrations/github/webhook", Detail: detail);
         var refreshed = await RefreshProjectionAsync(State with { Section = "connections", SubPage = null, ActiveConnections = UpsertConnectionRow(State.ActiveConnections, row) });
         await Show(refreshed);
+        var outcome = status == ConnectionStatus.Connected ? $"Connected GitHub {repo}." : $"GitHub {repo} is {status.ToString().ToLowerInvariant()}";
+        return new SettingsActionResult(string.IsNullOrWhiteSpace(detail) ? outcome : $"{outcome}: {detail}", NavigateSection: "connections");
     }
 
-    private Task ConnectMunclyAsync(string? rawUrl, IReadOnlyDictionary<string, string>? secretRefs)
+    private Task<SettingsActionResult> ConnectMunclyAsync(string? rawUrl, IReadOnlyDictionary<string, string>? secretRefs)
     {
         var candidate = string.IsNullOrWhiteSpace(rawUrl) ? SettingsRules.DefaultMunclyCrmUrl : rawUrl.Trim();
         if (Decision.Check("connect-muncly", SettingsRules.ValidateMcpServerUrlRule(candidate)) is { } refused)
         {
-            return PublishEphemeral(refused.Rejection);
+            return Task.FromResult(SettingsActionResult.Refused(refused.Rejection));
         }
 
         var trimmed = candidate.TrimEnd('/');
@@ -487,8 +496,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     {
         if (Decision.Check("mcp-add", SettingsRules.ValidateMcpServerNameRule(rawName), SettingsRules.ValidateMcpServerUrlRule(rawUrl)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var name = rawName!.Trim().ToLowerInvariant();

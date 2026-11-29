@@ -75,6 +75,7 @@ public sealed class SettingsAppFacts
     public async Task SettingsNavigationAndBackstackTracksHistory()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
         var installed = await os.Install<SettingsApp>();
         var app = installed.App;
         Assert.Equal("general", app.State.Section);
@@ -110,6 +111,7 @@ public sealed class SettingsAppFacts
     public async Task SettingsRendersAllThirteenSectionsSubPagesAndModalSheetsViaBoundedSubScreens()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
         var installed = await os.Install<SettingsApp>();
         var app = installed.App;
         string[] sections =
@@ -271,6 +273,7 @@ public sealed class SettingsAppFacts
         try
         {
             await using var os = TestOS.Local().RegisterSettingsSubScreens().Register<UserSettingsNeuron>().Register<FakeApprovalsNeuron>();
+            using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
             var settings = await os.Install<SettingsApp>();
             await settings.Request("navigate", new SettingsNavigate("notifications"));
 
@@ -383,6 +386,7 @@ public sealed class SettingsAppFacts
     public async Task EveryIdOfferedToAUserIsInTheCatalogue()
     {
         await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
         var settings = await os.Install<SettingsApp>();
         await settings.App.Navigate(new SettingsNavigate("models"));
 
@@ -610,6 +614,201 @@ public sealed class SettingsAppFacts
             await os.Idle();
 
             Assert.Equal("connection/mcp/docs", RecordingMcpServerNeuron.LastDisconnectedKey);
+        }
+        finally
+        {
+            RecordingMcpServerNeuron.Reset();
+        }
+    }
+
+    [Fact]
+    public void SettingsInitialStateIncludesDefaultThemeAndAppearance()
+    {
+        var general = new GeneralAppearanceState();
+        Assert.Equal("auto", general.ThemeMode);
+        Assert.Equal("cream", general.DesktopTone);
+        Assert.Equal("English", general.Language);
+        Assert.Equal("UTC", general.TimeZone);
+        Assert.Equal("17 Oct 2026", general.DateFormat);
+        Assert.Equal("fluent-acrylic", general.StylePreset);
+        Assert.Equal("dark", general.Theme);
+    }
+
+    [Fact]
+    public async Task ExportAndImportBrainRoundTripsSeededUnitsVariablesAndFriendsAcrossReset()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
+        InMemoryPortableSynapseStudio.Store.Clear();
+        try
+        {
+            await using var os = TestOS.Local()
+                .RegisterSettingsSubScreens()
+                .Register<UserSettingsNeuron>()
+                .Register<ProfileNeuron>()
+                .Register<InMemoryPortableSynapseStudio>();
+
+            var settings = await os.Install<SettingsApp>();
+            await os.Get<ISynapseStudio>(new NeuronId(Brain, "ino.synapses", "ino/synapses"))
+                .DeployFiles("watch.web", IntoChat.OS.Apps.ShippedUnits.Files("watch.web"), new Dictionary<string, string>(StringComparer.Ordinal));
+
+            await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Linus", Theme: "dark", DefaultModel: "claude-opus-4-6"));
+            await settings.Request("set-variable", new SettingsSetVariable("ANTHROPIC_API_KEY", "vault://ANTHROPIC_API_KEY"));
+
+            // The Danger zone is the General sub-screen's: its buttons are clicked there, and the export shows up on the page.
+            await settings.Request("navigate", new SettingsNavigate("danger"));
+            var danger = await settings.ReadChildJsonAsync("general", Brain);
+            Assert.Contains("danger:export-brain", danger, StringComparison.Ordinal);
+            Assert.Contains("danger:import-brain", danger, StringComparison.Ordinal);
+            Assert.DoesNotContain("Exported brain archive", danger, StringComparison.Ordinal);
+
+            await settings.SendChildCommandAsync("general", new SettingsExportBrain(), Brain);
+            Assert.Equal("danger", settings.App.State.Section);
+            Assert.Equal("export-archive", settings.App.State.Sheet);
+            Assert.StartsWith("Exported portable brain archive", settings.App.State.Status, StringComparison.Ordinal);
+            var exported = await settings.ReadChildJsonAsync("general", Brain);
+            Assert.Contains("Exported brain archive", exported, StringComparison.Ordinal);
+            Assert.Contains("watch.web", exported, StringComparison.Ordinal);
+            Assert.Contains("vault://ANTHROPIC_API_KEY", exported, StringComparison.Ordinal);
+
+            // Wipe the deployed units and mutate the settings, then Restore with no JSON: the app restores its own last export.
+            InMemoryPortableSynapseStudio.Store.Clear();
+            await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Wiped", Theme: "light", DefaultModel: "qwen3.5:4b"));
+            await settings.Request("navigate", new SettingsNavigate("danger"));
+            Assert.Empty(InMemoryPortableSynapseStudio.Store);
+
+            await settings.SendChildCommandAsync("general", new SettingsImportBrain(), Brain);
+
+            Assert.Null(settings.App.LastRejection);
+            Assert.StartsWith("Restored portable brain archive", settings.App.State.Status, StringComparison.Ordinal);
+            var restored = await os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", "settings")).Read();
+            Assert.Equal("Linus", restored.DisplayName);
+            Assert.Equal("dark", restored.Theme);
+            Assert.Equal("claude-opus-4-6", restored.DefaultModel);
+            Assert.Contains(restored.Variables ?? [], v => v.Key == "ANTHROPIC_API_KEY" && v.Value == "vault://ANTHROPIC_API_KEY");
+            Assert.Contains("WebWatch.cs", InMemoryPortableSynapseStudio.Store["watch.web"].Keys);
+
+            // The same restore through the import-brain operation with no JSON is accepted too.
+            await settings.Request("import-brain", new SettingsImportBrain());
+            Assert.Null(settings.App.LastRejection);
+        }
+        finally
+        {
+            InMemoryPortableSynapseStudio.Store.Clear();
+        }
+    }
+
+    [Fact]
+    public async Task ASubScreenFailureReachesTheOperationCallerInsteadOfAFalseSuccess()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
+        // No Profile or Synapse Studio in this host: an export cannot be made, and the caller must hear so.
+        await using var os = TestOS.Local().RegisterSettingsSubScreens().Register<UserSettingsNeuron>();
+        var settings = await os.Install<SettingsApp>();
+
+        var failure = await Assert.ThrowsAnyAsync<Exception>(() => settings.Screen.Dispatch(
+            new Command(".", "settings.export-brain", JsonSerializer.SerializeToElement(new SettingsExportBrain(), JsonSerializerOptions.Web))));
+        await os.Idle();
+        Assert.Contains("brain archive cannot be exported", failure.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Exported", settings.App.State.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task KeysPageListsBraveAndTavily()
+    {
+        var vault = new MemorySecretVault();
+        await using var sp = new ServiceCollection().AddSingleton<ISecretVault>(vault).BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = sp).RegisterCatalog().RegisterSettingsSubScreens();
+        var settings = await os.Install<SettingsApp>();
+
+        await settings.Request("navigate", new SettingsNavigate("keys"));
+        var json = await settings.ReadChildJsonAsync("models", Brain);
+        Assert.Contains("Brave Search", json, StringComparison.Ordinal);
+        Assert.Contains("BRAVE_API_KEY", json, StringComparison.Ordinal);
+        Assert.Contains("Tavily", json, StringComparison.Ordinal);
+        Assert.Contains("TAVILY_API_KEY", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"status\":\"saved\"", json, StringComparison.OrdinalIgnoreCase);
+
+        vault.SetSecret("BRAVE_API_KEY");
+        await settings.Request("navigate", new SettingsNavigate("keys"));
+        var updated = await settings.ReadChildJsonAsync("models", Brain);
+        Assert.Contains("\"status\":\"saved\"", updated, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void WebToolsPageShowsProviderKeysAndLinksToTheMcpServers()
+    {
+        var state = new ModelsBillingSettingsState(Section: "models", SubPage: "web-tools") with
+        {
+            WebSearchProvider = "Searxng",
+            WebSearxngUrl = "http://localhost:8080",
+        };
+
+        var json = JsonSerializer.Serialize(
+            AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(state),
+            DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(Node)));
+
+        Assert.Contains("web-search-provider", json, StringComparison.Ordinal);
+        Assert.Contains("web-searxng-url", json, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"models:open-keys\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"models:open-connections\"", json, StringComparison.Ordinal);
+        Assert.Contains("Brave", json, StringComparison.Ordinal);
+        Assert.Contains("Tavily", json, StringComparison.Ordinal);
+        Assert.Contains("Chat model", json, StringComparison.Ordinal);
+
+        // The MCP servers themselves are listed, with their Remove buttons, on Connections next to the add form.
+        var connections = new ConnectionsSettingsState(Section: "connections", McpServers:
+        [
+            new McpServerRow("microsoft-learn", "Microsoft Learn", "https://learn.microsoft.com/api/mcp", Connected: true, ToolCount: 3),
+            new McpServerRow("broken", "Broken", "https://broken.example/mcp", Connected: false, ToolCount: 0, Error: "401 Unauthorized"),
+        ]);
+        var connectionsJson = JsonSerializer.Serialize(
+            AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(connections),
+            DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(Node)));
+        Assert.Contains("\"key\":\"mcp:microsoft-learn\"", connectionsJson, StringComparison.Ordinal);
+        Assert.Contains("\"key\":\"mcp:broken\"", connectionsJson, StringComparison.Ordinal);
+        Assert.Contains("3 tool(s)", connectionsJson, StringComparison.Ordinal);
+        Assert.Contains("401 Unauthorized", connectionsJson, StringComparison.Ordinal);
+
+        var filtered = SettingsApp.FilterSections("searxng");
+        Assert.Contains(filtered, entry => entry.SectionId == "models");
+    }
+
+    [Fact]
+    public async Task SearxngUrlFormAndMcpAddFormWorkEndToEnd()
+    {
+        RecordingMcpServerNeuron.Reset();
+        try
+        {
+            await using var os = TestOS.Local().RegisterCatalog().RegisterSettingsSubScreens().Register<RecordingMcpServerNeuron>();
+            var settings = await os.Install<SettingsApp>();
+
+            await settings.Request("navigate", new SettingsNavigate("models", SubPage: "web-tools"));
+            await settings.SendChildCommandAsync($"models/{SettingsControls.WebSearchProvider}", new DigitalBrain.UI.Commands.Select("Searxng"), Brain);
+            await settings.SendChildCommandAsync($"models/{SettingsControls.SearxngUrl}", new Submit(new Dictionary<string, string> { ["url"] = "http://localhost:8888" }), Brain);
+
+            // A URL the rule refuses is shown as the Settings banner and never stored.
+            await settings.SendChildCommandAsync($"models/{SettingsControls.SearxngUrl}", new Submit(new Dictionary<string, string> { ["url"] = "not a url" }), Brain);
+            Assert.NotNull(settings.App.LastRejection);
+            Assert.Equal("set-searxng-url", settings.App.LastRejection!.Operation);
+
+            using (os.Edge.Enter(os.Edge.Person("local", "local", Brain)))
+            {
+                var stored = await os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", "settings")).Read();
+                Assert.Contains(stored.Variables ?? [], v => v.Key == "web.search.searxng-url" && v.Value == "http://localhost:8888");
+            }
+
+            await settings.Request("navigate", new SettingsNavigate("connections"));
+            await settings.SendChildCommandAsync($"connections/{SettingsControls.McpAddForm}", new Submit(new Dictionary<string, string>
+            {
+                ["name"] = "learn",
+                ["url"] = "https://learn.microsoft.com/api/mcp",
+            }), Brain);
+
+            Assert.Equal(new IntoChat.OS.Modules.Mcp.McpConnectionConfig("https://learn.microsoft.com/api/mcp", "learn"), RecordingMcpServerNeuron.LastConnectedConfig);
+            Assert.StartsWith("Connected MCP server 'learn'", settings.App.State.Status, StringComparison.Ordinal);
+            var listed = await settings.ReadChildJsonAsync("connections", Brain);
+            Assert.Contains("\"key\":\"mcp:learn\"", listed, StringComparison.Ordinal);
+            Assert.Contains("https://learn.microsoft.com/api/mcp", listed, StringComparison.Ordinal);
         }
         finally
         {

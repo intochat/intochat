@@ -52,7 +52,7 @@ public sealed record WorkspacePrivacySettingsState(
 
 /// <summary>
 /// Bounded-context Settings sub-screen for Apps, Variables &amp; Secrets, People &amp; Team,
-/// Notifications &amp; Approvals, Keyboard shortcuts, and Danger Zone.
+/// Notifications &amp; Approvals, and Keyboard shortcuts.
 /// </summary>
 [Neuron("settings.workspace")]
 public sealed partial class WorkspacePrivacySettings : AggregateScreen<WorkspacePrivacySettingsState>
@@ -88,20 +88,20 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
     {
         ArgumentNullException.ThrowIfNull(submitted);
         string Val(string field) => submitted.Values.TryGetValue(field, out var v) ? v?.Trim() ?? "" : "";
-        var result = SignalChild switch
+        switch (SignalChild)
         {
-            SettingsControls.FriendHandle => await LookupHandle(new SettingsLookupHandle(Val("handle"))),
-            SettingsControls.FriendRedeem => await RedeemFriendCode(new SettingsRedeemFriendCode(Val("code"))),
-            _ => null,
-        };
-        if (result is null) { return; }
-        if (result.Rejection is { } rejection)
-        {
-            await Publish(new SettingsSubScreenRejected(rejection.Operation, rejection.Rules, rejection.Messages));
-            return;
+            case SettingsControls.FriendHandle:
+                await Report(LookupHandle(new SettingsLookupHandle(Val("handle"))));
+                break;
+            // A friend code is redeemed by Settings, the screen a person acts through on the friends directory (PersonActs).
+            case SettingsControls.FriendRedeem:
+                await Publish(new SettingsRedeemFriendCode(Val("code")));
+                break;
         }
-        await Publish(new SettingsSubScreenNavRequested(result.NavigateSection ?? "team", State.SubPage, Status: result.Status));
     }
+
+    // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
+    private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
 
     public Task<WorkspacePrivacySettingsState> ReadState() => Task.FromResult(State);
 
@@ -143,10 +143,11 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
     }
 
     [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage);
-    [On] public Task OnSetVariable(SettingsSetVariable req) => SetVariable(req);
-    [On] public Task OnRedeemFriendCode(SettingsRedeemFriendCode req) => RedeemFriendCode(req);
-    [On] public Task OnLookupHandle(SettingsLookupHandle req) => LookupHandle(req);
+    [On] public Task OnSetVariable(SettingsSetVariable req) => Report(SetVariable(req));
+    [On] public Task OnLookupHandle(SettingsLookupHandle req) => Report(LookupHandle(req));
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
+
+    [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
 
     [On]
     public async Task OnTeamSynced(SettingsTeamSynced synced)
@@ -172,18 +173,15 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
             TeamError = synced.TeamError,
         });
     }
-    [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
-    [On] public Task OnMintFriendCode(SettingsMintFriendCode _) => MintFriendCode();
-    [On] public Task OnUnfriend(SettingsUnfriend req) => Unfriend(req);
-    [On] public Task OnSetFriendPermission(SettingsSetFriendPermission req) => SetFriendPermission(req);
+
+    [On] public Task OnSetFriendPermission(SettingsSetFriendPermission req) => Report(SetFriendPermission(req));
 
     public async Task<SettingsActionResult> SetVariable(SettingsSetVariable request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("set-variable", SettingsRules.ValidateVariableKey(request.Key)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var key = request.Key!.Trim();
@@ -192,111 +190,6 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
         var vars = (updated.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
         await Show(State with { Section = "variables", Variables = vars });
         return new SettingsActionResult($"Saved variable {key}.", NavigateSection: "variables");
-    }
-
-    public async Task<SettingsActionResult> MintFriendCode()
-    {
-        if (Friends is not { } friends)
-        {
-            await Show(State with { Section = "team", TeamError = "Friends directory is unavailable." });
-            return new SettingsActionResult("Friends directory is unavailable.", NavigateSection: "team");
-        }
-
-        try
-        {
-            var code = await friends.Mint();
-            var roster = await TryReadTeamRosterAsync();
-            await Show(State with
-            {
-                Section = "team",
-                ActiveFriendCode = code.Value,
-                ActiveFriendCodeExpiresAt = Context.Time.GetUtcNow().AddHours(24),
-                TeamRoster = roster,
-                TeamError = null,
-            });
-            return new SettingsActionResult("Minted 24h friend code.", NavigateSection: "team");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Failed to mint 24h friend code.");
-            await Show(State with { Section = "team", TeamError = ex.Message });
-            return new SettingsActionResult(ex.Message, NavigateSection: "team");
-        }
-    }
-
-    public async Task<SettingsActionResult> RedeemFriendCode(SettingsRedeemFriendCode request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var raw = request.Code?.Trim();
-        if (string.IsNullOrWhiteSpace(raw) || !Code.TryParse(raw, out var code))
-        {
-            var rejected = new Rejected("redeem-friend-code", ["invalid_code"], ["Enter a valid 24h friend code to redeem."]);
-            await PublishEphemeral(rejected);
-            return new SettingsActionResult(string.Join(" ", rejected.Messages), rejected);
-        }
-
-        if (Friends is not { } friends)
-        {
-            await Show(State with { Section = "team", TeamError = "Friends directory is unavailable." });
-            return new SettingsActionResult("Friends directory is unavailable.", NavigateSection: "team");
-        }
-
-        try
-        {
-            var added = await friends.Redeem(code);
-            var roster = await TryReadTeamRosterAsync();
-            var label = string.IsNullOrWhiteSpace(added.Name) ? $"@{added.Account.Value}" : added.Name;
-            await Show(State with { Section = "team", TeamRoster = roster, TeamError = null });
-            return new SettingsActionResult($"Connected with {label}.", NavigateSection: "team");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Failed to redeem friend code.");
-            await Show(State with { Section = "team", TeamError = ex.Message });
-            return new SettingsActionResult(ex.Message, NavigateSection: "team");
-        }
-    }
-
-    public async Task<SettingsActionResult> Unfriend(SettingsUnfriend request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var account = request.Account?.Trim();
-        if (string.IsNullOrWhiteSpace(account))
-        {
-            var rejected = new Rejected("unfriend", ["invalid_account"], ["Specify an account to remove."]);
-            await PublishEphemeral(rejected);
-            return new SettingsActionResult(string.Join(" ", rejected.Messages), rejected);
-        }
-
-        if (Friends is not { } friends)
-        {
-            await Show(State with { Section = "team", TeamError = "Friends directory is unavailable." });
-            return new SettingsActionResult("Friends directory is unavailable.", NavigateSection: "team");
-        }
-
-        try
-        {
-            await friends.Unfriend(new AccountId(account));
-            var roster = await TryReadTeamRosterAsync();
-            var prefix = account + ":";
-            var remaining = (State.FriendConnectionGrants ?? []).Where(g => !g.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToArray();
-            await TryPersistFriendGrantsAsync(remaining);
-            await Show(State with
-            {
-                Section = "team",
-                SubPage = string.Equals(State.SubPage, account, StringComparison.OrdinalIgnoreCase) ? null : State.SubPage,
-                TeamRoster = roster,
-                FriendConnectionGrants = remaining,
-                TeamError = null,
-            });
-            return new SettingsActionResult($"Removed {account} from People & Team.", NavigateSection: "team");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Log.LogWarning(ex, "Failed to unfriend account {Account}.", account);
-            await Show(State with { Section = "team", TeamError = ex.Message });
-            return new SettingsActionResult(ex.Message, NavigateSection: "team");
-        }
     }
 
     public async Task<SettingsActionResult> LookupHandle(SettingsLookupHandle request)
@@ -336,8 +229,7 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
         if (string.IsNullOrWhiteSpace(account) || string.IsNullOrWhiteSpace(permission))
         {
             var rejected = new Rejected("set-friend-permission", ["invalid_permission"], ["Specify an account and permission to update."]);
-            await PublishEphemeral(rejected);
-            return new SettingsActionResult(string.Join(" ", rejected.Messages), rejected);
+            return SettingsActionResult.Refused(rejected);
         }
 
         var token = $"{account}:{permission}";
@@ -378,7 +270,6 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
         "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(state, state.SubPage, ChildBuilders),
         "notifications" => SettingsWorkspaceAndSystemView.RenderNotificationsSection(state, ChildBuilders),
         "keyboard" => SettingsWorkspaceAndSystemView.RenderKeyboardSection(),
-        "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(),
         _ => SettingsWorkspaceAndSystemView.RenderAppsSection(state, state.SubPage),
     };
 

@@ -145,6 +145,8 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     {
         var next = State with { Section = section, SubPage = subPage };
         var user = await TryReadUserSettingsAsync();
+        // The catalog's automatic model only stands in when the person never chose a default model of their own.
+        resolveAutomaticModel &= string.IsNullOrWhiteSpace(user?.DefaultModel);
         if (user is not null)
         {
             var vars = (user.Variables ?? []).Where(static v => !string.IsNullOrWhiteSpace(v.Key)).ToArray();
@@ -196,7 +198,10 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage, sync.ResolveAutomaticModel);
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
     [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
-    [On] public Task OnSetBudget(SettingsSetBudget req) => SetBudget(req);
+    [On] public Task OnSetBudget(SettingsSetBudget req) => Report(SetBudget(req));
+
+    // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
+    private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
 
     public async Task<SettingsActionResult> SetBudget(SettingsSetBudget request)
     {
@@ -204,20 +209,16 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         var decision = State.ApplyBudgetCap(request.MonthlyBudgetMicros);
         if (decision.IsRefused)
         {
-            await PublishEphemeral(decision.Rejection!);
-            return new SettingsActionResult(string.Join(" ", decision.Rejection!.Messages), decision.Rejection);
+            return SettingsActionResult.Refused(decision.Rejection!);
         }
 
         var next = decision.Next!;
-        try
+        // A cap the compute neuron refused is no cap: its failure reaches the set-budget caller.
+        if (Compute is { } compute)
         {
-            if (Compute is { } compute)
-            {
-                await compute.SetBudget(request.MonthlyBudgetMicros);
-                next = await ReadComputeSummaryAsync(next);
-            }
+            await compute.SetBudget(request.MonthlyBudgetMicros);
+            next = await ReadComputeSummaryAsync(next);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ComputeNeuron optional."); }
 
         await Show(next);
         return new SettingsActionResult($"Updated monthly compute cap to {next.ComputeBudgetUsd}.", NavigateSection: "billing");
@@ -359,7 +360,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     {
         if (Decision.Check("set-searxng-url", SettingsRules.ValidateSearxngUrlRule(rawUrl)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
+            await Publish(SettingsActionResult.Refused(refused.Rejection).ToOutcome());
             return;
         }
         await SetVariableChoiceAsync(SettingsControls.WebSearxngUrlVariable, rawUrl.Trim(), (s, v) => s with { WebSearxngUrl = v });

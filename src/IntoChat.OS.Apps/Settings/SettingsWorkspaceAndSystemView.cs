@@ -322,11 +322,14 @@ internal static class SettingsWorkspaceAndSystemView
                 sourceNeuronUri: "neuron://local/apps/settings#keyboard")
         ];
 
-    public static Node RenderDangerSection() =>
+    public static Node RenderDangerSection(string? exportedArchiveJson) =>
         Surface(SurfaceKind.Elevated, "Danger zone", "Portable brain archive export/restore and irreversible account actions")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
             VStack(Space.Md)[
                 StatusPill(StatusKind.NeedsYou, "Two-step confirmation enforced on destructive actions"),
+                string.IsNullOrWhiteSpace(exportedArchiveJson)
+                    ? null
+                    : CodeBlock("Exported brain archive", exportedArchiveJson, "json"),
                 HStack(Space.Sm)[
                     PrimaryButton("Export brain archive", "download")
                         .Key("danger:export-brain")

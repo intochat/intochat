@@ -119,7 +119,7 @@ public sealed record GeneralAppearanceState(
 
 /// <summary>
 /// Bounded-context Settings sub-screen for General (Appearance &amp; Regional Preferences),
-/// Desktop &amp; Dock, and portable brain archive export/import.
+/// Desktop &amp; Dock, and the Danger zone with its portable brain archive export/import.
 /// Binds directly to <see cref="IUserSettings"/> (<c>&lt;= 5 [Slot]</c>s, zero mutable grain fields).
 /// </summary>
 [Neuron("settings.general")]
@@ -140,7 +140,12 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
         PreferenceStore = preferenceStore;
     }
 
-    protected override string Title => State.Section == "desktop" ? "Desktop & Dock" : "General";
+    protected override string Title => State.Section switch
+    {
+        "desktop" => "Desktop & Dock",
+        "danger" => "Danger zone",
+        _ => "General",
+    };
 
     private ILogger Log => GetLogger();
 
@@ -159,9 +164,13 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     }
 
     [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage);
-    [On] public Task OnReloadPreferences(SettingsReloadPreferences _) => ReloadPreferences();
-    [On] public Task OnExportBrain(SettingsExportBrain _) => ExportBrain();
-    [On] public Task OnImportBrain(SettingsImportBrain req) => ImportBrain(req);
+    [On] public Task OnReloadPreferences(SettingsReloadPreferences _) => Report(ReloadPreferences());
+    [On] public Task OnExportBrain(SettingsExportBrain _) => Report(ExportBrain());
+    [On] public Task OnImportBrain(SettingsImportBrain req) => Report(ImportBrain(req));
+    [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
+
+    // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
+    private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
 
     public async Task<SettingsActionResult> Sync(string section, string? subPage)
     {
@@ -179,7 +188,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     public Task<GeneralAppearanceState> ReadState() => Task.FromResult(State);
 
     [On]
-    public Task OnSavePreferences(SettingsSavePreferences request) => SavePreferences(request);
+    public Task OnSavePreferences(SettingsSavePreferences request) => Report(SavePreferences(request));
 
     public async Task<SettingsActionResult> SavePreferences(SettingsSavePreferences request)
     {
@@ -203,8 +212,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
             request.DesktopTone);
         if (check.IsRefused)
         {
-            await PublishEphemeral(check.Rejection!);
-            return new SettingsActionResult(string.Join(" ", check.Rejection!.Messages), check.Rejection);
+            return SettingsActionResult.Refused(check.Rejection!);
         }
 
         if (new[]
@@ -226,7 +234,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     public async Task<SettingsActionResult> ExportBrain()
     {
         var brainId = ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable for export."))?.Value ?? string.Empty;
-        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, Profile!, SynapseStudio!, Posts);
+        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, RequireProfile(), RequireSynapseStudio(), Posts);
         var json = PortableBrainArchive.ToJson(snapshot);
         await Show(State with { ExportedArchiveJson = json });
         return new SettingsActionResult(
@@ -240,13 +248,12 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
         ArgumentNullException.ThrowIfNull(request);
         if (Decision.Check("import-brain", SettingsRules.HasPortableArchiveRule(request.ArchiveJson, State.ExportedArchiveJson)) is { } refused)
         {
-            await PublishEphemeral(refused.Rejection);
-            return new SettingsActionResult(string.Join(" ", refused.Rejection.Messages), refused.Rejection);
+            return SettingsActionResult.Refused(refused.Rejection);
         }
 
         var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? State.ExportedArchiveJson! : request.ArchiveJson;
         var snapshot = PortableBrainArchive.FromJson(archiveJson);
-        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, Profile!, SynapseStudio!, Posts);
+        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, RequireProfile(), RequireSynapseStudio(), Posts);
         var user = await UserSettings.Read();
         var next = State.HydrateFrom(user, archiveJson: archiveJson);
         await Show(next);
@@ -296,7 +303,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
                 => new SettingsSavePreferences(BarLayout: changed.Id),
             _ => null,
         };
-        return save is null ? Task.CompletedTask : SavePreferences(save);
+        return save is null ? Task.CompletedTask : Report(SavePreferences(save));
     }
 
     [On]
@@ -309,17 +316,24 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
         }
 
         string? Val(string field) => submitted.Values.TryGetValue(field, out var v) && !string.IsNullOrWhiteSpace(v) ? v.Trim() : null;
-        return SavePreferences(new SettingsSavePreferences(
+        return Report(SavePreferences(new SettingsSavePreferences(
             DisplayName: Val("displayName"),
             Language: Val("language"),
             TimeZone: Val("timeZone"),
-            DateFormat: Val("dateFormat")));
+            DateFormat: Val("dateFormat"))));
     }
 
-    protected override Node Render(GeneralAppearanceState state)
-        => state.Section == "desktop"
-            ? SettingsGeneralAndDevicesView.RenderDesktopSection(state, ChildBuilders)
-            : SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders);
+    protected override Node Render(GeneralAppearanceState state) => state.Section switch
+    {
+        "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state, ChildBuilders),
+        "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state.ExportedArchiveJson),
+        _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders),
+    };
+
+    // The archive spans the profile and the deployed units: a host without them cannot export or restore one.
+    private IProfile RequireProfile() => Profile ?? throw new InvalidOperationException("The profile is unavailable, so the brain archive cannot be exported or restored.");
+
+    private ISynapseStudio RequireSynapseStudio() => SynapseStudio ?? throw new InvalidOperationException("Synapse Studio is unavailable, so the brain archive cannot be exported or restored.");
 
     private async Task<UserSettingsState?> TryReadUserSettingsAsync()
     {

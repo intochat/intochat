@@ -9,7 +9,14 @@ public sealed record SettingsActionResult(
     Rejected? Rejection = null,
     string? NavigateSection = null,
     string? NavigateSubPage = null,
-    string? NavigateSheet = null);
+    string? NavigateSheet = null)
+{
+    public static SettingsActionResult Refused(Rejected rejection) => new(string.Join(" ", rejection.Messages), rejection);
+
+    public SettingsSubScreenOutcome ToOutcome() => Rejection is { } rejected
+        ? new SettingsSubScreenOutcome(Status, Operation: rejected.Operation, Rules: rejected.Rules, Messages: rejected.Messages)
+        : new SettingsSubScreenOutcome(Status, NavigateSection, NavigateSubPage, NavigateSheet);
+}
 
 public sealed record SettingsModelChoice(
     string Id,
