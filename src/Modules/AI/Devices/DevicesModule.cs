@@ -123,7 +123,6 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetRequiredService<TimeProvider>(),
             sp.GetService<IConnectedComputeTransport>(),
             sp.GetService<global::Microsoft.Extensions.Logging.ILogger<ConnectedComputeRouter>>()));
-        services.TryAddSingleton<IntoChat.OS.Modules.Apps.Flows.IConnectedCandidateRelay, ConnectedCandidateRelayBridge>();
         services.TryAddSingleton<ClientCodeSandboxConsentStore>(static sp =>
         {
             var compute = sp.GetService<IOptionsMonitor<DevicesOptions>>()?.CurrentValue.Compute;

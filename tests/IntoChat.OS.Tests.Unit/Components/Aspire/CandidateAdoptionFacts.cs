@@ -6,6 +6,8 @@ using IntoChat.Aspire.Deployment;
 using IntoChat.Aspire.Verification;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Aspire;
+using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Tests.Support.Fakes;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
@@ -16,17 +18,18 @@ public sealed class CandidateAdoptionFacts
     [Fact]
     public async Task Promote_MovesLiveRef_RestartsCluster_AndFinishes()
     {
-        const string oldSha = "old0001";
-        const string newSha = "new0002";
+        const string oldSha = "0dd0001";
+        const string newSha = "0ee0002";
 
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
 
-        var candidateHost = new FakeCandidateHost(oldSha);
+        var git = new FakeCandidateGit(oldSha);
+        var runtime = new FakeCandidateRuntime();
         var verifier = new FakeCandidateVerifier();
         var clusterHost = new FakeClusterHost(oldSha);
 
-        await using var os = CreateOs(candidateHost, verifier, clusterHost);
+        await using var os = CreateOs(git, runtime, verifier, clusterHost);
 
         // Initial deployment activation observes oldSha.
         var deploymentId = new NeuronId(Brain, "aspire.deployment", IDeployment.Relative);
@@ -52,8 +55,8 @@ public sealed class CandidateAdoptionFacts
         Assert.Equal(CandidateStage.Promoting, promoting.Stage);
 
         // Commit moved live ref to newSha, and deployment called SetLive + RestartSilos.
-        Assert.Equal(newSha, candidateHost.LiveRefSha);
-        Assert.Contains(newSha, candidateHost.CommittedShas);
+        Assert.Equal(newSha, git.Live);
+        Assert.Contains(newSha, git.Committed);
         Assert.Contains(newSha, clusterHost.SetLiveCalls);
         Assert.Equal(1, clusterHost.RestartSilosCount);
 
@@ -68,23 +71,24 @@ public sealed class CandidateAdoptionFacts
 
         var promoted = await os.Get<ICandidate>(candidateId).Read();
         Assert.Equal(CandidateStage.Promoted, promoted.Stage);
-        Assert.Contains(newSha, candidateHost.RemovedShas);
+        Assert.Contains(newSha, runtime.RemovedShas);
     }
 
     [Fact]
     public async Task FailedHealthCheckAfterPromote_AbandonsAndRestoresPreviousLiveRef()
     {
-        const string oldSha = "old0001";
-        const string newSha = "new0002";
+        const string oldSha = "0dd0001";
+        const string newSha = "0ee0002";
 
         using var caller = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
 
-        var candidateHost = new FakeCandidateHost(oldSha);
+        var git = new FakeCandidateGit(oldSha);
+        var runtime = new FakeCandidateRuntime();
         var verifier = new FakeCandidateVerifier();
         var clusterHost = new FakeClusterHost(oldSha);
 
-        await using var os = CreateOs(candidateHost, verifier, clusterHost);
+        await using var os = CreateOs(git, runtime, verifier, clusterHost);
 
         var deploymentId = new NeuronId(Brain, "aspire.deployment", IDeployment.Relative);
         var initialDeployment = await os.Get<IDeployment>(deploymentId).Read();
@@ -100,7 +104,7 @@ public sealed class CandidateAdoptionFacts
 
         var promoting = await candidate.Promote();
         Assert.Equal(CandidateStage.Promoting, promoting.Stage);
-        Assert.Equal(newSha, candidateHost.LiveRefSha);
+        Assert.Equal(newSha, git.Live);
         Assert.Equal(1, clusterHost.RestartSilosCount);
 
         // Simulate a failed post-promote health check: the cluster comes back on oldSha instead of newSha.
@@ -115,19 +119,21 @@ public sealed class CandidateAdoptionFacts
         // Reconcile called Abandon -> Uncommit, restoring the live ref back to oldSha and marking candidate Failed.
         var abandoned = await os.Get<ICandidate>(candidateId).Read();
         Assert.Equal(CandidateStage.Failed, abandoned.Stage);
-        Assert.Contains(newSha, candidateHost.UncommittedShas);
-        Assert.Equal(oldSha, candidateHost.LiveRefSha);
-        Assert.Contains(newSha, candidateHost.RemovedShas);
+        Assert.Contains(newSha, git.Uncommitted);
+        Assert.Equal(oldSha, git.Live);
+        Assert.Contains(newSha, runtime.RemovedShas);
     }
 
     private static TestOS CreateOs(
-        FakeCandidateHost candidateHost,
+        FakeCandidateGit git,
+        FakeCandidateRuntime runtime,
         FakeCandidateVerifier verifier,
         FakeClusterHost clusterHost)
     {
         var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton<ICandidateHost>(candidateHost)
+            .AddSingleton(new CandidateWorkspace(git, _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-adoption", ".intochat-os"))))
+            .AddSingleton<ICandidateRuntime>(runtime)
             .AddSingleton<ICandidateVerifier>(verifier)
             .AddSingleton<IClusterHost>(clusterHost)
             .AddSingleton<IClusterMembershipFeed>(new FakeClusterMembershipFeed());
@@ -141,19 +147,9 @@ public sealed class CandidateAdoptionFacts
         return os;
     }
 
-    private sealed class FakeCandidateHost(string initialLiveSha) : ICandidateHost
+    private sealed class FakeCandidateRuntime : ICandidateRuntime
     {
-        private readonly Dictionary<string, string> _previousBySha = new(StringComparer.Ordinal);
-
-        public string LiveRefSha { get; private set; } = initialLiveSha;
-        public List<string> CommittedShas { get; } = [];
-        public List<string> UncommittedShas { get; } = [];
         public List<string> RemovedShas { get; } = [];
-
-        public Task<PreparedCandidate> Prepare(string baseSha, string summary, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-            => Task.FromResult(new PreparedCandidate("prepared", "/tmp/worktree"));
-
-        public Task BuildGate(string sha, CancellationToken ct) => Task.CompletedTask;
 
         public Task<string> Publish(string sha, CancellationToken ct) => Task.FromResult($"/tmp/builds/{sha}");
 
@@ -164,32 +160,6 @@ public sealed class CandidateAdoptionFacts
                 $"candidate-{sha}"));
 
         public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) => Task.CompletedTask;
-
-        public Task<string?> Commit(string sha, CancellationToken ct)
-        {
-            var previous = LiveRefSha;
-            _previousBySha[sha] = previous;
-            LiveRefSha = sha;
-            CommittedShas.Add(sha);
-            return Task.FromResult<string?>(previous);
-        }
-
-        public Task Uncommit(string sha, string? previous, CancellationToken ct)
-        {
-            UncommittedShas.Add(sha);
-            if (string.Equals(LiveRefSha, sha, StringComparison.Ordinal))
-            {
-                if (!string.IsNullOrWhiteSpace(previous))
-                {
-                    LiveRefSha = previous;
-                }
-                else if (_previousBySha.TryGetValue(sha, out var parent))
-                {
-                    LiveRefSha = parent;
-                }
-            }
-            return Task.CompletedTask;
-        }
 
         public Task Remove(string sha, CancellationToken ct)
         {

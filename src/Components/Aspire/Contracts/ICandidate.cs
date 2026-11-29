@@ -1,9 +1,11 @@
 using DigitalBrain.Contracts;
+using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.Aspire;
 
 public enum CandidateStage { Proposed, Queued, Building, Starting, Healthy, Verifying, Verified, Promoting, Promoted, Discarded, Failed }
 
+// The runtime a candidate boots on. ConnectedDevice is an alias of AgentDevSlots kept so stored configuration still binds.
 public enum CandidateHostMode { Process = 1, AgentDevSlots = 2, AcaJob = 3, ConnectedDevice = 4 }
 
 public sealed record CandidateEndpoints(string Mcp, string Ui);

@@ -164,7 +164,7 @@ internal sealed class CandidateProcessHandle : IDisposable
 
 // Runs each candidate as an isolated headless local OS process on a dynamically allocated
 // loopback TCP port (never 5080/5081) with an isolated temp home (never ~/.intochat).
-internal sealed class ProcessCandidateHost : ICandidateHost
+internal sealed class ProcessCandidateHost : ICandidateRuntime
 {
     private const string OsProject = "src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj";
     private const int LiveHttpPort = 5080;
@@ -175,7 +175,6 @@ internal sealed class ProcessCandidateHost : ICandidateHost
     private readonly IProcessRunner _processes;
     private readonly Func<CancellationToken, Task<string>> _workdir;
     private readonly Func<CancellationToken, Task<CandidateSecrets>> _secrets;
-    private readonly CandidateGitWorkspace _workspace;
     private readonly IConfiguration? _live;
     private readonly Func<ProcessStartInfo, CandidateProcessHandle> _launcher;
     private readonly Func<int> _portAllocator;
@@ -186,8 +185,7 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         string Sha,
         CandidateProcessHandle Process,
         int HttpPort,
-        string HomeDirectory,
-        string WorktreeDirectory);
+        string HomeDirectory);
 
     public ProcessCandidateHost(
         IModuleIntegrations<AspireModule> integrations,
@@ -216,22 +214,10 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
         _workdir = workdir ?? throw new ArgumentNullException(nameof(workdir));
         _secrets = secrets ?? (_ => Task.FromResult(new CandidateSecrets(new Dictionary<string, string>())));
-        _workspace = new CandidateGitWorkspace(_processes, _workdir);
         _live = configuration;
         _launcher = launcher ?? CandidateProcessHandle.Start;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         _portAllocator = portAllocator ?? AllocateEphemeralLoopbackPort;
-    }
-
-    public Task<PreparedCandidate> Prepare(string baseSha, string summary, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-        => _workspace.Prepare(baseSha, summary, files, ct);
-
-    public async Task BuildGate(string sha, CancellationToken ct)
-    {
-        Checked(sha);
-        var root = await _workdir(ct).ConfigureAwait(false);
-        var worktree = WorktreeOf(root, sha);
-        await _workspace.Dotnet("gate", worktree, ct, "build", OsProject, "-c", "Release", "--nologo").ConfigureAwait(false);
     }
 
     public async Task<string> Publish(string sha, CancellationToken ct)
@@ -241,7 +227,7 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         var worktree = WorktreeOf(root, sha);
         var build = Path.Combine(root, "builds", sha);
         var output = Path.Combine(build, "os");
-        await _workspace.Dotnet("publish", worktree, ct, "publish", OsProject, "-c", "Release", "-o", output, "--nologo").ConfigureAwait(false);
+        await Dotnet(_processes, "publish", worktree, ct, "publish", OsProject, "-c", "Release", "-o", output, "--nologo").ConfigureAwait(false);
         return build;
     }
 
@@ -270,7 +256,7 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         ChildEnvironmentPolicy.Scrub(startInfo);
         if (_live is not null)
         {
-            foreach (var (key, value) in CandidateGitWorkspace.CopySafeHostConfiguration(_live, rewriteLoopbackForContainer: false))
+            foreach (var (key, value) in CopySafeHostConfiguration(_live, rewriteLoopbackForContainer: false))
             {
                 startInfo.Environment[key] = value;
             }
@@ -300,7 +286,7 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         try
         {
             process = _launcher(startInfo);
-            var tracked = new TrackedProcess(sha, process, httpPort, candidateHome, WorktreeOf(root, sha));
+            var tracked = new TrackedProcess(sha, process, httpPort, candidateHome);
             if (!_tracked.TryAdd(sha, tracked))
             {
                 StopAndDispose(process);
@@ -380,23 +366,15 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         }
     }
 
-    public Task<string?> Commit(string sha, CancellationToken ct)
-        => _workspace.Commit(sha, ct);
-
-    public Task Uncommit(string sha, string? previous, CancellationToken ct)
-        => _workspace.Uncommit(sha, previous, ct);
-
     public async Task Remove(string sha, CancellationToken ct)
     {
         Checked(sha);
         var root = await _workdir(ct).ConfigureAwait(false);
         var homeDir = Path.GetFullPath(Path.Combine(root, "homes", sha));
-        var worktreeDir = WorktreeOf(root, sha);
 
         if (_tracked.TryRemove(sha, out var tracked))
         {
             homeDir = tracked.HomeDirectory;
-            worktreeDir = tracked.WorktreeDirectory;
             await StopAndConfirmExitedAsync(tracked.Process, ct).ConfigureAwait(false);
             tracked.Process.Dispose();
         }
@@ -404,11 +382,6 @@ internal sealed class ProcessCandidateHost : ICandidateHost
         if (Directory.Exists(homeDir))
         {
             await DeleteDirectoryWithRetryAsync(homeDir, ct).ConfigureAwait(false);
-        }
-
-        if (Directory.Exists(worktreeDir))
-        {
-            await _workspace.RemoveWorktree(root, worktreeDir, ct).ConfigureAwait(false);
         }
     }
 
@@ -426,6 +399,9 @@ internal sealed class ProcessCandidateHost : ICandidateHost
     }
 
     internal bool TryGetTracked(string sha, out TrackedProcess? tracked) => _tracked.TryGetValue(sha, out tracked);
+
+    // Whether Run started sha here: another runtime that fell back to this one routes its later calls by it.
+    internal bool Runs(string sha) => _tracked.ContainsKey(sha);
 
     private int AllocateSafeLoopbackPort()
     {

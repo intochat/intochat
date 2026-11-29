@@ -25,6 +25,25 @@ public sealed class GitFacts
     }
 
     [Fact]
+    public async Task EveryCommandRunsWithoutACredentialPromptOrSystemConfig()
+    {
+        var runner = new RecordingRunner();
+        runner.Answer(new HostProcessResult(0, "abc1234", ""), new HostProcessResult(1, "", ""));
+        var git = new Git(runner, Repository);
+
+        await git.ShortSha("wt", TestContext.Current.CancellationToken);
+        await git.Resolve("refs/intochat-os/live", TestContext.Current.CancellationToken);
+
+        Assert.All(runner.Environments, environment =>
+        {
+            Assert.NotNull(environment);
+            Assert.Equal("0", environment["GIT_TERMINAL_PROMPT"]);
+            Assert.Equal("1", environment["GIT_CONFIG_NOSYSTEM"]);
+        });
+        Assert.Equal(2, runner.Environments.Count);
+    }
+
+    [Fact]
     public async Task AFailingCommandThrowsWithItsCommandLineAndStderr()
     {
         var runner = new RecordingRunner();
@@ -114,6 +133,7 @@ public sealed class GitFacts
         private HostProcessResult _last = new(0, "", "");
 
         public List<Call> Calls { get; } = [];
+        public List<IReadOnlyDictionary<string, string>?> Environments { get; } = [];
 
         public void Answer(params HostProcessResult[] results)
         {
@@ -123,6 +143,7 @@ public sealed class GitFacts
         public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
         {
             Calls.Add(new Call(file, args, workingDirectory));
+            Environments.Add(environment);
             if (_answers.Count > 0) { _last = _answers.Dequeue(); }
             return Task.FromResult(_last);
         }

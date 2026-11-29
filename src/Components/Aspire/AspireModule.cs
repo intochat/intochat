@@ -7,6 +7,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Aspire;
 
@@ -58,28 +60,21 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
             return new Candidates.CandidateSlotLeasePool(options.ToSlotPoolOptions());
         });
 
+        services.TryAddSingleton<Candidates.CandidateWorkspace>();
         services.TryAddSingleton<Candidates.ProcessCandidateHost>();
         services.TryAddSingleton<Candidates.IAcaJobTokenProvider, Candidates.DefaultAzureAcaJobTokenProvider>();
 
         var modeValue = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(ManifestName))[nameof(AspireOptions.CandidateHostMode)];
-        var parsedMode = Enum.TryParse<CandidateHostMode>(modeValue, ignoreCase: true, out var hostMode)
-            ? hostMode
-            : CandidateHostMode.AgentDevSlots;
-        switch (parsedMode)
+        switch (RuntimeMode(modeValue))
         {
             case CandidateHostMode.Process:
-                services.TryAddSingleton<Candidates.ICandidateHost>(static sp => sp.GetRequiredService<Candidates.ProcessCandidateHost>());
+                services.TryAddSingleton<Candidates.ICandidateRuntime>(static sp => sp.GetRequiredService<Candidates.ProcessCandidateHost>());
                 break;
             case CandidateHostMode.AcaJob:
-                services.TryAddSingleton<Candidates.ICandidateHost, Candidates.AcaJobCandidateHost>();
-                break;
-            case CandidateHostMode.ConnectedDevice:
-                services.TryAddSingleton<Candidates.AgentDevSlotsCandidateHost>();
-                services.TryAddSingleton<Candidates.ConnectedDeviceCandidateHost>();
-                services.TryAddSingleton<Candidates.ICandidateHost>(static sp => sp.GetRequiredService<Candidates.ConnectedDeviceCandidateHost>());
+                services.TryAddSingleton<Candidates.ICandidateRuntime, Candidates.AcaJobCandidateHost>();
                 break;
             default:
-                services.TryAddSingleton<Candidates.ICandidateHost, Candidates.AgentDevSlotsCandidateHost>();
+                services.TryAddSingleton<Candidates.ICandidateRuntime, Candidates.AgentDevSlotsCandidateHost>();
                 break;
         }
 
@@ -90,4 +85,21 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         // The Aspire app (Screens/AspireApp) ships with this component.
         services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
     }
+
+    // ConnectedDevice was a mode that ran every candidate on AgentDevSlots and only logged whether a Paired PC was online;
+    // Paired-PC engineering runs through the engineering compute lane instead. The value stays so stored configuration binds.
+    internal static CandidateHostMode RuntimeMode(string? configured)
+    {
+        var mode = Enum.TryParse<CandidateHostMode>(configured, ignoreCase: true, out var parsed) ? parsed : CandidateHostMode.AgentDevSlots;
+        if (mode != CandidateHostMode.ConnectedDevice) { return mode; }
+        if (Interlocked.Exchange(ref connectedDeviceWarned, 1) == 0)
+        {
+            OsConsoleLog.For<AspireModule>().LogWarning(
+                "Aspire CandidateHostMode {Configured} runs candidates on {Mode}; set CandidateHostMode to {Mode}.",
+                CandidateHostMode.ConnectedDevice, CandidateHostMode.AgentDevSlots, CandidateHostMode.AgentDevSlots);
+        }
+        return CandidateHostMode.AgentDevSlots;
+    }
+
+    private static int connectedDeviceWarned;
 }

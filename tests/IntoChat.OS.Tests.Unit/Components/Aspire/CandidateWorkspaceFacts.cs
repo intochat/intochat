@@ -9,11 +9,11 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
-public sealed class CandidateGitWorkspaceFacts : IDisposable
+public sealed class CandidateWorkspaceFacts : IDisposable
 {
     private readonly string _workdir;
 
-    public CandidateGitWorkspaceFacts()
+    public CandidateWorkspaceFacts()
     {
         _workdir = Path.Combine(Path.GetTempPath(), "intochat-git-ws-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workdir);
@@ -36,11 +36,45 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
         }
     }
 
+    // One gate for every runtime: each changed file's project is built, then the test projects beside it run.
+    [Fact]
+    public async Task BuildGate_BuildsTheChangedProjectsAndRunsTheTestsBesideThem()
+    {
+        const string sha = "abc1234";
+        var worktree = Path.Combine(_workdir, "worktrees", sha);
+        Directory.CreateDirectory(Path.Combine(worktree, "src", "Thing"));
+        File.WriteAllText(Path.Combine(worktree, "src", "Thing", "Thing.csproj"), "<Project />");
+        Directory.CreateDirectory(Path.Combine(worktree, "src", "tests", "Thing.Tests"));
+        File.WriteAllText(Path.Combine(worktree, "src", "tests", "Thing.Tests", "Thing.Tests.csproj"), "<Project />");
+        var git = new IntoChat.OS.Tests.Support.Fakes.FakeCandidateGit { Changed = ["src/Thing/Code.cs", "README.md"] };
+
+        await new CandidateWorkspace(git, _ => Task.FromResult(_workdir)).BuildGate(sha, Ct);
+
+        Assert.Equal($"gate {sha}", Assert.Single(git.Calls));
+        Assert.Equal(
+            [
+                ["build", Path.Combine(worktree, "src", "Thing", "Thing.csproj")],
+                ["test", "--project", Path.Combine(worktree, "src", "tests", "Thing.Tests")],
+            ],
+            git.Dotnet);
+    }
+
+    [Fact]
+    public async Task BuildGate_FailsAtTheGateStageWhenTheDiffCannotBeRead()
+    {
+        var git = new IntoChat.OS.Tests.Support.Fakes.FakeCandidateGit { FailAt = "gate" };
+
+        var error = await Assert.ThrowsAsync<CandidateHostException>(() => new CandidateWorkspace(git, _ => Task.FromResult(_workdir)).BuildGate("abc1234", Ct));
+
+        Assert.Equal("gate", error.Stage);
+        Assert.Empty(git.Dotnet);
+    }
+
     [Fact]
     public async Task Prepare_StagesFilesCommitsAndMovesWorktree()
     {
         var runner = new RecordingGitRunner(shortSha: "abc1234");
-        var workspace = new CandidateGitWorkspace(runner, _ => Task.FromResult(_workdir));
+        var workspace = new CandidateWorkspace(runner, _ => Task.FromResult(_workdir));
 
         var prepared = await workspace.Prepare(
             "deadbeef",
@@ -59,7 +93,7 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
     public async Task Prepare_RejectsPathTraversalAndRemovesStagingWorktree()
     {
         var runner = new RecordingGitRunner(shortSha: "abc1234");
-        var workspace = new CandidateGitWorkspace(runner, _ => Task.FromResult(_workdir));
+        var workspace = new CandidateWorkspace(runner, _ => Task.FromResult(_workdir));
 
         var ex = await Assert.ThrowsAsync<CandidateHostException>(() =>
             workspace.Prepare(
@@ -81,26 +115,26 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
             ResolvedTargetSha = "abc1234567890abcdef1234567890abcdef12345",
             ResolvedCurrentRef = "01234567890abcdef1234567890abcdef1234567",
         };
-        var workspace = new CandidateGitWorkspace(runner, _ => Task.FromResult(_workdir));
+        var workspace = new CandidateWorkspace(runner, _ => Task.FromResult(_workdir));
 
         var previous = await workspace.Commit("abc1234", Ct);
         Assert.Equal("01234567890abcdef1234567890abcdef1234567", previous);
-        Assert.Contains(runner.Calls, c => c.Args.Contains("update-ref") && c.Args.Contains(CandidateGitWorkspace.LiveRef) && c.Args.Contains(runner.ResolvedTargetSha));
+        Assert.Contains(runner.Calls, c => c.Args.Contains("update-ref") && c.Args.Contains(CandidateWorkspace.LiveRef) && c.Args.Contains(runner.ResolvedTargetSha));
 
         await workspace.Uncommit("abc1234", previous, Ct);
-        Assert.Contains(runner.Calls, c => c.Args.Contains("update-ref") && c.Args.Contains(CandidateGitWorkspace.LiveRef) && c.Args.Contains(previous!));
+        Assert.Contains(runner.Calls, c => c.Args.Contains("update-ref") && c.Args.Contains(CandidateWorkspace.LiveRef) && c.Args.Contains(previous!));
     }
 
     [Fact]
     public void CopySafeHostConfiguration_CopiesSafeSectionsRewritesOtlpAndScrubsSecretsAndCustodyKeys()
     {
         var aspireSection = ModuleConfiguration.ModuleOptionsSection("aspire");
-        var cadenceKey = CandidateGitWorkspace.ExportCadence[0];
+        var cadenceKey = CandidateWorkspace.ExportCadence[0];
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [$"{aspireSection}:CommandTimeout"] = "00:02:00",
-                [CandidateGitWorkspace.AspNetCoreEnvironmentKey] = "Staging",
+                [CandidateWorkspace.AspNetCoreEnvironmentKey] = "Staging",
                 [CandidateEnvironment.OtlpHttpEndpoint] = "http://localhost:18889",
                 [cadenceKey] = "500",
                 [IntoChatOSNames.MasterKeyConfigurationKey] = "host-master-secret",
@@ -115,13 +149,13 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
             })
             .Build();
 
-        var containerEnv = CandidateGitWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: true);
-        Assert.Equal("00:02:00", containerEnv[CandidateGitWorkspace.Env($"{aspireSection}:CommandTimeout")]);
-        Assert.Equal("Staging", containerEnv[CandidateGitWorkspace.AspNetCoreEnvironmentKey]);
-        Assert.Equal("Open", containerEnv[CandidateGitWorkspace.Env(AuthKeys.Posture)]);
-        Assert.Equal("true", containerEnv[CandidateGitWorkspace.Env(AuthKeys.AllowOpenOnNetwork)]);
-        Assert.Equal("http://host.docker.internal:18889", containerEnv[CandidateGitWorkspace.OtlpExporterEndpointKey]);
-        Assert.Equal("http/protobuf", containerEnv[CandidateGitWorkspace.OtlpExporterProtocolKey]);
+        var containerEnv = CandidateWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: true);
+        Assert.Equal("00:02:00", containerEnv[CandidateWorkspace.Env($"{aspireSection}:CommandTimeout")]);
+        Assert.Equal("Staging", containerEnv[CandidateWorkspace.AspNetCoreEnvironmentKey]);
+        Assert.Equal("Open", containerEnv[CandidateWorkspace.Env(AuthKeys.Posture)]);
+        Assert.Equal("true", containerEnv[CandidateWorkspace.Env(AuthKeys.AllowOpenOnNetwork)]);
+        Assert.Equal("http://host.docker.internal:18889", containerEnv[CandidateWorkspace.OtlpExporterEndpointKey]);
+        Assert.Equal("http/protobuf", containerEnv[CandidateWorkspace.OtlpExporterProtocolKey]);
         Assert.Equal("500", containerEnv[cadenceKey]);
 
         // Every host custody key and ambient secret must be excluded.
@@ -136,9 +170,9 @@ public sealed class CandidateGitWorkspaceFacts : IDisposable
         Assert.False(containerEnv.ContainsKey("DOCKER_AUTH_CONFIG"));
 
         // Local process mode preserves loopback OTLP endpoint and does not enable AllowOpenOnNetwork.
-        var processEnv = CandidateGitWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: false);
-        Assert.Equal("http://localhost:18889", processEnv[CandidateGitWorkspace.OtlpExporterEndpointKey]);
-        Assert.False(processEnv.ContainsKey(CandidateGitWorkspace.Env(AuthKeys.AllowOpenOnNetwork)));
+        var processEnv = CandidateWorkspace.CopySafeHostConfiguration(config, rewriteLoopbackForContainer: false);
+        Assert.Equal("http://localhost:18889", processEnv[CandidateWorkspace.OtlpExporterEndpointKey]);
+        Assert.False(processEnv.ContainsKey(CandidateWorkspace.Env(AuthKeys.AllowOpenOnNetwork)));
     }
 
     private sealed record RecordedCall(string File, string[] Args);

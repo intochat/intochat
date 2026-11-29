@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -154,9 +155,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         var planner = new FakeEngineerPlanner();
         var harnessImpl = new FakeEngineeringHarness();
         var buildVerifier = new FakeBuildVerifier(succeeded: true);
-        var fakeCandidateHost = new FakeCandidateHost();
+        var fakeCandidateHost = new FakeCandidateRuntime();
         using var okHttp = new HttpClient(new StubLiveHttpHandler());
-        var liveVerifier = new CandidateLiveVerifier(fakeCandidateHost, okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var liveVerifier = new CandidateLiveVerifier(Workspace(), fakeCandidateHost, okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
 
         var localExecutor = new LocalConnectedEngineeringExecutor(
             workTree,
@@ -235,7 +236,7 @@ public sealed class ConnectedEngineeringPlane2Facts
     }
 
     [Fact]
-    public async Task ConnectedDeviceCandidateHostAndEngineerRunsNeuronRouteToTier1AndFallBackCleanly()
+    public async Task EngineerRunsNeuronRoutesToTier1PairedPcAndFallsBackWhenItGoesOffline()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
         const string sha = "abcdef0123456789abcdef0123456789abcdef01";
@@ -291,11 +292,6 @@ public sealed class ConnectedEngineeringPlane2Facts
                 AllowConnectedEngineering: false),
             Ct);
 
-        var bridge = new ConnectedCandidateRelayBridge(router);
-        var fallbackHost = new FakeCandidateHost();
-        var candidateHost = new ConnectedDeviceCandidateHost(fallbackHost, bridge, OwnerBrain);
-
-        Assert.Null(await candidateHost.TryResolveTier1DeviceAsync(OwnerBrain, Ct));
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct)).Target);
 
         // 2. Register an eligible online Paired PC advertising AllowConnectedEngineering == true -> Tier 1 selected!
@@ -315,10 +311,9 @@ public sealed class ConnectedEngineeringPlane2Facts
                 AllowConnectedEngineering: true),
             Ct);
 
-        var tier1 = await candidateHost.TryResolveTier1DeviceAsync(OwnerBrain, Ct);
-        Assert.NotNull(tier1);
-        Assert.Equal("pc-eng-1", tier1!.MachineId);
-        Assert.Equal(1, candidateHost.Tier1HitCount);
+        var tier1 = await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct);
+        Assert.Equal(ComputeExecutionTarget.ConnectedClient, tier1.Target);
+        Assert.Equal("pc-eng-1", tier1.Node?.MachineId);
 
         // 3. Cloud EngineerRunsNeuron routes StartEngineerRun to Tier 1 Paired PC with PauseAtApprovalGate == true.
         await using var services = new ServiceCollection()
@@ -347,14 +342,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         Assert.NotNull(capturedRequest);
         Assert.True(capturedRequest!.PauseAtApprovalGate);
 
-        // 4. When Paired PC goes offline, Tier 1 probe returns null and ConnectedDeviceCandidateHost falls back cleanly.
+        // 4. When the Paired PC goes offline, engineering routes back to the cloud sandbox.
         await router.MarkOfflineAsync(OwnerBrain, "pc-eng-1", Ct);
-        Assert.Null(await candidateHost.TryResolveTier1DeviceAsync(OwnerBrain, Ct));
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct)).Target);
-
-        // CandidateHost lifecycle cleanly delegates to fallback host when Tier 1 is offline.
-        _ = await candidateHost.Publish("abcdef012345", Ct);
-        Assert.Contains("publish:abcdef012345", fallbackHost.Calls);
     }
 
     [Fact]
@@ -485,9 +475,9 @@ public sealed class ConnectedEngineeringPlane2Facts
 
         // 2. Hardcodes PausedAtApprovalGate == true even when request sets PauseAtApprovalGate == false.
         var okWorkTree = new FakeWorkTree(validSha);
-        var fakeCandidateHost = new FakeCandidateHost();
+        var fakeCandidateHost = new FakeCandidateRuntime();
         using var okHttp = new HttpClient(new StubLiveHttpHandler());
-        var liveVerifier = new CandidateLiveVerifier(fakeCandidateHost, okHttp, healthBudget: TimeSpan.FromSeconds(5));
+        var liveVerifier = new CandidateLiveVerifier(Workspace(), fakeCandidateHost, okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
         var okExecutor = new LocalConnectedEngineeringExecutor(
             okWorkTree,
             new FakeEngineerPlanner(),
@@ -1059,17 +1049,14 @@ public sealed class ConnectedEngineeringPlane2Facts
                 succeeded ? "Build & tests passed." : "Build failed."));
     }
 
-    private sealed class FakeCandidateHost : ICandidateHost
+    private static CandidateWorkspace Workspace() => new(new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-plane2", ".intochat-os")));
+
+    private sealed class FakeCandidateRuntime : ICandidateRuntime
     {
         public List<string> Calls { get; } = [];
-        public Task<PreparedCandidate> Prepare(string baseSha, string summary, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-            => Task.FromResult(new PreparedCandidate("abcdef012345", Path.GetTempPath()));
-        public Task BuildGate(string sha, CancellationToken ct) => Task.CompletedTask;
         public Task<string> Publish(string sha, CancellationToken ct) { Calls.Add($"publish:{sha}"); return Task.FromResult(Path.GetTempPath()); }
         public Task<RunningCandidate> Run(string sha, CancellationToken ct) { Calls.Add($"run:{sha}"); return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:52100", "http://127.0.0.1:52100"), $"slot-{sha}")); }
         public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) { Calls.Add($"healthy:{sha}"); return Task.CompletedTask; }
-        public Task<string?> Commit(string sha, CancellationToken ct) => Task.FromResult<string?>(null);
-        public Task Uncommit(string sha, string? previous, CancellationToken ct) => Task.CompletedTask;
         public Task Remove(string sha, CancellationToken ct) { Calls.Add($"remove:{sha}"); return Task.CompletedTask; }
         public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
     }
@@ -1078,12 +1065,9 @@ public sealed class ConnectedEngineeringPlane2Facts
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var body = request.Method == HttpMethod.Post
-                ? """{"jsonrpc":"2.0","id":1,"result":{"isError":false,"content":[{"type":"text","text":"{\"brainId\":\"owner\"}"}]}}"""
-                : """{"status":"Healthy"}""";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                Content = new StringContent("""{"status":"Healthy"}""", Encoding.UTF8, "application/json"),
             });
         }
     }

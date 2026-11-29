@@ -18,6 +18,7 @@ using IntoChat.Aspire.Verification;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests.Integration.Modules.Roslyn;
+using IntoChat.OS.Tests.Support.Fakes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -149,7 +150,8 @@ public sealed class SelfImprovementAcceptanceJourney
                         Summary: "Candidate healthy: /health 200, MCP probes passed, 0 error spans."));
                 }));
 
-            var candidateHost = new TrackingCandidateHost(beforeSha);
+            var candidateGit = new FakeCandidateGit(beforeSha);
+            var candidateHost = new TrackingCandidateRuntime(candidateGit);
             var clusterHost = new FakeClusterHost { Current = beforeSha };
             var candidateVerifier = new FakeVerifier { Passed = true };
 
@@ -173,7 +175,8 @@ public sealed class SelfImprovementAcceptanceJourney
                     services.AddRoslynWorkspace();
                     services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
                     services.AddEngineering();
-                    services.AddSingleton<ICandidateHost>(candidateHost);
+                    services.AddSingleton(new CandidateWorkspace(candidateGit, _ => Task.FromResult(Path.Combine(tempRoot, ".intochat-os"))));
+                    services.AddSingleton<ICandidateRuntime>(candidateHost);
                     services.AddSingleton<IClusterHost>(clusterHost);
                     services.AddSingleton<ICandidateVerifier>(candidateVerifier);
                     services.TryAddSingleton<IClusterMembershipFeed>(new StubClusterMembershipFeed());
@@ -518,26 +521,11 @@ public sealed class SelfImprovementAcceptanceJourney
         }
     }
 
-    private sealed class TrackingCandidateHost(string initialLiveSha) : ICandidateHost
+    // The runtime half of a candidate; its git half (prepare, gate, commit, uncommit) is the FakeCandidateGit both share Calls with.
+    private sealed class TrackingCandidateRuntime(FakeCandidateGit git) : ICandidateRuntime
     {
-        private readonly Dictionary<string, string?> _previousLiveBySha = new(StringComparer.Ordinal);
-        private int _prepared;
-
-        public List<string> Calls { get; } = [];
-        public string? Live { get; private set; } = initialLiveSha;
-
-        public Task<PreparedCandidate> Prepare(string baseSha, string summary, IReadOnlyDictionary<string, string> files, CancellationToken ct)
-        {
-            Calls.Add("prepare");
-            var sha = $"sha{++_prepared:0000}";
-            return Task.FromResult(new PreparedCandidate(sha, $"worktrees/{sha}"));
-        }
-
-        public Task BuildGate(string sha, CancellationToken ct)
-        {
-            Calls.Add($"gate {sha}");
-            return Task.CompletedTask;
-        }
+        public List<string> Calls => git.Calls;
+        public string? Live => git.Live;
 
         public Task<string> Publish(string sha, CancellationToken ct)
         {
@@ -554,27 +542,6 @@ public sealed class SelfImprovementAcceptanceJourney
         public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
         {
             Calls.Add($"healthy {sha}");
-            return Task.CompletedTask;
-        }
-
-        public Task<string?> Commit(string sha, CancellationToken ct)
-        {
-            Calls.Add($"commit {sha}");
-            var previous = Live;
-            _previousLiveBySha[sha] = previous;
-            Live = sha;
-            return Task.FromResult(previous);
-        }
-
-        public Task Uncommit(string sha, string? previous, CancellationToken ct)
-        {
-            var resolvedPrevious = previous ?? (_previousLiveBySha.TryGetValue(sha, out var recorded) ? recorded : null);
-            Calls.Add($"uncommit {sha} {resolvedPrevious}");
-            if (Live == sha)
-            {
-                Live = resolvedPrevious;
-            }
-
             return Task.CompletedTask;
         }
 

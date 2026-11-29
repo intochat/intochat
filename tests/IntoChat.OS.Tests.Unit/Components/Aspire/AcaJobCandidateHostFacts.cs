@@ -62,9 +62,8 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
             })
             .Build();
 
-        var modelKeyName = CandidateGitWorkspace.IntegrationVariable("openai", "ApiKey");
+        var modelKeyName = CandidateWorkspace.IntegrationVariable("openai", "ApiKey");
         using var host = new AcaJobCandidateHost(
-            new NoopProcessRunner(),
             config,
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -100,7 +99,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
 
         Assert.Equal("/home/agent", host.LastRunEnvironment["HOME"]);
         Assert.Equal("/dev/null", host.LastRunEnvironment["GIT_CONFIG_GLOBAL"]);
-        Assert.Equal("true", host.LastRunEnvironment[CandidateGitWorkspace.Env(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)]);
+        Assert.Equal("true", host.LastRunEnvironment[CandidateWorkspace.Env(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)]);
         Assert.False(host.LastRunEnvironment.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
         Assert.False(host.LastRunEnvironment.ContainsKey("GITHUB_TOKEN"));
 
@@ -120,7 +119,6 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
 
         using var http = new HttpClient(handler);
         using var host = new AcaJobCandidateHost(
-            new NoopProcessRunner(),
             new ConfigurationBuilder().Build(),
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -169,7 +167,6 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
 
         using var http = new HttpClient(handler);
         using var host = new AcaJobCandidateHost(
-            new NoopProcessRunner(),
             new ConfigurationBuilder().Build(),
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -246,7 +243,6 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
         var handler = new FakeArmHandler { StartExecutionName = "../evil-exec" };
         using var http = new HttpClient(handler);
         using var host = new AcaJobCandidateHost(
-            new NoopProcessRunner(),
             new ConfigurationBuilder().Build(),
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -268,7 +264,6 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
         var handler = new FakeArmHandler { FailNextStop = true };
         using var http = new HttpClient(handler);
         using var host = new AcaJobCandidateHost(
-            new NoopProcessRunner(),
             new ConfigurationBuilder().Build(),
             opts,
             _ => Task.FromResult(_workdir),
@@ -310,7 +305,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
         AspireModule.ConfigureServices(services, config);
 
         using var provider = services.BuildServiceProvider();
-        Assert.Throws<ArgumentException>(provider.GetRequiredService<ICandidateHost>);
+        Assert.Throws<ArgumentException>(provider.GetRequiredService<ICandidateRuntime>);
     }
 
     private static AcaJobCandidateOptions ValidOptions() => new()
@@ -399,14 +394,6 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
             LastScope = armScope;
             return Task.FromResult(token);
         }
-    }
-
-    private sealed class NoopProcessRunner : IProcessRunner
-    {
-        public Task<HostProcessResult> RunAsync(string file, string[] args, string workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct)
-            => Task.FromResult(new HostProcessResult(0, "", ""));
-
-        public int Detach(string file, string[] args, string workingDirectory) => 1;
     }
 
     private sealed class FakeIntegrations : DigitalBrain.Capabilities.Connections.Integrations.IModuleIntegrations<AspireModule>

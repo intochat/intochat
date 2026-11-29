@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using DigitalBrain.Log;
+using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +16,8 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, IDisposable
 {
     private const int MaxCapturedSpans = 256;
+    private const string HealthPath = "/health";
+    private static readonly TimeSpan CheckBudget = TimeSpan.FromMinutes(2);
     private const string PlaceboDisabledMessage =
         "live verification requires a candidate host or configured live endpoint; placebo verification is disabled";
 
@@ -23,6 +27,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
 
     private readonly IConfiguration? _configuration;
     private readonly IEngineerCandidateHostVerifier? _candidateHostVerifier;
+    private readonly IIntoChatOSBrains? _brains;
     private readonly LiveHttpProber _httpProber;
     private readonly EngineerUiAuditor _uiAuditor;
     private readonly ILogger _logger;
@@ -36,10 +41,12 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         IHttpClientFactory? httpClientFactory = null,
         ILogger<EngineerLiveVerifier>? logger = null,
         IServiceProvider? services = null,
-        IEngineerCandidateHostVerifier? candidateHostVerifier = null)
+        IEngineerCandidateHostVerifier? candidateHostVerifier = null,
+        IIntoChatOSBrains? brains = null)
     {
         _configuration = configuration ?? services?.GetService<IConfiguration>();
         _candidateHostVerifier = candidateHostVerifier ?? services?.GetService<IEngineerCandidateHostVerifier>();
+        _brains = brains ?? services?.GetService<IIntoChatOSBrains>();
         _logger = (ILogger?)logger ?? OsConsoleLog.For<EngineerLiveVerifier>();
         _httpProber = new LiveHttpProber(
             httpClientFactory ?? services?.GetService<IHttpClientFactory>(),
@@ -114,14 +121,17 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
                 : null;
     }
 
-    internal static EngineerVerificationPlan DeriveVerificationPlan(IReadOnlyList<string> changedFiles)
+    // What a changed file asks of the live OS beyond the checks every plan runs (the brain it answers for, its apps
+    // listing): each changed app or component screen is read through its app neuron. A changed module or component
+    // implementation is covered by the apps listing.
+    internal static VerificationPlan DeriveVerificationPlan(IReadOnlyList<string> changedFiles, DigitalBrain.BrainId brain)
     {
-        var calls = new List<EngineerVerificationCall>();
+        var calls = new List<NeuronExpectation>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        void AddCall(string target, string method, string expected)
+        void AddApp(string app)
         {
-            if (seen.Add(target)) { calls.Add(new EngineerVerificationCall(target, method, expected)); }
+            if (seen.Add(app)) { calls.Add(new NeuronExpectation(VerificationChecks.AppContract, new DigitalBrain.NeuronId(brain, app, app).FullKey(), "Read", "[]", "*")); }
         }
 
         foreach (var raw in changedFiles)
@@ -131,29 +141,25 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
             var seg = norm.Split('/', StringSplitOptions.RemoveEmptyEntries);
             if (seg.Length >= 3 && seg[0].Equals("src", StringComparison.OrdinalIgnoreCase) && seg[1].Equals("IntoChat.OS.Apps", StringComparison.OrdinalIgnoreCase))
             {
-                AddCall($"app.{seg[2].ToLowerInvariant()}", "Read", "ok");
+                AddApp($"app.{seg[2].ToLowerInvariant()}");
             }
             else if (seg.Length >= 2 && seg[0].Equals("IntoChat.OS.Apps", StringComparison.OrdinalIgnoreCase))
             {
-                AddCall($"app.{seg[1].ToLowerInvariant()}", "Read", "ok");
+                AddApp($"app.{seg[1].ToLowerInvariant()}");
             }
             else if (ComponentScreenOf(norm) is { } component)
             {
-                AddCall($"app.{component.ToLowerInvariant()}", "Read", "ok");
-            }
-            else if (seg.Length >= 4 && seg[0].Equals("src", StringComparison.OrdinalIgnoreCase) && seg[1].Equals("Components", StringComparison.OrdinalIgnoreCase) && !EngineerBuildVerifier.IsComponentHosting(norm))
-            {
-                AddCall($"module.{seg[2].ToLowerInvariant()}", "neurons_list", "ok");
-            }
-            else if (seg.Length >= 3 && seg[0].Equals("src", StringComparison.OrdinalIgnoreCase) && seg[1].Equals("Modules", StringComparison.OrdinalIgnoreCase))
-            {
-                AddCall($"module.{seg[2].ToLowerInvariant()}", "neurons_list", "ok");
+                AddApp($"app.{component.ToLowerInvariant()}");
             }
         }
 
-        if (calls.Count == 0) { calls.Add(new EngineerVerificationCall("neurons_context", "Read", "brainId")); }
-        return new EngineerVerificationPlan("/health", calls, RequireZeroErrorSpans: true, TouchesUi: TouchesUiSurface(changedFiles));
+        return new VerificationPlan([.. calls], [], CheckBudget);
     }
+
+    internal static DigitalBrain.BrainId BrainOf(string? brainId)
+        => string.IsNullOrWhiteSpace(brainId) ? new DigitalBrain.BrainId("owner")
+            : brainId.Trim() is ['@', .. var system] ? DigitalBrain.BrainId.System(system)
+            : new DigitalBrain.BrainId(brainId.Trim());
 
     public Task<EngineerLiveReport> VerifyLiveAsync(string worktreePath, string goal, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
         => VerifyLiveAsync(worktreePath, goal, changedFiles, liveContext: null, ct);
@@ -169,22 +175,24 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
         ArgumentNullException.ThrowIfNull(changedFiles);
 
-        var plan = liveContext?.VerificationPlan ?? DeriveVerificationPlan(changedFiles);
+        var brain = BrainOf(liveContext?.BrainId);
+        var plan = DeriveVerificationPlan(changedFiles, brain);
+        var touchesUi = TouchesUiSurface(changedFiles);
         using (var liveActivity = EngineerTelemetry.Source.StartActivity("engineer.live-verify"))
         {
             liveActivity?.SetTag("engineer.goal", goal);
             liveActivity?.SetTag("engineer.files", changedFiles.Count);
-            liveActivity?.SetTag("engineer.touches_ui", plan.TouchesUi);
+            liveActivity?.SetTag("engineer.touches_ui", touchesUi);
             if (!string.IsNullOrWhiteSpace(liveContext?.TraceId)) { liveActivity?.SetTag("brain.trace_id", liveContext.TraceId); }
             liveActivity?.SetStatus(ActivityStatusCode.Ok);
         }
 
         if (_candidateHostVerifier is { IsConfigured: true })
         {
-            return await VerifyViaCandidateHostAsync(worktreePath, goal, changedFiles, liveContext, plan, ct).ConfigureAwait(false);
+            return await VerifyViaCandidateHostAsync(worktreePath, goal, changedFiles, liveContext, plan, touchesUi, ct).ConfigureAwait(false);
         }
 
-        return await VerifyDirectEndpointAsync(liveContext, plan, ct).ConfigureAwait(false);
+        return await VerifyDirectEndpointAsync(liveContext, brain, plan, touchesUi, ct).ConfigureAwait(false);
     }
 
     private async Task<EngineerLiveReport> VerifyViaCandidateHostAsync(
@@ -192,7 +200,8 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         string goal,
         IReadOnlyList<string> changedFiles,
         EngineerLiveContext? liveContext,
-        EngineerVerificationPlan plan,
+        VerificationPlan plan,
+        bool touchesUi,
         CancellationToken ct)
     {
         EngineerLiveReport report;
@@ -204,12 +213,12 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
                     Goal: goal,
                     ChangedFiles: changedFiles,
                     CommitSha: liveContext?.CommitSha,
-                    HealthPath: plan.HealthPath,
-                    TouchesUi: plan.TouchesUi,
+                    HealthPath: HealthPath,
+                    TouchesUi: touchesUi,
                     TraceId: liveContext?.TraceId,
                     BrainId: liveContext?.BrainId,
-                    McpCalls: [.. plan.McpCalls.Select(static c => new CandidateMcpCall(c.Target, c.Method, c.Expected))],
-                    VerifyUiAsync: plan.TouchesUi
+                    Plan: plan,
+                    VerifyUiAsync: touchesUi
                         ? (uiUrl, token) => _uiAuditor.VerifyPlaywrightUiAsync(uiUrl, token)
                         : null),
                 ct).ConfigureAwait(false);
@@ -242,7 +251,9 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
 
     private async Task<EngineerLiveReport> VerifyDirectEndpointAsync(
         EngineerLiveContext? liveContext,
-        EngineerVerificationPlan plan,
+        DigitalBrain.BrainId brain,
+        VerificationPlan plan,
+        bool touchesUi,
         CancellationToken ct)
     {
         var probes = new List<EngineerLiveProbe>();
@@ -255,7 +266,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         bool hostHealthy;
         if (!string.IsNullOrWhiteSpace(liveBaseUrl) && _httpProber.HasClient)
         {
-            var probe = await ProbeHttpAsync("aspire-host-health", "host", liveBaseUrl.TrimEnd('/') + plan.HealthPath, probes, ct).ConfigureAwait(false);
+            var probe = await ProbeHttpAsync("aspire-host-health", "host", liveBaseUrl.TrimEnd('/') + HealthPath, probes, ct).ConfigureAwait(false);
             LiveHttpProber.TallyStatus(probe.HttpStatus, ref count4xx, ref count5xx);
             hostHealthy = probe.Passed;
             traces.Add($"span host.health status={probe.HttpStatus?.ToString(CultureInfo.InvariantCulture) ?? "err"} passed={probe.Passed}");
@@ -278,26 +289,38 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
 
         var screens = _uiAuditor.ResolveScreens(liveContext);
         var mcpPassed = !failedClosed;
-        var targetMcpUrl = !string.IsNullOrWhiteSpace(mcpUrl)
+        // The plan's checks against the configured OS (McpEndpoint is its MCP base, else LiveBaseUrl), through the same
+        // runner a candidate's checks use; the live OS is not reconciled. Without a brain client they fail closed.
+        var mcpBase = !string.IsNullOrWhiteSpace(mcpUrl)
             ? mcpUrl
             : !failedClosed && screens.Count == 0 && !string.IsNullOrWhiteSpace(liveBaseUrl)
-                ? liveBaseUrl.TrimEnd('/') + "/mcp"
+                ? liveBaseUrl
                 : null;
-        if (targetMcpUrl is not null && _httpProber.HasClient)
+        if (mcpBase is not null)
         {
-            var probe = await ProbeHttpAsync("mcp-behavioral-probe", "mcp", targetMcpUrl, probes, ct).ConfigureAwait(false);
-            LiveHttpProber.TallyStatus(probe.HttpStatus, ref count4xx, ref count5xx);
-            mcpPassed = probe.Passed;
-            traces.Add($"span mcp.probe endpoint={targetMcpUrl} passed={probe.Passed}");
+            var report = _brains is null
+                ? new VerificationReport([new VerificationCheck("connect", false, "no brain client to reach the live OS's MCP server")], TimeSpan.Zero)
+                : await VerificationChecks.Run(
+                    _brains.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, "engineer-live").FullKey()),
+                    mcpBase, brain, "engineer live endpoint", plan, reconcile: false, spans: null, _logger, ct).ConfigureAwait(false);
+            foreach (var check in report.Checks)
+            {
+                var probe = new EngineerLiveProbe($"mcp-{check.Name}", "mcp", check.Passed, check.Passed ? 200 : 500, check.Detail);
+                probes.Add(probe);
+                LiveHttpProber.TallyStatus(probe.HttpStatus, ref count4xx, ref count5xx);
+                traces.Add($"span mcp.check name={check.Name} passed={check.Passed}");
+            }
+
+            mcpPassed = report.Passed;
         }
 
         var playwrightPassed = true;
-        var screenAudit = await _uiAuditor.AuditScreensAsync(screens, plan.TouchesUi, probes, traces).ConfigureAwait(false);
+        var screenAudit = await _uiAuditor.AuditScreensAsync(screens, touchesUi, probes, traces).ConfigureAwait(false);
         if (!screenAudit.McpPassed) { mcpPassed = false; }
         if (!screenAudit.PlaywrightPassed) { playwrightPassed = false; }
         errorLogs += screenAudit.ErrorLogs;
 
-        if (plan.TouchesUi)
+        if (touchesUi)
         {
             var uiTreeGateOk = screenAudit.UiViolations == 0;
             probes.Add(new EngineerLiveProbe(
@@ -315,8 +338,8 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
             }
         }
 
-        var directUiUrl = plan.TouchesUi && !string.IsNullOrWhiteSpace(liveBaseUrl) ? liveBaseUrl.TrimEnd('/') + "/" : null;
-        var pwAudit = await _uiAuditor.ProbePlaywrightIfRegisteredAsync(plan.TouchesUi, directUiUrl, probes, traces, ct).ConfigureAwait(false);
+        var directUiUrl = touchesUi && !string.IsNullOrWhiteSpace(liveBaseUrl) ? liveBaseUrl.TrimEnd('/') + "/" : null;
+        var pwAudit = await _uiAuditor.ProbePlaywrightIfRegisteredAsync(touchesUi, directUiUrl, probes, traces, ct).ConfigureAwait(false);
         count4xx += pwAudit.Count4xx;
         count5xx += pwAudit.Count5xx;
         errorLogs += pwAudit.ErrorLogs;

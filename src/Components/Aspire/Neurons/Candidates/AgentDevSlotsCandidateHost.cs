@@ -17,13 +17,12 @@ namespace IntoChat.Aspire.Candidates;
 // Runs candidates inside unprivileged (UID 1000) leased devcontainer slots with scrubbed
 // ephemeral $HOME mounts, dynamic lock-free port ranges, and optional warm sidecar reuse
 // (Azurite, Postgres, ClickHouse) with strict per-lease database/storage/worktree isolation.
-internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyncDisposable, IDisposable
+internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IAsyncDisposable, IDisposable
 {
     public const string CandidateMemoryLimit = "2g";
     public const string CandidateCpuLimit = "2";
     public const string ContainerHomePath = "/home/agent";
     public const string ContainerIntoChatHomePath = "/home/agent/intochat-home";
-    public const string LiveRef = CandidateGitWorkspace.LiveRef;
     public const string DevSlotLabelKey = "intochat.devslot";
 
     private const string AzuriteImage = "mcr.microsoft.com/azure-storage/azurite:3.35.0";
@@ -42,7 +41,6 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
     private readonly CandidateSlotPoolOptions _options;
     private readonly Func<CancellationToken, Task<string>> _workdir;
     private readonly Func<CancellationToken, Task<CandidateSecrets>> _secrets;
-    private readonly CandidateGitWorkspace _workspace;
     private readonly ProcessCandidateHost _processFallback;
     private readonly Func<CancellationToken, Task<bool>> _dockerAvailableProbe;
     private readonly HttpClient _http;
@@ -50,7 +48,6 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
     private readonly Func<CandidateSlotLease, CancellationToken, Task> _dependenciesReady;
     private readonly Func<CandidateSlotWarmState, CancellationToken, Task<bool>> _warmHealthProbe;
     private readonly ConcurrentDictionary<string, string> _containerBySha = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, byte> _processFallbackShas = new(StringComparer.Ordinal);
     private int _disposed;
 
     public AgentDevSlotsCandidateHost(
@@ -93,7 +90,6 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
         _slotPool = slotPool ?? throw new ArgumentNullException(nameof(slotPool));
         _workdir = workdir ?? throw new ArgumentNullException(nameof(workdir));
         _secrets = secrets ?? (_ => Task.FromResult(new CandidateSecrets(new Dictionary<string, string>())));
-        _workspace = new CandidateGitWorkspace(_processes, _workdir);
         _options = options ?? new CandidateSlotPoolOptions();
         _options.Validate();
         if (http is null)
@@ -120,107 +116,36 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
     public int WarmReuseHits => Volatile.Read(ref _warmReuseHits);
     public int ColdStarts => Volatile.Read(ref _coldStarts);
     internal int ProcessFallbackCount => Volatile.Read(ref _processFallbackCount);
-    internal bool IsUsingProcessFallback(string sha) => _processFallbackShas.ContainsKey(sha);
+    internal bool IsUsingProcessFallback(string sha) => _processFallback.Runs(sha);
 
     private int _warmReuseHits;
     private int _coldStarts;
     private int _processFallbackCount;
 
-    public Task<PreparedCandidate> Prepare(
-        string baseSha,
-        string summary,
-        IReadOnlyDictionary<string, string> files,
-        CancellationToken ct)
-        => _workspace.Prepare(baseSha, summary, files, ct);
-
-    public async Task BuildGate(string sha, CancellationToken ct)
-    {
-        Checked(sha);
-        var root = await _workdir(ct).ConfigureAwait(false);
-        var worktree = WorktreeOf(root, sha);
-        string[] changed;
-        try
-        {
-            changed = await _workspace.ChangedFiles(root, worktree, "HEAD~1", ct).ConfigureAwait(false);
-        }
-        catch (InvalidOperationException error)
-        {
-            throw new CandidateHostException("gate", error.Message);
-        }
-
-        var projects = changed
-            .Select(file => ProjectOf(worktree, file))
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        foreach (var project in projects)
-        {
-            await _workspace.Dotnet("gate", worktree, ct, "build", project).ConfigureAwait(false);
-        }
-
-        var tests = projects
-            .Select(project => Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(project)!)!, "tests"))
-            .Where(Directory.Exists)
-            .SelectMany(folder => Directory.GetDirectories(folder).Where(dir => Directory.EnumerateFiles(dir, "*.csproj").Any()))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        foreach (var test in tests)
-        {
-            await _workspace.Dotnet("gate", worktree, ct, "test", "--project", test).ConfigureAwait(false);
-        }
-    }
-
+    // The same publish whichever way Run then boots it: a dev-slot image is built from this output, or the process
+    // runtime runs it as it is.
     public async Task<string> Publish(string sha, CancellationToken ct)
     {
         Checked(sha);
-        if (await ShouldUseProcessFallbackAsync(sha, "publish", ct).ConfigureAwait(false))
-        {
-            return await _processFallback.Publish(sha, ct).ConfigureAwait(false);
-        }
-
         var root = await _workdir(ct).ConfigureAwait(false);
-        var worktree = WorktreeOf(root, sha);
         var build = Path.Combine(root, "builds", sha);
-        var output = Path.Combine(build, "os");
-        var dockerfile = Path.Combine(root, "Candidate.devslot.Dockerfile");
-        await _workspace.Dotnet("publish", worktree, ct, "publish", OsProject, "-c", "Release", "-o", output).ConfigureAwait(false);
-        var baseImage = (await _workspace.Dotnet(
-            "publish",
-            worktree,
-            ct,
-            "msbuild",
-            OsProject,
-            "-t:ComputeContainerBaseImage",
-            "-p:Configuration=Release",
-            "-p:EnableSdkContainerSupport=true",
-            "-p:RuntimeIdentifier=linux-x64",
-            "-getProperty:ContainerBaseImage").ConfigureAwait(false)).Trim();
-        if (!ImageReference().IsMatch(baseImage))
-        {
-            throw new CandidateHostException("publish", $"{OsProject} returned an invalid ContainerBaseImage");
-        }
-
-        // Pin LF line endings and pre-create unprivileged UID:GID home directories inside the image.
-        var dockerfileContent =
-            $"FROM {baseImage}\n"
-            + "WORKDIR /app\n"
-            + "COPY . .\n"
-            + $"RUN mkdir -p {ContainerHomePath} {ContainerIntoChatHomePath} && chown -R {_options.UserSpec} {ContainerHomePath}\n"
-            + $"USER {_options.UserSpec}\n"
-            + "ENTRYPOINT [\"dotnet\", \"IntoChat.OS.Kernel.dll\"]\n";
-        await File.WriteAllTextAsync(dockerfile, dockerfileContent, ct).ConfigureAwait(false);
-        await Docker("publish", ct, "build", "-t", ImageOf(sha), "-f", dockerfile, output).ConfigureAwait(false);
+        await Dotnet(_processes, "publish", WorktreeOf(root, sha), ct, "publish", OsProject, "-c", "Release", "-o", Path.Combine(build, "os")).ConfigureAwait(false);
         return build;
     }
 
+    // Decides once, from the daemon probe, where the candidate runs: in a dev slot, or as a local process when Docker is
+    // unavailable. The later calls follow where it runs (the process runtime tracks what it started).
     public async Task<RunningCandidate> Run(string sha, CancellationToken ct)
     {
         Checked(sha);
-        if (await ShouldUseProcessFallbackAsync(sha, "run", ct).ConfigureAwait(false))
+        if (!await _dockerAvailableProbe(ct).ConfigureAwait(false))
         {
+            Log.LogWarning("Docker daemon is unavailable for candidate '{Sha}'; it runs as a local process instead.", sha);
+            Interlocked.Increment(ref _processFallbackCount);
             return await _processFallback.Run(sha, ct).ConfigureAwait(false);
         }
 
+        await BuildImage(sha, ct).ConfigureAwait(false);
         var root = await _workdir(ct).ConfigureAwait(false);
         var given = await _secrets(ct).ConfigureAwait(false);
         var lease = await _slotPool.AcquireAsync(sha, root, ct: ct).ConfigureAwait(false);
@@ -255,7 +180,7 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
     public async Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
     {
         Checked(sha);
-        if (_processFallbackShas.ContainsKey(sha))
+        if (_processFallback.Runs(sha))
         {
             await _processFallback.WaitHealthy(sha, budget, ct).ConfigureAwait(false);
             return;
@@ -304,16 +229,10 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
         }
     }
 
-    public Task<string?> Commit(string sha, CancellationToken ct)
-        => _workspace.Commit(sha, ct);
-
-    public Task Uncommit(string sha, string? previous, CancellationToken ct)
-        => _workspace.Uncommit(sha, previous, ct);
-
     public async Task Remove(string sha, CancellationToken ct)
     {
         Checked(sha);
-        if (_processFallbackShas.TryRemove(sha, out _))
+        if (_processFallback.Runs(sha))
         {
             await _processFallback.Remove(sha, ct).ConfigureAwait(false);
             return;
@@ -359,15 +278,10 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
     public async Task<string[]> Orphans(string[] known, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(known);
-        if (await ShouldUseProcessFallbackAsync(sha: null, "orphans", ct).ConfigureAwait(false))
+        var removed = new List<string>(await _processFallback.Orphans(known, ct).ConfigureAwait(false));
+        if (!await _dockerAvailableProbe(ct).ConfigureAwait(false))
         {
-            var fallbackOrphans = await _processFallback.Orphans(known, ct).ConfigureAwait(false);
-            foreach (var sha in fallbackOrphans)
-            {
-                _processFallbackShas.TryRemove(sha, out _);
-            }
-
-            return fallbackOrphans;
+            return [.. removed];
         }
 
         var listed = await _processes.RunAsync(
@@ -381,7 +295,6 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
             throw new CandidateHostException("orphans", Tail(listed));
         }
 
-        var removed = new List<string>();
         foreach (var name in listed.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var match = DevSlotCandidateName().Match(name);
@@ -401,16 +314,6 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
             if (_slotPool.TryGetActiveLease(sha, out _))
             {
                 await _slotPool.ReleaseAsync(sha, preserveWarmDependencies: false, ct).ConfigureAwait(false);
-            }
-        }
-
-        if (!_processFallbackShas.IsEmpty)
-        {
-            var fallbackOrphans = await _processFallback.Orphans(known, ct).ConfigureAwait(false);
-            foreach (var sha in fallbackOrphans)
-            {
-                _processFallbackShas.TryRemove(sha, out _);
-                removed.Add(sha);
             }
         }
 
@@ -506,7 +409,7 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
         CandidateSlotWarmState warm,
         IReadOnlyDictionary<string, string> modelSecrets)
     {
-        var environment = CandidateGitWorkspace.CopySafeHostConfiguration(_live, rewriteLoopbackForContainer: true);
+        var environment = CopySafeHostConfiguration(_live, rewriteLoopbackForContainer: true);
 
         // Apply only explicit CandidateSecrets (AI model keys).
         foreach (var (key, value) in modelSecrets)
@@ -538,22 +441,22 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
             ["Orleans__ServiceId"] = orleansId,
             ["Orleans__ClusterId"] = orleansId,
             ["Orleans__EnableDistributedTracing"] = "true",
-            [CandidateGitWorkspace.IntegrationVariable(OrleansIntegration, "Clustering")] = azuriteConnection,
-            [CandidateGitWorkspace.IntegrationVariable(OrleansIntegration, "GrainState")] = azuriteConnection,
-            [CandidateGitWorkspace.IntegrationVariable(OrleansIntegration, "Reminders")] = azuriteConnection,
-            [CandidateGitWorkspace.IntegrationVariable(OrleansIntegration, "GrainStateContainer")] = lease.GrainStateContainerName,
+            [IntegrationVariable(OrleansIntegration, "Clustering")] = azuriteConnection,
+            [IntegrationVariable(OrleansIntegration, "GrainState")] = azuriteConnection,
+            [IntegrationVariable(OrleansIntegration, "Reminders")] = azuriteConnection,
+            [IntegrationVariable(OrleansIntegration, "GrainStateContainer")] = lease.GrainStateContainerName,
             [ModuleConfiguration.EnvironmentName(ModuleConfiguration.ModuleOptionsSection("apps") + ":Features")] = "/app/features",
             ["OTEL_SERVICE_NAME"] = $"devslot-{lease.SlotId}-{lease.OwnerSha}",
-            [CandidateGitWorkspace.Env(IntoChatOSNames.HomeKey)] = ContainerIntoChatHomePath,
-            [CandidateGitWorkspace.Env(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)] = "true",
+            [Env(IntoChatOSNames.HomeKey)] = ContainerIntoChatHomePath,
+            [Env(IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey)] = "true",
             [IntoChatOSNames.MasterKeyEnvironmentVariable] = Secret(),
-            [CandidateGitWorkspace.IntegrationVariable("postgres", "ConnectionString")] =
+            [IntegrationVariable("postgres", "ConnectionString")] =
                 $"Host={warm.PostgresContainer};Port=5432;Username=postgres;Password={warm.PostgresPassword};Database={lease.PostgresDatabaseName}",
-            [CandidateGitWorkspace.IntegrationVariable("postgres", "AdminConnection")] =
+            [IntegrationVariable("postgres", "AdminConnection")] =
                 $"Host={warm.PostgresContainer};Port=5432;Username=postgres;Password={warm.PostgresPassword}",
-            [CandidateGitWorkspace.IntegrationVariable("supabase", "ConnectionString")] =
+            [IntegrationVariable("supabase", "ConnectionString")] =
                 $"Host={warm.PostgresContainer};Port=5432;Username=postgres;Password={warm.PostgresPassword};Database={lease.PostgresDatabaseName}",
-            [CandidateGitWorkspace.IntegrationVariable("clickhouse", "ConnectionString")] =
+            [IntegrationVariable("clickhouse", "ConnectionString")] =
                 $"Host={warm.ClickHouseContainer};Port=8123;Protocol=http;Username=default;Password={warm.ClickHousePassword};Database={lease.ClickHouseDatabaseName}",
         };
 
@@ -888,31 +791,6 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
         }
     }
 
-    private async Task<bool> ShouldUseProcessFallbackAsync(string? sha, string stage, CancellationToken ct)
-    {
-        if (sha is not null && _processFallbackShas.ContainsKey(sha))
-        {
-            return true;
-        }
-
-        if (await _dockerAvailableProbe(ct).ConfigureAwait(false))
-        {
-            return false;
-        }
-
-        Log.LogWarning(
-            "Docker daemon is unavailable during candidate stage '{Stage}' for '{Sha}'; falling back automatically to ProcessCandidateHost.",
-            stage,
-            sha ?? "<orphans>");
-        if (sha is not null)
-        {
-            _processFallbackShas[sha] = 0;
-        }
-
-        Interlocked.Increment(ref _processFallbackCount);
-        return true;
-    }
-
     private async Task<bool> ProbeDockerDaemonAsync(CancellationToken ct)
     {
         try
@@ -939,18 +817,40 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateHost, IAsyn
         throw new CandidateHostException(stage, $"{container} stopped: {Tail(logs)}");
     }
 
-    private static string? ProjectOf(string worktree, string file)
+    // The dev-slot image of a published candidate: its build output on the kernel's container base image, run unprivileged.
+    private async Task BuildImage(string sha, CancellationToken ct)
     {
-        var full = Path.GetFullPath(worktree);
-        for (var dir = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(full, file))); dir is not null && dir.Length > full.Length; dir = Path.GetDirectoryName(dir))
+        var root = await _workdir(ct).ConfigureAwait(false);
+        var worktree = WorktreeOf(root, sha);
+        var output = Path.Combine(root, "builds", sha, "os");
+        var dockerfile = Path.Combine(root, "Candidate.devslot.Dockerfile");
+        var baseImage = (await Dotnet(
+            _processes,
+            "image",
+            worktree,
+            ct,
+            "msbuild",
+            OsProject,
+            "-t:ComputeContainerBaseImage",
+            "-p:Configuration=Release",
+            "-p:EnableSdkContainerSupport=true",
+            "-p:RuntimeIdentifier=linux-x64",
+            "-getProperty:ContainerBaseImage").ConfigureAwait(false)).Trim();
+        if (!ImageReference().IsMatch(baseImage))
         {
-            if (Directory.Exists(dir) && Directory.EnumerateFiles(dir, "*.csproj").FirstOrDefault() is { } project)
-            {
-                return project;
-            }
+            throw new CandidateHostException("image", $"{OsProject} returned an invalid ContainerBaseImage");
         }
 
-        return null;
+        // Pin LF line endings and pre-create unprivileged UID:GID home directories inside the image.
+        var dockerfileContent =
+            $"FROM {baseImage}\n"
+            + "WORKDIR /app\n"
+            + "COPY . .\n"
+            + $"RUN mkdir -p {ContainerHomePath} {ContainerIntoChatHomePath} && chown -R {_options.UserSpec} {ContainerHomePath}\n"
+            + $"USER {_options.UserSpec}\n"
+            + "ENTRYPOINT [\"dotnet\", \"IntoChat.OS.Kernel.dll\"]\n";
+        await File.WriteAllTextAsync(dockerfile, dockerfileContent, ct).ConfigureAwait(false);
+        await Docker("image", ct, "build", "-t", ImageOf(sha), "-f", dockerfile, output).ConfigureAwait(false);
     }
 
     private Task Docker(string stage, CancellationToken ct, params string[] args)

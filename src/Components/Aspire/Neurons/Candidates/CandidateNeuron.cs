@@ -4,13 +4,14 @@ using IntoChat.Aspire.Verification;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS;
+using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.Aspire.Candidates;
 
 // A plain neuron since 06-06d. The index, the live cluster (still a grain) and the candidates are reached through the brain's
 // in-process client, as before.
 [DigitalBrain.Neurons.Neuron("aspire.candidate")]
-internal sealed partial class CandidateNeuron(ICandidateHost host, ICandidateVerifier verifier, ILogger<CandidateNeuron> log)
+internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, ICandidateRuntime runtime, ICandidateVerifier verifier, ILogger<CandidateNeuron> log)
     : DigitalBrain.Neurons.Neuron<CandidateState>, ICandidate
 {
     [DigitalBrain.Slot(Key = ICandidates.Relative)]
@@ -49,12 +50,12 @@ internal sealed partial class CandidateNeuron(ICandidateHost host, ICandidateVer
         try
         {
             await Move(CandidateStage.Building, Snapshot, null);
-            await host.BuildGate(Sha, CancellationToken.None);
-            await host.Publish(Sha, CancellationToken.None);
+            await workspace.BuildGate(Sha, CancellationToken.None);
+            await runtime.Publish(Sha, CancellationToken.None);
             await Move(CandidateStage.Starting, Snapshot, null);
-            var running = await host.Run(Sha, CancellationToken.None);
+            var running = await runtime.Run(Sha, CancellationToken.None);
             await Move(CandidateStage.Starting, Snapshot with { Endpoints = running.Endpoints }, new CandidateStarted(Sha, running.Endpoints));
-            await host.WaitHealthy(Sha, plan.Budget, CancellationToken.None);
+            await runtime.WaitHealthy(Sha, plan.Budget, CancellationToken.None);
             await Move(CandidateStage.Healthy, Snapshot, new CandidateHealthy(Sha));
         }
         catch (Exception error)
@@ -106,7 +107,7 @@ internal sealed partial class CandidateNeuron(ICandidateHost host, ICandidateVer
         if (Snapshot.Stage != CandidateStage.Verified) { throw new InvalidOperationException($"Candidate {Sha} is {Snapshot.Stage}; only a Verified candidate can be promoted."); }
         await Move(CandidateStage.Promoting, Snapshot, null);
         string? previous;
-        try { previous = await host.Commit(Sha, CancellationToken.None); }
+        try { previous = await workspace.Commit(Sha, CancellationToken.None); }
         catch (Exception error)
         {
             log.LogWarning(error, "Candidate {Candidate} commit failed.", Key);
@@ -191,15 +192,17 @@ internal sealed partial class CandidateNeuron(ICandidateHost host, ICandidateVer
 
     private async Task Removed()
     {
-        try { await host.Remove(Sha, CancellationToken.None); }
+        try { await runtime.Remove(Sha, CancellationToken.None); }
         catch (Exception error) { log.LogWarning(error, "Candidate {Candidate} containers could not be removed; the cluster's orphan sweep retries.", Key); }
+        try { await workspace.Remove(Sha, CancellationToken.None); }
+        catch (Exception error) { log.LogWarning(error, "Candidate {Candidate} worktree could not be removed.", Key); }
     }
 
     // Puts the live ref back when a promotion did not take. previous is unknown after a restart (Abandon):
     // the ref then goes back to this candidate's parent, the build it was prepared on.
     private async Task Uncommitted(string? previous)
     {
-        try { await host.Uncommit(Sha, previous, CancellationToken.None); }
+        try { await workspace.Uncommit(Sha, previous, CancellationToken.None); }
         catch (Exception error) { log.LogWarning(error, "Candidate {Candidate} could not put the live ref back.", Key); }
     }
 

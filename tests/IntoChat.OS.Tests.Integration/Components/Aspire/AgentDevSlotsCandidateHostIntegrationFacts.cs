@@ -259,6 +259,12 @@ public sealed class AgentDevSlotsCandidateHostIntegrationFacts : IDisposable
                 return new HostProcessResult(0, "", "");
             }
 
+            // Run builds the dev-slot image on the kernel's container base image before it starts the container.
+            if (file == "dotnet" && args.Contains("-getProperty:ContainerBaseImage"))
+            {
+                return new HostProcessResult(0, "mcr.microsoft.com/dotnet/aspnet:10.0", "");
+            }
+
             return new HostProcessResult(0, "", "");
         }
 
