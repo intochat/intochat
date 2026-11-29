@@ -105,6 +105,23 @@ public static class PathConfinement
         return full;
     }
 
+    /// <summary>
+    /// Normalizes a relative path lexically, before any root is known: backslashes become forward slashes and leading
+    /// <c>./</c> hops are dropped. A rooted path, a colon, a NUL, or an empty, <c>.</c> or <c>..</c> segment is refused, so the
+    /// result cannot leave whatever root it is later resolved under.
+    /// </summary>
+    public static bool TryNormalizeRelative(string? raw, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? normalized)
+    {
+        normalized = null;
+        if (string.IsNullOrWhiteSpace(raw) || raw.Contains('\0', StringComparison.Ordinal)) { return false; }
+        var candidate = raw.Trim().Replace('\\', '/');
+        while (candidate.StartsWith("./", StringComparison.Ordinal)) { candidate = candidate[2..]; }
+        if (candidate.Length == 0 || candidate.StartsWith('/') || candidate.Contains(':', StringComparison.Ordinal)) { return false; }
+        if (candidate.Split('/').Any(static segment => segment.Length == 0 || segment is "." or "..")) { return false; }
+        normalized = candidate;
+        return true;
+    }
+
     /// <summary>True when <paramref name="full"/> is <paramref name="root"/> or below it, compared the way the current OS compares paths.</summary>
     public static bool IsInside(string full, string root)
     {

@@ -50,7 +50,7 @@ internal sealed class NativeSliceWorkerOptions
 }
 
 /// <summary>
-/// The model slice worker of <see cref="InoNativeHarness"/>: routes through <see cref="ModelCatalog.ResolveRoleClientAsync"/>
+/// The model slice worker of <see cref="InoNativeHarness"/>: routes through <see cref="IModelRoleClients.ResolveAsync"/>
 /// and <see cref="Microsoft.Extensions.AI"/> <c>UseFunctionInvocation</c>, confining all file and Roslyn operations
 /// inside the worktree via <see cref="ConfinedWorkTreeSandbox"/> and <see cref="ChangePolicy"/>.
 /// </summary>
@@ -76,24 +76,24 @@ internal sealed class NativeSliceWorker(
         BrainId? Brain = null,
         string[]? SliceOwnedPaths = null,
         InoCodeOrchestrator? BatchOrchestrator = null,
-        ModelCatalog.ResolvedRoleClient? ExplicitClient = null,
+        IModelRoleClient? ExplicitClient = null,
         NativeSliceWorkerOptions? Options = null);
 
     public NativeSliceWorkerOptions Options { get; } = options ?? BindOptions(configuration);
 
-    // A model is only reachable when the host registered the model catalog or a model inference.
-    public bool CanRun => services.GetService<ModelCatalog>() is not null || services.GetService<IModelInference>() is not null;
+    // A model is only reachable when the host registered the model role clients (the AI module does).
+    public bool CanRun => services.GetService<IModelRoleClients>() is not null;
 
     public Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         => RunAsync(work, explicitClient: null, ct);
 
     // Runs the slice on the given frontier client instead of the role's default model (the harness escalates with it).
-    internal async Task<CoderEditResult> RunAsync(SliceWork work, ModelCatalog.ResolvedRoleClient? explicitClient, CancellationToken ct)
+    internal async Task<CoderEditResult> RunAsync(SliceWork work, IModelRoleClient? explicitClient, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(work);
         if (!CanRun)
         {
-            throw new InvalidOperationException("No IModelInference is configured for InoNativeHarness slice execution.");
+            throw new InvalidOperationException("No model role clients are registered for InoNativeHarness slice execution.");
         }
 
         var slice = work.Slice;
@@ -143,7 +143,7 @@ internal sealed class NativeSliceWorker(
         }
     }
 
-    internal Task<ModelCatalog.ResolvedRoleClient?> ResolveFrontierClientAsync(BrainId? brain, ILogger logger, CancellationToken ct)
+    internal Task<IModelRoleClient?> ResolveFrontierClientAsync(BrainId? brain, ILogger logger, CancellationToken ct)
         => ResolveFrontierClientAsync(services, brain, logger, ct);
 
     internal static async Task<CoderEditResult> RunToolLoopAsync(
@@ -158,15 +158,13 @@ internal sealed class NativeSliceWorker(
             ? null
             : new ModelSelection(request.Options.PreferredModel.Trim());
 
-        var resolved = request.ExplicitClient ?? await ModelCatalog.ResolveRoleClientAsync(
-            services,
-            request.Brain,
-            ModelRole.Think,
-            explicitSelection,
-            requiresTools: true,
-            invokesTools: false,
-            ollamaContextWindowTokens: request.Options?.ContextWindowTokens,
-            ct: ct).ConfigureAwait(false);
+        var resolved = request.ExplicitClient ?? await (services?.GetService<IModelRoleClients>()
+                ?? throw new NoProviderConfiguredException("No model role clients are registered; the AI module is not composed in this host."))
+            .ResolveAsync(
+                request.Brain,
+                ModelRole.Think,
+                new ModelRoleClientRequest(explicitSelection, RequiresTools: true, OllamaContextWindowTokens: request.Options?.ContextWindowTokens),
+                ct).ConfigureAwait(false);
 
         try
         {
@@ -219,7 +217,7 @@ internal sealed class NativeSliceWorker(
     /// Enforces a strict upper bound of <paramref name="maxModelCalls"/> total model invocations.
     /// </summary>
     internal static async Task<string> ExecuteToolCallingSessionAsync(
-        ModelCatalog.ResolvedRoleClient resolved,
+        IModelRoleClient resolved,
         List<ChatMessage> messages,
         IList<AITool> tools,
         int maxModelCalls,
@@ -325,25 +323,20 @@ internal sealed class NativeSliceWorker(
         }
     }
 
-    internal static async Task<ModelCatalog.ResolvedRoleClient?> ResolveFrontierClientAsync(
+    internal static async Task<IModelRoleClient?> ResolveFrontierClientAsync(
         IServiceProvider? services,
         BrainId? brain,
         ILogger logger,
         CancellationToken ct)
     {
-        if (services?.GetService<ModelCatalog>() is not { } catalog)
+        if (services?.GetService<IModelRoleClients>() is not { } roleClients)
         {
             return null;
         }
 
         try
         {
-            return await catalog.ResolveFrontierClientAsync(
-                brain,
-                ModelRole.Think,
-                requiresTools: true,
-                invokesTools: false,
-                ct: ct).ConfigureAwait(false);
+            return await roleClients.ResolveFrontierAsync(brain, ModelRole.Think, requiresTools: true, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

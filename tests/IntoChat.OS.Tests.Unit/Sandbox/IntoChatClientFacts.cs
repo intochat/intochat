@@ -169,6 +169,30 @@ public sealed class IntoChatClientFacts
         }
     }
 
+    // A sandboxed unit loads the AI and Plugins module contracts as the host's own assemblies, reaches the device and web contracts
+    // defined there, and binds a type it names in the AI contracts assembly to the forwarded contract in IntoChat.OS.Contracts, as a
+    // build stored before the AI contracts were merged into it (#464) does.
+    [Fact]
+    public void AppLoadContextLoadsTheAiAndPluginsContractsAndBindsForwardedAiContracts()
+    {
+        var alc = new AppLoadContext("test-sandbox-ai-contracts");
+        try
+        {
+            var ai = alc.LoadFromAssemblyName(new AssemblyName("IntoChat.OS.Modules.AI.Contracts"));
+            Assert.Same(typeof(IntoChat.OS.Modules.Devices.IDevice).Assembly, ai);
+            Assert.Same(typeof(IntoChat.OS.Modules.Web.IWebSearch).Assembly, alc.LoadFromAssemblyName(new AssemblyName("IntoChat.OS.Modules.Plugins.Contracts")));
+
+            Assert.Same(typeof(IntoChat.OS.Modules.AI.Models.IModelInference), ai.GetType("IntoChat.OS.Modules.AI.Models.IModelInference", throwOnError: true));
+            Assert.Same(
+                typeof(IntoChat.OS.Modules.AI.Models.IModelInference),
+                Type.GetType("IntoChat.OS.Modules.AI.Models.IModelInference, IntoChat.OS.Modules.AI.Contracts", throwOnError: true));
+        }
+        finally
+        {
+            alc.Unload();
+        }
+    }
+
     [Fact]
     public async Task IntoChatClientForwardsNotificationsFolderTablesSlotAndSignalsOverHttp()
     {

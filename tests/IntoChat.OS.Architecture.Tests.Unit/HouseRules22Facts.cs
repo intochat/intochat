@@ -708,15 +708,14 @@ public sealed class HouseRules22Facts
                 && lit.Token.ValueText == "local")
             .Select(oc => oc.GetLocation().GetLineSpan().StartLinePosition.Line + 1)];
 
-    // Rule #8: No manual "." / ".." segment checks outside SafeRelativePath.cs.
+    // Rule #8: No manual "." / ".." segment checks: a relative path parses through DigitalBrain's PathConfinement.TryNormalizeRelative.
     [Fact]
-    public void HouseRule08_NoManualDotSegmentChecksOutsideSafeRelativePath()
+    public void HouseRule08_NoManualDotSegmentChecksOutsidePathConfinement()
     {
         // Closed set of non-OS-filesystem single-segment identifier/blob/unit-token guards:
         var nonRelativePathTokenGuards = new HashSet<(string Project, string File)>
         {
             ("IntoChat.OS.Host", "AppRef.cs"),
-            ("IntoChat.OS.Host", "SafeRelativePath.cs"),
             ("IntoChat.OS.Modules.Roslyn", "CodeGraphService.cs"),
             ("IntoChat.OS.Modules.Workspace", "ViewportNeuron.cs"),
             ("IntoChat.OS.Modules.Workspace", "WorkspaceNeuron.cs"),
@@ -734,7 +733,7 @@ public sealed class HouseRules22Facts
             }
         }
 
-        Assert.True(offenders.Count == 0, "Manual dot-segment path checks outside SafeRelativePath.cs:\n" + string.Join('\n', offenders));
+        Assert.True(offenders.Count == 0, "Manual dot-segment path checks (use PathConfinement.TryNormalizeRelative):\n" + string.Join('\n', offenders));
     }
 
     private static List<int> FindDotSegmentChecks(CompilationUnitSyntax root)
@@ -1147,8 +1146,6 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Flutter.FlutterHostKind",
             // Cross-assembly app/kernel/unit composition or Orleans-activated grains
             "IntoChat.OS.Modules.AI.Agents.AgentFailures",
-            // The bounded tool loop the Workspace Creator's builder runs over plain model calls.
-            "IntoChat.OS.Modules.AI.Agents.BoundedToolLoop",
             "IntoChat.OS.Modules.AI.Models.ModelCatalog",
             "IntoChat.OS.Modules.Devices.OllamaRuntime",
             // A host registers the workflows it offers; it carries an Agent Framework factory, so it is not a contract.
@@ -1186,6 +1183,12 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Apps.ProfileNeuron",
             "IntoChat.OS.Modules.Apps.UserSettingsNeuron",
             "IntoChat.OS.Modules.Microsoft.GitHub.WorkTree.WorkTreeService",
+            // Workspace's engineering pipeline runs commands through it (Workspace -> Plugins is on ModuleBoundaryFacts' allow-list).
+            "IntoChat.OS.Modules.Microsoft.GitHub.WorkTree.SandboxCommandRunner",
+            // Playwright helpers over keyed view nodes; Workspace's live verifier checks for them. They need the Playwright SDK,
+            // which the plugins contracts do not carry.
+            "IntoChat.OS.Modules.Microsoft.Playwright.UiNeuronPlaywrightExtensions",
+            "IntoChat.OS.Modules.Microsoft.Playwright.UiGeometryBox",
             "IntoChat.OS.Modules.Tools.ToolCapabilitySource",
             "IntoChat.OS.Modules.Flutter.Settings.Choice",
             // Former component public types folded into IntoChat.OS.Modules.Plugins
@@ -1525,6 +1528,8 @@ public sealed class HouseRules22Facts
             "IExternalTicketReplay",
             // App-internal UI seams & IntoChat.OS.UI root navigation lifecycle contracts
             "IWidgetbook",
+            // The Muncly app's typed proxy over its connect-form child control (a module-internal UI seam).
+            "IMunclyFormControl",
             "ISecretVault",
             "INavigatedTo",
             "INavigatedFrom",

@@ -36,7 +36,7 @@ internal sealed partial class EngineerBuildVerifier(
 {
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>();
     private readonly ISandboxCommandRunner _sandboxRunner = sandboxRunner
-        ?? ISandboxCommandRunner.CreateDefault(
+        ?? new SandboxCommandRunner(
             configuration: configuration,
             logger: (ILogger?)logger ?? OsConsoleLog.For<EngineerBuildVerifier>());
 

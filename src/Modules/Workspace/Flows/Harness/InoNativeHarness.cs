@@ -552,7 +552,7 @@ internal sealed partial class InoNativeHarness(
 
     // The slice worker edits; the frontier turn runs on the model worker with the escalated client. Either way the
     // touched files must stay inside the slice it owns.
-    private async Task<CoderEditResult> EditSliceAsync(SliceWork work, ModelCatalog.ResolvedRoleClient? explicitClient, CancellationToken ct)
+    private async Task<CoderEditResult> EditSliceAsync(SliceWork work, IModelRoleClient? explicitClient, CancellationToken ct)
     {
         var result = explicitClient is null
             ? await sliceWorker.EditAsync(work, ct).ConfigureAwait(false)

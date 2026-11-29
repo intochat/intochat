@@ -1,11 +1,7 @@
 using DigitalBrain;
 using DigitalBrain.Contracts;
-using DigitalBrain.UI;
 
 namespace IntoChat.Muncly;
-
-[DefaultNeuronType("control.form")]
-internal interface IMunclyFormControl : IScreen, IControl<FormProps>;
 
 [Signal("muncly.open")]
 public sealed record MunclyOpen(

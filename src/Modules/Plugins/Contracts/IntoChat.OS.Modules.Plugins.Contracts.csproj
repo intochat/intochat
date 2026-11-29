@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <IsIntoChatOSModule>false</IsIntoChatOSModule>
+    <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
+    <PackageId>IntoChat.OS.Modules.Plugins.Contracts</PackageId>
+    <Description>The plugins module's published contracts: GitHub repositories and work trees, Playwright, web search and read, Gmail, Salesforce, ArtCraft, Muncly and Treg.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
+    <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../../../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
+  </ItemGroup>
+</Project>

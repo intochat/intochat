@@ -148,6 +148,109 @@ public sealed class ModuleBoundaryFacts
         }
     }
 
+    // A module reaches another module only through that module's Contracts project; composing implementations is the kernel's job.
+    // These references predate the rule and the list only shrinks: Infrastructure, Plugins and UI contracts projects are the
+    // follow-up that removes them.
+    private static readonly string[] ImplementationReferenceAllowList =
+    [
+        "Workspace/IntoChat.OS.Modules.Workspace.csproj -> IntoChat.OS.Modules.Infrastructure",
+        "Workspace/IntoChat.OS.Modules.Workspace.csproj -> IntoChat.OS.Modules.Plugins",
+        "Workspace/IntoChat.OS.Modules.Workspace.csproj -> IntoChat.OS.Modules.UI",
+    ];
+
+    [Fact]
+    public void ModulesReferenceOtherModulesOnlyThroughTheirContracts()
+    {
+        var findings = ModuleImplementationReferenceFindings(Repository.ModulesRoot);
+        var unexpected = findings.Except(ImplementationReferenceAllowList, StringComparer.Ordinal).ToArray();
+        var stale = ImplementationReferenceAllowList.Except(findings, StringComparer.Ordinal).ToArray();
+        Assert.True(unexpected.Length == 0, "A module must reference another module through its *.Contracts project only:\n" + string.Join('\n', unexpected));
+        Assert.True(stale.Length == 0, "Remove these from the allow-list; the reference is gone:\n" + string.Join('\n', stale));
+    }
+
+    [Fact]
+    public void ModuleImplementationReferenceChallengerFlagsAnotherModulesImplementation()
+    {
+        var modules = Directory.CreateTempSubdirectory("module-module-sample-").FullName;
+        try
+        {
+            Write(Path.Combine(modules, "Beta", "IntoChat.OS.Modules.Beta.csproj"), "<Project />");
+            Write(Path.Combine(modules, "Beta", "Contracts", "IntoChat.OS.Modules.Beta.Contracts.csproj"), "<Project />");
+            Write(Path.Combine(modules, "Alpha", "IntoChat.OS.Modules.Alpha.csproj"), """
+                <Project>
+                  <ItemGroup>
+                    <ProjectReference Include="Contracts/IntoChat.OS.Modules.Alpha.Contracts.csproj" />
+                    <ProjectReference Include="../Beta/Contracts/IntoChat.OS.Modules.Beta.Contracts.csproj" />
+                    <ProjectReference Include="../Beta/IntoChat.OS.Modules.Beta.csproj" />
+                    <PackageReference Include="IntoChat.OS.Modules.Beta.Contracts" />
+                    <PackageReference Include="IntoChat.OS.Modules.Beta" />
+                  </ItemGroup>
+                </Project>
+                """);
+            Write(Path.Combine(modules, "Alpha", "Contracts", "IntoChat.OS.Modules.Alpha.Contracts.csproj"), """
+                <Project>
+                  <ItemGroup>
+                    <ProjectReference Include="../../Beta/IntoChat.OS.Modules.Beta.csproj" />
+                  </ItemGroup>
+                </Project>
+                """);
+
+            Assert.Equal(
+                [
+                    "Alpha/Contracts/IntoChat.OS.Modules.Alpha.Contracts.csproj -> IntoChat.OS.Modules.Beta",
+                    "Alpha/IntoChat.OS.Modules.Alpha.csproj -> IntoChat.OS.Modules.Beta",
+                ],
+                ModuleImplementationReferenceFindings(modules));
+        }
+        finally
+        {
+            Directory.Delete(modules, recursive: true);
+        }
+
+        static void Write(string path, string content)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, content);
+        }
+    }
+
+    // "<module>/<project path> -> <referenced assembly>" for every project or package reference from one module's project to
+    // another module's non-Contracts project. A module is a top-level folder of the modules root.
+    internal static string[] ModuleImplementationReferenceFindings(string modulesRoot)
+    {
+        var offenders = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var csprojPath in Repository.SourceFiles(modulesRoot, "*.csproj"))
+        {
+            var label = Path.GetRelativePath(modulesRoot, csprojPath).Replace('\\', '/');
+            var module = label.Split('/')[0];
+            var doc = XDocument.Load(csprojPath);
+            foreach (var include in doc.Descendants("ProjectReference").Select(e => e.Attribute("Include")?.Value).OfType<string>())
+            {
+                var target = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(csprojPath)!, include.Replace('\\', '/')));
+                var relative = Path.GetRelativePath(modulesRoot, target).Replace('\\', '/');
+                var name = Path.GetFileNameWithoutExtension(target);
+                if (!relative.StartsWith("../", StringComparison.Ordinal) && relative.Split('/')[0] != module && !IsContracts(name))
+                {
+                    offenders.Add($"{label} -> {name}");
+                }
+            }
+
+            foreach (var package in doc.Descendants("PackageReference").Select(e => e.Attribute("Include")?.Value).OfType<string>())
+            {
+                if (package.StartsWith("IntoChat.OS.Modules.", StringComparison.Ordinal)
+                    && !IsContracts(package)
+                    && !string.Equals(package.Split('.')[3], module, StringComparison.Ordinal))
+                {
+                    offenders.Add($"{label} -> {package}");
+                }
+            }
+        }
+
+        return [.. offenders];
+
+        static bool IsContracts(string name) => name.EndsWith(".Contracts", StringComparison.Ordinal);
+    }
+
     internal static List<string> InboundComponentReferenceFindings(string modulesRoot, string componentsRoot)
     {
         var offenders = new List<string>();

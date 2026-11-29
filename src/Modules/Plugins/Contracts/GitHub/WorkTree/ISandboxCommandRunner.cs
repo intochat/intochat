@@ -1,7 +1,3 @@
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Execution;
-
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
 public enum SandboxExecutionMode
@@ -60,12 +56,6 @@ public sealed record SandboxCommandResult(
 /// </summary>
 public interface ISandboxCommandRunner
 {
-    static ISandboxCommandRunner CreateDefault(
-        SandboxCommandOptions? options = null,
-        IConfiguration? configuration = null,
-        ILogger? logger = null)
-        => new SandboxCommandRunner(options, configuration, logger);
-
     IReadOnlyList<string> BuildContainerArguments(
         WorkTreeLease lease,
         SandboxCommandRequest request);

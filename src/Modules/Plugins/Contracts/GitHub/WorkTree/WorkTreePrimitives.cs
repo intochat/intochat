@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using DigitalBrain.Capabilities.Storage.Confinement;
-using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
@@ -182,7 +181,7 @@ public sealed partial record BranchName
         return Parse(string.Create(CultureInfo.InvariantCulture, $"ino/{slug}-{shortRun}-w{instanceIndex + 1}"));
     }
 
-    internal static string SanitizeSegment(string value)
+    public static string SanitizeSegment(string value)
     {
         var chars = new char[value.Length];
         var len = 0;
@@ -360,12 +359,12 @@ public sealed record RepoPath
 
         var trimmed = raw.Trim();
         var normalized = trimmed.Replace('\\', '/');
-        if (normalized.Length == 0 || normalized.StartsWith('/') || Path.IsPathRooted(normalized) || !SafeRelativePath.TryParse(trimmed, out var safe))
+        if (normalized.Length == 0 || normalized.StartsWith('/') || Path.IsPathRooted(normalized) || !PathConfinement.TryNormalizeRelative(trimmed, out var safe))
         {
             return false;
         }
 
-        path = new RepoPath(safe.Value);
+        path = new RepoPath(safe);
         return true;
     }
 
@@ -558,33 +557,4 @@ public sealed record ChangeSet
                 new WireShape(value.Commit, value.ChangedFiles, value.HostRenderedDiff, value.Additions, value.Deletions),
                 options);
     }
-}
-
-internal static partial class GitHubRemoteParser
-{
-    internal static string? ParseOwnerRepo(string? remoteUrl)
-    {
-        if (string.IsNullOrWhiteSpace(remoteUrl))
-        {
-            return null;
-        }
-
-        var match = GitHubUrlRegex().Match(remoteUrl.Trim());
-        if (!match.Success)
-        {
-            return null;
-        }
-
-        var owner = match.Groups["owner"].Value;
-        var repo = match.Groups["repo"].Value;
-        if (repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
-        {
-            repo = repo[..^4];
-        }
-
-        return $"{owner}/{repo}";
-    }
-
-    [GeneratedRegex(@"(?:github\.com[:/])(?<owner>[A-Za-z0-9_.-]+)/(?<repo>[A-Za-z0-9_.-]+?)(?:\.git)?/?$", RegexOptions.IgnoreCase)]
-    private static partial Regex GitHubUrlRegex();
 }

@@ -10,7 +10,7 @@ using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
-internal sealed class SandboxCommandRunner : ISandboxCommandRunner
+public sealed class SandboxCommandRunner : ISandboxCommandRunner
 {
     private const string DefaultContainerImage = "mcr.microsoft.com/dotnet/sdk:11.0-preview";
     private static readonly SandboxCommandOptions DefaultOptions = new();

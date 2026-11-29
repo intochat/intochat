@@ -38,9 +38,10 @@ public sealed class VocabularyRingFacts
     // are what scripts compile against, so they root reachability for the vocabulary's shapes.
     private static readonly Assembly[] Ring = ContractsRing();
 
-    // A module that hosts its own contracts (IntoChatOSContractsHost) sits outside the ring by its implementation
-    // references; its contract types still root the vocabulary's reachability.
-    private static readonly HashSet<Type> HostContracts = [.. ProductionArchitecture.Assemblies.Where(ContractRing.IsHost).SelectMany(ContractRing.ContractTypes)];
+    // A module that hosts its own contracts (IntoChatOSContractsHost), or a *.Contracts project that references the identity
+    // contracts (and through them the host layer), sits outside the ring by its references; its contract types still root
+    // the vocabulary's reachability.
+    private static readonly HashSet<Type> HostContracts = [.. ProductionArchitecture.Assemblies.Where(ContractRing.IsContractAssembly).SelectMany(ContractRing.ContractTypes)];
 
     private static readonly Dictionary<Type, string> Allowlist = new()
     {

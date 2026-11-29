@@ -80,7 +80,7 @@ public sealed class EngineerTournamentJourneys
         serviceCollection.AddSingleton<IWorkTree>(workTree);
         serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => ISandboxCommandRunner.CreateDefault(configuration: configuration));
+        serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => new SandboxCommandRunner(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);

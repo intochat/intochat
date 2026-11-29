@@ -44,7 +44,7 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
         _kind = kind;
         _configuration = configuration;
         _logger = logger ?? OsConsoleLog.For<ExternalCliHarness>();
-        _sandboxRunner = sandboxRunner ?? ISandboxCommandRunner.CreateDefault(configuration: configuration, logger: _logger);
+        _sandboxRunner = sandboxRunner ?? new SandboxCommandRunner(configuration: configuration, logger: _logger);
         _roslyn = roslyn;
         _policy = policy;
     }

@@ -15,6 +15,7 @@
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- IntoChat.OS.Modules.AI.Contracts is a real assembly again and forwards its old types here; this covers a host without it. -->
     <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="IntoChat.OS.Modules.AI.Contracts" />
     <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="IntoChat.OS.Modules.Catalog.Contracts" />
     <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="IntoChat.OS.Modules.Shell.Contracts" />

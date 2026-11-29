@@ -6,9 +6,9 @@
     <RuntimeIdentifiers Condition="$([MSBuild]::IsOSPlatform('Windows'))">win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Generators/**" />
-    <EmbeddedResource Remove="Generators/**" />
-    <None Remove="Generators/**" />
+    <Compile Remove="Generators/**;Contracts/**" />
+    <EmbeddedResource Remove="Generators/**;Contracts/**" />
+    <None Remove="Generators/**;Contracts/**" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -47,6 +47,7 @@
     <ProjectReference Include="../../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
-    <ProjectReference Include="../Plugins/IntoChat.OS.Modules.Plugins.csproj" />
+    <ProjectReference Include="Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
+    <ProjectReference Include="../Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
   </ItemGroup>
 </Project>

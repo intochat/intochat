@@ -7,9 +7,9 @@ using IntoChat.OS.Host.Logging;
 namespace IntoChat.OS.Modules.Apps.Synapses;
 
 // Reads the brain's behavior from where each form lives: deployed units from the synapse studio, workflows from the host's
-// definitions, flows and agents from the runs they made. Keeps nothing; each read is current.
+// definitions (none without the AI module), flows and agents from the runs they made. Keeps nothing; each read is current.
 [DigitalBrain.Neurons.Neuron("synapse.definitions")]
-internal sealed class SynapseDefinitionsNeuron(IEnumerable<WorkflowDefinition> workflows) : DigitalBrain.Neurons.Neuron, ISynapseDefinitions
+internal sealed class SynapseDefinitionsNeuron(IOfferedWorkflows? workflows = null) : DigitalBrain.Neurons.Neuron, ISynapseDefinitions
 {
     public async Task<SynapseDefinition[]> List()
     {
@@ -18,7 +18,7 @@ internal sealed class SynapseDefinitionsNeuron(IEnumerable<WorkflowDefinition> w
         var apps = await Optional(() => Context.Get<IDeployedApps>(IDeployedApps.Key(Id.Brain.Value)).List()) ?? [];
         return SynapseDefinitions.Of(
             [.. units.SelectMany(unit => unit.Aliases)],
-            [.. workflows.Select(workflow => (workflow.Name, workflow.Description))],
+            [.. (workflows?.List() ?? []).Select(workflow => (workflow.Name, workflow.Description))],
             runs,
             apps);
     }
