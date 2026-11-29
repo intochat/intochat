@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Invocation;
 
@@ -199,8 +200,7 @@ public static class BrainEnvelopeSealer
             sharedSecret = ephemeral.DeriveRawSecretAgreement(recipientExchange.PublicKey);
             HKDF.DeriveKey(HashAlgorithmName.SHA256, sharedSecret, aesKey, salt: nonce, info: HkdfInfo);
 
-            using var aes = new AesGcm(aesKey, TagSize);
-            aes.Encrypt(nonce, plaintext, ciphertext, tag, associatedData);
+            Aead.Encrypt(aesKey, nonce, plaintext, ciphertext, tag, associatedData);
         }
         finally
         {
@@ -262,8 +262,7 @@ public static class BrainEnvelopeSealer
         {
             HKDF.DeriveKey(HashAlgorithmName.SHA256, sharedSecret, aesKey, salt: envelope.Nonce!, info: HkdfInfo);
 
-            using var aes = new AesGcm(aesKey, TagSize);
-            aes.Decrypt(envelope.Nonce!, envelope.Ciphertext, envelope.Tag!, plaintext, associatedData);
+            Aead.Decrypt(aesKey, envelope.Nonce!, envelope.Ciphertext, envelope.Tag!, plaintext, associatedData);
         }
         finally
         {

@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Cryptography;
 using DigitalBrain.Identity.Local.Custody;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
@@ -50,8 +51,7 @@ internal sealed class TpmMasterKeyCustody(string prefix = TpmMasterKeyCustody.De
             wrapper.Encrypt(dataKey, RSAEncryptionPadding.OaepSHA256).CopyTo(output, 0);
             var nonce = output.AsSpan(WrappedKeyBytes, NonceBytes);
             RandomNumberGenerator.Fill(nonce);
-            using var aes = new AesGcm(dataKey, TagBytes);
-            aes.Encrypt(nonce, secret, output.AsSpan(Header), output.AsSpan(WrappedKeyBytes + NonceBytes, TagBytes), Encoding.UTF8.GetBytes(context));
+            Aead.Encrypt(dataKey, nonce, secret, output.AsSpan(Header), output.AsSpan(WrappedKeyBytes + NonceBytes, TagBytes), Encoding.UTF8.GetBytes(context));
             return output;
         }
         finally { CryptographicOperations.ZeroMemory(dataKey); }
@@ -68,8 +68,7 @@ internal sealed class TpmMasterKeyCustody(string prefix = TpmMasterKeyCustody.De
         try
         {
             var secret = new byte[wrapped.Length - Header];
-            using var aes = new AesGcm(dataKey, TagBytes);
-            aes.Decrypt(wrapped.AsSpan(WrappedKeyBytes, NonceBytes), wrapped.AsSpan(Header), wrapped.AsSpan(WrappedKeyBytes + NonceBytes, TagBytes),
+            Aead.Decrypt(dataKey, wrapped.AsSpan(WrappedKeyBytes, NonceBytes), wrapped.AsSpan(Header), wrapped.AsSpan(WrappedKeyBytes + NonceBytes, TagBytes),
                 secret, Encoding.UTF8.GetBytes(context));
             return secret;
         }

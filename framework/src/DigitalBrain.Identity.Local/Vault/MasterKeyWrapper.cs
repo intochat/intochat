@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using DigitalBrain.Cryptography;
 using DigitalBrain.Identity.Local.Custody;
 
 namespace DigitalBrain.Identity.Local.Vault;
@@ -9,7 +10,7 @@ namespace DigitalBrain.Identity.Local.Vault;
 /// (using <see cref="ConfiguredMasterKeyCustody"/> when constructed from raw master key bytes), guaranteeing
 /// identical <c>mk4:</c> wire compatibility regardless of constructor.
 /// <see cref="Unwrap"/> transparently dual-opens legacy <c>mk3:</c> envelopes produced by either
-/// <see cref="IMasterKeyCustody"/> (<c>SegmentSeal</c> with AAD) or legacy raw AES-GCM without AAD.
+/// <see cref="IMasterKeyCustody"/> (with associated data) or legacy raw AES-GCM without it (<see cref="Aead.OpenLegacyTagFirst"/>).
 /// </summary>
 public sealed class MasterKeyWrapper
 {
@@ -22,8 +23,6 @@ public sealed class MasterKeyWrapper
     private const string CustodyAccount = "local";
     private const string ContextNameV4 = "DigitalBrain.OwnerKeys.v4";
     private const string ContextNameV3 = "DigitalBrain.OwnerKeys.v3";
-    private const int NonceSize = 12;
-    private const int TagSize = 16;
 
     private readonly IMasterKeyCustody _custody;
     private readonly byte[]? _legacyV3Key;
@@ -100,15 +99,7 @@ public sealed class MasterKeyWrapper
             // Fall through to legacy raw AES-GCM (no AAD) produced by ConfiguredKeyWrapper / raw MasterKeyWrapper.
         }
 
-        if (payload.Length < NonceSize + TagSize)
-        {
-            throw new CryptographicException("Truncated master-key wrapped owner key.");
-        }
-
-        var key = new byte[payload.Length - NonceSize - TagSize];
-        using var aes = new AesGcm(_legacyV3Key!, TagSize);
-        aes.Decrypt(payload.AsSpan(0, NonceSize), payload.AsSpan(NonceSize + TagSize), payload.AsSpan(NonceSize, TagSize), key);
-        return key;
+        return Aead.OpenLegacyTagFirst(_legacyV3Key!, context: null, payload);
     }
 
     private static byte[] DecodeBase64(string base64)

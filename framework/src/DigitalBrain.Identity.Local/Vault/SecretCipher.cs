@@ -1,50 +1,48 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Identity.Local.Vault;
 
-/// <summary>AES-GCM secret cipher used by the local vault and master-key sealing helpers.</summary>
+/// <summary>
+/// The text form of a sealed vault or sealer secret: base64 of the <see cref="Aead"/> versioned layout (v2), bound to the secret's
+/// context, so a ciphertext moved to another field fails authentication. <see cref="Open(byte[], string, string, out bool)"/> still
+/// reads v1 (nonce | tag | ciphertext without associated data); an owner's next write re-seals it as v2.
+/// </summary>
 public static class SecretCipher
 {
-    /// <summary>Key length in bytes (256-bit AES).</summary>
-    public const int KeySize = 32;
-    private const int NonceSize = 12;
-    private const int TagSize = 16;
-
     /// <summary>Generates a random 256-bit symmetric key.</summary>
-    public static byte[] NewKey() => RandomNumberGenerator.GetBytes(KeySize);
+    public static byte[] NewKey() => Aead.NewKey();
 
-    /// <summary>Encrypts <paramref name="plaintext"/> using AES-GCM with <paramref name="key"/>.</summary>
-    public static string Seal(byte[] key, string plaintext)
-    {
-        var nonce = RandomNumberGenerator.GetBytes(NonceSize);
-        var plain = Encoding.UTF8.GetBytes(plaintext);
-        var cipher = new byte[plain.Length];
-        var tag = new byte[TagSize];
-        using var aes = new AesGcm(key, TagSize);
-        aes.Encrypt(nonce, plain, cipher, tag);
-        var combined = new byte[NonceSize + TagSize + cipher.Length];
-        nonce.CopyTo(combined, 0);
-        tag.CopyTo(combined, NonceSize);
-        cipher.CopyTo(combined, NonceSize + TagSize);
-        return Convert.ToBase64String(combined);
-    }
+    /// <summary>Seals <paramref name="plaintext"/> under <paramref name="key"/>, bound to <paramref name="context"/>.</summary>
+    public static string Seal(byte[] key, string context, string plaintext)
+        => Convert.ToBase64String(Aead.Seal(key, context, Encoding.UTF8.GetBytes(plaintext)));
 
-    /// <summary>Decrypts <paramref name="sealedText"/> produced by <see cref="Seal"/>.</summary>
-    public static string Open(byte[] key, string sealedText)
+    /// <summary>Opens a v2 secret sealed with <paramref name="context"/>, or a v1 secret.</summary>
+    public static string Open(byte[] key, string context, string sealedText) => Open(key, context, sealedText, out _);
+
+    /// <summary>Opens a v2 secret sealed with <paramref name="context"/>, or a v1 secret, saying which in <paramref name="legacy"/>.</summary>
+    /// <exception cref="CryptographicException">Another key, another context, or tampering.</exception>
+    public static string Open(byte[] key, string context, string sealedText, out bool legacy)
     {
         var sealedBytes = Convert.FromBase64String(sealedText);
-        if (sealedBytes.Length < NonceSize + TagSize)
+        if (Aead.IsVersioned(sealedBytes))
         {
-            throw new CryptographicException("Truncated sealed secret.");
+            try
+            {
+                var plaintext = Aead.Open(key, context, sealedBytes);
+                legacy = false;
+                return Encoding.UTF8.GetString(plaintext);
+            }
+            catch (AuthenticationTagMismatchException)
+            {
+                // A v1 record's random nonce can start with the version byte; it authenticates only as v1 below.
+            }
         }
 
-        var nonce = sealedBytes.AsSpan(0, NonceSize);
-        var tag = sealedBytes.AsSpan(NonceSize, TagSize);
-        var cipher = sealedBytes.AsSpan(NonceSize + TagSize);
-        var plain = new byte[cipher.Length];
-        using var aes = new AesGcm(key, TagSize);
-        aes.Decrypt(nonce, cipher, tag, plain);
-        return Encoding.UTF8.GetString(plain);
+        // The v1 reader; OWED.md tracks its removal.
+        var legacyPlaintext = Aead.OpenLegacyTagFirst(key, context: null, sealedBytes);
+        legacy = true;
+        return Encoding.UTF8.GetString(legacyPlaintext);
     }
 }

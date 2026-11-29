@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 
@@ -34,9 +35,9 @@ public sealed class BrainStoreOptions
 // Default custody: an HKDF-derived master per account from the configured master key (the os configured custody's derivation).
 internal sealed class ConfiguredBrainKeyCustody(IConfiguration configuration, IServiceProvider services) : IBrainKeyCustody
 {
-    public byte[] Wrap(string accountId, string context, byte[] secret) => SegmentSeal.Close(Master(accountId), context, secret);
+    public byte[] Wrap(string accountId, string context, byte[] secret) => Aead.SealFrame(Master(accountId), context, secret);
 
-    public byte[] Unwrap(string accountId, string context, byte[] wrapped) => SegmentSeal.Open(Master(accountId), context, wrapped);
+    public byte[] Unwrap(string accountId, string context, byte[] wrapped) => Aead.OpenFrame(Master(accountId), context, wrapped);
 
     private byte[] Master(string accountId)
     {

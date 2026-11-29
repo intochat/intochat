@@ -29,6 +29,10 @@ public sealed class LocalSecretSealer(
     private const string BrainSecretContext = "brain-secret";
     private const string LegacyV1Marker = "v1:";
 
+    // Open(SealedSecret) is not given the secret's name, so a sealer cipher is bound to its sealer (and, for a brain secret, to
+    // the brain) rather than to the name; a cipher is already bound to its own record by its fresh data key.
+    private const string SecretContext = "secret";
+
     private readonly IMasterKeyCustody _custody = custody ?? throw new ArgumentNullException(nameof(custody));
     private readonly MasterKeyWrapper _keys = keyWrapper ?? new MasterKeyWrapper(custody ?? throw new ArgumentNullException(nameof(custody)));
     private readonly ILegacyBrainKeyReader? _legacyBrainKeys = legacyBrainKeys;
@@ -42,7 +46,7 @@ public sealed class LocalSecretSealer(
         return new SealedSecret
         {
             KeyId = _keys.Wrap(key),
-            Cipher = SecretCipher.Seal(key, plaintext),
+            Cipher = SecretCipher.Seal(key, SecretContext, plaintext),
         };
     }
 
@@ -50,7 +54,7 @@ public sealed class LocalSecretSealer(
     public string Open(SealedSecret secret)
     {
         ArgumentNullException.ThrowIfNull(secret);
-        return SecretCipher.Open(_keys.Unwrap(secret.KeyId), secret.Cipher);
+        return SecretCipher.Open(_keys.Unwrap(secret.KeyId), SecretContext, secret.Cipher);
     }
 
     /// <inheritdoc />
@@ -64,7 +68,7 @@ public sealed class LocalSecretSealer(
         return Task.FromResult(new SealedSecret
         {
             KeyId = BrainSeal.KeyPrefixV2 + Convert.ToBase64String(wrappedKey),
-            Cipher = SecretCipher.Seal(dataKey, plaintext),
+            Cipher = SecretCipher.Seal(dataKey, BrainContext(brainId), plaintext),
         });
     }
 
@@ -82,7 +86,7 @@ public sealed class LocalSecretSealer(
         {
             var wrappedKey = Convert.FromBase64String(secret.KeyId[BrainSeal.KeyPrefixV2.Length..]);
             var dataKey = _custody.Unwrap(brainId, BrainSecretContext, wrappedKey);
-            return SecretCipher.Open(dataKey, secret.Cipher);
+            return SecretCipher.Open(dataKey, BrainContext(brainId), secret.Cipher);
         }
 
         // Legacy "brain:" dual-open path (never creates a phantom brain.key on unwrap).
@@ -96,7 +100,7 @@ public sealed class LocalSecretSealer(
         {
             var wrappedKey = Convert.FromBase64String(payload);
             var dataKey = _custody.Unwrap(brainId, BrainSecretContext, wrappedKey);
-            return SecretCipher.Open(dataKey, secret.Cipher);
+            return SecretCipher.Open(dataKey, BrainContext(brainId), secret.Cipher);
         }
         catch (CryptographicException) when (_legacyBrainKeys is not null)
         {
@@ -113,7 +117,9 @@ public sealed class LocalSecretSealer(
 
         var brainKey = await _legacyBrainKeys.TryGetExistingAsync(brainId).ConfigureAwait(false)
             ?? throw new CryptographicException($"Legacy brain storage key for '{brainId}' does not exist.");
-        var dataKey = Convert.FromBase64String(SecretCipher.Open(brainKey, sealedDataKey));
-        return SecretCipher.Open(dataKey, cipher);
+        var dataKey = Convert.FromBase64String(SecretCipher.Open(brainKey, BrainContext(brainId), sealedDataKey));
+        return SecretCipher.Open(dataKey, BrainContext(brainId), cipher);
     }
+
+    private static string BrainContext(string brainId) => $"{BrainSecretContext}/{brainId}";
 }

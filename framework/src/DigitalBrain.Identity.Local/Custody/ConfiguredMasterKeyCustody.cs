@@ -1,14 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigitalBrain.Cryptography;
 
 namespace DigitalBrain.Identity.Local.Custody;
 
 // Development custody: one configured root, an HKDF-derived master key per account. Not user-held; Task 19 is.
 public sealed class ConfiguredMasterKeyCustody(byte[] root) : IMasterKeyCustody
 {
-    public byte[] Wrap(string accountId, string context, byte[] secret) => SegmentSeal.Close(Master(accountId), context, secret);
+    public byte[] Wrap(string accountId, string context, byte[] secret) => Aead.SealFrame(Master(accountId), context, secret);
 
-    public byte[] Unwrap(string accountId, string context, byte[] wrapped) => SegmentSeal.Open(Master(accountId), context, wrapped);
+    public byte[] Unwrap(string accountId, string context, byte[] wrapped) => Aead.OpenFrame(Master(accountId), context, wrapped);
 
     private byte[] Master(string accountId)
     {

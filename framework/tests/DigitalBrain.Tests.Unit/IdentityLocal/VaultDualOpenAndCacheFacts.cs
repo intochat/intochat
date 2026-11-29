@@ -13,7 +13,7 @@ namespace DigitalBrain.Identity.Local.Tests.Unit;
 /// <summary>
 /// Verifies OS-04a/b invariants in <c>DigitalBrain</c> and <c>DigitalBrain.Identity.Local</c>:
 /// <list type="bullet">
-/// <item><c>mk3:</c> (both raw AES-GCM and <see cref="SegmentSeal"/> AAD) to <c>mk4:</c> zero-wipe dual-open.</item>
+/// <item><c>mk3:</c> (both raw AES-GCM and custody with associated data) to <c>mk4:</c> zero-wipe dual-open.</item>
 /// <item><c>brain:</c> (both legacy <see cref="ILegacyBrainKeyReader"/> and <see cref="IMasterKeyCustody"/>) to <c>brain2:</c> zero-wipe dual-open without creating phantom keys.</item>
 /// <item><see cref="CachingSecretValueSource"/> write-through updates, TTL expiry, app caller refusal, and fail-closed backend errors.</item>
 /// <item><see cref="SecretCoordinate"/> deterministic collision-free coordinates and AAD formatting.</item>
@@ -36,7 +36,7 @@ public sealed class VaultDualOpenAndCacheFacts
         Assert.StartsWith(MasterKeyWrapper.CurrentPrefix, mk4, StringComparison.Ordinal);
         Assert.Equal(ownerKey, wrapper.Unwrap(mk4));
 
-        // 2. Legacy mk3: produced by IMasterKeyCustody (SegmentSeal with AAD)
+        // 2. Legacy mk3: produced by IMasterKeyCustody (with associated data)
         var legacyCustodyMk3 = MasterKeyWrapper.LegacyPrefix
             + Convert.ToBase64String(custody.Wrap("local", "DigitalBrain.OwnerKeys.v3", ownerKey));
         Assert.Equal(ownerKey, wrapper.Unwrap(legacyCustodyMk3));
@@ -86,7 +86,7 @@ public sealed class VaultDualOpenAndCacheFacts
         var legacyCustodySealed = new SealedSecret
         {
             KeyId = "brain:" + Convert.ToBase64String(custody.Wrap("brain-custody", "brain-secret", dataKey1)),
-            Cipher = SecretCipher.Seal(dataKey1, "custody-secret-value"),
+            Cipher = V1Seal(dataKey1, "custody-secret-value"),
         };
         Assert.Equal("custody-secret-value", await sealer.Open("brain-custody", legacyCustodySealed));
         Assert.Equal(0, reader.Calls);
@@ -95,8 +95,8 @@ public sealed class VaultDualOpenAndCacheFacts
         var dataKey2 = SecretCipher.NewKey();
         var legacyStorageSealed = new SealedSecret
         {
-            KeyId = "brain:" + SecretCipher.Seal(legacyBrainKey, Convert.ToBase64String(dataKey2)),
-            Cipher = SecretCipher.Seal(dataKey2, "legacy-storage-secret-value"),
+            KeyId = "brain:" + V1Seal(legacyBrainKey, Convert.ToBase64String(dataKey2)),
+            Cipher = V1Seal(dataKey2, "legacy-storage-secret-value"),
         };
         Assert.Equal("legacy-storage-secret-value", await sealer.Open("brain-legacy", legacyStorageSealed));
         Assert.Equal(1, reader.Calls);
@@ -104,8 +104,8 @@ public sealed class VaultDualOpenAndCacheFacts
         // 4. Legacy brain:v1: prefixed payload also opens via read-only reader
         var legacyV1Sealed = new SealedSecret
         {
-            KeyId = "brain:v1:" + SecretCipher.Seal(legacyBrainKey, Convert.ToBase64String(dataKey2)),
-            Cipher = SecretCipher.Seal(dataKey2, "legacy-v1-secret-value"),
+            KeyId = "brain:v1:" + V1Seal(legacyBrainKey, Convert.ToBase64String(dataKey2)),
+            Cipher = V1Seal(dataKey2, "legacy-v1-secret-value"),
         };
         Assert.Equal("legacy-v1-secret-value", await sealer.Open("brain-legacy", legacyV1Sealed));
         Assert.Equal(2, reader.Calls);
@@ -314,6 +314,17 @@ public sealed class VaultDualOpenAndCacheFacts
         {
             Assert.Equal(["dummy-billing-aaa"], await moduleVault.Values()); // gitleaks:allow
         }
+    }
+
+    // A vault v1 secret as written before vault v2: base64(nonce | tag | ciphertext), no associated data.
+    private static string V1Seal(byte[] key, string plaintext)
+    {
+        var plain = Encoding.UTF8.GetBytes(plaintext);
+        var output = new byte[12 + 16 + plain.Length];
+        RandomNumberGenerator.Fill(output.AsSpan(0, 12));
+        using var aes = new AesGcm(key, 16);
+        aes.Encrypt(output.AsSpan(0, 12), plain, output.AsSpan(28), output.AsSpan(12, 16));
+        return Convert.ToBase64String(output);
     }
 
     private sealed class StubLegacyBrainKeyReader(Dictionary<string, byte[]> keys) : ILegacyBrainKeyReader
