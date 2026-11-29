@@ -6,6 +6,7 @@ Operations: open, send, retry, stop, smart, use-local, choose-model, save-provid
 Note: approve-engineer-pr is a [PersonOnly] UI-only drawer command and is intentionally omitted from InoModelSetup.BuildBundle.
 */
 using DigitalBrain;
+using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
@@ -43,6 +44,10 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     [Slot(Key = InoSpecialistsSquads.DefaultKey)] private partial IInoSpecialistsSquads Specialists { get; }
     [Slot(Key = InoPrPreviewDrawer.DefaultKey)] private partial IInoPrPreviewDrawer PrPreviewDrawer { get; }
     [Slot(Key = InoWorkspaceTools.DefaultKey)] private partial IInoWorkspaceTools WorkspaceTools { get; }
+    // The two callees that accept a relayed person only through app.ino itself (TasksNeuron.AnswerAsk, CodeOrchestration
+    // CrystallizeAsync): the one owner-approved exception to the five-slot rule, see InoThinScreenFacts.
+    [Slot(Key = ITasks.DefaultKey, Required = false)] private partial ITasks? Tasks { get; }
+    [Slot(Required = false)] private partial SlotCollection<ICodeOrchestration> CodeOrchestrations { get; }
 
     private ILogger<InoApp>? Logger { get; }
     private TimeProvider? Clock { get; }
@@ -472,8 +477,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             throw new UnauthorizedAccessException("Only a signed-in person may answer a task question.");
         }
 
-        if (await Specialists.AnswerTaskAskAsync(taskId, option))
+        if (Tasks is { } tasks)
         {
+            await tasks.AnswerAsk(taskId, option);
             await RefreshTasksAsync();
         }
     }
@@ -659,14 +665,34 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
         var title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title.Trim() : State.ActiveArtifact?.Title ?? flowId;
         var alias = InoModel.SlugifyAlias(request.Alias ?? title, "pinned-app");
-        var outcome = await PrPreviewDrawer.PinArtifactAsync(flowId, alias, title, State.ActiveArtifact);
-        if (outcome.Succeeded && outcome.Artifact is not null)
+        var baseArtifact = State.ActiveArtifact ?? new InoDrawerArtifact($"code-orch:{flowId}", title, "code-orchestration", "done", FlowId: flowId);
+        try
         {
-            await Commit(State.OpenArtifactDrawer(outcome.Artifact) with { Status = outcome.Status ?? State.Status });
+            var receipt = await CodeOrchestrations[InoPrPreviewDrawer.ResolveCodeOrchestrationId(CurrentBrain, flowId)].CrystallizeAsync(alias, title);
+            if (!receipt.Succeeded)
+            {
+                await Commit(State with { ActiveArtifact = baseArtifact with { PinError = receipt.Error ?? "Could not pin app." } });
+                return;
+            }
+
+            var updated = baseArtifact with
+            {
+                Title = string.IsNullOrWhiteSpace(receipt.Title) ? baseArtifact.Title : receipt.Title,
+                PinnedAppAlias = receipt.Alias,
+                LiveViewPath = string.IsNullOrWhiteSpace(receipt.LiveViewPath) ? baseArtifact.LiveViewPath : receipt.LiveViewPath,
+                ScopedContracts = receipt.ScopedContracts ?? baseArtifact.ScopedContracts,
+                PinError = null,
+                ExecutionTarget = receipt.ExecutionTarget ?? baseArtifact.ExecutionTarget,
+            };
+            await Commit(State.OpenArtifactDrawer(updated) with { Status = $"Pinned '{updated.Title}' as app '{receipt.Alias}'" });
         }
-        else if (outcome.Artifact is not null)
+        catch (Exception error) when (error is not OperationCanceledException)
         {
-            await Commit(State with { ActiveArtifact = outcome.Artifact });
+            LogOptional(error, "code-orchestration-crystallize");
+            if (State.ActiveArtifact is { } current)
+            {
+                await Commit(State with { ActiveArtifact = current with { PinError = error.Message } });
+            }
         }
     }
 

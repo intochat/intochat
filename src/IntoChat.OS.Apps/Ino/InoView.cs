@@ -90,6 +90,11 @@ public static partial class InoView
         {
             var line = InoErrors.Of(error);
             explicitError = new ChatThreadError(line.What, line.Detail, line.ActionLabel, line.Open, line.Retry);
+            // Drawn without the view, the thread child still shows the failed reply with its own retry: do not draw a second one.
+            if (view is null && line.Retry && s.ActiveThreadHeader is { LastReplyFailed: true })
+            {
+                explicitError = null;
+            }
         }
 
         return ConversationThreadProjection.ToThreadProps(

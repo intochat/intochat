@@ -78,7 +78,6 @@ public interface IInoSpecialistsSquads
     Task<string?> CreateSquadTaskAsync(string conversationId, string title, string description, string tag);
     Task TransitionTaskAsync(string taskId, TaskStatus status);
     Task ToggleTaskCheckAsync(string taskId, bool isOn);
-    Task<bool> AnswerTaskAskAsync(string taskId, string option);
 }
 
 [NeuronAlias("ino.pr-preview-drawer")]
@@ -90,7 +89,6 @@ public interface IInoPrPreviewDrawer
     Task<InoDrawerArtifact?> TryRefreshEngineerRunAsync(string flowId);
     Task<PrApproveOutcome> ApproveEngineerPrAsync(string flowId, string expectedSha, string? baseBranch);
     Task<InoDrawerArtifact?> ReadCodeOrchestrationArtifactAsync(string flowId);
-    Task<PinArtifactOutcome> PinArtifactAsync(string flowId, string alias, string title, InoDrawerArtifact? existingArtifact);
 }
 
 [NeuronAlias("ino.workspace-tools")]

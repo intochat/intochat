@@ -3,8 +3,8 @@ using DigitalBrain.Access;
 
 namespace IntoChat.OS.Apps.Ino;
 
-// Ino's sub-neurons are [Internal] plumbing of app.ino. The calls that act for the owner (approve a PR, pin an app, choose a model,
-// save a credential) also refuse any sender but this brain's Ino screen, whose own handlers hold the person-only guards.
+// Ino's sub-neurons are [Internal] plumbing of app.ino. The calls that act for the owner (approve a PR, choose a model, save a
+// credential) also refuse any sender but this brain's Ino screen, whose own handlers hold the person-only guards.
 internal static class InoCallers
 {
     public const string ScreenType = "app.ino";

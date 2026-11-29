@@ -23,7 +23,8 @@ public sealed record InoConversationHeader(
     PinnedScreen[]? PinnedScreens = null,
     string? HandoffLimitNotice = null,
     bool HasMessages = false,
-    string[]? ProjectedCardIds = null)
+    string[]? ProjectedCardIds = null,
+    bool LastReplyFailed = false)
 {
     public static InoConversationHeader FromView(ConversationView view)
     {
@@ -37,7 +38,9 @@ public sealed record InoConversationHeader(
             PinnedScreens: view.PinnedScreens,
             HandoffLimitNotice: view.HandoffLimitNotice,
             HasMessages: view.Entries.Length > 0,
-            ProjectedCardIds: [.. InoThread.ProjectedCardIds(view)]);
+            ProjectedCardIds: [.. InoThread.ProjectedCardIds(view)],
+            LastReplyFailed: InoThread.Messages(view, new Dictionary<string, AppManifest?>(StringComparer.Ordinal), null) is { Count: > 0 } shown
+                && shown[^1] is { Role: "assistant", IsFailed: true });
     }
 }
 

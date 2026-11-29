@@ -18,7 +18,7 @@ namespace IntoChat.OS.Apps.Tests.Unit.Ino;
 
 /// <summary>
 /// Structural and lifecycle invariants for Item #642 Wave 1B thin-screen slimming of <see cref="InoApp"/>:
-/// enforces &lt;= 5 [Slot]s per composed screen/neuron, zero mutable cached grain fields/properties,
+/// enforces &lt;= 5 [Slot]s per composed screen/neuron (InoApp: 7, one named exception), zero mutable cached grain fields/properties,
 /// and lossless grain deactivation/reactivation round-trips.
 /// </summary>
 public sealed class InoThinScreenFacts
@@ -33,19 +33,28 @@ public sealed class InoThinScreenFacts
         typeof(InoWorkspaceTools),
     ];
 
+    // The one owner-approved exception: InoApp also holds ITasks and ICodeOrchestration, because TasksNeuron.AnswerAsk and
+    // CodeOrchestrationSynapse.CrystallizeAsync accept a relayed person only when the call's Via is app.ino itself.
+    private static readonly Dictionary<Type, (int Max, string[] Extra)> SlotExceptions = new()
+    {
+        [typeof(InoApp)] = (7, ["Tasks", "CodeOrchestrations"]),
+    };
+
     [Fact]
     public void EveryInoScreenAndSubScreenHasAtMostFiveSlots()
     {
         var violations = new List<string>();
         foreach (var type in ComposedInoTypes)
         {
-            var slotCount = type
+            var slots = type
                 .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Count(static p => p.IsDefined(typeof(SlotAttribute), inherit: false));
-
-            if (slotCount > 5)
+                .Where(static p => p.IsDefined(typeof(SlotAttribute), inherit: false))
+                .Select(static p => p.Name)
+                .ToArray();
+            var (max, extra) = SlotExceptions.GetValueOrDefault(type, (5, []));
+            if (slots.Length > max || slots.Except(extra, StringComparer.Ordinal).Count() > 5)
             {
-                violations.Add($"{type.Name}: {slotCount} [Slot]s (max allowed: 5)");
+                violations.Add($"{type.Name}: {slots.Length} [Slot]s (max allowed: {max}; beyond 5 only {string.Join(", ", extra)})");
             }
         }
 

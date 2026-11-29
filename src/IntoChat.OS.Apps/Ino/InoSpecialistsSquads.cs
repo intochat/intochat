@@ -286,13 +286,6 @@ internal sealed partial class InoSpecialistsSquads : Neuron, IInoSpecialistsSqua
         }
     }
 
-    public async Task<bool> AnswerTaskAskAsync(string taskId, string option)
-    {
-        if (Tasks is not { } tasks) { return false; }
-        await tasks.AnswerAsk(taskId, option);
-        return true;
-    }
-
     private async Task<SpecialistAuthoringOutcome> CompleteAuthoringAsync(
         SpecialistAuthoringResult prepared,
         Dictionary<string, string>? settings,

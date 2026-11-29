@@ -121,6 +121,9 @@ public sealed class InoAppFacts
         await Deliver(ino, new ConversationChanged(ConversationId.Parse("main"), BackgroundConversation.Revision));
 
         var failedReplyId = EntryIds.Reply("run-1").Value;
+        // The failed reply carries its own retry in the thread; Ino's props do not draw a second error line.
+        Assert.True(ino.App.State.ActiveThreadHeader?.LastReplyFailed);
+        Assert.Null(InoDrawing.PropsOf(ino.App.Render()).Error);
         var thread = os.Get<IScreen>(new NeuronId(Brain, "control.chatThread", ScreenExtensions.ChildAddress(new NeuronId(Brain, "app.ino", "default"), InoView.ConversationKey)));
         var view = await thread.Read();
 

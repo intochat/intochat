@@ -26,12 +26,6 @@ public sealed record PrApproveOutcome(
     string? ErrorCode = null,
     string? ErrorMessage = null);
 
-public sealed record PinArtifactOutcome(
-    bool Succeeded,
-    InoDrawerArtifact? Artifact = null,
-    string? Status = null,
-    string? ErrorMessage = null);
-
 [Neuron("ino.pr-preview-drawer")]
 internal sealed partial class InoPrPreviewDrawer : Neuron, IInoPrPreviewDrawer
 {
@@ -161,36 +155,6 @@ internal sealed partial class InoPrPreviewDrawer : Neuron, IInoPrPreviewDrawer
             null,
             () => CodeOrchestrations[ResolveCodeOrchestrationId(Id.Brain, flowId)].ReadAsync());
         return live is not null ? InoCards.FromCodeOrchestrationView(live) : null;
-    }
-
-    public async Task<PinArtifactOutcome> PinArtifactAsync(string flowId, string alias, string title, InoDrawerArtifact? existingArtifact)
-    {
-        InoCallers.RequireInoScreen(Context.Caller, Id.Brain, "Pinning an app");
-        var baseArtifact = existingArtifact ?? new InoDrawerArtifact($"code-orch:{flowId}", title, "code-orchestration", "done", FlowId: flowId);
-        try
-        {
-            var receipt = await CodeOrchestrations[ResolveCodeOrchestrationId(Id.Brain, flowId)].CrystallizeAsync(alias, title);
-            if (!receipt.Succeeded)
-            {
-                return new PinArtifactOutcome(false, baseArtifact with { PinError = receipt.Error ?? "Could not pin app." }, ErrorMessage: receipt.Error ?? "Could not pin app.");
-            }
-
-            var updated = baseArtifact with
-            {
-                Title = string.IsNullOrWhiteSpace(receipt.Title) ? baseArtifact.Title : receipt.Title,
-                PinnedAppAlias = receipt.Alias,
-                LiveViewPath = string.IsNullOrWhiteSpace(receipt.LiveViewPath) ? baseArtifact.LiveViewPath : receipt.LiveViewPath,
-                ScopedContracts = receipt.ScopedContracts ?? baseArtifact.ScopedContracts,
-                PinError = null,
-                ExecutionTarget = receipt.ExecutionTarget ?? baseArtifact.ExecutionTarget,
-            };
-            return new PinArtifactOutcome(true, updated, Status: $"Pinned '{updated.Title}' as app '{receipt.Alias}'");
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            LogOptional(error, "code-orchestration-crystallize");
-            return new PinArtifactOutcome(false, existingArtifact is not null ? existingArtifact with { PinError = error.Message } : null, ErrorMessage: error.Message);
-        }
     }
 
     private async Task<PrApproveOutcome> VerifyConfirmationGateAsync(
@@ -347,7 +311,7 @@ internal sealed partial class InoPrPreviewDrawer : Neuron, IInoPrPreviewDrawer
     private static PrApproveOutcome Reject(InoDrawerArtifact artifact, string code, string message)
         => new(false, artifact with { ApprovalError = message }, ErrorCode: code, ErrorMessage: message);
 
-    private static NeuronId ResolveCodeOrchestrationId(BrainId brain, string flowId)
+    internal static NeuronId ResolveCodeOrchestrationId(BrainId brain, string flowId)
         => NeuronId.TryParse(flowId, out var parsed) && parsed.Brain == brain && string.Equals(parsed.Type, "flow.code-orchestration", StringComparison.Ordinal)
             ? parsed
             : new NeuronId(brain, "flow.code-orchestration", flowId);
