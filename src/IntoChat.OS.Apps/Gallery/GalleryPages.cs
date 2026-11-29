@@ -1,9 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigitalBrain;
 using DigitalBrain.Contracts;
+using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.UI.Controls;
 
@@ -14,6 +16,12 @@ namespace IntoChat.OS.Apps.Gallery;
 /// <param name="Title">The nav title.</param>
 /// <param name="Group">Scenario, Control neuron or Data node.</param>
 public sealed record GalleryPage(string Id, string Title, string Group);
+
+/// <summary>A data node kind the Gallery shows: its wire kind, its node record type and that type's [Showcase] examples.</summary>
+/// <param name="Kind">The node's <c>kind</c> discriminator, which is also its page id.</param>
+/// <param name="Type">The node record type.</param>
+/// <param name="Examples">Reads the type's [Showcase] examples back as nodes.</param>
+public sealed record GalleryNodeKind(string Kind, Type Type, Func<IReadOnlyList<Node>> Examples);
 
 /// <summary>The Gallery's pages: the scenarios first, then every catalog kind (control neurons and data nodes) in kind order.</summary>
 public static class GalleryPages
@@ -80,33 +88,113 @@ public static class GalleryPages
         new(TableQuery, "Table query", Scenario),
     ];
 
-    /// <summary>The control contracts by catalog kind: the neuron type without "control." (control.checkBox -> checkBox).</summary>
-    public static IReadOnlyDictionary<string, Type> NeuronKinds { get; } = typeof(ICheckBoxControl).Assembly.GetExportedTypes()
-        .Where(type => type.IsInterface && IsControl(type))
-        .ToDictionary(type => type.GetCustomAttribute<DefaultNeuronTypeAttribute>()!.Type["control.".Length..], StringComparer.Ordinal);
+    /// <summary>The control neuron kinds, one per control contract: the contract's neuron type without "control." (control.checkBox -> checkBox).</summary>
+    public static IReadOnlyList<string> NeuronKinds { get; } =
+    [
+        Control<ICheckBoxControl>(),
+        Control<IToggleSwitchControl>(),
+        Control<IExpanderControl>(),
+        Control<ITabStripControl>(),
+        Control<IComboBoxControl>(),
+        Control<IListBoxControl>(),
+        Control<IFormControl>(),
+        Control<ILiveChartControl>(),
+        Control<IQueryTableControl>(),
+        Control<IKanbanControl>(),
+        Control<IStepperControl>(),
+        Control<ITreeControl>(),
+        Control<ISliderControl>(),
+        Control<IChatThreadControl>(),
+    ];
 
-    /// <summary>The data node kinds, from their [ViewNode] attributes.</summary>
-    public static IReadOnlyDictionary<string, Type> NodeKinds { get; } = ViewNodeAttribute.DiscoverAll();
+    /// <summary>The data node kinds, each with the node type whose [Showcase] examples its page shows.</summary>
+    public static IReadOnlyList<GalleryNodeKind> NodeKinds { get; } =
+    [
+        Node<Column>("column"),
+        Node<Row>("row"),
+        Node<Grid>("grid"),
+        Node<SplitPane>("splitPane"),
+        Node<Surface>("surface"),
+        Node<Divider>("divider"),
+        Node<Spacer>("spacer"),
+        Node<Collection>("collection"),
+        Node<Heading>("heading"),
+        Node<Text>("text"),
+        Node<Markdown>("markdown"),
+        Node<Image>("image"),
+        Node<JsonTree>("jsonTree"),
+        Node<Badge>("badge"),
+        Node<TagPill>("tagPill"),
+        Node<Field>("field"),
+        Node<Intent>("intent"),
+        Node<Progress>("progress"),
+        Node<InfoBar>("infoBar"),
+        Node<Toast>("toast"),
+        Node<Card>("card"),
+        Node<Button>("button"),
+        Node<IconButton>("iconButton"),
+        Node<DataTable>("dataTable"),
+        Node<Chart>("chart"),
+        Node<ApprovalCardNode>("approvalCard"),
+        Node<ChoiceCardNode>("choiceCard"),
+        Node<DraftCardNode>("draftCard"),
+        Node<RecordCardNode>("recordCard"),
+        Node<SecretCardNode>("secretCard"),
+        Node<JobCardNode>("jobCard"),
+        Node<BrainSceneNode>("brainScene"),
+        Node<NeuronRef>("neuronRef"),
+        Node<AppShellNode>("appShell"),
+        Node<NavItemNode>("navItem"),
+        Node<StatCardNode>("statCard"),
+        Node<WebBrowser>("webBrowser"),
+        Node<Conversation>("conversation"),
+        Node<ErrorLineNode>("errorLine"),
+        Node<EmptyStateNode>("emptyState"),
+        Node<MetricTileNode>("metricTile"),
+        Node<AppTileNode>("appTile"),
+        Node<DiffCardNode>("diffCard"),
+        Node<DigitalBrain.UI.Controls.CheckBoxView>("checkBoxView"),
+        Node<DigitalBrain.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
+        Node<DigitalBrain.UI.Controls.ExpanderView>("expanderView"),
+        Node<DigitalBrain.UI.Controls.TabStripView>("tabStripView"),
+        Node<DigitalBrain.UI.Controls.ComboBoxView>("comboBoxView"),
+        Node<DigitalBrain.UI.Controls.FormView>("formView"),
+        Node<DigitalBrain.UI.Controls.LiveChartView>("liveChartView"),
+        Node<DigitalBrain.UI.Controls.ChatThreadView>("chatThreadView"),
+        Node<DigitalBrain.UI.Controls.QueryTableView>("queryTableView"),
+        Node<DigitalBrain.UI.Controls.ListBoxView>("listBoxView"),
+        Node<DigitalBrain.UI.Controls.KanbanView>("kanbanView"),
+        Node<DigitalBrain.UI.Controls.StepperView>("stepperView"),
+        Node<DigitalBrain.UI.Controls.TreeView>("treeView"),
+        Node<DigitalBrain.UI.Controls.SliderView>("sliderView"),
+    ];
 
     /// <summary>Every page, in nav order.</summary>
     public static IReadOnlyList<GalleryPage> All { get; } =
     [
         .. Scenarios,
-        .. NeuronKinds.Keys.Select(kind => new GalleryPage(kind, kind, ControlNeuron))
-            .Concat(NodeKinds.Keys.Select(kind => new GalleryPage(kind, kind, DataNode)))
+        .. NeuronKinds.Select(kind => new GalleryPage(kind, kind, ControlNeuron))
+            .Concat(NodeKinds.Select(node => new GalleryPage(node.Kind, node.Kind, DataNode)))
             .OrderBy(page => page.Id, StringComparer.Ordinal),
     ];
 
     public static GalleryPage? Find(string? id) => All.FirstOrDefault(page => page.Id == id);
 
-    // The contracts assembly holds only control contracts (UiVerticalSliceFacts); each names its control.* neuron type.
-    private static bool IsControl(Type type)
-        => type.GetCustomAttribute<DefaultNeuronTypeAttribute>()?.Type.StartsWith("control.", StringComparison.Ordinal) == true;
+    private static string Control<TContract>() where TContract : IScreen
+        => typeof(TContract).GetCustomAttribute<DefaultNeuronTypeAttribute>()!.Type["control.".Length..];
 
-    /// <summary>The [Showcase] examples of a data node kind, each read back as the node: a whole node, or one property value shown as {kind, prop: value}.</summary>
-    public static IReadOnlyList<Node> Examples(string kind, Type type)
+    private static GalleryNodeKind Node<[DynamicallyAccessedMembers(ShowcaseMembers)] TNode>(string kind) where TNode : Node
+        => new(kind, typeof(TNode), () => Examples(kind, typeof(TNode)));
+
+    private const DynamicallyAccessedMemberTypes ShowcaseMembers = DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.PublicProperties;
+
+    /// <summary>The [Showcase] examples of the data node kind <paramref name="kind"/>, or none for a kind the Gallery does not list.</summary>
+    public static IReadOnlyList<Node> Examples(string kind)
+        => NodeKinds.FirstOrDefault(node => node.Kind == kind) is { } node ? node.Examples() : [];
+
+    // Each example is read back as the node: a whole node, or one property value shown as {kind, prop: value}.
+    private static IReadOnlyList<Node> Examples(string kind, [DynamicallyAccessedMembers(ShowcaseMembers)] Type type)
     {
-        ArgumentNullException.ThrowIfNull(type);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var named = type.GetConstructors().SelectMany(ctor => ctor.GetParameters())
             .SelectMany(parameter => parameter.GetCustomAttributes<ShowcaseAttribute>().Select(showcase => (parameter.Name!, showcase)))
@@ -115,15 +203,12 @@ public static class GalleryPages
         foreach (var (name, showcase) in named)
         {
             if (!seen.Add(showcase.ExampleJson)) { continue; }
-            var value = JsonDocument.Parse(showcase.ExampleJson).RootElement.Clone();
-            var json = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("kind", out _)
-                ? value
-                : JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement>
-                {
-                    ["kind"] = JsonSerializer.SerializeToElement(kind),
-                    [JsonNamingPolicy.CamelCase.ConvertName(name)] = value,
-                });
-            if (Captured(kind, WithDefaults(type, JsonNode.Parse(json.GetRawText()))).Deserialize<Node>(JsonSerializerOptions.Web) is { } node) { nodes.Add(node); }
+            var value = JsonNode.Parse(showcase.ExampleJson);
+            var json = value is JsonObject whole && whole.ContainsKey("kind")
+                ? whole
+                : new JsonObject { ["kind"] = kind, [JsonNamingPolicy.CamelCase.ConvertName(name)] = value };
+            if (Captured(kind, WithDefaults(type, json)) is { } captured
+                && RuntimeProtocol.Deserialize(JsonElement.Parse(captured.ToJsonString()), typeof(Node)) is Node node) { nodes.Add(node); }
         }
         return nodes;
     }
@@ -132,19 +217,25 @@ public static class GalleryPages
     // original signal and args: the example's made-up signals are logged instead of refused. The [Showcase] examples stay as written.
     // The serializer reads a missing constructor parameter as default(T), not its declared default: an example that leaves out
     // Enabled or Visible would come out disabled and hidden. Fill in every declared default the example does not write.
-    private static JsonNode? WithDefaults(Type type, JsonNode? json)
+    private static JsonNode? WithDefaults([DynamicallyAccessedMembers(ShowcaseMembers)] Type type, JsonNode? json)
     {
         if (json is not JsonObject node) { return json; }
         foreach (var parameter in type.GetConstructors().SelectMany(ctor => ctor.GetParameters()))
         {
             var name = JsonNamingPolicy.CamelCase.ConvertName(parameter.Name!);
-            if (parameter.HasDefaultValue && parameter.DefaultValue is bool or string or int or double && !node.ContainsKey(name))
-            {
-                node[name] = JsonValue.Create(parameter.DefaultValue);
-            }
+            if (parameter.HasDefaultValue && !node.ContainsKey(name) && Declared(parameter.DefaultValue) is { } declared) { node[name] = declared; }
         }
         return node;
     }
+
+    private static JsonValue? Declared(object? value) => value switch
+    {
+        bool flag => JsonValue.Create(flag),
+        string text => JsonValue.Create(text),
+        int number => JsonValue.Create(number),
+        double number => JsonValue.Create(number),
+        _ => null,
+    };
 
     private static JsonNode? Captured(string kind, JsonNode? json)
     {
@@ -157,7 +248,7 @@ public static class GalleryPages
                 {
                     ["target"] = ".",
                     ["signal"] = ShowcaseCommandSignal,
-                    ["args"] = JsonSerializer.SerializeToNode(captured, JsonSerializerOptions.Web),
+                    ["args"] = JsonSerializer.SerializeToNode(captured, GalleryJson.Default.GalleryShowcaseCommand),
                 };
             case JsonObject node:
                 foreach (var name in node.Select(property => property.Key).ToArray()) { node[name] = Captured(kind, node[name]?.DeepClone()); }

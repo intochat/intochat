@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DigitalBrain.UI;
 
@@ -21,33 +22,33 @@ public static partial class MarkdrawSceneEngine
         string? lastExportPath = null,
         int height = 560)
     {
-        var metaJson = JsonSerializer.Serialize(new
+        var metaJson = new JsonObject
         {
-            _ui = "markdraw",
-            key,
-            title,
-            activeDocument,
-            format,
-            content,
-            revision,
-            status,
-            lastExportPath,
-            height,
-            workspaceDrawings,
-            elements = elements.Select(e => new
+            ["_ui"] = "markdraw",
+            ["key"] = key,
+            ["title"] = title,
+            ["activeDocument"] = activeDocument,
+            ["format"] = format,
+            ["content"] = content,
+            ["revision"] = revision,
+            ["status"] = status,
+            ["lastExportPath"] = lastExportPath,
+            ["height"] = height,
+            ["workspaceDrawings"] = new JsonArray([.. workspaceDrawings.Select(drawing => (JsonNode?)drawing)]),
+            ["elements"] = new JsonArray([.. elements.Select(e => (JsonNode?)new JsonObject
             {
-                id = e.Id,
-                kind = e.Kind,
-                label = e.Label,
-                x = e.X,
-                y = e.Y,
-                width = e.Width,
-                height = e.Height,
-                fromId = e.FromId,
-                toId = e.ToId,
-                color = e.Color,
-            }).ToArray(),
-        });
+                ["id"] = e.Id,
+                ["kind"] = e.Kind,
+                ["label"] = e.Label,
+                ["x"] = e.X,
+                ["y"] = e.Y,
+                ["width"] = e.Width,
+                ["height"] = e.Height,
+                ["fromId"] = e.FromId,
+                ["toId"] = e.ToId,
+                ["color"] = e.Color,
+            })]),
+        }.ToJsonString();
 
         return new Card(title, metaJson, [new Text($"{status} · {activeDocument} (rev {revision})") { Tone = "muted", Tabular = true }]);
     }
@@ -183,9 +184,11 @@ public static partial class MarkdrawSceneEngine
         return [.. elements];
     }
 
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
     public static string RenderExcalidrawJson(IReadOnlyList<MarkdrawElementSummary> elements)
     {
-        var excalidrawElements = elements.Select(e => new Dictionary<string, object?>
+        var excalidrawElements = elements.Select(e => (JsonNode?)new JsonObject
         {
             ["id"] = e.Id,
             ["type"] = e.Kind switch { "rect" => "rectangle", "FromId" => "arrow", _ => e.Kind },
@@ -200,14 +203,14 @@ public static partial class MarkdrawSceneEngine
             ["toId"] = e.ToId,
         }).ToArray();
 
-        return JsonSerializer.Serialize(new
+        return new JsonObject
         {
-            type = "excalidraw",
-            version = 2,
-            source = "neuron://local/apps/markdraw",
-            elements = excalidrawElements,
-            appState = new { viewBackgroundColor = "#0f172a", gridSize = 20 },
-        }, new JsonSerializerOptions { WriteIndented = true });
+            ["type"] = "excalidraw",
+            ["version"] = 2,
+            ["source"] = "neuron://local/apps/markdraw",
+            ["elements"] = new JsonArray([.. excalidrawElements]),
+            ["appState"] = new JsonObject { ["viewBackgroundColor"] = "#0f172a", ["gridSize"] = 20 },
+        }.ToJsonString(Indented);
     }
 
     public static string RenderSvgPreview(IReadOnlyList<MarkdrawElementSummary> elements)

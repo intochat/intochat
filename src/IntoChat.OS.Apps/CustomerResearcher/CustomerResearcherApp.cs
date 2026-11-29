@@ -239,12 +239,12 @@ public sealed partial class CustomerResearcherApp : AggregateScreen<CustomerRese
         try
         {
             await Customers.Upsert(
-                [new TableValue("company_name", JsonSerializer.Serialize(companyName))],
+                [new TableValue("company_name", Cell(companyName))],
                 [
-                    new TableValue("industry", JsonSerializer.Serialize(industry)),
-                    new TableValue("summary", JsonSerializer.Serialize(summary)),
+                    new TableValue("industry", Cell(industry)),
+                    new TableValue("summary", Cell(summary)),
                     new TableValue("fit_score", fitScore.ToString(CultureInfo.InvariantCulture)),
-                    new TableValue("status", JsonSerializer.Serialize(status)),
+                    new TableValue("status", Cell(status)),
                 ]).ConfigureAwait(true);
 
             var profiles = await LoadProfilesAsync().ConfigureAwait(true);
@@ -303,7 +303,7 @@ public sealed partial class CustomerResearcherApp : AggregateScreen<CustomerRese
             var existing = await LoadProfilesAsync().ConfigureAwait(true);
             foreach (var profile in existing)
             {
-                await Customers.Delete([new TableValue("company_name", JsonSerializer.Serialize(profile.CompanyName))]).ConfigureAwait(true);
+                await Customers.Delete([new TableValue("company_name", Cell(profile.CompanyName))]).ConfigureAwait(true);
             }
 
             var remaining = await LoadProfilesAsync().ConfigureAwait(true);
@@ -596,8 +596,10 @@ public sealed partial class CustomerResearcherApp : AggregateScreen<CustomerRese
             return null;
         }
 
-        return JsonSerializer.Deserialize<string>(json);
+        return JsonSerializer.Deserialize(json, CustomerResearcherJson.Default.String);
     }
+
+    private static string Cell(string value) => JsonSerializer.Serialize(value, CustomerResearcherJson.Default.String);
 
     private static int ReadInt(Dictionary<string, string> row, string column)
     {
@@ -606,7 +608,7 @@ public sealed partial class CustomerResearcherApp : AggregateScreen<CustomerRese
             return 0;
         }
 
-        return (int)Math.Round(JsonSerializer.Deserialize<double>(json));
+        return (int)Math.Round(JsonSerializer.Deserialize(json, CustomerResearcherJson.Default.Double));
     }
 
     protected override Node Render(CustomerResearcherState state)

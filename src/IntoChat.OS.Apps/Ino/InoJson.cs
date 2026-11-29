@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.OS.Apps.Ino;
 
@@ -29,4 +30,5 @@ namespace IntoChat.OS.Apps.Ino;
 [JsonSerializable(typeof(InoClearToday))]
 [JsonSerializable(typeof(InoCreateRoom))]
 [JsonSerializable(typeof(InoOpenPinnedApps))]
+[JsonSerializable(typeof(CodeOrchestrationView))]
 internal sealed partial class InoJson : JsonSerializerContext;
