@@ -208,7 +208,8 @@ public sealed class AgentTurnLoopFunctionInvocationFacts
         var chatClient = new ScriptedTurnChatClient((_, _) => new ChatResponse(new ChatMessage(ChatRole.Assistant, "unreachable")));
         await using var harness = CreateLoopHarness(chatClient, new ProbeFocusNeuron(() => new InoToolResult("ok")));
         var plan = CreatePlan([typeof(IFocus).FullName!], maxModelCalls: 4, streaming: false)
-            with { OnlyTools = [AIFunctionFactory.Create(() => "x", "room_safe")] };
+            with
+        { OnlyTools = [AIFunctionFactory.Create(() => "x", "room_safe")] };
 
         var events = new List<AgentTurnEvent>();
         await foreach (var ev in harness.Loop.Run(plan, Ct))
