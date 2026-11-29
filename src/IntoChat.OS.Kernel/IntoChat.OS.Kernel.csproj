@@ -70,8 +70,8 @@
     <Protobuf Include="Platform/neurons.proto" GrpcServices="Both" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../deploy/Pulumi.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.Pulumi.yaml" Link="Install/Assets/Pulumi.yaml" />
-    <EmbeddedResource Include="../../deploy/Pulumi.stack.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.Pulumi.stack.yaml" Link="Install/Assets/Pulumi.stack.yaml" />
+    <EmbeddedResource Include="../../deploy/templates/stack.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.stack.yaml" Link="Install/Assets/templates/stack.yaml" />
+    <EmbeddedResource Include="../../deploy/templates/stack-config.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.stack-config.yaml" Link="Install/Assets/templates/stack-config.yaml" />
     <EmbeddedResource Include="../../deploy/command-stop.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.command-stop.yaml" Link="Install/Assets/command-stop.yaml" />
     <EmbeddedResource Include="../../deploy/command-start.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.command-start.yaml" Link="Install/Assets/command-start.yaml" />
     <EmbeddedResource Include="../../deploy/policies/deny-aca-session-pools.json" LogicalName="IntoChat.OS.Kernel.Install.Assets.policies.deny-aca-session-pools.json" Link="Install/Assets/policies/deny-aca-session-pools.json" />

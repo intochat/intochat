@@ -4,7 +4,7 @@ using System.Text;
 namespace IntoChat.OS.Kernel.Install;
 
 /// <summary>
-/// Loads the declarative Pulumi YAML templates (<c>deploy/*.yaml</c>, <c>deploy/templates/*.yaml</c>),
+/// Loads the declarative Pulumi YAML fragments (<c>deploy/command-*.yaml</c>, <c>deploy/templates/*.yaml</c>),
 /// Azure Policy definitions (<c>deploy/policies/*.json</c>), CostBreaker runbook
 /// (<c>deploy/runbooks/Stop-IntoChatCostBreaker.ps1</c>), and POSIX Azure CLI retry helper
 /// (<c>scripts/az-retry.sh</c>) embedded into <c>IntoChat.OS.Kernel</c>.
@@ -13,8 +13,8 @@ internal static class PulumiAssets
 {
     private const string ResourcePrefix = "IntoChat.OS.Kernel.Install.Assets.";
 
-    private static readonly Lazy<string> PulumiYamlField = new(() => LoadEmbedded("Pulumi.yaml"));
-    private static readonly Lazy<string> StackConfigYamlField = new(() => LoadEmbedded("Pulumi.stack.yaml"));
+    private static readonly Lazy<string> PulumiYamlField = new(() => LoadEmbedded("templates.stack.yaml"));
+    private static readonly Lazy<string> StackConfigYamlField = new(() => LoadEmbedded("templates.stack-config.yaml"));
     private static readonly Lazy<string> CommandStopYamlField = new(() => LoadEmbedded("command-stop.yaml"));
     private static readonly Lazy<string> CommandStartYamlField = new(() => LoadEmbedded("command-start.yaml"));
     private static readonly Lazy<string> FoundationYamlField = new(() => LoadEmbedded("templates.foundation.yaml"));

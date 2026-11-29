@@ -1,0 +1,9 @@
+# Stack config of the test stack (DEPLOY_ENV=test only). The image values are the defaults the facts render with;
+# a rollout replaces them with the immutable digests of release-manifest.json (use-release-manifest.sh).
+# The secret keys declared in Pulumi.yaml are never committed here; CI sets them as secret stack config.
+config:
+  azure-native:subscriptionId: "2a985480-6bb9-44ff-959d-edd5efe2cdb2"
+  azure-native:location: "polandcentral"
+  intochat-os:osImage: "acrintochattest.azurecr.io/os:latest"
+  intochat-os:sandboxImage: "acrintochattest.azurecr.io/sandbox:latest"
+  intochat-os:devSlotImage: "acrintochattest.azurecr.io/devslot:latest"
