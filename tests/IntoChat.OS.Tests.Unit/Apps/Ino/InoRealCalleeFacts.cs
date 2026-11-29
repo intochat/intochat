@@ -58,10 +58,13 @@ public sealed class InoRealCalleeFacts
     [Fact]
     public async Task A_person_pins_a_code_orchestration_through_ino_against_the_real_synapse()
     {
+        var bridge = new SucceedingSandboxBridge();
         var services = new ServiceCollection()
             .AddSingleton(new AppPackageCompiler())
             .AddSingleton<ICodeOrchestrationAstSanitizer>(new CodeOrchestrationAstSanitizer())
-            .AddSingleton<ISandboxRuntimeBridge>(new SucceedingSandboxBridge())
+            .AddSingleton<ISandboxRuntimeBridge>(bridge)
+            .AddSingleton<IWorkspaceSandbox>(bridge)
+            .AddSingleton<WorkspaceSandboxRouter>()
             .BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = services);
         os.RegisterCatalog();
