@@ -61,7 +61,7 @@ public sealed class MultiModelEscalationFacts : IDisposable
     {
         var wtDir = await CreateWorktreeAsync("frontier-wt");
         var inference = new RoutingInference(
-            local: _ => throw new InvalidOperationException("The local model is served by the ICoder in this fact."),
+            local: _ => throw new InvalidOperationException("The local model is served by the scripted slice worker in this fact."),
             frontier:
             [
                 _ => new AiMessage("assistant", [new AiToolCall("f-1", "write_file", ToolArgs("code/Calculator.cs", FixedSource))]),
@@ -71,7 +71,7 @@ public sealed class MultiModelEscalationFacts : IDisposable
         var coder = new AlwaysBrokenLocalCoder();
         var progress = new List<OperationProgressed>();
 
-        var harness = InoNativeHarness.CreateDefault(services, coder: coder, roslyn: new WorktreeRoslynAnalyzer());
+        var harness = Harness(services, coder);
         var result = await harness.ExecuteAsync(Request(wtDir), sig => Record(progress, sig), Ct);
 
         Assert.True(result.Succeeded, result.FailureDetail);
@@ -102,7 +102,7 @@ public sealed class MultiModelEscalationFacts : IDisposable
         var coder = new AlwaysBrokenLocalCoder();
         var progress = new List<OperationProgressed>();
 
-        var harness = InoNativeHarness.CreateDefault(services, coder: coder, roslyn: new WorktreeRoslynAnalyzer());
+        var harness = Harness(services, coder);
         var result = await harness.ExecuteAsync(Request(wtDir), sig => Record(progress, sig), Ct);
 
         Assert.False(result.Succeeded);
@@ -125,7 +125,7 @@ public sealed class MultiModelEscalationFacts : IDisposable
             new Dictionary<string, string?> { ["IntoChatOS:Coder:EscalateToFrontier"] = "false" });
         var coder = new AlwaysBrokenLocalCoder();
 
-        var harness = InoNativeHarness.CreateDefault(services, coder: coder, roslyn: new WorktreeRoslynAnalyzer());
+        var harness = Harness(services, coder);
         var result = await harness.ExecuteAsync(Request(wtDir), onProgress: null, Ct);
 
         Assert.False(result.Succeeded);
@@ -135,51 +135,18 @@ public sealed class MultiModelEscalationFacts : IDisposable
     }
 
     [Fact]
-    public async Task LocalLlmCoderEscalatesASingleTaskToTheFrontierModelWhenTheLocalModelFails()
+    public void NativeSliceWorkerBindsTheEscalationSwitch()
     {
-        var treeDir = await CreateWorktreeAsync("coder-wt");
-        var inference = new RoutingInference(
-            local: _ => new AiMessage("assistant", [new AiText("Thinking about it.")]),
-            frontier:
-            [
-                _ => new AiMessage("assistant", [new AiToolCall("f-1", "write_file", ToolArgs("code/Calculator.cs", FixedSource))]),
-                _ => new AiMessage("assistant", [new AiText("Fixed Calculator.")]),
-            ]);
-        await using var services = BuildServices(inference, frontierKeyed: true);
-
-        var coder = new LocalLlmCoder(services, options: new LocalLlmCoderOptions { MaxToolRounds = 2 });
-        var edit = await coder.EditAsync(Lease(treeDir), "Fix Calculator", Ct);
-
-        Assert.Equal(ExpectedFrontier, edit.ModelId);
-        Assert.Equal(["code/Calculator.cs"], edit.TouchedFiles);
-        Assert.Equal(2, inference.LocalCalls);
-        Assert.Equal([ExpectedFrontier, ExpectedFrontier], inference.FrontierSelections);
-    }
-
-    [Fact]
-    public async Task LocalLlmCoderWithoutFrontierCredentialsOrWithEscalationOffRethrowsTheLocalFailure()
-    {
-        var treeDir = await CreateWorktreeAsync("coder-no-frontier-wt");
-        var inference = new RoutingInference(local: _ => new AiMessage("assistant", [new AiText("Thinking.")]), frontier: []);
-
-        await using (var unkeyed = BuildServices(inference, frontierKeyed: false))
-        {
-            var coder = new LocalLlmCoder(unkeyed, options: new LocalLlmCoderOptions { MaxToolRounds = 1 });
-            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => coder.EditAsync(Lease(treeDir), "Fix Calculator", Ct));
-            Assert.Contains(LocalModel, ex.Message, StringComparison.Ordinal);
-        }
-
-        await using (var keyed = BuildServices(inference, frontierKeyed: true))
-        {
-            var coder = new LocalLlmCoder(keyed, options: new LocalLlmCoderOptions { MaxToolRounds = 1, EscalateToFrontierOnRepeatedFailure = false });
-            await Assert.ThrowsAsync<InvalidOperationException>(() => coder.EditAsync(Lease(treeDir), "Fix Calculator", Ct));
-        }
-
-        Assert.Empty(inference.FrontierSelections);
-        Assert.False(LocalLlmCoder.BindOptions(new ConfigurationBuilder()
+        Assert.False(NativeSliceWorker.BindOptions(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["IntoChatOS:Coder:EscalateToFrontier"] = "false" })
             .Build()).EscalateToFrontierOnRepeatedFailure);
-        Assert.True(LocalLlmCoder.BindOptions(null).EscalateToFrontierOnRepeatedFailure);
+        Assert.True(NativeSliceWorker.BindOptions(null).EscalateToFrontierOnRepeatedFailure);
+    }
+
+    private static InoNativeHarness Harness(IServiceProvider services, ISliceWorker worker)
+    {
+        var roslyn = new WorktreeRoslynAnalyzer();
+        return new InoNativeHarness(worker, new NativeSliceWorker(services, roslyn, services.GetService<IConfiguration>()), roslyn);
     }
 
     private static ServiceProvider BuildServices(
@@ -261,29 +228,18 @@ public sealed class MultiModelEscalationFacts : IDisposable
             RatifiedPlan: new RatifiedPlan("Fix Calculator", "Single slice", [], [slice]));
     }
 
-    private static WorkTreeLease Lease(string tree) => new(
-        RunId: "escalate-coder",
-        RepositoryId: "os",
-        SourceRepoPath: tree,
-        TreePath: tree,
-        RealGitDirPath: tree,
-        GitPointerSha256Hex: new string('b', 64),
-        BaseBranch: "main",
-        BaseCommitSha: new string('a', 40),
-        BranchName: "ino/escalate-coder",
-        GitHubRepo: "intochat/os");
-
     // Stands in for the local model: every turn leaves a missing-semicolon error behind.
-    private sealed class AlwaysBrokenLocalCoder : ICoder
+    private sealed class AlwaysBrokenLocalCoder : ISliceWorker
     {
         private int _invocations;
 
         public int Invocations => Volatile.Read(ref _invocations);
 
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             Interlocked.Increment(ref _invocations);
-            await File.WriteAllTextAsync(Path.Combine(lease.TreePath, "code", "Calculator.cs"), BrokenSource, ct);
+            await File.WriteAllTextAsync(Path.Combine(work.WorktreePath, "code", "Calculator.cs"), BrokenSource, ct);
             return new CoderEditResult("Still missing a semicolon.", ["code/Calculator.cs"], LocalModel);
         }
     }

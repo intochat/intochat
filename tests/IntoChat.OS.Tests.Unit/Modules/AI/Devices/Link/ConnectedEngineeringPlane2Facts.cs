@@ -162,8 +162,8 @@ public sealed class ConnectedEngineeringPlane2Facts
             workTree,
             planner,
             buildVerifier,
-            harnessImpl,
-            coder: null,
+            new EngineeringHarnesses([harnessImpl]),
+            UnavailableWorktreeRoslyn.Instance,
             candidateHostVerifier: liveVerifier,
             liveVerifier: null);
 
@@ -186,6 +186,7 @@ public sealed class ConnectedEngineeringPlane2Facts
         Assert.Contains(chunks, static c => c.Stage == "implement-tasks");
         Assert.Contains(chunks, static c => c.Stage == "build-and-test");
         Assert.Contains(chunks, static c => c.Stage == "live-verify");
+        Assert.Equal(EngineerFlow.Names[..6], chunks.Select(static c => c.Stage).Distinct().ToArray());
 
         var terminal = chunks.Last();
         Assert.True(terminal.Done);
@@ -466,8 +467,8 @@ public sealed class ConnectedEngineeringPlane2Facts
             unconfiguredWorkTree,
             new FakeEngineerPlanner(),
             new FakeBuildVerifier(succeeded: true),
-            new FakeEngineeringHarness(),
-            coder: null,
+            new EngineeringHarnesses([new FakeEngineeringHarness()]),
+            UnavailableWorktreeRoslyn.Instance,
             candidateHostVerifier: null,
             liveVerifier: null);
 
@@ -488,8 +489,8 @@ public sealed class ConnectedEngineeringPlane2Facts
             okWorkTree,
             new FakeEngineerPlanner(),
             new FakeBuildVerifier(succeeded: true),
-            new FakeEngineeringHarness(),
-            coder: null,
+            new EngineeringHarnesses([new FakeEngineeringHarness()]),
+            UnavailableWorktreeRoslyn.Instance,
             candidateHostVerifier: liveVerifier,
             liveVerifier: null);
 
@@ -509,8 +510,8 @@ public sealed class ConnectedEngineeringPlane2Facts
             cancelWorkTree,
             new FakeEngineerPlanner(),
             new FakeBuildVerifier(succeeded: true),
-            blockingHarness,
-            coder: null,
+            new EngineeringHarnesses([blockingHarness]),
+            UnavailableWorktreeRoslyn.Instance,
             candidateHostVerifier: liveVerifier,
             liveVerifier: null);
 
@@ -530,8 +531,8 @@ public sealed class ConnectedEngineeringPlane2Facts
             timeoutWorkTree,
             new FakeEngineerPlanner(),
             new FakeBuildVerifier(succeeded: true),
-            new BlockingEngineeringHarness(timeoutHarnessEntered),
-            coder: null,
+            new EngineeringHarnesses([new BlockingEngineeringHarness(timeoutHarnessEntered)]),
+            UnavailableWorktreeRoslyn.Instance,
             candidateHostVerifier: liveVerifier,
             liveVerifier: null,
             clock: clock);

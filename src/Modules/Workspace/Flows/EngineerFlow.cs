@@ -24,17 +24,23 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 /// human candidate promotion, SessionJournal writeback, and SHA-bound human approval before branch push, draft PR, and cleanup.
 /// </summary>
 [DigitalBrain.Neurons.Neuron(Alias)]
+// The collaborators the host must provide come first. The optional ones are brain context a host may inject; without
+// them the flow asks the brain's own neurons on its turn.
 internal sealed class EngineerFlow(
-    IWorkTree? workTree = null,
-    ICoder? coder = null,
-    IEngineerPlanner? planner = null,
-    IEngineerBuildVerifier? buildVerifier = null,
-    ILiveVerifier? liveVerifier = null,
-    IWorktreeRoslyn? roslyn = null,
+    IWorkTree workTree,
+    IEngineerPlanner planner,
+    IEngineerBuildVerifier buildVerifier,
+    ILiveVerifier liveVerifier,
+    IWorktreeRoslyn roslyn,
+    EngineeringHarnesses harnesses,
     IConfirmationRequests? confirmationRequests = null,
-    IEngineeringHarness? engineeringHarness = null,
-    IServiceProvider? services = null,
-    IRepository? repository = null) : Flow<EngineerRun>, IFlowStarter, IEngineerFlow
+    IRepository? repository = null,
+    ChangePolicy? changePolicy = null,
+    IWorkingMemory? workingMemory = null,
+    IUiIntrospector? uiIntrospector = null,
+    IKnowledgeStore? knowledgeStore = null,
+    ISessionJournal? sessionJournal = null,
+    IRoslyn? diffReviewer = null) : Flow<EngineerRun>, IFlowStarter, IEngineerFlow
 {
     public const string Alias = IEngineerRuns.EngineerFlow;
     public const string ConfirmationKind = "engineer.publish";
@@ -50,18 +56,7 @@ internal sealed class EngineerFlow(
     public const string LiveVerifyNotAvailableReason =
         "live-verify not available: no live environment is configured on this installation (no candidate verifier and no live endpoint), so the change was NOT live-verified; build-and-test still gated it and a person still approves it.";
 
-    public static readonly string[] Names =
-    [
-        "brainstorm-and-plan",
-        "prepare-worktree",
-        "implement-tasks",
-        "build-and-test",
-        "live-verify",
-        "approval-gate",
-        "push",
-        "pr",
-        "clean",
-    ];
+    public static readonly string[] Names = EngineerPipelineStages.Names;
 
     internal static readonly JsonSerializerOptions Json = EngineerPipelineStages.Json;
 
@@ -69,33 +64,8 @@ internal sealed class EngineerFlow(
 
     protected override IReadOnlyList<string> Steps => Names;
 
-    private IWorkTree WorkTree => workTree
-        ?? services?.GetService(typeof(IWorkTree)) as IWorkTree
-        ?? throw new InvalidOperationException("IWorkTree service is not registered.");
-
-    private ICoder? OptionalCoder => coder
-        ?? services?.GetService(typeof(ICoder)) as ICoder;
-
-    private IEngineerPlanner Planner => planner
-        ?? services?.GetService(typeof(IEngineerPlanner)) as IEngineerPlanner
-        ?? throw new InvalidOperationException("IEngineerPlanner service is not registered.");
-
-    private IEngineerBuildVerifier BuildVerifier => buildVerifier
-        ?? services?.GetService(typeof(IEngineerBuildVerifier)) as IEngineerBuildVerifier
-        ?? throw new InvalidOperationException("IEngineerBuildVerifier service is not registered.");
-
-    private ILiveVerifier LiveVerifier => liveVerifier
-        ?? services?.GetService(typeof(ILiveVerifier)) as ILiveVerifier
-        ?? throw new InvalidOperationException("ILiveVerifier service is not registered.");
-
-    private IWorktreeRoslyn Roslyn => roslyn
-        ?? services?.GetService(typeof(IWorktreeRoslyn)) as IWorktreeRoslyn
-        ?? UnavailableWorktreeRoslyn.Instance;
-
     private IConfirmationRequests ConfirmationRequests =>
-        confirmationRequests
-        ?? services?.GetService(typeof(IConfirmationRequests)) as IConfirmationRequests
-        ?? Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
+        confirmationRequests ?? Context.Get<IConfirmationRequests>(IConfirmationRequests.Of(Id.Brain));
 
     // Every gate is on unless the payload switches one off, and only a person or the kernel may do that: the run then records who.
     public async Task StartFromJson(string title, string owner, string? parentFlowId, string innerJson)
@@ -318,7 +288,7 @@ internal sealed class EngineerFlow(
                 .OfType<WorkTreeLease>()
                 .ToArray();
             await EngineerPipelineStages.CleanupFailedLeasesBestEffortAsync(
-                WorkTree,
+                workTree,
                 activeLeases,
                 inner.Publication?.Cleaned == true,
                 ConsoleLogger).ConfigureAwait(true);
@@ -392,7 +362,7 @@ internal sealed class EngineerFlow(
         }
         else
         {
-            var activePlanner = Planner;
+            var activePlanner = planner;
             var allowed = policy.AllowedExtensions.Order(StringComparer.OrdinalIgnoreCase).ToArray();
             if (activePlanner is EngineerPlanner stagePlanner)
             {
@@ -403,8 +373,6 @@ internal sealed class EngineerFlow(
                     Id.Brain,
                     wm,
                     ct).ConfigureAwait(true);
-                var optionalWt = workTree ?? services?.GetService(typeof(IWorkTree)) as IWorkTree;
-                var activeRoslyn = Roslyn;
                 var brainId = Id.Brain;
                 plan = await Task.Run(
                     () => stagePlanner.PlanWithContextAsync(
@@ -413,8 +381,8 @@ internal sealed class EngineerFlow(
                         allowed,
                         policy.MaxChangedFiles,
                         brainId,
-                        optionalWt,
-                        activeRoslyn,
+                        workTree,
+                        roslyn,
                         workingMemoryOverride: null,
                         preHydratedMemory: preHydratedMemory,
                         repositoryPathOverride: null,
@@ -496,7 +464,7 @@ internal sealed class EngineerFlow(
         var runId = EffectiveRunId(inner);
         var existingLeases = inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().ToArray();
         var (leases, subject) = await EngineerPipelineStages.PrepareWorktreesAsync(
-            WorkTree,
+            workTree,
             inner.Repository,
             inner.Goal,
             runId,
@@ -513,22 +481,13 @@ internal sealed class EngineerFlow(
 
     private async Task<StepResult<EngineerRun>> ImplementTasksStepAsync(EngineerRun inner, CancellationToken ct)
     {
-        var plan = inner.Plan ?? throw new FlowFailed("implement-tasks", "EngineerTaskPlan is missing.");
+        _ = inner.Plan ?? throw new FlowFailed("implement-tasks", "EngineerTaskPlan is missing.");
         if (inner.Instances.Length == 0)
         {
             throw new FlowFailed("implement-tasks", "No prepared worktree instances available.");
         }
 
-        var ratifiedPlan = inner.RatifiedPlan ?? new RatifiedPlan(
-            Goal: inner.Goal,
-            ArchitectureSummary: plan.ArchitectureSummary,
-            CleanupTargets: plan.CleanupTargets ?? [],
-            Slices: EngineerTaskSlices.FromTaskPlan(plan),
-            Ratified: true,
-            RatifiedBy: "auto",
-            RatifiedAt: Context.Time.GetUtcNow(),
-            Harness: inner.Harness);
-
+        var ratifiedPlan = RatifiedOrAuto(inner);
         var disjointRule = new NoOverlappingFileSlices(ratifiedPlan.Slices);
         if (disjointRule.Broken)
         {
@@ -536,54 +495,15 @@ internal sealed class EngineerFlow(
         }
 
         // Pre-Flight Brain Hydration ONCE per mission on the grain turn, shared across all worktrees & slices!
-        var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(
-            inner.Repository?.Value ?? "os",
-            inner.Goal,
-            ct).ConfigureAwait(true);
-
-        var wt = WorkTree;
-        var activeRoslyn = Roslyn;
-        var harness = ResolveHarness(inner.Harness, inner.Repository?.Value);
-        var totalInstances = inner.Instances.Length;
-        var flowId = Id.ToString();
-        var brainId = Id.Brain;
-        var grainScheduler = TaskScheduler.Current;
-
-        Task PublishProgressLive(OperationProgressed signal) =>
-            Task.Factory.StartNew(
-                async () =>
-                {
-                    try
-                    {
-                        await Publish(signal).ConfigureAwait(true);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        ConsoleLogger.LogDebug(ex, "Skipping live OperationProgressed publish on stopping grain.");
-                    }
-                },
-                CancellationToken.None,
-                TaskCreationOptions.None,
-                grainScheduler).Unwrap();
-
+        var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
+        var run = InstanceRun(inner, ratifiedPlan, hydratedSnapshot);
         var instanceRuns = inner.Instances.Select(instance => Task.Run(
-            () => ImplementSingleInstanceAsync(
-                instance,
-                brainId,
-                flowId,
-                inner.Repository,
-                EffectiveRunId(inner),
-                inner.Goal,
-                inner.RequestedBaseBranch,
-                inner.Harness,
-                totalInstances,
-                ratifiedPlan,
-                hydratedSnapshot,
-                wt,
-                harness,
-                activeRoslyn,
-                PublishProgressLive,
-                ct),
+            async () =>
+            {
+                var lease = instance.Lease ?? throw new InvalidOperationException($"WorkTreeLease missing on instance {instance.InstanceIndex}.");
+                await WorkTreeService.VerifyTripleGitLockAsync(lease, ct).ConfigureAwait(true);
+                return await EngineerPipelineStages.ImplementAsync(run, instance, ct).ConfigureAwait(true);
+            },
             ct)).ToArray();
 
         var completedInstances = await Task.WhenAll(instanceRuns).ConfigureAwait(true);
@@ -610,194 +530,57 @@ internal sealed class EngineerFlow(
         return updated.Advance();
     }
 
-    private static async Task<EngineerInstance> ImplementSingleInstanceAsync(
-        EngineerInstance instance,
-        BrainId brainId,
-        string flowId,
-        RepositoryId? repository,
-        string runId,
-        string goal,
-        BranchName? requestedBaseBranch,
-        EngineeringHarnessKind harnessKind,
-        int totalInstances,
-        RatifiedPlan ratifiedPlan,
-        InoHydratedBrainSnapshot hydratedSnapshot,
-        IWorkTree wt,
-        IEngineeringHarness harness,
-        IWorktreeRoslyn activeRoslyn,
-        Func<OperationProgressed, Task> onProgress,
-        CancellationToken ct)
-    {
-        var lease = instance.Lease ?? throw new InvalidOperationException($"WorkTreeLease missing on instance {instance.InstanceIndex}.");
-        await WorkTreeService.VerifyTripleGitLockAsync(lease, ct).ConfigureAwait(true);
-
-        if (instance.Commit is not null)
-        {
-            return instance.WithComputedScore();
-        }
-
-        var (strategyId, strategyLabel, strategyLens) = EngineerCandidateStrategies.ForCandidate(instance.InstanceIndex);
-        var effectiveStrategy = string.IsNullOrWhiteSpace(instance.Strategy) ? strategyId : instance.Strategy!;
-
-        try
-        {
-            var request = new EngineeringHarnessRequest(
-                FlowId: flowId,
-                RunId: runId,
-                RepositoryId: repository?.Value ?? lease.RepositoryId,
-                Goal: goal,
-                WorktreeId: lease.EffectiveLeaseId,
-                WorktreePath: lease.TreePath,
-                InstanceIndex: instance.InstanceIndex,
-                TotalInstances: totalInstances,
-                Strategy: effectiveStrategy,
-                StrategyLabel: strategyLabel,
-                StrategyPromptLens: strategyLens,
-                Harness: harnessKind,
-                RatifiedPlan: ratifiedPlan,
-                Brain: brainId,
-                BaseBranch: lease.BaseBranch,
-                SourceRepositoryPath: lease.SourceRepoPath);
-
-            var harnessResult = harness is InoNativeHarness inoNative
-                ? await inoNative.ExecuteWithContextAsync(
-                    request,
-                    preHydrated: hydratedSnapshot,
-                    recordJournalMilestone: false,
-                    onProgress: onProgress,
-                    ct: ct).ConfigureAwait(true)
-                : await harness.ExecuteAsync(request, onProgress, ct).ConfigureAwait(true);
-
-            var completedIds = harnessResult.CompletedSlices
-                .Where(static s => string.Equals(s.Status, "completed", StringComparison.OrdinalIgnoreCase))
-                .Select(static s => s.SliceId)
-                .Order(StringComparer.Ordinal)
-                .ToArray();
-
-            if (!harnessResult.Succeeded)
-            {
-                return (instance with
-                {
-                    Harness = harnessKind,
-                    Strategy = effectiveStrategy,
-                    CompletedTaskIds = completedIds,
-                    Slices = harnessResult.CompletedSlices,
-                    DeletedFiles = harnessResult.DeletedFiles,
-                    Status = "failed",
-                    FailureDetail = harnessResult.FailureDetail ?? "Engineering harness execution failed.",
-                }).WithComputedScore();
-            }
-
-            var touchedRepoPaths = harnessResult.TouchedFiles
-                .Select(static raw => RepoPath.TryParse(raw, out var parsed) ? parsed : null)
-                .OfType<RepoPath>()
-                .Distinct()
-                .OrderBy(static p => p.Value, StringComparer.Ordinal)
-                .ToArray();
-
-            var liveCsPaths = touchedRepoPaths
-                .Where(p => p.IsCSharp && !(harnessResult.DeletedFiles ?? []).Contains(p.Value, StringComparer.OrdinalIgnoreCase))
-                .Select(static p => p.Value)
-                .ToArray();
-            var roslynDiagnostics = liveCsPaths.Length > 0
-                ? (await activeRoslyn.AnalyzeAsync(lease.TreePath, liveCsPaths, ct).ConfigureAwait(true)).ToArray()
-                : [];
-
-            var commitMessage = ChangePolicy.BuildCommitMessage(goal, harnessResult.Summary);
-            var committed = await wt.VerifyAndCommitAsync(lease, commitMessage, ct).ConfigureAwait(true);
-
-            if (repository is not null)
-            {
-                var metadataWithoutDiff = ChangeSet.Create(
-                    committed.Commit,
-                    committed.ChangedFiles,
-                    string.Empty,
-                    committed.Additions,
-                    committed.Deletions);
-                var previewChange = Change.Start(runId, repository, goal, requestedBaseBranch)
-                    .WithWorkTree(string.IsNullOrWhiteSpace(runId) ? lease.RunId : runId, lease)
-                    .WithCoderEdit(new CoderEditResult(
-                        harnessResult.Summary,
-                        harnessResult.TouchedFiles,
-                        harnessResult.ModelId))
-                    .WithCommit(metadataWithoutDiff);
-                if (ChangeCard.Refusal(previewChange, committed.HostRenderedDiff) is { } cardRefusal)
-                {
-                    return (instance with
-                    {
-                        Harness = harnessKind,
-                        Strategy = effectiveStrategy,
-                        CompletedTaskIds = completedIds,
-                        Slices = harnessResult.CompletedSlices,
-                        DeletedFiles = harnessResult.DeletedFiles,
-                        RoslynDiagnostics = roslynDiagnostics,
-                        Status = "failed",
-                        FailureDetail = cardRefusal,
-                    }).WithComputedScore();
-                }
-            }
-
-            return (instance with
-            {
-                Harness = harnessKind,
-                Strategy = effectiveStrategy,
-                CompletedTaskIds = completedIds,
-                Slices = harnessResult.CompletedSlices,
-                DeletedFiles = harnessResult.DeletedFiles,
-                Edit = new CoderEdit(
-                    harnessResult.Summary,
-                    harnessResult.ModelId,
-                    touchedRepoPaths),
-                RoslynDiagnostics = roslynDiagnostics,
-                Commit = committed,
-                Status = "implemented",
-                FailureDetail = null,
-            }).WithComputedScore();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            ConsoleLogger.LogSwallowed(ex, $"engineer worktree instance #{instance.InstanceIndex} implementation failed");
-            return (instance with
-            {
-                Harness = harnessKind,
-                Strategy = effectiveStrategy,
-                Status = "failed",
-                FailureDetail = ex.Message,
-            }).WithComputedScore();
-        }
-    }
-
     private ChangePolicy ResolvePolicy(string? repositoryId)
-        => services?.GetService<ChangePolicy>() ?? ChangePolicy.ForRepository(repositoryId);
+        => changePolicy ?? ChangePolicy.ForRepository(repositoryId);
 
-    private IEngineeringHarness ResolveHarness(EngineeringHarnessKind kind, string? repositoryId)
+    // An unratified run (one started before ratification existed) runs the drafted plan as auto-ratified.
+    private RatifiedPlan RatifiedOrAuto(EngineerRun inner)
+        => inner.RatifiedPlan ?? new RatifiedPlan(
+            Goal: inner.Goal,
+            ArchitectureSummary: inner.Plan?.ArchitectureSummary ?? string.Empty,
+            CleanupTargets: inner.Plan?.CleanupTargets ?? [],
+            Slices: inner.Plan is { } plan ? EngineerTaskSlices.FromTaskPlan(plan) : [],
+            Ratified: true,
+            RatifiedBy: "auto",
+            RatifiedAt: Context.Time.GetUtcNow(),
+            Harness: inner.Harness);
+
+    private EngineerInstanceRun InstanceRun(EngineerRun inner, RatifiedPlan plan, InoHydratedBrainSnapshot hydrated)
+        => new(
+            FlowId: Id.ToString(),
+            RunId: EffectiveRunId(inner),
+            Brain: Id.Brain,
+            Repository: inner.Repository,
+            Goal: inner.Goal,
+            RequestedBaseBranch: inner.RequestedBaseBranch,
+            HarnessKind: inner.Harness,
+            TotalInstances: inner.Instances.Length,
+            Plan: plan,
+            BrainContext: hydrated.CompactContext,
+            Harness: harnesses.For(inner.Harness),
+            WorkTree: workTree,
+            Gates: new EngineerEditGates(roslyn, ResolveUiIntrospectorOnGrainTurn(), ResolvePolicy(inner.Repository?.Value)),
+            OnProgress: PublishProgressLive());
+
+    // Harness progress is published on the grain's scheduler while the harness itself runs off the grain turn.
+    private Func<OperationProgressed, Task> PublishProgressLive()
     {
-        if (engineeringHarness is not null && engineeringHarness.Kind == kind)
-        {
-            return engineeringHarness;
-        }
-
-        if (services?.GetService(typeof(IEngineeringHarness)) is IEngineeringHarness registered && registered.Kind == kind)
-        {
-            return registered;
-        }
-
-        var policy = ResolvePolicy(repositoryId);
-        if (kind is EngineeringHarnessKind.ClaudeCli or EngineeringHarnessKind.CodexCli)
-        {
-            return new ExternalCliHarness(
-                kind,
-                sandboxRunner: services?.GetService<ISandboxCommandRunner>(),
-                roslyn: Roslyn,
-                policy: policy,
-                configuration: services?.GetService<IConfiguration>());
-        }
-
-        return InoNativeHarness.CreateDefault(
-            services: services,
-            coder: OptionalCoder,
-            roslyn: Roslyn,
-            policy: policy);
+        var grainScheduler = TaskScheduler.Current;
+        return signal => Task.Factory.StartNew(
+            async () =>
+            {
+                try
+                {
+                    await Publish(signal).ConfigureAwait(true);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    ConsoleLogger.LogDebug(ex, "Skipping live OperationProgressed publish on stopping grain.");
+                }
+            },
+            CancellationToken.None,
+            TaskCreationOptions.None,
+            grainScheduler).Unwrap();
     }
 
     private static string[] MergeCleanupTargets(
@@ -842,57 +625,24 @@ internal sealed class EngineerFlow(
     }
 
     private IWorkingMemory? ResolveWorkingMemoryOnGrainTurn()
-    {
-        IWorkingMemory? wm = services?.GetService<IWorkingMemory>();
-        if (wm is null)
-        {
-            var wmId = IWorkingMemory.NeuronIdOf(Id.Brain);
-            if (Implements<IWorkingMemory>(wmId))
-            {
-                wm = Context.Get<IWorkingMemory>(wmId);
-            }
-        }
+        => workingMemory ?? OwnNeuron<IWorkingMemory>(IWorkingMemory.NeuronIdOf(Id.Brain));
 
-        return wm;
-    }
+    private IUiIntrospector? ResolveUiIntrospectorOnGrainTurn()
+        => uiIntrospector ?? OwnNeuron<IUiIntrospector>(IUiIntrospector.NeuronIdOf(Id.Brain));
 
-    private async Task<InoHydratedBrainSnapshot> HydrateMissionBrainSnapshotAsync(
-        string repositoryId,
-        string goal,
-        CancellationToken ct)
-    {
-        var wm = ResolveWorkingMemoryOnGrainTurn();
+    private T? OwnNeuron<T>(NeuronId id) where T : class
+        => Implements<T>(id) ? Context.Get<T>(id) : null;
 
-        IUiIntrospector? introspector = services?.GetService<IUiIntrospector>();
-        if (introspector is null)
-        {
-            var uiId = IUiIntrospector.NeuronIdOf(Id.Brain);
-            if (Implements<IUiIntrospector>(uiId))
-            {
-                introspector = Context.Get<IUiIntrospector>(uiId);
-            }
-        }
-
-        IKnowledgeStore? ks = services?.GetService<IKnowledgeStore>();
-        if (ks is null)
-        {
-            var ksId = new NeuronId(Id.Brain, "ai.knowledge-store", InoNativeHarness.KnowledgeStoreKey);
-            if (Implements<IKnowledgeStore>(ksId))
-            {
-                ks = Context.Get<IKnowledgeStore>(ksId);
-            }
-        }
-
-        return await InoNativeHarness.HydrateBrainContextAsync(
+    private Task<InoHydratedBrainSnapshot> HydrateMissionBrainSnapshotAsync(EngineerRun inner, CancellationToken ct)
+        => InoNativeHarness.HydrateBrainContextAsync(
             Id.Brain,
-            repositoryId,
-            goal,
-            wm,
-            introspector,
-            ks,
+            inner.Repository?.Value ?? "os",
+            inner.Goal,
+            ResolveWorkingMemoryOnGrainTurn(),
+            ResolveUiIntrospectorOnGrainTurn(),
+            knowledgeStore ?? OwnNeuron<IKnowledgeStore>(new NeuronId(Id.Brain, "ai.knowledge-store", InoNativeHarness.KnowledgeStoreKey)),
             ConsoleLogger,
-            ct).ConfigureAwait(true);
-    }
+            ct);
 
     private async Task TryRecordSessionMilestoneOnGrainTurnAsync(
         EngineerRun inner,
@@ -901,16 +651,7 @@ internal sealed class EngineerFlow(
         string[]? openThreads,
         string[]? resolvedThreads)
     {
-        ISessionJournal? journal = services?.GetService<ISessionJournal>();
-        if (journal is null)
-        {
-            var journalId = ISessionJournal.NeuronIdOf(Id.Brain);
-            if (Implements<ISessionJournal>(journalId))
-            {
-                journal = Context.Get<ISessionJournal>(journalId);
-            }
-        }
-
+        var journal = sessionJournal ?? OwnNeuron<ISessionJournal>(ISessionJournal.NeuronIdOf(Id.Brain));
         if (journal is null)
         {
             return;
@@ -935,74 +676,10 @@ internal sealed class EngineerFlow(
             return skipped;
         }
 
-        var verifier = BuildVerifier;
-        var wt = WorkTree;
-        var activeRoslyn = Roslyn;
-        var harness = ResolveHarness(inner.Harness, inner.Repository?.Value);
-        var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(
-            inner.Repository?.Value ?? "os",
-            inner.Goal,
-            ct).ConfigureAwait(true);
-        var runId = EffectiveRunId(inner);
-        var flowId = Id.ToString();
-        var brainId = Id.Brain;
-        var totalInstances = inner.Instances.Length;
-        var baseRatifiedPlan = inner.RatifiedPlan ?? (inner.Plan is { } plan
-            ? new RatifiedPlan(
-                Goal: inner.Goal,
-                ArchitectureSummary: plan.ArchitectureSummary,
-                CleanupTargets: [],
-                Slices: EngineerTaskSlices.FromTaskPlan(plan),
-                Ratified: true,
-                RatifiedBy: "auto",
-                RatifiedAt: Context.Time.GetUtcNow(),
-                Harness: inner.Harness)
-            : new RatifiedPlan(
-                Goal: inner.Goal,
-                ArchitectureSummary: string.Empty,
-                CleanupTargets: [],
-                Slices: [],
-                Ratified: true,
-                RatifiedBy: "auto",
-                RatifiedAt: Context.Time.GetUtcNow(),
-                Harness: inner.Harness));
-        var grainScheduler = TaskScheduler.Current;
-
-        Task PublishProgressLive(OperationProgressed signal) =>
-            Task.Factory.StartNew(
-                async () =>
-                {
-                    try
-                    {
-                        await Publish(signal).ConfigureAwait(true);
-                    }
-                    catch (Exception ex) when (ex is not OperationCanceledException)
-                    {
-                        ConsoleLogger.LogDebug(ex, "Skipping live OperationProgressed publish on stopping grain.");
-                    }
-                },
-                CancellationToken.None,
-                TaskCreationOptions.None,
-                grainScheduler).Unwrap();
-
+        var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
+        var run = InstanceRun(inner, RatifiedOrAuto(inner), hydratedSnapshot);
         var tasks = inner.Instances.Select(instance => Task.Run(
-            () => BuildAndRepairInstanceAsync(
-                instance,
-                brainId,
-                flowId,
-                inner.Repository,
-                runId,
-                inner.Goal,
-                inner.Harness,
-                totalInstances,
-                baseRatifiedPlan,
-                hydratedSnapshot,
-                wt,
-                harness,
-                activeRoslyn,
-                verifier,
-                PublishProgressLive,
-                ct),
+            () => EngineerPipelineStages.BuildAndRepairAsync(run, instance, buildVerifier, ct),
             ct)).ToArray();
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(true);
@@ -1018,171 +695,6 @@ internal sealed class EngineerFlow(
         return inner.WithUpdatedInstances(results, nextWinner).Advance();
     }
 
-    private static async Task<EngineerInstance> BuildAndRepairInstanceAsync(
-        EngineerInstance instance,
-        BrainId brainId,
-        string flowId,
-        RepositoryId? repository,
-        string runId,
-        string goal,
-        EngineeringHarnessKind harnessKind,
-        int totalInstances,
-        RatifiedPlan baseRatifiedPlan,
-        InoHydratedBrainSnapshot hydratedSnapshot,
-        IWorkTree wt,
-        IEngineeringHarness harness,
-        IWorktreeRoslyn activeRoslyn,
-        IEngineerBuildVerifier verifier,
-        Func<OperationProgressed, Task> onProgress,
-        CancellationToken ct)
-    {
-        if (instance.Commit is null || instance.Lease is null)
-        {
-            return instance.WithComputedScore();
-        }
-
-        if (instance.Build is { Succeeded: true })
-        {
-            return instance.WithComputedScore();
-        }
-
-        var current = instance;
-        var lease = instance.Lease;
-        var currentCommit = instance.Commit;
-        var changedPaths = currentCommit.ChangedFiles.Select(static f => f.Value).ToArray();
-        var report = await VerifyInstanceBuildAsync(verifier, lease, changedPaths, ct).ConfigureAwait(true);
-
-        var (strategyId, strategyLabel, strategyLens) = EngineerCandidateStrategies.ForCandidate(instance.InstanceIndex);
-        var effectiveStrategy = string.IsNullOrWhiteSpace(instance.Strategy) ? strategyId : instance.Strategy!;
-        var ownedPaths = (baseRatifiedPlan.Slices ?? [])
-            .SelectMany(static s => s.OwnedPaths ?? [])
-            .Where(static p => !string.IsNullOrWhiteSpace(p))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        var repairRound = 0;
-        while (!report.Succeeded && repairRound < MaxBuildRepairRounds)
-        {
-            ct.ThrowIfCancellationRequested();
-            repairRound++;
-
-            var repairGoal = BuildRepairGoalPrompt(goal, repairRound, report);
-            var repairSlice = new EngineerTaskSlice(
-                SliceId: string.Create(CultureInfo.InvariantCulture, $"build-repair-r{repairRound}"),
-                Title: string.Create(CultureInfo.InvariantCulture, $"Build & test repair round {repairRound}/{MaxBuildRepairRounds}"),
-                OwnedPaths: ownedPaths,
-                DependsOnSliceIds: [],
-                Status: "pending",
-                Percent: 0,
-                AssignedAgentKey: string.Create(CultureInfo.InvariantCulture, $"ino.repair-r{repairRound}"),
-                Language: "csharp",
-                Instructions: repairGoal);
-            var repairPlan = baseRatifiedPlan with
-            {
-                Goal = repairGoal,
-                CleanupTargets = [],
-                Slices = [repairSlice],
-            };
-
-            var repairRequest = new EngineeringHarnessRequest(
-                FlowId: flowId,
-                RunId: runId,
-                RepositoryId: repository?.Value ?? lease.RepositoryId,
-                Goal: repairGoal,
-                WorktreeId: lease.EffectiveLeaseId,
-                WorktreePath: lease.TreePath,
-                InstanceIndex: instance.InstanceIndex,
-                TotalInstances: totalInstances,
-                Strategy: effectiveStrategy,
-                StrategyLabel: strategyLabel,
-                StrategyPromptLens: strategyLens,
-                Harness: harnessKind,
-                RatifiedPlan: repairPlan,
-                Brain: brainId,
-                BaseBranch: lease.BaseBranch,
-                SourceRepositoryPath: lease.SourceRepoPath);
-
-            try
-            {
-                var harnessResult = harness is InoNativeHarness inoNative
-                    ? await inoNative.ExecuteWithContextAsync(
-                        repairRequest,
-                        preHydrated: hydratedSnapshot,
-                        recordJournalMilestone: false,
-                        onProgress: onProgress,
-                        ct: ct).ConfigureAwait(true)
-                    : await harness.ExecuteAsync(repairRequest, onProgress, ct).ConfigureAwait(true);
-
-                if (harnessResult.Succeeded)
-                {
-                    var touchedRepoPaths = harnessResult.TouchedFiles
-                        .Select(static raw => RepoPath.TryParse(raw, out var parsed) ? parsed : null)
-                        .OfType<RepoPath>()
-                        .Distinct()
-                        .OrderBy(static p => p.Value, StringComparer.Ordinal)
-                        .ToArray();
-
-                    var liveCsPaths = touchedRepoPaths
-                        .Where(p => p.IsCSharp && !(current.DeletedFiles ?? []).Contains(p.Value, StringComparer.OrdinalIgnoreCase))
-                        .Select(static p => p.Value)
-                        .ToArray();
-                    var roslynDiagnostics = liveCsPaths.Length > 0
-                        ? (await activeRoslyn.AnalyzeAsync(lease.TreePath, liveCsPaths, ct).ConfigureAwait(true)).ToArray()
-                        : current.RoslynDiagnostics ?? [];
-
-                    var commitMessage = ChangePolicy.BuildCommitMessage(goal, harnessResult.Summary);
-                    currentCommit = await wt.VerifyAndAmendAsync(lease, currentCommit.Commit, commitMessage, ct).ConfigureAwait(true);
-                    changedPaths = currentCommit.ChangedFiles.Select(static f => f.Value).ToArray();
-
-                    current = current with
-                    {
-                        Edit = new CoderEdit(
-                            harnessResult.Summary,
-                            harnessResult.ModelId,
-                            touchedRepoPaths),
-                        RoslynDiagnostics = roslynDiagnostics,
-                        Commit = currentCommit,
-                    };
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                ConsoleLogger.LogSwallowed(
-                    ex,
-                    $"engineer worktree instance #{instance.InstanceIndex} build repair round {repairRound}/{MaxBuildRepairRounds} failed");
-            }
-
-            report = await VerifyInstanceBuildAsync(verifier, lease, changedPaths, ct).ConfigureAwait(true);
-        }
-
-        return (current with
-        {
-            Build = report,
-            Status = report.Succeeded ? "built" : "failed",
-            FailureDetail = report.Succeeded ? null : report.Summary,
-        }).WithComputedScore();
-    }
-
-    private static Task<EngineerBuildReport> VerifyInstanceBuildAsync(
-        IEngineerBuildVerifier verifier,
-        WorkTreeLease lease,
-        string[] changedPaths,
-        CancellationToken ct)
-        => verifier is EngineerBuildVerifier stageVerifier
-            ? stageVerifier.VerifyAsync(lease, changedPaths, ct)
-            : verifier.VerifyAsync(lease.TreePath, changedPaths, ct);
-
-    private static string BuildRepairGoalPrompt(string originalGoal, int repairRound, EngineerBuildReport report)
-    {
-        var diagnosticsBlock = report.Diagnostics is { Length: > 0 }
-            ? string.Join("\n", report.Diagnostics.Take(25).Select(static d => $"- {d}"))
-            : $"- {report.Summary}";
-
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{originalGoal}\n\n[Build & Test Repair — Round {repairRound}/{MaxBuildRepairRounds}]\nPrevious build/test verification failed: {report.Summary}\nDiagnostics:\n{diagnosticsBlock}\nFix all reported compiler errors and failing tests inside the worktree.");
-    }
-
     private async Task<StepResult<EngineerRun>> LiveVerifyStepAsync(EngineerRun inner, CancellationToken ct)
     {
         if (SkippedByPolicy(EngineerVerificationPolicy.LiveVerifyGate, inner) is { } skipped)
@@ -1190,7 +702,7 @@ internal sealed class EngineerFlow(
             return skipped;
         }
 
-        var verifier = LiveVerifier;
+        var verifier = liveVerifier;
         if (verifier is ILiveEnvironment { Configured: false })
         {
             // Nothing is configured to check against on this installation. The run records that, which is neither a pass nor a
@@ -1341,9 +853,9 @@ internal sealed class EngineerFlow(
 
     private IRoslyn? ResolveSyntaxReviewerOnGrainTurn()
     {
-        if (services?.GetService<IRoslyn>() is { } injected)
+        if (diffReviewer is not null)
         {
-            return injected;
+            return diffReviewer;
         }
 
         try
@@ -1377,168 +889,35 @@ internal sealed class EngineerFlow(
         var repairRound = current.SelfReviewRepairAttempts;
         var commitAmended = false;
 
-        if (report.HasBlocking && current.Lease is { } lease)
+        if (report.HasBlocking && current.Lease is not null)
         {
-            var wt = WorkTree;
-            var activeRoslyn = Roslyn;
-            var harness = ResolveHarness(inner.Harness, inner.Repository?.Value);
-            var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(
-                inner.Repository?.Value ?? "os",
-                inner.Goal,
-                ct).ConfigureAwait(true);
-            var runId = EffectiveRunId(inner);
-            var flowId = Id.ToString();
-            var brainId = Id.Brain;
-            var totalInstances = inner.Instances.Length;
-            var baseRatifiedPlan = inner.RatifiedPlan ?? (inner.Plan is { } plan
-                ? new RatifiedPlan(
-                    Goal: inner.Goal,
-                    ArchitectureSummary: plan.ArchitectureSummary,
-                    CleanupTargets: [],
-                    Slices: EngineerTaskSlices.FromTaskPlan(plan),
-                    Ratified: true,
-                    RatifiedBy: "auto",
-                    RatifiedAt: Context.Time.GetUtcNow(),
-                    Harness: inner.Harness)
-                : new RatifiedPlan(
-                    Goal: inner.Goal,
-                    ArchitectureSummary: string.Empty,
-                    CleanupTargets: [],
-                    Slices: [],
-                    Ratified: true,
-                    RatifiedBy: "auto",
-                    RatifiedAt: Context.Time.GetUtcNow(),
-                    Harness: inner.Harness));
-            var ownedPaths = (baseRatifiedPlan.Slices ?? [])
-                .SelectMany(static s => s.OwnedPaths ?? [])
-                .Concat(currentCommit.ChangedFiles.Select(static f => f.Value))
-                .Where(static p => !string.IsNullOrWhiteSpace(p))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray();
-            var (strategyId, strategyLabel, strategyLens) = EngineerCandidateStrategies.ForCandidate(current.InstanceIndex);
-            var effectiveStrategy = string.IsNullOrWhiteSpace(current.Strategy) ? strategyId : current.Strategy!;
-            var grainScheduler = TaskScheduler.Current;
-
-            Task PublishProgressLive(OperationProgressed signal) =>
-                Task.Factory.StartNew(
-                    async () =>
-                    {
-                        try
-                        {
-                            await Publish(signal).ConfigureAwait(true);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            ConsoleLogger.LogDebug(ex, "Skipping live OperationProgressed publish on stopping grain.");
-                        }
-                    },
-                    CancellationToken.None,
-                    TaskCreationOptions.None,
-                    grainScheduler).Unwrap();
-
+            var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
+            var run = InstanceRun(inner, RatifiedOrAuto(inner), hydratedSnapshot);
+            var ownedPaths = EngineerPipelineStages.OwnedPaths(run.Plan, currentCommit.ChangedFiles.Select(static f => f.Value));
             while (report.HasBlocking && repairRound < MaxSelfReviewRepairRounds)
             {
                 ct.ThrowIfCancellationRequested();
                 repairRound++;
 
                 var repairGoal = BuildSelfReviewRepairGoalPrompt(inner.Goal, repairRound, report);
-                var repairSlice = new EngineerTaskSlice(
-                    SliceId: string.Create(CultureInfo.InvariantCulture, $"self-review-repair-r{repairRound}"),
-                    Title: string.Create(CultureInfo.InvariantCulture, $"Local self-review repair round {repairRound}/{MaxSelfReviewRepairRounds}"),
-                    OwnedPaths: ownedPaths,
-                    DependsOnSliceIds: [],
-                    Status: "pending",
-                    Percent: 0,
-                    AssignedAgentKey: string.Create(CultureInfo.InvariantCulture, $"ino.self-review-r{repairRound}"),
-                    Language: "csharp",
-                    Instructions: repairGoal);
-                var repairPlan = baseRatifiedPlan with
+                var repairSlice = EngineerPipelineStages.RepairSlice(
+                    string.Create(CultureInfo.InvariantCulture, $"self-review-repair-r{repairRound}"),
+                    string.Create(CultureInfo.InvariantCulture, $"Local self-review repair round {repairRound}/{MaxSelfReviewRepairRounds}"),
+                    string.Create(CultureInfo.InvariantCulture, $"ino.self-review-r{repairRound}"),
+                    ownedPaths,
+                    repairGoal);
+                var repairing = current;
+                var (repaired, amended) = await Task.Run(
+                    () => EngineerPipelineStages.RepairAsync(run, repairing, repairGoal, repairSlice, ct),
+                    ct).ConfigureAwait(true);
+                if (amended)
                 {
-                    Goal = repairGoal,
-                    CleanupTargets = [],
-                    Slices = [repairSlice],
-                };
-                var repairRequest = new EngineeringHarnessRequest(
-                    FlowId: flowId,
-                    RunId: runId,
-                    RepositoryId: inner.Repository?.Value ?? lease.RepositoryId,
-                    Goal: repairGoal,
-                    WorktreeId: lease.EffectiveLeaseId,
-                    WorktreePath: lease.TreePath,
-                    InstanceIndex: current.InstanceIndex,
-                    TotalInstances: totalInstances,
-                    Strategy: effectiveStrategy,
-                    StrategyLabel: strategyLabel,
-                    StrategyPromptLens: strategyLens,
-                    Harness: inner.Harness,
-                    RatifiedPlan: repairPlan,
-                    Brain: brainId,
-                    BaseBranch: lease.BaseBranch,
-                    SourceRepositoryPath: lease.SourceRepoPath);
-
-                try
-                {
-                    var harnessResult = await Task.Run(
-                        () => harness is InoNativeHarness inoNative
-                            ? inoNative.ExecuteWithContextAsync(
-                                repairRequest,
-                                preHydrated: hydratedSnapshot,
-                                recordJournalMilestone: false,
-                                onProgress: PublishProgressLive,
-                                ct: ct)
-                            : harness.ExecuteAsync(repairRequest, PublishProgressLive, ct),
-                        ct).ConfigureAwait(true);
-
-                    if (harnessResult.Succeeded)
-                    {
-                        var touchedRepoPaths = harnessResult.TouchedFiles
-                            .Select(static raw => RepoPath.TryParse(raw, out var parsed) ? parsed : null)
-                            .OfType<RepoPath>()
-                            .Distinct()
-                            .OrderBy(static p => p.Value, StringComparer.Ordinal)
-                            .ToArray();
-
-                        var liveCsPaths = touchedRepoPaths
-                            .Where(p => p.IsCSharp && !Array.Exists(current.DeletedFiles ?? [], d => string.Equals(d, p.Value, StringComparison.OrdinalIgnoreCase)))
-                            .Select(static p => p.Value)
-                            .ToArray();
-                        var roslynDiagnostics = liveCsPaths.Length > 0
-                            ? (await Task.Run(() => activeRoslyn.AnalyzeAsync(lease.TreePath, liveCsPaths, ct), ct).ConfigureAwait(true)).ToArray()
-                            : current.RoslynDiagnostics ?? [];
-
-                        var commitMessage = ChangePolicy.BuildCommitMessage(inner.Goal, harnessResult.Summary);
-                        currentCommit = await Task.Run(
-                            () => wt.VerifyAndAmendAsync(lease, currentCommit.Commit, commitMessage, ct),
-                            ct).ConfigureAwait(true);
-                        commitAmended = true;
-                        var changedPaths = currentCommit.ChangedFiles.Select(static f => f.Value).ToArray();
-
-                        EngineerBuildReport? updatedBuild = current.Build;
-                        if (inner.Verification.Runs(EngineerVerificationPolicy.BuildAndTestGate))
-                        {
-                            updatedBuild = await Task.Run(
-                                () => VerifyInstanceBuildAsync(BuildVerifier, lease, changedPaths, ct),
-                                ct).ConfigureAwait(true);
-                        }
-
-                        current = current with
-                        {
-                            Edit = new CoderEdit(
-                                harnessResult.Summary,
-                                harnessResult.ModelId,
-                                touchedRepoPaths),
-                            RoslynDiagnostics = roslynDiagnostics,
-                            Commit = currentCommit,
-                            Build = updatedBuild,
-                            Live = null,
-                        };
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    ConsoleLogger.LogSwallowed(
-                        ex,
-                        $"engineer worktree instance #{current.InstanceIndex} self-review repair round {repairRound}/{MaxSelfReviewRepairRounds} failed");
+                    commitAmended = true;
+                    currentCommit = repaired.Commit!;
+                    var updatedBuild = inner.Verification.Runs(EngineerVerificationPolicy.BuildAndTestGate)
+                        ? await Task.Run(() => EngineerPipelineStages.VerifyBuildAsync(buildVerifier, repaired, ct), ct).ConfigureAwait(true)
+                        : repaired.Build;
+                    current = repaired with { Build = updatedBuild, Live = null };
                 }
 
                 report = await LocalSelfReview.ReviewUnifiedDiffOrFallback(
@@ -1570,7 +949,7 @@ internal sealed class EngineerFlow(
             && !inner.Verification.LiveVerifyNotAvailable
             && current.Lease is { } repairedLease)
         {
-            var liveVerifierInstance = LiveVerifier;
+            var liveVerifierInstance = liveVerifier;
             if (liveVerifierInstance is ILiveEnvironment { Configured: false })
             {
                 inner = inner.WithLiveVerifyNotAvailable();
@@ -1654,7 +1033,7 @@ internal sealed class EngineerFlow(
         var planId = inner.Approval?.PlanId ?? BuildPlanId(EffectiveRunId(inner), commit.Commit.Value);
         var nativeRepository = await TryResolveRepositoryAsync(inner, winner.Lease).ConfigureAwait(true);
         var (approvedBy, pushedCommit, pushedRef) = await EngineerPipelineStages.ExecutePushAsync(
-            WorkTree,
+            workTree,
             ConfirmationRequests,
             winner.Lease,
             commit,
@@ -1676,7 +1055,7 @@ internal sealed class EngineerFlow(
         var winner = inner.SelectedInstance ?? throw new FlowFailed("pr", "Selected worktree instance is missing.");
         var nativeRepository = await TryResolveRepositoryAsync(inner, winner.Lease).ConfigureAwait(true);
         var prUrl = await EngineerPipelineStages.ExecutePullRequestAsync(
-            WorkTree,
+            workTree,
             winner.Lease,
             winner.Commit,
             inner.Approval?.ApprovedBy,
@@ -1699,11 +1078,6 @@ internal sealed class EngineerFlow(
         if (repository is not null)
         {
             return repository;
-        }
-
-        if (services?.GetService(typeof(IRepository)) is IRepository injected)
-        {
-            return injected;
         }
 
         // Local-only / bare-filesystem remotes have no GitHubRepo coordinates; keep them on WorkTree.PushAsync.
@@ -1777,7 +1151,7 @@ internal sealed class EngineerFlow(
         }
 
         var activeLeases = inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().ToArray();
-        await EngineerPipelineStages.ExecuteCleanupAsync(WorkTree, activeLeases, ct).ConfigureAwait(true);
+        await EngineerPipelineStages.ExecuteCleanupAsync(workTree, activeLeases, ct).ConfigureAwait(true);
         var cleaned = inner.WithCleaned();
 
         var pushedRef = cleaned.Publication?.PushedRef ?? "origin";

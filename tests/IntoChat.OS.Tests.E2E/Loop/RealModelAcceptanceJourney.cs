@@ -27,7 +27,7 @@ namespace IntoChat.OS.Tests.E2E.Loop;
 /// Live real local-model acceptance run proving end-to-end on this machine (no cloud key):
 /// failing fixture test -> <see cref="LoopFindingSources.FromFailingFacts"/> + <see cref="FindingDeduplicator"/>
 /// + <see cref="LoopBudgetTracker"/> -> real <see cref="WorkTreeService"/> (<c>LocalOnly = true</c>) ->
-/// real <see cref="LocalLlmCoder"/> (<see cref="OllamaRuntime"/> at <c>http://127.0.0.1:11434</c>,
+/// real <see cref="NativeSliceWorker"/> (<see cref="OllamaRuntime"/> at <c>http://127.0.0.1:11434</c>,
 /// <c>qwen2.5-coder:14b</c>, + <see cref="WorktreeRoslynAnalyzer"/>) -> real <c>dotnet run</c> build &amp; test ->
 /// real <see cref="LocalSelfReview"/> -> second real headless host process on a free loopback port (!= 5080/5081)
 /// with isolated temp home (!= ~/.intochat) verified via <c>/health</c> + MCP JSON-RPC
@@ -104,7 +104,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 KillSwitch: false));
             budget.RecordRunStarted(finding.Key);
 
-            // 3. Create real LocalOnly git worktree and wire real LocalLlmCoder + OllamaRuntime + WorktreeRoslynAnalyzer.
+            // 3. Create real LocalOnly git worktree and wire real NativeSliceWorker + OllamaRuntime + WorktreeRoslynAnalyzer.
             workTree = new WorkTreeService(options: new WorkTreeOptions
             {
                 HomeDirectory = worktreeHome,
@@ -169,10 +169,9 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             Assert.Equal(AiProvider.Ollama, resolved.Provider);
             Assert.Equal(ExpectedThinkModel, resolved.Model);
 
-            var coder = provider.GetRequiredService<ICoder>();
-            Assert.Equal("LocalLlmCoder", coder.GetType().Name);
+            var coder = provider.GetRequiredService<NativeSliceWorker>();
 
-            // Invoke LocalLlmCoder with up to 3 build-repair rounds.
+            // Invoke NativeSliceWorker with up to 3 build-repair rounds.
             var goal =
                 "Fix the failing test in DefectTarget.cs so that DefectTarget.ComputeScore(baseScore, bonus) returns baseScore + bonus. " +
                 "Do not modify DefectTests.cs or Program.cs. " +
@@ -186,7 +185,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             for (var round = 1; round <= MaxBuildRepairRounds; round++)
             {
                 repairRoundsUsed = round;
-                lastEdit = await coder.EditAsync(lease, goal, Ct);
+                lastEdit = await coder.EditAsync(SliceFor(lease, goal), Ct);
                 after = await RunFixtureTestsAsync(lease.TreePath, Ct);
                 if (after.ExitCode == 0)
                 {
@@ -883,4 +882,15 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 => throw new InvalidOperationException("Unconfigured");
         }
     }
+
+    private static SliceWork SliceFor(WorkTreeLease lease, string goal) => new(
+        WorktreePath: lease.TreePath,
+        WorktreeId: lease.EffectiveLeaseId,
+        InstanceIndex: lease.InstanceIndex,
+        RepositoryId: lease.RepositoryId,
+        Slice: new EngineerTaskSlice("slice-1", goal, [], []),
+        AgentKey: "ino.slice-1",
+        Prompt: goal,
+        HydratedContext: string.Empty,
+        Policy: ChangePolicy.ForRepository(lease.RepositoryId));
 }

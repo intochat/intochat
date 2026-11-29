@@ -172,6 +172,7 @@ public sealed class SelfImprovementAcceptanceJourney
                     services.AddSingleton<ILiveVerifier>(liveVerifier);
                     services.AddRoslynWorkspace();
                     services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
+                    services.AddEngineering();
                     services.AddSingleton<ICandidateHost>(candidateHost);
                     services.AddSingleton<IClusterHost>(clusterHost);
                     services.AddSingleton<ICandidateVerifier>(candidateVerifier);

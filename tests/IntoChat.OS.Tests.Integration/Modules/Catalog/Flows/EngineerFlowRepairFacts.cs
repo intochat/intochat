@@ -68,6 +68,7 @@ public sealed class EngineerFlowRepairFacts : IDisposable
             services.AddSingleton(buildVerifier);
             services.AddSingleton(liveVerifier);
             services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
+            services.AddEngineering();
         }
     }
 
@@ -132,7 +133,7 @@ public sealed class EngineerFlowRepairFacts : IDisposable
                     public static class Calculator
                     {
                         public static int Add(int a, int b) => a + b;
-                        public static int Divide(int a, int b) => b == 0 ? throw new DivideByZeroException() : a / b;
+                        public static int Divide(int a, int b) => b == 0 ? throw new System.DivideByZeroException() : a / b;
                     }
                     """,
                     ct).ConfigureAwait(false);

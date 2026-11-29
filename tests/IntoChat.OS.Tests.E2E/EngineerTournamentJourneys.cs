@@ -78,14 +78,14 @@ public sealed class EngineerTournamentJourneys
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
         serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ICoder>(coder);
+        serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IEngineerPlanner>(planner);
         serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => ISandboxCommandRunner.CreateDefault(configuration: configuration));
         serviceCollection.AddSingleton<IEngineerBuildVerifier>(sp =>
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.BuildServiceProvider();
+        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"tournament-{Guid.NewGuid():N}");
@@ -335,19 +335,20 @@ public sealed class EngineerTournamentJourneys
 
     private sealed class TwoStrategyTournamentRoslynCoder(
         IWorktreeRoslyn roslyn,
-        List<(int InstanceIndex, string Prompt)> observedPrompts) : ICoder
+        List<(int InstanceIndex, string Prompt)> observedPrompts) : ISliceWorker
     {
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
+            var goal = work.Prompt;
             lock (observedPrompts)
             {
-                observedPrompts.Add((lease.InstanceIndex, goal));
+                observedPrompts.Add((work.InstanceIndex, goal));
             }
 
             var isSubtract = goal.Contains("t1-subtract", StringComparison.Ordinal);
             WorktreeCSharpEdit[] edits;
 
-            if (lease.InstanceIndex == 0)
+            if (work.InstanceIndex == 0)
             {
                 // Candidate w1 (surgical-patch): concise minimal patch (smaller diff -> higher default score)
                 edits = isSubtract
@@ -406,14 +407,14 @@ public sealed class EngineerTournamentJourneys
                     ];
             }
 
-            var result = await roslyn.ApplyEditsAsync(lease.WorkspacePath, edits, ct);
+            var result = await roslyn.ApplyEditsAsync(work.WorktreePath, edits, ct);
             Assert.True(result.Succeeded, result.Detail);
             Assert.DoesNotContain(result.Diagnostics, static d => d.Severity == "Error");
 
             return new CoderEditResult(
-                $"Candidate w{lease.InstanceIndex + 1} applied {edits.Length} Roslyn AST edit(s) on MathKit.Calculator.",
+                $"Candidate w{work.InstanceIndex + 1} applied {edits.Length} Roslyn AST edit(s) on MathKit.Calculator.",
                 result.TouchedFiles,
-                $"roslyn-tournament-w{lease.InstanceIndex + 1}");
+                $"roslyn-tournament-w{work.InstanceIndex + 1}");
         }
     }
 

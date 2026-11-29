@@ -157,93 +157,31 @@ internal sealed partial class InoNativeHarness
     }
 
 
+    // Brain context comes from what the host injected, else from the brain's own neurons through the proxies.
     private IWorkingMemory? ResolveWorkingMemory(BrainId? brain)
-    {
-        if (workingMemory is not null)
-        {
-            return workingMemory;
-        }
-
-        if (services?.GetService<IWorkingMemory>() is { } direct)
-        {
-            return direct;
-        }
-
-        if (brain is { } b && services?.GetService<INeuronProxies>() is { } proxies)
-        {
-            return proxies.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(b));
-        }
-
-        return null;
-    }
+        => workingMemory ?? FromBrain(brain, b => proxies!.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(b)), "working memory is not hosted here");
 
     private ISessionJournal? ResolveSessionJournal(BrainId? brain)
-    {
-        if (sessionJournal is not null)
-        {
-            return sessionJournal;
-        }
-
-        if (services?.GetService<ISessionJournal>() is { } direct)
-        {
-            return direct;
-        }
-
-        if (brain is { } b && services?.GetService<INeuronProxies>() is { } proxies)
-        {
-            return proxies.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(b));
-        }
-
-        return null;
-    }
+        => sessionJournal ?? FromBrain(brain, b => proxies!.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(b)), "session journal is not hosted here");
 
     private IUiIntrospector? ResolveUiIntrospector(BrainId? brain)
-    {
-        if (uiIntrospector is not null)
-        {
-            return uiIntrospector;
-        }
-
-        if (services?.GetService<IUiIntrospector>() is { } direct)
-        {
-            return direct;
-        }
-
-        if (brain is { } b && services?.GetService<INeuronProxies>() is { } proxies)
-        {
-            return OptionalProxy(() => proxies.Get<IUiIntrospector>(IUiIntrospector.NeuronIdOf(b)), "optional ui introspector is not hosted here");
-        }
-
-        return null;
-    }
+        => uiIntrospector ?? FromBrain(brain, b => proxies!.Get<IUiIntrospector>(IUiIntrospector.NeuronIdOf(b)), "optional ui introspector is not hosted here");
 
     private IKnowledgeStore? ResolveKnowledgeStore(BrainId? brain)
-    {
-        if (knowledgeStore is not null)
-        {
-            return knowledgeStore;
-        }
-
-        if (services?.GetService<IKnowledgeStore>() is { } direct)
-        {
-            return direct;
-        }
-
-        if (brain is { } b && services?.GetService<INeuronProxies>() is { } proxies)
-        {
-            return OptionalProxy(() => proxies.Get<IKnowledgeStore>(new NeuronId(b, "ai.knowledge-store", KnowledgeStoreKey)), "optional knowledge store is not hosted here");
-        }
-
-        return null;
-    }
+        => knowledgeStore ?? FromBrain(brain, b => proxies!.Get<IKnowledgeStore>(new NeuronId(b, "ai.knowledge-store", KnowledgeStoreKey)), "optional knowledge store is not hosted here");
 
     // The introspector and knowledge store are optional brain context: a host that does not run their module
     // (an in-process TestOS refuses an unregistered type at Get) leaves the harness without them.
-    private T? OptionalProxy<T>(Func<T> get, string what) where T : class
+    private T? FromBrain<T>(BrainId? brain, Func<BrainId, T> get, string what) where T : class
     {
+        if (brain is not { } b || proxies is null)
+        {
+            return null;
+        }
+
         try
         {
-            return get();
+            return get(b);
         }
         catch (InvalidOperationException error)
         {
@@ -346,6 +284,5 @@ internal sealed partial class InoNativeHarness
         string[] TouchedFiles,
         string Summary,
         string ModelId,
-        int SemanticErrorCount,
         string? FailureDetail);
 }

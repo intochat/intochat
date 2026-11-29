@@ -89,7 +89,7 @@ public sealed class InoToEngineerDelegationJourneys
         var serviceCollection = new ServiceCollection();
         serviceCollection.AddSingleton<IConfiguration>(configuration);
         serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ICoder>(coder);
+        serviceCollection.AddSingleton<ISliceWorker>(coder);
         serviceCollection.AddSingleton<IModelInference>(inference);
         serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
         serviceCollection.AddSingleton<ISandboxCommandRunner>(_ => ISandboxCommandRunner.CreateDefault(configuration: configuration));
@@ -97,7 +97,7 @@ public sealed class InoToEngineerDelegationJourneys
             new EngineerBuildVerifier(configuration, sp.GetRequiredService<ISandboxCommandRunner>()));
         serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
         serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.BuildServiceProvider();
+        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inodeleg-{Guid.NewGuid():N}");
@@ -426,11 +426,12 @@ public sealed class InoToEngineerDelegationJourneys
             => throw new NotSupportedException();
     }
 
-    private sealed class DelegatedRoslynCoder(IWorktreeRoslyn roslyn) : ICoder
+    private sealed class DelegatedRoslynCoder(IWorktreeRoslyn roslyn) : ISliceWorker
     {
-        public async Task<CoderEditResult> EditAsync(WorkTreeLease lease, string goal, CancellationToken ct = default)
+        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
         {
-            var symbols = await roslyn.InspectSymbolsAsync(lease.WorkspacePath, "modules/MathKit", ct);
+            var goal = work.Prompt;
+            var symbols = await roslyn.InspectSymbolsAsync(work.WorktreePath, "modules/MathKit", ct);
             Assert.Contains(symbols, static s => s.Name == "Calculator");
 
             var isSubtract = goal.Contains("t1-subtract", StringComparison.Ordinal);
@@ -440,7 +441,7 @@ public sealed class InoToEngineerDelegationJourneys
                 : "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);";
 
             var edit = await roslyn.ApplyEditsAsync(
-                lease.WorkspacePath,
+                work.WorktreePath,
                 [
                     new WorktreeCSharpEdit(
                         WorktreeCSharpEditKind.AddOrReplaceMember,
@@ -454,7 +455,7 @@ public sealed class InoToEngineerDelegationJourneys
             Assert.DoesNotContain(edit.Diagnostics, static d => d.Severity == "Error");
 
             return new CoderEditResult(
-                $"Added {memberName} to MathKit.Calculator via WorktreeRoslynAnalyzer in lease {lease.EffectiveLeaseId}.",
+                $"Added {memberName} to MathKit.Calculator via WorktreeRoslynAnalyzer in lease {work.WorktreeId}.",
                 edit.TouchedFiles,
                 "qwen2.5-coder:14b");
         }

@@ -15,11 +15,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Unit.Flows;
 
-public sealed class LocalLlmCoderFacts : IDisposable
+public sealed class NativeSliceWorkerFacts : IDisposable
 {
     private readonly string _treePath;
 
-    public LocalLlmCoderFacts()
+    public NativeSliceWorkerFacts()
     {
         _treePath = Path.Combine(Path.GetTempPath(), "intochat-coder-facts-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_treePath);
@@ -47,7 +47,7 @@ public sealed class LocalLlmCoderFacts : IDisposable
     [Fact]
     public void SandboxBlocksTraversalDotGitAndInstructionFiles()
     {
-        var sandbox = new LocalLlmCoder.ConfinedWorkTreeSandbox(_treePath);
+        var sandbox = new NativeSliceWorker.ConfinedWorkTreeSandbox(_treePath);
 
         Assert.Throws<SecurityException>(() => sandbox.ResolveConfinedPath("../outside.cs", requireWriteAllowed: false, allowDirectory: false));
         Assert.Throws<SecurityException>(() => sandbox.ResolveConfinedPath(".git", requireWriteAllowed: false, allowDirectory: false));
@@ -62,7 +62,7 @@ public sealed class LocalLlmCoderFacts : IDisposable
     }
 
     [Fact]
-    public async Task LocalLlmCoderExecutesToolLoopViaIModelInferenceAndEditsConfinedFiles()
+    public async Task NativeSliceWorkerExecutesToolLoopViaIModelInferenceAndEditsConfinedFiles()
     {
         var inference = new ScriptedModelInference(
             _ => new AiMessage("assistant",
@@ -96,20 +96,9 @@ public sealed class LocalLlmCoderFacts : IDisposable
             .AddSingleton<IModelInference>(inference)
             .BuildServiceProvider();
 
-        var coder = new LocalLlmCoder(services);
-        var lease = new WorkTreeLease(
-            RunId: "run-1",
-            RepositoryId: "os",
-            SourceRepoPath: _treePath,
-            TreePath: _treePath,
-            RealGitDirPath: _treePath,
-            GitPointerSha256Hex: new string('b', 64),
-            BaseBranch: "main",
-            BaseCommitSha: new string('a', 40),
-            BranchName: "ino/update-v-run1",
-            GitHubRepo: "intochat/os");
+        var coder = new NativeSliceWorker(services, UnavailableWorktreeRoslyn.Instance);
 
-        var edit = await coder.EditAsync(lease, "Change App.V from 1 to 42", Ct);
+        var edit = await coder.EditAsync(Work("Change App.V from 1 to 42"), Ct);
 
         Assert.Contains("42", edit.Summary, StringComparison.Ordinal);
         Assert.Equal(["code/App.cs"], edit.TouchedFiles);
@@ -118,7 +107,7 @@ public sealed class LocalLlmCoderFacts : IDisposable
     }
 
     [Fact]
-    public async Task LocalLlmCoderOmitsTemperatureWhenModelDescriptorReportsUnknownTemperatureSupport()
+    public async Task NativeSliceWorkerOmitsTemperatureWhenModelDescriptorReportsUnknownTemperatureSupport()
     {
         InferenceOptions? capturedOptions = new(Temperature: 0.9f);
         var inference = new ScriptedModelInference(
@@ -147,52 +136,31 @@ public sealed class LocalLlmCoderFacts : IDisposable
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(inference)
             .BuildServiceProvider();
-        var coder = new LocalLlmCoder(services);
-        var lease = new WorkTreeLease(
-            RunId: "run-2",
-            RepositoryId: "os",
-            SourceRepoPath: _treePath,
-            TreePath: _treePath,
-            RealGitDirPath: _treePath,
-            GitPointerSha256Hex: new string('b', 64),
-            BaseBranch: "main",
-            BaseCommitSha: new string('a', 40),
-            BranchName: "ino/update-note-run2",
-            GitHubRepo: "intochat/os");
+        var coder = new NativeSliceWorker(services, UnavailableWorktreeRoslyn.Instance);
 
-        var edit = await coder.EditAsync(lease, "Add Note.txt", Ct);
+        var edit = await coder.EditAsync(Work("Add Note.txt"), Ct);
         Assert.Null(capturedOptions);
         Assert.Equal(["code/Note.txt"], edit.TouchedFiles);
     }
 
     [Fact]
-    public async Task LocalLlmCoderThrowsTimeoutExceptionOnInferenceTimeoutInsteadOfOperationCanceled()
+    public async Task NativeSliceWorkerThrowsTimeoutExceptionOnInferenceTimeoutInsteadOfOperationCanceled()
     {
         var inference = new SlowTimeoutInference();
         var services = new ServiceCollection()
             .AddSingleton<IModelInference>(inference)
             .BuildServiceProvider();
 
-        var coder = new LocalLlmCoder(
+        var coder = new NativeSliceWorker(
             services,
-            options: new LocalLlmCoderOptions { Timeout = TimeSpan.FromMilliseconds(50) });
-        var lease = new WorkTreeLease(
-            RunId: "run-timeout",
-            RepositoryId: "os",
-            SourceRepoPath: _treePath,
-            TreePath: _treePath,
-            RealGitDirPath: _treePath,
-            GitPointerSha256Hex: new string('b', 64),
-            BaseBranch: "main",
-            BaseCommitSha: new string('a', 40),
-            BranchName: "ino/timeout-run",
-            GitHubRepo: "intochat/os");
+            UnavailableWorktreeRoslyn.Instance,
+            options: new NativeSliceWorkerOptions { Timeout = TimeSpan.FromMilliseconds(50) });
 
-        await Assert.ThrowsAsync<TimeoutException>(() => coder.EditAsync(lease, "Do work", Ct));
+        await Assert.ThrowsAsync<TimeoutException>(() => coder.EditAsync(Work("Do work"), Ct));
     }
 
     [Fact]
-    public async Task LocalLlmCoderRendersChangePolicyIntoPromptAndEnforcesPolicyLimits()
+    public async Task NativeSliceWorkerRendersChangePolicyIntoPromptAndEnforcesPolicyLimits()
     {
         var customPolicy = new ChangePolicy(
             maxChangedFiles: 1,
@@ -225,58 +193,13 @@ public sealed class LocalLlmCoderFacts : IDisposable
             .AddSingleton<IModelInference>(inference)
             .BuildServiceProvider();
 
-        var coder = new LocalLlmCoder(services, policy: customPolicy);
-        var lease = new WorkTreeLease(
-            RunId: "run-policy",
-            RepositoryId: "os",
-            SourceRepoPath: _treePath,
-            TreePath: _treePath,
-            RealGitDirPath: _treePath,
-            GitPointerSha256Hex: new string('b', 64),
-            BaseBranch: "main",
-            BaseCommitSha: new string('a', 40),
-            BranchName: "ino/policy-run",
-            GitHubRepo: "intochat/os");
+        var coder = new NativeSliceWorker(services, UnavailableWorktreeRoslyn.Instance);
 
-        var edit = await coder.EditAsync(lease, "Add First.cs", Ct);
+        var edit = await coder.EditAsync(Work("Add First.cs", customPolicy), Ct);
 
         Assert.NotNull(systemPrompt);
         Assert.Contains(customPolicy.Describe(), systemPrompt!, StringComparison.Ordinal);
         Assert.Equal(["code/First.cs"], edit.TouchedFiles);
-    }
-
-    [Fact]
-    public async Task NoThinkModel_ThrowsNoProviderConfiguredInsteadOfDowngradingToChatModel()
-    {
-        var config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyLocal,
-            })
-            .Build();
-
-        var services = new ServiceCollection();
-        services.AddSingleton<IConfiguration>(config);
-        services.AddSingleton<IModuleIntegrations<AIModule>>(new UnconfiguredAiIntegrations());
-        services.AddSingleton<ILocalRuntime>(new FakeOllamaRuntime(null, KnownModels.Qwen35));
-        AIModule.ConfigureServices(services, config);
-        var inferenceCalls = 0;
-        services.AddSingleton<IModelInference>(new ScriptedModelInference(
-            _ =>
-            {
-                inferenceCalls++;
-                return new AiMessage("assistant", [new AiToolCall("call-1", "write_file", """{"path":"code/Downgraded.cs","content":"// bad"}""")]);
-            },
-            _ => new AiMessage("assistant", [new AiText("done")])));
-
-        await using var sp = services.BuildServiceProvider();
-        var coder = new LocalLlmCoder(sp, config);
-        var lease = CreateLease("run-no-think");
-
-        var ex = await Assert.ThrowsAsync<NoProviderConfiguredException>(() => coder.EditAsync(lease, "Add feature", Ct));
-        Assert.Contains("Think", ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(KnownModels.Defaults.Device[ModelRole.Think].Value, ex.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, inferenceCalls);
     }
 
     [Fact]
@@ -321,10 +244,9 @@ public sealed class LocalLlmCoderFacts : IDisposable
             new SpyModelInference(sp.GetRequiredService<InferenceService>(), req => capturedInferenceRequest = req));
 
         await using var sp = services.BuildServiceProvider();
-        var coder = new LocalLlmCoder(sp, config);
-        var lease = CreateLease("run-num-ctx");
+        var coder = new NativeSliceWorker(sp, UnavailableWorktreeRoslyn.Instance, config);
 
-        var edit = await coder.EditAsync(lease, "Add NumCtx.cs", Ct);
+        var edit = await coder.EditAsync(Work("Add NumCtx.cs"), Ct);
 
         Assert.Equal(["code/NumCtx.cs"], edit.TouchedFiles);
         Assert.NotNull(capturedInferenceRequest?.Options?.Provider);
@@ -347,7 +269,7 @@ public sealed class LocalLlmCoderFacts : IDisposable
             })
             .Build();
 
-        var options = LocalLlmCoder.BindOptions(config);
+        var options = NativeSliceWorker.BindOptions(config);
 
         Assert.Equal("qwen2.5-coder:14b", options.PreferredModel);
         Assert.Equal(24, options.MaxToolRounds);
@@ -358,7 +280,7 @@ public sealed class LocalLlmCoderFacts : IDisposable
     [Fact]
     public void RoslynBatchEditTool_DeclaresTypedArrayAndItemSchema()
     {
-        var sandbox = new LocalLlmCoder.ConfinedWorkTreeSandbox(
+        var sandbox = new NativeSliceWorker.ConfinedWorkTreeSandbox(
             _treePath,
             batchOrchestrator: new InoCodeOrchestrator());
 
@@ -416,14 +338,14 @@ public sealed class LocalLlmCoderFacts : IDisposable
             new ModelDescriptor("Ollama", "qwen2.5-coder:14b", "default", "local", CapabilitySupport.Supported, CapabilitySupport.Unsupported, CapabilitySupport.Supported),
             Selection: null);
 
-        var sandbox = new LocalLlmCoder.ConfinedWorkTreeSandbox(_treePath);
+        var sandbox = new NativeSliceWorker.ConfinedWorkTreeSandbox(_treePath);
         var messages = new List<ChatMessage>
         {
             new(ChatRole.System, "You are a coder."),
             new(ChatRole.User, "Inspect files."),
         };
 
-        await LocalLlmCoder.ExecuteToolCallingSessionAsync(
+        await NativeSliceWorker.ExecuteToolCallingSessionAsync(
             resolved,
             messages,
             sandbox.CreateAIFunctions(),
@@ -437,17 +359,16 @@ public sealed class LocalLlmCoderFacts : IDisposable
         Assert.Equal(2, modelCalls);
     }
 
-    private WorkTreeLease CreateLease(string runId) => new(
-        RunId: runId,
+    private SliceWork Work(string prompt, ChangePolicy? policy = null) => new(
+        WorktreePath: _treePath,
+        WorktreeId: "wt-0",
+        InstanceIndex: 0,
         RepositoryId: "os",
-        SourceRepoPath: _treePath,
-        TreePath: _treePath,
-        RealGitDirPath: _treePath,
-        GitPointerSha256Hex: new string('b', 64),
-        BaseBranch: "main",
-        BaseCommitSha: new string('a', 40),
-        BranchName: "ino/" + runId,
-        GitHubRepo: "intochat/os");
+        Slice: new EngineerTaskSlice("slice-1", prompt, [], []),
+        AgentKey: "ino.slice-1",
+        Prompt: prompt,
+        HydratedContext: string.Empty,
+        Policy: policy ?? ChangePolicy.Default);
 
     private sealed class UnconfiguredAiIntegrations : IModuleIntegrations<AIModule>
     {

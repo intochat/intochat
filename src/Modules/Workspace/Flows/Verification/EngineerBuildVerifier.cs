@@ -694,60 +694,22 @@ internal sealed partial class EngineerBuildVerifier(
         return (0, 0);
     }
 
-    private async Task<(int ExitCode, string StdOut, string StdErr)> RunToolAsync(
+    // A host-side build or test run: HostProcess scrubs the environment, drains both pipes and kills the tree after 3 minutes.
+    private static async Task<(int ExitCode, string StdOut, string StdErr)> RunToolAsync(
         string executable,
         IReadOnlyList<string> args,
         string workingDir,
         CancellationToken ct)
     {
-        var psi = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = workingDir,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            RedirectStandardInput = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        ChildEnvironmentPolicy.Scrub(psi);
-
-        using var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException($"Failed to start verification process '{executable}'.");
-        proc.StandardInput.Close();
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromMinutes(3));
-
-        try
-        {
-            var outTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            var errTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
-            await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            return (proc.ExitCode, await outTask.ConfigureAwait(false), await errTask.ConfigureAwait(false));
-        }
-        catch (OperationCanceledException)
-        {
-            try
+        var result = await HostProcess.RunAsync(
+            new HostProcessRequest(executable, args)
             {
-                if (!proc.HasExited)
-                {
-                    proc.Kill(entireProcessTree: true);
-                }
-            }
-            catch (Exception killEx) when (killEx is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(killEx, "Best-effort process termination during build/test cancellation.");
-            }
-
-            throw;
-        }
+                WorkingDirectory = workingDir,
+                OutputEncoding = Encoding.UTF8,
+                Timeout = TimeSpan.FromMinutes(3),
+            },
+            ct).ConfigureAwait(false);
+        return (result.ExitCode, result.Output, result.Error);
     }
 
     [GeneratedRegex(@":\s*warning\s+[A-Z]+\d+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

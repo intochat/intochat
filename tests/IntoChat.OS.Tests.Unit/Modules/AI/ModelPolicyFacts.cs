@@ -224,7 +224,7 @@ public sealed partial class ModelPolicyFacts
             authoringDir,
             Path.Combine(contractsDir, "Catalog", "System"),
             Path.Combine(workspaceDir, "System"),
-            Path.Combine(workspaceDir, "Flows", "LocalLlmCoder.cs"),
+            Path.Combine(workspaceDir, "Flows", "Harness", "NativeSliceWorker.cs"),
             Path.Combine(appHostDir, "AppHost.cs"),
             Path.Combine(appHostDir, "Hosting", "Composition", "AIDeployment.cs"),
             Path.Combine(appHostDir, "Hosting", "Composition", "DeploymentProfile.cs"),

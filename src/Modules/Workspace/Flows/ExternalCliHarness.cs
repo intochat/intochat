@@ -23,7 +23,8 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
 {
     private readonly EngineeringHarnessKind _kind;
     private readonly ISandboxCommandRunner _sandboxRunner;
-    private readonly InoCodeOrchestrator _orchestrator;
+    private readonly IWorktreeRoslyn? _roslyn;
+    private readonly ChangePolicy? _policy;
     private readonly IConfiguration? _configuration;
     private readonly ILogger _logger;
 
@@ -44,7 +45,8 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
         _configuration = configuration;
         _logger = logger ?? OsConsoleLog.For<ExternalCliHarness>();
         _sandboxRunner = sandboxRunner ?? ISandboxCommandRunner.CreateDefault(configuration: configuration, logger: _logger);
-        _orchestrator = new InoCodeOrchestrator(roslyn, policy, _logger);
+        _roslyn = roslyn;
+        _policy = policy;
     }
 
     public EngineeringHarnessKind Kind => _kind;
@@ -113,9 +115,11 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
             progressGate,
             onProgress).ConfigureAwait(false);
 
-        var beforeSnapshot = CaptureAllowedFileFingerprints(request.WorktreePath, _orchestrator.Policy);
+        // Without a fixed policy the repository's own profile decides which files the CLI may change.
+        var orchestrator = new InoCodeOrchestrator(_roslyn, _policy ?? ChangePolicy.ForRepository(request.RepositoryId), _logger);
+        var beforeSnapshot = CaptureAllowedFileFingerprints(request.WorktreePath, orchestrator.Policy);
         var copiedIncludes = CopyWorktreeIncludeFiles(request.SourceRepositoryPath, request.WorktreePath);
-        var cleanupResult = await _orchestrator.ExecuteCleanupTargetsAsync(
+        var cleanupResult = await orchestrator.ExecuteCleanupTargetsAsync(
             request.WorktreePath,
             request.RatifiedPlan?.CleanupTargets,
             ct).ConfigureAwait(false);
@@ -132,7 +136,7 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
             progressGate,
             onProgress).ConfigureAwait(false);
 
-        var prompt = BuildPrompt(request);
+        var prompt = BuildPrompt(request, orchestrator.Policy);
         var cliArgs = BuildCliArguments(prompt);
         var syntheticLease = new WorkTreeLease(
             RunId: request.RunId,
@@ -186,42 +190,8 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
                 FailureDetail: errDetail);
         }
 
-        var afterSnapshot = CaptureAllowedFileFingerprints(request.WorktreePath, _orchestrator.Policy);
+        var afterSnapshot = CaptureAllowedFileFingerprints(request.WorktreePath, orchestrator.Policy);
         var touched = DetectChangedFiles(beforeSnapshot, afterSnapshot, cleanupResult.DeletedFiles, cleanupResult.ModifiedFiles);
-
-        var csFiles = touched
-            .Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) && !cleanupResult.DeletedFiles.Contains(f, StringComparer.OrdinalIgnoreCase))
-            .ToArray();
-        var diags = csFiles.Length > 0
-            ? await _orchestrator.Roslyn.AnalyzeAsync(request.WorktreePath, csFiles, ct).ConfigureAwait(false)
-            : [];
-        var errCount = diags.Count(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase));
-
-        await InoCodeOrchestrator.EmitProgressAsync(
-            request with { Harness = _kind },
-            sliceId,
-            percent: 90,
-            phase: "diagnostics",
-            detail: $"Verified {touched.Length} file(s) from {ExecutableName} ({errCount} semantic error(s))",
-            progressEvents,
-            progressGate,
-            onProgress).ConfigureAwait(false);
-
-        if (errCount > 0)
-        {
-            var firstErr = diags.First(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase));
-            return new EngineeringHarnessResult(
-                Succeeded: false,
-                Harness: _kind,
-                Summary: parsedSummary,
-                ModelId: $"cli:{ExecutableName}",
-                TouchedFiles: touched,
-                DeletedFiles: cleanupResult.DeletedFiles,
-                CompletedSlices: [],
-                ProgressEvents: [.. progressEvents],
-                SemanticErrorCount: errCount,
-                FailureDetail: $"Roslyn error {firstErr.Id} in {firstErr.FilePath}:{firstErr.Line}: {firstErr.Message}");
-        }
 
         await InoCodeOrchestrator.EmitProgressAsync(
             request with { Harness = _kind },
@@ -250,8 +220,7 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
             TouchedFiles: touched,
             DeletedFiles: cleanupResult.DeletedFiles,
             CompletedSlices: [completedSlice],
-            ProgressEvents: [.. progressEvents],
-            SemanticErrorCount: 0);
+            ProgressEvents: [.. progressEvents]);
     }
 
     internal static string[] CopyWorktreeIncludeFiles(string? sourceRepoPath, string worktreePath)
@@ -385,11 +354,11 @@ internal sealed class ExternalCliHarness : IEngineeringHarness
             : "codex";
     }
 
-    private string BuildPrompt(EngineeringHarnessRequest request)
+    private static string BuildPrompt(EngineeringHarnessRequest request, ChangePolicy policy)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Goal: {request.Goal}");
-        sb.AppendLine(_orchestrator.Policy.Describe());
+        sb.AppendLine(policy.Describe());
         if (request.RatifiedPlan?.Slices is { Length: > 0 } slices)
         {
             sb.AppendLine("Ratified Plan Slices:");

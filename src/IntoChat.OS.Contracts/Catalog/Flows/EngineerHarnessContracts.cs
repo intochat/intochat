@@ -32,7 +32,8 @@ public sealed record EngineeringHarnessRequest(
     RatifiedPlan RatifiedPlan,
     BrainId? Brain = null,
     string? BaseBranch = null,
-    string? SourceRepositoryPath = null);
+    string? SourceRepositoryPath = null,
+    string? BrainContext = null);
 
 public sealed record EngineeringHarnessResult(
     bool Succeeded,
@@ -43,12 +44,13 @@ public sealed record EngineeringHarnessResult(
     string[] DeletedFiles,
     EngineerTaskSlice[] CompletedSlices,
     OperationProgressed[] ProgressEvents,
-    bool UiStateGraphsHealthy = true,
-    int SemanticErrorCount = 0,
     string? HydratedContextSummary = null,
     string? FailureDetail = null,
     int SelfRepairAttempts = 0);
 
+// One coding seam: a harness edits the worktree and reports what it touched. The engineering pipeline, not the harness,
+// gates the edit afterwards (Roslyn errors, UI state graphs), commits it and checks the change card, so every harness
+// passes the same gates. A request that carries BrainContext was hydrated by the pipeline, which also keeps the journal.
 public interface IEngineeringHarness
 {
     EngineeringHarnessKind Kind { get; }

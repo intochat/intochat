@@ -15,7 +15,6 @@ public sealed partial class HostProcessBoundaryFacts
     [
         ("IntoChat.OS.Host/Execution/", "the runner itself and the confined runners (IConfinedProcessRunner)"),
         ("IntoChat.OS.Desktop/", "the desktop bootstrapper carries no project references by design"),
-        ("IntoChat.OS.Modules.Workspace/", "Workspace spawn sites move to HostProcess in their own change"),
         ("IntoChat.Aspire/Neurons/Candidates/ProcessCandidateHost.cs", "a long-lived candidate process whose handle streams logs and outlives one call"),
     ];
 
