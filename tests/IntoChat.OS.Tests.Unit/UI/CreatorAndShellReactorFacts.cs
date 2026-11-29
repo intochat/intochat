@@ -114,7 +114,6 @@ public sealed class CreatorAndShellReactorFacts
         Assert.Contains(graph.States, s => s.State.ActiveTab == "board");
         Assert.Contains(graph.States, s => s.State.ActiveTab == "list");
         Assert.Contains(graph.States, s => s.State.ActiveTab == "details");
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("empty_title", StringComparer.Ordinal));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
+using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
@@ -10,10 +11,12 @@ using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.UI;
+using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Tasks;
 
@@ -65,66 +68,165 @@ public sealed class TasksAppFacts
         Assert.Contains(graph.States, s => s.State.ActiveTab == "board");
         Assert.Contains(graph.States, s => s.State.ActiveTab == "list");
         Assert.Contains(graph.States, s => s.State.ActiveTab == "details");
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("empty_title", StringComparer.Ordinal));
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_stage", StringComparer.Ordinal));
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("task_not_found", StringComparer.Ordinal));
     }
 
     [Fact]
-    public void DomainRules_RefuseEmptyTitleInvalidStageMissingTaskAndCompletedAdvance()
+    public void Board_rules_refuse_an_invalid_stage_a_missing_task_a_flow_card_and_a_done_advance()
     {
-        var initial = new TasksWorkspaceState();
-        Assert.Empty(initial.Tasks);
+        var flow = Flow("f", FlowStatus.Running);
+        var board = TaskBoard.Project([Record("task-1", TaskStatus.Completed)], [flow]);
 
-        var emptyTitle = initial.AddTask("   ");
-        Assert.True(emptyTitle.IsRefused);
-        Assert.Contains("empty_title", emptyTitle.Rejection!.Rules);
+        Assert.True(TaskBoard.ValidStageColumn("unknown-lane").Broken);
+        Assert.True(board.TaskExists("non-existent").Broken);
+        Assert.True(board.IsLedgerTask(flow.FlowId).Broken);
+        Assert.False(board.IsLedgerTask("task-1").Broken);
+        Assert.True(board.CanAdvance("task-1").Broken);
+        Assert.True(board.CanComplete("task-1").Broken);
+        Assert.False(board.HasCompletedTasks().Broken);
+        Assert.True(TaskBoard.Project([Record("task-2", TaskStatus.Failed)], []).HasCompletedTasks().Broken);
+    }
 
-        var invalidStage = initial.AddTask("Valid title", stage: "unknown-lane");
-        Assert.True(invalidStage.IsRefused);
-        Assert.Contains("invalid_stage", invalidStage.Rejection!.Rules);
+    // The column a status sits in never rewrites it: a card moved to the column it is already in asks the ledger for nothing.
+    [Theory]
+    [InlineData(TaskStatus.Failed, "done")]
+    [InlineData(TaskStatus.NeedsYou, "review")]
+    [InlineData(TaskStatus.Waiting, "review")]
+    [InlineData(TaskStatus.Completed, "done")]
+    public void A_card_moved_within_its_own_column_keeps_its_status(TaskStatus status, string column)
+    {
+        var card = Assert.Single(TaskBoard.Project([Record("task-1", status)], []).Items);
 
-        var missingTask = initial.MoveTask("non-existent", "review");
-        Assert.True(missingTask.IsRefused);
-        Assert.Contains("task_not_found", missingTask.Rejection!.Rules);
-
-        var withDone = initial.AddTask("Completed work", stage: "done").Next!;
-        var completedSelected = withDone.SelectTaskOrFlow(withDone.Tasks[0].Id);
-        var advanceDone = completedSelected.AdvanceSelectedStage();
-        Assert.True(advanceDone.IsRefused);
-        Assert.Contains("cannot_advance_task", advanceDone.Rejection!.Rules);
-
-        var afterClear = withDone.ClearDoneTasks();
-        Assert.True(afterClear.IsAccepted);
-        var clearAgain = afterClear.Next!.ClearDoneTasks();
-        Assert.True(clearAgain.IsRefused);
-        Assert.Contains("no_completed_tasks", clearAgain.Rejection!.Rules);
+        Assert.Equal(column, card.Stage);
+        Assert.Null(TaskBoard.StatusForMove(card, column));
     }
 
     [Fact]
-    public async Task TasksApp_StartsEmptyWithNoFakeSeedTasks_HasNo24ItemCap_AndHydratesFromITasks()
+    public async Task The_board_is_projected_from_ITasks_with_no_cap_and_no_seed_tasks()
     {
-        var state = new TasksWorkspaceState();
-        Assert.Empty(state.Tasks);
+        await using var os = FakeOs();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
+        var store = Ledger(os);
         for (var i = 1; i <= 30; i++)
         {
-            var added = state.AddTask($"Task {i}");
-            Assert.True(added.IsAccepted);
-            state = added.Next!;
-        }
-        Assert.Equal(30, state.Tasks.Length);
-
-        await using var os = FakeOs();
-        os.Register<IntoChat.OS.Modules.Apps.Tasks.TasksNeuron>();
-        var store = os.Get<IntoChat.OS.Modules.Apps.Tasks.ITasks>(IntoChat.OS.Modules.Apps.Tasks.ITasks.Key(LocalBrain));
-        using (os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain)))
-        {
-            await store.Create("Durable task from ITasks", "Backed by TasksNeuron");
+            await store.Create($"Task {i}");
         }
 
         var tasks = await os.Install<TasksApp>();
-        Assert.Contains(tasks.App.State.Tasks, t => t.Title == "Durable task from ITasks");
-        Assert.DoesNotContain(tasks.App.State.Tasks, t => t.Title.Contains("Reboot Tasks onto AggregateScreen", StringComparison.Ordinal));
+
+        Assert.Equal(30, tasks.App.Board.Items.Length);
+        Assert.Contains(tasks.App.Board.Items, t => t.Title == "Task 30");
+        Assert.DoesNotContain(tasks.App.Board.Items, t => t.Title.Contains("Reboot Tasks onto AggregateScreen", StringComparison.Ordinal));
+        Assert.DoesNotContain("\"tasks\":[{", JsonSerializer.Serialize(tasks.App.State, RuntimeProtocol.OptionsFor(typeof(TasksWorkspaceState))), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Every_board_change_lands_in_ITasks_and_the_app_keeps_no_copy()
+    {
+        await using var os = FakeOs();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
+        var tasks = await os.Install<TasksApp>();
+        await tasks.Request("add-task", new TasksAddTask());
+        var taskId = tasks.App.State.SelectedTaskId!;
+
+        await Send(tasks, TasksApp.KanbanKey, new MoveCard(taskId, "review"));
+
+        var stored = await Ledger(os).Read(taskId);
+        Assert.Equal(TaskStatus.Waiting, stored?.Status);
+        Assert.Empty(tasks.App.State.LegacyTasks);
+    }
+
+    [Fact]
+    public async Task A_failed_task_dragged_to_Done_stays_failed_and_Clear_Done_never_brings_it_back()
+    {
+        await using var os = FakeOs();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
+        var store = Ledger(os);
+        var failed = await store.Transition((await store.Create("Broke")).TaskId, TaskStatus.Failed);
+        var completed = await store.Transition((await store.Create("Shipped")).TaskId, TaskStatus.Completed);
+
+        var tasks = await os.Install<TasksApp>();
+        await Send(tasks, TasksApp.KanbanKey, new MoveCard(failed.TaskId, "done"));
+        await tasks.Request("select", new TasksSelect(failed.TaskId));
+        await tasks.Request("complete", new TasksComplete());
+        Assert.Contains("already_completed", tasks.App.LastRejection!.Rules);
+
+        await tasks.Request("clear-done", new TasksClearDone());
+        await tasks.App.OnTasksChanged(new TasksChanged("*", TaskStatus.Completed));
+
+        Assert.Equal(TaskStatus.Failed, (await store.Read(failed.TaskId))?.Status);
+        Assert.Null(await store.Read(completed.TaskId));
+        var card = Assert.Single(tasks.App.Board.Items);
+        Assert.Equal((failed.TaskId, TaskStatus.Failed, "Failed"), (card.Id, card.Status, TaskBoard.StatusTitle(card)));
+        Assert.Contains("Cleared 1 completed task(s).", tasks.App.State.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_move_the_ledger_refuses_leaves_the_card_where_the_ledger_has_it()
+    {
+        await using var os = FakeOs();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
+        var store = Ledger(os);
+        var asked = await store.Ask((await store.Create("Pick a plan")).TaskId, new TaskAskPrompt("Which plan?", ["A", "B"]));
+
+        var tasks = await os.Install<TasksApp>();
+        await Send(tasks, TasksApp.KanbanKey, new MoveCard(asked.TaskId, "done"));
+
+        Assert.Equal(TaskStatus.NeedsYou, (await store.Read(asked.TaskId))?.Status);
+        Assert.Equal("review", tasks.App.Board.Find(asked.TaskId)?.Stage);
+        Assert.Contains("Could not move 'Pick a plan'", tasks.App.State.Status, StringComparison.Ordinal);
+    }
+
+    // A Tasks app stored before ITasks was its one ledger kept its own list under "tasks". It is copied into the ledger once: copies of
+    // ledger tasks and projected flows are skipped, nothing is deleted, and a second activation adds nothing.
+    [Fact]
+    public async Task Tasks_the_old_app_kept_are_imported_into_ITasks_once_and_left_in_place()
+    {
+        await using var os = FakeOs();
+        using var person = os.Edge.Enter(os.Edge.Person("local", "local", LocalBrain));
+        var store = Ledger(os);
+        var mirrored = await store.Create("Already in the ledger", "Same text");
+
+        var id = new NeuronId(LocalBrain, "app.tasks", "default");
+        os.SeedStoredState(id, $$"""
+            {"activeTab":"board","query":{},"selectedTaskId":null,"nextTaskSequence":5,
+             "tasks":[
+               {"id":"{{mirrored.TaskId}}","title":"Already in the ledger","stage":"backlog","owner":"owner","description":"Same text","tag":"Task","flowId":null},
+               {"id":"task-7","title":"Kept only by the app","stage":"review","owner":"owner","description":"Local","tag":"Task","flowId":null},
+               {"id":"task-8","title":"Finished locally","stage":"done","owner":"owner","description":"","tag":"Task","flowId":null},
+               {"id":"local/flow.plan/1","title":"A flow card","stage":"in-progress","owner":"owner","description":"","tag":"Plan","flowId":"local/flow.plan/1"}]}
+            """);
+
+        var tasks = await os.Install<TasksApp>();
+        await tasks.Request("open", new TasksOpen());
+        var afterFirst = await store.List();
+        await os.Deactivate(id);
+        await os.Activate(id);
+        await os.Get<IScreen>(id).Request("tasks.open");
+        await os.Idle();
+        var afterSecond = await store.List();
+
+        Assert.Equal(3, afterFirst.Length);
+        Assert.Equal(TaskStatus.Waiting, Assert.Single(afterFirst, t => t.Title == "Kept only by the app").Status);
+        Assert.Equal(TaskStatus.Completed, Assert.Single(afterFirst, t => t.Title == "Finished locally").Status);
+        Assert.DoesNotContain(afterFirst, t => t.Title == "A flow card");
+        Assert.Equal(afterFirst.Select(t => t.TaskId), afterSecond.Select(t => t.TaskId));
+        Assert.True(tasks.App.State.LegacyTasksImported);
+        Assert.Equal(4, tasks.App.State.LegacyTasks.Length);
+    }
+
+    [Fact]
+    public void The_legacy_import_skips_what_the_ledger_already_holds_so_running_it_again_adds_nothing()
+    {
+        var state = new TasksWorkspaceState
+        {
+            LegacyTasks = [new("task-1", "Draft spec", "backlog", Description: "v1"), new("task-2", "Ship", "done")],
+        };
+
+        var first = state.LegacyTasksMissingFrom([]);
+        var imported = first.Select((t, i) => Record($"task-{10 + i}", TaskStatus.Queued) with { Title = t.Title, Description = t.Description }).ToArray();
+
+        Assert.Equal(["Draft spec", "Ship"], first.Select(t => t.Title));
+        Assert.Empty(state.LegacyTasksMissingFrom(imported));
     }
 
     // ── Control children (control.kanban, control.stepper, control.tabStrip, control.queryTable) ──
@@ -136,7 +238,7 @@ public sealed class TasksAppFacts
     {
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
-        Assert.Empty(tasks.App.State.Tasks);
+        Assert.Empty(tasks.App.Board.Items);
 
         await tasks.Request("add-task", new TasksAddTask());
         var addedId = tasks.App.State.SelectedTaskId!;
@@ -145,7 +247,7 @@ public sealed class TasksAppFacts
         Assert.Equal(["backlog", "in-progress", "review", "done"], board.Columns.Select(c => c.Id));
         Assert.Equal(["Backlog", "In Progress", "Review", "Done"], board.Columns.Select(c => c.Title));
         Assert.Contains(board.Cards, c => c.Id == addedId && c.ColumnId == "backlog");
-        Assert.Equal(tasks.App.State.Tasks.Length, board.Cards.Count);
+        Assert.Equal(tasks.App.Board.Items.Length, board.Cards.Count);
         Assert.DoesNotContain(Nodes(tasks.App.Render()).OfType<NeuronRef>(), n => n.Kind.StartsWith("ui.", StringComparison.Ordinal));
     }
 
@@ -162,7 +264,7 @@ public sealed class TasksAppFacts
         await Send(tasks, TasksApp.KanbanKey, new MoveCard(taskId, "done"));
 
         Assert.Equal(taskId, tasks.App.State.SelectedTaskId);
-        Assert.Equal("done", tasks.App.State.SelectedTask?.Stage);
+        Assert.Equal("done", tasks.App.SelectedTask?.Stage);
         var view = tasks.App.Render();
         Assert.Equal("done", PropsOf<KanbanProps>(view, TasksApp.KanbanKey).Cards.Single(c => c.Id == taskId).ColumnId);
         Assert.Equal(taskId, PropsOf<KanbanProps>(view, TasksApp.KanbanKey).SelectedCardId);
@@ -180,7 +282,7 @@ public sealed class TasksAppFacts
         await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(tasks, TasksApp.KanbanKey, new MoveCard(taskId, "nowhere")));
         await Assert.ThrowsAsync<ActivationRefusedException>(() => Send(tasks, TasksApp.KanbanKey, new MoveCard("no-such-task", "done")));
 
-        Assert.Equal("backlog", tasks.App.State.Tasks.Single(t => t.Id == taskId).Stage);
+        Assert.Equal("backlog", tasks.App.Board.Items.Single(t => t.Id == taskId).Stage);
     }
 
     [Fact]
@@ -214,7 +316,7 @@ public sealed class TasksAppFacts
 
         await Send(tasks, TasksApp.StepperKey, new Select("review"));
 
-        Assert.Equal("review", tasks.App.State.SelectedTask?.Stage);
+        Assert.Equal("review", tasks.App.SelectedTask?.Stage);
         var view = tasks.App.Render();
         Assert.Equal("review", PropsOf<StepperProps>(view, TasksApp.StepperKey).ActiveStepId);
         Assert.Equal([StepperStatus.Done, StepperStatus.Done, StepperStatus.Active, StepperStatus.Pending],
@@ -259,7 +361,7 @@ public sealed class TasksAppFacts
 
         var table = PropsOf<QueryTableProps>(tasks.App.Render(), TasksApp.TableKey);
         Assert.Equal(["id", "title", "stage", "owner", "tag"], table.Columns.Select(c => c.Id));
-        Assert.Equal(tasks.App.State.Tasks.Select(t => t.Id), table.Rows!.Select(r => r.Id));
+        Assert.Equal(tasks.App.Board.Items.Select(t => t.Id), table.Rows!.Select(r => r.Id));
 
         await Send(tasks, TasksApp.TableKey, new SelectRow(firstId));
 
@@ -274,19 +376,19 @@ public sealed class TasksAppFacts
         await using var os = FakeOs();
         var tasks = await os.Install<TasksApp>();
 
-        var before = tasks.App.State.Tasks.Length;
+        var before = tasks.App.Board.Items.Length;
         // Each press is the button's typed command, sent as /act sends it, by the person.
         using var person = tasks.OS.Edge.Enter(tasks.OS.Edge.Person("local", "local", LocalBrain));
         await tasks.Screen.Click("tasks:add");
-        Assert.Equal(before + 1, tasks.App.State.Tasks.Length);
+        Assert.Equal(before + 1, tasks.App.Board.Items.Length);
         var added = tasks.App.State.SelectedTaskId!;
         await tasks.Screen.Click("tasks:advance");
-        Assert.Equal("in-progress", tasks.App.State.SelectedTask?.Stage);
+        Assert.Equal("in-progress", tasks.App.SelectedTask?.Stage);
         await tasks.Screen.Click("tasks:complete");
-        Assert.Equal("done", tasks.App.State.SelectedTask?.Stage);
+        Assert.Equal("done", tasks.App.SelectedTask?.Stage);
         await tasks.Screen.Click("tasks:clear-done");
 
-        Assert.DoesNotContain(tasks.App.State.Tasks, t => t.Stage == "done");
+        Assert.DoesNotContain(tasks.App.Board.Items, t => t.Stage == "done");
         Assert.DoesNotContain(PropsOf<KanbanProps>(tasks.App.Render(), TasksApp.KanbanKey).Cards, c => c.Id == added);
     }
 
@@ -306,8 +408,7 @@ public sealed class TasksAppFacts
             Flow("g", FlowStatus.Cancelled),
         ];
 
-        var state = new TasksWorkspaceState("board", new FlowQuery(), null, []).SyncLiveFlows(flows);
-        var columns = state.Columns(flows);
+        var columns = TaskBoard.Project([], flows).Columns(new FlowQuery(), flows);
 
         Assert.Equal(["backlog", "in-progress", "review", "done"], columns.Select(c => c.Id));
         Assert.Equal(["Task a", "Task d"], columns[0].Items.Select(i => i.Title));
@@ -336,7 +437,7 @@ public sealed class TasksAppFacts
         var flow = Flow("c", FlowStatus.Waiting, waiting: WaitReason.Approval);
         var approval = new Approval("plan-1", ApprovalKind.FlowStep, flow.FlowId, "Approve plan", "Three subtasks", T0, T0.AddDays(2), flow.TraceId);
 
-        var side = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), flow.FlowId, []), [flow], [approval], null);
+        var side = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), flow.FlowId), [flow], [approval], null);
 
         var strings = Strings(side).ToArray();
         Assert.Contains("✓ draft", strings);
@@ -364,7 +465,7 @@ public sealed class TasksAppFacts
     public void OpenTraceNavigatesToTheCreator()
     {
         var flow = Flow("c", FlowStatus.Running);
-        var side = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), flow.FlowId, []), [flow], [], null);
+        var side = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), flow.FlowId), [flow], [], null);
 
         var open = Assert.Single(Nodes(side).OfType<Button>(), b => b.Label == "Open trace").Intent;
 
@@ -511,18 +612,18 @@ public sealed class TasksAppFacts
     {
         var installFlow = Unit(FlowStatus.Waiting, "install", ["author", "draft", "verify", "deploy"], WaitReason.External, "install", "plan-i");
         var consent = new Approval("plan-i", ApprovalKind.SynapseStaged, "xwatch", "Install xwatch?", "Reads posts. Reads api.x.com.", T0, T0.AddDays(2), installFlow.TraceId);
-        var installSide = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), installFlow.FlowId, []), [installFlow], [consent], null);
+        var installSide = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), installFlow.FlowId), [installFlow], [consent], null);
         Assert.Contains("Reads posts. Reads api.x.com.", Strings(installSide));
         Assert.All(Nodes(installSide).OfType<ApprovalCardNode>(), card => Assert.Null(card.Resolve));
 
         var deployFlow = Unit(FlowStatus.Waiting, "deploy", ["author", "draft", "verify"], WaitReason.External, "deploy", detail: "connect http@1 for api.x.com");
-        var deploySide = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), deployFlow.FlowId, []), [deployFlow], [], null);
+        var deploySide = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), deployFlow.FlowId), [deployFlow], [], null);
         var openConn = Assert.Single(Nodes(deploySide).OfType<Button>(), b => b.Key == "open-connections").Intent;
         Assert.Equal(new Intent(IntentKind.OpenSettings, "connections"), openConn);
 
         var verifyFlow = Unit(FlowStatus.Failed, "verify", ["author", "draft"],
             detail: "The unit did not pass verify.\nX.cs(3) SYN001: no\nscenario one failed\nscenario two failed\nscenario three failed");
-        var verifySide = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), verifyFlow.FlowId, []), [verifyFlow], [], null);
+        var verifySide = TasksApp.RenderSideCore(new TasksWorkspaceState("board", new FlowQuery(), verifyFlow.FlowId), [verifyFlow], [], null);
         var bar = Assert.Single(Nodes(verifySide).OfType<InfoBar>(), b => b.Title == "Verify failed");
         Assert.Equal("The unit did not pass verify.\nX.cs(3) SYN001: no\nscenario one failed\n(+2 more)", bar.Message);
     }
@@ -676,7 +777,7 @@ public sealed class TasksAppFacts
             null,
             ct);
 
-        Assert.Equal(flow.FlowId, tasks.App.State.SelectedFlowId);
+        Assert.Equal(flow.FlowId, tasks.App.SelectedFlowId);
         Assert.Equal("approvals", tasks.App.State.ActiveTab);
         var shell = Assert.IsType<AppShellNode>(tasks.App.Render().Root);
         Assert.Equal(ViewTransition.SharedAxisX, shell.Transition);
@@ -824,7 +925,7 @@ public sealed class TasksAppFacts
         Assert.Contains("Scheduler race when grain deactivates", delegation.Goal, StringComparison.Ordinal);
         Assert.Contains(IssueRead.UntrustedEvidenceHeader, delegation.Goal, StringComparison.Ordinal);
 
-        Assert.Equal(startedFlowId, tasks.App.State.SelectedFlowId);
+        Assert.Equal(startedFlowId, tasks.App.SelectedFlowId);
         Assert.Equal(startedFlowId, tasks.App.State.FindEscalatedFlowId(previewId, "intochat/intochat", 103));
 
         var renderedButtons = Nodes(tasks.App.Render()).OfType<Button>().ToArray();
@@ -869,6 +970,11 @@ public sealed class TasksAppFacts
         public T Get<T>(NeuronId id) where T : class => os.Get<T>(id);
     }
 
+    private static TaskRecord Record(string id, TaskStatus status)
+        => new(id, $"Title {id}", "", status, "owner", "Task", T0, T0);
+
+    private static ITasks Ledger(TestOS os) => os.Get<ITasks>(ITasks.Key(LocalBrain));
+
     private static TestOS FakeOs()
     {
         FakeFlows.Reset();
@@ -883,6 +989,7 @@ public sealed class TasksAppFacts
         os.Register<FakeApprovals>();
         os.Register<FakeFocus>();
         os.Register<FakeSynapses>();
+        os.Register<IntoChat.OS.Modules.Apps.Tasks.TasksNeuron>();
         // Tasks mounts the UI module's control neurons as its children and follows their signals.
         os.Register(typeof(UiModule).Assembly);
         return os;
