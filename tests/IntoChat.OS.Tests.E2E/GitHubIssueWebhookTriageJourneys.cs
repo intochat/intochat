@@ -666,6 +666,8 @@ public sealed class GitHubIssueWebhookTriageJourneys
                     services.AddSingleton<IPolicyModel>(policyModel);
                     services.TryAddSingleton<PolicyWriter>();
                     services.TryAddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder());
+                    // The escalation starts an engineer run, whose flow is built from the engineering stack.
+                    services.AddEngineering();
                 });
 
             var siloHost = await factory.Start(
