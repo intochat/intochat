@@ -13,6 +13,7 @@ using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Tests.Unit.Modules.AI;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.AI.Testing;
@@ -597,7 +598,8 @@ public sealed class Tier1_FeatureCoverageFacts
     [Trait("Feature", "F16")]
     public async Task F16_01_RecordNodeAsync_StoresKnowledgeNode()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         var node = new KnowledgeNode("node_1", "Kernel Architecture", "Concept", new Dictionary<string, string> { ["author"] = "IntoChat" });
 
         await store.RecordNodeAsync(node);
@@ -612,7 +614,8 @@ public sealed class Tier1_FeatureCoverageFacts
     [Trait("Feature", "F16")]
     public async Task F16_02_RecordEdgeAsync_ConnectsNodesInGraph()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         var n1 = new KnowledgeNode("app_1", "FilmCraft", "Application", new Dictionary<string, string>());
         var n2 = new KnowledgeNode("cap_1", "VideoExport", "Capability", new Dictionary<string, string>());
         await store.RecordNodeAsync(n1);
@@ -632,7 +635,8 @@ public sealed class Tier1_FeatureCoverageFacts
     [Trait("Feature", "F16")]
     public async Task F16_03_QueryGraphAsync_BFSStopsAtSpecifiedDepth()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         for (int i = 1; i <= 5; i++)
         {
             await store.RecordNodeAsync(new KnowledgeNode($"n{i}", $"Level {i}", "Tier", new Dictionary<string, string>()));
@@ -654,7 +658,8 @@ public sealed class Tier1_FeatureCoverageFacts
     [Trait("Feature", "F16")]
     public async Task F16_04_SemanticSearchAsync_RanksMatchingNodes()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         await store.RecordNodeAsync(new KnowledgeNode("k1", "Security Provenance Gate", "Security", new Dictionary<string, string>()));
         await store.RecordNodeAsync(new KnowledgeNode("k2", "High Throughput Audio Streaming", "Media", new Dictionary<string, string>()));
 
@@ -669,7 +674,8 @@ public sealed class Tier1_FeatureCoverageFacts
     [Trait("Feature", "F16")]
     public async Task F16_05_QueryGraphAsync_ReturnsEmptyForUnknownRoot()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         var graph = await store.QueryGraphAsync("non_existent_id", depth: 2);
         Assert.Empty(graph.Nodes);
         Assert.Empty(graph.Edges);

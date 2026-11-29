@@ -13,6 +13,7 @@ using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Tests.Unit.Modules.AI;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.AI.Testing;
@@ -619,7 +620,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F16")]
     public async Task F16_B01_QueryGraphAsync_CircularLoop_TerminatesWithoutInfiniteLoop()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         await store.RecordNodeAsync(new KnowledgeNode("cA", "Cycle A", "Loop", new Dictionary<string, string>()));
         await store.RecordNodeAsync(new KnowledgeNode("cB", "Cycle B", "Loop", new Dictionary<string, string>()));
 
@@ -636,7 +638,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F16")]
     public async Task F16_B02_QueryGraphAsync_SelfLoopEdge_HandledGracefully()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         await store.RecordNodeAsync(new KnowledgeNode("sA", "Self Node", "Type", new Dictionary<string, string>()));
         await store.RecordEdgeAsync(new KnowledgeEdge("sA", "sA", "Self", 1.0));
 
@@ -650,7 +653,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F16")]
     public async Task F16_B03_QueryGraphAsync_DepthZero_ReturnsOnlyRootNode()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         await store.RecordNodeAsync(new KnowledgeNode("root", "Root", "Type", new Dictionary<string, string>()));
         await store.RecordNodeAsync(new KnowledgeNode("child", "Child", "Type", new Dictionary<string, string>()));
         await store.RecordEdgeAsync(new KnowledgeEdge("root", "child", "Edge", 1.0));
@@ -665,7 +669,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F16")]
     public async Task F16_B04_SemanticSearchAsync_NoMatchQuery_ReturnsEmpty()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         await store.RecordNodeAsync(new KnowledgeNode("node1", "Kubernetes Ingress", "Infra", new Dictionary<string, string>()));
 
         var hits = await store.SemanticSearchAsync("Quantum Teleportation", limit: 5);
@@ -677,7 +682,8 @@ public sealed class Tier2_BoundaryCornerFacts
     [Trait("Feature", "F16")]
     public async Task F16_B05_KnowledgeNode_ManyProperties_PreservesAll()
     {
-        var store = new InMemoryKnowledgeStore();
+        await using var harness = new TestKnowledgeStore();
+        var store = harness.Store;
         var props = Enumerable.Range(1, 100).ToDictionary(i => $"prop_{i}", i => $"value_{i}");
         var node = new KnowledgeNode("prop_node", "Multi Prop", "Type", props);
 

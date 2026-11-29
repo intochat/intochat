@@ -73,14 +73,16 @@ Memory is one `MemoryNeuron` per scope, with the `IMemory` contract. `MemoryScop
 
 No scope reads a sibling, and `memory` never reads down. Each scope has its own knowledge store under the same key, and only the `memory` store feeds the brain graph. An agent with a memory scope has its `IMemory` tools keyed to that scope, so the model never picks the key.
 
-A scope keeps four kinds of things in its own state, with no external database:
+A scope keeps four kinds of things, with no external database:
 
-- **Episodes**: short summaries of something that happened.
-- **Facts**: durable facts about you or the brain.
-- **Notes**: preferences, conventions and corrections, each with a scope such as `owner`, `global` or `repo:<name>`.
-- **Edges**: links between entities.
+- **Episodes**: short summaries of something that happened, in the scope's own state.
+- **Notes**: preferences, conventions and corrections, each with a scope such as `owner`, `global` or `repo:<name>`, in the scope's own state with their trust.
+- **Facts**: durable facts about you or the brain, as nodes of the scope's knowledge store (`KnowledgeStoreNeuron`).
+- **Edges**: links between entities, as relations between entity nodes of the same store.
 
-Facts and episodes are content-addressed by SHA-256, so the same item written twice is one item.
+The knowledge store is the one home of facts and entity links: `MemoryNeuron` writes them there and nowhere else, and `Read` returns them from there. Facts and episodes are content-addressed by SHA-256, so the same item written twice is one item.
+
+A scope stored before the store owned its facts and links kept them in its own state as well. When it activates, those are copied into its store once, adding only what the store does not hold yet (`IKnowledgeStore.AddMissingAsync`), and are left in place; nothing is dropped.
 
 **Writing.** Ino records a preference by calling `RememberPreference` when you state one. `InoApp` records an episode after a database query and after a make request. A note written through a model's tool call has `Agent` trust. A note you write directly has `Owner` trust, and `PromoteNote` raises a note to `Owner` trust.
 
@@ -89,7 +91,7 @@ Facts and episodes are content-addressed by SHA-256, so the same item written tw
 **Recall before a turn.** The agent calls `RecallPack` on every scope it may read, with your message. The result has two parts:
 
 - Owner rules: notes with `Owner` trust whose scope matches. These are selected by scope, not by score.
-- Recalled items: the best matches among notes, facts and episodes. The score combines word match, embedding similarity, links in the entity graph and personalized PageRank over the scope's knowledge store.
+- Recalled items: the best matches among notes, facts and episodes. The scope's knowledge store is the one graph recall (`SemanticSearchAsync`): word match and local-embedding similarity seed a personalized PageRank along its relations, and it returns its facts and the entities within two relations of a seed. Notes and episodes are scored in the scope by word match and embedding similarity, plus the activation of an entity they name that the store's recall reached (0.65 less per relation).
 
 The agent writes both into the `memory.recall` context, so the turn reads them like any other context. If recall fails, the turn runs without it.
 

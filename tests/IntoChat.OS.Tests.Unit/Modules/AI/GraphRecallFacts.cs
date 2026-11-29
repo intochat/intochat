@@ -32,7 +32,7 @@ public sealed class GraphRecallFacts(AiFixture fixture) : IClassFixture<AiFixtur
     }
 
     [Fact]
-    public async Task MemoryFactsReachTheStoreOnceAndRecallMergesBoth()
+    public async Task AMemoryFactLivesInTheStoreAndIsRecalledOnce()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", new BrainId("facts")));
         var ct = TestContext.Current.CancellationToken;
