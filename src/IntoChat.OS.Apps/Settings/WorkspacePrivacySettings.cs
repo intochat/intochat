@@ -21,7 +21,7 @@ public sealed record WorkspacePrivacySettingsState(
     string Section = "apps",
     string? SubPage = null,
     string DisplayName = "User",
-    string DefaultModel = "qwen3.5:4b",
+    string DefaultModel = "",
     string StylePreset = "fluent-acrylic",
     string TimeZone = "UTC",
     IReadOnlyList<UserVariableEntry>? Variables = null,
@@ -39,9 +39,12 @@ public sealed record WorkspacePrivacySettingsState(
     bool QuietHoursEnabled = false)
 {
     public WorkspacePrivacySettingsState()
-        : this(DefaultModel: KnownModels.Defaults.Device[ModelRole.Chat].Value)
+        : this(DefaultModel: "")
     {
     }
+
+    // An unset model is the catalog's device chat default; the literal lives only in models.json.
+    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
 
     [Invariant("Stored configuration variables carry non-empty keys."), JsonIgnore]
     public bool ValidVariablesInvariant => (Variables ?? []).All(static v => !string.IsNullOrWhiteSpace(v.Key));

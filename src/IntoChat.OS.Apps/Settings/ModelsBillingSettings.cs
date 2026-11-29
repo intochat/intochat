@@ -25,7 +25,7 @@ namespace IntoChat.OS.Apps.Settings;
 public sealed record ModelsBillingSettingsState(
     string Section = "models",
     string? SubPage = null,
-    string DefaultModel = "qwen3.5:4b",
+    string DefaultModel = "",
     SettingsRoleRow[]? Roles = null,
     SettingsProviderRow[]? Providers = null,
     string LocalOllamaEndpoint = IntoChatOSNames.LocalOllamaEndpoint,
@@ -45,10 +45,12 @@ public sealed record ModelsBillingSettingsState(
 {
     public ModelsBillingSettingsState()
         : this(
-            DefaultModel: KnownModels.Defaults.Device[ModelRole.Chat].Value,
             AllowClientCodeSandbox: ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform())
     {
     }
+
+    // An unset model is the catalog's device chat default; the literal lives only in models.json.
+    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
 
     [Invariant("Monthly compute budget cap is positive and within platform bounds."), JsonIgnore]
     public Rule ValidBudgetCapInvariant => SettingsRules.ValidateBudget(MonthlyBudgetMicros);

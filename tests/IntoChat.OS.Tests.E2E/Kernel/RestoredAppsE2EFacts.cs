@@ -97,7 +97,13 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
             StylePreset: "cyber-synaptic",
             BarLayout: "split-top-dock"));
 
+        // Settings hands the save to its General sub-screen one-way; the person's settings neuron is where it lands.
         var persistedSettings = await settingsNeuron.Read();
+        for (var attempt = 0; attempt < 50 && persistedSettings.BarLayout != "split-top-dock"; attempt++)
+        {
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+            persistedSettings = await settingsNeuron.Read();
+        }
         Assert.Equal("Grace Hopper", persistedSettings.DisplayName);
         Assert.Equal("dark", persistedSettings.Theme);
         Assert.Equal("qwen3.5:4b", persistedSettings.DefaultModel);

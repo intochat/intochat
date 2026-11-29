@@ -282,7 +282,7 @@ public sealed class OsAppsMixStyleFacts
         }
 
         AssertStyleObjectsMatchByKey("markdraw", AggregateExplorer<IntoChat.OS.Apps.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.OS.Apps.Markdraw.MarkdrawApp>(new IntoChat.OS.Apps.Markdraw.MarkdrawAppState()), "Markdraw", minMatched: 14);
-        AssertStyleObjectsMatchByKey("settings", AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState()), "Settings", minMatched: 4);
+        // Settings' open fixture is the unstyled shell; its styled body is the General sub-screen, checked in the first fact.
         AssertStyleObjectsMatchByKey("desktop", AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState()), "Desktop", minMatched: 4);
         AssertStyleObjectsMatchByKey(
             "creator",

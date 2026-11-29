@@ -17,7 +17,7 @@ public sealed record GeneralAppearanceState(
     string Section = "general",
     string DisplayName = "User",
     string Theme = "dark",
-    string DefaultModel = "qwen3.5:4b",
+    string DefaultModel = "",
     string StylePreset = "fluent-acrylic",
     string BarLayout = "floating-glass",
     string ThemeMode = "auto",
@@ -32,9 +32,12 @@ public sealed record GeneralAppearanceState(
     IReadOnlyList<UserVariableEntry>? Variables = null)
 {
     public GeneralAppearanceState()
-        : this(DefaultModel: KnownModels.Defaults.Device[ModelRole.Chat].Value)
+        : this(DefaultModel: "")
     {
     }
+
+    // An unset model is the catalog's device chat default; the literal lives only in models.json.
+    public string DefaultModel { get; init; } = string.IsNullOrEmpty(DefaultModel) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : DefaultModel;
 
     [Invariant("Display name and appearance tokens remain valid."), JsonIgnore]
     public bool ValidAppearanceInvariant =>

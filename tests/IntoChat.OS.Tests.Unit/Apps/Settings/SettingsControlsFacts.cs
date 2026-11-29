@@ -106,6 +106,19 @@ public sealed class SettingsControlsFacts
     }
 
     [Fact]
+    public async Task The_friend_handle_form_on_people_and_team_looks_the_handle_up()
+    {
+        await using var os = TestOS.Local().RegisterCatalog();
+        var settings = await Settings(os, "team");
+        Assert.Contains(SettingsControls.FriendHandle, await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
+        Assert.Contains(SettingsControls.FriendRedeem, await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
+
+        await Send(settings, $"workspace/{SettingsControls.FriendHandle}", new Submit(new Dictionary<string, string> { ["handle"] = "@grace" }));
+
+        Assert.Contains("Lookup: @grace not found", await settings.ReadChildJsonAsync("workspace", Brain), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Search_filters_only_on_submit()
     {
         await using var os = TestOS.Local().RegisterCatalog();
