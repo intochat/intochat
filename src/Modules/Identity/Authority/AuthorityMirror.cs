@@ -9,7 +9,7 @@ namespace IntoChat.OS.Modules.Identity.Authority;
 
 // Last authority state whose write succeeded in this process. A decision that would consume a Once
 // grant is never answered here: that spend stays a single turn on the grain. A miss falls back too.
-internal sealed class AuthorityMirror(IEdgeGrantsCache? edgeCache = null) : IDirectoryChangeObserver
+internal sealed class AuthorityMirror(IEdgeGrantsCache edgeCache) : IDirectoryChangeObserver
 {
     private readonly ConcurrentDictionary<string, DirectoryBrainSnapshot> _states = new(StringComparer.Ordinal);
 

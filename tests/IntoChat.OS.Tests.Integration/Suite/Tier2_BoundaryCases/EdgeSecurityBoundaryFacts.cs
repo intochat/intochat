@@ -237,7 +237,7 @@ public sealed class EdgeSecurityBoundaryFacts : E2ETestBase, IClassFixture<TestO
         var targetNeuron = new NeuronId(brain, "test.vault", "default");
 
         // When no ambient caller is stamped, SiloAccessCallFilter rejects the neuron call
-        var filter = new SiloAccessCallFilter([], new StubCallerAmbient(null));
+        var filter = new SiloAccessCallFilter(new StubCallerAmbient(null));
         var invocation = new RuntimeInvocation("test.vault", nameof(IStubSecurityContract), "default", "DoSomething", []);
         var context = new UnstampedNeuronHostCallContext(GrainId.Create("neuron", targetNeuron.ToString()), invocation);
 

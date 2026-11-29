@@ -15,8 +15,8 @@ namespace IntoChat.OS.Modules.Identity.Accounts;
 // The in-module directory facade over DigitalBrain.Identity.Local.Directory.IDirectory; active ephemeral brains live purely in RAM in EphemeralBrainRegistry.
 internal sealed class LocalIdentityClient(
     AuthorityNeurons neurons,
+    IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache edgeCache,
     EdgeAuthority? edge = null,
-    IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache? edgeCache = null,
     EphemeralBrainRegistry? ephemeral = null,
     IOptions<AuthOptions>? auth = null) : IIdentityClient
 {
@@ -141,7 +141,7 @@ internal sealed class LocalIdentityClient(
 
         var stored = await Directory.GrantAsOwner(brainId, normalized).ConfigureAwait(false)
             ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
-        edgeCache?.Invalidate(brainId);
+        edgeCache.Invalidate(brainId);
         return stored;
     }
 
@@ -180,7 +180,7 @@ internal sealed class LocalIdentityClient(
             throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
         }
 
-        edgeCache?.Invalidate(brainId);
+        edgeCache.Invalidate(brainId);
     }
 
     [Obsolete("Use RevokeAsOwner with grantId")]
@@ -191,7 +191,7 @@ internal sealed class LocalIdentityClient(
             throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
         }
 
-        edgeCache?.Invalidate(brainId);
+        edgeCache.Invalidate(brainId);
     }
 
     public async Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null)

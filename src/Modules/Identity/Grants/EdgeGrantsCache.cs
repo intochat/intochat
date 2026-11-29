@@ -35,7 +35,6 @@ public sealed class EdgeGrantsCache : IEdgeGrantsCache
     private Task<T> AsAuthority<T>(string brain, Func<Task<T>> read)
         => (_services?.GetService<EdgeAuthority>() ?? throw new InvalidOperationException("The grants authority reads only on a host with an edge authority."))
             .AsKernel(new BrainId(brain), read);
-    public static EdgeGrantsCache Current { get; set; } = new();
 
     private readonly Lock _sync = new();
     private readonly ConcurrentDictionary<string, CachedGrantsEntry> _cache = new(StringComparer.OrdinalIgnoreCase);
@@ -57,11 +56,6 @@ public sealed class EdgeGrantsCache : IEdgeGrantsCache
         _clock = clock ?? TimeProvider.System;
         _resolveNeuron = resolveNeuron;
         _logger = services?.GetService<ILoggerFactory>()?.CreateLogger<EdgeGrantsCache>();
-        if (services is null)
-        {
-            Current = this;
-        }
-
         if (listeners is not null)
         {
             _ = listeners.Listen<GrantsChanged>("edge-grants", (publisher, signal, ct) =>
@@ -217,25 +211,6 @@ public sealed class EdgeGrantsCache : IEdgeGrantsCache
 
         return !string.IsNullOrWhiteSpace(caller.Brain.Value)
             && IsConnectionBoundInMemory(caller.Brain.Value, caller, targetOrConnectionKey);
-    }
-
-    internal static bool IsConnectionBoundInGrants(Caller caller, string? targetOrConnectionKey, IReadOnlyList<Grant> grants, PrincipalSet principals)
-    {
-        ArgumentNullException.ThrowIfNull(caller);
-        if (string.IsNullOrWhiteSpace(targetOrConnectionKey) || grants.Count == 0) { return false; }
-        var callerAppKey = GrantRules.AppOf(caller);
-        if (string.IsNullOrEmpty(callerAppKey)) { return false; }
-        if (!TryResolveConnectionBindingTargets(caller.Brain.Value, targetOrConnectionKey, out var ownerBrain, out var targets))
-        {
-            return false;
-        }
-
-        var relation = "use-via:" + callerAppKey;
-        foreach (var target in targets)
-        {
-            if (GrantRules.IsGranted(relation, target, grants, principals, caller, ownerBrain)) { return true; }
-        }
-        return false;
     }
 
     private static bool IsConnectionTarget(string targetOrConnectionKey)
@@ -491,14 +466,4 @@ public sealed class EdgeGrantsCache : IEdgeGrantsCache
 
     private static string StripNeuronPrefix(string value)
         => value.StartsWith("neuron://", StringComparison.Ordinal) ? value["neuron://".Length..] : value;
-
-    private static bool MatchesTarget(string? grantTarget, string candidate, bool allowUnqualified = true)
-    {
-        if (string.IsNullOrWhiteSpace(grantTarget)) { return false; }
-        var normalized = StripNeuronPrefix(grantTarget);
-        if (string.Equals(normalized, candidate, StringComparison.OrdinalIgnoreCase)) { return true; }
-        if (!allowUnqualified) { return false; }
-        var slash = normalized.IndexOf('/', StringComparison.Ordinal);
-        return slash >= 0 && string.Equals(normalized[(slash + 1)..], candidate, StringComparison.OrdinalIgnoreCase);
-    }
 }

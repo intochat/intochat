@@ -76,7 +76,8 @@ public sealed class GrantRulesChallengerFacts
         var caller = CreateAppCaller(appKey);
         var connectionKey = "local/connection/github/team-challenger";
 
-        EdgeGrantsCache.Current.BindFriendConnection(connectionKey, appKey);
+        var cache = new EdgeGrantsCache();
+        cache.BindFriendConnection(connectionKey, appKey);
 
         var request = new CallRequest
         {
@@ -85,7 +86,7 @@ public sealed class GrantRulesChallengerFacts
             SemanticTypeIds = [],
         };
 
-        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller));
+        var decision = GrantRules.Evaluate(caller, request, null, [], PrincipalSet.For(caller), cache.IsConnectionBound(caller, connectionKey));
         Assert.NotNull(decision);
         Assert.True(decision!.Allowed);
     }

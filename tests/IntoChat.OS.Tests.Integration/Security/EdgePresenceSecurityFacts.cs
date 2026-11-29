@@ -10,8 +10,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Identity;
-using DigitalBrain.Invocation;
-using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Authority;
 using IntoChat.OS.Kernel.Mcp;
 using Microsoft.AspNetCore.Builder;
@@ -21,8 +19,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Orleans;
-using Orleans.Runtime;
-using Orleans.Serialization.Invocation;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Modules.Identity.Accounts;
@@ -43,24 +39,24 @@ public sealed class EdgePresenceSecurityFacts
         var ctors = typeof(SiloAccessCallFilter).GetConstructors();
         var ctor = Assert.Single(ctors);
         var paramTypes = ctor.GetParameters().Select(p => p.ParameterType).ToArray();
-        Assert.DoesNotContain(typeof(IServiceProvider), paramTypes);
-        Assert.Equal(typeof(IEnumerable<ICallFilterStage>), paramTypes[0]);
+        // The filter holds no grant stage: grants are admitted only by GrantAccessAdmissionStage inside the AccessGate.
+        Assert.Equal([typeof(ICallerAmbient)], paramTypes);
     }
 
     [Fact]
-    public async Task SiloAccessCallFilter_FailsClosed_WhenStagesEmptyOrReturnNull()
+    public async Task GrantAccessAdmissionStage_FailsClosed_WhenStagesEmptyOrReturnNull()
     {
         var personCaller = IntoChat.OS.Tests.TestEdge.Authority.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, new BrainId(AccountSession.DefaultLogin));
         var ambient = new FixedCallerAmbient(personCaller);
-        var invocation = new RuntimeInvocation("app.view", "DigitalBrain.UI.IView", "main", "Read", []);
-        var callContext = new FakeGrainCallContext(GrainId.Create("neuron", "owner/app.view/main"), invocation);
+        var target = new NeuronId(new BrainId(AccountSession.DefaultLogin), "app.view", "main");
+        var call = new AccessCall(typeof(IProbe), nameof(IProbe.Read), OperationAccess.Owner, ReadOnly: true);
 
-        var emptyStagesFilter = new SiloAccessCallFilter([], ambient);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => emptyStagesFilter.Invoke(callContext));
+        var noStages = new GrantAccessAdmissionStage([], ambient);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => noStages.AdmitAsync(target, call, Ct).AsTask());
 
-        var nullDecisionStage = new NullDecisionStage();
-        var silentStageFilter = new SiloAccessCallFilter([nullDecisionStage], ambient);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => silentStageFilter.Invoke(callContext));
+        var undecided = new GrantAccessAdmissionStage([new NullDecisionStage()], ambient);
+        var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => undecided.AdmitAsync(target, call, Ct).AsTask());
+        Assert.Contains("No authorization stage returned a decision", denied.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -68,7 +64,7 @@ public sealed class EdgePresenceSecurityFacts
     {
         var auth = Options.Create(new AuthOptions { Posture = IdentityPosture.Open });
         var denyingIdentity = new RecordingDenyIdentityClient();
-        var mirror = new AuthorityMirror();
+        var mirror = new AuthorityMirror(new EdgeGrantsCache());
         var source = new GrainGrantPolicySource(denyingIdentity, mirror, auth);
 
         // 1. Proven Owner person skips Open posture grant check and returns explicit Allow (never null).
@@ -215,68 +211,16 @@ public sealed class EdgePresenceSecurityFacts
         public IDisposable Enter(Caller caller) => throw new NotSupportedException();
     }
 
+    public interface IProbe
+    {
+        Task Read();
+    }
+
     private sealed class NullDecisionStage : ICallFilterStage
     {
         public int Order => 0;
         public ValueTask<CallDecision?> EvaluateAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
             => ValueTask.FromResult<CallDecision?>(null);
-    }
-
-    private sealed class FakeNeuronHost : INeuronHost
-    {
-        public Task<bool> IsInterleaved(RuntimeInvocation call) => Task.FromResult(false);
-        public Task<JsonElement?> Invoke(RuntimeInvocation call, CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
-        public Task<JsonElement?> InvokeInterleaved(RuntimeInvocation call, CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
-        public Task Post(RuntimeInvocation call) => Task.CompletedTask;
-        public Task PostInterleaved(RuntimeInvocation call) => Task.CompletedTask;
-        public async IAsyncEnumerable<JsonElement> Stream(RuntimeInvocation call, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            await Task.CompletedTask;
-            yield break;
-        }
-        public Task<JsonElement?> InspectState(CancellationToken cancellationToken = default) => Task.FromResult<JsonElement?>(null);
-    }
-
-    private class InvokableProxy : DispatchProxy
-    {
-        public RuntimeInvocation Invocation { get; set; } = null!;
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
-        {
-            "GetArgumentCount" => 1,
-            "GetArgument" => Invocation,
-            _ => targetMethod?.ReturnType is { IsValueType: true } vt && vt != typeof(void)
-                ? Activator.CreateInstance(vt)
-                : null,
-        };
-    }
-
-    private sealed class FakeGrainCallContext : IIncomingGrainCallContext
-    {
-        private readonly FakeNeuronHost _grain = new();
-        private readonly IInvokable _request;
-
-        public FakeGrainCallContext(GrainId targetId, RuntimeInvocation invocation)
-        {
-            TargetId = targetId;
-            var proxy = DispatchProxy.Create<IInvokable, InvokableProxy>();
-            ((InvokableProxy)(object)proxy).Invocation = invocation;
-            _request = proxy;
-        }
-
-        public GrainId TargetId { get; }
-        public GrainId? SourceId => null;
-        public string InterfaceName => "DigitalBrain.Runtime.Orleans.Hosting.INeuronHost";
-        public string MethodName => "Invoke";
-        public object Grain => _grain;
-        public IInvokable Request => _request;
-        public object? Result { get; set; }
-        public Response? Response { get; set; } = Orleans.Serialization.Invocation.Response.FromResult<object?>(null);
-        public MethodInfo InterfaceMethod => typeof(INeuronHost).GetMethod(nameof(INeuronHost.Invoke))!;
-        public MethodInfo ImplementationMethod => InterfaceMethod;
-        public IGrainContext TargetContext => null!;
-        public GrainInterfaceType InterfaceType => default;
-        public Task Invoke() => Task.CompletedTask;
     }
 
     private sealed class RecordingDenyIdentityClient : IIdentityClient

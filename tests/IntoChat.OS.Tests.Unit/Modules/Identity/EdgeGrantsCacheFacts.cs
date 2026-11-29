@@ -14,7 +14,7 @@ public sealed class EdgeGrantsCacheFacts
     public async Task EdgeGrantsCacheCachesAndInvalidates()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cache = EdgeGrantsCache.Current;
+        var cache = new EdgeGrantsCache();
         var brain = "cache-test-brain";
         cache.Invalidate(brain);
 
@@ -44,7 +44,7 @@ public sealed class EdgeGrantsCacheFacts
     public async Task IsConnectionBoundAsyncValidatesBindings()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cache = EdgeGrantsCache.Current;
+        var cache = new EdgeGrantsCache();
         var brain = "binding-test-brain";
         cache.Invalidate(brain);
 

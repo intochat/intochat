@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Identity.Authority;
 internal static class BrainAuthorityDecisions
 {
     // Awaited, never blocked on: the expansion calls neurons, and a grain turn that blocks its scheduler on them deadlocks.
-    public static Task<CallDecision?> Decide(DirectoryBrainSnapshot state, Caller? caller, CallRequest request, IEdgeGrantsCache? edgeCache = null)
+    public static Task<CallDecision?> Decide(DirectoryBrainSnapshot state, Caller? caller, CallRequest request, IEdgeGrantsCache edgeCache)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(request);
@@ -37,10 +37,11 @@ internal static class BrainAuthorityDecisions
         string operation,
         IReadOnlyList<string> semanticTypeIds,
         string? targetScope,
-        IEdgeGrantsCache? edgeCache = null)
+        IEdgeGrantsCache edgeCache)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(edgeCache);
         var brain = caller.Brain.Value;
         var person = caller.For;
         var circleMember = state.Kind == BrainKind.Circle && person is not null && Member(state, person.Principal)?.AccountId == person.Account;
@@ -48,10 +49,9 @@ internal static class BrainAuthorityDecisions
         if ((!sameBrainSystem && (person is null || state.AccountId != person.Account) && !circleMember) || state.BrainId != brain)
         { return CallDecision.Deny(CallDenial.OutsideWorkspace, "The target scope does not match this brain."); }
         var grantsBrain = GrantsBrainOf(brain, targetNeuron, targetScope);
-        var cache = edgeCache ?? EdgeGrantsCache.Current;
-        var principals = await cache.ExpandAsync(grantsBrain, caller);
+        var principals = await edgeCache.ExpandAsync(grantsBrain, caller);
         var connectionBound = caller.Actor is Actor.App && semanticTypeIds.Count == 0
-            && await cache.IsConnectionBoundAsync(caller, targetNeuron);
+            && await edgeCache.IsConnectionBoundAsync(caller, targetNeuron);
         var grants = ShippedGrants.WithImplicit(state.Grants, caller, grantsBrain);
         return GrantRules.Evaluate(caller, targetNeuron, operation, semanticTypeIds, targetScope,
             person is null ? null : Member(state, person.Principal), grants, principals, connectionBound);
@@ -60,7 +60,7 @@ internal static class BrainAuthorityDecisions
     // The directory's decision for a call, made from the caller value over the directory's authority state. A one-time grant
     // the decision consumes is spent in one directory turn; when another call spent it first, this call is refused.
     public static async Task<CallDecision?> Authorize(Caller? caller, CallRequest request,
-        Func<string, string, Task<DirectoryBrainSnapshot>> authorityOf, Func<string, string, string[], Task<bool>> spendOnce, IEdgeGrantsCache? edgeCache = null)
+        Func<string, string, Task<DirectoryBrainSnapshot>> authorityOf, Func<string, string, string[], Task<bool>> spendOnce, IEdgeGrantsCache edgeCache)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(authorityOf);

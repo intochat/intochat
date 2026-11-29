@@ -117,7 +117,7 @@ public sealed class StampedCallerAuthorityFacts
     public async Task SiloAccessFilterRefusesAnUnstampedCall()
     {
         var target = new NeuronId(new BrainId(Brain), "test.vault", "default");
-        var filter = new SiloAccessCallFilter([new AllowAll()], new Ambient(null));
+        var filter = new SiloAccessCallFilter(new Ambient(null));
         var context = new NeuronHostCall(GrainId.Create("neuron", target.ToString()),
             new RuntimeInvocation("test.vault", "IProbe", "default", "DoSomething", []));
 
@@ -131,12 +131,6 @@ public sealed class StampedCallerAuthorityFacts
     private sealed class Ambient(Caller? current) : ICallerAmbient
     {
         public Caller? Current => current;
-    }
-
-    private sealed class AllowAll : ICallFilterStage
-    {
-        public ValueTask<CallDecision?> EvaluateAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<CallDecision?>(CallDecision.Allow());
     }
 
     private sealed class NeuronHostCall : IIncomingGrainCallContext

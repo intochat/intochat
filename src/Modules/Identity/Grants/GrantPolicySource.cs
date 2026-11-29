@@ -19,11 +19,6 @@ internal sealed class GrainGrantPolicySource(IIdentityClient identity, Authority
     public ValueTask<CallDecision?> AuthorizeAsync(Caller? caller, CallRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.PublicOperation)
-        {
-            return ValueTask.FromResult<CallDecision?>(CallDecision.Allow());
-        }
-
         if (caller is null)
         {
             return ValueTask.FromResult<CallDecision?>(CallDecision.Deny(CallDenial.NotAuthenticated, "The request carries no caller."));

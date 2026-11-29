@@ -41,8 +41,7 @@ public static class PlatformHosting
         // Pricing and the compute ledger are 0.8.0. External calls are not charged.
         services.TryAddSingleton<DigitalBrain.Capabilities.Compute.ModulePriceListRegistry>();
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<EdgeGrantsCache>();
-        services.TryAddSingleton<IEdgeGrantsCache>(sp => sp.GetRequiredService<EdgeGrantsCache>());
+        services.AddGrantAdmission();
         services.AddSingleton<IConnectionBindings, IntoChat.OS.Modules.Identity.Connections.ConnectionBindings>();
         services.TryAddSingleton<IIdentityClient, IntoChat.OS.Modules.Identity.Accounts.LocalIdentityClient>();
         services.TryAddSingleton<IBrainOwnerDispatch, IntoChat.OS.Modules.Identity.Accounts.BrainOwnerDispatch>();
@@ -65,12 +64,9 @@ public static class PlatformHosting
         services.TryAddSingleton<ConnectorCatalog>();
         services.TryAddSingleton<ICapabilities, Capabilities>();
         silo.AddStartupTask<IntegrationSeeder>();
-        services.TryAddSingleton<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>();
         services.TryAddSingleton<DigitalBrain.Identity.Local.Directory.IDirectoryChangeObserver>(
             provider => provider.GetRequiredService<IntoChat.OS.Modules.Identity.Authority.AuthorityMirror>());
         services.AddOsDirectoryPort();
-        services.TryAddSingleton<IGrantPolicySource, GrainGrantPolicySource>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<ICallFilterStage, GrantCallFilterStage>());
         SingleSiloGuard.Register(services);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Microsoft.Extensions.Hosting.IHostedService, IntoChat.OS.Modules.Identity.Hosting.AccessPolicyValidation>());
         silo.AddStartupTask<IntoChat.OS.Modules.Identity.Hosting.AccessPolicyValidation>();
