@@ -1,6 +1,6 @@
 # Stack config of the test stack (DEPLOY_ENV=test only). The image values are the defaults the facts render with;
-# a rollout replaces them with the immutable digests of release-manifest.json (use-release-manifest.sh).
-# The secret keys declared in Pulumi.yaml are never committed here; CI sets them as secret stack config.
+# use-release-manifest.sh, run by hand, replaces them with the immutable digests of a release-manifest.json.
+# The secret keys declared in Pulumi.yaml are never committed and nothing sets them yet: no workflow deploys this program.
 config:
   azure-native:subscriptionId: "2a985480-6bb9-44ff-959d-edd5efe2cdb2"
   azure-native:location: "polandcentral"

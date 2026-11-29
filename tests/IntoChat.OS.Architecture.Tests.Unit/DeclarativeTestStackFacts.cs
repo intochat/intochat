@@ -170,8 +170,13 @@ public sealed partial class DeclarativeTestStackFacts
         lines.InsertRange(descriptionIndex + 1, ConfigBlock());
         lines.InsertRange(0,
         [
-            "# The IntoChat OS test stack. Stack config: Pulumi.test.yaml (image digests, set from release-manifest.json by",
-            "# use-release-manifest.sh) and the secret keys below (set by CI with `pulumi config set --secret`).",
+            "# WARNING: DO NOT RUN `pulumi up` FROM deploy/ AGAINST LeftTwixWand/intochat-os/test.",
+            "# That stack is shared with the cloud app and deployed only by intochat/cloud's release.yml. This program has no",
+            "# cloud app and no ingress overlays, so an update from here would DELETE the cloud app and its ingress. No",
+            "# workflow deploys this program yet.",
+            "#",
+            "# The IntoChat OS test stack. Stack config: Pulumi.test.yaml (image values; use-release-manifest.sh, run by hand,",
+            "# writes a release-manifest.json's digests into it) and the secret keys below (never committed; nothing sets them yet).",
             "# PulumiStackSynthesizer still renders the same stack for `intochat install`; DeclarativeTestStackFacts proves",
             "# they match. Regenerate with UPDATE_DEPLOY=1 (see the facts) until the synthesizer is removed (OWED.md).",
         ]);
