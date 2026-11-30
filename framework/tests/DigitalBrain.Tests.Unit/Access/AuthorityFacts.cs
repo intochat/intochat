@@ -23,7 +23,11 @@ public sealed class AuthorityFacts
 
     private static Member Membership(string principal, MemberRole role) => new()
     {
-        PrincipalId = principal, AccountId = principal, BrainId = Brain.Value, Role = role, DisplayName = principal,
+        PrincipalId = principal,
+        AccountId = principal,
+        BrainId = Brain.Value,
+        Role = role,
+        DisplayName = principal,
     };
 
     // What the edge does after its membership decision (BrainRouteGroups.Stood).

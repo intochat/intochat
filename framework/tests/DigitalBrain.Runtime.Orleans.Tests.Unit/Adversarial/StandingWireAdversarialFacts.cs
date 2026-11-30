@@ -69,8 +69,12 @@ public sealed class StandingWireAdversarialFacts
         // What BrainRouteGroups.Stood enters: the person, standing proven. Entering it opens the edge scope, so the filter keeps it.
         var stood = OrleansCallerAmbient.Read(new CallerWire
         {
-            Actor = CallerWire.ActorPerson, Principal = "alice", Account = "alice", Brain = "victim-brain",
-            Standing = (byte)Standing.Owner, Agency = CallerWire.AgencyDirect,
+            Actor = CallerWire.ActorPerson,
+            Principal = "alice",
+            Account = "alice",
+            Brain = "victim-brain",
+            Standing = (byte)Standing.Owner,
+            Agency = CallerWire.AgencyDirect,
         })!;
 
         using (OrleansCallerAmbient.Instance.Enter(stood))
@@ -87,8 +91,17 @@ public sealed class StandingWireAdversarialFacts
     {
         var caller = OrleansCallerAmbient.Read(new CallerWire
         {
-            Actor = CallerWire.ActorPerson, Principal = "alice", Account = "alice", Brain = "victim-brain", Inside = true, Via = "victim-brain/flow.engineer/run-1",
-            Standing = (byte)Standing.Owner, Agency = CallerWire.AgencyDelegated, AgencyName = "flow.engineer", AgencyOwnerPresentOrigin = true, AgencyActs = ["a"],
+            Actor = CallerWire.ActorPerson,
+            Principal = "alice",
+            Account = "alice",
+            Brain = "victim-brain",
+            Inside = true,
+            Via = "victim-brain/flow.engineer/run-1",
+            Standing = (byte)Standing.Owner,
+            Agency = CallerWire.AgencyDelegated,
+            AgencyName = "flow.engineer",
+            AgencyOwnerPresentOrigin = true,
+            AgencyActs = ["a"],
         })!;
 
         var again = OrleansCallerAmbient.Read(OrleansCallerAmbient.Write(caller))!;

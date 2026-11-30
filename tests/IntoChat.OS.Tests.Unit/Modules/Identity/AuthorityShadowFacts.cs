@@ -31,7 +31,11 @@ public sealed class AuthorityShadowFacts
 
     private static Member Membership(Actor.Person person, MemberRole role) => new()
     {
-        PrincipalId = person.Principal, AccountId = person.Account, BrainId = Brain.Value, Role = role, DisplayName = person.Principal,
+        PrincipalId = person.Principal,
+        AccountId = person.Account,
+        BrainId = Brain.Value,
+        Role = role,
+        DisplayName = person.Principal,
     };
 
     // What the edge does after its membership decision (BrainRouteGroups.Stood).
