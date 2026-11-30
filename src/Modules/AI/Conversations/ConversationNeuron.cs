@@ -109,11 +109,11 @@ internal sealed class ConversationNeuron(
     }
 
     // The base write barrier, under the host module's authority when a friend's call made the write.
-    private async Task<bool> WriteAsModule(Func<ConversationState, ConversationState?> change, bool announce = true)
+    private async Task<bool> WriteAsModule(Func<ConversationState, ConversationState?> change, bool announce = true, ActiveRunScope? ends = null)
     {
         using (OwnModuleIfForeign())
         {
-            return await Write(change, announce);
+            return await Write(change, announce, ends);
         }
     }
 
@@ -1006,7 +1006,7 @@ internal sealed class ConversationNeuron(
                                 var reply = string.IsNullOrWhiteSpace(turnState.Visible)
                                     ? null
                                     : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), turnState.Visible.Trim(), turnState.Run.Model is { Model.Length: > 0 } used ? new ModelId(used.Model) : null, Sender: sender);
-                                await WriteAsModule(state => ClosedRoomRun(state, turnState.Run, reply));
+                                await WriteAsModule(state => ClosedRoomRun(state, turnState.Run, reply), ends: activeRun);
                                 committed = true;
                                 posted = reply is not null;
                                 break;
@@ -1032,7 +1032,7 @@ internal sealed class ConversationNeuron(
                         : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), RoomAgentUnavailable, Sender: sender);
                     try
                     {
-                        await WriteAsModule(state => ClosedRoomRun(state, closed.Run, notice));
+                        await WriteAsModule(state => ClosedRoomRun(state, closed.Run, notice), ends: activeRun);
                         posted = notice is not null;
                     }
                     catch (Exception persistError)
@@ -1150,7 +1150,7 @@ internal sealed class ConversationNeuron(
                         ActiveRun = null,
                         Replacing = null,
                         Runs = Keep(State.Runs, turnState.Run),
-                    });
+                    }, ends: activeRun);
                     if (maskedSummary.Length > 0) { await Runner.WriteSummary(definition.Contexts, maskedSummary); }
                     await Runner.RecordMilestone(definition.Contexts, null, $"Decision: Compacted {compacted.EvictedCount} message(s) into conversation summary.", definition.MemoryScopeKey);
                     committed = true;
@@ -1296,7 +1296,8 @@ internal sealed class ConversationNeuron(
                                     Replacing = null,
                                     Runs = Keep(State.Runs, turnState.Run),
                                     HandoffLimitNotice = handoffLimitNotice ?? State.HandoffLimitNotice,
-                                });
+                                // A turn that hands off does not end here: its hand-off run follows it on this conversation.
+                                }, ends: handoffTarget is null ? activeRun : null);
                                 postCommitSummary = summarized ? nextSummary : null;
                                 postCommitUserText = turnState.Run.UserText;
                                 postCommitVisible = turnState.Visible;
@@ -1327,7 +1328,8 @@ internal sealed class ConversationNeuron(
                             Replacing = null,
                             Runs = Keep(State.Runs, closed.Run),
                         },
-                        runId);
+                        runId,
+                        activeRun);
                 }
                 if (streamStarted)
                 {
