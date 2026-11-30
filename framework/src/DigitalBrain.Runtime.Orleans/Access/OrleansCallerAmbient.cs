@@ -19,9 +19,11 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
     {
         var previous = RequestContext.Get(Key);
         Set(caller is null ? null : Write(caller));
+        // A caller whose standing or agency the edge proved is an edge-verified caller: without the edge scope the edge filter
+        // would read it as a cluster client's and reset what the edge proved.
         IDisposable? scope = caller?.Actor is Actor.Kernel or Actor.Module or Actor.Scheduler
             ? InProcessCallerScope.Enter()
-            : caller is { Inside: true } or { Via: not null }
+            : caller is { Inside: true } or { Via: not null } or { Standing: not Standing.None } or { Agency: Agency.OwnerSurface }
                 ? InProcessCallerScope.EnterEdge()
                 : null;
         return new Restore(previous, scope);
@@ -57,7 +59,29 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
 
         NeuronId? via = string.IsNullOrEmpty(wire.Via) ? null : NeuronId.Parse(wire.Via);
         ComponentId? component = string.IsNullOrEmpty(wire.Component) ? null : new ComponentId(wire.Component);
-        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, component);
+        var standing = Enum.IsDefined(typeof(Standing), (int)wire.Standing) ? (Standing)wire.Standing : Standing.None;
+        return new Caller(actor, brain, wire.Conversation, via, wire.Inside, component, standing: standing, agency: ReadAgency(wire));
+    }
+
+    private static Agency? ReadAgency(CallerWire wire) => wire.Agency switch
+    {
+        CallerWire.AgencyDirect => new Agency.Direct(),
+        CallerWire.AgencyOwnerSurface when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.OwnerSurface(wire.AgencyName),
+        CallerWire.AgencyDelegated when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.Delegated(wire.AgencyName, wire.AgencyOwnerPresentOrigin, wire.AgencyActs ?? []),
+        CallerWire.AgencyApp when !string.IsNullOrEmpty(wire.AgencyName) => new Agency.App(wire.AgencyName),
+        CallerWire.AgencyPlatform => new Agency.Platform(),
+        _ => null,
+    };
+
+    // A call no edge of this process verified carries no standing and only the agency its actor and position allow.
+    internal static void ForgetAuthority(CallerWire wire)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        wire.Standing = (byte)Standing.None;
+        wire.Agency = null;
+        wire.AgencyName = null;
+        wire.AgencyOwnerPresentOrigin = false;
+        wire.AgencyActs = null;
     }
 
     internal static CallerWire Write(Caller caller)
@@ -69,8 +93,23 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
             Conversation = caller.Conversation,
             Via = caller.Via?.ToString(),
             Inside = caller.Inside,
-            Component = caller.Component?.Value
+            Component = caller.Component?.Value,
+            Standing = (byte)caller.Standing,
         };
+
+        switch (caller.Agency)
+        {
+            case Agency.Direct: wire.Agency = CallerWire.AgencyDirect; break;
+            case Agency.OwnerSurface surface: wire.Agency = CallerWire.AgencyOwnerSurface; wire.AgencyName = surface.Surface; break;
+            case Agency.Delegated delegated:
+                wire.Agency = CallerWire.AgencyDelegated;
+                wire.AgencyName = delegated.Delegate;
+                wire.AgencyOwnerPresentOrigin = delegated.OwnerPresentOrigin;
+                wire.AgencyActs = delegated.Acts.Count == 0 ? null : [.. delegated.Acts];
+                break;
+            case Agency.App app: wire.Agency = CallerWire.AgencyApp; wire.AgencyName = app.Key; break;
+            case Agency.Platform: wire.Agency = CallerWire.AgencyPlatform; break;
+        }
 
         switch (caller.Actor)
         {

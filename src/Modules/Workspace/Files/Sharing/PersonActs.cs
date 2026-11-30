@@ -2,6 +2,8 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -12,15 +14,26 @@ internal static class PersonActs
     // Neuron types of shipped screens a person may act through. A unit or any other neuron is refused.
     public static readonly string[] Surfaces = ["app.files", "app.settings"];
 
-    public static async Task<(string Account, BrainId Brain)> Require(Caller? caller, IBrainOwners owners)
+    public static async Task<(string Account, BrainId Brain)> Require(Caller? caller, IBrainOwners owners, ILogger? logger = null)
     {
-        if (caller?.Actor is not Actor.Person person || string.IsNullOrEmpty(person.Account)) { throw Refused(); }
+        var account = await Admits(caller, owners).ConfigureAwait(true);
+        // Shadow mode (item 857, step 1a): the stamped predicate is compared and logged; this check still decides.
+        AuthorityShadow.Compare(ShadowSite, account is not null, caller?.IsOwnerAct(OwnerActs.Share) == true, caller, logger);
+        return account is not null ? (account, caller!.Brain) : throw Refused();
+    }
+
+    public const string ShadowSite = "workspace.person-acts";
+
+    // The account that acts, or null when this caller may not.
+    internal static async Task<string?> Admits(Caller? caller, IBrainOwners owners)
+    {
+        if (caller?.Actor is not Actor.Person person || string.IsNullOrEmpty(person.Account)) { return null; }
         // Via is the neuron whose proxy carried the person's call: none when they act directly or through the relay of
         // their own brain (a call made between brains carries no neuron of its own), otherwise it must be a listed screen.
-        if (caller.Via is { } via && (via.Brain != caller.Brain || !Surfaces.Contains(via.Type, StringComparer.Ordinal))) { throw Refused(); }
+        if (caller.Via is { } via && (via.Brain != caller.Brain || !Surfaces.Contains(via.Type, StringComparer.Ordinal))) { return null; }
 
         var owner = await owners.OwnerAccount(caller.Brain).ConfigureAwait(true);
-        return string.Equals(owner, person.Account, StringComparison.Ordinal) ? (person.Account, caller.Brain) : throw Refused();
+        return string.Equals(owner, person.Account, StringComparison.Ordinal) ? person.Account : null;
     }
 
     // The files module acting in its own brain: how a neuron reaches its brain's other neurons and storage while the

@@ -34,6 +34,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Ino;
 
 [Neuron("app.ino")]
+[DigitalBrain.Access.OwnerSurface]
 // Chat: IntoChat's messenger for friends, DMs, encrypted rooms, squads and agents. Its screen id stays `app.ino` (alias `ino`) so
 // deep links keep working; @Ino, the universal OS agent, is pinned first inside it.
 [Screen("app.ino", Title = "Chat", Icon = Icons.MessageSquare, Category = "Social", Dock = 1)]

@@ -16,6 +16,7 @@ using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Contracts.Integrations;
 
 namespace IntoChat.OS.Kernel.Platform;
@@ -162,7 +163,9 @@ internal static class BrainCall
             var code = denied is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized } ? StatusCode.Unauthenticated : StatusCode.PermissionDenied;
             throw new RpcException(new Status(code, "This brain is not yours."));
         }
-        return caller;
+        // Standing is proven here, from the membership Decide just read, never from the message. Only the shipped cli, acting for a
+        // person whose session this request proved, is an edge app the owner is present on (owner decision (b), 30 Nov 2026).
+        return BrainRouteGroups.Stood(http, caller, brainId, presentEdgeApp: IsPresentEdgeApp(caller, asApp)) ?? caller;
     }
 
     // Enforces IBrainCapabilityPolicy on gRPC neuron calls so unauthenticated Day-0 ephemeral sessions cannot bypass
@@ -346,6 +349,11 @@ internal static class BrainCall
         }
         return false;
     }
+
+    // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm).
+    internal static bool IsPresentEdgeApp(Caller caller, string? asApp)
+        => asApp is not null && string.Equals(asApp, ShippedGrants.CliApp, StringComparison.Ordinal)
+            && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside;
 
     // The edge app a proven person asked to act as (ActingApp), or null. A header naming anything else is refused rather than
     // ignored, so a caller never runs with more authority than it asked for.

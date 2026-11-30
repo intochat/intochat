@@ -30,6 +30,9 @@ internal sealed class CallerEdgeFilter : IIncomingGrainCallFilter
                 wire.Via = null;
                 wire.Component = null;
 
+                // External client: cannot supply standing or agency; only an edge of this process proves them.
+                OrleansCallerAmbient.ForgetAuthority(wire);
+
                 // External client: cannot claim internal or invalid actor kinds
                 if (wire.Actor is not (CallerWire.ActorPerson or CallerWire.ActorAgent or CallerWire.ActorApp))
                 {

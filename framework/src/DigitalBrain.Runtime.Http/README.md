@@ -10,7 +10,7 @@ The HTTP edge seam for DigitalBrain modules on ASP.NET Core (09-03). It referenc
   (`BrainRouteGroups.Decide`: `IBrainAccess` when registered, otherwise fail-closed identity@1 `IIdentity.Membership`),
   optional on-first-access provisioning (`IBrainRouteInitializer`), and `GuestBrainDoor` metadata (add
   `BrainRouteGroups.GuestClosed.Instance` to close a group to guests). `BrainRouteGroups.MemberOf(http)` returns the
-  checked member when admitted through identity@1. `BrainRouteGroups.Session(endpoints)` checks the brain id only.
+  checked member, and the endpoint runs under the caller with the standing that member proves (`BrainRouteGroups.Stood`). `BrainRouteGroups.Session(endpoints)` checks the brain id only.
 - `ISessionIssuer`: `IssueAsync(HttpContext, SessionRequest)` and `EndAsync(HttpContext)` write and clear the session
   cookie for identity@1 `ISessions`. `SessionPrincipal.Create` builds the cookie principal: the `principal`,
   `account`, `brain` and `role` claims come from the member only, and a request naming one of them is rejected.

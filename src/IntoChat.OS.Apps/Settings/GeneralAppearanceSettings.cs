@@ -141,6 +141,7 @@ public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool Cancel
 /// Binds directly to <see cref="IUserSettings"/> (<c>&lt;= 5 [Slot]</c>s, zero mutable grain fields).
 /// </summary>
 [Neuron("settings.general")]
+[DigitalBrain.Access.OwnerSurface]
 public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanceState>
 {
     [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }

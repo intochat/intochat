@@ -575,7 +575,7 @@ internal sealed class ThreadDirectoryNeuron(
     {
         if (FromOwnRoster()) { return; }
         if (services?.GetService(typeof(IBrainOwners)) is not IBrainOwners owners) { throw FriendRelay.Refused(); }
-        var (account, brain) = await FriendRelay.Require(Context.Caller, IConversation.Type, owners, ResolvePeerAccountAsync);
+        var (account, brain) = await FriendRelay.Require(Context.Caller, IConversation.Type, owners, ResolvePeerAccountAsync, logger: GetLogger());
         if (brain == Id.Brain
             || invite.Brain != brain
             || !string.Equals(invite.By.Value, account, StringComparison.Ordinal)

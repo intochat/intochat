@@ -1,5 +1,6 @@
 #pragma warning disable CA1822 // Mark members as static
 
+using System.Reflection;
 using DigitalBrain.Modules;
 
 namespace DigitalBrain.Access;
@@ -91,6 +92,37 @@ public sealed class EdgeAuthority
         return string.IsNullOrWhiteSpace(viaApp)
             ? new(forPerson, brain, conversation, via, inside: true)
             : new(new Actor.App(viaApp, forPerson), brain, conversation, via, inside: via is not null);
+    }
+
+    /// <summary>
+    /// Mints a caller for <paramref name="delegate"/>, a declared <see cref="OwnerDelegateAttribute"/>, acting for <paramref name="forPerson"/>
+    /// while they are away: the same actor and position as <see cref="OnBehalfOf(Actor.Person, BrainId, string?, NeuronId?, string?)"/>,
+    /// with <see cref="Agency.Delegated"/> naming the delegate and its declared acts. Standing starts at <see cref="Standing.None"/>:
+    /// only the edge's membership decision proves standing.
+    /// </summary>
+    public Caller OnBehalfOf(Actor.Person forPerson, BrainId brain, Type @delegate, NeuronId? via = null, string? conversation = null)
+    {
+        ArgumentNullException.ThrowIfNull(forPerson);
+        ArgumentNullException.ThrowIfNull(@delegate);
+        var declared = @delegate.GetCustomAttribute<OwnerDelegateAttribute>(inherit: false)
+            ?? throw new ArgumentException($"{@delegate.Name} is not a declared [OwnerDelegate].", nameof(@delegate));
+        return new(forPerson, brain, conversation, via, inside: true, agency: new Agency.Delegated(declared.Name, OwnerPresentOrigin: false, declared.Acts));
+    }
+
+    /// <summary>
+    /// The edge's caller with <paramref name="standing"/>, the standing the edge's membership decision proved for its person in its
+    /// brain. When <paramref name="presentEdgeApp"/> is true the edge has proven the person's live session behind an edge app it
+    /// names, and an owner's call through it gets the owner surface <c>edge:{key}</c>. Any standing <paramref name="caller"/> already
+    /// carried is replaced: every edge recomputes it.
+    /// </summary>
+    public Caller Stand(Caller caller, Standing standing, bool presentEdgeApp = false)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var direct = caller.Via is null && !caller.Inside;
+        var agency = presentEdgeApp && direct && standing == Standing.Owner && caller.Actor is Actor.App app
+            ? new Agency.OwnerSurface(Caller.EdgeSurface(app.Key))
+            : Agency.Of(caller.Actor, caller.Via, caller.Inside);
+        return caller.WithAuthority(caller.For is null ? Standing.None : standing, agency);
     }
 
     /// <summary>Mints an internal module caller.</summary>

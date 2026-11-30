@@ -779,7 +779,7 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
             var inside = caller is not null || (current?.Inside ?? false) || (current?.Actor is Actor.Kernel or Actor.Scheduler or Actor.Module);
             var callerClass = caller is { } id ? os.ClassOf(id.Type) : null;
             var component = callerClass is not null ? ComponentRegistry.Of(callerClass) : null;
-            return TestCallerAmbient.Instance.Enter(current?.Hop(via: caller ?? current.Via, inside: inside, component: component));
+            return TestCallerAmbient.Instance.Enter(current?.Hop(via: caller ?? current.Via, inside: inside, component: component, from: caller, fromClass: callerClass));
         }
 
         private RuntimeInvocation Stamp(RuntimeInvocation call) => call with { Behavior = caller?.ToString() ?? string.Empty };

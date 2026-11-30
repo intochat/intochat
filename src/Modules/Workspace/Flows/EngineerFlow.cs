@@ -26,6 +26,9 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 /// opens the draft PR and cleans the worktrees once that exact commit is approved.
 /// </summary>
 [DigitalBrain.Neurons.Neuron(Alias)]
+// Seats @engineer for the person who started the run, while they are away (owner decision (a), 30 Nov 2026). It declares no owner
+// act: none of the existing owner checks admits its caller today (OwnerDelegateAuditFacts).
+[DigitalBrain.Access.OwnerDelegate(Alias, Acts = [])]
 // The collaborators the host must provide come first. The optional ones are brain context a host may inject; without
 // them the flow asks the brain's own neurons on its turn.
 internal sealed partial class EngineerFlow(
@@ -875,7 +878,7 @@ internal sealed partial class EngineerFlow(
 
         return person is null
             ? throw new UnauthorizedAccessException($"Engineering run '{Id.Key}' has no person to act for (its owner is '{State.Owner}').")
-            : authority.OnBehalfOf(person, Id.Brain, via: Id);
+            : authority.OnBehalfOf(person, Id.Brain, typeof(EngineerFlow), via: Id);
     }
 
     private static string GoalPrompt(EngineerRun inner, int candidate)

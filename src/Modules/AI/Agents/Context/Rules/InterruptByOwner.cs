@@ -1,6 +1,8 @@
 using DigitalBrain.Access;
 using DigitalBrain.Rules;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;
 
@@ -22,7 +24,20 @@ internal sealed record InterruptByOwner(bool Guarded, string CallerTrust, bool C
 
     // The PersonActs shape: a person of this brain, acting directly or through a screen SecurityPosture lists, whose account
     // owns it. Fails closed when no IBrainOwners is registered.
-    public static async Task<bool> IsOwner(Caller? caller, DigitalBrain.BrainId brain, IBrainOwners? owners)
+    public static async Task<bool> IsOwner(Caller? caller, DigitalBrain.BrainId brain, IBrainOwners? owners, ILogger? logger = null)
+    {
+        var owner = await Owns(caller, brain, owners).ConfigureAwait(true);
+        // Shadow mode (item 857, step 1a): the stamped predicate is compared and logged; this check still decides.
+        return AuthorityShadow.Compare(ShadowSite, owner, Shadow(caller, brain), caller, logger);
+    }
+
+    public const string ShadowSite = "ai.context-posture-interrupt";
+
+    // The stamped predicate this check will become: the owner's act, in the brain whose posture it is.
+    public static bool Shadow(Caller? caller, DigitalBrain.BrainId brain)
+        => caller is not null && caller.Brain == brain && caller.IsOwnerAct(OwnerActs.PostureInterrupt);
+
+    private static async Task<bool> Owns(Caller? caller, DigitalBrain.BrainId brain, IBrainOwners? owners)
     {
         if (owners is null || caller?.Actor is not Actor.Person person || string.IsNullOrEmpty(person.Account) || caller.Brain != brain) { return false; }
         if (caller.Via is { } via && (via.Brain != brain || !SecurityPosture.OwnerSurfaces.Contains(via.Type, StringComparer.Ordinal))) { return false; }
