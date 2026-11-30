@@ -38,6 +38,11 @@ public interface IEngineerRuns
 // What the flow.engineer neuron offers beyond IFlowStarter. IEngineerRuns calls it; the flows index does not.
 public interface IEngineerFlow
 {
+    // Stops the run's in-flight workbench work at once (a build, a live check, an external harness) and refuses any further
+    // workbench call, without waiting for the busy run; a person, the kernel or a module of the run's brain sends it, then cancels.
+    [Interleaves]
+    Task Abort(string reason);
+
     Task SelectCandidate(int candidateIndex);
 
     Task RatifyPlan(

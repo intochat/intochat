@@ -291,17 +291,32 @@ internal sealed class LocalConnectedEngineeringExecutor(
     // is cleaned. A failure here is logged; it never replaces the failure the relay reports.
     private async Task AbandonRunAsync(BrainId brain, string flowId, IFlowStarter run, DigitalBrain.Access.Caller? onBehalf)
     {
-        using var abandonCts = new CancellationTokenSource(CleanupTimeout);
+        const string reason = "The Paired-PC engineering job ended without a hand-off.";
+        var runId = NeuronId.Parse(flowId);
+        // Abort and Stop interleave with a run that is busy in a workbench call: the in-flight harness, build or live check observes
+        // the abort, the seat's turn stops, and no further workbench call is accepted, so nothing edits a cleaned worktree.
         try
         {
             using (onBehalf is not null ? edge?.Enter(onBehalf) : null)
             {
-                await proxies.Get<IFlows>(IFlows.Key(brain.Value)).Cancel(flowId, "The Paired-PC engineering job ended without a hand-off.", abandonCts.Token).ConfigureAwait(false);
+                await proxies.Get<IEngineerFlow>(runId).Abort(reason).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _logger.LogDebug(ex, "Could not cancel the local engineering run '{FlowId}' on Paired PC.", flowId);
+            _logger.LogDebug(ex, "Could not abort the local engineering run '{FlowId}' on Paired PC.", flowId);
+        }
+
+        try
+        {
+            using (onBehalf is not null ? edge?.Enter(onBehalf) : null)
+            {
+                await proxies.Get<IntoChat.OS.Modules.Flutter.Conversations.IConversation>(new NeuronId(brain, IntoChat.OS.Modules.Flutter.Conversations.IConversation.Type, EngineerSpecialist.SeatKey(runId.Key, 0))).Stop().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogDebug(ex, "Could not stop the @engineer seat of '{FlowId}' on Paired PC.", flowId);
         }
 
         WorkTreeLease[] leases = [];
@@ -320,6 +335,17 @@ internal sealed class LocalConnectedEngineeringExecutor(
         foreach (var lease in leases)
         {
             await CleanupBestEffortAsync(lease).ConfigureAwait(false);
+        }
+
+        // The cancel is sent, not awaited: it settles in the run's own turn once its workbench call returned.
+        using (onBehalf is not null ? edge?.Enter(onBehalf) : null)
+        {
+            var cancel = proxies.Get<IFlows>(IFlows.Key(brain.Value)).Cancel(flowId, reason, CancellationToken.None);
+            _ = cancel.ContinueWith(
+                task => _logger.LogDebug(task.Exception, "Could not cancel the local engineering run '{FlowId}' on Paired PC.", flowId),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
     }
 

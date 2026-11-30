@@ -12,6 +12,26 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
 {
     private const int MaxListedFiles = 200;
 
+    // Fired by Abort: every long workbench call observes it beside the call's own token.
+    private readonly CancellationTokenSource _abort = new();
+
+    public Task Abort(string reason)
+    {
+        if (Context.Caller is not { } caller
+            || caller.Brain != Id.Brain
+            || caller.Actor is not (DigitalBrain.Access.Actor.Person or DigitalBrain.Access.Actor.Kernel or DigitalBrain.Access.Actor.Module)
+            || caller is { Actor: DigitalBrain.Access.Actor.Person, Conversation: not null })
+        {
+            throw new UnauthorizedAccessException("Only a person, the kernel or a module of this brain may abort an engineering run.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        _abort.Cancel();
+        return Task.CompletedTask;
+    }
+
+    private CancellationTokenSource Abortable(CancellationToken ct) => CancellationTokenSource.CreateLinkedTokenSource(ct, _abort.Token);
+
     public Task<WorkbenchView> Read(CancellationToken ct = default) => Task.FromResult(View(State.Inner));
 
     public async Task<WorkbenchView> DraftPlan(string architectureSummary, EngineerTaskSlice[] slices, string[]? cleanupTargets = null, CancellationToken ct = default)
@@ -95,7 +115,8 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         }
 
         await Check("Build", new WithinRepairBudget("build", instance.FailedBuilds, MaxBuildRepairRounds + 1)).ConfigureAwait(true);
-        var report = await EngineerRunPorts.VerifyBuildAsync(sandboxes, instance, ct).ConfigureAwait(true);
+        using var abortable = Abortable(ct);
+        var report = await EngineerRunPorts.VerifyBuildAsync(sandboxes, instance, abortable.Token).ConfigureAwait(true);
         var updated = (instance with
         {
             FailedBuilds = report.Succeeded ? instance.FailedBuilds : instance.FailedBuilds + 1,
@@ -122,7 +143,8 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         }
 
         var changed = instance.Commit!.ChangedFiles.Select(static f => f.Value).ToArray();
-        var report = await liveVerifier.VerifyLiveAsync(LiveRequest(lease.TreePath, inner.Goal, changed, instance.Commit.Commit.Value), ct).ConfigureAwait(true);
+        using var abortable = Abortable(ct);
+        var report = await liveVerifier.VerifyLiveAsync(LiveRequest(lease.TreePath, inner.Goal, changed, instance.Commit.Commit.Value), abortable.Token).ConfigureAwait(true);
         if (EngineerLiveVerifier.EnvironmentMissing(report))
         {
             // Not checked is not failed and not passed: the candidate records that it waits for a live environment, the approval
@@ -163,7 +185,8 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         var harness = harnesses.For(inner.Harness);
         var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
         var run = InstanceRun(inner, plan with { Slices = [slice] }, hydrated);
-        var result = await harness.ExecuteAsync(EngineerRunPorts.HarnessRequest(run, instance, lease, inner.Goal, run.Plan), PublishProgressLive(), ct).ConfigureAwait(true);
+        using var abortable = Abortable(ct);
+        var result = await harness.ExecuteAsync(EngineerRunPorts.HarnessRequest(run, instance, lease, inner.Goal, run.Plan), PublishProgressLive(), abortable.Token).ConfigureAwait(true);
         var updated = instance with
         {
             Touched = [.. (instance.Touched ?? []).Union(result.TouchedFiles, StringComparer.Ordinal).Order(StringComparer.Ordinal)],
@@ -237,7 +260,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         => [.. Enumerable.Range(0, Math.Max(1, Math.Max(inner.InstanceCount, inner.Instances.Length))).Select(i => EngineerSpecialist.SeatConversation(Id.Brain, Id.Key, i))];
 
     private Task CheckWorkbench(string operation)
-        => Check(operation, new RunOwnConversationCalls(Context.Caller, Seats(State.Inner)), new RunNotOver(State.IsOver));
+        => Check(operation, new RunOwnConversationCalls(Context.Caller, Seats(State.Inner)), new RunNotOver(State.IsOver || _abort.IsCancellationRequested));
 
     private async Task<(EngineerRun Inner, EngineerInstance Instance, WorkTreeLease Lease)> ReadableCandidate(string operation, int candidate)
     {
