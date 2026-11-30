@@ -265,6 +265,19 @@ public sealed class EngineerGateRuleFacts
     }
 
     [Fact]
+    public void RepairsStopWhenTheBudgetIsSpent()
+    {
+        var builds = 1 + EngineerFlow.MaxBuildRepairRounds;
+        Assert.False(new WithinRepairBudget("build", builds - 1, builds).Broken);
+
+        var spent = new WithinRepairBudget("build", builds, builds);
+        Assert.True(spent.Broken);
+        Assert.Contains("build repair budget is spent", spent.Message, StringComparison.Ordinal);
+        Assert.True(new WithinRepairBudget("self-review", builds + 1, builds).Broken);
+        Assert.Equal("apps.engineer-within-repair-budget", spent.Name);
+    }
+
+    [Fact]
     public void NothingMoreIsDoneOnARunThatEnded()
     {
         Assert.True(new RunNotOver(Over: true).Broken);
