@@ -16,13 +16,16 @@ using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using static IntoChat.OS.Tests.E2E.EngineerJourneyKit;
 
 namespace IntoChat.OS.Tests.E2E;
 
 /// <summary>
 /// Live in-process OS end-to-end dogfood journey exercising the unified 3-app loop:
-/// <see cref="EngineerApp"/> (<c>app.engineer</c>), <see cref="EngineerFlow"/> (<c>flow.engineer</c>)
-/// across <c>N = 2</c> isolated container-volume git worktrees with real Roslyn AST edits and sandbox build/live checks,
+/// <see cref="EngineerApp"/> (<c>app.engineer</c>), <see cref="EngineerFlow"/> (<c>flow.engineer</c>) with the scripted
+/// <c>@engineer</c> specialist seated on each of <c>N = 2</c> isolated container-volume git worktrees, making real Roslyn AST
+/// edits through <see cref="IWorktreeEdits"/> and passing the workbench's build, live and self-review gates,
 /// <see cref="CreatorApp"/> (<c>app.creator</c>) causal signal time-travel (<see cref="CreatorReplay"/> + its state tab's <c>jsonTree</c>),
 /// and owner SHA-bound confirmation pushing to a bare Git remote and cleaning both worktrees.
 /// </summary>
@@ -46,61 +49,44 @@ public sealed class EngineerDogfoodJourneys
 
     private async Task RunDogfoodLoopAsync(string homeRoot)
     {
-        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedCompilableGitRepository(homeRoot);
-
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Engineer:RunTestSuites"] = "false",
-            })
-            .Build();
-
-        var workTree = new WorkTreeService(
-            configuration: configuration,
-            options: new WorkTreeOptions
-            {
-                HomeDirectory = workTreeHome,
-                VolumeMountRoot = volumeRoot,
-                Backend = WorkTreeBackendKind.ContainerVolume,
-                VerifyFormatting = false,
-            });
-        workTree.RegisterRepository(new RegisteredRepository(
-            Id: "os",
-            LocalPath: sourceRepo,
-            DefaultBaseBranch: "main",
-            RemoteCloneUrl: bareOrigin));
+        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = EngineerJourneyKit.SeedMathKit(homeRoot);
+        var configuration = EngineerJourneyKit.Configuration();
+        var workTree = EngineerJourneyKit.WorkTree(configuration, sourceRepo, bareOrigin, workTreeHome, volumeRoot);
 
         var confinedInvocations = new List<ConfinementSpec>();
         var auditedRunner = new AuditingConfinedRunner(ConfinedProcessRunners.ForCurrentPlatform(), confinedInvocations);
-
         var roslyn = new WorktreeRoslynAnalyzer();
-        var coder = new DogfoodRoslynCoder(roslyn);
-        var planner = new DogfoodTwoTaskPlanner();
 
-        var serviceCollection = new ServiceCollection();
-        serviceCollection.AddSingleton<IConfiguration>(configuration);
-        serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ISliceWorker>(coder);
-        serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<IConfinedProcessRunner>(auditedRunner);
-        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
-        serviceCollection.AddSingleton<ILiveVerifier>(_ => new EngineerLiveVerifier(
-            configuration,
-            sandboxes: new([FakeCandidateSandbox.Healthy()])));
-        serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
+        // The @engineer seats, one after the other: each reads its worktree's symbols, makes both Roslyn AST edits, then commits,
+        // builds, verifies live, self-reviews and asks for approval. w1 first tries to ask for approval with nothing committed.
+        const string runId = "dogfood01";
+        var script = new EngineerSpecialistScript(runId);
+        script.Read().RequestApproval(0);
+        foreach (var candidate in new[] { 0, 1 })
+        {
+            script.Call(EngineerSpecialistScript.Worktree + "roslyn_symbols", new { key = runId, candidate, filter = "Calculator" })
+                .AddMember(candidate, EngineerJourneyKit.CalculatorPath, "Calculator", "Subtract", "public static int Subtract(int a, int b) => a - b;")
+                .AddMember(candidate, EngineerJourneyKit.CalculatorPath, "Calculator", "Clamp", "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);")
+                .ShipsForApproval(candidate, "Added Subtract and Clamp to MathKit.Calculator with Roslyn AST edits.")
+                .Done($"Candidate {candidate} adds Subtract and Clamp.");
+        }
+
+        var calls = new EngineerJourneyKit.ModelCalls();
+        await using var services = EngineerJourneyKit.Services(script, calls, s =>
+        {
+            s.AddSingleton(configuration);
+            s.AddSingleton<IWorkTree>(workTree);
+            s.AddSingleton<IEngineerPlanner>(new DogfoodPlanner());
+            s.AddSingleton<IConfinedProcessRunner>(auditedRunner);
+            s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
+            s.AddSingleton<ILiveVerifier>(_ => new EngineerLiveVerifier(configuration, sandboxes: new([FakeCandidateSandbox.Healthy()])));
+            s.AddSingleton<IWorktreeRoslyn>(roslyn);
+        });
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"dogfood-{Guid.NewGuid():N}");
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
-
-        os.RegisterCatalog();
-        os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
-        os.Register(typeof(UiModule).Assembly);
-        os.Register(typeof(CreatorApp).Assembly);
+        os.RegisterEngineering(typeof(CreatorApp));
 
         // 1. Launch a real 2-worktree ContainerVolume flow.engineer run via IEngineerRuns.
         var runs = os.Get<IEngineerRuns>(IEngineerRuns.Key(brain.Value));
@@ -108,14 +94,16 @@ public sealed class EngineerDogfoodJourneys
             RepoSlug: "os",
             Goal: "Add Subtract and Clamp helpers to Calculator",
             ParallelInstances: 2,
-            Backend: "ContainerVolume"), Ct);
+            Backend: "ContainerVolume",
+            RunId: runId), Ct);
         Assert.True(started.Ok, started.SummaryText);
         await os.Idle();
 
         var flows = os.Get<IFlows>(IFlows.Key(brain.Value));
         var flowId = started.FlowId;
 
-        // 2. Drive flow.engineer through brainstorm -> 2 parallel worktrees -> Roslyn AST edits -> Release dotnet build -> live-verify -> approval-gate.
+        // 2. The run seats @engineer on w1, then w2; each seat drives its candidate to request_approval, then the best-ranked ready
+        //    candidate waits at approval-gate.
         FlowView? waiting = null;
         for (var poll = 0; poll < 160; poll++)
         {
@@ -136,7 +124,17 @@ public sealed class EngineerDogfoodJourneys
             $"Expected flow.engineer to park at approval-gate, got {waiting.Status}: {waiting.Detail}");
         Assert.Equal("approval-gate", waiting.WaitingStep);
         Assert.NotNull(waiting.ConfirmationPlanId);
-        Assert.StartsWith("app:engineer:", waiting.ConfirmationPlanId!, StringComparison.Ordinal);
+        Assert.StartsWith($"app:engineer:{runId}:", waiting.ConfirmationPlanId!, StringComparison.Ordinal);
+
+        // Out of order is refused and changes nothing: approval before any commit names the commit gate.
+        EngineerJourneyKit.AssertRefused(script.Results(EngineerSpecialistScript.Workbench + "request_approval")[0], "apps.engineer-candidate-committed");
+        Assert.All(script.Results(EngineerSpecialistScript.Worktree + "roslyn_symbols"), static r => Assert.Contains("Calculator", r, StringComparison.Ordinal));
+        script.Script.ShouldBeFinished();
+
+        // Each seat talked on its own run conversation, and each candidate's approval request was accepted.
+        var approvals = script.Results(EngineerSpecialistScript.Workbench + "request_approval");
+        Assert.Equal(3, approvals.Count);
+        Assert.All(approvals.Skip(1), static r => Assert.DoesNotContain("apps.engineer-", r, StringComparison.Ordinal));
 
         // Verify both parallel ContainerVolume worktrees compiled MathKit.csproj in Release through the confined runner and passed Roslyn + Live checks.
         var starter = os.Get<IFlowStarter>(NeuronId.Parse(flowId));
@@ -303,59 +301,8 @@ public sealed class EngineerDogfoodJourneys
         _ => [],
     };
 
-    private static (string BareOrigin, string SourceRepo, string WorkTreeHome, string VolumeRoot) SeedCompilableGitRepository(string baseDir)
-    {
-        var bareOrigin = Path.Combine(baseDir, "origin.git");
-        var sourceRepo = Path.Combine(baseDir, "repo");
-        var wtHome = Path.Combine(baseDir, "wt-home");
-        var volRoot = Path.Combine(baseDir, "volumes");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(sourceRepo);
-        Directory.CreateDirectory(wtHome);
-        Directory.CreateDirectory(volRoot);
-
-        RunGit(bareOrigin, ["init", "--bare", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["init", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["config", "user.name", "OS Owner"]);
-        RunGit(sourceRepo, ["config", "user.email", "owner@intochat.test"]);
-
-        var projDir = Path.Combine(sourceRepo, "modules", "MathKit");
-        Directory.CreateDirectory(projDir);
-        File.WriteAllText(
-            Path.Combine(sourceRepo, ".gitignore"),
-            "bin/\nobj/\nartifacts/\n");
-        File.WriteAllText(
-            Path.Combine(projDir, "MathKit.csproj"),
-            """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net11.0</TargetFramework>
-                <ImplicitUsings>enable</ImplicitUsings>
-                <Nullable>enable</Nullable>
-                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-              </PropertyGroup>
-            </Project>
-            """);
-        File.WriteAllText(
-            Path.Combine(projDir, "Calculator.cs"),
-            """
-            namespace MathKit;
-
-            public static class Calculator
-            {
-                public static int Add(int a, int b) => a + b;
-            }
-            """);
-
-        RunGit(sourceRepo, ["add", "."]);
-        RunGit(sourceRepo, ["commit", "-m", "Initial compilable MathKit library"]);
-        RunGit(sourceRepo, ["remote", "add", "origin", bareOrigin]);
-        RunGit(sourceRepo, ["push", "-u", "origin", "main"]);
-
-        return (bareOrigin, sourceRepo, wtHome, volRoot);
-    }
-
-    private sealed class DogfoodTwoTaskPlanner : IEngineerPlanner
+    // The run drafts its plan here: one slice owning Calculator.cs, so both Roslyn edits stay inside it.
+    private sealed class DogfoodPlanner : IEngineerPlanner
     {
         public Task<EngineerTaskPlan> PlanAsync(
             string repositoryId,
@@ -365,54 +312,10 @@ public sealed class EngineerDogfoodJourneys
             CancellationToken ct = default)
             => Task.FromResult(new EngineerTaskPlan(
                 Goal: goal,
-                ArchitectureSummary: "Apply two sequential Roslyn AST edits to MathKit.Calculator across isolated container-volume worktrees.",
-                CriticReview: "Verify Triple Git Lock, zero Roslyn diagnostics, zero Release compiler warnings, and SHA-bound owner approval.",
-                Transcript:
-                [
-                    new("User", "user", "Goal", goal),
-                    new("Architect", "architect", "Worktree Plan", "Execute t1-subtract then t2-clamp on modules/MathKit/Calculator.cs."),
-                    new("Critic", "critic", "Quality Gates", "Compile MathKit.csproj in Release through the confined runner and verify 0 errors."),
-                ],
-                Tasks:
-                [
-                    new("t1-subtract", "Add Subtract method via Roslyn AST", "csharp", ["modules/MathKit/Calculator.cs"], [], "Add Subtract"),
-                    new("t2-clamp", "Add Clamp method via Roslyn AST", "csharp", ["modules/MathKit/Calculator.cs"], ["t1-subtract"], "Add Clamp"),
-                ]));
-    }
-
-    private sealed class DogfoodRoslynCoder(IWorktreeRoslyn roslyn) : ISliceWorker
-    {
-        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
-        {
-            var goal = work.Prompt;
-            var symbols = await roslyn.InspectSymbolsAsync(work.WorktreePath, "modules/MathKit", ct);
-            Assert.Contains(symbols, static s => s.Name == "Calculator");
-
-            var isSubtract = goal.Contains("t1-subtract", StringComparison.Ordinal);
-            var memberName = isSubtract ? "Subtract" : "Clamp";
-            var memberSource = isSubtract
-                ? "public static int Subtract(int a, int b) => a - b;"
-                : "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);";
-
-            var edit = await roslyn.ApplyEditsAsync(
-                work.WorktreePath,
-                [
-                    new WorktreeCSharpEdit(
-                        WorktreeCSharpEditKind.AddOrReplaceMember,
-                        "modules/MathKit/Calculator.cs",
-                        TypeName: "Calculator",
-                        MemberName: memberName,
-                        Source: memberSource),
-                ],
-                ct);
-            Assert.True(edit.Succeeded, edit.Detail);
-            Assert.DoesNotContain(edit.Diagnostics, static d => d.Severity == "Error");
-
-            return new CoderEditResult(
-                $"Added {memberName} to MathKit.Calculator via WorktreeRoslynAnalyzer in lease {work.WorktreeId}.",
-                edit.TouchedFiles,
-                "roslyn-ast-dogfood");
-        }
+                ArchitectureSummary: "Add Subtract and Clamp to MathKit.Calculator with Roslyn AST edits in isolated container-volume worktrees.",
+                CriticReview: "Zero Roslyn diagnostics, zero Release compiler warnings, and SHA-bound owner approval.",
+                Transcript: [new("User", "user", "Goal", goal)],
+                Tasks: [new("t1-calculator", "Add Subtract and Clamp", "csharp", [EngineerJourneyKit.CalculatorPath], [], "Add Subtract and Clamp")]));
     }
 
     // Every build the verifier starts goes through the Host confinement seam with no network.
@@ -430,51 +333,5 @@ public sealed class EngineerDogfoodJourneys
         }
 
         public ConfinedProcessSession StartSession(ConfinementSpec spec) => inner.StartSession(spec);
-    }
-
-    private static void ClearReadOnlyAttributes(string directory)
-    {
-        if (!Directory.Exists(directory))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-        {
-            try
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
-        }
-
-        return stdout;
     }
 }

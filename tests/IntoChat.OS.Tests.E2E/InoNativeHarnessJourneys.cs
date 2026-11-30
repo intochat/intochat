@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
@@ -6,32 +5,34 @@ using DigitalBrain.Flows;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
-using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Tests.Support;
-using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
+using static IntoChat.OS.Tests.E2E.EngineerJourneyKit;
 
 namespace IntoChat.OS.Tests.E2E;
 
 /// <summary>
-/// Live in-process OS end-to-end journey proving <c>InoNativeHarness</c> (#1 primary engineering engine):
-/// pre-flight <see cref="IWorkingMemory"/> brief hydration (&lt; 3 KB), plan ratification (<see cref="IEngineerRuns.RatifyEngineerPlan"/>),
-/// <c>CleanupTargets</c> dead-file deletion, 2-level parallelism (<c>2</c> isolated worktrees × <c>2</c> parallel intra-worktree
-/// Roslyn AST slices via <c>Task.WhenAll</c>), real <c>dotnet build -c Release</c>, <see cref="ISessionJournal"/> writeback,
-/// and human SHA-bound bare Git remote publication.
+/// Live in-process OS end-to-end journeys of an InoNative <see cref="EngineerFlow"/> run on the Engineer specialist:
+/// <see cref="IWorkingMemory"/> brief hydration into each <c>@engineer</c> seat, plan ratification
+/// (<see cref="IEngineerRuns.RatifyEngineerPlan"/>), <c>CleanupTargets</c> deletion, writes confined to the ratified slices'
+/// owned paths, real <c>dotnet build -c Release</c>, <see cref="ISessionJournal"/> writeback, self-repair of Roslyn diagnostics
+/// through the specialist's fix commit, and person SHA-bound publication to a bare Git remote.
 /// </summary>
 public sealed class InoNativeHarnessJourneys
 {
+    private const string Brief = "Delete LegacyObsoleteMath.cs before adding Subtract on Calculator and Dot on Vector2Int.";
+    private const string Dot = "public static int Dot(Vector2Int a, Vector2Int b) => (a.X * b.X) + (a.Y * b.Y);";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task InoNativeMissionHydratesWorkingMemoryDeletesCleanupTargetsRunsTwoByTwoParallelRoslynSlicesWritesSessionJournalAndPushesToOrigin()
+    public async Task InoNativeMissionHydratesWorkingMemoryDeletesCleanupTargetsConfinesWritesToRatifiedSlicesWritesSessionJournalAndPushesToOrigin()
     {
         using var tempHome = new TestHome();
         try
@@ -45,7 +46,7 @@ public sealed class InoNativeHarnessJourneys
     }
 
     [Fact]
-    public async Task InoNativeMissionSynthesizesCodeGraphPlanAndSelfRepairsSliceDiagnosticsEndToEnd()
+    public async Task InoNativeMissionSynthesizesCodeGraphPlanAndSelfRepairsDiagnosticsThroughAFixCommit()
     {
         using var tempHome = new TestHome();
         try
@@ -60,99 +61,50 @@ public sealed class InoNativeHarnessJourneys
 
     private async Task RunInoNativeMissionJourneyAsync(string homeRoot)
     {
-        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedCompilableGitRepositoryWithDeadFile(homeRoot);
+        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedMathKit(homeRoot, withVectorAndLegacy: true);
+        var configuration = Configuration();
+        var workTree = WorkTree(configuration, sourceRepo, bareOrigin, workTreeHome, volumeRoot);
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Engineer:RunTestSuites"] = "false",
-            })
-            .Build();
+        // Each seat edits both ratified slices of its own worktree. A write outside every slice's owned paths is refused first.
+        const string runId = "inonative2x2";
+        var script = new EngineerSpecialistScript(runId);
+        foreach (var candidate in new[] { 0, 1 })
+        {
+            script.Read()
+                .WriteFile(candidate, "modules/MathKit/Unowned.cs", "namespace MathKit;\n\npublic static class Unowned;\n")
+                .AddMember(candidate, CalculatorPath, "Calculator", "Subtract", candidate == 0
+                    ? "public static int Subtract(int a, int b) => a - b;"
+                    : "public static int Subtract(int a, int b) => checked(a - b);")
+                .AddMember(candidate, VectorPath, "Vector2Int", "Dot", Dot)
+                .ShipsForApproval(candidate, $"Completed slice-calc and slice-vec on w{candidate + 1}.")
+                .Done($"w{candidate + 1}: Subtract and Dot, LegacyObsoleteMath deleted.");
+        }
 
-        var workTree = new WorkTreeService(
-            configuration: configuration,
-            options: new WorkTreeOptions
-            {
-                HomeDirectory = workTreeHome,
-                VolumeMountRoot = volumeRoot,
-                Backend = WorkTreeBackendKind.ContainerVolume,
-                VerifyFormatting = false,
-            });
-        workTree.RegisterRepository(new RegisteredRepository(
-            Id: "os",
-            LocalPath: sourceRepo,
-            DefaultBaseBranch: "main",
-            RemoteCloneUrl: bareOrigin));
-
-        var observedSlicePrompts = new List<(int InstanceIndex, string SliceId, string Prompt)>();
-        var activeSlicesByWorktree = new Dictionary<int, int>();
-        var peakSlicesByWorktree = new Dictionary<int, int>();
-        var gate = new Lock();
-
+        var calls = new ModelCalls();
         var roslyn = new WorktreeRoslynAnalyzer();
-        var coder = new TwoByTwoParallelRoslynSliceCoder(
-            roslyn,
-            observedSlicePrompts,
-            onEnter: wtIdx =>
-            {
-                lock (gate)
-                {
-                    var next = activeSlicesByWorktree.GetValueOrDefault(wtIdx) + 1;
-                    activeSlicesByWorktree[wtIdx] = next;
-                    if (next > peakSlicesByWorktree.GetValueOrDefault(wtIdx))
-                    {
-                        peakSlicesByWorktree[wtIdx] = next;
-                    }
-                }
-            },
-            onExit: wtIdx =>
-            {
-                lock (gate)
-                {
-                    activeSlicesByWorktree[wtIdx] = Math.Max(0, activeSlicesByWorktree.GetValueOrDefault(wtIdx) - 1);
-                }
-            });
-
-        var planner = new DisjointTwoSlicePlanner();
-        using var liveVerifier = new EngineerLiveVerifier(
-            configuration,
-            sandboxes: new([FakeCandidateSandbox.Healthy()]));
-
-        var serviceCollection = new ServiceCollection();
-        serviceCollection.AddSingleton<IConfiguration>(configuration);
-        serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ISliceWorker>(coder);
-        serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
-        serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
-        serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
+        using var liveVerifier = new EngineerLiveVerifier(configuration, sandboxes: new([FakeCandidateSandbox.Healthy()]));
+        await using var services = Services(script, calls, s =>
+        {
+            s.AddSingleton(configuration);
+            s.AddSingleton<IWorkTree>(workTree);
+            s.AddSingleton<IEngineerPlanner>(new DisjointTwoSlicePlanner());
+            s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
+            s.AddSingleton<ILiveVerifier>(liveVerifier);
+            s.AddSingleton<IWorktreeRoslyn>(roslyn);
+        });
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inonative-{Guid.NewGuid():N}");
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        os.RegisterEngineering(typeof(CreatorApp));
 
-        os.Register(typeof(AIModule).Assembly);
-        os.RegisterCatalog();
-        os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
-        os.Register(typeof(UiModule).Assembly);
-        os.Register(typeof(CreatorApp).Assembly);
-
-        // 1. Seed IWorkingMemory with SOUL, USER, and a lazy-loaded PROJECT brief for 'os'.
+        // 1. Seed IWorkingMemory with SOUL, USER, and a PROJECT brief for 'os'.
         var workingMemory = os.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(brain));
         await workingMemory.SetSlice(WorkingMemorySliceKind.Soul, "Ino native parallel engineering engine.");
         await workingMemory.SetSlice(WorkingMemorySliceKind.User, "Owner requires zero warnings and clean trash deletion.");
-        await workingMemory.PutBrief(
-            "os-mathkit-brief",
-            "os MathKit Project Architecture Brief",
-            "project",
-            "Delete LegacyObsoleteMath.cs before adding Subtract on Calculator and Dot on Vector2Int.");
+        await workingMemory.PutBrief("os-mathkit-brief", "os MathKit Project Architecture Brief", "project", Brief);
 
-        // 2. Start a 2-worktree InoNative mission with RequirePlanRatification = true.
-        var flows = os.Get<IFlows>(IFlows.Key(brain.Value));
+        // 2. Start a 2-worktree InoNative mission that requires plan ratification.
         var runs = os.Get<IEngineerRuns>(IEngineerRuns.Key(brain.Value));
         var started = await runs.StartEngineerRun(
             new EngineerDelegationRequest(
@@ -160,150 +112,101 @@ public sealed class InoNativeHarnessJourneys
                 Goal: "Delete LegacyObsoleteMath and implement Subtract on Calculator plus Dot on Vector2Int",
                 ParallelInstances: 2,
                 Backend: "ContainerVolume",
-                RunId: "inonative2x2",
+                RunId: runId,
                 RequirePlanRatification: true,
                 Harness: EngineeringHarnessKind.InoNative,
-                CleanupTargets: ["modules/MathKit/LegacyObsoleteMath.cs"]),
+                CleanupTargets: [LegacyPath]),
             Ct);
-
         var flowId = started.FlowId;
-        EngineerRunSummary? awaitingRatification = null;
-        for (var poll = 0; poll < 80; poll++)
-        {
-            await os.Idle();
-            var snap = await runs.InspectEngineerRun(flowId, Ct);
-            if (snap.AwaitingPlanRatification)
-            {
-                awaitingRatification = snap;
-                break;
-            }
 
-            await Task.Delay(30, Ct);
-        }
-
-        Assert.NotNull(awaitingRatification);
-        Assert.Equal(FlowStatus.Waiting, awaitingRatification!.Status);
-        Assert.Equal("brainstorm-and-plan", awaitingRatification.CurrentStage);
+        var awaitingRatification = await Until(os, runs, flowId, static s => s.AwaitingPlanRatification, Ct);
+        Assert.True(awaitingRatification.AwaitingPlanRatification, awaitingRatification.SummaryText);
+        Assert.Equal(FlowStatus.Waiting, awaitingRatification.Status);
+        Assert.Equal("work", awaitingRatification.CurrentStage);
         Assert.Equal(EngineeringHarnessKind.InoNative, awaitingRatification.Harness);
-        Assert.NotNull(awaitingRatification.Collaborators);
-        Assert.Contains(awaitingRatification.Collaborators!, static c => c.Kind == "person");
-        Assert.Equal(2, awaitingRatification.Collaborators!.Count(static c => c.Kind == "ino-agent"));
+        Assert.Empty(calls.All);
 
-        // 3. Ratify the plan with 2 disjoint parallel Wave-0 slices + LegacyObsoleteMath.cs cleanup target!
+        // 3. Ratify the plan: two disjoint slices plus the LegacyObsoleteMath.cs cleanup target.
         EngineerTaskSlice[] approvedSlices =
         [
-            new(
-                SliceId: "slice-calc",
-                Title: "Add Subtract to Calculator",
-                OwnedPaths: ["modules/MathKit/Calculator.cs"],
-                DependsOnSliceIds: [],
-                AssignedAgentKey: "ino.slice-calc",
-                Language: "csharp",
-                Instructions: "Add Subtract to Calculator"),
-            new(
-                SliceId: "slice-vec",
-                Title: "Add Dot product to Vector2Int",
-                OwnedPaths: ["modules/MathKit/Vector2Int.cs"],
-                DependsOnSliceIds: [],
-                AssignedAgentKey: "ino.slice-vec",
-                Language: "csharp",
-                Instructions: "Add Dot to Vector2Int"),
+            new(SliceId: "slice-calc", Title: "Add Subtract to Calculator", OwnedPaths: [CalculatorPath], DependsOnSliceIds: [], AssignedAgentKey: "@engineer", Language: "csharp", Instructions: "Add Subtract to Calculator"),
+            new(SliceId: "slice-vec", Title: "Add Dot product to Vector2Int", OwnedPaths: [VectorPath], DependsOnSliceIds: [], AssignedAgentKey: "@engineer", Language: "csharp", Instructions: "Add Dot to Vector2Int"),
         ];
+        _ = await runs.RatifyEngineerPlan(flowId, approvedCleanupTargets: [LegacyPath], slices: approvedSlices, ct: Ct);
 
-        _ = await runs.RatifyEngineerPlan(
-            flowId,
-            approvedCleanupTargets: ["modules/MathKit/LegacyObsoleteMath.cs"],
-            slices: approvedSlices,
-            ct: Ct);
+        // 4. The seats work in turn; the best-ranked ready candidate waits at approval-gate.
+        var waitingAtGate = await UntilApprovalGate(os, runs, flowId, Ct);
+        Assert.True(
+            waitingAtGate.Status == FlowStatus.Waiting && waitingAtGate.CurrentStage == "approval-gate",
+            $"Expected mission to park at approval-gate, got {waitingAtGate.Status} ({waitingAtGate.CurrentStage}): {waitingAtGate.SummaryText}");
+        script.Script.ShouldBeFinished();
 
-        // 4. Drive through 2 worktrees × 2 parallel slices -> Release dotnet build -> live-verify -> approval-gate!
-        EngineerRunSummary? waitingAtGate = null;
-        for (var poll = 0; poll < 160; poll++)
+        // The working-memory brief was hydrated into every seat's context, and the seat read the ratified slices.
+        Assert.NotEmpty(calls.All);
+        Assert.All(calls.All, static call => Assert.Contains(
+            Brief,
+            string.Join("\n", call.Messages.Select(static m => m.Text).Prepend(call.Instructions ?? string.Empty)),
+            StringComparison.Ordinal));
+        Assert.All(script.Results(EngineerSpecialistScript.Workbench + "read"), static view =>
         {
-            await os.Idle();
-            var snap = await runs.InspectEngineerRun(flowId, Ct);
-            if (snap.Status == FlowStatus.Waiting && snap.CurrentStage == "approval-gate")
-            {
-                waitingAtGate = snap;
-                break;
-            }
+            Assert.Contains("slice-calc", view, StringComparison.Ordinal);
+            Assert.Contains("slice-vec", view, StringComparison.Ordinal);
+        });
 
-            if (snap.Status is FlowStatus.Failed or FlowStatus.Completed)
-            {
-                waitingAtGate = snap;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
+        // A write outside the ratified slices is refused and never reaches the worktree.
+        var unowned = script.Results(EngineerSpecialistScript.Worktree + "write_file");
+        Assert.Equal(2, unowned.Count);
+        Assert.All(unowned, static r => Assert.Contains("Unowned.cs", r, StringComparison.Ordinal));
+        foreach (var inst in await Instances(os, flowId))
+        {
+            var tree = inst.GetProperty("lease").GetProperty("treePath").GetString()!;
+            Assert.False(File.Exists(Path.Combine(tree, "modules", "MathKit", "Unowned.cs")), "A write outside the ratified slices must not reach the worktree.");
         }
 
-        Assert.NotNull(waitingAtGate);
-        Assert.True(
-            waitingAtGate!.Status == FlowStatus.Waiting && waitingAtGate.CurrentStage == "approval-gate",
-            $"Expected mission to park at approval-gate, got {waitingAtGate.Status} ({waitingAtGate.CurrentStage}): {waitingAtGate.SummaryText}");
-
-        // Verify 2 worktrees × 2 parallel intra-worktree slices = 4 slice executions, all hydrated with IWorkingMemory brief!
-        Assert.Equal(4, observedSlicePrompts.Count);
-        Assert.All(observedSlicePrompts, static p =>
-            Assert.Contains("BRIEF[os-mathkit-brief]: Delete LegacyObsoleteMath.cs", p.Prompt, StringComparison.Ordinal));
-        Assert.Equal(2, peakSlicesByWorktree.GetValueOrDefault(0));
-        Assert.Equal(2, peakSlicesByWorktree.GetValueOrDefault(1));
-
+        Assert.Equal(2, waitingAtGate.Instances.Length);
         Assert.All(waitingAtGate.Instances, static inst =>
         {
             Assert.True(inst.BuildSucceeded);
             Assert.True(inst.LiveSucceeded);
-            Assert.Equal(["modules/MathKit/LegacyObsoleteMath.cs"], inst.DeletedFiles!);
-            Assert.Contains("modules/MathKit/LegacyObsoleteMath.cs", inst.ChangedFiles);
-            Assert.Contains("modules/MathKit/Calculator.cs", inst.ChangedFiles);
-            Assert.Contains("modules/MathKit/Vector2Int.cs", inst.ChangedFiles);
+            Assert.Equal([LegacyPath], inst.DeletedFiles!);
+            Assert.Contains(LegacyPath, inst.ChangedFiles);
+            Assert.Contains(CalculatorPath, inst.ChangedFiles);
+            Assert.Contains(VectorPath, inst.ChangedFiles);
+            Assert.DoesNotContain("modules/MathKit/Unowned.cs", inst.ChangedFiles);
         });
 
-        // Verify ISessionJournal recorded the approval-gate milestone with project brief & open approval thread!
+        // ISessionJournal recorded the approval-gate milestone with the project brief and the open approval thread.
         var sessionJournal = os.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(brain));
         var journalAtGate = await sessionJournal.ReadReturningView();
         Assert.Equal("os-mathkit-brief", journalAtGate.ActiveProjectBrief);
         Assert.NotEmpty(journalAtGate.Sessions);
         Assert.Contains(journalAtGate.OpenThreads, t => t.Contains(waitingAtGate.ConfirmationPlanId!, StringComparison.Ordinal));
 
-        // 5. Approve SHA-bound confirmation gate as Person ('owner') and verify push to bare Git remote + cleanup + journal resolution!
+        // 5. Approve the SHA-bound confirmation as the owner: push, cleanup and journal resolution.
         var inbox = os.Get<IConfirmationInbox>(new NeuronId(brain, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey));
         await inbox.Resolve(waitingAtGate.ConfirmationPlanId!, approve: true);
 
-        EngineerRunSummary? completed = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snap = await runs.InspectEngineerRun(flowId, Ct);
-            if (snap.Status is FlowStatus.Completed or FlowStatus.Failed)
-            {
-                completed = snap;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.NotNull(completed);
-        Assert.True(
-            completed!.Status == FlowStatus.Completed,
-            $"Expected InoNative mission to complete cleanly, got {completed.Status}: {completed.SummaryText}");
+        var completed = await UntilEnded(os, runs, flowId, Ct);
+        Assert.True(completed.Status == FlowStatus.Completed, $"Expected InoNative mission to complete cleanly, got {completed.Status}: {completed.SummaryText}");
         Assert.Equal(EngineerFlow.Names, completed.CompletedStages);
         Assert.NotNull(completed.PushedRef);
 
         var remoteCommitSha = RunGit(bareOrigin, ["rev-parse", completed.PushedRef!]).Trim();
         Assert.Equal(completed.WinningCommitSha, remoteCommitSha);
 
-        // Verify LegacyObsoleteMath.cs was deleted in the pushed commit while Calculator.cs & Vector2Int.cs gained their new methods!
         var remoteTreeFiles = RunGit(bareOrigin, ["ls-tree", "-r", "--name-only", remoteCommitSha]);
         Assert.DoesNotContain("LegacyObsoleteMath.cs", remoteTreeFiles, StringComparison.Ordinal);
-        Assert.Contains("modules/MathKit/Calculator.cs", remoteTreeFiles, StringComparison.Ordinal);
-        Assert.Contains("modules/MathKit/Vector2Int.cs", remoteTreeFiles, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unowned.cs", remoteTreeFiles, StringComparison.Ordinal);
+        Assert.Contains(CalculatorPath, remoteTreeFiles, StringComparison.Ordinal);
+        Assert.Contains(VectorPath, remoteTreeFiles, StringComparison.Ordinal);
+        Assert.Contains("Subtract(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{CalculatorPath}"]), StringComparison.Ordinal);
+        Assert.Contains("Dot(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{VectorPath}"]), StringComparison.Ordinal);
 
-        var remoteCalc = RunGit(bareOrigin, ["show", $"{remoteCommitSha}:modules/MathKit/Calculator.cs"]);
-        var remoteVec = RunGit(bareOrigin, ["show", $"{remoteCommitSha}:modules/MathKit/Vector2Int.cs"]);
-        Assert.Contains("Subtract(", remoteCalc, StringComparison.Ordinal);
-        Assert.Contains("Dot(", remoteVec, StringComparison.Ordinal);
+        foreach (var inst in await Instances(os, flowId))
+        {
+            var tree = inst.GetProperty("lease").GetProperty("treePath").GetString()!;
+            Assert.False(Directory.Exists(tree), $"Worktree '{tree}' must be cleaned up after publish.");
+        }
 
         var journalAfter = await sessionJournal.ReadReturningView();
         Assert.DoesNotContain(journalAfter.OpenThreads, t => t.Contains(waitingAtGate.ConfirmationPlanId!, StringComparison.Ordinal));
@@ -312,71 +215,52 @@ public sealed class InoNativeHarnessJourneys
 
     private async Task RunCodeGraphAndSelfRepairJourneyAsync(string homeRoot)
     {
-        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedCompilableGitRepositoryWithDeadFile(homeRoot);
+        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedMathKit(homeRoot, withVectorAndLegacy: true);
+        var configuration = Configuration();
+        var workTree = WorkTree(configuration, sourceRepo, bareOrigin, workTreeHome, volumeRoot, WorkTreeBackendKind.LocalGit);
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Engineer:RunTestSuites"] = "false",
-            })
-            .Build();
+        // The seat's first draft of Subtract has a type error (CS0029). The edit gate refuses the commit; the seat reads the
+        // diagnostics, repairs the member with an AST edit and commits again, and only that fix commit is built and approved.
+        const string runId = "inonativev2run";
+        var script = new EngineerSpecialistScript(runId)
+            .WriteFile(0, CalculatorPath, """
+                namespace MathKit;
 
-        var workTree = new WorkTreeService(
-            configuration: configuration,
-            options: new WorkTreeOptions
-            {
-                HomeDirectory = workTreeHome,
-                VolumeMountRoot = volumeRoot,
-                Backend = WorkTreeBackendKind.LocalGit,
-                VerifyFormatting = false,
-            });
-        workTree.RegisterRepository(new RegisteredRepository(
-            Id: "os",
-            LocalPath: sourceRepo,
-            DefaultBaseBranch: "main",
-            RemoteCloneUrl: bareOrigin));
+                public static class Calculator
+                {
+                    public static int Add(int a, int b) => a + b;
+                    public static int Subtract(int a, int b) => "broken_return_type";
+                }
+                """)
+            .Commit(0, "Drafted Calculator.Subtract.")
+            .Build(0)
+            .Call(EngineerSpecialistScript.Worktree + "roslyn_diagnostics", new { key = runId, candidate = 0, path = CalculatorPath })
+            .AddMember(0, CalculatorPath, "Calculator", "Subtract", "public static int Subtract(int a, int b) => a - b;")
+            .AddMember(0, VectorPath, "Vector2Int", "Dot", Dot)
+            .ShipsForApproval(0, "Repaired CS0029 on Calculator.Subtract and added Vector2Int.Dot.")
+            .Done("Subtract repaired, Dot added.");
 
         var roslyn = new WorktreeRoslynAnalyzer();
-        var observedRepairPrompts = new List<string>();
-        var coder = new SelfRepairingCodeGraphSliceCoder(roslyn, observedRepairPrompts);
-
-        var serviceCollection = new ServiceCollection();
-        serviceCollection.AddSingleton<IConfiguration>(configuration);
-        serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ISliceWorker>(coder);
-        serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
-        serviceCollection.AddSingleton<ILiveVerifier>(sp =>
-            new EngineerLiveVerifier(
-                configuration: configuration,
-                services: sp,
-                sandboxes: new([FakeCandidateSandbox.Healthy()])));
-        serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
+        await using var services = Services(script, new ModelCalls(), s =>
+        {
+            s.AddSingleton(configuration);
+            s.AddSingleton<IWorkTree>(workTree);
+            s.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
+            s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
+            s.AddSingleton<ILiveVerifier>(sp => new EngineerLiveVerifier(configuration: configuration, services: sp, sandboxes: new([FakeCandidateSandbox.Healthy()])));
+            s.AddSingleton<IWorktreeRoslyn>(roslyn);
+        });
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inonativev2-{Guid.NewGuid():N}");
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        os.RegisterEngineering(typeof(CreatorApp));
 
-        os.Register(typeof(AIModule).Assembly);
-        os.RegisterCatalog();
-        os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
-        os.Register(typeof(UiModule).Assembly);
-        os.Register(typeof(CreatorApp).Assembly);
-
-        // Seed repo:os brief in IWorkingMemory so EngineerPlanner hydrates both CodeGraph + WorkingMemory before planning!
+        // The repo:os brief lets the planner hydrate CodeGraph + WorkingMemory before planning.
         var workingMemory = os.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(brain));
-        await workingMemory.PutBrief(
-            "repo:os",
-            "os MathKit Repository Brief",
-            "project",
-            "Delete LegacyObsoleteMath.cs and keep Calculator and Vector2Int pure value methods.");
+        await workingMemory.PutBrief("repo:os", "os MathKit Repository Brief", "project", "Delete LegacyObsoleteMath.cs and keep Calculator and Vector2Int pure value methods.");
 
-        // Start mission WITHOUT hardcoded Slices or CleanupTargets: EngineerPlanner synthesizes both from live CodeGraph + repo:os brief!
-        var flows = os.Get<IFlows>(IFlows.Key(brain.Value));
+        // No slices and no cleanup targets: the planner synthesizes both from the live CodeGraph and the repo:os brief.
         var runs = os.Get<IEngineerRuns>(IEngineerRuns.Key(brain.Value));
         var started = await runs.StartEngineerRun(
             new EngineerDelegationRequest(
@@ -384,160 +268,60 @@ public sealed class InoNativeHarnessJourneys
                 Goal: "Delete LegacyObsoleteMath and implement Subtract on Calculator plus Dot on Vector2Int",
                 ParallelInstances: 1,
                 Backend: "LocalGit",
-                RunId: "inonativev2run",
+                RunId: runId,
                 RequirePlanRatification: false,
                 Harness: EngineeringHarnessKind.InoNative),
             Ct);
-
         var flowId = started.FlowId;
-        EngineerRunSummary? waitingAtGate = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snap = await runs.InspectEngineerRun(flowId, Ct);
-            if (snap.Status == FlowStatus.Waiting && snap.CurrentStage == "approval-gate")
-            {
-                waitingAtGate = snap;
-                break;
-            }
 
-            if (snap.Status is FlowStatus.Failed or FlowStatus.Completed)
-            {
-                waitingAtGate = snap;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.NotNull(waitingAtGate);
+        var waitingAtGate = await UntilApprovalGate(os, runs, flowId, Ct);
         Assert.True(
-            waitingAtGate!.Status == FlowStatus.Waiting && waitingAtGate.CurrentStage == "approval-gate",
+            waitingAtGate.Status == FlowStatus.Waiting && waitingAtGate.CurrentStage == "approval-gate",
             $"Expected CodeGraph + self-repair mission to reach approval-gate, got {waitingAtGate.Status} ({waitingAtGate.CurrentStage}): {waitingAtGate.SummaryText}");
+        script.Script.ShouldBeFinished();
 
-        // 1. Assert CodeGraph-hydrated planning: <= 2 KB digest, grounded LegacyObsoleteMath cleanup, and disjoint parallel slices!
+        // 1. CodeGraph-hydrated planning: bounded digest, grounded LegacyObsoleteMath cleanup, disjoint slices.
         Assert.NotNull(waitingAtGate.RatifiedPlan);
         Assert.False(string.IsNullOrWhiteSpace(waitingAtGate.RatifiedPlan!.CodeGraphDigest));
         Assert.True(Encoding.UTF8.GetByteCount(waitingAtGate.RatifiedPlan.CodeGraphDigest!) <= RepositoryCodeGraphDigest.MaxBytes);
         Assert.Contains("BRIEF[repo:os]:", waitingAtGate.RatifiedPlan.CodeGraphDigest!, StringComparison.Ordinal);
-        Assert.Contains("modules/MathKit/LegacyObsoleteMath.cs", waitingAtGate.CleanupTargets!);
+        Assert.Contains(LegacyPath, waitingAtGate.CleanupTargets!);
         Assert.False(waitingAtGate.RatifiedPlan.DisjointSlicesRule().Broken);
         Assert.Contains(waitingAtGate.DiagnosticsAndTraces, static t => t.StartsWith("plan.codegraph", StringComparison.Ordinal));
 
-        // 2. Assert bounded intra-slice Roslyn self-repair telemetry end-to-end (Turn 1 CS0029 -> Turn 2 repair, SelfRepairAttempts == 1)!
-        Assert.NotEmpty(observedRepairPrompts);
-        Assert.Contains(observedRepairPrompts, static p => p.Contains("CS0029", StringComparison.Ordinal));
-        Assert.NotNull(waitingAtGate.Slices);
-        var repairedSlice = Assert.Single(waitingAtGate.Slices!, static s => s.SelfRepairAttempts > 0);
-        Assert.Equal(1, repairedSlice.SelfRepairAttempts);
-        Assert.Contains(waitingAtGate.DiagnosticsAndTraces, static t => t.StartsWith("ino.self-repair", StringComparison.Ordinal));
+        // 2. Self-repair through the specialist: the broken draft's commit was refused by the edit gate naming CS0029, nothing was
+        //    built for it, the diagnostics the seat read named the same error, and the fix commit then passed every gate.
+        var commits = script.Results(EngineerSpecialistScript.Workbench + "commit");
+        Assert.Equal(2, commits.Count);
+        AssertRefused(commits[0], "apps.engineer-edit-passes-gates");
+        Assert.Contains("CS0029", commits[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("apps.engineer-", commits[1], StringComparison.Ordinal);
+        AssertRefused(Assert.Single(script.Results(EngineerSpecialistScript.Workbench + "build"), static r => r.Contains("apps.engineer-", StringComparison.Ordinal)), "apps.engineer-candidate-committed");
+        Assert.Contains("CS0029", Assert.Single(script.Results(EngineerSpecialistScript.Worktree + "roslyn_diagnostics")), StringComparison.Ordinal);
 
-        // Verify live brain journal recorded the OperationProgressed(Phase: "self-repair") signal!
-        var publishedProgress = os.Journal(brain)
-            .Signals(NeuronId.Parse(flowId))
-            .Select(static j => j.Signal)
-            .OfType<OperationProgressed>()
-            .ToArray();
-        Assert.Contains(
-            publishedProgress,
-            static p => p.Phase == "self-repair"
-                && p.Detail.Contains("Repairing CS0029 in modules/MathKit/Calculator.cs (attempt 1/2)", StringComparison.Ordinal));
+        var candidate = Assert.Single(waitingAtGate.Instances);
+        Assert.True(candidate.BuildSucceeded);
+        Assert.True(candidate.LiveSucceeded);
+        Assert.Equal(waitingAtGate.WinningCommitSha, candidate.CommitSha);
+        Assert.Equal($"app:engineer:{runId}:{candidate.CommitSha}", waitingAtGate.ConfirmationPlanId);
 
-        // 3. Approve as Person and verify clean remote git publication!
+        // 3. Approve as the person and verify clean remote publication.
         var inbox = os.Get<IConfirmationInbox>(new NeuronId(brain, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey));
         await inbox.Resolve(waitingAtGate.ConfirmationPlanId!, approve: true);
 
-        EngineerRunSummary? completed = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snap = await runs.InspectEngineerRun(flowId, Ct);
-            if (snap.Status is FlowStatus.Completed or FlowStatus.Failed)
-            {
-                completed = snap;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.NotNull(completed);
-        Assert.Equal(FlowStatus.Completed, completed!.Status);
+        var completed = await UntilEnded(os, runs, flowId, Ct);
+        Assert.Equal(FlowStatus.Completed, completed.Status);
         var remoteCommitSha = RunGit(bareOrigin, ["rev-parse", completed.PushedRef!]).Trim();
         Assert.Equal(completed.WinningCommitSha, remoteCommitSha);
         var remoteFiles = RunGit(bareOrigin, ["ls-tree", "-r", "--name-only", remoteCommitSha]);
         Assert.DoesNotContain("LegacyObsoleteMath.cs", remoteFiles, StringComparison.Ordinal);
-        Assert.Contains("Subtract(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:modules/MathKit/Calculator.cs"]), StringComparison.Ordinal);
-        Assert.Contains("Dot(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:modules/MathKit/Vector2Int.cs"]), StringComparison.Ordinal);
+        var remoteCalculator = RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{CalculatorPath}"]);
+        Assert.Contains("Subtract(int a, int b) => a - b", remoteCalculator, StringComparison.Ordinal);
+        Assert.DoesNotContain("broken_return_type", remoteCalculator, StringComparison.Ordinal);
+        Assert.Contains("Dot(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{VectorPath}"]), StringComparison.Ordinal);
     }
 
-    private static (string BareOrigin, string SourceRepo, string WorkTreeHome, string VolumeRoot) SeedCompilableGitRepositoryWithDeadFile(string baseDir)
-    {
-        var bareOrigin = Path.Combine(baseDir, "origin.git");
-        var sourceRepo = Path.Combine(baseDir, "repo");
-        var wtHome = Path.Combine(baseDir, "wt-home");
-        var volRoot = Path.Combine(baseDir, "volumes");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(sourceRepo);
-        Directory.CreateDirectory(wtHome);
-        Directory.CreateDirectory(volRoot);
-
-        RunGit(bareOrigin, ["init", "--bare", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["init", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["config", "user.name", "OS Owner"]);
-        RunGit(sourceRepo, ["config", "user.email", "owner@intochat.test"]);
-
-        var projDir = Path.Combine(sourceRepo, "modules", "MathKit");
-        Directory.CreateDirectory(projDir);
-        File.WriteAllText(Path.Combine(sourceRepo, ".gitignore"), "bin/\nobj/\nartifacts/\n");
-        File.WriteAllText(
-            Path.Combine(projDir, "MathKit.csproj"),
-            """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net11.0</TargetFramework>
-                <ImplicitUsings>enable</ImplicitUsings>
-                <Nullable>enable</Nullable>
-                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-              </PropertyGroup>
-            </Project>
-            """);
-        File.WriteAllText(
-            Path.Combine(projDir, "Calculator.cs"),
-            """
-            namespace MathKit;
-
-            public static class Calculator
-            {
-                public static int Add(int a, int b) => a + b;
-            }
-            """);
-        File.WriteAllText(
-            Path.Combine(projDir, "Vector2Int.cs"),
-            """
-            namespace MathKit;
-
-            public readonly record struct Vector2Int(int X, int Y);
-            """);
-        File.WriteAllText(
-            Path.Combine(projDir, "LegacyObsoleteMath.cs"),
-            """
-            namespace MathKit;
-
-            public static class LegacyObsoleteMath
-            {
-                public static int Obsolete() => -1;
-            }
-            """);
-
-        RunGit(sourceRepo, ["add", "."]);
-        RunGit(sourceRepo, ["commit", "-m", "Initial MathKit with Calculator, Vector2Int, and LegacyObsoleteMath"]);
-        RunGit(sourceRepo, ["remote", "add", "origin", bareOrigin]);
-        RunGit(sourceRepo, ["push", "-u", "origin", "main"]);
-
-        return (bareOrigin, sourceRepo, wtHome, volRoot);
-    }
-
+    // The run drafts the two disjoint slices and the cleanup target here; the person ratifies them.
     private sealed class DisjointTwoSlicePlanner : IEngineerPlanner
     {
         public Task<EngineerTaskPlan> PlanAsync(
@@ -548,224 +332,19 @@ public sealed class InoNativeHarnessJourneys
             CancellationToken ct = default)
             => Task.FromResult(new EngineerTaskPlan(
                 Goal: goal,
-                ArchitectureSummary: "Delete LegacyObsoleteMath.cs and execute 2 parallel Wave-0 Roslyn slices on Calculator.cs and Vector2Int.cs.",
-                CriticReview: "Verified disjoint OwnedPaths across parallel Wave-0 slices and zero compiler warnings.",
-                Transcript:
-                [
-                    new("User", "user", "Goal", goal),
-                    new("Architect", "architect", "2x2 Slice Plan", "Run slice-calc and slice-vec concurrently in Wave 0."),
-                    new("Critic", "critic", "Disjoint Rule", "NoOverlappingFileSlices holds."),
-                ],
+                ArchitectureSummary: "Delete LegacyObsoleteMath.cs and implement two disjoint Roslyn slices on Calculator.cs and Vector2Int.cs.",
+                CriticReview: "Verified disjoint OwnedPaths across slices and zero compiler warnings.",
+                Transcript: [new("User", "user", "Goal", goal)],
                 Tasks:
                 [
-                    new("slice-calc", "Add Subtract to Calculator", "csharp", ["modules/MathKit/Calculator.cs"], [], "Add Subtract"),
-                    new("slice-vec", "Add Dot to Vector2Int", "csharp", ["modules/MathKit/Vector2Int.cs"], [], "Add Dot"),
+                    new("slice-calc", "Add Subtract to Calculator", "csharp", [CalculatorPath], [], "Add Subtract"),
+                    new("slice-vec", "Add Dot to Vector2Int", "csharp", [VectorPath], [], "Add Dot"),
                 ],
-                CleanupTargets: ["modules/MathKit/LegacyObsoleteMath.cs"],
+                CleanupTargets: [LegacyPath],
                 Slices:
                 [
-                    new("slice-calc", "Add Subtract to Calculator", ["modules/MathKit/Calculator.cs"], [], AssignedAgentKey: "ino.slice-calc"),
-                    new("slice-vec", "Add Dot to Vector2Int", ["modules/MathKit/Vector2Int.cs"], [], AssignedAgentKey: "ino.slice-vec"),
+                    new("slice-calc", "Add Subtract to Calculator", [CalculatorPath], [], AssignedAgentKey: "@engineer"),
+                    new("slice-vec", "Add Dot to Vector2Int", [VectorPath], [], AssignedAgentKey: "@engineer"),
                 ]));
-    }
-
-    private sealed class TwoByTwoParallelRoslynSliceCoder(
-        IWorktreeRoslyn roslyn,
-        List<(int InstanceIndex, string SliceId, string Prompt)> observedPrompts,
-        Action<int> onEnter,
-        Action<int> onExit) : ISliceWorker
-    {
-        private readonly ConcurrentBarrierPair _barriers = new();
-
-        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
-        {
-            var goal = work.Prompt;
-            var isCalc = goal.Contains("slice-calc", StringComparison.Ordinal);
-            var sliceId = isCalc ? "slice-calc" : "slice-vec";
-
-            lock (observedPrompts)
-            {
-                observedPrompts.Add((work.InstanceIndex, sliceId, goal));
-            }
-
-            onEnter(work.InstanceIndex);
-            try
-            {
-                // Synchronize both Wave-0 slices inside the same worktree to prove true Level-2 Task.WhenAll concurrency!
-                await _barriers.ArriveAndWaitAsync(work.InstanceIndex, expected: 2, ct);
-
-                WorktreeCSharpEdit edit = isCalc
-                    ? new(
-                        WorktreeCSharpEditKind.AddOrReplaceMember,
-                        "modules/MathKit/Calculator.cs",
-                        TypeName: "Calculator",
-                        MemberName: "Subtract",
-                        Source: work.InstanceIndex == 0
-                            ? "public static int Subtract(int a, int b) => a - b;"
-                            : "public static int Subtract(int a, int b) => checked(a - b);")
-                    : new(
-                        WorktreeCSharpEditKind.AddOrReplaceMember,
-                        "modules/MathKit/Vector2Int.cs",
-                        TypeName: "Vector2Int",
-                        MemberName: "Dot",
-                        Source: "public static int Dot(Vector2Int a, Vector2Int b) => (a.X * b.X) + (a.Y * b.Y);");
-
-                var result = await roslyn.ApplyEditsAsync(work.WorktreePath, [edit], ct);
-                Assert.True(result.Succeeded, result.Detail);
-                return new CoderEditResult(
-                    $"Completed {sliceId} on w{work.InstanceIndex + 1}.",
-                    result.TouchedFiles,
-                    $"ino-native-w{work.InstanceIndex + 1}");
-            }
-            finally
-            {
-                onExit(work.InstanceIndex);
-            }
-        }
-    }
-
-    private sealed class SelfRepairingCodeGraphSliceCoder(
-        IWorktreeRoslyn roslyn,
-        List<string> observedRepairPrompts) : ISliceWorker
-    {
-        private int _calcAttempts;
-
-        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
-        {
-            var goal = work.Prompt;
-            var isCalc = goal.Contains("Calculator.cs", StringComparison.Ordinal);
-            if (isCalc)
-            {
-                var attempt = Interlocked.Increment(ref _calcAttempts);
-                if (attempt == 1)
-                {
-                    // Inject a real C# type error (CS0029) on Turn 1 so InoNativeHarness triggers bounded Roslyn self-repair!
-                    var calcPath = Path.Combine(work.WorktreePath, "modules", "MathKit", "Calculator.cs");
-                    await File.WriteAllTextAsync(
-                        calcPath,
-                        """
-                        namespace MathKit;
-
-                        public static class Calculator
-                        {
-                            public static int Add(int a, int b) => a + b;
-                            public static int Subtract(int a, int b) => "broken_return_type";
-                        }
-                        """,
-                        ct);
-                    return new CoderEditResult("Drafted Calculator.Subtract (turn 1).", ["modules/MathKit/Calculator.cs"], "ino-native-e2e");
-                }
-
-                lock (observedRepairPrompts)
-                {
-                    observedRepairPrompts.Add(goal);
-                }
-
-                // First restore syntactically clean Calculator.cs or replace member cleanly via AST
-                var repaired = await roslyn.ApplyEditsAsync(
-                    work.WorktreePath,
-                    [
-                        new WorktreeCSharpEdit(
-                            WorktreeCSharpEditKind.AddOrReplaceMember,
-                            "modules/MathKit/Calculator.cs",
-                            TypeName: "Calculator",
-                            MemberName: "Subtract",
-                            Source: "public static int Subtract(int a, int b) => a - b;"),
-                    ],
-                    ct);
-                Assert.True(repaired.Succeeded, repaired.Detail);
-                return new CoderEditResult("Repaired CS0029 on Calculator.Subtract.", repaired.TouchedFiles, "ino-native-e2e");
-            }
-
-            var vecEdit = await roslyn.ApplyEditsAsync(
-                work.WorktreePath,
-                [
-                    new WorktreeCSharpEdit(
-                        WorktreeCSharpEditKind.AddOrReplaceMember,
-                        "modules/MathKit/Vector2Int.cs",
-                        TypeName: "Vector2Int",
-                        MemberName: "Dot",
-                        Source: "public static int Dot(Vector2Int a, Vector2Int b) => (a.X * b.X) + (a.Y * b.Y);"),
-                ],
-                ct);
-            Assert.True(vecEdit.Succeeded, vecEdit.Detail);
-            return new CoderEditResult("Added Vector2Int.Dot.", vecEdit.TouchedFiles, "ino-native-e2e");
-        }
-    }
-
-    private sealed class ConcurrentBarrierPair
-    {
-        private readonly Lock _gate = new();
-        private readonly Dictionary<int, (int Count, TaskCompletionSource Ready)> _perWorktree = [];
-
-        public Task ArriveAndWaitAsync(int instanceIndex, int expected, CancellationToken ct)
-        {
-            Task waitTask;
-            lock (_gate)
-            {
-                if (!_perWorktree.TryGetValue(instanceIndex, out var entry))
-                {
-                    entry = (0, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-                }
-
-                var nextCount = entry.Count + 1;
-                entry = (nextCount, entry.Ready);
-                _perWorktree[instanceIndex] = entry;
-                if (nextCount >= expected)
-                {
-                    entry.Ready.TrySetResult();
-                }
-
-                waitTask = entry.Ready.Task;
-            }
-
-            return waitTask.WaitAsync(TimeSpan.FromSeconds(10), ct);
-        }
-    }
-
-    private static void ClearReadOnlyAttributes(string directory)
-    {
-        if (!Directory.Exists(directory))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-        {
-            try
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
-        }
-
-        return stdout;
     }
 }
