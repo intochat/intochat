@@ -27,7 +27,7 @@ A `PolicyRule` limits one action:
 - `Retire(ruleId)` removes a rule and its reservations.
 - `List()` returns the adopted rules. `Actions()` returns the declared actions.
 
-An action with no matching rule is allowed.
+`Propose` and `Retire` refuse an app caller with `UnauthorizedAccessException`: promises are the person's. An action with no matching rule is allowed.
 
 ## Enforcing a decision
 

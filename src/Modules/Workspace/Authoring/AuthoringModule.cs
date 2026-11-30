@@ -35,6 +35,5 @@ public sealed class AuthoringModule : DigitalBrain.Modules.Module
         services.TryAddSingleton<ICreatorModel, SiloCreatorModel>();
         services.TryAddSingleton<Creator>();
         services.TryAddSingleton<IUnitVerifier, UnitVerifier>();
-        services.TryAddSingleton<IPolicyModel, CreatorPolicyModel>();
     }
 }

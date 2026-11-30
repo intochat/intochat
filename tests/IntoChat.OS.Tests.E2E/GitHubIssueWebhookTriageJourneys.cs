@@ -577,7 +577,6 @@ public sealed class GitHubIssueWebhookTriageJourneys
         private readonly RecordingGitHubApiHandler _ghApi;
         private readonly GitHubInstallationTokens _tokens;
         private readonly GitHubRepositorySource _octokitSource;
-        private readonly QueuedPolicyModel _policyModel;
 
         private GitHubWebhookOsHost(
             IInProcessHost siloHost,
@@ -586,8 +585,7 @@ public sealed class GitHubIssueWebhookTriageJourneys
             RecordingGitHubApiHandler ghApi,
             GitHubInstallationTokens tokens,
             GitHubRepositorySource octokitSource,
-            PrefixTestSealer sealer,
-            QueuedPolicyModel policyModel)
+            PrefixTestSealer sealer)
         {
             _siloHost = siloHost;
             _webApp = webApp;
@@ -596,7 +594,6 @@ public sealed class GitHubIssueWebhookTriageJourneys
             _tokens = tokens;
             _octokitSource = octokitSource;
             Sealer = sealer;
-            _policyModel = policyModel;
         }
 
         public IServiceProvider Services => _siloHost.Services;
@@ -618,7 +615,6 @@ public sealed class GitHubIssueWebhookTriageJourneys
             var tokens = new GitHubInstallationTokens(registration, ghApi, TimeProvider.System);
             var octokitSource = new GitHubRepositorySource(tokens, ghApi, TimeProvider.System);
             var sealer = new PrefixTestSealer();
-            var policyModel = new QueuedPolicyModel();
             var configuration = new ConfigurationBuilder().Build();
 
             IInProcessHost? hostRef = null;
@@ -663,8 +659,6 @@ public sealed class GitHubIssueWebhookTriageJourneys
                     services.AddSingleton<ICapabilityConnections>(triageConnections);
                     services.TryAddSingleton(TimeProvider.System);
                     services.AddNeuronProxies();
-                    services.AddSingleton<IPolicyModel>(policyModel);
-                    services.TryAddSingleton<PolicyWriter>();
                     services.TryAddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder());
                     // The escalation starts an engineer run, whose flow is built from the engineering stack.
                     services.AddEngineering();
@@ -700,8 +694,6 @@ public sealed class GitHubIssueWebhookTriageJourneys
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddSingleton<IBrainAccess>(new AllowAllBrainAccess());
             builder.Services.AddSingleton(siloHost.Services.GetRequiredService<INeuronProxies>());
-            builder.Services.AddSingleton(siloHost.Services.GetRequiredService<PolicyWriter>());
-            builder.Services.AddSingleton<IPolicyModel>(policyModel);
             builder.Services.AddSingleton(siloHost.Services.GetRequiredService<EdgeAuthority>());
             builder.Services.AddSingleton(siloHost.Services.GetRequiredService<ICallerAmbient>());
             foreach (var surface in siloHost.Services.GetServices<IHttpSurface>())
@@ -732,11 +724,10 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
                 await next(http);
             });
-            PoliciesEndpoints.Map(webApp);
             await webApp.StartAsync();
 
             var httpClient = new HttpClient { BaseAddress = new Uri(webApp.Urls.First()) };
-            return new GitHubWebhookOsHost(siloHost, webApp, httpClient, ghApi, tokens, octokitSource, sealer, policyModel);
+            return new GitHubWebhookOsHost(siloHost, webApp, httpClient, ghApi, tokens, octokitSource, sealer);
         }
 
         public IDisposable StampPerson(string brain)
@@ -858,43 +849,40 @@ public sealed class GitHubIssueWebhookTriageJourneys
             throw new Xunit.Sdk.XunitException($"Timed out waiting for synapse state on {brainId.Value}; last={last}");
         }
 
+        // The person proposes a rule that allows no issue comment and approves it on the confirmation the policies neuron raises.
         public async Task<string> AdoptDenyIssueCommentPolicyAsync(string brain, CancellationToken ct)
         {
-            _policyModel.Enqueue("""{"action":"github.issue.comment","measure":"Count","window":"None","limit":0,"condition":null}""");
-            using var postResponse = await _httpClient.PostAsJsonAsync(
-                string.Concat("/brains/", brain, "/policies"),
-                new PoliciesEndpoints.TextRequest("never comment on GitHub issues automatically"),
-                ct);
-            Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
-            var outcome = await postResponse.Content.ReadFromJsonAsync<ProposalOutcome>(ct);
-            Assert.NotNull(outcome?.PlanId);
-            Assert.NotNull(outcome.RuleId);
-
             using (StampPerson(brain))
             {
+                var policies = Policies(brain);
+                var declared = (await policies.Actions(ct)).Single(action => action.Name == "github.issue.comment");
+                var rule = PolicyGrammar.Parse(Guid.NewGuid().ToString("N")[..12], declared.Name, "Count", "None", 0m, null, null, null, declared, TimeProvider.System);
+                var outcome = await policies.Propose(rule, ct);
+                Assert.Equal(ProposalStatus.Pending, outcome.Status);
+                Assert.NotNull(outcome.PlanId);
+                Assert.NotNull(outcome.RuleId);
+
                 var inbox = SiloNeurons.Get<IConfirmationInbox>(
                     Services,
                     new NeuronId(new BrainId(brain), "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey));
                 await UntilAsync(async () => (await inbox.Read()).Pending.Any(p => p.PlanId == outcome.PlanId), ct);
                 RequestContext.Set(KernelInvocationSink.CallerKey, "");
                 await inbox.Resolve(outcome.PlanId!, approve: true);
+
+                await UntilAsync(async () => (await policies.List(ct)).Any(r => r.Id == outcome.RuleId), ct);
+                return outcome.RuleId!;
             }
-
-            await UntilAsync(async () =>
-            {
-                using var getResp = await _httpClient.GetAsync(string.Concat("/brains/", brain, "/policies"), ct);
-                var rules = await getResp.Content.ReadFromJsonAsync<PolicyRule[]>(ct) ?? [];
-                return rules.Any(r => r.Id == outcome.RuleId);
-            }, ct);
-
-            return outcome.RuleId!;
         }
 
         public async Task DeletePolicyAsync(string brain, string ruleId, CancellationToken ct)
         {
-            using var deleteResponse = await _httpClient.DeleteAsync(string.Concat("/brains/", brain, "/policies/", ruleId), ct);
-            Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
+            using (StampPerson(brain))
+            {
+                await Policies(brain).Retire(ruleId, ct);
+            }
         }
+
+        private IPolicies Policies(string brain) => SiloNeurons.Get<IPolicies>(Services, NeuronId.Parse(IPolicies.Key(brain)));
 
         public async ValueTask DisposeAsync()
         {
@@ -917,28 +905,6 @@ public sealed class GitHubIssueWebhookTriageJourneys
     {
         public ValueTask<bool> CanAccessAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
             => ValueTask.FromResult(string.Equals(accountId, brainId, StringComparison.Ordinal));
-    }
-
-    private sealed class QueuedPolicyModel : IPolicyModel
-    {
-        private readonly ConcurrentQueue<string> _replies = new();
-
-        public void Enqueue(string reply) => _replies.Enqueue(reply);
-
-        public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?> Describe(string brainId, CancellationToken ct)
-            => Task.FromResult<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?>(null);
-
-        public Task<IntoChat.OS.Modules.AI.Inference.InferenceResult> Generate(string brainId, IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (!_replies.TryDequeue(out var reply))
-            {
-                throw new InvalidOperationException("QueuedPolicyModel has no queued reply.");
-            }
-
-            return Task.FromResult(new IntoChat.OS.Modules.AI.Inference.InferenceResult(
-                [new IntoChat.OS.Modules.AI.Inference.AiMessage("assistant", [new IntoChat.OS.Modules.AI.Inference.AiText(reply)])], "stop", null, null, "queued"));
-        }
     }
 
     private sealed class GitHubTriageCapabilityConnections(Func<IServiceProvider> servicesAccessor) : ICapabilityConnections

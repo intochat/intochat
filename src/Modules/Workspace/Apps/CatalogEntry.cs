@@ -320,9 +320,6 @@ internal sealed record CatalogEntry
     public MarketplaceListing ToMarketplaceListing() =>
         new(Publisher, Source, Name, Title, Description, Version, Icon, Requires);
 
-    public MarketplaceEntry ToMarketplaceEntry() =>
-        new(ToMarketplaceListing(), IsInstalled, HasUpdate);
-
     public GalleryEntry ToGalleryEntry(string? currentAccountId) =>
         new(
             Group: GroupName(currentAccountId),

@@ -1,3 +1,4 @@
+using DigitalBrain.Brains;
 using DigitalBrain.Units;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
@@ -15,6 +16,7 @@ public sealed class PoliciesNeuron : Neuron<PoliciesState>, IPolicies
     public async Task<ProposalOutcome> Propose(PolicyRule rule, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        CallerAdmission.RequireNotAppCaller(PersonOnly);
         if (string.IsNullOrWhiteSpace(rule.Id))
         {
             return new ProposalOutcome(ProposalStatus.Refused, null, string.Empty, null, "grammar: rule id must not be empty.");
@@ -129,6 +131,7 @@ public sealed class PoliciesNeuron : Neuron<PoliciesState>, IPolicies
     public Task Retire(string ruleId, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
+        CallerAdmission.RequireNotAppCaller(PersonOnly);
         return State.RetireRule(ruleId) is { } next
             ? Save(next, [new PolicyRetired(ruleId)])
             : Task.CompletedTask;
@@ -146,4 +149,7 @@ public sealed class PoliciesNeuron : Neuron<PoliciesState>, IPolicies
 
     private IReadOnlyList<ActionDescriptor> DeclaredActions
         => Seat.Services.GetService(typeof(IReadOnlyList<ActionDescriptor>)) as IReadOnlyList<ActionDescriptor> ?? [];
+
+    // Promises are the person's: an app, or a call through the app proxy, can neither propose nor retire one.
+    private const string PersonOnly = "An app cannot propose or retire a promise; promises are the person's.";
 }

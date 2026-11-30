@@ -38,7 +38,7 @@ public sealed class AuthoringModuleOnTestOS : ModuleOnTestOSFacts<AuthoringModul
         Assert.Equal("IntoChat.OS.Modules.Apps.SynapseStudioState", typeof(SynapseStudioState).FullName);
         Assert.Equal("ino.synapses.changed", typeof(SynapseStudioChanged).GetCustomAttribute<DigitalBrain.SignalAttribute>()!.Alias);
         foreach (var contract in (Type[])[typeof(BuildInner), typeof(SynapseStudioState), typeof(SynapseStudioChanged), typeof(ISynapseStudio),
-            typeof(IBuildChoices), typeof(IDrafter), typeof(ICreator), typeof(IUnitVerifier), typeof(IPolicyModel), typeof(AppsOptions)])
+            typeof(IBuildChoices), typeof(IDrafter), typeof(ICreator), typeof(IUnitVerifier), typeof(AppsOptions)])
         {
             Assert.Equal("IntoChat.OS.Contracts", contract.Assembly.GetName().Name);
         }
@@ -57,7 +57,6 @@ public sealed class AuthoringModuleOnTestOS : ModuleOnTestOSFacts<AuthoringModul
                 "IntoChat.OS.Modules.Apps.ICreator",
                 "IntoChat.OS.Modules.Apps.ICreatorModel",
                 "IntoChat.OS.Modules.Apps.IDrafter",
-                "IntoChat.OS.Modules.Apps.IPolicyModel",
                 "IntoChat.OS.Modules.Apps.IUnitVerifier",
             ],
             services.Select(service => service.ServiceType.FullName!).Order(StringComparer.Ordinal).ToArray());
