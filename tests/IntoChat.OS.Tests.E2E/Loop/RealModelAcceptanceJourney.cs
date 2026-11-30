@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Confirmation;
+using DigitalBrain.Flows;
 using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Testing;
 using IntoChat.OS.Host.Configuration;
@@ -17,6 +18,7 @@ using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -26,21 +28,23 @@ namespace IntoChat.OS.Tests.E2E.Loop;
 /// <summary>
 /// Live real local-model acceptance run proving end-to-end on this machine (no cloud key):
 /// failing fixture test -> <see cref="LoopFindingSources.FromFailingFacts"/> + <see cref="FindingDeduplicator"/>
-/// + <see cref="LoopBudgetTracker"/> -> real <see cref="WorkTreeService"/> (<c>LocalOnly = true</c>) ->
-/// real <see cref="NativeSliceWorker"/> (<see cref="OllamaRuntime"/> at <c>http://127.0.0.1:11434</c>,
-/// <c>qwen2.5-coder:14b</c>, + <see cref="WorktreeRoslynAnalyzer"/>) -> real <c>dotnet run</c> build &amp; test ->
-/// real <see cref="LocalSelfReview"/> -> second real headless host process on a free loopback port (!= 5080/5081)
+/// + <see cref="LoopBudgetTracker"/> -> a real <see cref="EngineerFlow"/> run on a real <see cref="WorkTreeService"/>
+/// (<c>LocalOnly = true</c>) whose <c>@engineer</c> seat answers on the real Think model (<see cref="OllamaRuntime"/> at
+/// <c>http://127.0.0.1:11434</c>, <c>qwen2.5-coder:14b</c>) through the workbench and worktree tools -> the fixture's real
+/// <c>dotnet run</c> build &amp; test gate -> a second real headless host process on a free loopback port (!= 5080/5081)
 /// with isolated temp home (!= ~/.intochat) verified via <c>/health</c> + MCP JSON-RPC
-/// (<c>initialize</c>, <c>tools/list</c>, <c>tools/call</c>) + zero error spans ->
-/// <see cref="ChangeCard.Body"/> submitted to <see cref="IConfirmationRequests"/> on <see cref="NeuronRuntimeKind.TestOS"/>
-/// and STOPPED at the pending approval card in <see cref="IConfirmationInbox"/> (no approval, no merge, no promote).
+/// (<c>initialize</c>, <c>tools/list</c>, <c>tools/call</c>) + zero error spans -> the run's self-review -> the SHA-bound
+/// approval card at <c>approval-gate</c> in <see cref="IConfirmationInbox"/>, where the journey STOPS (no approval, no push,
+/// no merge, no promote).
 /// </summary>
 [Trait("needs", "model")]
 public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
 {
     private const string OllamaEndpoint = "http://127.0.0.1:11434";
     private const string ExpectedThinkModel = "qwen2.5-coder:14b";
-    private const int MaxBuildRepairRounds = 3;
+
+    // The seat's own budget (EngineerSpecialist's 30-minute turn timeout); a real local model is slow.
+    private static readonly TimeSpan SeatBudget = TimeSpan.FromMinutes(30);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -66,8 +70,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
         Assert.NotEqual(liveHome, Path.GetFullPath(candidateHome), StringComparer.OrdinalIgnoreCase);
 
         Process? candidateProcess = null;
-        WorkTreeService? workTree = null;
-        WorkTreeLease? lease = null;
+        WorkTreeService workTree;
 
         try
         {
@@ -104,7 +107,8 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 KillSwitch: false));
             budget.RecordRunStarted(finding.Key);
 
-            // 3. Create real LocalOnly git worktree and wire real NativeSliceWorker + OllamaRuntime + WorktreeRoslynAnalyzer.
+            // 3. Real LocalOnly worktrees, the real Ollama Think model through the AI module, and flow.engineer seating @engineer on
+            //    that model. The fixture's own `dotnet run` is the build-and-test gate; the second headless host is the live gate.
             workTree = new WorkTreeService(options: new WorkTreeOptions
             {
                 HomeDirectory = worktreeHome,
@@ -115,13 +119,6 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 LocalPath: sourceRepo,
                 DefaultBaseBranch: "main",
                 LocalOnly: true));
-
-            lease = await workTree.PrepareAsync(
-                RepositoryId.Parse("fixture-accept"),
-                runId,
-                "Fix DefectTarget.ComputeScore",
-                null,
-                Ct);
 
             var devicesSection = ModuleConfiguration.ModuleOptionsSection("devices");
             var configuration = new ConfigurationBuilder()
@@ -135,11 +132,69 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 })
                 .Build();
 
+            var candidatePort = AllocateFreeLoopbackPort();
+            Assert.NotEqual(5080, candidatePort);
+            Assert.NotEqual(5081, candidatePort);
+            var healthBody = string.Empty;
+            var mcpInitBody = string.Empty;
+            var mcpListBody = string.Empty;
+            var mcpCallBody = string.Empty;
+            var candidateSw = new Stopwatch();
+            var candidateSandbox = new FakeCandidateSandbox(async (req, ct) =>
+            {
+                // The SECOND REAL HEADLESS HOST PROCESS runs from the candidate's worktree build on a free loopback port
+                // (!= 5080, != 5081) with an isolated temp home (!= ~/.intochat).
+                candidateSw.Start();
+                Assert.Equal("/health", req.HealthPath);
+                StopCandidateProcess(candidateProcess);
+                candidateProcess = StartHeadlessCandidateHost(req.WorktreePath, candidatePort, candidateHome);
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+                var baseUrl = $"http://127.0.0.1:{candidatePort}";
+
+                healthBody = await WaitForHealthAsync(http, $"{baseUrl}/health", ct);
+                Assert.Contains("\"status\":\"ok\"", healthBody, StringComparison.Ordinal);
+                Assert.Contains("\"scoreCheck\":15", healthBody, StringComparison.Ordinal);
+
+                mcpInitBody = await PostJsonRpcAsync(http, $"{baseUrl}/mcp", 1, "initialize", new { clientInfo = new { name = "acceptance", version = "1.0" } }, ct);
+                Assert.Contains("protocolVersion", mcpInitBody, StringComparison.Ordinal);
+
+                mcpListBody = await PostJsonRpcAsync(http, $"{baseUrl}/mcp", 2, "tools/list", new { }, ct);
+                Assert.Contains("compute_score", mcpListBody, StringComparison.Ordinal);
+
+                mcpCallBody = await PostJsonRpcAsync(http, $"{baseUrl}/mcp", 3, "tools/call", new { name = "compute_score", arguments = new { baseScore = 10, bonus = 5 } }, ct);
+                Assert.Contains("\"isError\":false", mcpCallBody, StringComparison.Ordinal);
+                Assert.Contains("15", mcpCallBody, StringComparison.Ordinal);
+                candidateSw.Stop();
+
+                return new EngineerLiveReport(
+                    Succeeded: true,
+                    HostHealthy: true,
+                    McpProbesPassed: true,
+                    PlaywrightPassed: true,
+                    Http4xxCount: 0,
+                    Http5xxCount: 0,
+                    ErrorSpanCount: 0,
+                    ErrorLogCount: 0,
+                    Probes:
+                    [
+                        new EngineerLiveProbe("candidate-health", "host", true, 200, $"GET {baseUrl}/health -> 200"),
+                        new EngineerLiveProbe("candidate-mcp-initialize", "mcp", true, 200, "MCP initialize ok"),
+                        new EngineerLiveProbe("candidate-mcp-tools-list", "mcp", true, 200, "MCP tools/list -> compute_score"),
+                        new EngineerLiveProbe("candidate-mcp-tools-call", "mcp", true, 200, "MCP tools/call compute_score(10, 5) -> 15"),
+                    ],
+                    TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
+                    Summary: $"Second headless candidate on 127.0.0.1:{candidatePort} healthy; /health 200 + MCP initialize/tools/list/tools/call passed; 0 error spans.");
+            });
+
             var services = new ServiceCollection();
             services.AddLogging(static b => b.SetMinimumLevel(LogLevel.Information));
             services.AddSingleton<IConfiguration>(configuration);
             services.AddSingleton<IModuleIntegrations<AIModule>>(new UnconfiguredAiIntegrations());
             services.AddSingleton<IWorktreeRoslyn>(new WorktreeRoslynAnalyzer());
+            services.AddSingleton<IWorkTree>(workTree);
+            services.AddSingleton<IWorkspaceSandbox>(new FixtureTestsSandbox());
+            services.AddSingleton<IWorkspaceSandbox>(candidateSandbox);
+            services.AddSingleton<ILiveVerifier>(sp => new EngineerLiveVerifier(configuration, sandboxes: new([candidateSandbox])));
 
             DevicesModule.ConfigureServices(services, configuration);
             AIModule.ConfigureServices(services, configuration);
@@ -169,215 +224,106 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             Assert.Equal(AiProvider.Ollama, resolved.Provider);
             Assert.Equal(ExpectedThinkModel, resolved.Model);
 
-            var coder = provider.GetRequiredService<NativeSliceWorker>();
+            await using var os = TestOS.Local(o => o.Services = provider);
+            var brain = new DigitalBrain.BrainId($"real-accept-{Guid.NewGuid():N}");
+            using var callerScope = os.Edge.Enter(os.Edge.Person("owner", "owner", brain, conversation: null));
+            os.Register(typeof(AIModule).Assembly);
+            os.RegisterCatalog();
+            os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule).Assembly);
 
-            // Invoke NativeSliceWorker with up to 3 build-repair rounds.
+            // 4. Start the real flow.engineer run on the admitted finding; @engineer edits, commits, builds, verifies live,
+            //    self-reviews and asks for approval on the real model, and the run waits at approval-gate.
             var goal =
-                "Fix the failing test in DefectTarget.cs so that DefectTarget.ComputeScore(baseScore, bonus) returns baseScore + bonus. " +
+                $"Fix finding {finding.Key}: make DefectTarget.ComputeScore(baseScore, bonus) in DefectTarget.cs return baseScore + bonus. " +
                 "Do not modify DefectTests.cs or Program.cs. " +
                 $"Current test failure:\n{before.StdErr.Trim()}";
-
+            var runs = os.Get<IEngineerRuns>(IEngineerRuns.Key(brain.Value));
             var coderSw = Stopwatch.StartNew();
-            CoderEditResult? lastEdit = null;
-            (int ExitCode, string StdOut, string StdErr) after = (-1, string.Empty, string.Empty);
-            var repairRoundsUsed = 0;
+            var started = await runs.StartEngineerRun(
+                new EngineerDelegationRequest(RepoSlug: "fixture-accept", Goal: goal, ParallelInstances: 1, Backend: "LocalGit", RunId: runId),
+                Ct);
+            Assert.True(started.Ok, started.SummaryText);
 
-            for (var round = 1; round <= MaxBuildRepairRounds; round++)
+            var waiting = await runs.InspectEngineerRun(started.FlowId, Ct);
+            while (coderSw.Elapsed < SeatBudget
+                && !(waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate")
+                && waiting.Status is not (FlowStatus.Failed or FlowStatus.Completed))
             {
-                repairRoundsUsed = round;
-                lastEdit = await coder.EditAsync(SliceFor(lease, goal), Ct);
-                after = await RunFixtureTestsAsync(lease.TreePath, Ct);
-                if (after.ExitCode == 0)
-                {
-                    break;
-                }
-
-                goal =
-                    $"Previous edit attempt #{round} did not pass build/tests (exit={after.ExitCode}). " +
-                    "Fix DefectTarget.cs so that DefectTarget.ComputeScore(baseScore, bonus) returns baseScore + bonus. " +
-                    $"Build/test output:\nSTDOUT:\n{after.StdOut.Trim()}\nSTDERR:\n{after.StdErr.Trim()}";
+                await os.Idle();
+                await Task.Delay(500, Ct);
+                waiting = await runs.InspectEngineerRun(started.FlowId, Ct);
             }
 
             coderSw.Stop();
+            Assert.True(
+                waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate",
+                $"Expected the real-model run to wait at approval-gate, got {waiting.Status} ({waiting.CurrentStage}): {waiting.SummaryText}");
 
-            Assert.NotNull(lastEdit);
-            Assert.Equal(ExpectedThinkModel, lastEdit!.ModelId);
-            Assert.True(metrics.Rounds >= 1, "Expected at least one model inference round.");
-            Assert.True(metrics.ToolCalls.Count >= 1, "Expected at least one tool call.");
+            // 5. Every gate passed for the head commit the person is asked to approve: the fixture's tests, the live candidate host and
+            //    the self-review, all bound to one SHA.
+            var candidate = Assert.Single(waiting.Instances);
+            Assert.True(candidate.BuildSucceeded, candidate.FailureDetail);
+            Assert.True(candidate.LiveSucceeded, candidate.FailureDetail);
+            Assert.NotNull(candidate.SelfReview);
+            Assert.False(candidate.SelfReview!.HasBlocking, candidate.SelfReview.FormatForCard());
+            var afterSha = candidate.CommitSha!;
+            Assert.Matches("^[0-9a-f]{40}$", afterSha);
+            Assert.NotEqual(beforeSha, afterSha);
+            Assert.Equal(afterSha, waiting.WinningCommitSha);
+            Assert.Contains("DefectTarget.cs", candidate.ChangedFiles);
+            Assert.DoesNotContain("DefectTests.cs", candidate.ChangedFiles);
+            Assert.Contains("baseScore + bonus", candidate.UnifiedDiff, StringComparison.Ordinal);
+            Assert.Contains("\"scoreCheck\":15", healthBody, StringComparison.Ordinal);
 
-            // 4. Assert the real dotnet build & test in the worktree passed, then commit via WorkTreeService.
+            var head = await os.Get<IFlowStarter>(DigitalBrain.NeuronId.Parse(started.FlowId)).Head();
+            string treePath;
+            using (var headDoc = JsonDocument.Parse(head.InnerJson))
+            {
+                treePath = headDoc.RootElement.GetProperty("instances")[0].GetProperty("lease").GetProperty("treePath").GetString()!;
+            }
+
+            var after = await RunFixtureTestsAsync(treePath, Ct);
             Assert.Equal(0, after.ExitCode);
             Assert.Contains("PASS: all 3 DefectTarget.ComputeScore tests passed.", after.StdOut, StringComparison.Ordinal);
 
-            var changeSet = await workTree.VerifyAndCommitAsync(lease, "fix: add bonus in DefectTarget.ComputeScore", Ct);
-            var afterSha = changeSet.Commit.Value;
-            Assert.NotEqual(beforeSha, afterSha);
-
-            await using var os = await JourneyOS.Start(
-                NeuronRuntimeKind.TestOS,
-                [typeof(AppsModule), typeof(IntoChat.OS.Modules.Runs.RunsModule), typeof(IntoChat.OS.Modules.Authoring.AuthoringModule), typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule), typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule)],
-                ct: Ct);
-            var brain = os.Runtime.Brain;
-            using var callerScope = os.Runtime.Edge.Enter(os.Runtime.Edge.Person("owner", "owner", brain, conversation: null));
-
-            // 5. Run real LocalSelfReview on the worktree diff and assert zero blocking findings.
-            var changedPaths = changeSet.ChangedFiles.Select(static f => f.Value).ToArray();
-            var roslyn = os.Runtime.Get<IntoChat.OS.Modules.Microsoft.Roslyn.IRoslyn>(new DigitalBrain.NeuronId(brain, "microsoft.roslyn", "self-review"));
-            var selfReview = await LocalSelfReview.ReviewWorktree(roslyn, lease.TreePath, changedPaths, Ct);
-            Assert.False(selfReview.HasBlocking, $"Blocking self-review findings: {selfReview.FormatForCard()}");
-
-            // 6. Start a SECOND REAL HEADLESS HOST PROCESS from the changed worktree build on a free loopback port
-            //    (!= 5080, != 5081) with isolated temp home (!= ~/.intochat) and verify /health + MCP JSON-RPC.
-            var candidateSw = Stopwatch.StartNew();
-            var candidatePort = AllocateFreeLoopbackPort();
-            Assert.NotEqual(5080, candidatePort);
-            Assert.NotEqual(5081, candidatePort);
-
-            candidateProcess = StartHeadlessCandidateHost(lease.TreePath, candidatePort, candidateHome);
-            var healthBody = string.Empty;
-            var mcpInitBody = string.Empty;
-            var mcpListBody = string.Empty;
-            var mcpCallBody = string.Empty;
-
-            using var liveVerifier = new EngineerLiveVerifier(
-                sandboxes: new([new FakeCandidateSandbox(async (req, ct) =>
-                {
-                    Assert.Equal("/health", req.HealthPath);
-                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-                    var baseUrl = $"http://127.0.0.1:{candidatePort}";
-
-                    healthBody = await WaitForHealthAsync(http, $"{baseUrl}/health", ct);
-                    Assert.Contains("\"status\":\"ok\"", healthBody, StringComparison.Ordinal);
-                    Assert.Contains("\"scoreCheck\":15", healthBody, StringComparison.Ordinal);
-
-                    mcpInitBody = await PostJsonRpcAsync(http, $"{baseUrl}/mcp", 1, "initialize", new { clientInfo = new { name = "acceptance", version = "1.0" } }, ct);
-                    Assert.Contains("protocolVersion", mcpInitBody, StringComparison.Ordinal);
-
-                    mcpListBody = await PostJsonRpcAsync(http, $"{baseUrl}/mcp", 2, "tools/list", new { }, ct);
-                    Assert.Contains("compute_score", mcpListBody, StringComparison.Ordinal);
-
-                    mcpCallBody = await PostJsonRpcAsync(http, $"{baseUrl}/mcp", 3, "tools/call", new { name = "compute_score", arguments = new { baseScore = 10, bonus = 5 } }, ct);
-                    Assert.Contains("\"isError\":false", mcpCallBody, StringComparison.Ordinal);
-                    Assert.Contains("15", mcpCallBody, StringComparison.Ordinal);
-
-                    return new EngineerLiveReport(
-                        Succeeded: true,
-                        HostHealthy: true,
-                        McpProbesPassed: true,
-                        PlaywrightPassed: true,
-                        Http4xxCount: 0,
-                        Http5xxCount: 0,
-                        ErrorSpanCount: 0,
-                        ErrorLogCount: 0,
-                        Probes:
-                        [
-                            new EngineerLiveProbe("candidate-health", "host", true, 200, $"GET {baseUrl}/health -> 200"),
-                            new EngineerLiveProbe("candidate-mcp-initialize", "mcp", true, 200, "MCP initialize ok"),
-                            new EngineerLiveProbe("candidate-mcp-tools-list", "mcp", true, 200, "MCP tools/list -> compute_score"),
-                            new EngineerLiveProbe("candidate-mcp-tools-call", "mcp", true, 200, "MCP tools/call compute_score(10, 5) -> 15"),
-                        ],
-                        TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
-                        Summary: $"Second headless candidate on 127.0.0.1:{candidatePort} healthy; /health 200 + MCP initialize/tools/list/tools/call passed; 0 error spans.");
-                })]));
-
-            liveVerifier.ClearCapturedSpans();
-            var liveReport = await liveVerifier.VerifyLiveAsync(
-                lease.TreePath,
-                goal,
-                changedPaths,
-                new EngineerLiveContext(TraceId: "trace-real-accept-6-15"),
-                Ct);
-            candidateSw.Stop();
-
-            Assert.True(liveReport.Succeeded, liveReport.Summary);
-            Assert.True(liveReport.HostHealthy);
-            Assert.True(liveReport.McpProbesPassed);
-            Assert.Equal(0, liveReport.ErrorSpanCount);
-
-            // 7. Build approval card via ChangeCard.Body and submit to IConfirmationRequests on TestOS — AND STOP THERE!
-            var change = new Change(
-                runId: runId,
-                repository: RepositoryId.Parse("fixture-accept"),
-                goal: $"Fix finding {finding.Key}: DefectTarget.ComputeScore",
-                requestedBaseBranch: BranchName.Parse("main"),
-                tree: lease,
-                edit: new CoderEdit(lastEdit.Summary, lastEdit.ModelId, changeSet.ChangedFiles),
-                commit: changeSet,
-                approval: null,
-                publication: null);
-
-            var baseCardBody = ChangeCard.Body(change, selfReview);
-            var evidenceSection = string.Create(
-                CultureInfo.InvariantCulture,
-                $"""
-
-                ### Verification Evidence
-                - **Tests (worktree)**: PASS (`{after.StdOut.Trim()}`)
-                - **Self-Review**: {(selfReview.HasBlocking ? "BLOCKED" : "CLEAN")} ({selfReview.Findings.Length} findings, 0 blocking)
-                - **Candidate Host**: `http://127.0.0.1:{candidatePort}` (isolated home, headless)
-                  - `GET /health` -> 200 `{healthBody}`
-                  - `POST /mcp` `initialize` -> OK
-                  - `POST /mcp` `tools/list` -> `compute_score`
-                  - `POST /mcp` `tools/call` `compute_score(10, 5)` -> `15` (`isError: false`)
-                  - Error spans: {liveReport.ErrorSpanCount}
-                """);
-            var fullCardBody = baseCardBody + evidenceSection;
-
-
-            var requests = os.Runtime.Get<IConfirmationRequests>(IConfirmationRequests.Of(brain));
-            var inbox = os.Runtime.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
-
-            var planId = $"accept-{runId}-{afterSha[..8]}";
-            var plan = new ConfirmationPlan(
-                Id: planId,
-                Action: ConfirmationAction.Other,
-                Destructive: false,
-                Title: $"Approve local fix {afterSha[..8]} for {finding.Title}",
-                Body: fullCardBody,
-                ApproveLabel: "Approve & Merge",
-                DenyLabel: "Reject",
-                TargetLabel: "fixture-accept")
-            {
-                RequiresPerson = true,
-                Kind = EngineerFlow.ConfirmationKind,
-                Subject = lease.BranchName,
-            };
-
-            var immediateResult = await requests.Request(plan);
-            Assert.Null(immediateResult); // Must wait for human decision!
-
-            var pending = (await inbox.Read()).Pending;
-            var pendingCard = Assert.Single(pending);
+            // 6. The approval card is raised for exactly that SHA — AND THE JOURNEY STOPS THERE.
+            var requests = os.Get<IConfirmationRequests>(IConfirmationRequests.Of(brain));
+            var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
+            var planId = waiting.ConfirmationPlanId!;
+            Assert.Equal($"app:engineer:{runId}:{afterSha}", planId);
+            var pendingCard = Assert.Single((await inbox.Read()).Pending);
             Assert.Equal(planId, pendingCard.Plan.Id);
-            Assert.Contains(afterSha, pendingCard.Plan.Body, StringComparison.Ordinal);
+            Assert.Equal(EngineerFlow.ConfirmationKind, pendingCard.Plan.Kind);
+            Assert.True(pendingCard.Plan.RequiresPerson);
+            Assert.Equal(afterSha, pendingCard.Plan.Subject);
             Assert.Contains("baseScore + bonus", pendingCard.Plan.Body, StringComparison.Ordinal);
-            Assert.Contains("PASS: all 3 DefectTarget.ComputeScore tests passed.", pendingCard.Plan.Body, StringComparison.Ordinal);
-            Assert.Contains("Self-Review", pendingCard.Plan.Body, StringComparison.Ordinal);
-            Assert.Contains($"http://127.0.0.1:{candidatePort}", pendingCard.Plan.Body, StringComparison.Ordinal);
-            Assert.Contains("compute_score", pendingCard.Plan.Body, StringComparison.Ordinal);
 
-            // STRICT SAFETY ASSERTIONS: Stopped at approval card — NOT approved, NOT merged, NOT promoted!
+            // STRICT SAFETY ASSERTIONS: Stopped at approval card — NOT approved, NOT merged, NOT pushed, NOT promoted!
             Assert.Null(await requests.Outcome(planId));
+            Assert.Null(waiting.PushedRef);
+            Assert.Null(waiting.PullRequestUrl);
             var mainHeadStillBefore = RunGit(sourceRepo, ["rev-parse", "refs/heads/main"]).Trim();
             Assert.Equal(beforeSha, mainHeadStillBefore);
 
             totalSw.Stop();
 
-            // 8. Print all measured metrics clearly.
+            // 7. Print all measured metrics clearly.
             var bodyExcerpt = pendingCard.Plan.Body.Length <= 800
                 ? pendingCard.Plan.Body
                 : pendingCard.Plan.Body[..800] + "\n... [truncated]";
 
             output.WriteLine("=== RealModelAcceptanceJourney Measured Metrics ===");
-            output.WriteLine($"Model                    : {resolved.Model} (edit.ModelId={lastEdit.ModelId})");
-            output.WriteLine($"Build-repair rounds used : {repairRoundsUsed} / {MaxBuildRepairRounds}");
+            output.WriteLine($"Model                    : {resolved.Model}");
             output.WriteLine($"Inference rounds         : {metrics.Rounds}");
             output.WriteLine($"Tool calls ({metrics.ToolCalls.Count})          : {string.Join(", ", metrics.ToolCalls)}");
             output.WriteLine($"Input tokens             : {metrics.InputTokens?.ToString(CultureInfo.InvariantCulture) ?? "n/a"}");
             output.WriteLine($"Output tokens            : {metrics.OutputTokens?.ToString(CultureInfo.InvariantCulture) ?? "n/a"}");
             output.WriteLine($"Total tokens             : {metrics.TotalTokens?.ToString(CultureInfo.InvariantCulture) ?? "n/a"}");
             output.WriteLine($"Budget tokens recorded   : {metrics.TotalRecordedBudgetTokens}");
-            output.WriteLine($"Wall-clock (coder)       : {coderSw.Elapsed.TotalSeconds:F2}s ({coderSw.ElapsedMilliseconds}ms)");
+            output.WriteLine($"Wall-clock (seat)        : {coderSw.Elapsed.TotalSeconds:F2}s ({coderSw.ElapsedMilliseconds}ms)");
             output.WriteLine($"Wall-clock (candidate)   : {candidateSw.Elapsed.TotalSeconds:F2}s ({candidateSw.ElapsedMilliseconds}ms)");
             output.WriteLine($"Wall-clock (total)       : {totalSw.Elapsed.TotalSeconds:F2}s ({totalSw.ElapsedMilliseconds}ms)");
             output.WriteLine($"Before SHA (main)        : {beforeSha}");
@@ -388,7 +334,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             output.WriteLine($"Candidate MCP initialize : {mcpInitBody}");
             output.WriteLine($"Candidate MCP tools/list : {mcpListBody}");
             output.WriteLine($"Candidate MCP tools/call : {mcpCallBody}");
-            output.WriteLine($"Self-review findings     : {selfReview.Findings.Length} (blocking={selfReview.HasBlocking})");
+            output.WriteLine($"Self-review findings     : {candidate.SelfReview.Findings.Length} (blocking={candidate.SelfReview.HasBlocking})");
             output.WriteLine($"Approval card ID         : {pendingCard.Plan.Id}");
             output.WriteLine($"Approval card title      : {pendingCard.Plan.Title}");
             output.WriteLine($"Approval card status     : PENDING (stopped at approval gate; not approved/merged/promoted)");
@@ -398,10 +344,6 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
         finally
         {
             StopCandidateProcess(candidateProcess);
-            if (workTree is not null && lease is not null)
-            {
-                try { await workTree.CleanupAsync(lease, CancellationToken.None); } catch { }
-            }
 
             TryDeleteDirectory(candidateHome);
             TryDeleteDirectory(tempRoot);
@@ -883,14 +825,28 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
         }
     }
 
-    private static SliceWork SliceFor(WorkTreeLease lease, string goal) => new(
-        WorktreePath: lease.TreePath,
-        WorktreeId: lease.EffectiveLeaseId,
-        InstanceIndex: lease.InstanceIndex,
-        RepositoryId: lease.RepositoryId,
-        Slice: new EngineerTaskSlice("slice-1", goal, [], []),
-        AgentKey: "ino.slice-1",
-        Prompt: goal,
-        HydratedContext: string.Empty,
-        Policy: ChangePolicy.ForRepository(lease.RepositoryId));
+    // The fixture's build-and-test gate: `dotnet run` builds the candidate's worktree and runs its three checks.
+    private sealed class FixtureTestsSandbox : IWorkspaceSandbox
+    {
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public async Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+        {
+            var sw = Stopwatch.StartNew();
+            var (exitCode, stdOut, stdErr) = await RunFixtureTestsAsync(worktreePath, ct);
+            var passed = exitCode == 0;
+            return new EngineerBuildReport(
+                Succeeded: passed,
+                DotnetBuildPassed: passed || stdErr.Contains("FAIL:", StringComparison.Ordinal),
+                FlutterAnalyzePassed: true,
+                DotnetTestPassed: passed,
+                PassedTests: passed ? 3 : 0,
+                FailedTests: passed ? 0 : 1,
+                WarningCount: 0,
+                ErrorCount: passed ? 0 : 1,
+                Diagnostics: passed ? [] : [stdErr.Trim()],
+                DurationMs: sw.ElapsedMilliseconds,
+                Summary: passed ? stdOut.Trim() : $"exit={exitCode}: {stdErr.Trim()}");
+        }
+    }
 }
