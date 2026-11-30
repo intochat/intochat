@@ -840,13 +840,17 @@ internal sealed partial class EngineerFlow(
         await conversation.Seat(SeatId, EngineerSpecialist.For(Id.Key, candidate, inner.Instances.Length, model)).ConfigureAwait(true);
         var before = await conversation.Read().ConfigureAwait(true);
         await conversation.Say(prompt).ConfigureAwait(true);
-        var after = await conversation.Read().ConfigureAwait(true);
+        // The seat's run is the one this Say started: never a run that was there before it (a reseat's earlier run), so the run is
+        // not taken for ended because the previous turn ended.
         var priorIds = before.Runs.Select(static r => r.RunId).ToHashSet(StringComparer.Ordinal);
-        var runId = after.Active?.RunId
-            ?? after.Runs.LastOrDefault(r => !priorIds.Contains(r.RunId))?.RunId
-            ?? after.Runs.LastOrDefault()?.RunId
-            ?? string.Empty;
-        return inner.WithSeatRun(candidate, runId);
+        if (before.Active is { } previous) { priorIds.Add(previous.RunId); }
+        var after = await conversation.Read().ConfigureAwait(true);
+        var runId = after.Active is { } active && !priorIds.Contains(active.RunId)
+            ? active.RunId
+            : after.Runs.LastOrDefault(r => !priorIds.Contains(r.RunId))?.RunId;
+        return runId is null
+            ? throw new InvalidOperationException($"The @engineer seat of candidate {candidate} did not start a run.")
+            : inner.WithSeatRun(candidate, runId);
     }
 
     // The goal as the seat first reads it, with the brain context hydrated for the mission (working memory, the matching project

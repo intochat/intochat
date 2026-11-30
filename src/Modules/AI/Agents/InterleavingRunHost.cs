@@ -22,6 +22,9 @@ internal abstract class InterleavingRunHost<TState>(
     protected const int KeptRuns = 64;
 
     private CancellationTokenSource? _active;
+    // Completed when the active run's scope ends. The run writes its closing state before its scope ends, so an interleaved read can
+    // already show the conversation idle while the run is still finishing.
+    private TaskCompletionSource? _closed;
     private string? _cancelBeforeDrive;
     private bool _mutating;
     // The host's state as this activation holds it; the base's State is only what activation loaded.
@@ -173,6 +176,18 @@ internal abstract class InterleavingRunHost<TState>(
         }
     }
 
+    // A run that has written its end (no active run in the state) but whose scope has not ended yet is finishing: a command waits
+    // for it, briefly, instead of being refused as busy. A run still active in the state is not waited for.
+    protected async Task WhenFinishingRunEndedAsync()
+    {
+        if (_active is not null && ActiveRunOf(_state) is null && _closed is { } closed)
+        {
+            // A run that is only starting (its scope begun, its state not yet written) is not finishing: the wait ends and the
+            // command is refused as busy, as before.
+            await Task.WhenAny(closed.Task, Task.Delay(TimeSpan.FromSeconds(5))).ConfigureAwait(true);
+        }
+    }
+
     protected void EnsureIdle(string? message = null)
     {
         if (_active is not null || _mutating || ActiveRunOf(_state) is not null)
@@ -220,9 +235,11 @@ internal abstract class InterleavingRunHost<TState>(
             : CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
         // Set before the first await, so an interleaved command sees this run.
         _active = lifetime;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _closed = closed;
         if (_cancelBeforeDrive == runId) { lifetime.Cancel(); }
         _cancelBeforeDrive = null;
-        return new ActiveRunScope(this, timeout, lifetime, callerToken, $"The run exceeded its {timeoutDuration} timeout.");
+        return new ActiveRunScope(this, timeout, lifetime, callerToken, $"The run exceeded its {timeoutDuration} timeout.", closed);
     }
 
     protected async Task<ClosedRunFailure> FinalizeFailedRunAsync(
@@ -410,7 +427,8 @@ internal abstract class InterleavingRunHost<TState>(
         CancellationTokenSource timeout,
         CancellationTokenSource lifetime,
         CancellationToken callerToken,
-        string timedOutMessage) : IDisposable
+        string timedOutMessage,
+        TaskCompletionSource closed) : IDisposable
     {
         private bool _disposed;
 
@@ -441,6 +459,7 @@ internal abstract class InterleavingRunHost<TState>(
             End();
             lifetime.Dispose();
             timeout.Dispose();
+            closed.TrySetResult();
         }
     }
 }
