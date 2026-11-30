@@ -66,7 +66,7 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
     // (never crushed by hairline dividers inside narrow sidebars).
     if (node.level >= 6) {
       final eyebrowStyle = UiType.textStyle(
-        11,
+        12,
         weight: FontWeight.w700,
         color: c.muted,
         height: 1.3,
@@ -103,7 +103,7 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
 
     final style = switch (node.level) {
       <= 1 => UiType.displayStyle(
-        26,
+        28,
         weight: FontWeight.w700,
         color: c.strong,
       ).copyWith(letterSpacing: -0.55, height: 1.14),
@@ -113,7 +113,7 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
         color: c.strong,
       ).copyWith(letterSpacing: -0.40, height: 1.18),
       3 => UiType.displayStyle(
-        16,
+        15,
         weight: FontWeight.w600,
         color: c.strong,
       ).copyWith(letterSpacing: -0.25, height: 1.22),

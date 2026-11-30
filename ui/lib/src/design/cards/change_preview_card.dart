@@ -142,7 +142,7 @@ class ChangePreviewCard extends StatelessWidget {
               Text(
                 d.objectLabel.toUpperCase(),
                 style: UiType.textStyle(
-                  11,
+                  12,
                   weight: FontWeight.w700,
                   color: c.textMuted,
                 ),
@@ -407,7 +407,7 @@ class _FieldRowState extends State<_FieldRow> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: lit ? c.surfaceSunk : const Color(0x00000000),
+                    color: lit ? c.surfaceSunk : UiColors.transparent,
                     borderRadius: BorderRadius.circular(UiRadius.xs),
                   ),
                   child: Row(

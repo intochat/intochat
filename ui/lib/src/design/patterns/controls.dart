@@ -263,7 +263,7 @@ class UiTag extends StatelessWidget {
             const SizedBox(width: 4),
             Text(
               trailing!,
-              style: UiType.textStyle(11, color: c.textMuted, tnum: true),
+              style: UiType.textStyle(12, color: c.textMuted, tnum: true),
             ),
           ],
         ],
@@ -671,7 +671,7 @@ class _IcIconBtnState extends State<UiIconBtn> {
                 ? c.accentTint
                 : _hover
                 ? c.selectedOverlay
-                : const Color(0x00000000),
+                : UiColors.transparent,
             borderRadius: BorderRadius.circular(UiRadius.sm),
           ),
           child: Icon(
@@ -776,7 +776,7 @@ class _IcHoverHintState extends State<UiHoverHint> {
                     style: UiType.textStyle(
                       12,
                       weight: FontWeight.w500,
-                      color: const Color(0xFFFBFAF7),
+                      color: c.surfacePage,
                     ),
                   ),
                 ),

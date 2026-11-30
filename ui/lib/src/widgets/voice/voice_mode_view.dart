@@ -465,7 +465,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
                 Text(
                   caption.$2.trim(),
                   textAlign: TextAlign.center,
-                  style: UiType.textStyle(16, color: c.onInk, height: 1.5),
+                  style: UiType.textStyle(15, color: c.onInk, height: 1.5),
                 ),
               ],
             ),
@@ -527,7 +527,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
           Text(
             'TRANSCRIPT',
             style: UiType.textStyle(
-              11,
+              12,
               weight: FontWeight.w600,
               color: c.onInk.withValues(alpha: 0.7),
             ),

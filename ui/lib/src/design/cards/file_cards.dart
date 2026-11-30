@@ -118,7 +118,7 @@ class _FileChipState extends State<FileChip> {
                     style: UiType.textStyle(
                       12,
                       weight: FontWeight.w500,
-                      color: const Color(0xFFFBFAF7),
+                      color: c.surfacePage,
                     ),
                   ),
                 ),
@@ -375,7 +375,7 @@ class FileCard extends StatelessWidget {
                       child: Text(
                         'V${i + 1}',
                         style: UiType.textStyle(
-                          11,
+                          12,
                           weight: FontWeight.w700,
                           color: c.textBody,
                           tnum: true,
@@ -653,7 +653,7 @@ class _SaveToPickerState extends State<SaveToPicker> {
         children: [
           Text(
             'Save it here?',
-            style: UiType.displayStyle(17, color: c.textStrong),
+            style: UiType.displayStyle(15, color: c.textStrong),
           ),
           if (d.why != null) ...[
             const SizedBox(height: 4),
@@ -819,7 +819,7 @@ class _FolderOptionState extends State<_FolderOption> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
-                color: lit ? c.accent : const Color(0x00000000),
+                color: lit ? c.accent : UiColors.transparent,
                 borderRadius: BorderRadius.circular(UiRadius.xs),
               ),
               child: Row(

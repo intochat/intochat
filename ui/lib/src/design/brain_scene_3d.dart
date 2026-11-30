@@ -762,7 +762,7 @@ class _BrainScenePainter extends CustomPainter {
         colors: [
           colors.accent.withValues(alpha: colors.isDark ? 0.16 : 0.09),
           colors.ambientGlow.withValues(alpha: colors.isDark ? 0.06 : 0.03),
-          const Color(0x00000000),
+          UiColors.transparent,
         ],
         stops: const [0.0, 0.55, 1.0],
       ).createShader(Rect.fromCircle(center: center, radius: radius * 1.6));

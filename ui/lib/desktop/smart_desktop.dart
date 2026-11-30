@@ -596,7 +596,7 @@ class SmartDesktopState extends State<SmartDesktop> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: UiType.textStyle(
-                  11,
+                  12,
                   weight: FontWeight.w700,
                   color: c.textMuted,
                 ),
@@ -673,7 +673,7 @@ class SmartDesktopState extends State<SmartDesktop> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: UiType.textStyle(
-                  11,
+                  12,
                   weight: FontWeight.w700,
                   color: c.textMuted,
                 ),
@@ -747,7 +747,7 @@ class SmartDesktopState extends State<SmartDesktop> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: UiType.textStyle(
-                  11,
+                  12,
                   weight: FontWeight.w700,
                   color: c.textMuted,
                 ),
@@ -860,7 +860,7 @@ class _StickyWhiteboardCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: UiType.textStyle(
-                            10,
+                            12,
                             weight: FontWeight.w700,
                             color: pinned ? c.accent : c.textMuted,
                           ),
@@ -1023,7 +1023,7 @@ class _ThemePresetRowState extends State<_ThemePresetRow> {
               ),
               Text(
                 widget.preset.defaultBarLayout.label.split(' ').first,
-                style: UiType.textStyle(11, color: c.textMuted),
+                style: UiType.textStyle(12, color: c.textMuted),
               ),
             ],
           ),

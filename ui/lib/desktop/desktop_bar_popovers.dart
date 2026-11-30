@@ -320,7 +320,7 @@ class _ClockPopover extends StatelessWidget {
                     child: Text(
                       d,
                       style: UiType.textStyle(
-                        11,
+                        12,
                         weight: FontWeight.w600,
                         color: c.textSubtle,
                       ),

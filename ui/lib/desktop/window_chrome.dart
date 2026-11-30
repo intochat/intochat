@@ -837,7 +837,7 @@ class AppTestingMenuPopover extends StatelessWidget {
                     Text(
                       window.neuronUri,
                       style: UiType.textStyle(
-                        11,
+                        12,
                         color: c.textMuted,
                         tnum: true,
                       ),
@@ -882,7 +882,7 @@ class AppTestingMenuPopover extends StatelessWidget {
           Text(
             'EXECUTION MODE',
             style: UiType.textStyle(
-              10.5,
+              12,
               weight: FontWeight.w700,
               color: c.textMuted,
             ),
@@ -952,7 +952,7 @@ class AppTestingMenuPopover extends StatelessWidget {
           Text(
             'TESTING & SANDBOX CONTROLS',
             style: UiType.textStyle(
-              10.5,
+              12,
               weight: FontWeight.w700,
               color: c.textMuted,
             ),
@@ -1053,7 +1053,7 @@ class _TrafficLight extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: showGlyph
-                ? Icon(glyph, size: 8, color: const Color(0xB317140F))
+                ? Icon(glyph, size: 8, color: UiColors.of(context).ink.withValues(alpha: 0.7))
                 : null,
           ),
         ),

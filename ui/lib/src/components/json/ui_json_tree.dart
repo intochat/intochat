@@ -118,7 +118,7 @@ class _UiJsonTreeState extends State<UiJsonTree> {
         mainAxisSize: MainAxisSize.min,
         spacing: 6,
         children: [
-          Text('Not valid JSON', style: UiType.textStyle(11, color: c.muted)),
+          Text('Not valid JSON', style: UiType.textStyle(12, color: c.muted)),
           SelectableText(
             widget.json,
             style: UiType.tabularStyle(11.5, color: c.textBody),

@@ -266,7 +266,7 @@ class _UiImageViewerState extends State<UiImageViewer> {
               if (picture != null) ...[
                 Text(
                   '${(_zoom * 100).round()}% · $_rotation°',
-                  style: UiType.tabularStyle(11, color: c.muted),
+                  style: UiType.tabularStyle(12, color: c.muted),
                 ),
                 const SizedBox(width: 4),
                 tool(

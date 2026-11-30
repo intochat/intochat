@@ -441,7 +441,7 @@ class _StatusTray extends StatelessWidget {
                 Text(
                   stylePreset.label,
                   style: UiType.textStyle(
-                    11,
+                    12,
                     weight: FontWeight.w600,
                     color: c.textBody,
                   ),
@@ -544,7 +544,7 @@ class _StatusTray extends StatelessWidget {
                   child: Text(
                     '$notifications',
                     style: UiType.textStyle(
-                      10.5,
+                      12,
                       weight: FontWeight.w700,
                       color: c.onAccent,
                       tnum: true,

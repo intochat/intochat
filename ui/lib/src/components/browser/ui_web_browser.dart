@@ -305,7 +305,7 @@ final class BlockedEmbedCard extends StatelessWidget {
                         style: TextStyle(
                           color: scheme.onPrimary,
                           fontWeight: FontWeight.w700,
-                          fontSize: 18,
+                          fontSize: 20,
                         ),
                       ),
                     ),

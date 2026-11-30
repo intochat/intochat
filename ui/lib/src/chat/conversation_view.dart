@@ -1122,7 +1122,7 @@ class _OtherHumanMessageItem extends StatelessWidget {
                   child: Text(
                     _initials(displayName),
                     style: UiType.textStyle(
-                      11,
+                      12,
                       weight: FontWeight.w600,
                       color: c.accent,
                     ),

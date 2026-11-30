@@ -106,7 +106,7 @@ class RecordCard extends StatelessWidget {
             Text(
               d.name,
               style: UiType.textStyle(
-                17,
+                15,
                 weight: FontWeight.w700,
                 color: c.textStrong,
                 height: 1.3,

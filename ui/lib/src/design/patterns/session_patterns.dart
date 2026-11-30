@@ -57,7 +57,7 @@ class _UiSessionRowState extends State<UiSessionRow> {
       decoration: BoxDecoration(
         color: active
             ? c.surfaceCard
-            : (_hover ? c.hoverOverlay : const Color(0x00000000)),
+            : (_hover ? c.hoverOverlay : UiColors.transparent),
         borderRadius: BorderRadius.circular(UiRadius.sm),
         border: active ? Border.all(color: c.borderHairline) : null,
         boxShadow: active ? UiShadows.sm(c) : null,

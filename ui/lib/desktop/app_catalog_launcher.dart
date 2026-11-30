@@ -93,7 +93,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
                             Text(
                               'All Applications & Neurons (${widget.apps.length})',
                               style: UiType.textStyle(
-                                16,
+                                15,
                                 weight: FontWeight.w700,
                                 color: c.textStrong,
                               ),
@@ -277,7 +277,7 @@ class _AllAppsLauncherCardState extends State<_AllAppsLauncherCard> {
                       widget.spec.category,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: UiType.textStyle(11, color: c.textMuted),
+                      style: UiType.textStyle(12, color: c.textMuted),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -285,7 +285,7 @@ class _AllAppsLauncherCardState extends State<_AllAppsLauncherCard> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: UiType.textStyle(
-                        9.5,
+                        12,
                         weight: FontWeight.w600,
                         color: isArtCraft ? c.accent : c.textMuted,
                       ),

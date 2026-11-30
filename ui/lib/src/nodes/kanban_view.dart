@@ -190,7 +190,7 @@ class _Column extends StatelessWidget {
                     Text(
                       count,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: colors.textMuted,
                       ),
@@ -204,7 +204,7 @@ class _Column extends StatelessWidget {
                     child: Text(
                       'No cards',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: colors.textSubtle),
+                      style: TextStyle(fontSize: 12, color: colors.textSubtle),
                     ),
                   ),
                 for (final (index, item) in cards.indexed) ...[
@@ -301,7 +301,7 @@ class _Card extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: TextStyle(fontSize: 11, color: colors.textMuted),
+                    style: TextStyle(fontSize: 12, color: colors.textMuted),
                   ),
                 ],
                 if (tag.isNotEmpty || assignee.isNotEmpty) ...[
@@ -321,7 +321,7 @@ class _Card extends StatelessWidget {
                           child: Text(
                             tag,
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: colors.accent,
                             ),
@@ -332,7 +332,7 @@ class _Card extends StatelessWidget {
                         Text(
                           assignee,
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 12,
                             color: colors.textMuted,
                           ),
                         ),
