@@ -28,7 +28,8 @@ internal sealed record EngineerInstance(
     SelfReviewReport? SelfReview = null,
     int SelfReviewRepairAttempts = 0,
     string[]? Touched = null,
-    int FailedBuilds = 0)
+    int FailedBuilds = 0,
+    bool LiveEnvironmentMissing = false)
 {
     [JsonIgnore]
     public string EffectiveStrategy => string.IsNullOrWhiteSpace(Strategy)

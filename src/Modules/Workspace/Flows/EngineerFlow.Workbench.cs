@@ -78,6 +78,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             Commit = committed,
             Build = null,
             Live = null,
+            LiveEnvironmentMissing = false,
             SelfReview = null,
             Status = "implemented",
             FailureDetail = null,
@@ -124,12 +125,15 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         var report = await liveVerifier.VerifyLiveAsync(LiveRequest(lease.TreePath, inner.Goal, changed, instance.Commit.Commit.Value), ct).ConfigureAwait(true);
         if (EngineerLiveVerifier.EnvironmentMissing(report))
         {
-            // Not checked is not failed: nothing is recorded, and the gate stays closed until there is something to check against.
-            return View(inner, "there is no live environment to check against right now; try again later");
+            // Not checked is not failed and not passed: the candidate records that it waits for a live environment, the approval
+            // gate stays closed, and when the seats end the run waits on work and says to this seat again at the recheck.
+            var waiting = instance with { LiveEnvironmentMissing = true, Live = null };
+            return await SaveCandidate(inner, waiting, $"live-verify waits on candidate {candidate}: there is no live environment to check against; the run checks again in {LiveEnvironmentRecheck.TotalMinutes:0} minutes.").ConfigureAwait(true);
         }
 
         var updated = (instance with
         {
+            LiveEnvironmentMissing = false,
             Live = report,
             Status = report.Succeeded ? "verified" : "failed",
             FailureDetail = report.Succeeded ? null : report.Summary,
