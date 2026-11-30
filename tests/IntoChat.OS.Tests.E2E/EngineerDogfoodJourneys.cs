@@ -146,7 +146,8 @@ public sealed class EngineerDogfoodJourneys
             for (var idx = 0; idx < 2; idx++)
             {
                 var inst = instances[idx];
-                Assert.Equal("verified", inst.GetProperty("status").GetString());
+                // Every candidate passed its gates and its seat asked for approval: the run marked it ready.
+                Assert.Equal("ready", inst.GetProperty("status").GetString());
                 Assert.True(inst.GetProperty("build").GetProperty("succeeded").GetBoolean());
                 Assert.True(inst.GetProperty("build").GetProperty("dotnetBuildPassed").GetBoolean());
                 Assert.Equal(0, inst.GetProperty("build").GetProperty("warningCount").GetInt32());

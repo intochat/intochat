@@ -129,23 +129,21 @@ public sealed class InoToEngineerDelegationJourneys
         Assert.Equal("work", awaiting.CurrentStage);
         Assert.Empty(calls.All);
 
-        // A person may call the run's tools directly, but the plan gate refuses any edit before ratification; Ino's conversation is
-        // not one of the run's seats, so the workbench refuses it outright.
+        // Before ratification the run has prepared no worktree and seated nobody, so nothing can be edited: even a person calling
+        //    the run's tools directly is refused, and Ino's own conversation is not one of the run's seats, so the workbench refuses
+        //    it outright.
+        Assert.Empty(awaiting.Instances);
+        Assert.Empty(await Instances(os, started.FlowId));
         var edits = os.Get<IWorktreeEdits>(NeuronId.Parse(started.FlowId));
         var beforeRatification = await Assert.ThrowsAnyAsync<Exception>(() => edits.WriteFile(0, CalculatorPath, "namespace MathKit;"));
-        Assert.Contains(Gate.PlanRatified, beforeRatification.Message, StringComparison.Ordinal);
+        Assert.True(beforeRatification.Message.Contains(Gate.NoWorktree, StringComparison.Ordinal), beforeRatification.ToString());
         using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), brain, conversation: "main")))
         {
             var foreign = await Assert.ThrowsAnyAsync<Exception>(() => os.Get<IEngineerWorkbench>(NeuronId.Parse(started.FlowId)).Commit(0, "not my run"));
-            Assert.Contains(Gate.OwnConversation, foreign.Message, StringComparison.Ordinal);
+            Assert.True(foreign.Message.Contains(Gate.OwnConversation, StringComparison.Ordinal), foreign.ToString());
         }
 
-        foreach (var inst in await Instances(os, started.FlowId))
-        {
-            var tree = inst.GetProperty("lease").GetProperty("treePath").GetString()!;
-            Assert.Equal(Calculator.ReplaceLineEndings("\n"), File.ReadAllText(Path.Combine(tree, CalculatorPath)).ReplaceLineEndings("\n").TrimEnd());
-        }
-
+        Assert.Empty(calls.All);
         _ = await runs.RatifyEngineerPlan(started.FlowId, ct: Ct);
 
         // 3. Ratified: both seats work in turn, Release build, OTel/Trace/IScreen live-verify, and the best candidate waits at approval-gate.
@@ -198,7 +196,7 @@ public sealed class InoToEngineerDelegationJourneys
             for (var idx = 0; idx < 2; idx++)
             {
                 var inst = instances[idx];
-                Assert.Equal("verified", inst.GetProperty("status").GetString());
+                Assert.Equal("ready", inst.GetProperty("status").GetString());
                 Assert.True(inst.GetProperty("build").GetProperty("succeeded").GetBoolean());
                 var live = inst.GetProperty("live");
                 Assert.True(live.GetProperty("succeeded").GetBoolean());

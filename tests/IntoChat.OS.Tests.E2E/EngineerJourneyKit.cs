@@ -187,6 +187,7 @@ internal static class EngineerJourneyKit
     {
         public const string OwnConversation = "only this run's own Engineer conversation calls its workbench";
         public const string PlanRatified = "a person has not ratified the plan yet";
+        public const string NoWorktree = "has no worktree on this run";
         public const string CandidateCommitted = "has no commit yet";
         public const string BuildNotRun = "build-and-test has not run for the head commit";
         public const string LiveFailed = "live verification failed for the head commit";

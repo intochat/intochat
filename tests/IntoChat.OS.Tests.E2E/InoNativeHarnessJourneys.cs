@@ -139,7 +139,8 @@ public sealed class InoNativeHarnessJourneys
         Assert.True(
             waitingAtGate.Status == FlowStatus.Waiting && waitingAtGate.CurrentStage == "approval-gate",
             $"Expected mission to park at approval-gate, got {waitingAtGate.Status} ({waitingAtGate.CurrentStage}): {waitingAtGate.SummaryText}");
-        script.Script.ShouldBeFinished();
+        var unfinished = Record.Exception(script.Script.ShouldBeFinished);
+        Assert.True(unfinished is null, $"{unfinished?.Message}\n{waitingAtGate.SummaryText}\n{Transcript(script)}\n=== model calls ===\n{ModelTranscript(calls)}");
 
         // The working-memory brief was hydrated into every seat's context, and the seat read the ratified slices.
         Assert.NotEmpty(calls.All);
@@ -325,6 +326,11 @@ public sealed class InoNativeHarnessJourneys
     // Every call the scripted seat made and what it read back, for a failure message.
     private static string Transcript(EngineerSpecialistScript script)
         => string.Join("\n---\n", script.Script.Calls.Select(static c => $"{c.Name}({c.ArgumentsJson}) -> {c.ResultText}"));
+
+    // Every model turn: how many tools it was offered, the first line of its instructions and the last message it read.
+    private static string ModelTranscript(ModelCalls calls)
+        => string.Join("\n", calls.All.Select(static c =>
+            $"[{c.Tools.Length} tools] {(c.Instructions ?? string.Empty).Split('\n')[0]} | last {c.Messages.LastOrDefault()?.Role}: {(c.Messages.LastOrDefault()?.Text ?? string.Empty).Split('\n')[0]}"));
 
     // The run drafts the two disjoint slices and the cleanup target here; the person ratifies them.
     private sealed class DisjointTwoSlicePlanner : IEngineerPlanner
