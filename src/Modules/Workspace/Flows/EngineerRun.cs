@@ -28,7 +28,8 @@ internal sealed record EngineerInstance(
     SelfReviewReport? SelfReview = null,
     int SelfReviewRepairAttempts = 0,
     string[]? Touched = null,
-    int FailedBuilds = 0)
+    int FailedBuilds = 0,
+    bool LiveEnvironmentMissing = false)
 {
     [JsonIgnore]
     public string EffectiveStrategy => string.IsNullOrWhiteSpace(Strategy)
@@ -102,7 +103,9 @@ internal sealed record EngineerRun
         string[]? seatRunIds = null,
         int[]? escalatedCandidates = null,
         string? workFailure = null,
-        bool pauseAtApprovalGate = false)
+        bool pauseAtApprovalGate = false,
+        string? actsForPrincipal = null,
+        string? actsForAccount = null)
     {
         RunId = runId ?? string.Empty;
         Repository = repository;
@@ -128,6 +131,8 @@ internal sealed record EngineerRun
         EscalatedCandidates = escalatedCandidates ?? [];
         WorkFailure = workFailure;
         PauseAtApprovalGate = pauseAtApprovalGate;
+        ActsForPrincipal = actsForPrincipal;
+        ActsForAccount = actsForAccount;
     }
 
     public string RunId { get; private init; } = string.Empty;
@@ -183,8 +188,27 @@ internal sealed record EngineerRun
     // A Paired-PC run stops at the approval gate: it raises no confirmation there, and Cloud publishes.
     public bool PauseAtApprovalGate { get; private init; }
 
+    // The person the run was started for, read from the kernel-stamped caller of its start; the seats act for this person.
+    public string? ActsForPrincipal { get; private init; }
+
+    public string? ActsForAccount { get; private init; }
+
+    public EngineerRun WithActsFor(DigitalBrain.Access.Actor.Person person)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        return this with { ActsForPrincipal = person.Principal, ActsForAccount = person.Account };
+    }
+
     [JsonIgnore]
     public int SelectedCandidateIndex => SelectedInstanceIndex;
+
+    // The run holds a drafted plan that a person has to ratify before any seat works.
+    [JsonIgnore]
+    public bool AwaitsPlanRatification => RequirePlanRatification && Plan is not null && RatifiedPlan is not { Ratified: true };
+
+    // The run asked a person to approve a commit and has not published it yet.
+    [JsonIgnore]
+    public bool AwaitsApproval => Approval is { PlanId.Length: > 0 } && string.IsNullOrWhiteSpace(Publication?.PushedRef);
 
     [JsonIgnore]
     public bool IsInitialized => Repository is not null && !string.IsNullOrWhiteSpace(Goal);
