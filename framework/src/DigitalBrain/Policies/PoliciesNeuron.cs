@@ -12,9 +12,6 @@ namespace DigitalBrain.Limits;
 [Neuron("policies")]
 public sealed class PoliciesNeuron : Neuron<PoliciesState>, IPolicies
 {
-    // Promises are the person's: an app, or a call through the app proxy, can neither propose nor retire one.
-    private const string PersonOnly = "An app cannot propose or retire a promise; promises are the person's.";
-
     /// <inheritdoc />
     public async Task<ProposalOutcome> Propose(PolicyRule rule, CancellationToken ct = default)
     {
@@ -152,4 +149,7 @@ public sealed class PoliciesNeuron : Neuron<PoliciesState>, IPolicies
 
     private IReadOnlyList<ActionDescriptor> DeclaredActions
         => Seat.Services.GetService(typeof(IReadOnlyList<ActionDescriptor>)) as IReadOnlyList<ActionDescriptor> ?? [];
+
+    // Promises are the person's: an app, or a call through the app proxy, can neither propose nor retire one.
+    private const string PersonOnly = "An app cannot propose or retire a promise; promises are the person's.";
 }
