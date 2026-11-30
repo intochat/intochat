@@ -1,204 +1,268 @@
 using System.Diagnostics;
-using System.Text.Json;
-using DigitalBrain;
 using DigitalBrain.Flows;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Flows;
 
+// The deterministic local self-review gates approval: a head commit with a blocking finding is never offered to a person. The
+// specialist repairs it with a new commit, which clears every earlier result, so build, live and self-review run again for it.
 public sealed class EngineerFlowSelfReviewFacts : IDisposable
 {
-    private readonly string _root;
+    private const string Path = "code/Worker.cs";
 
-    public EngineerFlowSelfReviewFacts()
-    {
-        _root = Path.Combine(Path.GetTempPath(), "intochat-eng-selfreview-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(_root);
-    }
+    private const string Clean = """
+        namespace Demo;
+
+        public static class Worker
+        {
+            public static int Execute(int x) => x + 1;
+        }
+        """;
+
+    private const string Swallows = """
+        using System;
+
+        namespace Demo;
+
+        public static class Worker
+        {
+            public static int Execute(int x)
+            {
+                try { return x + 1; }
+                catch (Exception) { }
+                return x;
+            }
+        }
+        """;
+
+    private const string Repaired = """
+        using System;
+
+        namespace Demo;
+
+        public static class Worker
+        {
+            public static int Execute(int x) => checked(x + 1);
+        }
+        """;
+
+    private static string LeaksSecret(int attempt) => $$"""
+        namespace Demo;
+
+        public static class Worker
+        {
+            // Attempt {{attempt}}
+            public const string Token = "{{string.Concat("ghp", "_", new string('b', 36))}}";
+            public static int Execute(int x) => x + 1;
+        }
+        """;
+
+    private static readonly string SelfReview = EngineerSpecialistScript.Workbench + "self_review";
+    private static readonly string RequestApproval = EngineerSpecialistScript.Workbench + "request_approval";
+    private static readonly string Commit = EngineerSpecialistScript.Workbench + "commit";
+
+    private readonly EngineerRunsKit _kit = new("eng-selfreview");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public void Dispose()
+    public void Dispose() => _kit.Dispose();
+
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task A_clean_diff_passes_self_review_and_reaches_approval(NeuronRuntimeKind kind)
     {
-        try
+        var live = new CountingLiveVerifier();
+        var specialist = new EngineerSpecialistScript("engsr01").Implements(0, Path, Clean, "Added Execute.").Done();
+        await using var fixture = Fixture(kind, "clean", specialist, live);
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var run = await Begin(runtime, specialist);
+
+        var waiting = await EngineerRunsKit.Settled(run.Flows, run.FlowId);
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, EngineerRunsKit.Describe(waiting, specialist));
+        specialist.Script.ShouldBeFinished();
+        Assert.Equal(1, live.CallCount);
+
+        var summary = await run.Runs.InspectEngineerRun(run.FlowId, Ct);
+        Assert.False(summary.SelfReview!.HasBlocking);
+        Assert.True(summary.Receipt!.SelfReviewPassed);
+        Assert.True(summary.Receipt.LiveVerified);
+        Assert.Contains(summary.DiagnosticsAndTraces, line => line.Contains("self-review · passed", StringComparison.Ordinal));
+
+        await run.Flows.Cancel(run.FlowId, "test cleanup", Ct);
+    }
+
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task A_swallowed_exception_refuses_approval_until_a_fix_commit_passes_every_gate_again(NeuronRuntimeKind kind)
+    {
+        var live = new CountingLiveVerifier();
+        var build = new CountingBuildVerifier();
+        var specialist = new EngineerSpecialistScript("engsr02")
+            .WriteFile(0, Path, Swallows).Commit(0, "Added Execute.").Build(0).VerifyLive(0).SelfReview(0)
+            .RequestApproval(0)
+            .WriteFile(0, Path, Repaired).Commit(0, "Execute no longer swallows.")
+            // The fix commit cleared the old commit's results: approval is refused until they ran for the new head.
+            .RequestApproval(0)
+            .Build(0).VerifyLive(0).SelfReview(0).RequestApproval(0)
+            .Done();
+        await using var fixture = Fixture(kind, "repair", specialist, live, build);
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var run = await Begin(runtime, specialist);
+
+        var waiting = await EngineerRunsKit.Settled(run.Flows, run.FlowId);
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, EngineerRunsKit.Describe(waiting, specialist));
+        specialist.Script.ShouldBeFinished();
+
+        Assert.Contains("HR-Swallow", specialist.Results(SelfReview)[0], StringComparison.Ordinal);
+        var approvals = specialist.Results(RequestApproval);
+        Assert.Equal(3, approvals.Count);
+        Assert.Contains("self-review found 1 blocking finding", approvals[0], StringComparison.Ordinal);
+        Assert.Contains("build-and-test has not run for the head commit", approvals[1], StringComparison.Ordinal);
+        Assert.Equal(2, build.Calls);
+        Assert.Equal(2, live.CallCount);
+
+        var summary = await run.Runs.InspectEngineerRun(run.FlowId, Ct);
+        Assert.False(summary.SelfReview!.HasBlocking);
+        Assert.True(summary.Receipt!.LiveVerified);
+        Assert.Equal(1, Assert.Single(summary.Instances).SelfReviewRepairAttempts);
+        var head = Assert.Single((await EngineerRunsKit.Run(run.Runtime, run.FlowId)).Instances);
+        Assert.Contains("checked(x + 1)", head.Commit!.HostRenderedDiff, StringComparison.Ordinal);
+        Assert.EndsWith(":" + head.Commit.Commit.Value, waiting.ConfirmationPlanId, StringComparison.Ordinal);
+
+        await run.Flows.Cancel(run.FlowId, "test cleanup", Ct);
+    }
+
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task A_repaired_commit_whose_live_check_fails_is_not_offered_for_approval(NeuronRuntimeKind kind)
+    {
+        var live = new CountingLiveVerifier(failAfterFirstCall: true);
+        var specialist = new EngineerSpecialistScript("engsr04")
+            .WriteFile(0, Path, Swallows).Commit(0, "Added Execute.").Build(0).VerifyLive(0).SelfReview(0)
+            .WriteFile(0, Path, Repaired).Commit(0, "Execute no longer swallows.").Build(0).VerifyLive(0).SelfReview(0)
+            .RequestApproval(0)
+            .Done();
+        await using var fixture = Fixture(kind, "repair-live-fail", specialist, live);
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var run = await Begin(runtime, specialist);
+
+        var failed = await EngineerRunsKit.Settled(run.Flows, run.FlowId);
+        Assert.True(failed.Status == FlowStatus.Failed, EngineerRunsKit.Describe(failed, specialist));
+        specialist.Script.ShouldBeFinished();
+        Assert.Equal(2, live.CallCount);
+        Assert.Contains("live verification failed for the head commit", Assert.Single(specialist.Results(RequestApproval)), StringComparison.Ordinal);
+        Assert.Contains("Post-repair live verify failed", failed.Detail, StringComparison.Ordinal);
+        Assert.Empty((await EngineerRunsKit.Inbox(run.Runtime).Read()).Pending);
+    }
+
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task An_unfixed_secret_is_never_offered_and_the_repair_budget_ends_the_commits(NeuronRuntimeKind kind)
+    {
+        var specialist = new EngineerSpecialistScript("engsr03");
+        for (var attempt = 1; attempt <= 1 + EngineerFlow.MaxSelfReviewRepairRounds; attempt++)
         {
-            if (Directory.Exists(_root))
+            specialist.WriteFile(0, Path, LeaksSecret(attempt)).Commit(0, $"Attempt {attempt}.").SelfReview(0);
+        }
+
+        specialist.WriteFile(0, Path, LeaksSecret(99)).Commit(0, "One more.").RequestApproval(0).Done("The token is still there.");
+        await using var fixture = Fixture(kind, "fail-closed", specialist, new CountingLiveVerifier());
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var run = await Begin(runtime, specialist);
+
+        var failed = await EngineerRunsKit.Settled(run.Flows, run.FlowId);
+        Assert.True(failed.Status == FlowStatus.Failed, EngineerRunsKit.Describe(failed, specialist));
+        specialist.Script.ShouldBeFinished();
+        Assert.Contains("LocalSelfReview blocked", failed.Detail, StringComparison.Ordinal);
+        Assert.Contains(LocalSelfReview.SecretRuleId, failed.Detail, StringComparison.Ordinal);
+
+        // Every review found the secret; after the budget the commit itself is refused and approval was never asked for.
+        Assert.All(specialist.Results(SelfReview), result => Assert.Contains(LocalSelfReview.SecretRuleId, result, StringComparison.Ordinal));
+        Assert.Contains("self-review repair budget is spent", specialist.Results(Commit)[^1], StringComparison.Ordinal);
+        Assert.Contains("blocking finding", Assert.Single(specialist.Results(RequestApproval)), StringComparison.Ordinal);
+        Assert.Empty((await EngineerRunsKit.Inbox(run.Runtime).Read()).Pending);
+        var state = await EngineerRunsKit.Run(run.Runtime, run.FlowId);
+        Assert.Null(state.Approval);
+        Assert.Equal(1 + EngineerFlow.MaxSelfReviewRepairRounds, Assert.Single(state.Instances).SelfReviewRepairAttempts);
+    }
+
+    private EngineerRunsKit.Fixture Fixture(NeuronRuntimeKind kind, string name, EngineerSpecialistScript specialist, ILiveVerifier live, IWorkspaceSandbox? build = null)
+        => new(CreateWorkTree(name + "-" + kind), build ?? new CountingBuildVerifier(), live, specialist, new WorkerPlanner());
+
+    private static async Task<StartedRun> Begin(INeuronRuntime runtime, EngineerSpecialistScript specialist)
+    {
+        var runs = runtime.Get<IEngineerRuns>(IEngineerRuns.Key(runtime.Brain.Value));
+        var started = await runs.StartEngineerRun(new EngineerDelegationRequest(RepoSlug: "os", Goal: "Add Execute helper", RunId: specialist.RunKey), Ct);
+        Assert.True(started.Ok, started.SummaryText);
+        return new StartedRun(runtime, runs, runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value)), started.FlowId);
+    }
+
+    private sealed record StartedRun(INeuronRuntime Runtime, IEngineerRuns Runs, IFlows Flows, string FlowId);
+
+    // A repository whose only file is code/Worker.cs.
+    private WorkTreeService CreateWorkTree(string name)
+    {
+        var root = System.IO.Path.Combine(_kit.Root, name);
+        var bareOrigin = System.IO.Path.Combine(root, "origin.git");
+        var checkout = System.IO.Path.Combine(root, "source-repo");
+        var home = System.IO.Path.Combine(root, "home");
+        Directory.CreateDirectory(bareOrigin);
+        Directory.CreateDirectory(System.IO.Path.Combine(checkout, "code"));
+        Directory.CreateDirectory(home);
+        EngineerRunsKit.Git(bareOrigin, "init", "--bare", "--initial-branch=main");
+        EngineerRunsKit.Git(checkout, "init", "--initial-branch=main");
+        EngineerRunsKit.Git(checkout, "config", "user.name", "Repo Owner");
+        EngineerRunsKit.Git(checkout, "config", "user.email", "owner@example.test");
+        File.WriteAllText(System.IO.Path.Combine(checkout, "code", "Worker.cs"), """
+            namespace Demo;
+
+            public static class Worker
             {
-                foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
-                {
-                    try { File.SetAttributes(file, FileAttributes.Normal); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                }
-
-                Directory.Delete(_root, recursive: true);
+                public static int Execute(int x) => x;
             }
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+            """);
+        EngineerRunsKit.Git(checkout, "add", ".");
+        EngineerRunsKit.Git(checkout, "commit", "-m", "Initial commit");
+        EngineerRunsKit.Git(checkout, "remote", "add", "origin", bareOrigin);
+        EngineerRunsKit.Git(checkout, "push", "-u", "origin", "main");
+        var workTree = new WorkTreeService(options: new WorkTreeOptions { HomeDirectory = home, VerifyFormatting = false });
+        workTree.RegisterRepository(new RegisteredRepository("os", checkout, DefaultBaseBranch: "main"));
+        return workTree;
     }
 
-    private sealed class SelfReviewFixture(
-        IWorkTree workTree,
-        IEngineerPlanner planner,
-        IEngineeringHarness harness,
-        IWorkspaceSandbox buildVerifier,
-        ILiveVerifier liveVerifier) : BothRuntimesFixture
+    // One slice that owns code/Worker.cs: the specialist's writes are confined to it.
+    private sealed class WorkerPlanner : IEngineerPlanner
     {
-        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
-
-        protected override void ConfigureSilo(IServiceCollection services)
-        {
-            services.AddJournalPayloads(typeof(IFlows).Assembly);
-            services.AddJournalPayloads(typeof(AppsModule).Assembly);
-            services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
-            services.AddJournalPayloads(typeof(FlowStarted).Assembly);
-            services.AddJournalPayloads(typeof(TestFlow).Assembly);
-            services.TryAddSingleton(TimeProvider.System);
-            services.AddSingleton(workTree);
-            services.AddSingleton(planner);
-            services.AddSingleton(harness);
-            services.AddSingleton(buildVerifier);
-            services.AddSingleton(liveVerifier);
-            services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
-            services.AddEngineering();
-        }
+        public Task<EngineerTaskPlan> PlanAsync(string repositoryId, string goal, IReadOnlyList<string> allowedExtensions, int maxChangedFiles, CancellationToken ct = default)
+            => Task.FromResult(new EngineerTaskPlan(goal, "Update Worker.cs cleanly.", "Approved.", [],
+                [new("t1", "Update Worker", "csharp", [Path], [], "Add Execute method to Worker.")]));
     }
 
-    private sealed class SingleTaskPlanner : IEngineerPlanner
+    private sealed class CountingBuildVerifier : IWorkspaceSandbox
     {
-        public Task<EngineerTaskPlan> PlanAsync(
-            string repositoryId,
-            string goal,
-            IReadOnlyList<string> allowedExtensions,
-            int maxChangedFiles,
-            CancellationToken ct = default)
-        {
-            return Task.FromResult(new EngineerTaskPlan(
-                Goal: goal,
-                ArchitectureSummary: "Update Worker.cs cleanly.",
-                CriticReview: "Approved.",
-                Transcript: [],
-                Tasks:
-                [
-                    new(
-                        Id: "t1",
-                        Title: "Update Worker",
-                        Language: "csharp",
-                        TargetFiles: ["code/Worker.cs"],
-                        DependsOn: [],
-                        Instructions: "Add Execute method to Worker."),
-                ]));
-        }
-    }
-
-    private enum HarnessBehavior
-    {
-        CleanFirstTry,
-        SwallowThenFixOnRepair,
-        AlwaysViolatesSecret,
-    }
-
-    private sealed class ScriptedSelfReviewHarness(HarnessBehavior behavior) : IEngineeringHarness
-    {
-        private readonly List<EngineeringHarnessRequest> _requests = [];
         private int _calls;
 
-        public EngineeringHarnessKind Kind => EngineeringHarnessKind.InoNative;
-
-        public IReadOnlyList<EngineeringHarnessRequest> Requests => _requests;
-
-        public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
-
-        public async Task<EngineeringHarnessResult> ExecuteAsync(
-            EngineeringHarnessRequest request,
-            Func<OperationProgressed, Task>? onProgress = null,
-            CancellationToken ct = default)
-        {
-            var callNumber = Interlocked.Increment(ref _calls);
-            lock (_requests)
-            {
-                _requests.Add(request);
-            }
-
-            var target = Path.Combine(request.WorktreePath, "code", "Worker.cs");
-            var code = behavior switch
-            {
-                HarnessBehavior.CleanFirstTry => """
-                    namespace Demo;
-
-                    public static class Worker
-                    {
-                        public static int Execute(int x) => x + 1;
-                    }
-                    """,
-                HarnessBehavior.SwallowThenFixOnRepair when callNumber == 1 => """
-                    using System;
-
-                    namespace Demo;
-
-                    public static class Worker
-                    {
-                        public static int Execute(int x)
-                        {
-                            try { return x + 1; }
-                            catch (Exception) { }
-                            return x;
-                        }
-                    }
-                    """,
-                HarnessBehavior.SwallowThenFixOnRepair => """
-                    using System;
-
-                    namespace Demo;
-
-                    public static class Worker
-                    {
-                        public static int Execute(int x) => checked(x + 1);
-                    }
-                    """,
-                HarnessBehavior.AlwaysViolatesSecret => $$"""
-                    namespace Demo;
-
-                    public static class Worker
-                    {
-                        // Attempt {{callNumber}}
-                        public const string Token = "{{string.Concat("ghp", "_", new string('b', 36))}}";
-                        public static int Execute(int x) => x + 1;
-                    }
-                    """,
-                _ => throw new InvalidOperationException(),
-            };
-
-            await File.WriteAllTextAsync(target, code, ct).ConfigureAwait(false);
-
-            var slices = (request.RatifiedPlan?.Slices ?? [])
-                .Select(static s => s with { Status = "completed", Percent = 100 })
-                .ToArray();
-            return new EngineeringHarnessResult(
-                Succeeded: true,
-                Harness: EngineeringHarnessKind.InoNative,
-                Summary: $"Harness attempt #{callNumber}",
-                ModelId: "scripted-self-review-model",
-                TouchedFiles: ["code/Worker.cs"],
-                DeletedFiles: [],
-                CompletedSlices: slices,
-                ProgressEvents: []);
-        }
-    }
-
-    private sealed class PassingBuildVerifier : IWorkspaceSandbox
-    {
         public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
 
+        public int Calls => Volatile.Read(ref _calls);
+
         public Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
-            => Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(true, true, true, true, 2, 0, 0, 0, [], 5, "Build & tests passed."));
+        {
+            Interlocked.Increment(ref _calls);
+            return Task.FromResult<EngineerBuildReport?>(new EngineerBuildReport(true, true, true, true, 2, 0, 0, 0, [], 5, "Build & tests passed."));
+        }
     }
 
     private sealed class CountingLiveVerifier(bool failAfterFirstCall = false) : ILiveVerifier
@@ -210,211 +274,9 @@ public sealed class EngineerFlowSelfReviewFacts : IDisposable
         public Task<EngineerLiveReport> VerifyLiveAsync(string worktreePath, string goal, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
         {
             var call = Interlocked.Increment(ref _calls);
-            if (failAfterFirstCall && call > 1)
-            {
-                return Task.FromResult(new EngineerLiveReport(
-                    Succeeded: false,
-                    HostHealthy: true,
-                    McpProbesPassed: false,
-                    PlaywrightPassed: false,
-                    Http4xxCount: 0,
-                    Http5xxCount: 1,
-                    ErrorSpanCount: 1,
-                    ErrorLogCount: 0,
-                    Probes: [],
-                    TraceSummaries: [],
-                    Summary: $"Post-repair live verify failed on check #{call}."));
-            }
-
-            return Task.FromResult(new EngineerLiveReport(true, true, true, true, 0, 0, 0, 0, [], [], $"Live verify green on check #{call}."));
+            return Task.FromResult(failAfterFirstCall && call > 1
+                ? new EngineerLiveReport(false, true, false, false, 0, 1, 1, 0, [], [], $"Post-repair live verify failed on check #{call}.")
+                : new EngineerLiveReport(true, true, true, true, 0, 0, 0, 0, [], [], $"Live verify green on check #{call}."));
         }
-    }
-
-    private WorkTreeService CreateWorkTreeService(string subName)
-    {
-        var subRoot = Path.Combine(_root, subName);
-        var bareOrigin = Path.Combine(subRoot, "origin.git");
-        var checkout = Path.Combine(subRoot, "source-repo");
-        var home = Path.Combine(subRoot, "home");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(checkout);
-        Directory.CreateDirectory(home);
-
-        RunGit(bareOrigin, ["init", "--bare", "--initial-branch=main"]);
-        RunGit(checkout, ["init", "--initial-branch=main"]);
-        RunGit(checkout, ["config", "user.name", "Repo Owner"]);
-        RunGit(checkout, ["config", "user.email", "owner@example.test"]);
-
-        Directory.CreateDirectory(Path.Combine(checkout, "code"));
-        File.WriteAllText(Path.Combine(checkout, "code", "Worker.cs"), """
-            namespace Demo;
-
-            public static class Worker
-            {
-                public static int Execute(int x) => x;
-            }
-            """);
-
-        RunGit(checkout, ["add", "."]);
-        RunGit(checkout, ["commit", "-m", "Initial commit"]);
-        RunGit(checkout, ["remote", "add", "origin", bareOrigin]);
-        RunGit(checkout, ["push", "-u", "origin", "main"]);
-
-        var wt = new WorkTreeService(options: new WorkTreeOptions
-        {
-            HomeDirectory = home,
-            VerifyFormatting = false,
-        });
-        wt.RegisterRepository(new RegisteredRepository("os", checkout, DefaultBaseBranch: "main"));
-        return wt;
-    }
-
-    [Fact]
-    public async Task EngineerFlow_CleanDiffPassesLocalSelfReviewToApprovalGate()
-    {
-        var workTree = CreateWorkTreeService("clean");
-        var harness = new ScriptedSelfReviewHarness(HarnessBehavior.CleanFirstTry);
-        var liveVerifier = new CountingLiveVerifier();
-
-        await using var fixture = new SelfReviewFixture(workTree, new SingleTaskPlanner(), harness, new PassingBuildVerifier(), liveVerifier);
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = runtime.As(Who.Person);
-
-        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-        var startJson = JsonSerializer.Serialize(new { runId = "engsr01", repository = "os", goal = "Add Execute helper", instanceCount = 1 }, EngineerFlow.Json);
-        var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Clean Self Review", null, startJson, Ct, flowId: "engsr01");
-
-        var waiting = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-
-        Assert.Equal(FlowStatus.Waiting, waiting.Status);
-        Assert.Equal("approval-gate", waiting.WaitingStep);
-        Assert.Single(harness.Requests);
-        Assert.Equal(1, liveVerifier.CallCount);
-
-        var runs = runtime.Get<IEngineerRuns>(IEngineerRuns.Key(runtime.Brain.Value));
-        var summary = await runs.InspectEngineerRun(flowId, Ct);
-        Assert.NotNull(summary.SelfReview);
-        Assert.False(summary.SelfReview!.HasBlocking);
-        Assert.NotNull(summary.Receipt);
-        Assert.True(summary.Receipt!.SelfReviewPassed);
-        Assert.True(summary.Receipt.LiveVerified);
-        Assert.Contains(summary.DiagnosticsAndTraces, line => line.Contains("self-review · passed", StringComparison.Ordinal));
-
-        await flows.Cancel(flowId, "test cleanup", Ct);
-    }
-
-    [Fact]
-    public async Task EngineerFlow_SwallowViolationTriggersAutoRepairAndReRunsLiveVerifyBeforeApprovalGate()
-    {
-        var workTree = CreateWorkTreeService("repair");
-        var harness = new ScriptedSelfReviewHarness(HarnessBehavior.SwallowThenFixOnRepair);
-        var liveVerifier = new CountingLiveVerifier();
-
-        await using var fixture = new SelfReviewFixture(workTree, new SingleTaskPlanner(), harness, new PassingBuildVerifier(), liveVerifier);
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = runtime.As(Who.Person);
-
-        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-        var startJson = JsonSerializer.Serialize(new { runId = "engsr02", repository = "os", goal = "Add Execute helper", instanceCount = 1 }, EngineerFlow.Json);
-        var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Auto Repair Self Review", null, startJson, Ct, flowId: "engsr02");
-
-        var waiting = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-
-        Assert.Equal(FlowStatus.Waiting, waiting.Status);
-        Assert.Equal("approval-gate", waiting.WaitingStep);
-        Assert.Equal(2, harness.Requests.Count);
-        Assert.Contains("HR-Swallow", harness.Requests[1].Goal, StringComparison.Ordinal);
-        // LiveVerifier must be re-invoked for the amended commit SHA after self-review auto-repair.
-        Assert.Equal(2, liveVerifier.CallCount);
-
-        var runs = runtime.Get<IEngineerRuns>(IEngineerRuns.Key(runtime.Brain.Value));
-        var summary = await runs.InspectEngineerRun(flowId, Ct);
-        Assert.NotNull(summary.SelfReview);
-        Assert.False(summary.SelfReview!.HasBlocking);
-        Assert.NotNull(summary.Receipt);
-        Assert.True(summary.Receipt!.LiveVerified);
-        Assert.Equal(1, Assert.Single(summary.Instances).SelfReviewRepairAttempts);
-        Assert.Contains(summary.DiagnosticsAndTraces, line => line.Contains("after 1 repair round(s)", StringComparison.Ordinal));
-
-        await flows.Cancel(flowId, "test cleanup", Ct);
-    }
-
-    [Fact]
-    public async Task EngineerFlow_AutoRepairFailsClosedWhenPostRepairLiveVerifyFails()
-    {
-        var workTree = CreateWorkTreeService("repair-live-fail");
-        var harness = new ScriptedSelfReviewHarness(HarnessBehavior.SwallowThenFixOnRepair);
-        var liveVerifier = new CountingLiveVerifier(failAfterFirstCall: true);
-
-        await using var fixture = new SelfReviewFixture(workTree, new SingleTaskPlanner(), harness, new PassingBuildVerifier(), liveVerifier);
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = runtime.As(Who.Person);
-
-        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-        var startJson = JsonSerializer.Serialize(new { runId = "engsr04", repository = "os", goal = "Add Execute helper", instanceCount = 1 }, EngineerFlow.Json);
-        var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Post Repair Live Verify Fail", null, startJson, Ct, flowId: "engsr04");
-
-        var failed = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-
-        Assert.Equal(FlowStatus.Failed, failed.Status);
-        Assert.Equal(2, liveVerifier.CallCount);
-        Assert.Contains("post-repair live-verify", failed.Detail ?? string.Empty, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task EngineerFlow_UnfixedSecretViolationFailsClosedBeforeApprovalGate()
-    {
-        var workTree = CreateWorkTreeService("fail-closed");
-        var harness = new ScriptedSelfReviewHarness(HarnessBehavior.AlwaysViolatesSecret);
-
-        await using var fixture = new SelfReviewFixture(workTree, new SingleTaskPlanner(), harness, new PassingBuildVerifier(), new CountingLiveVerifier());
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = runtime.As(Who.Person);
-
-        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-        var startJson = JsonSerializer.Serialize(new { runId = "engsr03", repository = "os", goal = "Add Execute helper", instanceCount = 1 }, EngineerFlow.Json);
-        var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Fail Closed Self Review", null, startJson, Ct, flowId: "engsr03");
-
-        var failed = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-
-        Assert.Equal(FlowStatus.Failed, failed.Status);
-        Assert.Contains("LocalSelfReview blocked before approval-gate", failed.Detail ?? string.Empty, StringComparison.Ordinal);
-        Assert.Contains(LocalSelfReview.SecretRuleId, failed.Detail ?? string.Empty, StringComparison.Ordinal);
-        Assert.Equal(1 + EngineerFlow.MaxSelfReviewRepairRounds, harness.Requests.Count);
-    }
-
-    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
-        }
-
-        return stdout;
     }
 }

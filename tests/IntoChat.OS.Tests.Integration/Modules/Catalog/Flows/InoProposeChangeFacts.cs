@@ -6,6 +6,7 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Tests;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Flows;
 
@@ -31,6 +32,16 @@ public sealed class InoProposeChangeFacts : IDisposable
         return uri[(hash + 1)..];
     }
 
+    // Ino chooses the run key, so the seat is scripted once the key is known; the run plans (and seats @engineer) only then.
+    private static (EngineerSpecialistScript Specialist, EngineerRunsKit.GatedPlanner Planner) Unscripted()
+        => (new EngineerSpecialistScript("unknown-yet"), new EngineerRunsKit.GatedPlanner());
+
+    private static void Seat(EngineerSpecialistScript specialist, EngineerRunsKit.GatedPlanner planner, string flowId)
+    {
+        EngineerRunsKit.ThenImplementsMultiply(specialist, FlowTypeFacts.Id(flowId).Key);
+        planner.Release();
+    }
+
     [Theory]
     [InlineData(NeuronRuntimeKind.TestOS)]
     [InlineData(NeuronRuntimeKind.Silo)]
@@ -39,7 +50,8 @@ public sealed class InoProposeChangeFacts : IDisposable
         var (bareOrigin, _, workTree) = _kit.CreateRepository("ino-" + kind);
         var build = new EngineerRunsKit.CountingBuildVerifier();
         var live = new EngineerRunsKit.ScriptedLiveVerifier();
-        await using var fixture = new EngineerRunsKit.Fixture(workTree, build, live);
+        var (specialist, planner) = Unscripted();
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, build, live, specialist, planner);
         await using var runtime = await fixture.Start(kind, Ct);
         var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
 
@@ -52,12 +64,12 @@ public sealed class InoProposeChangeFacts : IDisposable
         Assert.True(proposed.Ok, proposed.Text);
         var flowId = FlowIdOf(proposed);
         Assert.Contains($"/{IEngineerRuns.EngineerFlow}/", flowId, StringComparison.Ordinal);
+        Seat(specialist, planner, flowId);
 
         using var person = runtime.As(Who.Person);
-        var waiting = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: "approval-gate" }, $"{waiting.Status} at {waiting.WaitingStep}: {waiting.Detail}");
+        var waiting = await EngineerRunsKit.Settled(flows, flowId);
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, EngineerRunsKit.Describe(waiting, specialist));
+        specialist.Script.ShouldBeFinished();
 
         // The one flow: an engineering run.
         Assert.Equal(IEngineerRuns.EngineerFlow, waiting.Type);
@@ -72,7 +84,9 @@ public sealed class InoProposeChangeFacts : IDisposable
         Assert.False(run.RequirePlanRatification);
         Assert.True(run.SelectedInstance!.Build?.Succeeded);
         Assert.True(run.SelectedInstance.Live?.Succeeded);
-        Assert.Contains("live-verify", waiting.Done);
+        Assert.Contains(EngineerFlow.Work, waiting.Done);
+        // The seat acted for the person Ino acted for.
+        Assert.Equal("person", run.ActsForPrincipal);
 
         // Ino's context that the call carries: what was asked, where, and for which conversation and person.
         Assert.Equal("Add Multiply method to Calculator", run.Goal);
@@ -96,9 +110,7 @@ public sealed class InoProposeChangeFacts : IDisposable
         // Nothing is pushed before the person approves; then the approved commit is.
         Assert.Equal("", EngineerRunsKit.Git(bareOrigin, "branch", "--list", "ino/*").Trim());
         await runtime.ApproveAsPerson(waiting.ConfirmationPlanId!, Ct);
-        var completed = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Completed or FlowStatus.Failed or FlowStatus.Cancelled);
+        var completed = await EngineerRunsKit.Ended(flows, flowId);
         Assert.True(completed.Status == FlowStatus.Completed, completed.Detail);
         Assert.Equal(EngineerFlow.Names, completed.Done);
         var published = JsonSerializer.Deserialize<EngineerRun>((await runtime.Get<IFlowStarter>(FlowTypeFacts.Id(flowId)).Head()).InnerJson, EngineerFlow.Json)!;
@@ -111,7 +123,8 @@ public sealed class InoProposeChangeFacts : IDisposable
         var (_, checkout, workTree) = _kit.CreateRepository("ino-branch");
         EngineerRunsKit.Git(checkout, "branch", "release/1.0");
         EngineerRunsKit.Git(checkout, "push", "origin", "release/1.0");
-        await using var fixture = new EngineerRunsKit.Fixture(workTree, new EngineerRunsKit.CountingBuildVerifier(), new EngineerRunsKit.ScriptedLiveVerifier());
+        var (specialist, planner) = Unscripted();
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, new EngineerRunsKit.CountingBuildVerifier(), new EngineerRunsKit.ScriptedLiveVerifier(), specialist, planner);
         await using var runtime = await fixture.Start(NeuronRuntimeKind.TestOS, Ct);
         var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
 
@@ -123,15 +136,17 @@ public sealed class InoProposeChangeFacts : IDisposable
 
         Assert.True(proposed.Ok, proposed.Text);
         var flowId = FlowIdOf(proposed);
+        Seat(specialist, planner, flowId);
         using var person = runtime.As(Who.Person);
-        var waiting = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: "approval-gate" }, waiting.Detail);
+        var waiting = await EngineerRunsKit.Settled(flows, flowId);
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, EngineerRunsKit.Describe(waiting, specialist));
 
         var run = JsonSerializer.Deserialize<EngineerRun>((await runtime.Get<IFlowStarter>(FlowTypeFacts.Id(flowId)).Head()).InnerJson, EngineerFlow.Json)!;
         Assert.Equal(BranchName.FromRequestedBase("release/1.0"), run.RequestedBaseBranch);
         Assert.Equal("release/1.0", run.SelectedInstance!.Lease!.BaseBranch);
+        // The specialist's commit sits on top of the requested branch, not main.
+        var parent = EngineerRunsKit.Git(checkout, "rev-parse", run.SelectedInstance.Commit!.Commit.Value + "^").Trim();
+        Assert.Equal(EngineerRunsKit.Git(checkout, "rev-parse", "release/1.0").Trim(), parent);
 
         await flows.Cancel(flowId, "test cleanup", Ct);
     }

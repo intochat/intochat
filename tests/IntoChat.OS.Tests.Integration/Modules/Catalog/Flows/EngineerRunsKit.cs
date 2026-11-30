@@ -1,7 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
+using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Confirmation;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using DigitalBrain.Flows;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
@@ -119,7 +123,8 @@ internal sealed class EngineerRunsKit : IDisposable
         IWorkspaceSandbox buildVerifier,
         ILiveVerifier? liveVerifier,
         EngineerSpecialistScript? specialist = null,
-        IEngineerPlanner? planner = null) : BothRuntimesFixture
+        IEngineerPlanner? planner = null,
+        IIdentityClient? identity = null) : BothRuntimesFixture
     {
         // The Engineer specialist runs on the shared agent engine, so the AI module and its conversations are hosted with the catalog.
         protected override IReadOnlyList<Type> Modules =>
@@ -150,8 +155,46 @@ internal sealed class EngineerRunsKit : IDisposable
             if (liveVerifier is not null) { services.AddSingleton(liveVerifier); }
             else { services.AddSingleton<ILiveVerifier, EngineerLiveVerifier>(); }
             services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
+            if (identity is not null) { services.AddSingleton(identity); }
             services.AddEngineering();
         }
+    }
+
+    // The identity module as far as an engineering run asks it: who verifiably owns the brain. Nothing else is answered.
+    internal sealed class BrainOwnerIdentity(string brain, string ownerPrincipal) : IIdentityClient
+    {
+        private Account Owner => new() { AccountId = "acct-" + ownerPrincipal, Name = ownerPrincipal, OwnerPrincipalId = ownerPrincipal };
+
+        public Task<Account?> OwnerOfBrain(string brainId) => Task.FromResult(brainId == brain ? Owner : null);
+
+        public Task<Member?> Membership(string brainScopeId, string principalId)
+            => Task.FromResult(brainScopeId == brain && principalId == ownerPrincipal
+                ? new Member { PrincipalId = ownerPrincipal, AccountId = Owner.AccountId, BrainId = brain, Role = MemberRole.Owner, DisplayName = ownerPrincipal }
+                : null);
+
+        public Task<Account?> ReadAccount(string accountId) => throw Unasked();
+        public Task EnsureAccount(Account account) => throw Unasked();
+        public Task<BrainProvision> CreateBrain(string accountId, string principalId, string operationId, string displayName, BrainKind kind) => throw Unasked();
+        public Task<BrainProvision> EnsureBrain(Member owner) => throw Unasked();
+        public Task<BrainProvision> ProvisionOwner(Member owner) => throw Unasked();
+        public Task<bool> IsRegistered(string principalId) => throw Unasked();
+        public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName) => throw Unasked();
+        public Task<BrainProvision?> CompleteRegistration(string principalId) => throw Unasked();
+        public Task<BrainEntry[]> BrainsOf(string principalId) => throw Unasked();
+        public Task<BrainKind> KindOf(string brainScopeId) => throw Unasked();
+        public Task<bool> BrainExists(string brainScopeId) => throw Unasked();
+        public Task<Member?> EnsureMember(Member member) => throw Unasked();
+        public Task RemoveMember(string brainScopeId, string accountId) => throw Unasked();
+        public Task RemovePrincipalMember(string brainScopeId, string principalId) => throw Unasked();
+        public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => throw Unasked();
+        public Task<Grant[]> ListGrants(string brainScopeId) => throw Unasked();
+        public Task<Grant> GrantAsOwner(string brainId, Grant grant) => throw Unasked();
+        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => throw Unasked();
+        public Task RevokeAsOwner(string brainId, string grantId) => throw Unasked();
+        [Obsolete("Use RevokeAsOwner with grantId")]
+        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw Unasked();
+
+        private static NotSupportedException Unasked() => new("an engineering run asks the identity module only who owns the brain");
     }
 
     // What @engineer writes when it implements the goal on one candidate; each candidate differs by a comment so two worktrees make
@@ -176,6 +219,52 @@ internal sealed class EngineerRunsKit : IDisposable
                 || v is { Status: FlowStatus.Waiting, WaitingStep: not null and not EngineerFlow.Work }
                 || v is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, ConfirmationPlanId: { } plan } && plan.StartsWith("plan:ratify:", StringComparison.Ordinal));
 
+    // The product's own verifier asked with nothing to check against: no candidate host and no live endpoint. Its answer is the real one.
+    public static EngineerLiveReport NoEnvironment()
+    {
+        using var verifier = new EngineerLiveVerifier();
+        return verifier.VerifyLiveAsync(Path.GetTempPath(), "goal", ["code/Calculator.cs"], TestContext.Current.CancellationToken).GetAwaiter().GetResult();
+    }
+
+    // The run waits on work for a live environment once its seats ended: the flow says so with a repeated step, the waits-th time.
+    public static async Task<FlowView> LiveWait(INeuronRuntime runtime, IFlows flows, string flowId, EngineerSpecialistScript specialist, int waits = 1)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await FlowTypeFacts.Eventually(() => flows.Read(flowId, ct), _ => LiveWaitSteps(runtime, flowId).GetAwaiter().GetResult() >= waits);
+        var view = (await flows.Read(flowId, ct))!;
+        Assert.True(view is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, WaitingFor: WaitReason.External }, Describe(view, specialist));
+        return view;
+    }
+
+    private static async Task<int> LiveWaitSteps(INeuronRuntime runtime, string flowId)
+        => (await runtime.Signals<FlowStep>(FlowTypeFacts.Id(flowId), TestContext.Current.CancellationToken))
+            .Count(static step => step is { Step: EngineerFlow.Work, Outcome: StepOutcome.Repeated }
+                && (step.Detail ?? "").StartsWith("live-verify waits:", StringComparison.Ordinal)
+                && (step.Detail ?? "").Contains("nothing was skipped", StringComparison.Ordinal));
+
+    // The live recheck is a reminder of the flow; only the in-memory runtime's clock can be moved past it in a test. The index shows
+    // the wait before the flow's turn has finished its own calls, so let that turn end first or its in-flight call times out.
+    public static async Task Recheck(INeuronRuntime runtime)
+    {
+        await runtime.Idle();
+        await runtime.Elapse(EngineerFlow.LiveEnvironmentRecheck + TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+    }
+
+    // The happy path for one candidate of another run, on the same script: seats of runs started one after another take their
+    // turns in order.
+    public static EngineerSpecialistScript ThenImplementsMultiply(EngineerSpecialistScript script, string runKey)
+    {
+        const string path = "code/Calculator.cs";
+        return script
+            .Call(EngineerSpecialistScript.Worktree + "write_file", new { key = runKey, candidate = 0, path, content = Multiply(0) })
+            .Call(EngineerSpecialistScript.Workbench + "commit", new { key = runKey, candidate = 0, summary = "Added Multiply." })
+            .Call(EngineerSpecialistScript.Workbench + "build", new { key = runKey, candidate = 0 })
+            .Call(EngineerSpecialistScript.Workbench + "verify_live", new { key = runKey, candidate = 0 })
+            .Call(EngineerSpecialistScript.Workbench + "self_review", new { key = runKey, candidate = 0 })
+            .Call(EngineerSpecialistScript.Workbench + "request_approval", new { key = runKey, candidate = 0 })
+            .Done("Added Multiply.");
+    }
+
     // The run's persisted state, as the flow saved it.
     public static async Task<EngineerRun> Run(INeuronRuntime runtime, string flowId)
         => JsonSerializer.Deserialize<EngineerRun>((await runtime.Get<IFlowStarter>(FlowTypeFacts.Id(flowId)).Head()).InnerJson, EngineerFlow.Json)!;
@@ -185,6 +274,12 @@ internal sealed class EngineerRunsKit : IDisposable
 
     public static async Task<ConfirmationPlan> Plan(INeuronRuntime runtime, string planId)
         => Assert.Single((await Inbox(runtime).Read()).Pending, pending => pending.PlanId == planId).Plan;
+
+    // A run that ended: completed, cancelled, or failed with its reason.
+    public static Task<FlowView> Ended(IFlows flows, string flowId)
+        => FlowTypeFacts.Eventually(
+            () => flows.Read(flowId, TestContext.Current.CancellationToken),
+            static v => v is { Status: FlowStatus.Failed, Detail.Length: > 0 } or { Status: FlowStatus.Completed or FlowStatus.Cancelled });
 
     // What a failed assertion says about the run: where the flow stands and what each scripted call answered.
     public static string Describe(FlowView view, EngineerSpecialistScript? specialist = null)
@@ -202,6 +297,21 @@ internal sealed class EngineerRunsKit : IDisposable
         }
 
         return script;
+    }
+
+    // Plans as OneTaskPlanner once released: a fact whose run key is chosen by the code under test (Ino's ProposeChange) scripts
+    // the seat after it learns the key, and only then lets the run plan and seat @engineer.
+    internal sealed class GatedPlanner : IEngineerPlanner
+    {
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _released.TrySetResult();
+
+        public async Task<EngineerTaskPlan> PlanAsync(string repositoryId, string goal, IReadOnlyList<string> allowedExtensions, int maxChangedFiles, CancellationToken ct = default)
+        {
+            await _released.Task.WaitAsync(ct).ConfigureAwait(false);
+            return await new OneTaskPlanner().PlanAsync(repositoryId, goal, allowedExtensions, maxChangedFiles, ct).ConfigureAwait(false);
+        }
     }
 
     internal sealed class OneTaskPlanner : IEngineerPlanner
