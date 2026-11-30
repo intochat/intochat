@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using DigitalBrain.Capabilities.Http;
 
 namespace IntoChat.OS.Kernel.Sandbox;
@@ -94,67 +93,11 @@ internal static class SandboxCallbackUrlPolicy
     public static SocketsHttpHandler CreateRemoteCallbackHandler(
         bool allowLoopback,
         VettedConnect.Resolver? resolver = null)
-    {
-        var dnsResolver = resolver ?? VettedConnect.Dns;
-        var publicConnect = new VettedConnect(dnsResolver);
-
-        return new SocketsHttpHandler
+        => new()
         {
             AllowAutoRedirect = false,
-            ConnectCallback = allowLoopback
-                ? (context, ct) => ConnectAllowingLoopbackAsync(context, dnsResolver, ct)
-                : publicConnect.Connect,
+            ConnectCallback = new VettedConnect(resolver ?? VettedConnect.Dns, allowLoopback).Connect,
         };
-    }
-
-    internal static IPAddress[] FilterAllowedAddresses(string host, IReadOnlyList<IPAddress> addresses, bool allowLoopback)
-    {
-        ArgumentNullException.ThrowIfNull(addresses);
-        if (!allowLoopback)
-        {
-            return VettedConnect.Public(host, addresses);
-        }
-
-        var vetted = addresses
-            .Where(static ip => HttpHosts.IsPublic(ip) || IsLoopbackAddress(ip))
-            .ToArray();
-        return vetted.Length > 0 ? vetted : throw new HostNotAllowedException(host);
-    }
-
-    private static async ValueTask<Stream> ConnectAllowingLoopbackAsync(
-        SocketsHttpConnectionContext context,
-        VettedConnect.Resolver resolver,
-        CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var host = context.DnsEndPoint.Host;
-        var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal)
-            ? [literal]
-            : await resolver(host, ct).ConfigureAwait(false);
-
-        Exception? last = null;
-        foreach (var address in FilterAllowedAddresses(host, addresses, allowLoopback: true))
-        {
-            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct).ConfigureAwait(false);
-                return new NetworkStream(socket, ownsSocket: true);
-            }
-            catch (SocketException error)
-            {
-                socket.Dispose();
-                last = error;
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
-        }
-
-        throw new HttpRequestException($"Could not connect to {host}.", last);
-    }
 
     private static bool IsLoopbackHost(string cleanHost)
     {

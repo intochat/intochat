@@ -118,6 +118,30 @@ public static class HttpHosts
         return IPAddress.IsLoopback(address) || IsPublic(address);
     }
 
+    /// <summary>
+    /// Determines whether a person- or model-supplied endpoint may be called: an absolute http or https URL with a host and no
+    /// credentials, whose host, when an IP literal, is public or loopback. With <paramref name="requireHttps"/>, http passes
+    /// only for a loopback host. Host names are judged again at connect time by <see cref="VettedConnect"/>.
+    /// </summary>
+    public static bool IsAllowedEndpoint(Uri url, bool requireHttps)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        if (!url.IsAbsoluteUri
+            || url.Scheme is not ("http" or "https")
+            || !string.IsNullOrEmpty(url.UserInfo)
+            || string.IsNullOrWhiteSpace(url.Host))
+        {
+            return false;
+        }
+
+        if (IPAddress.TryParse(url.DnsSafeHost, out var ip) && !IsPublicOrLoopback(ip))
+        {
+            return false;
+        }
+
+        return !requireHttps || url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
+    }
+
     private static bool Matches(string entry, string host)
     {
         if (entry is null)

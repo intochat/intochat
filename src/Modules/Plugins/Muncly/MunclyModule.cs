@@ -1,6 +1,9 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.Muncly.Screens;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +42,9 @@ public sealed class MunclyModule : Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(new CompiledAppsRegistration(typeof(MunclyModule).Assembly));
-        services.AddHttpClient(IntoChat.Muncly.Screens.EmbedPolicy.HttpClientName, static client => client.Timeout = IntoChat.Muncly.Screens.EmbedPolicy.CheckBudget);
+        // Loopback is reachable only from a kernel on the person's own machine, never from a hosted one.
+        var allowLoopback = BindPolicy.IsLocal(configuration);
+        services.AddHttpClient(EmbedPolicy.HttpClientName, static client => client.Timeout = EmbedPolicy.CheckBudget)
+            .ConfigurePrimaryHttpMessageHandler(() => EmbedPolicy.Handler(VettedConnect.Dns, allowLoopback));
     }
 }
