@@ -12,32 +12,65 @@ internal static class DataStudioDecisions
         string source,
         string queryText,
         string preferredChartKind,
-        DataQueryResult result,
+        InoToolResult answer,
         string[] datasets,
         string brainId)
     {
-        var sourceUri = !string.IsNullOrWhiteSpace(result.SourceUri)
-            ? result.SourceUri
-            : $"neuron://{brainId}/apps/data";
-
+        ArgumentNullException.ThrowIfNull(answer);
+        // A refusal, or a query that matched no dataset, clears the table and says why.
+        var table = answer.Ok && answer.Card is { } card ? card : new InoCard("", "table", "", answer.Text, "", "refused");
+        var points = table.ChartPoints ?? [];
         return current with
         {
             ActiveSource = source,
             ActiveQuery = queryText,
-            ChartTitle = result.ChartTitle,
-            ChartKind = NormalizeChartKind(string.IsNullOrWhiteSpace(preferredChartKind) ? result.ChartKind : preferredChartKind),
-            Columns = result.Columns,
-            Rows = result.Rows,
-            ChartPoints = result.ChartPoints,
-            Total = Math.Round(result.TotalValue, 2),
-            Average = Math.Round(result.AverageValue, 2),
-            Min = Math.Round(result.MinValue, 2),
-            Max = Math.Round(result.MaxValue, 2),
-            Summary = result.Summary,
-            SourceNeuronUri = sourceUri,
+            ChartTitle = table.Title,
+            ChartKind = NormalizeChartKind(string.IsNullOrWhiteSpace(preferredChartKind) ? table.ChartKind : preferredChartKind),
+            Columns = table.Columns ?? [],
+            Rows = table.Rows ?? [],
+            ChartPoints = points,
+            Total = Math.Round(points.Sum(p => p.Value), 2),
+            Average = points.Length > 0 ? Math.Round(points.Average(p => p.Value), 2) : 0,
+            Min = points.Length > 0 ? Math.Round(points.Min(p => p.Value), 2) : 0,
+            Max = points.Length > 0 ? Math.Round(points.Max(p => p.Value), 2) : 0,
+            Summary = table.Summary,
+            SourceNeuronUri = string.IsNullOrWhiteSpace(table.SourceNeuronUri) ? $"neuron://{brainId}/apps/data" : table.SourceNeuronUri,
             WorkspaceDatasets = datasets,
         };
     }
+
+    // The query as sent to the data door: one that names no dataset runs over the active one.
+    public static string QueryOver(string source, string queryText)
+        => string.IsNullOrWhiteSpace(source)
+            || queryText.Contains(source, StringComparison.OrdinalIgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(queryText, @"\bFROM\s|\.(csv|tsv|json)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            ? queryText
+            : $"{queryText} FROM {source}";
+
+    // The workspace dataset the answer was read from, from its source (neuron://{brain}/files/work/x.csv#dataset).
+    public static string? DatasetOf(InoToolResult answer)
+    {
+        const string files = "/files/", tag = "#dataset";
+        if (answer?.Card?.SourceNeuronUri is not { } uri || !uri.EndsWith(tag, StringComparison.Ordinal)) { return null; }
+        var start = uri.IndexOf(files, StringComparison.Ordinal);
+        return start < 0 ? null : uri[(start + files.Length - 1)..^tag.Length];
+    }
+
+    public static string SerializeToCsv(IReadOnlyList<string> columns, IReadOnlyList<string[]> rows)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(string.Join(",", columns.Select(EscapeCsvCell)));
+        foreach (var row in rows)
+        {
+            sb.AppendLine(string.Join(",", row.Select(EscapeCsvCell)));
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    private static string EscapeCsvCell(string value)
+        => value.Contains(',', StringComparison.Ordinal) || value.Contains('"', StringComparison.Ordinal)
+            ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
+            : value;
 
     public static DataStudioAppState DecideSwitchChart(DataStudioAppState current, string? kind)
     {
@@ -71,17 +104,7 @@ internal static class DataStudioDecisions
         _ => "bar",
     };
 
-    public static string NormalizeSource(string raw)
-    {
-        var trimmed = raw.Trim();
-        if (trimmed.StartsWith("postgres:", StringComparison.OrdinalIgnoreCase)) { return trimmed.ToLowerInvariant(); }
-        if (string.Equals(trimmed, "customers", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "opportunities", StringComparison.OrdinalIgnoreCase))
-        {
-            return $"postgres:{trimmed.ToLowerInvariant()}";
-        }
-        return NormalizeCsvPath(trimmed, "/work/q4-opportunities.csv");
-    }
+    public static string NormalizeSource(string raw) => NormalizeCsvPath(raw, "/work/q4-opportunities.csv");
 
     public static string NormalizeCsvExportPath(string raw) => NormalizeCsvPath(raw, "/work/analytics-export.csv");
 
@@ -99,10 +122,5 @@ internal static class DataStudioDecisions
         return $"/work/{clean}";
     }
 
-    public static string BuildDefaultQueryForSource(string source) => source.ToLowerInvariant() switch
-    {
-        "postgres:customers" => "SELECT account, city, owner, arr FROM customers ORDER BY arr DESC",
-        "postgres:opportunities" => "SELECT opportunity, account, stage, amount FROM opportunities ORDER BY amount DESC LIMIT 5",
-        _ => $"SELECT * FROM {source}",
-    };
+    public static string BuildDefaultQueryForSource(string source) => $"SELECT * FROM {source}";
 }

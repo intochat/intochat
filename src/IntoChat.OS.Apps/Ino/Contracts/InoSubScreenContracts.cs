@@ -96,7 +96,6 @@ public interface IInoPrPreviewDrawer
 [Internal]
 public interface IInoWorkspaceTools
 {
-    Task<InoConnectDbOutcome> ConnectDbAsync(string connectionString);
-    Task<InoQueryDbOutcome> QueryDbAsync(string sql, string database);
+    Task<InoQueryDbOutcome> QueryDbAsync(string sql);
     Task<string> MakeAsync(string sentence, string defaultTarget);
 }

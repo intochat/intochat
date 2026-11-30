@@ -253,10 +253,9 @@ public sealed class OsAppsMixStyleFacts
             "data",
             AggregateExplorer<DataStudioAppState>.PreviewNode<DataStudioApp>(new DataStudioAppState() with
             {
-                ChartTitle = "No Data ()",
                 ActiveQuery = "SELECT * FROM ",
-                Summary = "No dataset found matching query or file reference in database ''.",
-                SourceNeuronUri = "neuron://owner/data//empty",
+                Summary = "No dataset found matching query or file reference in database 'workspace-files'.",
+                SourceNeuronUri = "neuron://owner/apps/data",
             }),
             "Data Studio");
 

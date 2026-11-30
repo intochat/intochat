@@ -607,21 +607,28 @@ public static class InoModel
             PinnedAppAlias: target));
     }
 
-    public static InoAppState DecideConnectDb(InoAppState s, string? newConnectedDb, string message, InoCard? card)
+    // The table card IData.Query answered, and its chart as a card of its own.
+    public static InoAppState DecideQueryDbSuccess(InoAppState s, InoCard table)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return s with { ConnectedDatabase = newConnectedDb ?? s.ConnectedDatabase, Status = message, Cards = card is not null ? [.. s.ActiveCards, card] : s.Cards };
-    }
-
-    public static InoAppState DecideQueryDbSuccess(InoAppState s, DataQueryResult result, string database)
-    {
-        ArgumentNullException.ThrowIfNull(s);
-        var (table, chart) = InoDataCards.Build(result, database, $"table-{s.ActiveCards.Length + 1}", $"chart-{s.ActiveCards.Length + 2}");
+        ArgumentNullException.ThrowIfNull(table);
+        var scope = table.EffectiveScopeUri.Split('#')[0];
+        var tableId = $"table-{s.ActiveCards.Length + 1}";
+        var chartId = $"chart-{s.ActiveCards.Length + 2}";
+        var points = table.ChartPoints ?? [];
+        var chart = table with
+        {
+            Id = chartId,
+            Kind = "chart",
+            Summary = $"Live {table.ChartKind} chart ({points.Length} series points) from workspace files.",
+            SurfaceScopeUri = $"{scope}#{chartId}",
+            Columns = null,
+            Rows = null,
+        };
         return s with
         {
-            ConnectedDatabase = database,
-            Status = $"Visualized {result.Rows.Length} row(s) & {result.ChartPoints.Length} chart point(s) from {database}",
-            Cards = [.. s.ActiveCards, table, chart],
+            Status = $"Visualized {table.Rows?.Length ?? 0} row(s) & {points.Length} chart point(s) from workspace files",
+            Cards = [.. s.ActiveCards, table with { Id = tableId, SurfaceScopeUri = $"{scope}#{tableId}" }, chart],
         };
     }
 

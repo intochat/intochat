@@ -173,7 +173,7 @@
           "children": [
             {
               "kind": "heading",
-              "value": "No Data ()",
+              "value": "Data Studio",
               "level": 2,
               "subtitle": "SQL · CSV · JSON Analytics"
             },
@@ -319,7 +319,7 @@
         {
           "kind": "card",
           "title": "Query & Visualization",
-          "body": "No dataset found matching query or file reference in database ''.",
+          "body": "No dataset found matching query or file reference in database 'workspace-files'.",
           "children": [
             {
               "kind": "column",
@@ -461,10 +461,10 @@
         },
         {
           "kind": "dataTable",
-          "title": "No Data () (0 row(s))",
+          "title": " (0 row(s))",
           "columns": [],
           "rows": [],
-          "sourceNeuronUri": "neuron://owner/data//empty",
+          "sourceNeuronUri": "neuron://owner/apps/data",
           "from": ""
         }
       ],

@@ -17,7 +17,6 @@ namespace IntoChat.OS.Apps.Ino;
 [Signal("ino.stop")] public sealed record InoStop : Signal;
 [Signal("ino.dismiss-draft")] public sealed record InoDismissDraft : Signal;
 [Signal("ino.smart")] public sealed record InoSmart(bool On = true) : Signal;
-[Signal("ino.connect-db")] public sealed record InoConnectDb(string? ConnectionString = null, string? Alias = null) : Signal;
 [Signal("ino.query-db")] public sealed record InoQueryDb(string? Sql = null) : Signal;
 [Signal("ino.open-drawer")] public sealed record InoOpenDrawer(string? ArtifactId = null, string? FlowId = null, string? Title = null, string? LiveViewPath = null, string? Kind = null) : Signal;
 [Signal("ino.close-drawer")] public sealed record InoCloseDrawer : Signal;

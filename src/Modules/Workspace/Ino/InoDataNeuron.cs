@@ -4,39 +4,35 @@ using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The query engine reads the brain's workspace files through the broker, under the caller of each call.
+// The one door to the query engine (Ino's tool, Ino's query-db and Data Studio all call it): it reads the brain's workspace
+// files through the broker, under the caller of each call. Datasets are workspace files only; a stored ConnectedDatabase
+// from the retired connect-db is never read.
 [DigitalBrain.Neurons.Neuron("ino.data")]
 internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalBrain.Neurons.Neuron<InoDataState>, IData
 {
+    private const string Database = "workspace-files";
+
     private long _revision;
 
     private BrainWorkspaceFiles? Workspace => broker is null ? null : new BrainWorkspaceFiles(broker, Id.Brain);
 
     public Task<InoDataState> Read() => Task.FromResult(State);
 
-    public Task<InoToolResult> Connect(string connection)
-    {
-        return Task.FromResult(new InoToolResult(
-            "PostgreSQL database connections are not configured in ino.data. Query CSV, TSV, or JSON files from your workspace instead.",
-            Ok: false));
-    }
-
     public async Task<InoToolResult> Query(string sql)
     {
         var statement = string.IsNullOrWhiteSpace(sql) ? InoDataCards.DefaultSql : sql.Trim();
-        var database = State.ConnectedDatabase ?? "workspace-files";
         DataQueryResult result;
         InoCard table;
         try
         {
-            result = await DataAnalyticsEngine.ExecuteOnWorkspaceAsync(statement, database, Workspace, Id.Brain);
+            result = await DataAnalyticsEngine.ExecuteOnWorkspaceAsync(statement, Database, Workspace, Id.Brain);
             if (result.Columns.Length == 0 && result.Rows.Length == 0)
             {
                 return new InoToolResult(result.Summary, Ok: false);
             }
 
             var index = State.Charts.Length + 1;
-            var cards = InoDataCards.Build(result, database, $"table-{index}", $"chart-{index}", Id.Brain);
+            var cards = InoDataCards.Build(result, Database, $"table-{index}", $"chart-{index}", Id.Brain);
             table = cards.Table;
             await Save(State with { Charts = [.. State.Charts, cards.Chart] }, new InoDataChanged(++_revision));
         }
@@ -52,18 +48,17 @@ internal sealed class InoDataNeuron(ICapabilityBroker? broker = null) : DigitalB
 
     public async Task<InoToolResult> Chart(string spec)
     {
-        var database = State.ConnectedDatabase ?? "workspace-files";
         DataQueryResult result;
         try
         {
-            result = await DataAnalyticsEngine.ExecuteOnWorkspaceAsync(string.IsNullOrWhiteSpace(spec) ? "chart" : spec.Trim(), database, Workspace, Id.Brain);
+            result = await DataAnalyticsEngine.ExecuteOnWorkspaceAsync(string.IsNullOrWhiteSpace(spec) ? "chart" : spec.Trim(), Database, Workspace, Id.Brain);
             if (result.Columns.Length == 0 && result.ChartPoints.Length == 0)
             {
                 return new InoToolResult(result.Summary, Ok: false);
             }
 
             var index = State.Charts.Length + 1;
-            var chart = InoDataCards.Build(result, database, $"table-{index}", $"chart-{index}", Id.Brain).Chart;
+            var chart = InoDataCards.Build(result, Database, $"table-{index}", $"chart-{index}", Id.Brain).Chart;
             await Save(State with { Charts = [.. State.Charts, chart] }, new InoDataChanged(++_revision));
         }
         catch (Exception error) when (error is not OperationCanceledException)

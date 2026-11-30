@@ -1,11 +1,10 @@
 namespace IntoChat.OS.Modules.Apps;
 
-// The one place a query result becomes Ino's table and chart cards, shared by the data tool and InoApp's query-db op.
-public static class InoDataCards
+// The one place a query result becomes Ino's table and chart cards (ino.data). The table card carries the chart too, so a
+// caller of IData.Query (Ino's query-db, Data Studio) has the whole result in one card.
+internal static class InoDataCards
 {
     public const string DefaultSql = "SELECT opportunity, account, stage, amount FROM opportunities ORDER BY amount DESC LIMIT 5";
-
-    public const string DefaultDatabase = "supabase:supabase/postgres";
 
     public static (InoCard Table, InoCard Chart) Build(DataQueryResult result, string database, string tableId, string chartId, DigitalBrain.BrainId brain = default)
     {
@@ -18,13 +17,15 @@ public static class InoDataCards
         var table = new InoCard(
             tableId,
             "table",
-            $"{result.ChartTitle} — Table ({result.Rows.Length} rows from {database})",
+            result.ChartTitle,
             result.Summary,
             result.SourceUri,
             "ready",
             $"{uriPrefix}#{tableId}",
             result.Columns,
-            result.Rows);
+            result.Rows,
+            result.ChartKind,
+            result.ChartPoints);
         var chart = new InoCard(
             chartId,
             "chart",

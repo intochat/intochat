@@ -70,7 +70,7 @@ public sealed class InoSubNeuronAccessFacts
     }
 
     [Fact]
-    public async Task A_query_runs_for_the_stamped_callers_brain()
+    public async Task A_query_runs_through_the_data_door_of_the_brain_it_belongs_to()
     {
         await using var os = TestOS.Local();
         os.RegisterCatalog();
@@ -78,9 +78,13 @@ public sealed class InoSubNeuronAccessFacts
         using var module = os.Edge.Enter(os.Edge.Module("ino-test", Owner));
         var tools = os.Get<IInoWorkspaceTools>(new NeuronId(Owner, "ino.workspace-tools", InoWorkspaceTools.DefaultKey));
 
-        var outcome = await tools.QueryDbAsync("SELECT * FROM nothing", "warehouse");
+        var outcome = await tools.QueryDbAsync("Pipeline: North: 100, South: 250");
+        var missing = await tools.QueryDbAsync("SELECT * FROM nothing");
 
         Assert.True(outcome.Succeeded, outcome.ErrorMessage);
-        Assert.StartsWith("neuron://owner/", outcome.Result!.SourceUri, StringComparison.Ordinal);
+        Assert.StartsWith("neuron://owner/", outcome.Table!.SourceNeuronUri, StringComparison.Ordinal);
+        Assert.Equal(2, outcome.Table.ChartPoints!.Length);
+        Assert.False(missing.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(missing.ErrorMessage));
     }
 }

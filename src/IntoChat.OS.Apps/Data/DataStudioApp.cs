@@ -5,8 +5,8 @@ Shipped: true
 Operations: open, query, group-by, switch-chart, export-csv, to-markdraw
 
 Interactive data analysis, SQL/CSV/JSON exploration, and chart visualization studio Neuron (apps/data).
-Powered by DataAnalyticsEngine over workspace files (/work/*.csv, *.tsv, *.json, read and written through IWorkspaceFiles)
-and relational tables, and synchronized with Ino chat and Markdraw Studio (apps/markdraw).
+Queries run through the data door (IData, ino/data) over workspace datasets (/work/*.csv, *.tsv, *.json); exports and
+diagrams are written through IWorkspaceFiles, and synchronized with Ino chat and Markdraw Studio (apps/markdraw).
 */
 using IntoChat.OS.Host.Apps;
 using System.Text.Json.Serialization;
@@ -90,7 +90,10 @@ public sealed record DataStudioAppState(
 [Neuron("app.data"), Screen("app.data", Title = "Data Studio", Icon = "bar-chart-2", Category = "Studio")]
 public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
 {
-    // The brain's workspace files: datasets are read from it, exports and diagrams written to it.
+    // The data door: every query runs through it, and it reads the dataset from the brain's workspace.
+    [Slot(Key = IData.DefaultKey, Required = false)] private partial IData? Data { get; }
+
+    // The brain's workspace files: datasets are listed from it, exports and diagrams written to it.
     [Slot(Key = WorkspaceFilesDefaults.Key, Required = false)] private partial IWorkspaceFiles? WorkspaceFiles { get; }
 
     protected override Task OnActivate(CancellationToken cancellationToken)
@@ -107,7 +110,7 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
         description: "Interactive data exploration, SQL/CSV/JSON relational analytics, KPI metrics, and live chart visualization synced with Ino and Markdraw.",
         operations:
         [
-            new("open", "Open a CSV, TSV or JSON dataset by its workspace path or a connected PostgreSQL table."),
+            new("open", "Open a CSV, TSV or JSON dataset by its workspace path."),
             new("query", "Run a SQL or natural-language analytical query (WHERE, GROUP BY, SUM/AVG/COUNT/MIN/MAX, ORDER BY, LIMIT)."),
             new("group-by", "Aggregate the active dataset by a column using SUM, AVG, COUNT, MIN, or MAX."),
             new("switch-chart", "Switch the active chart visualization between bar, line, and pie."),
@@ -151,11 +154,7 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         var queryText = string.IsNullOrWhiteSpace(request.Query) ? State.ActiveQuery : request.Query.Trim();
-        var explicitFile = DataAnalyticsEngine.TryExtractDatasetFileToken(queryText);
-        var source = !string.IsNullOrWhiteSpace(explicitFile)
-            ? DataStudioDecisions.NormalizeSource(explicitFile)
-            : queryText.Contains("customers", StringComparison.OrdinalIgnoreCase) ? "postgres:customers" : State.ActiveSource;
-        return RunAndSetQueryResultAsync(source, queryText, State.ChartKind);
+        return RunAndSetQueryResultAsync(State.ActiveSource, queryText, State.ChartKind);
     }
 
     [On]
@@ -164,8 +163,7 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
         ArgumentNullException.ThrowIfNull(request);
         var col = string.IsNullOrWhiteSpace(request.Column) ? (State.Columns.Length > 2 ? State.Columns[2] : State.Columns.FirstOrDefault() ?? "Stage") : request.Column.Trim();
         var fn = string.IsNullOrWhiteSpace(request.Function) ? "SUM" : request.Function.Trim().ToUpperInvariant();
-        var from = State.ActiveSource.StartsWith("postgres:", StringComparison.OrdinalIgnoreCase) ? State.ActiveSource["postgres:".Length..] : State.ActiveSource;
-        return RunAndSetQueryResultAsync(State.ActiveSource, $"SELECT {col}, {fn}(Amount) FROM {from} GROUP BY {col}", State.ChartKind);
+        return RunAndSetQueryResultAsync(State.ActiveSource, $"SELECT {col}, {fn}(Amount) FROM {State.ActiveSource} GROUP BY {col}", State.ChartKind);
     }
 
     [On]
@@ -183,9 +181,9 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
         ArgumentNullException.ThrowIfNull(request);
         // With no rows the export is refused by the same rule the button's guard shows.
         if (State.HasDatasetRows().Broken) { await ApplyDecisionAsync(State.RecordCsvExport("/work/analytics-export.csv")); return; }
-        var stem = Path.GetFileNameWithoutExtension(State.ActiveSource.Replace("postgres:", string.Empty, StringComparison.OrdinalIgnoreCase));
+        var stem = Path.GetFileNameWithoutExtension(State.ActiveSource);
         var targetPath = string.IsNullOrWhiteSpace(request.TargetPath) ? $"/work/{(string.IsNullOrWhiteSpace(stem) ? "analytics-export" : stem)}-export.csv" : DataStudioDecisions.NormalizeCsvExportPath(request.TargetPath);
-        var failed = await WriteToWorkspaceAsync(targetPath, DataAnalyticsEngine.SerializeToCsv(State.Columns, State.Rows));
+        var failed = await WriteToWorkspaceAsync(targetPath, DataStudioDecisions.SerializeToCsv(State.Columns, State.Rows));
         var next = DataStudioDecisions.DecideExportCsv(State, targetPath, await ListWorkspaceDatasetsAsync(State.ActiveSource));
         await Show(failed is null ? next : next with { Summary = $"{next.Summary} It is kept in this screen only: {failed}" });
     }
@@ -208,17 +206,24 @@ public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
 
     private async Task RunAndSetQueryResultAsync(string source, string queryText, string preferredChartKind)
     {
-        var effectiveQuery = !queryText.Contains(source, StringComparison.OrdinalIgnoreCase)
-            && !source.StartsWith("postgres:", StringComparison.OrdinalIgnoreCase)
-            && DataAnalyticsEngine.TryExtractDatasetFileToken(queryText) is null
-            ? $"{queryText} FROM {source}"
-            : queryText;
+        var answer = await QueryAsync(DataStudioDecisions.QueryOver(source, queryText));
+        var read = DataStudioDecisions.DatasetOf(answer) ?? source;
+        await Show(DataStudioDecisions.DecideQueryResult(State, read, queryText, preferredChartKind, answer, await ListWorkspaceDatasetsAsync(read), CurrentBrainId));
+    }
 
-        var brain = Context.Caller?.Brain ?? default;
-        var result = await WorkspaceDataset.Read(WorkspaceFiles, effectiveQuery) is { } dataset
-            ? DataAnalyticsEngine.ExecuteInMemory(effectiveQuery, source, dataset.Text, dataset.Path, brain)
-            : await DataAnalyticsEngine.ExecuteAsync(effectiveQuery, database: source, brain: brain);
-        await Show(DataStudioDecisions.DecideQueryResult(State, source, queryText, preferredChartKind, result, await ListWorkspaceDatasetsAsync(source), CurrentBrainId));
+    // The data door's answer, or why there is none: no door bound, or the call refused.
+    private async Task<InoToolResult> QueryAsync(string query)
+    {
+        if (Data is not { } data) { return new InoToolResult("This screen has no data door (ino/data).", Ok: false); }
+        try
+        {
+            return await data.Query(query);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            OsConsoleLog.For<DataStudioApp>().LogSwallowed(error, "querying the data door");
+            return new InoToolResult($"The data door refused the query: {error.Message}", Ok: false);
+        }
     }
 
     // Writes the text as a workspace file; null when it is there, else why it is not.
