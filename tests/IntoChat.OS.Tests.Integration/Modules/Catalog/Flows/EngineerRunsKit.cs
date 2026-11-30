@@ -164,6 +164,20 @@ internal sealed class EngineerRunsKit : IDisposable
         }
         """;
 
+    // Where a run settles: it ended (with its reason), or it waits for a person, either at the approval gate or in work for the
+    // plan's ratification. A run whose seats are working waits in work as well, and is not settled.
+    public static Task<FlowView> Settled(IFlows flows, string flowId)
+        => FlowTypeFacts.Eventually(
+            () => flows.Read(flowId, TestContext.Current.CancellationToken),
+            static v => v is { Status: FlowStatus.Failed, Detail.Length: > 0 } or { Status: FlowStatus.Completed or FlowStatus.Cancelled }
+                || v is { Status: FlowStatus.Waiting, WaitingStep: not null and not EngineerFlow.Work }
+                || v is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, ConfirmationPlanId: { } plan } && plan.StartsWith("plan:ratify:", StringComparison.Ordinal));
+
+    // What a failed assertion says about the run: where the flow stands and what each scripted call answered.
+    public static string Describe(FlowView view, EngineerSpecialistScript? specialist = null)
+        => $"{view.Status} at {view.WaitingStep ?? view.Current}: {view.Detail}" + Environment.NewLine
+            + string.Join(Environment.NewLine, (specialist?.Script.Calls ?? []).Select(static call => $"{call.Name} -> {call.ResultText}"));
+
     // The happy path of a run with the given candidates: each seat writes Multiply, commits, builds, verifies live, self-reviews and
     // asks for approval, then ends its turn. Seats run one after another, so the script is each seat's turns in order.
     public static EngineerSpecialistScript ImplementsMultiply(string runKey, int candidates = 1)

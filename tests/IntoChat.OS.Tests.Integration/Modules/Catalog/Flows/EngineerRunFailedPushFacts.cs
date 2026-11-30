@@ -22,7 +22,8 @@ public sealed class EngineerRunFailedPushFacts : IDisposable
     {
         var (bareOrigin, checkout, realWorkTree) = _kit.CreateRepository("push-" + kind);
         var workTree = new EngineerRunsKit.FaultingWorkTree(realWorkTree);
-        await using var fixture = new EngineerRunsKit.Fixture(workTree, new EngineerRunsKit.CountingBuildVerifier(), new EngineerRunsKit.ScriptedLiveVerifier());
+        var specialist = EngineerRunsKit.ImplementsMultiply("push01");
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, new EngineerRunsKit.CountingBuildVerifier(), new EngineerRunsKit.ScriptedLiveVerifier(), specialist);
         await using var runtime = await fixture.Start(kind, Ct);
         using var person = runtime.As(Who.Person);
         var runs = runtime.Get<IEngineerRuns>(IEngineerRuns.Key(runtime.Brain.Value));
@@ -30,14 +31,16 @@ public sealed class EngineerRunFailedPushFacts : IDisposable
 
         var started = await runs.StartEngineerRun(new EngineerDelegationRequest(RepoSlug: "os", Goal: "Add Multiply to Calculator", RunId: "push01"), Ct);
         Assert.True(started.Ok, started.SummaryText);
-        var waiting = await FlowTypeFacts.Eventually(
-            () => flows.Read(started.FlowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: "approval-gate" }, waiting.Detail);
+        var waiting = await EngineerRunsKit.Settled(flows, started.FlowId);
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: "approval-gate" }, EngineerRunsKit.Describe(waiting, specialist));
+        specialist.Script.ShouldBeFinished();
+        Assert.StartsWith("app:engineer:push01:", waiting.ConfirmationPlanId, StringComparison.Ordinal);
 
         var starter = runtime.Get<IFlowStarter>(FlowTypeFacts.Id(started.FlowId));
         var approved = JsonSerializer.Deserialize<EngineerRun>((await starter.Head()).InnerJson, EngineerFlow.Json)!.SelectedInstance!;
         var sha = approved.Commit!.Commit.Value;
+        // The approval is bound to the commit the specialist committed and nothing else.
+        Assert.EndsWith(":" + sha, waiting.ConfirmationPlanId, StringComparison.Ordinal);
         var treePath = approved.Lease!.TreePath;
         Assert.True(Directory.Exists(treePath));
 
@@ -66,6 +69,8 @@ public sealed class EngineerRunFailedPushFacts : IDisposable
         var after = JsonSerializer.Deserialize<EngineerRun>((await starter.Head()).InnerJson, EngineerFlow.Json)!;
         Assert.Equal(sha, after.SelectedInstance!.Commit!.Commit.Value);
         Assert.NotNull(after.Approval);
+        Assert.EndsWith(":" + sha, after.Approval!.PlanId, StringComparison.Ordinal);
+        Assert.Equal(["work", "approval-gate"], failed.Done);
         Assert.Null(after.Publication?.PushedRef);
     }
 }
