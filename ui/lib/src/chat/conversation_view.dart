@@ -497,13 +497,34 @@ class _ConversationViewState extends State<ConversationView> {
       ),
     );
 
+    // A call with the thread's agent covers the thread; its turns land in it.
+    final call = _hasHeader ? _conversation.voiceSession : null;
+    final framed = call == null
+        ? content
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              content,
+              Positioned.fill(
+                child: VoiceModeView(
+                  key: ValueKey('voice-call:${call.conversation}'),
+                  connect: call.connect,
+                  mic: call.mic,
+                  out: call.out,
+                  callTitle: widget.title!.trim(),
+                  onClose: _conversation.closeVoiceMode,
+                ),
+              ),
+            ],
+          );
+
     return Focus(
       autofocus: waiting == null,
       onKeyEvent: _handleConversationKey,
       child: LayoutBuilder(
         builder: (context, constraints) => constraints.hasBoundedHeight
-            ? content
-            : SizedBox(height: 460, child: content),
+            ? framed
+            : SizedBox(height: 460, child: framed),
       ),
     );
   }
@@ -702,7 +723,7 @@ class _ConversationViewState extends State<ConversationView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_conversation.voiceSession case final voice?)
+              if (_conversation.voiceSession case final voice? when !_hasHeader)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: VoiceModeView(

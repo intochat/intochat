@@ -169,6 +169,8 @@ class _TestOut implements AudioOut {
 }
 
 void main() {
+  group('messenger thread', messengerThreadTests);
+
   testWidgets(
     'the send button is its own node; an empty composer disables no thread control',
     (tester) async {
@@ -453,5 +455,109 @@ void main() {
     await t.pump();
     expect(spoken, ['Hello there.']);
     expect(out.stops, greaterThanOrEqualTo(1));
+  });
+}
+
+void messengerThreadTests() {
+  Future<TalkSocket> fakeTalk(String conversation) async {
+    final pair = StreamChannelController<dynamic>(sync: true);
+    return TalkSocket(_TestWsChannel(pair.local));
+  }
+
+  testWidgets(
+    'a thread with Ino has a header with a call button that opens the call',
+    (t) async {
+      t.view.physicalSize = const Size(1200, 800);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      await _pump(
+        t,
+        {
+          'placeholder': 'Message Ino…',
+          'talkConversation': 'c-1',
+          'title': 'Ino',
+          'presence': 'online',
+          'avatarKind': 'agent',
+        },
+        talk: fakeTalk,
+        createAudioOut: _TestOut.new,
+        createMicStream: _TestMic.new,
+      );
+      expect(find.byKey(const ValueKey('thread-header-title')), findsOneWidget);
+      expect(find.text('online'), findsOneWidget);
+      // Calling lives in the header, not the composer.
+      expect(find.byKey(const ValueKey('composer-voice-mode')), findsNothing);
+      final call = find.byKey(const ValueKey('thread-header-call'));
+      expect(call, findsOneWidget);
+
+      await t.tap(call);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const ValueKey('voice-call')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('voice-call-transcript')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('On call'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('voice-call-end')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('voice-call')), findsNothing);
+    },
+  );
+
+  testWidgets('a thread with a friend has no call button', (t) async {
+    await _pump(
+      t,
+      {
+        'placeholder': 'Message Marcus…',
+        'talkConversation': null,
+        'title': 'Marcus Reid',
+        'presence': 'end-to-end encrypted',
+        'avatarKind': 'person',
+      },
+      talk: fakeTalk,
+      createAudioOut: _TestOut.new,
+      createMicStream: _TestMic.new,
+    );
+    expect(find.text('Marcus Reid'), findsOneWidget);
+    expect(find.byKey(const ValueKey('thread-header-call')), findsNothing);
+  });
+
+  testWidgets('tool calls fold into one Used N tools line that expands', (
+    t,
+  ) async {
+    await _pump(
+      t,
+      {'placeholder': 'Message Ino…', 'title': 'Ino'},
+      messages: [
+        {'id': 'u1', 'role': 'user', 'text': 'Which leads are open?'},
+        {
+          'id': 'a1',
+          'role': 'assistant',
+          'text': 'Here are your 4 open leads.',
+          'activities': [
+            {
+              'kind': 'activity',
+              'key': 't1',
+              'title': 'muncly.list_records',
+              'status': 'done',
+            },
+            {
+              'kind': 'activity',
+              'key': 't2',
+              'title': 'Opened Muncly CRM',
+              'status': 'done',
+            },
+          ],
+        },
+      ],
+    );
+    expect(find.text('Used 2 tools'), findsOneWidget);
+    expect(find.text('muncly.list_records'), findsNothing);
+    await t.tap(find.byKey(const ValueKey('msg-tools-toggle')));
+    await t.pumpAndSettle();
+    expect(find.text('muncly.list_records'), findsOneWidget);
   });
 }
