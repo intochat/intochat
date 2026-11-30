@@ -94,7 +94,8 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
     final spec = BrandVisuals.fromNode(label: displayLabel, iconKey: iconKey);
 
     if (!_canOpen) {
-      return IcBrandChip(spec: spec, compact: true);
+      return widget.trigger?.call(context, false) ??
+          IcBrandChip(spec: spec, compact: true);
     }
 
     return MenuAnchor(
