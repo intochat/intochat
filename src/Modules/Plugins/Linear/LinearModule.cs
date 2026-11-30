@@ -71,8 +71,14 @@ public sealed class LinearModule : Module
         services.AddOsWebhooks(configuration);
         services.AddSingleton<IWebhookReceiver, LinearHookReceiver>();
         services.AddHostedService<LinearHooks>();
+        // Every connection is vetted at connect time (no private, loopback or link-local address), never redirected or proxied.
         services.AddHttpClient(LinearApi.HttpClientName, static client => client.Timeout = TimeSpan.FromSeconds(30))
-            .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false,
+                ConnectCallback = new DigitalBrain.Capabilities.Http.VettedConnect(DigitalBrain.Capabilities.Http.VettedConnect.Dns).Connect,
+            });
         if (!services.Any(static d => d.ImplementationInstance is CompiledAppsRegistration registration && registration.Assembly == typeof(LinearModule).Assembly))
         {
             services.AddSingleton(new CompiledAppsRegistration(typeof(LinearModule).Assembly));

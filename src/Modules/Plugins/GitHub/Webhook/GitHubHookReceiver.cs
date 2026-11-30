@@ -65,9 +65,21 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
             return await DeliverAsync(edge, brain, [owner], signed, ct).ConfigureAwait(false);
         }
 
-        // A forward is decided on its assertion alone; it never falls back to a signature header.
-        if (plain.GetService<IPublicIngress>()?.BaseUrl is not { } baseUrl || plain.GetService<IServiceAssertions>() is not { } assertions
-            || await assertions.VerifyForwardedWebhook(authorization, WebhookRoutes.AudienceOf(baseUrl), brain, delivery.PathAndQuery, delivery.Body, ct).ConfigureAwait(false) is null)
+        // A forward is decided on its assertion alone; it never falls back to a signature header. Without a public URL, or for an
+        // assertion made for an older origin (a quick tunnel that restarted), this kernel cannot judge it yet: 503, so the cloud
+        // retries and catch-up recovers it. Nothing is spent before the gate admits it.
+        if (plain.GetService<IPublicIngress>()?.BaseUrl is not { } baseUrl || plain.GetService<IServiceAssertions>() is not { } assertions)
+        {
+            return WebhookOutcome.Unavailable;
+        }
+
+        var audience = WebhookRoutes.AudienceOf(baseUrl);
+        if (ClaimedAudience(authorization[(ServiceAssertion.Scheme.Length + 1)..]) is { } claimed && !string.Equals(claimed, audience, StringComparison.Ordinal))
+        {
+            return WebhookOutcome.Unavailable;
+        }
+
+        if (await assertions.VerifyForwardedWebhook(authorization, audience, brain, delivery.PathAndQuery, delivery.Body, ct).ConfigureAwait(false) is null)
         {
             return WebhookOutcome.Refused;
         }
@@ -211,6 +223,20 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
         return results.Contains(WebhookOutcome.Accepted) ? WebhookOutcome.Accepted
             : results.Contains(WebhookOutcome.Duplicate) ? WebhookOutcome.Duplicate
             : WebhookOutcome.Ignored;
+    }
+
+    // The audience an assertion claims, read without verifying it; only to tell a stale origin from a forgery. Null when unreadable.
+    internal static string? ClaimedAudience(string token)
+    {
+        var parts = token.Trim().Split('.');
+        if (parts.Length != 3 || parts[1].Length is 0 or > 4096) { return null; }
+        try
+        {
+            using var payload = JsonDocument.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(parts[1]));
+            return payload.RootElement.ValueKind == JsonValueKind.Object && payload.RootElement.TryGetProperty("aud", out var aud)
+                && aud.ValueKind == JsonValueKind.String ? aud.GetString() : null;
+        }
+        catch (Exception error) when (error is FormatException or JsonException) { return null; }
     }
 
     internal static bool RejectCheckPayloadWithInvalidHeadSha(JsonElement payload, string eventName)

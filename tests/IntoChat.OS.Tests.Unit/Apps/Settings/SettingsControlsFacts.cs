@@ -450,6 +450,52 @@ public sealed class SettingsControlsFacts
         }
     }
 
+    // Settings > Connections shows the owner's webhooks-tunnel switch off, and turning it on flips the machine's TunnelSwitch.
+    [Fact]
+    public async Task TheWebhooksTunnelSwitchStartsOffAndTheOwnerTurnsItOnInConnections()
+    {
+        var folder = Directory.CreateTempSubdirectory("settings-tunnel-");
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"));
+        var services = new ServiceCollection();
+        services.AddSingleton(tunnel);
+        await using var provider = services.BuildServiceProvider();
+        try
+        {
+            await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
+            var settings = await Settings(os, "connections");
+            var wire = await settings.ReadChildJsonAsync("connections", Brain);
+            Assert.Contains(SettingsControls.WebhooksTunnel, wire, StringComparison.Ordinal);
+            Assert.False(tunnel.IsOn);
+
+            await Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(true));
+
+            Assert.True(tunnel.IsOn);
+            Assert.True(new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json")).IsOn);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // When configuration fixes the tunnel, Settings shows it as managed and refuses to change it.
+    [Fact]
+    public async Task AConfiguredWebhooksTunnelIsManagedAndCannotBeToggled()
+    {
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: false, file: null);
+        var services = new ServiceCollection();
+        services.AddSingleton(tunnel);
+        await using var provider = services.BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
+        var settings = await Settings(os, "connections");
+        Assert.Contains("(managed)", await settings.ReadChildJsonAsync("connections", Brain), StringComparison.Ordinal);
+
+        // The managed switch is drawn disabled, so the control itself refuses the change.
+        await Assert.ThrowsAsync<DigitalBrain.Units.ActivationRefusedException>(() => Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(true)));
+
+        Assert.False(tunnel.IsOn);
+    }
+
     [Fact]
     public async Task AllowConnectedEngineeringToggleDefaultsOffAndPropagatesIndependentlyOfCodeSandbox()
     {

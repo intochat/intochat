@@ -15,6 +15,7 @@ public sealed partial class CloudflaredTunnel(
     HooksListener listener,
     CloudflaredBinary binary,
     PublicIngress ingress,
+    TunnelSwitch tunnelSwitch,
     ILogger<CloudflaredTunnel> logger) : BackgroundService
 {
     private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(2);
@@ -23,15 +24,25 @@ public sealed partial class CloudflaredTunnel(
     public static TimeSpan PauseAfter(int failures)
         => TimeSpan.FromTicks(Math.Min(LongestPause.Ticks, FirstPause.Ticks << Math.Min(failures, 16)));
 
-    // The tunnel this kernel runs, from the options and whether it is a local kernel.
+    // The tunnel this kernel would run when its switch is on, from the options and whether it is a local kernel.
     public static TunnelMode ModeOf(WebhookOptions options, bool local)
         => options.Tunnel?.Trim().ToLowerInvariant() switch
         {
+            _ when !local => TunnelMode.Off,
             "off" => TunnelMode.Off,
             "quick" => TunnelMode.Quick,
             "named" => TunnelMode.Named,
-            _ when !local => TunnelMode.Off,
             _ => string.IsNullOrWhiteSpace(options.TunnelToken) ? TunnelMode.Quick : TunnelMode.Named,
+        };
+
+    // What configuration fixes the switch to, or null when the owner decides.
+    public static bool? ManagedSwitch(WebhookOptions options)
+        => options.Tunnel?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => null,
+            "off" => false,
+            "on" or "named" or "quick" => true,
+            var other => throw new InvalidOperationException($"{WebhookOptions.Section}:Tunnel must be on, named, quick or off, not '{other}'."),
         };
 
     // The arguments for one run; the token is passed separately as TUNNEL_TOKEN.
@@ -50,7 +61,9 @@ public sealed partial class CloudflaredTunnel(
         int port;
         try
         {
+            // Nothing is downloaded or opened until a connection wants hooks and the owner turned the tunnel on.
             await ingress.Demanded.WaitAsync(stoppingToken).ConfigureAwait(false);
+            await tunnelSwitch.WhenOnAsync(stoppingToken).ConfigureAwait(false);
             port = await listener.EnsureStartedAsync(stoppingToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { return; }
@@ -65,9 +78,16 @@ public sealed partial class CloudflaredTunnel(
         var failures = 0;
         while (!stoppingToken.IsCancellationRequested)
         {
+            try { await tunnelSwitch.WhenOnAsync(stoppingToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+
+            // Turning the switch off closes the running tunnel at once.
+            using var run = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            void Turned(bool on) { if (!on) { run.Cancel(); } }
+            tunnelSwitch.Changed += Turned;
             try
             {
-                var executable = await binary.AcquireAsync(stoppingToken).ConfigureAwait(false);
+                var executable = await binary.AcquireAsync(run.Token).ConfigureAwait(false);
                 var started = DateTimeOffset.UtcNow;
                 var request = new HostProcessRequest(executable, ArgumentsFor(mode, port))
                 {
@@ -79,18 +99,28 @@ public sealed partial class CloudflaredTunnel(
                     OnOutputLine = line => Observe(mode, line),
                 };
                 logger.LogInformation("Starting a {Mode} cloudflared tunnel to the hooks listener on 127.0.0.1:{Port}.", mode, port);
-                var result = await HostProcess.RunAsync(request, stoppingToken).ConfigureAwait(false);
+                var result = await HostProcess.RunAsync(request, run.Token).ConfigureAwait(false);
                 logger.LogWarning("cloudflared exited with {ExitCode}.", result.ExitCode);
                 failures = DateTimeOffset.UtcNow - started > LongestPause ? 0 : failures + 1;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (OperationCanceledException)
+            {
+                logger.LogInformation("The owner turned the webhooks tunnel off; it is closed.");
+                failures = 0;
+            }
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 logger.LogWarning(error, "The cloudflared tunnel could not run.");
                 failures++;
             }
+            finally
+            {
+                tunnelSwitch.Changed -= Turned;
+            }
 
             if (mode == TunnelMode.Quick) { ingress.Publish(null); }
+            if (!tunnelSwitch.IsOn) { continue; }
             try { await Task.Delay(PauseAfter(failures), stoppingToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
         }

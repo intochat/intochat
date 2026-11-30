@@ -25,7 +25,9 @@ public sealed class HooksListener(IServiceProvider services, IOptions<WebhookOpt
         try
         {
             if (_app is not null) { return _port; }
-            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ApplicationName = "IntoChat.OS.Hooks" });
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ApplicationName = "IntoChat.OS.Hooks", Args = [] });
+            // Nothing inherited (ASPNETCORE_URLS, Kestrel endpoints, appsettings) may add a listener or middleware to it.
+            builder.Configuration.Sources.Clear();
             builder.Logging.ClearProviders();
             builder.WebHost.UseKestrel(kestrel =>
             {

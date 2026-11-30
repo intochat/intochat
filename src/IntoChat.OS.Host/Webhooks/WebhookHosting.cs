@@ -25,21 +25,23 @@ public static class WebhookHosting
 
         services.AddOptions<WebhookOptions>().Bind(configuration.GetSection(WebhookOptions.Section));
         var options = configuration.GetSection(WebhookOptions.Section).Get<WebhookOptions>() ?? new WebhookOptions();
-        // "auto" runs a tunnel only where the topology is set to a local one (a desktop or a dev run sets it; a bare test host
-        // does not), so nothing downloads or starts cloudflared unless a real local kernel asks for hooks.
+        // A tunnel can run only where the topology is set to a local one (a desktop or a dev run sets it; a bare test host does
+        // not), and only once the owner turns it on (TunnelSwitch) or configuration does.
         var local = !string.IsNullOrWhiteSpace(configuration[BindPolicy.TopologyKey]) && BindPolicy.IsLocal(configuration);
         var mode = CloudflaredTunnel.ModeOf(options, local);
+        var managed = CloudflaredTunnel.ManagedSwitch(options);
         // A quick tunnel's URL is learned when it starts; otherwise the configured base URL is the ingress.
         services.AddSingleton(new PublicIngress(mode == TunnelMode.Quick ? null : PublicIngress.Parse(options.PublicBaseUrl)));
         services.AddSingleton<IPublicIngress>(static sp => sp.GetRequiredService<PublicIngress>());
         services.AddSingleton<HooksListener>();
         if (mode != TunnelMode.Off)
         {
+            var directory = string.IsNullOrWhiteSpace(options.CloudflaredDirectory)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IntoChat", "cloudflared")
+                : options.CloudflaredDirectory;
+            services.AddSingleton(new TunnelSwitch(managed, Path.Combine(directory, "tunnel.json")));
             services.AddHttpClient(CloudflaredBinary.HttpClientName, static client => client.Timeout = TimeSpan.FromMinutes(5));
-            services.AddSingleton(sp => new CloudflaredBinary(sp.GetRequiredService<IHttpClientFactory>(),
-                string.IsNullOrWhiteSpace(options.CloudflaredDirectory)
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IntoChat", "cloudflared")
-                    : options.CloudflaredDirectory));
+            services.AddSingleton(sp => new CloudflaredBinary(sp.GetRequiredService<IHttpClientFactory>(), directory));
             services.AddHostedService<CloudflaredTunnel>();
         }
         else if (options.ListenPort > 0)

@@ -177,6 +177,31 @@ public sealed class LinearWorkspaceFacts
         Assert.Equal(1, api.IssueQueries);
     }
 
+    // The admin scope is asked for, but a person may decline it or not be a workspace admin. Linear then refuses webhookCreate
+    // with FORBIDDEN; the real client reads that as "no webhook" (not a bad credential), and an OAuth workspace without admin still
+    // connects, catches up once and keeps working, only without live events.
+    [Fact]
+    public async Task ANonAdminOAuthWorkspaceConnectsAndCatchesUpWithoutAWebhook()
+    {
+        using var handler = new GraphQlHandler();
+        var real = new LinearApi(new SingleClientFactory(handler), Options.Create(new LinearOptions()));
+        Assert.Null(await real.CreateWebhookAsync("oauth-token-without-admin", new Uri("https://hooks.example.test/hooks/linear/abc"), "secret", Ct));
+        Assert.Contains("webhookCreate", handler.LastQuery, StringComparison.Ordinal);
+        Assert.Equal("Acme", (await real.ReadIdentityAsync("oauth-token-without-admin", Ct)).OrganizationName);
+
+        var brain = new BrainId("linear-non-admin");
+        var api = new FakeLinearApi { AllowWebhooks = false };
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var view = await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-1", null, "read write issues:create comments:create", null, "{}"));
+
+        Assert.Equal(ConnectionStatus.Connected, view.Status);
+        Assert.Empty(api.Webhooks);
+        Assert.Equal(1, api.IssueQueries);
+        Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+    }
+
     // The owner's choice: a linked desktop signs in to Linear through the cloud broker. The connection holds the PKCE verifier and
     // asks the cloud whether the browser came back, only while the sign-in is pending; the matching verifier gets the tokens.
     [Fact]
@@ -298,6 +323,26 @@ public sealed class LinearWorkspaceFacts
             .Register<ConnectionCatalogNeuron>();
         osRef = os;
         return os;
+    }
+
+    // Linear's GraphQL endpoint for a credential without admin: identity reads work, webhook management is FORBIDDEN.
+    private sealed class GraphQlHandler : HttpMessageHandler
+    {
+        public string LastQuery { get; private set; } = "";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastQuery = await request.Content!.ReadAsStringAsync(cancellationToken);
+            var body = LastQuery.Contains("webhookCreate", StringComparison.Ordinal)
+                ? """{"data":null,"errors":[{"message":"Forbidden","extensions":{"code":"FORBIDDEN"}}]}"""
+                : """{"data":{"viewer":{"id":"u","name":"Ada","displayName":"Ada"},"organization":{"id":"org-1","name":"Acme","urlKey":"acme"}}}""";
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
     private sealed class Proxies(Func<TestOS> os) : INeuronProxies

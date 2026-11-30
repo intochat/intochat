@@ -12,6 +12,19 @@ namespace IntoChat.OS.Apps.Settings;
 /// </summary>
 internal static class SettingsConnectionsAndKeysView
 {
+    // Off until the owner turns it on: a public tunnel (cloudflared) to this machine's hooks listener, never its edge, so GitHub
+    // and Linear can deliver live updates. Without it connections still catch up after each start.
+    private static Node WebhooksTunnelSwitch(SettingsChildren children, ConnectionsSettingsState state, bool isOn)
+    {
+        const string label = "Live GitHub and Linear updates through a public tunnel";
+        var managed = state.WebhooksTunnelManaged || state.IsManaged(SettingsControls.WebhooksTunnel);
+        return VStack(Space.Xs)[
+            children.ToggleSwitch(SettingsControls.WebhooksTunnel,
+                new ToggleSwitchProps(managed ? $"{label} (managed)" : label, IsEnabled: !managed, AutomationName: label, IsOn: isOn)),
+            MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
+        ];
+    }
+
     public static Node RenderConnectionsSection(ConnectionsSettingsState state, string? subPage, SettingsChildren children)
     {
         var active = (state.ActiveConnections ?? [])
@@ -155,6 +168,7 @@ internal static class SettingsConnectionsAndKeysView
                                 !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null
                             ].ToNode()
                             : !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null,
+                        state.WebhooksTunnelOn is { } tunnelOn ? WebhooksTunnelSwitch(children, state, tunnelOn) : null,
                         SettingsControls.GitHubPatForm(children, state)
                     ]
                 ],

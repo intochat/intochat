@@ -1,0 +1,75 @@
+using System.Text.Json;
+
+namespace IntoChat.OS.Host.Webhooks;
+
+// Whether this machine may open a public tunnel to its hooks listener. Opening one exposes a public URL, so it is the owner's
+// choice: off until they turn it on in Settings > Connections, or fixed (managed) by IntoChatOS:Webhooks:Tunnel. The owner's
+// choice is kept in a small file beside the tunnel binary, so it survives restarts and belongs to the machine, not a brain.
+public sealed class TunnelSwitch
+{
+    // The default when neither configuration nor the owner has chosen.
+    public const bool DefaultOn = false;
+
+    private readonly Lock _gate = new();
+    private readonly string? _file;
+    private bool _on;
+
+    public TunnelSwitch(bool? managed, string? file)
+    {
+        IsManaged = managed is not null;
+        _file = file;
+        _on = managed ?? Read(file) ?? DefaultOn;
+    }
+
+    // True when configuration fixes the switch; Settings shows it as managed and Set is refused.
+    public bool IsManaged { get; }
+
+    public bool IsOn { get { lock (_gate) { return _on; } } }
+
+    public event Action<bool>? Changed;
+
+    public void Set(bool on)
+    {
+        if (IsManaged) { throw new InvalidOperationException("The webhooks tunnel is fixed by configuration (IntoChatOS:Webhooks:Tunnel)."); }
+        lock (_gate)
+        {
+            if (_on == on) { return; }
+            _on = on;
+            Write(_file, on);
+        }
+
+        Changed?.Invoke(on);
+    }
+
+    // Resolves when the switch is on; cancelled with the token.
+    public Task WhenOnAsync(CancellationToken cancellationToken)
+    {
+        var on = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Turned(bool value) { if (value) { on.TrySetResult(); } }
+        Changed += Turned;
+        if (IsOn) { on.TrySetResult(); }
+        return on.Task.WaitAsync(cancellationToken).ContinueWith(task =>
+        {
+            Changed -= Turned;
+            return task;
+        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).Unwrap();
+    }
+
+    private static bool? Read(string? file)
+    {
+        if (file is null || !File.Exists(file)) { return null; }
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            return document.RootElement.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False ? on.GetBoolean() : null;
+        }
+        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static void Write(string? file, bool on)
+    {
+        if (file is null) { return; }
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, on ? """{"on":true}""" : """{"on":false}""");
+    }
+}

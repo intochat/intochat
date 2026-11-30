@@ -87,12 +87,100 @@ public sealed class HooksListenerFacts
 
     [Theory]
     [InlineData("off", true, TunnelMode.Off)]
-    [InlineData("quick", false, TunnelMode.Quick)]
-    [InlineData("named", false, TunnelMode.Named)]
-    [InlineData("auto", false, TunnelMode.Off)]
-    [InlineData("auto", true, TunnelMode.Quick)]
-    public void TheTunnelModeFollowsTheOptionsAndWhereTheKernelRuns(string tunnel, bool local, TunnelMode mode)
+    [InlineData("quick", true, TunnelMode.Quick)]
+    [InlineData("named", true, TunnelMode.Named)]
+    [InlineData(null, true, TunnelMode.Quick)]
+    [InlineData("on", false, TunnelMode.Off)]
+    [InlineData(null, false, TunnelMode.Off)]
+    public void TheTunnelModeFollowsTheOptionsAndWhereTheKernelRuns(string? tunnel, bool local, TunnelMode mode)
         => Assert.Equal(mode, CloudflaredTunnel.ModeOf(new WebhookOptions { Tunnel = tunnel }, local));
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("off", false)]
+    [InlineData("on", true)]
+    [InlineData("named", true)]
+    [InlineData("quick", true)]
+    public void ConfigurationFixesTheSwitchOnlyWhenItNamesAChoice(string? tunnel, bool? managed)
+        => Assert.Equal(managed, CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = tunnel }));
+
+    [Fact]
+    public void AnUnknownTunnelSettingStopsTheKernelInsteadOfGuessing()
+        => Assert.Throws<InvalidOperationException>(() => CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = "auto" }));
+
+    // A public tunnel is the owner's choice: off until turned on, remembered across restarts, and fixed when configuration says so.
+    [Fact]
+    public void TheTunnelSwitchIsOffUntilTheOwnerTurnsItOnAndRemembersTheirChoice()
+    {
+        var folder = Directory.CreateTempSubdirectory("tunnel-switch-");
+        try
+        {
+            var file = Path.Combine(folder.FullName, "tunnel.json");
+            var owners = new TunnelSwitch(managed: null, file);
+            var seen = new List<bool>();
+            owners.Changed += seen.Add;
+            Assert.False(TunnelSwitch.DefaultOn);
+            Assert.False(owners.IsOn);
+            Assert.False(owners.IsManaged);
+
+            owners.Set(true);
+            owners.Set(true);
+            Assert.True(owners.IsOn);
+            Assert.Equal([true], seen);
+            Assert.True(new TunnelSwitch(managed: null, file).IsOn);
+
+            owners.Set(false);
+            Assert.False(new TunnelSwitch(managed: null, file).IsOn);
+
+            var fixedOff = new TunnelSwitch(managed: false, file);
+            Assert.True(fixedOff.IsManaged);
+            Assert.Throws<InvalidOperationException>(() => fixedOff.Set(true));
+            Assert.True(new TunnelSwitch(managed: true, file).IsOn);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // Connecting GitHub or Linear demands hooks, but with the switch off nothing is downloaded and no tunnel opens; turning it on
+    // is what fetches cloudflared, and only then.
+    [Fact]
+    public async Task ADemandWithTheSwitchOffDownloadsNothingAndOpensNoTunnel()
+    {
+        var folder = Directory.CreateTempSubdirectory("tunnel-demand-");
+        var downloads = new DownloadRecorder();
+        try
+        {
+            var options = Options.Create(new WebhookOptions());
+            await using var services = new ServiceCollection().BuildServiceProvider();
+            await using var listener = new HooksListener(services, options, NullLogger<HooksListener>.Instance);
+            var ingress = new PublicIngress();
+            var tunnelSwitch = new TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"));
+            using var tunnel = new CloudflaredTunnel(options, listener, new CloudflaredBinary(downloads, folder.FullName), ingress, tunnelSwitch,
+                NullLogger<CloudflaredTunnel>.Instance);
+            await tunnel.StartAsync(Ct);
+
+            ingress.Demand();
+            await Task.Delay(TimeSpan.FromMilliseconds(300), Ct);
+            Assert.Equal(0, downloads.Requests);
+            Assert.Null(ingress.BaseUrl);
+
+            tunnelSwitch.Set(true);
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            while (downloads.Requests == 0 && DateTime.UtcNow < deadline) { await Task.Delay(50, Ct); }
+            Assert.True(downloads.Requests > 0);
+            Assert.All(downloads.Uris, uri => Assert.StartsWith($"https://github.com/cloudflare/cloudflared/releases/download/{CloudflaredBinary.Version}/", uri.AbsoluteUri, StringComparison.Ordinal));
+
+            tunnelSwitch.Set(false);
+            await tunnel.StopAsync(Ct);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
 
     [Fact]
     public void ALocalKernelWithATunnelTokenRunsANamedTunnelThatNeverTakesTheTokenOnItsCommandLine()
@@ -190,6 +278,27 @@ public sealed class HooksListenerFacts
         using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new StringContent("""{"a":1}""", Encoding.UTF8, mediaType) };
         request.Headers.Add("X-GitHub-Delivery", "d-1");
         return await client.SendAsync(request, Ct);
+    }
+
+    // Stands in for github.com: records each download and answers 404, so no binary ever arrives.
+    private sealed class DownloadRecorder : IHttpClientFactory
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<Uri> _uris = new();
+
+        public int Requests => _uris.Count;
+
+        public Uri[] Uris => [.. _uris];
+
+        public HttpClient CreateClient(string name) => new(new Answer(this));
+
+        private sealed class Answer(DownloadRecorder owner) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                owner._uris.Enqueue(request.RequestUri!);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+        }
     }
 
     private sealed class RecordingReceiver(string connector, WebhookOutcome outcome) : IWebhookReceiver

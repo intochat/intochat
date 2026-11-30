@@ -39,6 +39,8 @@ internal static class SettingsControls
     public const string McpAddForm = "mcp-add";
     public const string ApiKeys = "api-keys";
     public const string GitHubPat = "github-pat";
+    // The owner's switch for a public tunnel to this machine's hooks listener (TunnelSwitch).
+    public const string WebhooksTunnel = "webhooks-tunnel";
     public const string PairDevice = "pair-device";
     public const string MunclyConnect = "muncly-connect";
     public const string FriendHandle = "friend-handle";

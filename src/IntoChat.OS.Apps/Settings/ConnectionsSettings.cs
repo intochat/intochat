@@ -1,3 +1,4 @@
+using IntoChat.OS.Host.Webhooks;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain;
@@ -29,7 +30,9 @@ public sealed record ConnectionsSettingsState(
     SettingsConnectorOffer[]? AvailableConnectors = null,
     McpServerRow[]? McpServers = null,
     IReadOnlyList<string>? FriendGrants = null,
-    string[]? ManagedControls = null)
+    string[]? ManagedControls = null,
+    bool? WebhooksTunnelOn = null,
+    bool WebhooksTunnelManaged = false)
 {
     // A control the brain admin listed in SETTINGS_MANAGED is drawn disabled and refused here.
     public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
@@ -66,8 +69,9 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public IBrainObserver? Observer { get; }
     public IOptions<McpModuleOptions>? McpOptions { get; }
     public IConfiguration? Configuration { get; }
+    public TunnelSwitch? TunnelSwitch { get; }
 
-    public ConnectionsSettings() : this(null, null, null, null, null, null, null) { }
+    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public ConnectionsSettings(
@@ -77,7 +81,8 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         IReadOnlyList<ConnectorDefinition>? connectors = null,
         IBrainObserver? observer = null,
         IOptions<McpModuleOptions>? mcpOptions = null,
-        IConfiguration? configuration = null)
+        IConfiguration? configuration = null,
+        TunnelSwitch? tunnelSwitch = null)
     {
         SecretVaultPort = secretVaultPort;
         OAuthDeviceFlow = oauthDeviceFlow;
@@ -86,6 +91,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         Observer = observer;
         McpOptions = mcpOptions;
         Configuration = configuration;
+        TunnelSwitch = tunnelSwitch;
     }
 
     private static readonly SettingsConnectorOffer[] DefaultConnectorOffers =
@@ -113,6 +119,23 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         await FollowChild<IFormControl, Submitted>(SettingsControls.GitHubPat);
         await FollowChild<IFormControl, Submitted>(SettingsControls.MunclyConnect);
         await FollowChild<IFormControl, Submitted>(SettingsControls.McpAddForm);
+        await FollowChild<IToggleSwitchControl, Toggled>(SettingsControls.WebhooksTunnel);
+    }
+
+    // The webhooks tunnel switch: only on a machine that can run one, and refused when configuration or the brain admin fixes it.
+    [On]
+    public async Task OnToggled(Toggled toggled)
+    {
+        ArgumentNullException.ThrowIfNull(toggled);
+        if (SignalChild != SettingsControls.WebhooksTunnel || TunnelSwitch is not { } tunnel || tunnel.IsOn == toggled.IsOn) { return; }
+        if (tunnel.IsManaged || State.IsManaged(SettingsControls.WebhooksTunnel))
+        {
+            await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelManaged = true });
+            return;
+        }
+
+        tunnel.Set(toggled.IsOn);
+        await Show(State with { WebhooksTunnelOn = tunnel.IsOn });
     }
 
     public Task<ConnectionsSettingsState> ReadState() => Task.FromResult(State);
@@ -120,6 +143,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public async Task<SettingsActionResult> Sync(string section, string? subPage, string[]? managedControls = null)
     {
         var next = await RefreshProjectionAsync(State with { Section = section, SubPage = subPage, ManagedControls = managedControls ?? [] });
+        next = next with { WebhooksTunnelOn = TunnelSwitch?.IsOn, WebhooksTunnelManaged = TunnelSwitch?.IsManaged ?? false };
         await Show(next);
         return new SettingsActionResult($"Settings · {section}");
     }

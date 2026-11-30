@@ -707,10 +707,10 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         var hook = hookUrl.AbsolutePath.Split('/')[^1];
         var receiver = os.Services.GetServices<IWebhookReceiver>().OfType<GitHubHookReceiver>().Single();
         var body = Encoding.UTF8.GetBytes("""{"action":"opened","repository":{"id":12345,"name":"os","owner":{"login":"intochat"}},"installation":{"id":9001},"issue":{"number":9},"sender":{"login":"octocat"}}""");
-        WebhookDelivery Forward(string subject, string delivery, string jti, byte[]? signedBody = null)
+        WebhookDelivery Forward(string subject, string delivery, string jti, byte[]? signedBody = null, string audience = "https://hooks.example.test")
         {
             var path = hookUrl.PathAndQuery;
-            var token = ServiceAssertion.Sign(new ServiceAssertionClaims("intochat-cloud", "https://hooks.example.test", WebhookRoutes.ForwardOperation,
+            var token = ServiceAssertion.Sign(new ServiceAssertionClaims("intochat-cloud", audience, WebhookRoutes.ForwardOperation,
                 ServiceAssertion.Request("POST", path, signedBody ?? body), jti, DateTimeOffset.UtcNow.AddSeconds(30), subject), cloudKey, TimeProvider.System);
             return new WebhookDelivery("github", hook, path, body, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -721,12 +721,20 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         }
 
         var delivery = Guid.NewGuid().ToString();
+        // Made for the origin of a quick tunnel that has since restarted: this kernel cannot judge it, so the cloud retries (503),
+        // and its jti is not spent, so the same assertion is still good once the route points here.
+        Assert.Equal(WebhookOutcome.Unavailable, await receiver.ReceiveAsync(Forward(brain.Value, delivery, "jti-stale", audience: "https://old.trycloudflare.com"), Ct));
         Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Forward("another-brain", delivery, "jti-1"), Ct));
         Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Forward(brain.Value, delivery, "jti-2", signedBody: [.. body, (byte)' ']), Ct));
         var forward = Forward(brain.Value, delivery, "jti-3");
         Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(forward, Ct));
         Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(forward, Ct));
         Assert.Equal(WebhookOutcome.Duplicate, await receiver.ReceiveAsync(Forward(brain.Value, delivery, "jti-4"), Ct));
+
+        // Without a public URL (the tunnel is down) a forward cannot be judged either: 503, never 401.
+        os.Services.GetRequiredService<PublicIngress>().Publish(null);
+        Assert.Equal(WebhookOutcome.Unavailable, await receiver.ReceiveAsync(Forward(brain.Value, Guid.NewGuid().ToString(), "jti-5"), Ct));
+        os.Services.GetRequiredService<PublicIngress>().Publish(new Uri("https://hooks.example.test"));
 
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
         {
