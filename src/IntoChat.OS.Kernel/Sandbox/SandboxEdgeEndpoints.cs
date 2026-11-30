@@ -12,6 +12,7 @@ using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Microsoft.Windows;
 using IntoChat.OS.Modules.Notifications;
+using IntoChat.OS.Sandbox.Wire;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -28,19 +29,11 @@ namespace IntoChat.OS.Kernel.Sandbox;
 /// </summary>
 internal static class SandboxEdgeEndpoints
 {
-    internal sealed record EdgeInvokeRequest(string Contract, string Method, string? Slot, string ArgsJson);
-
-    internal sealed record EdgeInvokeResponse(string? ResultJson, string? Error = null);
-
-    internal sealed record EdgeSignalRequest(string SignalName, string PayloadJson);
-
-    internal sealed record EdgeLogRequest(string Message, DateTimeOffset TimestampUtc);
-
     internal sealed record EdgeSignalAck(bool Forwarded, string Signal);
 
     internal sealed record EdgeLogAck(bool Logged);
 
-    internal sealed record EdgeInvokeOutcome(int StatusCode, EdgeInvokeResponse Response);
+    internal sealed record EdgeInvokeOutcome(int StatusCode, SandboxInvokeResponse Response);
 
     public static void Map(IEndpointRouteBuilder endpoints)
     {
@@ -50,7 +43,7 @@ internal static class SandboxEdgeEndpoints
 
         group.MapPost("/invoke", async (
             HttpRequest httpRequest,
-            EdgeInvokeRequest request,
+            SandboxInvokeRequest request,
             [FromServices] AppTokenService tokens,
             [FromServices] SdkAiAdapter ai,
             [FromServices] SdkTablesAdapter tables,
@@ -63,12 +56,12 @@ internal static class SandboxEdgeEndpoints
             }
 
             var outcome = await InvokeEdgeAsync(identity, request, ai, tables, services, ct).ConfigureAwait(false);
-            return Results.Json(outcome.Response, SandboxEdgeJsonContext.Default.EdgeInvokeResponse, statusCode: outcome.StatusCode);
+            return Results.Json(outcome.Response, SandboxWireJsonContext.Default.SandboxInvokeResponse, statusCode: outcome.StatusCode);
         });
 
         group.MapPost("/signals", async (
             HttpRequest httpRequest,
-            EdgeSignalRequest request,
+            SandboxSignalRequest request,
             [FromServices] AppTokenService tokens,
             [FromServices] ISandboxRuntimeBridge bridge,
             CancellationToken ct) =>
@@ -84,7 +77,7 @@ internal static class SandboxEdgeEndpoints
 
         group.MapPost("/logs", (
             HttpRequest httpRequest,
-            EdgeLogRequest request,
+            SandboxLogRequest request,
             [FromServices] AppTokenService tokens,
             [FromServices] ILoggerFactory loggers) =>
         {
@@ -135,7 +128,7 @@ internal static class SandboxEdgeEndpoints
 
     internal static async Task<EdgeInvokeOutcome> InvokeEdgeAsync(
         VerifiedAppToken identity,
-        EdgeInvokeRequest request,
+        SandboxInvokeRequest request,
         SdkAiAdapter ai,
         SdkTablesAdapter tables,
         IServiceProvider services,
@@ -169,19 +162,19 @@ internal static class SandboxEdgeEndpoints
                 resultJson = await DispatchContractAsync(identity, request, ai, tables, services, ct).ConfigureAwait(false);
             }
 
-            return new EdgeInvokeOutcome(StatusCodes.Status200OK, new EdgeInvokeResponse(resultJson));
+            return new EdgeInvokeOutcome(StatusCodes.Status200OK, new SandboxInvokeResponse(resultJson));
         }
         catch (Exception error) when (error is UnauthorizedAccessException or DigitalBrain.Capabilities.Storage.Confinement.ConfinementDenied)
         {
-            return new EdgeInvokeOutcome(StatusCodes.Status403Forbidden, new EdgeInvokeResponse(null, error.Message));
+            return new EdgeInvokeOutcome(StatusCodes.Status403Forbidden, new SandboxInvokeResponse(null, error.Message));
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or KeyNotFoundException)
         {
-            return new EdgeInvokeOutcome(StatusCodes.Status404NotFound, new EdgeInvokeResponse(null, error.Message));
+            return new EdgeInvokeOutcome(StatusCodes.Status404NotFound, new SandboxInvokeResponse(null, error.Message));
         }
         catch (Exception error) when (error is ArgumentException or BindingException or JsonException or NotSupportedException)
         {
-            return new EdgeInvokeOutcome(StatusCodes.Status422UnprocessableEntity, new EdgeInvokeResponse(null, error.Message));
+            return new EdgeInvokeOutcome(StatusCodes.Status422UnprocessableEntity, new SandboxInvokeResponse(null, error.Message));
         }
     }
 
@@ -228,7 +221,7 @@ internal static class SandboxEdgeEndpoints
 
     private static async Task<string?> DispatchContractAsync(
         VerifiedAppToken identity,
-        EdgeInvokeRequest request,
+        SandboxInvokeRequest request,
         SdkAiAdapter ai,
         SdkTablesAdapter tables,
         IServiceProvider services,
@@ -277,7 +270,7 @@ internal static class SandboxEdgeEndpoints
 
     // A code block reaches only the contracts its approved needs name; every call it makes, allowed or refused, is a step on its run.
     // The run of a code block whose call is within its needs; null for any other app. Runs as the kernel's code block module.
-    private static Task<string?> HoldToNeedsAsync(VerifiedAppToken identity, EdgeInvokeRequest request, IServiceProvider services)
+    private static Task<string?> HoldToNeedsAsync(VerifiedAppToken identity, SandboxInvokeRequest request, IServiceProvider services)
     {
         if (!identity.AppKey.StartsWith(IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants.CodeBlockAppPrefix, StringComparison.Ordinal)) { return Task.FromResult<string?>(null); }
         var grants = SiloNeurons.Get<IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants>(services,
@@ -498,7 +491,7 @@ internal static class SandboxEdgeEndpoints
 
     private static async Task<string?> DispatchGenericSlotAsync(
         VerifiedAppToken identity,
-        EdgeInvokeRequest request,
+        SandboxInvokeRequest request,
         JsonElement args,
         IServiceProvider services,
         CancellationToken ct)

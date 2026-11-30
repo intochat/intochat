@@ -40,6 +40,8 @@ The kernel then deploys the assembly through `ISandboxRuntimeBridge`, implemente
 - When `Url` is set, the kernel posts to a sandbox worker at that address, for example a container built from `src/IntoChat.OS.Sandbox/Dockerfile`. The worker serves `/apps/deploy`, `/apps/dispatch` and `/apps/unload`. When an enroll key is configured, each request must carry it.
 - Otherwise the kernel starts `IntoChat.OS.Sandbox` as a child process with `--unit-host`. The two talk in JSON lines over standard input and output. The child opens no socket. `ChildEnvironmentPolicy` scrubs its environment so the kernel's secrets do not reach it. On Windows the child is attached to a job object.
 
+Both sides use one wire: the records and the two source-generated JSON contexts in `src/IntoChat.OS.Contracts/Sandbox/Wire/SandboxWire.cs` (`SandboxWireJsonContext` for HTTP, `UnitHostFrameJsonContext` for the JSON lines, which leave out null fields). The worker does not compile; the kernel compiles and checks the assembly before it deploys it.
+
 Inside the worker, `AppSandboxHost` loads each app into its own collectible `AppLoadContext`. That context refuses to load process, networking, kernel and Orleans runtime assemblies. From the OS it admits `IntoChat.OS`, `IntoChat.OS.UI`, `IntoChat.OS.Contracts`, and each module's `Contracts` assembly (except identity's), never a module implementation. The `notifications@1` slot interface is in `IntoChat.OS.Contracts` for that reason.
 
 ## What a sandboxed app can do

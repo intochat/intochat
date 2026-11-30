@@ -13,10 +13,9 @@ public sealed partial class UnitsAllTheWayFacts
     private const string RoslynModule = "IntoChat.OS.Modules.Roslyn";
 
     // The only production code that holds the SynapseCompiler: the Creator's Builder (check_unit), the Apps module's authoring helpers
-    // that run the same analyzers, the build flow that verifies a unit before it installs, Ino's synapse studio tool, and the Sandbox DevKit worker.
+    // that run the same analyzers, the build flow that verifies a unit before it installs, and Ino's synapse studio tool. The sandbox worker never compiles.
     private static readonly string[] CompilerCallers =
     [
-        "AppSandboxHost.cs",
         "Creator/Creator.cs",
         "Flows/BuildFlow.cs",
         "Studio/SynapseStudioNeuron.cs",

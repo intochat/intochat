@@ -27,6 +27,7 @@ using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Modules.Microsoft.Windows;
 using IntoChat.OS.Sandbox;
+using IntoChat.OS.Sandbox.Wire;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;

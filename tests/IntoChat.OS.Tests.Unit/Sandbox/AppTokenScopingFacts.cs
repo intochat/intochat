@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.Apps.CodeBlocks;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Notifications;
+using IntoChat.OS.Sandbox.Wire;
 using IntoChat.Sdk;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -161,7 +162,7 @@ public sealed class AppTokenScopingFacts
         {
             var outcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(
                 identity,
-                new SandboxEdgeEndpoints.EdgeInvokeRequest(disallowed, "ListAsync", null, "[]"),
+                new SandboxInvokeRequest(disallowed, "ListAsync", null, "[]"),
                 ai,
                 tables,
                 services,
@@ -176,7 +177,7 @@ public sealed class AppTokenScopingFacts
         Assert.True(tokens.TryVerify(emptyToken, out var emptyIdentity));
         var emptyOutcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(
             emptyIdentity!,
-            new SandboxEdgeEndpoints.EdgeInvokeRequest(typeof(INotifications).FullName!, nameof(INotifications.ListAsync), null, "[]"),
+            new SandboxInvokeRequest(typeof(INotifications).FullName!, nameof(INotifications.ListAsync), null, "[]"),
             ai,
             tables,
             services,

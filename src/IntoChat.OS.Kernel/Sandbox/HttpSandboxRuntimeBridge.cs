@@ -8,6 +8,7 @@ using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Views;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -236,7 +237,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         {
             _ = await _workerClient.UnloadAsync(
                 workerUrl,
-                new UnloadWorkerRequest(brainId, appKey),
+                new UnloadAppRequest(brainId, appKey),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -286,7 +287,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             : _tokens.IssueScoped(brainId, package.Key, normalizedScope);
         var workerUrl = _options.Value.Url;
         var kernelUrl = string.IsNullOrWhiteSpace(workerUrl) ? "pipe://edge" : _workerClient.ResolveKernelCallbackUrl();
-        var request = new DeployWorkerRequest(
+        var request = new DeployAppRequest(
             brainValue,
             package.Key,
             package.Version,
@@ -297,7 +298,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             kernelUrl,
             token);
 
-        DeployWorkerResponse response;
+        DeployAppResponse response;
         if (string.IsNullOrWhiteSpace(workerUrl))
         {
             var frame = await _unitHostTransport.SendAsync(
@@ -364,7 +365,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             : _tokens.Issue(brainId, appKey);
         var workerUrl = _options.Value.Url;
         var kernelUrl = string.IsNullOrWhiteSpace(workerUrl) ? "pipe://edge" : _workerClient.ResolveKernelCallbackUrl();
-        var request = new DispatchWorkerRequest(
+        var request = new DispatchAppRequest(
             brainId,
             appKey,
             kind,
@@ -375,7 +376,7 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
             kernelUrl,
             token);
 
-        DispatchWorkerResponse response;
+        DispatchAppResponse response;
         if (string.IsNullOrWhiteSpace(workerUrl))
         {
             var frame = await _unitHostTransport.SendAsync(

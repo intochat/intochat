@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
@@ -36,7 +37,7 @@ internal static class UnitHostWorker
 
         async Task WriteFrameAsync(UnitHostFrameResponse frame, CancellationToken ct)
         {
-            var json = JsonSerializer.Serialize(frame, UnitHostJson.Options);
+            var json = JsonSerializer.Serialize(frame, UnitHostFrameJsonContext.Default.UnitHostFrameResponse);
             await writeLock.WaitAsync(ct).ConfigureAwait(false);
             try
             {
@@ -92,7 +93,7 @@ internal static class UnitHostWorker
             UnitHostFrameRequest? request;
             try
             {
-                request = JsonSerializer.Deserialize<UnitHostFrameRequest>(line, UnitHostJson.Options);
+                request = JsonSerializer.Deserialize(line, UnitHostFrameJsonContext.Default.UnitHostFrameRequest);
             }
             catch (JsonException ex)
             {
@@ -209,17 +210,6 @@ internal static class UnitHostWorker
                         return new UnitHostFrameResponse(request.Id, Ok: true, Unload: unloaded, ProcessId: Environment.ProcessId);
                     }
 
-                case "compile":
-                    {
-                        if (request.Compile is null)
-                        {
-                            return new UnitHostFrameResponse(request.Id, Ok: false, Error: "Compile payload is required.");
-                        }
-
-                        var compiled = host.Compile(request.Compile);
-                        return new UnitHostFrameResponse(request.Id, Ok: compiled.Succeeded, Compile: compiled, Error: compiled.Succeeded ? null : string.Join("; ", compiled.Errors), ProcessId: Environment.ProcessId);
-                    }
-
                 default:
                     return new UnitHostFrameResponse(request.Id, Ok: false, Error: $"Unsupported UnitHost op '{request.Op}'.");
             }
@@ -281,7 +271,7 @@ internal static class UnitHostWorker
             UnitHostFrameResponse frame;
             if (string.Equals(path, "/edge/sandbox/invoke", StringComparison.OrdinalIgnoreCase))
             {
-                var invoke = JsonSerializer.Deserialize<SandboxInvokeRequest>(body, UnitHostJson.Options);
+                var invoke = JsonSerializer.Deserialize(body, UnitHostFrameJsonContext.Default.SandboxInvokeRequest);
                 frame = new UnitHostFrameResponse(
                     Id: callbackId,
                     Ok: true,
@@ -293,7 +283,7 @@ internal static class UnitHostWorker
             }
             else if (string.Equals(path, "/edge/sandbox/signals", StringComparison.OrdinalIgnoreCase))
             {
-                var signal = JsonSerializer.Deserialize<SandboxSignalRequest>(body, UnitHostJson.Options);
+                var signal = JsonSerializer.Deserialize(body, UnitHostFrameJsonContext.Default.SandboxSignalRequest);
                 frame = new UnitHostFrameResponse(
                     Id: callbackId,
                     Ok: true,
@@ -305,7 +295,7 @@ internal static class UnitHostWorker
             }
             else if (string.Equals(path, "/edge/sandbox/logs", StringComparison.OrdinalIgnoreCase))
             {
-                var log = JsonSerializer.Deserialize<SandboxLogRequest>(body, UnitHostJson.Options);
+                var log = JsonSerializer.Deserialize(body, UnitHostFrameJsonContext.Default.SandboxLogRequest);
                 frame = new UnitHostFrameResponse(
                     Id: callbackId,
                     Ok: true,
@@ -323,8 +313,8 @@ internal static class UnitHostWorker
             var reply = await pipeCallback(frame, cancellationToken).ConfigureAwait(false);
             var statusCode = reply.StatusCode is > 0 ? (HttpStatusCode)reply.StatusCode.Value : (reply.Ok == true ? HttpStatusCode.OK : HttpStatusCode.InternalServerError);
             var responseBody = reply.InvokeResult is not null
-                ? JsonSerializer.Serialize(reply.InvokeResult, UnitHostJson.Options)
-                : JsonSerializer.Serialize(new SandboxInvokeResponse(null, reply.Error), UnitHostJson.Options);
+                ? JsonSerializer.Serialize(reply.InvokeResult, UnitHostFrameJsonContext.Default.SandboxInvokeResponse)
+                : JsonSerializer.Serialize(new SandboxInvokeResponse(null, reply.Error), UnitHostFrameJsonContext.Default.SandboxInvokeResponse);
 
             return new HttpResponseMessage(statusCode)
             {

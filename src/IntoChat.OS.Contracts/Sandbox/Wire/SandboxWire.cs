@@ -1,0 +1,114 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace IntoChat.OS.Sandbox.Wire;
+
+// The one Kernel <-> Sandbox wire. Both processes serialize these records through the contexts below;
+// property names are the protocol, so renaming a positional parameter is a wire break.
+
+public sealed record SandboxCommandDescriptor(string Name, string Description);
+
+public sealed record DeployAppRequest(
+    string BrainId,
+    string AppKey,
+    string Version,
+    string Digest,
+    string AssemblyBase64,
+    string? StateJson = null,
+    string? SettingsJson = null,
+    string? KernelUrl = null,
+    string? AppToken = null);
+
+public sealed record DeployAppResponse(
+    string BrainId,
+    string AppKey,
+    string Version,
+    string Digest,
+    string Title,
+    string Summary,
+    SandboxCommandDescriptor[] Commands,
+    string[] Signals,
+    string[] Schedules,
+    string? InitialViewJson,
+    string? StateJson = null);
+
+public sealed record DispatchAppRequest(
+    string BrainId,
+    string AppKey,
+    string Kind,
+    string? Name = null,
+    string? PayloadJson = null,
+    string? StateJson = null,
+    string? SettingsJson = null,
+    string? KernelUrl = null,
+    string? AppToken = null);
+
+public sealed record DispatchAppResponse(
+    bool Handled,
+    string? ResultJson,
+    string? UpdatedStateJson,
+    string? UpdatedViewJson,
+    string? Error = null);
+
+public sealed record UnloadAppRequest(string BrainId, string AppKey);
+
+public sealed record UnloadAppResponse(bool Unloaded, string BrainId, string AppKey);
+
+// Edge callbacks the sandboxed app sends to the Kernel's /edge/sandbox gateway.
+public sealed record SandboxInvokeRequest(string Contract, string Method, string? Slot, string ArgsJson);
+
+public sealed record SandboxInvokeResponse(string? ResultJson, string? Error = null);
+
+public sealed record SandboxSignalRequest(string SignalName, string PayloadJson);
+
+public sealed record SandboxLogRequest(string Message, DateTimeOffset TimestampUtc);
+
+// NDJSON frame the host writes to the --unit-host worker's stdin (ops, and replies to its callbacks).
+public sealed record UnitHostFrameRequest(
+    string Id,
+    string Op,
+    DeployAppRequest? Deploy = null,
+    DispatchAppRequest? Dispatch = null,
+    UnloadAppRequest? Unload = null,
+    bool? Ok = null,
+    int? StatusCode = null,
+    SandboxInvokeResponse? InvokeResult = null,
+    string? Error = null);
+
+// NDJSON frame the --unit-host worker writes to stdout (op results, and edge callbacks to the host).
+public sealed record UnitHostFrameResponse(
+    string Id,
+    bool Ok,
+    string? Error = null,
+    DeployAppResponse? Deploy = null,
+    DispatchAppResponse? Dispatch = null,
+    UnloadAppResponse? Unload = null,
+    IReadOnlyDictionary<string, string>? EnvironmentSnapshot = null,
+    int? ProcessId = null,
+    string? CallbackKind = null,
+    string? BrainId = null,
+    string? AppKey = null,
+    string? AppToken = null,
+    SandboxInvokeRequest? Invoke = null,
+    SandboxSignalRequest? Signal = null,
+    SandboxLogRequest? Log = null);
+
+// HTTP wire (worker /apps/* and Kernel /edge/sandbox/*): Web defaults, nulls written.
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(DeployAppRequest))]
+[JsonSerializable(typeof(DeployAppResponse))]
+[JsonSerializable(typeof(DispatchAppRequest))]
+[JsonSerializable(typeof(DispatchAppResponse))]
+[JsonSerializable(typeof(UnloadAppRequest))]
+[JsonSerializable(typeof(UnloadAppResponse))]
+[JsonSerializable(typeof(SandboxInvokeRequest))]
+[JsonSerializable(typeof(SandboxInvokeResponse))]
+[JsonSerializable(typeof(SandboxSignalRequest))]
+[JsonSerializable(typeof(SandboxLogRequest))]
+public sealed partial class SandboxWireJsonContext : JsonSerializerContext;
+
+// --unit-host stdio wire: Web defaults, nulls omitted.
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSerializable(typeof(UnitHostFrameRequest))]
+[JsonSerializable(typeof(UnitHostFrameResponse))]
+public sealed partial class UnitHostFrameJsonContext : JsonSerializerContext;
