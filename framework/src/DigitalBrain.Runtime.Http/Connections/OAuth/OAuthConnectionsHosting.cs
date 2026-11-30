@@ -42,12 +42,12 @@ public static class OAuthConnectionsHosting
         // redirect, uses no proxy and connects only to a public address (loopback too when the host says the process runs on
         // the person's own machine), checked at connect time.
         services.AddHttpClient(resolved.ResolvedHttpClientName, client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => OAuthHttpProtocol.Handler(allowLoopback));
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
         services.AddMeteredHttpClient(resolved.ResolvedMeteredHttpClientName)
             .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => OAuthHttpProtocol.Handler(allowLoopback));
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
         services.AddHttpClient(resolved.ResolvedDeviceHttpClientName, client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => OAuthHttpProtocol.Handler(allowLoopback));
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpSurface, OAuthCallback>());
         // "Request starting" lines carry the callback's query (code and state); never log them, whatever the host's level.

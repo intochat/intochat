@@ -53,7 +53,7 @@ public sealed class OAuthHttpClientsFacts
     public async Task ATokenHostThatResolvesInwardIsRefusedAtConnectTime(string address)
     {
         var resolved = IPAddress.Parse(address);
-        using var client = new HttpClient(OAuthHttpProtocol.Handler(allowLoopback: false, (_, _) => Task.FromResult(new[] { resolved })));
+        using var client = new HttpClient(VettedConnect.Handler(allowLoopback: false, (_, _) => Task.FromResult(new[] { resolved })));
 
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.PostAsync(new Uri("https://login.example.test/token"), null, Ct));
 

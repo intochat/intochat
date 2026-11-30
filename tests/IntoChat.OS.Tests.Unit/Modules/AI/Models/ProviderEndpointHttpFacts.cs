@@ -45,7 +45,7 @@ public sealed class ProviderEndpointHttpFacts
     public async Task AHostNameThatResolvesInwardIsRefusedAtConnectTime(string address)
     {
         var resolved = IPAddress.Parse(address);
-        using var client = new HttpClient(ProviderEndpointHttp.Handler(allowLoopback: false, (_, _) => Task.FromResult(new[] { resolved })));
+        using var client = new HttpClient(VettedConnect.Handler(allowLoopback: false, (_, _) => Task.FromResult(new[] { resolved })));
 
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://api.example.test/v1/models"), Ct));
 
@@ -55,7 +55,7 @@ public sealed class ProviderEndpointHttpFacts
     [Fact]
     public void TheProviderClientFollowsNoRedirectAndUsesNoProxy()
     {
-        var handler = ProviderEndpointHttp.Handler(allowLoopback: false);
+        var handler = VettedConnect.Handler(allowLoopback: false);
 
         Assert.False(handler.AllowAutoRedirect);
         Assert.False(handler.UseProxy);

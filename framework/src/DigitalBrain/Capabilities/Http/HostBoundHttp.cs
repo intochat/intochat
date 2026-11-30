@@ -26,7 +26,7 @@ public sealed class HostBoundHttp(HttpClient client)
 
     // No redirect followed by the client, no proxy (the vetted address is the one connected to), and every connection vetted.
     public static SocketsHttpHandler Handler(VettedConnect.Resolver resolve)
-        => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = new VettedConnect(resolve).Connect };
+        => VettedConnect.Handler(allowLoopback: false, resolve);
 
     public async Task<JsonElement> GetJson(Uri url, IReadOnlyList<string> allowed, CancellationToken ct)
     {

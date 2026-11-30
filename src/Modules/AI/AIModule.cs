@@ -75,7 +75,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         // The System One endpoint is the person's integration setting: guarded like every other provider endpoint.
         var loopbackReachable = BindPolicy.IsLocal(configuration);
         services.AddHttpClient(HttpSystemOne.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => ProviderEndpointHttp.Handler(loopbackReachable));
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(loopbackReachable));
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();
