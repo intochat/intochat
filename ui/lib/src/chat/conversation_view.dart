@@ -56,8 +56,8 @@ class ConversationView extends StatefulWidget {
     this.avatarKind,
   });
 
-  /// Who the thread is with, drawn in its header; null draws no header (and
-  /// the model picker stays in the composer).
+  /// Who the thread is with, drawn in its header and on a call; null or blank
+  /// draws "Chat".
   final String? title;
 
   /// The line under [title] (for example "online").
@@ -73,7 +73,7 @@ class ConversationView extends StatefulWidget {
   /// the child's parent decided, which the thread's view does not hold).
   final VoidCallback? onErrorAction;
 
-  /// Model choices shown in the composer's model picker popover.
+  /// Model choices shown in the header's model picker.
   final List<ModelChoice>? models;
 
   /// Wire id of the currently selected model for highlighting in the picker.
@@ -94,7 +94,7 @@ class ConversationView extends StatefulWidget {
   final String? conversationKey;
 
   /// Conversation id that can open full-duplex voice mode when [NodeContext.talk]
-  /// is available; null hides the voice-mode button.
+  /// is available; null hides the header's call button.
   final String? talkConversation;
 
   /// Ephemeral `TextDelta` signal payloads (`{id, entry, delta, at}`).
@@ -510,7 +510,7 @@ class _ConversationViewState extends State<ConversationView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_hasHeader) _buildHeader(context),
+          _buildHeader(context),
           Expanded(
             child: hasTimelineEntries
                 ? _buildTimeline(context, messages, error)
@@ -524,7 +524,7 @@ class _ConversationViewState extends State<ConversationView> {
     );
 
     // A call with the thread's agent covers the thread; its turns land in it.
-    final call = _hasHeader ? _conversation.voiceSession : null;
+    final call = _conversation.voiceSession;
     final framed = call == null
         ? content
         : Stack(
@@ -537,7 +537,7 @@ class _ConversationViewState extends State<ConversationView> {
                   connect: call.connect,
                   mic: call.mic,
                   out: call.out,
-                  callTitle: widget.title!.trim(),
+                  callTitle: _title,
                   onClose: _conversation.closeVoiceMode,
                 ),
               ),
@@ -555,9 +555,9 @@ class _ConversationViewState extends State<ConversationView> {
     );
   }
 
-  bool get _hasHeader {
+  String get _title {
     final title = widget.title?.trim();
-    return title != null && title.isNotEmpty;
+    return title == null || title.isEmpty ? 'Chat' : title;
   }
 
   String? get _talkConversation {
@@ -574,7 +574,7 @@ class _ConversationViewState extends State<ConversationView> {
     final models = widget.models ?? const <ModelChoice>[];
     final talk = _talkConversation;
     return ThreadHeaderBar(
-      title: widget.title!.trim(),
+      title: _title,
       presence: widget.presence,
       avatarKind: widget.avatarKind,
       inCall: _conversation.voiceSession != null,
@@ -719,22 +719,8 @@ class _ConversationViewState extends State<ConversationView> {
     final canSend =
         _composerEnabled &&
         (_controller.text.trim().isNotEmpty || _stagedAttachments.isNotEmpty);
-    final hasActiveModel =
-        (composer.activeModelLabel != null &&
-            composer.activeModelLabel!.trim().isNotEmpty) ||
-        (composer.activeProviderIcon != null &&
-            composer.activeProviderIcon!.trim().isNotEmpty);
-    final models = widget.models ?? const <ModelChoice>[];
-    final showModelChip = !_hasHeader && (hasActiveModel || models.isNotEmpty);
+    // Calling and the model live in the header; the composer keeps attach, text and mic.
     final canHoldVoiceNote = widget.ctx.uploadAttachment != null;
-    final rawTalkConversation = widget.talkConversation?.trim();
-    final talkConversation =
-        rawTalkConversation != null && rawTalkConversation.isNotEmpty
-        ? rawTalkConversation
-        : null;
-    // With a header, calling lives there; the composer keeps attach, text and mic.
-    final showVoiceMode =
-        !_hasHeader && talkConversation != null && widget.ctx.talk != null;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
@@ -749,17 +735,6 @@ class _ConversationViewState extends State<ConversationView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_conversation.voiceSession case final voice? when !_hasHeader)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: VoiceModeView(
-                    key: ValueKey('voice-hud:${voice.conversation}'),
-                    connect: voice.connect,
-                    mic: voice.mic,
-                    out: voice.out,
-                    onClose: _conversation.closeVoiceMode,
-                  ),
-                ),
               if (waiting != null && !_chattingAboutWaiting)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 380),
@@ -940,7 +915,7 @@ class _ConversationViewState extends State<ConversationView> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          if (_hasHeader && canHoldVoiceNote) ...[
+                          if (canHoldVoiceNote) ...[
                             IconButton(
                               key: const ValueKey('composer-attach'),
                               tooltip: 'Attach a file',
@@ -993,33 +968,6 @@ class _ConversationViewState extends State<ConversationView> {
                               ),
                             ),
                           ),
-                          if (showModelChip) ...[
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              height: 34,
-                              child: Center(
-                                child: ModelPickerButton(
-                                  key: const ValueKey('composer-active-model'),
-                                  models: models,
-                                  activeModelId: widget.activeModelId,
-                                  activeModelLabel: composer.activeModelLabel,
-                                  activeProviderIcon:
-                                      composer.activeProviderIcon,
-                                  enabled: widget.ctx.interactive,
-                                  onSelect: widget.selectModel == null
-                                      ? null
-                                      : (id) => unawaited(
-                                          _selectModel(widget.selectModel!, id),
-                                        ),
-                                  onPin: widget.pinModel == null
-                                      ? null
-                                      : (id) => unawaited(
-                                          _selectModel(widget.pinModel!, id),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
                           if (composer.dictation) ...[
                             const SizedBox(width: 8),
                             UiVoiceInput(
@@ -1028,33 +976,10 @@ class _ConversationViewState extends State<ConversationView> {
                               onDraft: _appendDictationDraft,
                             ),
                           ],
-                          if (canHoldVoiceNote && !_hasHeader) ...[
-                            const SizedBox(width: 4),
-                            UiVoiceInput(
-                              key: const ValueKey('composer-voice-note'),
-                              enabled: _composerEnabled,
-                              label: 'Record a voice-note clip',
-                              onAudio: _stageVoiceNoteClip,
-                            ),
-                          ],
-                          if (showVoiceMode) ...[
-                            const SizedBox(width: 8),
-                            _VoiceModeIconButton(
-                              key: const ValueKey('composer-voice-mode'),
-                              enabled: widget.ctx.enabled,
-                              active: _conversation.voiceSession != null,
-                              onTap: () => _conversation.toggleVoiceMode(
-                                talkConversation,
-                              ),
-                            ),
-                          ],
                           const SizedBox(width: 8),
                           // Messenger composer: the mic stands where Send will be until there is
                           // something to send; holding it records and sends a voice note.
-                          if (_hasHeader &&
-                              canHoldVoiceNote &&
-                              !canSend &&
-                              !_submitting)
+                          if (canHoldVoiceNote && !canSend && !_submitting)
                             UiVoiceInput(
                               key: const ValueKey('composer-voice-note'),
                               enabled: _composerEnabled,
@@ -1894,63 +1819,6 @@ class _ReadAloudActionButton extends StatelessWidget {
                 playing ? LucideIcons.square : LucideIcons.volume2,
                 size: 14,
                 color: playing ? colors.primary : colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VoiceModeIconButton extends StatelessWidget {
-  const _VoiceModeIconButton({
-    super.key,
-    required this.enabled,
-    required this.onTap,
-    this.active = false,
-  });
-
-  final bool enabled;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: enabled,
-      toggled: active,
-      label: active ? 'Close voice mode' : 'Voice mode',
-      child: Tooltip(
-        message: active ? 'Close voice mode' : 'Voice mode',
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          child: GestureDetector(
-            onTap: enabled ? onTap : null,
-            child: AnimatedContainer(
-              duration: UiTokens.of(context).fast,
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: active ? c.accentTint : c.surfaceSunk,
-                borderRadius: BorderRadius.circular(
-                  UiTokens.of(context).button,
-                ),
-                border: Border.all(
-                  color: active ? c.accentBorder : c.borderHairline,
-                ),
-              ),
-              child: Center(
-                child: Icon(
-                  LucideIcons.audioLines,
-                  size: 16,
-                  color: active
-                      ? c.accent
-                      : (enabled ? c.textStrong : c.textSubtle),
-                ),
               ),
             ),
           ),

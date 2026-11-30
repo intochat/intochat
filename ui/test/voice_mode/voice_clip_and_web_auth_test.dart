@@ -104,7 +104,7 @@ void main() {
   );
 
   testWidgets(
-    'ConversationView renders VoiceClipCard, AttachmentPreviewCard, and keeps dictation alongside voice-note composer',
+    'ConversationView renders VoiceClipCard, AttachmentPreviewCard, and keeps dictation alongside the held voice-note mic',
     (tester) async {
       const voiceNote = AttachmentNode(
         id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -207,9 +207,9 @@ void main() {
       );
       expect(find.text('architecture.pdf'), findsOneWidget);
 
-      // Both mic-to-draft dictation AND voice-note clip buttons are present with distinct tooltips.
+      // Mic-to-draft dictation and the held voice-note mic are both present with distinct tooltips.
       expect(find.byTooltip('Record a voice draft'), findsOneWidget);
-      expect(find.byTooltip('Record a voice-note clip'), findsOneWidget);
+      expect(find.byTooltip('Hold to record a voice note'), findsOneWidget);
     },
   );
 
@@ -282,16 +282,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Stage a voice-note clip via the voice-note composer callback.
+      // A held mic records a clip; releasing it stages and sends the voice
+      // note at once, while talkConversation is null.
       final voiceNoteInput = tester.widget<UiVoiceInput>(
         find.byKey(const ValueKey('composer-voice-note')),
       );
+      expect(voiceNoteInput.holdToRecord, isTrue);
       expect(voiceNoteInput.onAudio, isNotNull);
       await voiceNoteInput.onAudio!(Uint8List(32044), 'audio/wav');
-      await tester.pumpAndSettle();
-
-      // Submit the staged voice note while talkConversation is null.
-      await tester.tap(find.byKey(const ValueKey('composer-send')));
       await tester.pumpAndSettle();
 
       expect(neuronCalls, hasLength(1));
