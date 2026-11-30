@@ -79,7 +79,7 @@ public static partial class InoView
             ? $"Ask Ino: {CompactSingleLine(SanitizePersonVisibleText(s.DraftPrompt!), 96)}"
             : isSpecialist
                 ? $"Message {s.Title}..."
-                : "Ask anything.";
+                : "Message Ino…";
         var emptyText = hasDraft
             ? $"Ready to ask: {CompactSingleLine(SanitizePersonVisibleText(s.DraftPrompt!), 120)}"
             : isSpecialist
@@ -98,11 +98,36 @@ public static partial class InoView
             }
         }
 
+        // The header: who the thread is with. Only a thread with an agent can be called; friends and rooms have no call button.
+        var header = view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader;
+        var kind = header?.Kind ?? ThreadKind.DirectAssistant;
+        var withAgent = kind == ThreadKind.DirectAssistant;
+        var title = withAgent && !isSpecialist ? "Ino" : FirstNonBlank(header?.Title, s.Title, "Chat");
+        var presence = kind switch
+        {
+            ThreadKind.DirectAssistant when s.Blocked => "stopped",
+            ThreadKind.DirectAssistant when s.ActiveRunId is not null => "working…",
+            ThreadKind.DirectAssistant => "online",
+            ThreadKind.DirectPerson => "end-to-end encrypted",
+            ThreadKind.SharedRoom => "encrypted room",
+            ThreadKind.Squad => "squad",
+            _ => null,
+        };
+
         return ConversationThreadProjection.ToThreadProps(
             view,
             new ConversationThreadPropsOptions
             {
-                Placeholder = placeholder,
+                Title = title,
+                Presence = presence,
+                AvatarKind = kind switch
+                {
+                    ThreadKind.DirectPerson => "person",
+                    ThreadKind.SharedRoom => "room",
+                    ThreadKind.Squad => "squad",
+                    _ => "agent",
+                },
+                Placeholder = withAgent ? placeholder : $"Message {title}…",
                 EmptyText = emptyText,
                 ConversationKey = InoModel.ConversationKeyOf(s.ConversationId),
                 SelectedModel = s.SelectedModel,
@@ -118,7 +143,7 @@ public static partial class InoView
                 Models = cards is { Count: > 0 } ? Choices(cards, availability ?? [], device) : s.PickerChoices,
                 Dictation = voice.Hear,
                 ReadAloud = voice.Speak,
-                TalkConversation = voice.Talk && !string.IsNullOrWhiteSpace(conversation) ? conversation : null,
+                TalkConversation = withAgent && voice.Talk && !string.IsNullOrWhiteSpace(conversation) ? conversation : null,
                 ActiveContextLabel = string.IsNullOrWhiteSpace(s.ActiveContextName) ? null : s.ActiveContextName.Trim(),
                 Waiting = BuildWaitingChoice(s),
             });
@@ -137,6 +162,9 @@ public static partial class InoView
         ArgumentNullException.ThrowIfNull(s);
         return ThreadProps(s, voice ?? VoiceAbilities.None, s.ConversationId, threadFailure, view, cards, availability, device);
     }
+
+    private static string FirstNonBlank(params string?[] values)
+        => values.FirstOrDefault(static v => !string.IsNullOrWhiteSpace(v))?.Trim() ?? "";
 
     /// <summary>Projects text-capable model cards and availability into composer picker choices split into local and cloud sections.</summary>
     public static IReadOnlyList<ModelChoice> Choices(

@@ -708,6 +708,9 @@ final class ChatThreadProps {
     required this.talkConversation,
     required this.activeContextLabel,
     required this.waiting,
+    required this.title,
+    required this.presence,
+    required this.avatarKind,
   });
 
   final bool isEnabled;
@@ -728,6 +731,9 @@ final class ChatThreadProps {
   final String? talkConversation;
   final String? activeContextLabel;
   final Node? waiting;
+  final String? title;
+  final String? presence;
+  final String? avatarKind;
 
   factory ChatThreadProps.fromJson(Map<String, dynamic> json) =>
       ChatThreadProps(
@@ -758,6 +764,9 @@ final class ChatThreadProps {
         waiting: json['waiting'] is Map
             ? Node.fromJson(_map(json['waiting']))
             : null,
+        title: _stringOrNull(json['title']),
+        presence: _stringOrNull(json['presence']),
+        avatarKind: _stringOrNull(json['avatarKind']),
       );
 }
 
