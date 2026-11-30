@@ -55,7 +55,7 @@ internal sealed class FlowsNeuron(
         _interrupts.Clear();
         var cancel = false;
         var prefix = Id.Brain.Value + "/";
-        string[] contexts = ["context/security.posture"];
+        string[] contexts = [SecurityPosture.Key];
         try
         {
             var current = await Context.Get<IThreadDirectory>(new NeuronId(Id.Brain, Threads.Type, IThreadDirectory.DefaultKey)).Current();

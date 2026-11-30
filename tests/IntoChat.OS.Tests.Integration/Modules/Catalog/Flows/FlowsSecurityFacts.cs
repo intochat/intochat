@@ -5,6 +5,7 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
+using DigitalBrain.Rules;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -38,6 +39,8 @@ public sealed class FlowsSecurityFacts
             services.AddJournalPayloads(typeof(TestFlow).Assembly);
             services.AddJournalPayloads(typeof(ContextUpdated).Assembly);
             services.TryAddSingleton(TimeProvider.System);
+            // The person the facts stamp owns the brain: only the owner or the platform raises the posture interrupt.
+            services.OwnedBy();
         }
     }
 
@@ -127,6 +130,7 @@ public sealed class FlowsSecurityFacts
         Assert.Fail("The interrupt was removed but Ino starts stay refused.");
     }
 
+    // A model cannot stop Ino: its interrupt is refused at the posture, so nothing holds and Ino still starts flows.
     [Fact]
     public async Task ModelTrustInterruptDoesNotRefuse()
     {
@@ -136,25 +140,60 @@ public sealed class FlowsSecurityFacts
         await Flows(runtime).List(new FlowQuery(), Ct);
         var running = await StartInoFlow(runtime, "Running");
 
-        // The model's entry is stored but not acted on. A user's marker written after it is folded after it, so once the marker
-        // refuses a start the model's entry has been folded too; the refusal names only the marker.
-        using (As(runtime, Who.Agent)) { await Posture(runtime).Set(new ContextEntry("stop", "Model says stop.", [], [ContextTags.Interrupt, "cancel-flows"])); }
-        using (As(runtime, Who.Person)) { await Posture(runtime).Set(new ContextEntry("marker", "User marker.", [], [ContextTags.Interrupt])); }
-        var refusal = await RefusedEventually(runtime);
-        Assert.Contains("blocked by security interrupt: User marker.", refusal.ToString(), StringComparison.Ordinal);
-        Assert.Equal(FlowStatus.Waiting, (await Flows(runtime).Read(running, Ct))!.Status);
-
-        // With the marker gone nothing holds: the model's entry never counted.
-        using (As(runtime, Who.Kernel)) { await Posture(runtime).Remove("marker"); }
-        string started = "";
-        for (var i = 0; i < 200 && started.Length == 0; i++)
+        using (As(runtime, Who.Agent))
         {
-            try { started = await StartInoFlow(runtime, "Still allowed"); }
-            catch (Exception error) when (IsRefusal(error)) { await Task.Delay(50, Ct); }
+            await Assert.ThrowsAsync<RuleViolationException>(() => Posture(runtime).Set(new ContextEntry("stop", "Model says stop.", [], [ContextTags.Interrupt, "cancel-flows"])));
         }
-        Assert.NotEqual("", started);
+        Assert.Empty((await Posture(runtime).Read()).Entries);
+
+        var started = await StartInoFlow(runtime, "Still allowed");
         Assert.NotEqual(running, started);
         Assert.Equal(FlowStatus.Waiting, (await Flows(runtime).Read(running, Ct))!.Status);
+    }
+
+    // A person who does not own the brain (a shared-room member) cannot stop Ino: the write is refused and starts go on.
+    [Fact]
+    public async Task NonOwnerStopIsRefusedAndDoesNotBlockStarts()
+    {
+        await using var fixture = new SecurityFixture();
+        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
+        using var person = runtime.As(Who.Person);
+        await Flows(runtime).List(new FlowQuery(), Ct);
+        var running = await StartInoFlow(runtime, "Running");
+
+        using (runtime.As(Who.Person, "member"))
+        {
+            var refused = await Assert.ThrowsAsync<RuleViolationException>(() => Posture(runtime).Set(new ContextEntry("stop", "Member says stop.", [], [ContextTags.Interrupt, "cancel-flows"])));
+            Assert.Contains("only the brain's owner or the platform", refused.Message, StringComparison.Ordinal);
+        }
+        Assert.Empty((await Posture(runtime).Read()).Entries);
+
+        var started = await StartInoFlow(runtime, "Still allowed");
+        Assert.NotEqual(running, started);
+        Assert.Equal(FlowStatus.Waiting, (await Flows(runtime).Read(running, Ct))!.Status);
+    }
+
+    // The owner's stop holds against a person who does not own the brain: they can neither clear nor overwrite it.
+    [Fact]
+    public async Task NonOwnerCannotResumeTheOwnersStop()
+    {
+        await using var fixture = new SecurityFixture();
+        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
+        using var person = runtime.As(Who.Person);
+        await Flows(runtime).List(new FlowQuery(), Ct);
+
+        using (As(runtime, Who.Person)) { await Posture(runtime).Set(new ContextEntry("stop", "Owner stop.", [], [ContextTags.Interrupt])); }
+        await RefusedEventually(runtime);
+
+        using (runtime.As(Who.Person, "member"))
+        {
+            await Assert.ThrowsAsync<RuleViolationException>(() => Posture(runtime).Remove("stop"));
+            await Assert.ThrowsAsync<RuleViolationException>(() => Posture(runtime).Set(new ContextEntry("stop", "all clear", [], [])));
+        }
+
+        Assert.Equal("Owner stop.", Assert.Single((await Posture(runtime).Read()).Entries).Text);
+        var refusal = await RefusedEventually(runtime);
+        Assert.Contains("blocked by security interrupt: Owner stop.", refusal.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

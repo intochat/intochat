@@ -42,13 +42,13 @@ Ino lists nine contexts, each under the key `context/` plus a name:
 | `conversation.summary` | A summary of earlier conversation, written by the agent when the transcript is shortened. |
 | `conversation.inference`, `conversation.inference.tone` | What has been inferred about the conversation. `ToneObserverNeuron` writes the tone. |
 | `apps.capabilities` | What the apps in the brain can do. |
-| `security.posture` | The brain's security posture. An interrupt entry written by you or the platform stops Ino from starting flows; tagged cancel-flows, it also cancels Ino's running flows. |
+| `security.posture` | The brain's security posture. An interrupt entry stops Ino from starting flows; tagged cancel-flows, it also cancels Ino's running flows. Only the brain's owner or the platform may raise, overwrite or clear it; anyone else, including a person who shares a room with you, is refused. |
 | `ui.focus`, `ui.state` | What you are looking at. `IFocus` writes the focus when Ino points you at something. |
 | `memory.recall` | What memory recalled for this turn. |
 
 Before each turn the agent reads every listed context. A context that is missing or fails is skipped; the turn still runs. Untagged entries reach the model as knowledge.
 
-An entry tagged as an interrupt stops the turn before it starts, but only when you or the platform wrote it. An interrupt written by an app or by the model is stored and not acted on.
+An entry tagged as an interrupt stops the turn before it starts, but only when you or the platform wrote it. An interrupt written by an app or by the model is stored and not acted on; in `security.posture` it is refused.
 
 ## Specialists and squads
 
