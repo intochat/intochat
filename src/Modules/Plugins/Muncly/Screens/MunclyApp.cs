@@ -524,7 +524,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             return state;
         }
 
-        var blocked = await EmbedPolicy.CheckAsync(HttpClients.CreateClient(EmbedPolicy.HttpClientName), state.BaseUrl, ct);
+        var blocked = await EmbedPolicy.CheckAsync(HttpClients.CreateClient(EmbedPolicy.HttpClientName), state.BaseUrl, Log, ct);
         Log.LogDebug("Muncly CRM at {Url} {Verdict} framing.", state.BaseUrl, blocked ? "refuses" : "allows");
         return state with { EmbedBlocked = blocked, EmbedCheckedFor = state.BaseUrl };
     }

@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using DigitalBrain.Log;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Muncly.Screens;
 
@@ -44,9 +46,10 @@ internal static class EmbedPolicy
     }
 
     // Asks the site once; a site that does not answer is not called blocked, so the frame still gets its chance.
-    public static async Task<bool> CheckAsync(HttpClient client, string url, CancellationToken ct)
+    public static async Task<bool> CheckAsync(HttpClient client, string url, ILogger log, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(log);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(CheckBudget);
         try
@@ -57,6 +60,7 @@ internal static class EmbedPolicy
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
+            log.LogSwallowed(error, $"Checking whether {url} allows framing; trying the frame.");
             return false;
         }
     }

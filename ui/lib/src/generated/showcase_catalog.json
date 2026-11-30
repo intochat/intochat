@@ -39,6 +39,21 @@
         "default": false
       },
       {
+        "name": "windowStatus",
+        "type": "String",
+        "default": ""
+      },
+      {
+        "name": "windowStatusLabel",
+        "type": "String",
+        "default": ""
+      },
+      {
+        "name": "externalUrl",
+        "type": "String",
+        "default": ""
+      },
+      {
         "name": "automationName",
         "type": "String",
         "default": ""
@@ -612,6 +627,21 @@
       {
         "name": "waiting",
         "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "presence",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "avatarKind",
+        "type": "String?",
         "default": null
       }
     ],
@@ -4016,6 +4046,11 @@
         "name": "chrome",
         "type": "String",
         "default": "full"
+      },
+      {
+        "name": "embedBlocked",
+        "type": "bool",
+        "default": false
       },
       {
         "name": "automationName",

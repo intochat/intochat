@@ -6,6 +6,9 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
+using DigitalBrain.Log;
+using IntoChat.OS.Host.Logging;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Muncly;
 
@@ -25,6 +28,8 @@ internal sealed class MunclySettingsRecord
 internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAppSettings
 {
     public const string TypeName = IAppSettings.TypePrefix + "muncly";
+
+    private static readonly ILogger ConsoleLog = OsConsoleLog.For<MunclySettings>();
 
     public const string ProbeRow = "probe";
     public const string DisconnectRow = "disconnect";
@@ -193,7 +198,11 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
     private async Task<McpServerState?> ReadServer(CancellationToken ct)
     {
         try { return await McpServers[ConnectionId].ReadState(ct); }
-        catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException) { return null; }
+        catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
+        {
+            ConsoleLog.LogSwallowed(error, "Reading the Muncly CRM connection for its settings page.");
+            return null;
+        }
     }
 
     private Task<McpServerState> Configure(McpServerState server, string[]? allowed, McpConfirmationMode mode, CancellationToken ct)
