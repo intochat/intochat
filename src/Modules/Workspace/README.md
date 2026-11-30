@@ -1,10 +1,10 @@
 # IntoChat.OS.Modules.Workspace
 
-Workspace bounded context: shell surfaces (workspaces, views, viewports, browser, sessions), apps catalog, authoring, runs, social, files, and diagnostics. Invariants are rules in `Rules/` and `DB0040` is on.
+Workspace bounded context: shell surfaces (workspaces, views, viewports, browser, sessions), apps catalog, authoring, runs, social, files, and diagnostics. Invariants are rules in `src/Modules/Workspace/Apps/Rules` and `src/Modules/Workspace/Flows/Rules`, and `DB0040` is on (off for `Files`).
 
 Module id: `apps`.
 
-How to test: `dotnet test --project src/IntoChat.OS.Modules/IntoChat.OS/Apps/tests/IntoChat.OS.Modules.Apps.Tests.Integration/IntoChat.OS.Modules.Apps.Tests.Integration.csproj`
+How to test: unit facts in `tests/IntoChat.OS.Tests.Unit/Modules/Workspace`, integration facts in `tests/IntoChat.OS.Tests.Integration/Modules/Shell`, `tests/IntoChat.OS.Tests.Integration/Modules/Catalog` and `tests/IntoChat.OS.Tests.Integration/Modules/Authoring`.
 
 Documentation: `docs/modules.md` at the repository root.
 
