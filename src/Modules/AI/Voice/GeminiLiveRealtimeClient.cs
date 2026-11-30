@@ -86,7 +86,9 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
         IReadOnlyDictionary<string, string> headers,
         CancellationToken ct)
     {
+        // The socket outlives the handshake, and a dial without an invoker had no timeout but ct, so neither does this one.
         using var invoker = egress.Client(nameof(GeminiLiveRealtimeClient));
+        invoker.Timeout = Timeout.InfiniteTimeSpan;
         var ws = new ClientWebSocket();
         foreach (var (name, value) in headers)
         {
