@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -163,17 +162,17 @@ Future<List<Map<String, dynamic>>> _openPicker(
     progressOnLocal: progressOnLocal,
     progress: progress,
   );
-  await tester.tap(find.byKey(const ValueKey('composer-active-model')));
+  await tester.tap(find.byKey(const ValueKey('thread-header-menu')));
   await tester.pumpAndSettle();
   return sent;
 }
 
 void main() {
-  testWidgets('the chip opens a popover with Local and Cloud sections', (
+  testWidgets('the header menu opens a popover with Local and Cloud sections', (
     tester,
   ) async {
     await _pumpPicker(tester);
-    await tester.tap(find.byKey(const ValueKey('composer-active-model')));
+    await tester.tap(find.byKey(const ValueKey('thread-header-menu')));
     await tester.pumpAndSettle();
 
     expect(find.text('Local'), findsOneWidget);
@@ -312,17 +311,4 @@ void main() {
       expect(sent, isEmpty);
     },
   );
-
-  testWidgets('picker trigger stays vertically centered with field and send', (
-    tester,
-  ) async {
-    await _pumpPicker(tester);
-
-    final y = [
-      find.byType(TextField),
-      find.byKey(const ValueKey('composer-active-model')),
-      find.byKey(const ValueKey('composer-send')),
-    ].map((f) => tester.getCenter(f).dy);
-    expect(y.reduce(math.max) - y.reduce(math.min), lessThanOrEqualTo(1.0));
-  });
 }

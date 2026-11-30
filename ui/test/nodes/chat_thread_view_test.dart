@@ -255,26 +255,19 @@ void main() {
     expect(field.decoration!.filled, isFalse);
   });
 
-  testWidgets('one-line field, chip and send button share a centre line', (
+  testWidgets('one-line field and send button share a centre line', (
     tester,
   ) async {
-    await _pump(tester, {
-      'placeholder': 'Ask anything.',
-      'activeModelLabel': 'Qwen 2.5 Coder 14B',
-    });
+    await _pump(tester, {'placeholder': 'Ask anything.'});
     final y = [
       find.byType(TextField),
-      find.byKey(const ValueKey('composer-active-model')),
       find.byKey(const ValueKey('composer-send')),
     ].map((f) => tester.getCenter(f).dy);
     expect(y.reduce(math.max) - y.reduce(math.min), lessThanOrEqualTo(1.0));
   });
 
   testWidgets('ControlsStayAtBottomWhenTextGrows', (tester) async {
-    await _pump(tester, {
-      'placeholder': 'Ask anything.',
-      'activeModelLabel': 'Qwen 2.5 Coder 14B',
-    });
+    await _pump(tester, {'placeholder': 'Ask anything.'});
     await tester.enterText(
       find.byType(TextField),
       List.filled(6, 'line').join('\n'),
@@ -287,16 +280,6 @@ void main() {
               tester.getBottomLeft(find.byType(TextField)).dy)
           .abs(),
       lessThanOrEqualTo(2.0),
-    );
-    expect(
-      (tester
-                  .getCenter(
-                    find.byKey(const ValueKey('composer-active-model')),
-                  )
-                  .dy -
-              tester.getCenter(find.byKey(const ValueKey('composer-send'))).dy)
-          .abs(),
-      lessThanOrEqualTo(1.0),
     );
   });
 
@@ -339,63 +322,50 @@ void main() {
     });
   });
 
-  testWidgets('voice-mode button only with a talk conversation', (t) async {
-    final talked = <String>[];
+  testWidgets('the header call button only with a talk conversation', (
+    t,
+  ) async {
     Future<TalkSocket> fakeTalk(String conversation) async {
-      talked.add(conversation);
       final pair = StreamChannelController<dynamic>(sync: true);
       return TalkSocket(_TestWsChannel(pair.local));
     }
 
-    await _pump(
-      t,
-      {'placeholder': 'Ask anything.', 'talkConversation': null},
-      talk: fakeTalk,
-      createAudioOut: _TestOut.new,
-      createMicStream: _TestMic.new,
+    final call = find.byKey(const ValueKey('thread-header-call'));
+    await _pump(t, {
+      'placeholder': 'Ask anything.',
+      'talkConversation': null,
+    }, talk: fakeTalk);
+    expect(call, findsNothing);
+
+    await _pump(t, {
+      'placeholder': 'Ask anything.',
+      'talkConversation': 'c-1',
+    }, talk: null);
+    expect(call, findsNothing);
+
+    await _pump(t, {
+      'placeholder': 'Ask anything.',
+      'talkConversation': 'c-1',
+    }, talk: fakeTalk);
+    expect(call, findsOneWidget);
+  });
+
+  testWidgets('a thread without a title names its header from automationName, '
+      'else "Chat"', (t) async {
+    await _pump(t, {'placeholder': 'Ask anything.'});
+    expect(
+      t.widget<Text>(find.byKey(const ValueKey('thread-header-title'))).data,
+      'Chat',
     );
-    expect(find.byKey(const ValueKey('composer-voice-mode')), findsNothing);
 
-    await _pump(
-      t,
-      {'placeholder': 'Ask anything.', 'talkConversation': 'c-1'},
-      talk: null,
-      createAudioOut: _TestOut.new,
-      createMicStream: _TestMic.new,
+    await _pump(t, {
+      'placeholder': 'Ask anything.',
+      'automationName': 'Support chat',
+    });
+    expect(
+      t.widget<Text>(find.byKey(const ValueKey('thread-header-title'))).data,
+      'Support chat',
     );
-    expect(find.byKey(const ValueKey('composer-voice-mode')), findsNothing);
-
-    await _pump(
-      t,
-      {'placeholder': 'Ask anything.', 'talkConversation': 'c-1'},
-      talk: fakeTalk,
-      createAudioOut: _TestOut.new,
-      createMicStream: _TestMic.new,
-    );
-    final voiceButton = find.byKey(const ValueKey('composer-voice-mode'));
-    expect(voiceButton, findsOneWidget);
-
-    // Voice-mode button shares vertical centre with field and send button.
-    final y = [
-      find.byType(TextField),
-      voiceButton,
-      find.byKey(const ValueKey('composer-send')),
-    ].map((f) => t.getCenter(f).dy);
-    expect(y.reduce(math.max) - y.reduce(math.min), lessThanOrEqualTo(1.0));
-
-    // Tapping opens VoiceModeView for that conversation.
-    // The voice orb animates continuously, so pump the route transition
-    // rather than waiting for the tree to settle.
-    await t.tap(voiceButton);
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 350));
-    expect(find.byType(VoiceModeView), findsOneWidget);
-    expect(talked, ['c-1']);
-
-    await t.tap(find.byKey(const ValueKey('voice-close')));
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    expect(find.byType(VoiceModeView), findsNothing);
   });
 
   testWidgets('read aloud plays the reply and a second tap stops it', (
@@ -486,8 +456,6 @@ void messengerThreadTests() {
       );
       expect(find.byKey(const ValueKey('thread-header-title')), findsOneWidget);
       expect(find.text('online'), findsOneWidget);
-      // Calling lives in the header, not the composer.
-      expect(find.byKey(const ValueKey('composer-voice-mode')), findsNothing);
       final call = find.byKey(const ValueKey('thread-header-call'));
       expect(call, findsOneWidget);
 

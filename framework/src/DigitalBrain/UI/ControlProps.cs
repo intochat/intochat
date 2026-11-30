@@ -494,7 +494,7 @@ public sealed record ModelChoice(
 /// <summary>The props of a chat thread: what its parent decides. The thread owns the messages.</summary>
 /// <param name="Placeholder">The composer's placeholder.</param>
 /// <param name="CanSend">False draws the composer disabled (the parent is busy or paused).</param>
-/// <param name="ActiveModelLabel">The model the next message goes to, as the user reads it; null shows none.</param>
+/// <param name="ActiveModelLabel">The model the next message goes to, as the user reads it, shown in the header model menu; null shows none.</param>
 /// <param name="ActiveProviderIcon">The icon key of that model's brand; null shows none.</param>
 /// <param name="Dictation">True offers dictation in the composer.</param>
 /// <param name="Status">ready, working, paused or failed.</param>
@@ -503,14 +503,14 @@ public sealed record ModelChoice(
 /// <param name="Error">An error no message carries, drawn under the messages; null draws none.</param>
 /// <param name="IsEnabled">False draws it disabled; its parent refuses commands to it.</param>
 /// <param name="AutomationName">The accessible name; null falls back to the child key.</param>
-/// <param name="Models">The choices offered by the composer model picker; null hides the picker list.</param>
+/// <param name="Models">The choices offered by the header model menu; null or empty hides the menu.</param>
 /// <param name="ActiveModelId">The canonical id of the active model; null when unset.</param>
 /// <param name="Conversation">The conversation neuron key (e.g. "conversations/c-...") to watch for streaming deltas; null disables delta watching.</param>
 /// <param name="ReadAloud">True draws a read-aloud action on replies.</param>
-/// <param name="TalkConversation">The conversation voice mode talks to; null hides the voice-mode button.</param>
+/// <param name="TalkConversation">The conversation a call talks to; null hides the header call button.</param>
 /// <param name="ActiveContextLabel">Optional active artifact/app context name rendered as a 28px chip above the composer; null hides the chip.</param>
 /// <param name="Waiting">Optional docked waiting prompt node (e.g., a ChoiceCardNode) rendered above the composer.</param>
-/// <param name="Title">Who the thread is with, drawn in its header; null draws no header.</param>
+/// <param name="Title">Who the thread is with, drawn in its header; null falls back to AutomationName, then "Chat".</param>
 /// <param name="Presence">The line under the title (for example "online"); null draws none.</param>
 /// <param name="AvatarKind">How the header avatar is drawn: "agent", "person", "room" or "squad"; null draws initials.</param>
 public sealed record ChatThreadProps(string Placeholder = "Message", bool CanSend = true, string? ActiveModelLabel = null, string? ActiveProviderIcon = null,

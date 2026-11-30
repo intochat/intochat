@@ -198,16 +198,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Assistant message chip & composer active model chip render 'Sonnet 4.6' + Anthropic SVG
+      // 1. The assistant message chip renders 'Sonnet 4.6' + Anthropic SVG
+      // (the model menu lives behind the thread header's "…").
       expect(
         find.byKey(const ValueKey('msg-model:m-assistant')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const ValueKey('composer-active-model')),
-        findsOneWidget,
-      );
-      expect(find.text('Sonnet 4.6'), findsNWidgets(2));
+      expect(find.text('Sonnet 4.6'), findsOneWidget);
 
       final svgs = tester.widgetList<SvgPicture>(find.byType(SvgPicture));
       expect(
