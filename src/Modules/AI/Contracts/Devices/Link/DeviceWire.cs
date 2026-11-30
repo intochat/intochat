@@ -40,8 +40,6 @@ public static class CircleRoutes
 public static class DeviceRoutes
 {
     public const string Models = CircleRoutes.Prefix + "/models";
-    public const string Next = CircleRoutes.Prefix + "/compute/next";
-    public const string Stream = CircleRoutes.Prefix + "/compute/{jobId}/stream";
     public const int WaitSeconds = 25;
 
     // The brain's own install asks the relay, with its machine credential, for the models its brain's other online devices offer
@@ -50,42 +48,22 @@ public static class DeviceRoutes
     public const string Catalog = CircleRoutes.Prefix + "/compute/models";
     public const string Chat = CircleRoutes.Prefix + "/compute/chat";
 
-    // Connected client compute capability advertisement, heartbeat, discovery, and scoped sandbox dispatch.
+    // Connected client compute capability advertisement, heartbeat and discovery.
     public const string ComputeCapability = CircleRoutes.Prefix + "/compute/capability";
     public const string ComputeNodes = CircleRoutes.Prefix + "/compute/nodes";
-    public const string SandboxNext = CircleRoutes.Prefix + "/compute/sandbox/next";
-    public const string SandboxDispatch = CircleRoutes.Prefix + "/compute/sandbox/dispatch";
-    public const string SandboxResult = CircleRoutes.Prefix + "/compute/sandbox/{jobId}/result";
-    public const string SandboxStream = CircleRoutes.Prefix + "/compute/sandbox/{jobId}/stream";
 
-    // Mode B PC resource access (consented folders + [PersonOnly] console) over the Circle relay.
-    public const string ResourceNext = CircleRoutes.Prefix + "/compute/resource/next";
-    public const string ResourceDispatch = CircleRoutes.Prefix + "/compute/resource/dispatch";
-    public const string ResourceResult = CircleRoutes.Prefix + "/compute/resource/{jobId}/result";
+    // The one tunnel (RemoteSynapseCall/Result/Chunk). The PC long-polls TunnelNext and answers on TunnelResult or
+    // TunnelStream; a caller posts TunnelDispatch and reads one RemoteSynapseResult or an NDJSON RemoteSynapseChunk stream.
+    public const string TunnelNext = CircleRoutes.Prefix + "/tunnel/next";
+    public const string TunnelResult = CircleRoutes.Prefix + "/tunnel/{callId}/result";
+    public const string TunnelStream = CircleRoutes.Prefix + "/tunnel/{callId}/stream";
+    public const string TunnelDispatch = CircleRoutes.Prefix + "/tunnel/dispatch";
 
-    // Plane 2 Connected PC self-improving engineering relay (requires explicit AllowConnectedEngineering == true).
-    public const string EngineeringNext = CircleRoutes.Prefix + "/compute/engineering/next";
-    public const string EngineeringDispatch = CircleRoutes.Prefix + "/compute/engineering/dispatch";
-    public const string EngineeringResult = CircleRoutes.Prefix + "/compute/engineering/{jobId}/result";
-    public const string EngineeringStream = CircleRoutes.Prefix + "/compute/engineering/{jobId}/stream";
+    public static string TunnelResultFor(string callId)
+        => CircleRoutes.Prefix + "/tunnel/" + Uri.EscapeDataString(callId) + "/result";
 
-    public static string StreamFor(string jobId)
-        => CircleRoutes.Prefix + "/compute/" + Uri.EscapeDataString(jobId) + "/stream";
-
-    public static string SandboxResultFor(string jobId)
-        => CircleRoutes.Prefix + "/compute/sandbox/" + Uri.EscapeDataString(jobId) + "/result";
-
-    public static string SandboxStreamFor(string jobId)
-        => CircleRoutes.Prefix + "/compute/sandbox/" + Uri.EscapeDataString(jobId) + "/stream";
-
-    public static string ResourceResultFor(string jobId)
-        => CircleRoutes.Prefix + "/compute/resource/" + Uri.EscapeDataString(jobId) + "/result";
-
-    public static string EngineeringResultFor(string jobId)
-        => CircleRoutes.Prefix + "/compute/engineering/" + Uri.EscapeDataString(jobId) + "/result";
-
-    public static string EngineeringStreamFor(string jobId)
-        => CircleRoutes.Prefix + "/compute/engineering/" + Uri.EscapeDataString(jobId) + "/stream";
+    public static string TunnelStreamFor(string callId)
+        => CircleRoutes.Prefix + "/tunnel/" + Uri.EscapeDataString(callId) + "/stream";
 }
 
 // MachinePublicKeySpki is the base64url SubjectPublicKeyInfo of the machine P-256 key.
@@ -172,23 +150,15 @@ public sealed record BrainChatRequest(string Brain, string Device, DeviceChatJob
 // Online compute-capable devices for the credential's brain returned by GET /circle/v1/compute/nodes.
 public sealed record BrainComputeNodesResponse(string Brain, ComputeCapabilityAdvertisement[] Nodes);
 
-// Scoped sandbox dispatch targeted at one connected auto-all device of the credential's brain.
-public sealed record BrainSandboxDispatchRequest(string Brain, string MachineId, ConnectedSandboxRequest Request);
-
-// Mode B PC resource dispatch targeted at one connected consented device of the credential's brain.
-public sealed record BrainResourceDispatchRequest(string Brain, string MachineId, PcResourceRequest Request);
-
-// Plane 2 Connected PC engineering dispatch targeted at one connected device advertising AllowConnectedEngineering == true.
-public sealed record BrainEngineeringDispatchRequest(string Brain, string MachineId, ConnectedEngineeringRequest Request);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(BrainDeviceModels))]
 [JsonSerializable(typeof(BrainDevicesResponse))]
 [JsonSerializable(typeof(BrainChatRequest))]
 [JsonSerializable(typeof(BrainComputeNodesResponse))]
-[JsonSerializable(typeof(BrainSandboxDispatchRequest))]
-[JsonSerializable(typeof(BrainResourceDispatchRequest))]
-[JsonSerializable(typeof(BrainEngineeringDispatchRequest))]
+[JsonSerializable(typeof(RemoteSynapseCall))]
+[JsonSerializable(typeof(RemoteSynapseResult))]
+[JsonSerializable(typeof(RemoteSynapseChunk))]
 [JsonSerializable(typeof(ConnectedEngineeringRequest))]
 [JsonSerializable(typeof(ConnectedEngineeringChangeSet))]
 [JsonSerializable(typeof(ConnectedEngineeringResponse))]

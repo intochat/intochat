@@ -23,10 +23,58 @@ public sealed class CircleWireFacts
         Assert.Equal("X-Machine-Proof", CircleRoutes.MachineProofHeader);
 
         Assert.Equal("/circle/v1/models", DeviceRoutes.Models);
-        Assert.Equal("/circle/v1/compute/next", DeviceRoutes.Next);
-        Assert.Equal("/circle/v1/compute/{jobId}/stream", DeviceRoutes.Stream);
-        Assert.Equal("/circle/v1/compute/j%201/stream", DeviceRoutes.StreamFor("j 1"));
+        Assert.Equal("/circle/v1/compute/models", DeviceRoutes.Catalog);
+        Assert.Equal("/circle/v1/compute/chat", DeviceRoutes.Chat);
+        Assert.Equal("/circle/v1/compute/capability", DeviceRoutes.ComputeCapability);
+        Assert.Equal("/circle/v1/compute/nodes", DeviceRoutes.ComputeNodes);
         Assert.Equal(25, DeviceRoutes.WaitSeconds);
+    }
+
+    [Fact]
+    public void TheOneTunnelHasOneSetOfRoutes()
+    {
+        Assert.Equal("/circle/v1/tunnel/next", DeviceRoutes.TunnelNext);
+        Assert.Equal("/circle/v1/tunnel/{callId}/result", DeviceRoutes.TunnelResult);
+        Assert.Equal("/circle/v1/tunnel/{callId}/stream", DeviceRoutes.TunnelStream);
+        Assert.Equal("/circle/v1/tunnel/dispatch", DeviceRoutes.TunnelDispatch);
+        Assert.Equal("/circle/v1/tunnel/c%201/result", DeviceRoutes.TunnelResultFor("c 1"));
+        Assert.Equal("/circle/v1/tunnel/c%2F1/stream", DeviceRoutes.TunnelStreamFor("c/1"));
+
+        Assert.Equal(
+            ["chat", "sandbox", "engineering", "pc-resource"],
+            [RemoteSynapseCapabilities.Chat, RemoteSynapseCapabilities.Sandbox, RemoteSynapseCapabilities.Engineering, RemoteSynapseCapabilities.PcResource]);
+    }
+
+    // The cloud mirrors these three records and pins the same golden strings; a change here is a wire break.
+    [Fact]
+    public void TheTunnelEnvelopeMatchesItsGoldenJson()
+    {
+        const string call = """{"callId":"c1","capability":"sandbox","payloadJson":"{}","streaming":true,"targetMachineId":"m1"}""";
+        const string result = """{"callId":"c1","ok":true,"payloadJson":"{}","error":null}""";
+        const string chunk = """{"callId":"c1","seq":3,"payloadJson":"{}","done":false,"error":null}""";
+
+        Assert.Equal(call, JsonSerializer.Serialize(new RemoteSynapseCall("c1", "sandbox", "{}", Streaming: true, TargetMachineId: "m1"), DeviceWireJson.Default.RemoteSynapseCall));
+        Assert.Equal(result, JsonSerializer.Serialize(new RemoteSynapseResult("c1", Ok: true, PayloadJson: "{}", Error: null), DeviceWireJson.Default.RemoteSynapseResult));
+        Assert.Equal(chunk, JsonSerializer.Serialize(new RemoteSynapseChunk("c1", Seq: 3, PayloadJson: "{}", Done: false, Error: null), DeviceWireJson.Default.RemoteSynapseChunk));
+
+        Assert.Equal(new RemoteSynapseCall("c1", "sandbox", "{}", true, "m1"), JsonSerializer.Deserialize(call, DeviceWireJson.Default.RemoteSynapseCall));
+        Assert.Equal(new RemoteSynapseResult("c1", true, "{}", null), JsonSerializer.Deserialize(result, DeviceWireJson.Default.RemoteSynapseResult));
+        Assert.Equal(new RemoteSynapseChunk("c1", 3, "{}", false, null), JsonSerializer.Deserialize(chunk, DeviceWireJson.Default.RemoteSynapseChunk));
+    }
+
+    // A payload rides as JSON text inside the envelope, so its own shape is untouched by the tunnel.
+    [Fact]
+    public void APayloadKeepsItsOwnJsonInsideTheEnvelope()
+    {
+        var job = new PcResourceRequest("res-1", "owner", ClientComputeConsentPolicy.ConsoleCapability, "run", "{\"command\":\"dir\"}", "proof", 30);
+        var payload = JsonSerializer.Serialize(job, DeviceWireJson.Default.PcResourceRequest);
+        var envelope = JsonSerializer.Serialize(new RemoteSynapseCall("res-1", RemoteSynapseCapabilities.PcResource, payload, Streaming: false), DeviceWireJson.Default.RemoteSynapseCall);
+
+        var back = JsonSerializer.Deserialize(envelope, DeviceWireJson.Default.RemoteSynapseCall)!;
+        Assert.Equal(payload, back.PayloadJson);
+        Assert.Null(back.TargetMachineId);
+        Assert.Equal(job, JsonSerializer.Deserialize(back.PayloadJson, DeviceWireJson.Default.PcResourceRequest));
+        Assert.DoesNotContain('\n', envelope);
     }
 
     [Fact]

@@ -28,7 +28,7 @@ namespace IntoChat.OS.Kernel.Tests.E2E;
 ///   <item><c>POST /circle/v1/friends/codes</c>, <c>POST /circle/v1/friends/codes/resolve</c>, <c>DELETE /circle/v1/friends/codes/{codeHash}</c></item>
 ///   <item><c>POST /circle/v1/brains/send</c>, <c>GET /circle/v1/brains/stream</c> (WebSocket), <c>GET /circle/v1/brains/next</c>, <c>POST /circle/v1/brains/reply</c>, <c>GET /circle/v1/brains/reply/{messageId}</c>, <c>POST /circle/v1/brains/ack[/{messageId}]</c></item>
 ///   <item><c>POST /circle/v1/brains/blobs</c> &amp; <c>GET /circle/v1/brains/blobs/{blobId}</c> with <c>X-IntoChat-Recipients</c> ACL (uniform 404) &amp; <c>X-IntoChat-Content-Sha256</c> integrity</item>
-///   <item><c>PUT /circle/v1/compute/capability</c>, <c>GET /circle/v1/compute/nodes</c>, <c>GET /circle/v1/compute/engineering/next</c>, <c>POST /circle/v1/compute/engineering/dispatch</c> (fail-closed 403), <c>POST /circle/v1/compute/engineering/{jobId}/stream</c> (NDJSON), <c>POST /circle/v1/compute/engineering/{jobId}/result</c></item>
+///   <item><c>PUT /circle/v1/compute/capability</c>, <c>GET /circle/v1/compute/nodes</c>, <c>GET /circle/v1/tunnel/next</c>, <c>POST /circle/v1/tunnel/dispatch</c> (engineering only, fail-closed 403), <c>POST /circle/v1/tunnel/{callId}/stream</c> (NDJSON), <c>POST /circle/v1/tunnel/{callId}/result</c></item>
 /// </list>
 /// </summary>
 internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
@@ -56,8 +56,8 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
 
     // Paired PC Plane 2 compute relay state
     private readonly ConcurrentDictionary<(string BrainId, string MachineId), ComputeCapabilityAdvertisement> _capabilities = new();
-    private readonly ConcurrentDictionary<string, Channel<ConnectedEngineeringRequest>> _engineeringQueues = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, PendingEngineeringJob> _pendingEngineeringJobs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, Channel<RemoteSynapseCall>> _tunnelQueues = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingCall> _pendingCalls = new(StringComparer.Ordinal);
 
     // Wire capture buffers for zero-plaintext and protocol assertions
     public ConcurrentQueue<string> CapturedHttpBodies { get; } = new();
@@ -131,8 +131,8 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
         _activeWebSockets = stateSource._activeWebSockets;
         _blobs = stateSource._blobs;
         _capabilities = stateSource._capabilities;
-        _engineeringQueues = stateSource._engineeringQueues;
-        _pendingEngineeringJobs = stateSource._pendingEngineeringJobs;
+        _tunnelQueues = stateSource._tunnelQueues;
+        _pendingCalls = stateSource._pendingCalls;
         CapturedHttpBodies = stateSource.CapturedHttpBodies;
         CapturedWebSocketFrames = stateSource.CapturedWebSocketFrames;
         CapturedEnvelopes = stateSource.CapturedEnvelopes;
@@ -437,8 +437,6 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
         // 4. Paired PC Plane 2 Compute Relay (/circle/v1/compute/*)
         // =====================================================================
         app.MapPut(DeviceRoutes.Models, () => Results.NoContent());
-        app.MapGet(DeviceRoutes.Next, () => Results.NoContent());
-
         app.MapPut(DeviceRoutes.ComputeCapability, async (HttpContext ctx) =>
         {
             var brainId = ResolveComputeBrainId(ctx);
@@ -474,119 +472,149 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
             return Results.Text(payload, "application/json");
         });
 
-        app.MapGet(DeviceRoutes.EngineeringNext, (HttpContext ctx) =>
+        // The one tunnel. This loopback hosts only the engineering capability.
+        app.MapGet(DeviceRoutes.TunnelNext, (HttpContext ctx) =>
         {
             var brainId = ResolveComputeBrainId(ctx);
-            var queue = _engineeringQueues.GetOrAdd(brainId, static _ => Channel.CreateUnbounded<ConnectedEngineeringRequest>());
-            if (queue.Reader.TryRead(out var job))
-            {
-                var json = JsonSerializer.Serialize(job, DeviceWireJson.Default.ConnectedEngineeringRequest);
-                return Results.Text(json, "application/json");
-            }
-
-            return Results.NoContent();
+            var queue = _tunnelQueues.GetOrAdd(brainId, static _ => Channel.CreateUnbounded<RemoteSynapseCall>());
+            return queue.Reader.TryRead(out var call)
+                ? Results.Text(JsonSerializer.Serialize(call, DeviceWireJson.Default.RemoteSynapseCall), "application/json")
+                : Results.NoContent();
         });
 
-        app.MapPost(DeviceRoutes.EngineeringDispatch, async ctx =>
+        app.MapPost(DeviceRoutes.TunnelDispatch, async ctx =>
         {
             var raw = await ReadBodyTextAsync(ctx.Request, ctx.RequestAborted).ConfigureAwait(false);
             CapturedHttpBodies.Enqueue(raw);
 
-            var dispatch = JsonSerializer.Deserialize(raw, DeviceWireJson.Default.BrainEngineeringDispatchRequest);
-            if (dispatch is null || string.IsNullOrWhiteSpace(dispatch.Brain) || string.IsNullOrWhiteSpace(dispatch.MachineId))
+            // The brain is the caller's credential; the call never names it.
+            var brain = ResolveComputeBrainId(ctx);
+            var call = JsonSerializer.Deserialize(raw, DeviceWireJson.Default.RemoteSynapseCall);
+            if (call is null || string.IsNullOrWhiteSpace(call.CallId) || string.IsNullOrWhiteSpace(call.TargetMachineId))
             {
                 ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
                 return;
             }
 
-            // Fail-closed 403 unless AllowConnectedEngineering == true AND "IEngineerRuns" capability is advertised.
-            if (!_capabilities.TryGetValue((dispatch.Brain, dispatch.MachineId), out var adv)
+            // Fail-closed 403 unless the target advertised AllowConnectedEngineering == true AND "IEngineerRuns", and the
+            // payload is for the caller's own brain.
+            var request = call.Capability == RemoteSynapseCapabilities.Engineering
+                ? JsonSerializer.Deserialize(call.PayloadJson, DeviceWireJson.Default.ConnectedEngineeringRequest)
+                : null;
+            if (request is null
+                || !string.Equals(request.BrainId, brain, StringComparison.Ordinal)
+                || !_capabilities.TryGetValue((brain, call.TargetMachineId), out var adv)
                 || !ClientComputeConsentPolicy.IsEligibleForConnectedEngineering(adv.AllowConnectedEngineering, adv.AdvertisedCapabilities))
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;
             }
 
-            var pending = new PendingEngineeringJob();
-            _pendingEngineeringJobs[dispatch.Request.JobId] = pending;
-
-            var queue = _engineeringQueues.GetOrAdd(dispatch.Brain, static _ => Channel.CreateUnbounded<ConnectedEngineeringRequest>());
-            await queue.Writer.WriteAsync(dispatch.Request, ctx.RequestAborted).ConfigureAwait(false);
-
-            // Stream NDJSON chunks back to CloudBrainRelayClient as the Paired PC uploads them.
-            ctx.Response.StatusCode = StatusCodes.Status200OK;
-            ctx.Response.ContentType = "application/x-ndjson; charset=utf-8";
-            await ctx.Response.StartAsync(ctx.RequestAborted).ConfigureAwait(false);
-
-            await foreach (var chunk in pending.Chunks.Reader.ReadAllAsync(ctx.RequestAborted).ConfigureAwait(false))
+            var pending = new PendingCall();
+            if (!_pendingCalls.TryAdd(call.CallId, pending))
             {
-                var outgoing = chunk;
-                if (outgoing.Result is not null && EffectiveMutator is { } mutator)
-                {
-                    outgoing = outgoing with { Result = mutator(outgoing.Result) };
-                }
-
-                var line = JsonSerializer.Serialize(outgoing, DeviceWireJson.Default.EngineeringStreamChunk) + "\n";
-                await ctx.Response.WriteAsync(line, Encoding.UTF8, ctx.RequestAborted).ConfigureAwait(false);
-                await ctx.Response.Body.FlushAsync(ctx.RequestAborted).ConfigureAwait(false);
+                ctx.Response.StatusCode = StatusCodes.Status409Conflict;
+                return;
             }
 
-            _pendingEngineeringJobs.TryRemove(dispatch.Request.JobId, out _);
+            try
+            {
+                var queue = _tunnelQueues.GetOrAdd(brain, static _ => Channel.CreateUnbounded<RemoteSynapseCall>());
+                await queue.Writer.WriteAsync(call, ctx.RequestAborted).ConfigureAwait(false);
+
+                if (!call.Streaming)
+                {
+                    var result = await pending.Result.Task.WaitAsync(ctx.RequestAborted).ConfigureAwait(false);
+                    await ctx.Response.WriteAsJsonAsync(result, DeviceWireJson.Default.RemoteSynapseResult, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                    return;
+                }
+
+                // Stream the PC's chunks back to the caller as it uploads them.
+                ctx.Response.StatusCode = StatusCodes.Status200OK;
+                ctx.Response.ContentType = "application/x-ndjson; charset=utf-8";
+                await ctx.Response.StartAsync(ctx.RequestAborted).ConfigureAwait(false);
+
+                await foreach (var chunk in pending.Chunks.Reader.ReadAllAsync(ctx.RequestAborted).ConfigureAwait(false))
+                {
+                    var outgoing = chunk;
+                    if (EffectiveMutator is { } mutator
+                        && chunk.PayloadJson is { } payload
+                        && JsonSerializer.Deserialize(payload, DeviceWireJson.Default.EngineeringStreamChunk) is { Result: { } engineered } progress)
+                    {
+                        outgoing = chunk with
+                        {
+                            PayloadJson = JsonSerializer.Serialize(progress with { Result = mutator(engineered) }, DeviceWireJson.Default.EngineeringStreamChunk),
+                        };
+                    }
+
+                    var line = JsonSerializer.Serialize(outgoing, DeviceWireJson.Default.RemoteSynapseChunk) + "\n";
+                    await ctx.Response.WriteAsync(line, Encoding.UTF8, ctx.RequestAborted).ConfigureAwait(false);
+                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted).ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _pendingCalls.TryRemove(call.CallId, out _);
+            }
         });
 
-        app.MapPost(CircleRoutes.Prefix + "/compute/engineering/{jobId}/stream", async (HttpContext ctx, string jobId) =>
+        app.MapPost(DeviceRoutes.TunnelStream, async (HttpContext ctx, string callId) =>
         {
-            var chunkQueue = CapturedEngineeringStreamChunks.GetOrAdd(jobId, static _ => new ConcurrentQueue<EngineeringStreamChunk>());
-            _pendingEngineeringJobs.TryGetValue(jobId, out var pending);
+            if (!_pendingCalls.TryGetValue(callId, out var pending))
+            {
+                return Results.NotFound();
+            }
 
+            var chunkQueue = CapturedEngineeringStreamChunks.GetOrAdd(callId, static _ => new ConcurrentQueue<EngineeringStreamChunk>());
             using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
             while (await reader.ReadLineAsync(ctx.RequestAborted).ConfigureAwait(false) is { } line)
             {
-                if (string.IsNullOrWhiteSpace(line))
+                if (string.IsNullOrWhiteSpace(line)
+                    || JsonSerializer.Deserialize(line, DeviceWireJson.Default.RemoteSynapseChunk) is not { } chunk
+                    || !string.Equals(chunk.CallId, callId, StringComparison.Ordinal))
                 {
                     continue;
                 }
 
-                var chunk = JsonSerializer.Deserialize(line, DeviceWireJson.Default.EngineeringStreamChunk);
-                if (chunk is null)
+                if (chunk.PayloadJson is { } payload
+                    && JsonSerializer.Deserialize(payload, DeviceWireJson.Default.EngineeringStreamChunk) is { } progress)
                 {
-                    continue;
+                    chunkQueue.Enqueue(progress);
+                    if (progress.Result is not null)
+                    {
+                        CapturedEngineeringResults[callId] = progress.Result;
+                    }
                 }
 
-                chunkQueue.Enqueue(chunk);
-                if (chunk.Result is not null)
+                await pending.Chunks.Writer.WriteAsync(chunk, ctx.RequestAborted).ConfigureAwait(false);
+                if (chunk.Done)
                 {
-                    CapturedEngineeringResults[jobId] = chunk.Result;
-                }
-
-                if (pending is not null)
-                {
-                    await pending.Chunks.Writer.WriteAsync(chunk, ctx.RequestAborted).ConfigureAwait(false);
+                    break;
                 }
             }
 
-            pending?.Chunks.Writer.TryComplete();
+            pending.Chunks.Writer.TryComplete();
             return Results.NoContent();
         });
 
-        app.MapPost(CircleRoutes.Prefix + "/compute/engineering/{jobId}/result", async (HttpContext ctx, string jobId) =>
+        app.MapPost(DeviceRoutes.TunnelResult, async (HttpContext ctx, string callId) =>
         {
             var raw = await ReadBodyTextAsync(ctx.Request, ctx.RequestAborted).ConfigureAwait(false);
             CapturedHttpBodies.Enqueue(raw);
-
-            var result = JsonSerializer.Deserialize(raw, DeviceWireJson.Default.ConnectedEngineeringResponse);
-            if (result is not null)
+            if (!_pendingCalls.TryGetValue(callId, out var pending)
+                || JsonSerializer.Deserialize(raw, DeviceWireJson.Default.RemoteSynapseResult) is not { } result
+                || !string.Equals(result.CallId, callId, StringComparison.Ordinal))
             {
-                CapturedEngineeringResults[jobId] = result;
-                if (_pendingEngineeringJobs.TryGetValue(jobId, out var pending))
-                {
-                    await pending.Chunks.Writer.WriteAsync(
-                        new EngineeringStreamChunk(Stage: result.Stage, Done: true, Result: result),
-                        ctx.RequestAborted).ConfigureAwait(false);
-                    pending.Chunks.Writer.TryComplete();
-                }
+                return Results.NotFound();
             }
 
+            if (result.PayloadJson is { } payload
+                && JsonSerializer.Deserialize(payload, DeviceWireJson.Default.ConnectedEngineeringResponse) is { } engineered)
+            {
+                CapturedEngineeringResults[callId] = engineered;
+            }
+
+            pending.Result.TrySetResult(result);
             return Results.NoContent();
         });
     }
@@ -796,8 +824,10 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
 
     internal sealed record StoredBlobRecord(string BlobId, string[] Recipients, string Sha256, byte[] Ciphertext);
 
-    private sealed class PendingEngineeringJob
+    private sealed class PendingCall
     {
-        public Channel<EngineeringStreamChunk> Chunks { get; } = Channel.CreateUnbounded<EngineeringStreamChunk>();
+        public Channel<RemoteSynapseChunk> Chunks { get; } = Channel.CreateUnbounded<RemoteSynapseChunk>();
+
+        public TaskCompletionSource<RemoteSynapseResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }

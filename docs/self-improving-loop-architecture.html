@@ -725,13 +725,13 @@
             </td>
             <td>
               <code>src/Modules/AI/Devices/Link/DeviceWorker.cs</code><br/>
-              <code>src/Modules/AI/Devices/Link/DeviceEngineeringJobExecutor.cs</code><br/>
-              <code>src/Modules/AI/Devices/Link/NdjsonJobStreamer.cs</code><br/>
+              <code>src/Modules/AI/Devices/Link/RemoteSynapseHandlers.cs</code><br/>
+              <code>src/Modules/AI/Devices/Link/RemoteSynapseWorker.cs</code><br/>
               <code>src/Modules/AI/Devices/Link/ConnectedComputeRouter.cs</code><br/>
               <span class="status-pill status-live">&#10003; Implemented on master</span>
             </td>
             <td>
-              <strong>Execution Target:</strong> Dispatches sandboxed C# scripts to an enrolled user PC over P-256 edge relay with concurrent isolated lanes &amp; NDJSON streaming (<code>#555</code>, <code>#562</code>, <code>#580</code>).
+              <strong>Execution Target:</strong> Dispatches sandboxed C# scripts to an enrolled user PC over the one P-256 authenticated tunnel (<code>IRemoteSynapseTunnel</code>), each call answered concurrently by its capability's handler with NDJSON streaming (<code>#555</code>, <code>#562</code>, <code>#580</code>).
             </td>
             <td>
               <strong>Tier 1 Paired PC Plane 2 Relay (<code>$0</code>):</strong> Routes full engineering &amp; candidate verification jobs to an online Paired PC with <code>AllowConnectedEngineering == true</code> (<code>INT-2599</code> <code>#565</code>, <code>cloud#54</code>), plus local GPU discovery for Ollama/Foundry repair models.
@@ -1191,8 +1191,8 @@ await os.Notifications.NotifyAsync(
           <span class="status-pill status-live">&#10003; Merged (#555, #562, #565, #580, cloud#54)</span>
         </div>
         <ul class="check-list">
-          <li><strong>Tier 1 Paired PC Routing (<code>$0</code>):</strong> The engineering compute lane and <code>DeviceEngineeringJobExecutor</code> route Plane 2 engineering &amp; candidate runs to an enrolled PC advertising <code>AllowConnectedEngineering == true</code>.</li>
-          <li><strong>Concurrent <code>DeviceWorker</code> Lanes &amp; NDJSON Streaming:</strong> Eliminated 25s sequential long-poll starvation with concurrent isolated lanes, revocation hardening (<code>#562</code>), and unified <code>NdjsonJobStreamer</code> streaming in <code>DeviceWorker</code> and <code>CloudClient</code> (<code>#580</code>).</li>
+          <li><strong>Tier 1 Paired PC Routing (<code>$0</code>):</strong> The engineering compute lane and <code>EngineeringSynapseHandler</code> route Plane 2 engineering &amp; candidate runs to an enrolled PC advertising <code>AllowConnectedEngineering == true</code>.</li>
+          <li><strong>One Tunnel &amp; NDJSON Streaming:</strong> <code>DeviceWorker</code> long-polls one tunnel and answers each <code>RemoteSynapseCall</code> concurrently through its capability's handler, so a long job never starves another; revocation hardening (<code>#562</code>) and one NDJSON pump in <code>RemoteSynapseWorker</code>.</li>
         </ul>
       </div>
 

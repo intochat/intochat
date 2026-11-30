@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using DigitalBrain;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.Devices.Link;
@@ -13,7 +15,7 @@ internal sealed class CloudBrainRelayClient(
     DeviceCredentials credentials,
     IServiceAssertionSigner? signer = null,
     TimeProvider? clock = null,
-    TimeSpan? streamIdleTimeout = null) : ICloudBrainRelayClient
+    TimeSpan? streamIdleTimeout = null) : ICloudBrainRelayClient, IRemoteSynapseTunnel
 {
     internal const string ComputeDispatchPurpose = "circle-compute-dispatch";
     internal const int MaxStreamBytes = 16 * 1024 * 1024;
@@ -77,164 +79,190 @@ internal sealed class CloudBrainRelayClient(
         return await ReadJsonAsync(response, DeviceWireJson.Default.BrainComputeNodesResponse, ct).ConfigureAwait(false);
     }
 
-    // A request/response lane's budget covers reaching the PC (the relay answers once the PC has); a streaming lane's
-    // budget covers the whole exchange, with an idle timeout per read and size caps on the body.
-    public async Task<TResponse?> DispatchAsync<TRequest, TResponse>(
-        ComputeLane<TRequest, TResponse> lane,
-        string brain,
-        string machineId,
-        TRequest request,
-        TimeSpan availabilityTimeout,
-        CancellationToken ct = default)
-        where TRequest : class
-        where TResponse : class
+    // The caller's token bounds the exchange and reachWithin the wait for the relay's headers (the PC claimed the call);
+    // each read also has an idle timeout and the body has size caps.
+    public async Task<RemoteSynapseResult> Call(BrainId brain, RemoteSynapseCall call, TimeSpan? reachWithin, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(lane);
-        ArgumentException.ThrowIfNullOrWhiteSpace(brain);
-        ArgumentException.ThrowIfNullOrWhiteSpace(machineId);
-        ArgumentNullException.ThrowIfNull(request);
-
-        using var budgetCts = new CancellationTokenSource(lane.Timeout(request, availabilityTimeout), _clock);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetCts.Token);
-        var budgetCt = linkedCts.Token;
-
-        try
+        ArgumentException.ThrowIfNullOrWhiteSpace(brain.Value);
+        ArgumentNullException.ThrowIfNull(call);
+        if (call.Streaming)
         {
-            using var response = await SendRelayAsync(
-                brain,
-                HttpMethod.Post,
-                lane.Route,
-                lane.Dispatch(brain, machineId, request),
-                budgetCt,
-                HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
-
-            if (IsUnavailableStatus(response.StatusCode))
-            {
-                return null;
-            }
-
-            response.EnsureSuccessStatusCode();
-            if (lane.Stream is not { } stream)
-            {
-                return await ReadJsonAsync(response, lane.ResponseJson, ct).ConfigureAwait(false);
-            }
-
-            var mediaType = response.Content.Headers.ContentType?.MediaType;
-            return string.Equals(mediaType, "application/x-ndjson", StringComparison.OrdinalIgnoreCase)
-                ? await ReadBoundedStreamAsync(response, lane, stream, request, machineId, budgetCt).ConfigureAwait(false)
-                : await ReadBoundedJsonAsync(response, lane, stream, request, machineId, budgetCt).ConfigureAwait(false);
+            throw new ArgumentException("A streaming call is dispatched with Stream.", nameof(call));
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+
+        HttpResponseMessage response;
+        using (var reach = reachWithin is { } within ? new CancellationTokenSource(within, _clock) : null)
+        using (var reachCt = CancellationTokenSource.CreateLinkedTokenSource(ct, reach?.Token ?? CancellationToken.None))
         {
-            return null;
+            response = await DispatchAsync(brain, call, reachCt.Token).ConfigureAwait(false);
         }
+
+        using var answered = response;
+        var body = await ReadBoundedBodyAsync(answered, ct).ConfigureAwait(false);
+        if (body is null)
+        {
+            return new RemoteSynapseResult(call.CallId, Ok: false, PayloadJson: null, SizeLimitError(call, "response"));
+        }
+
+        return (string.IsNullOrWhiteSpace(body) ? null : JsonSerializer.Deserialize(body, DeviceWireJson.Default.RemoteSynapseResult))
+            ?? throw new InvalidDataException("Cloud returned an empty tunnel result.");
     }
 
-    private async Task<TResponse?> ReadBoundedStreamAsync<TRequest, TResponse>(
-        HttpResponseMessage response,
-        ComputeLane<TRequest, TResponse> lane,
-        ComputeLaneStream<TRequest, TResponse> laneStream,
-        TRequest request,
-        string machineId,
-        CancellationToken budgetCt)
-        where TRequest : class
-        where TResponse : class
+    public async IAsyncEnumerable<RemoteSynapseChunk> Stream(
+        BrainId brain,
+        RemoteSynapseCall call,
+        [EnumeratorCancellation] CancellationToken ct)
     {
-        await using var stream = await response.Content.ReadAsStreamAsync(budgetCt).ConfigureAwait(false);
+        ArgumentException.ThrowIfNullOrWhiteSpace(brain.Value);
+        ArgumentNullException.ThrowIfNull(call);
+        if (!call.Streaming)
+        {
+            throw new ArgumentException("A unary call is dispatched with Call.", nameof(call));
+        }
+
+        using var response = await DispatchAsync(brain, call, ct).ConfigureAwait(false);
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (!string.Equals(mediaType, "application/x-ndjson", StringComparison.OrdinalIgnoreCase))
+        {
+            // The relay answered the stream with one result (a refusal or timeout before the PC streamed).
+            var body = await ReadBoundedBodyAsync(response, ct).ConfigureAwait(false);
+            var result = string.IsNullOrWhiteSpace(body)
+                ? null
+                : JsonSerializer.Deserialize(body, DeviceWireJson.Default.RemoteSynapseResult);
+            var error = body is null
+                ? SizeLimitError(call, "response")
+                : result is { Ok: true } ? result.Error : result?.Error ?? "relay-refused";
+            yield return new RemoteSynapseChunk(call.CallId, Seq: 0, result?.PayloadJson, Done: true, error);
+            yield break;
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         var buffer = new byte[8192];
         using var lineBuffer = new MemoryStream(capacity: 4096);
+        var lines = new List<string>();
         long totalBytesRead = 0;
-        TResponse? terminal = null;
-        string? lastError = null;
-        var lineLimitError = $"stream-line-limit-exceeded: Connected PC {lane.Name} NDJSON line exceeded 4 MiB cap.";
-
-        async Task ProcessLineAsync()
-        {
-            var line = Encoding.UTF8.GetString(lineBuffer.GetBuffer(), 0, (int)lineBuffer.Length).Trim();
-            lineBuffer.SetLength(0);
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                return;
-            }
-
-            var frame = await laneStream.Decode(line).ConfigureAwait(false);
-            if (!string.IsNullOrWhiteSpace(frame.Error))
-            {
-                lastError = frame.Error;
-            }
-
-            if (frame.Result is not null)
-            {
-                terminal = frame.Result;
-            }
-        }
+        long seq = 0;
 
         while (true)
         {
-            var bytesRead = await ReadWithinIdleAsync(stream, buffer, budgetCt).ConfigureAwait(false);
-            if (bytesRead == 0)
-            {
-                break;
-            }
-
+            var bytesRead = await ReadWithinIdleAsync(stream, buffer, ct).ConfigureAwait(false);
             totalBytesRead += bytesRead;
-            if (totalBytesRead > MaxStreamBytes)
+            var limitError = totalBytesRead > MaxStreamBytes
+                ? SizeLimitError(call, "stream")
+                : SplitLines(buffer, bytesRead, lineBuffer, lines, call);
+
+            if (bytesRead == 0 && lineBuffer.Length > 0)
             {
-                return laneStream.Failure(request, machineId, $"stream-size-limit-exceeded: Connected PC {lane.Name} stream exceeded 16 MiB cap.");
+                lines.Add(Encoding.UTF8.GetString(lineBuffer.GetBuffer(), 0, (int)lineBuffer.Length));
+                lineBuffer.SetLength(0);
             }
 
-            var segmentStart = 0;
-            for (var i = 0; i < bytesRead; i++)
+            foreach (var line in lines)
             {
-                if (buffer[i] != (byte)'\n')
+                if (string.IsNullOrWhiteSpace(line))
                 {
                     continue;
                 }
 
-                var chunkLen = i - segmentStart;
-                if (lineBuffer.Length + chunkLen > MaxStreamLineBytes)
+                var chunk = JsonSerializer.Deserialize(line.Trim(), DeviceWireJson.Default.RemoteSynapseChunk)
+                    ?? throw new InvalidDataException("Cloud returned an empty tunnel chunk.");
+                seq = chunk.Seq;
+                yield return chunk;
+                if (chunk.Done)
                 {
-                    return laneStream.Failure(request, machineId, lineLimitError);
+                    yield break;
                 }
-
-                lineBuffer.Write(buffer, segmentStart, chunkLen);
-                await ProcessLineAsync().ConfigureAwait(false);
-                segmentStart = i + 1;
             }
 
-            var remaining = bytesRead - segmentStart;
-            if (lineBuffer.Length + remaining > MaxStreamLineBytes)
+            lines.Clear();
+            if (limitError is not null)
             {
-                return laneStream.Failure(request, machineId, lineLimitError);
+                yield return new RemoteSynapseChunk(call.CallId, seq + 1, PayloadJson: null, Done: true, limitError);
+                yield break;
             }
 
-            lineBuffer.Write(buffer, segmentStart, remaining);
+            if (bytesRead == 0)
+            {
+                yield break;
+            }
         }
-
-        await ProcessLineAsync().ConfigureAwait(false);
-        return terminal ?? laneStream.Failure(
-            request,
-            machineId,
-            lastError ?? $"Connected PC {lane.Name} stream ended without a terminal result.");
     }
 
-    private async Task<TResponse?> ReadBoundedJsonAsync<TRequest, TResponse>(
-        HttpResponseMessage response,
-        ComputeLane<TRequest, TResponse> lane,
-        ComputeLaneStream<TRequest, TResponse> laneStream,
-        TRequest request,
-        string machineId,
-        CancellationToken budgetCt)
-        where TRequest : class
-        where TResponse : class
+    // Splits one read into complete lines; answers the cap error when a line outgrows MaxStreamLineBytes.
+    private static string? SplitLines(byte[] buffer, int bytesRead, MemoryStream lineBuffer, List<string> lines, RemoteSynapseCall call)
     {
-        await using var stream = await response.Content.ReadAsStreamAsync(budgetCt).ConfigureAwait(false);
+        var lineLimitError = $"stream-line-limit-exceeded: Connected PC {call.Capability} NDJSON line exceeded 4 MiB cap.";
+        var segmentStart = 0;
+        for (var i = 0; i < bytesRead; i++)
+        {
+            if (buffer[i] != (byte)'\n')
+            {
+                continue;
+            }
+
+            var chunkLen = i - segmentStart;
+            if (lineBuffer.Length + chunkLen > MaxStreamLineBytes)
+            {
+                return lineLimitError;
+            }
+
+            lineBuffer.Write(buffer, segmentStart, chunkLen);
+            lines.Add(Encoding.UTF8.GetString(lineBuffer.GetBuffer(), 0, (int)lineBuffer.Length));
+            lineBuffer.SetLength(0);
+            segmentStart = i + 1;
+        }
+
+        var remaining = bytesRead - segmentStart;
+        if (lineBuffer.Length + remaining > MaxStreamLineBytes)
+        {
+            return lineLimitError;
+        }
+
+        lineBuffer.Write(buffer, segmentStart, remaining);
+        return null;
+    }
+
+    private static string SizeLimitError(RemoteSynapseCall call, string what)
+        => $"stream-size-limit-exceeded: Connected PC {call.Capability} {what} exceeded 16 MiB cap.";
+
+    private async Task<HttpResponseMessage> DispatchAsync(BrainId brain, RemoteSynapseCall call, CancellationToken ct)
+    {
+        var response = await SendRelayAsync(
+            brain.Value,
+            HttpMethod.Post,
+            DeviceRoutes.TunnelDispatch,
+            SerializeJson(call, DeviceWireJson.Default.RemoteSynapseCall),
+            ct,
+            HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+
+        if (IsUnavailableStatus(response.StatusCode))
+        {
+            var status = (int)response.StatusCode;
+            response.Dispose();
+            throw new DeviceUnavailableException($"relay-{status}");
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            using (response)
+            {
+                response.EnsureSuccessStatusCode();
+            }
+        }
+
+        return response;
+    }
+
+    // Null when the body outgrew MaxStreamBytes.
+    private async Task<string?> ReadBoundedBodyAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var body = new MemoryStream();
         var buffer = new byte[8192];
 
         while (true)
         {
-            var bytesRead = await ReadWithinIdleAsync(stream, buffer, budgetCt).ConfigureAwait(false);
+            var bytesRead = await ReadWithinIdleAsync(stream, buffer, ct).ConfigureAwait(false);
             if (bytesRead == 0)
             {
                 break;
@@ -242,14 +270,13 @@ internal sealed class CloudBrainRelayClient(
 
             if (body.Length + bytesRead > MaxStreamBytes)
             {
-                return laneStream.Failure(request, machineId, $"stream-size-limit-exceeded: Connected PC {lane.Name} response exceeded 16 MiB cap.");
+                return null;
             }
 
             body.Write(buffer, 0, bytesRead);
         }
 
-        var text = Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
-        return string.IsNullOrWhiteSpace(text) ? null : JsonSerializer.Deserialize(text, lane.ResponseJson);
+        return Encoding.UTF8.GetString(body.GetBuffer(), 0, (int)body.Length);
     }
 
     private async Task<int> ReadWithinIdleAsync(Stream stream, byte[] buffer, CancellationToken budgetCt)

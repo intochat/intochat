@@ -10,15 +10,18 @@ using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Devices.Link;
 
-// Background service on the PC: coordinates link lifecycle, heartbeats, consent wakes, and independent
-// concurrent long-poll lanes for chat, Plane 1 sandbox, Mode B PC resource, and Plane 2 engineering jobs
-// so a 25 s idle poll or transient error on one lane never starves another.
+// Background service on the PC: coordinates link lifecycle, heartbeats and consent wakes, and long-polls the one tunnel.
+// Each call it receives runs concurrently through the handler its capability names (chat, Plane 1 sandbox, Mode B PC
+// resource, Plane 2 engineering), so a long job never holds up the next poll.
 internal sealed class DeviceWorker : BackgroundService
 {
     internal static readonly TimeSpan IdleDelay = TimeSpan.FromSeconds(2);
     internal static readonly TimeSpan ErrorDelay = TimeSpan.FromSeconds(5);
     internal static readonly TimeSpan InitialBackoffDelay = TimeSpan.FromMilliseconds(500);
     internal static readonly TimeSpan MaxBackoffDelay = TimeSpan.FromSeconds(30);
+
+    // Calls this PC runs at once; the next poll waits for a slot.
+    internal const int MaxConcurrentCalls = 16;
 
     private readonly CloudClient _cloud;
     private readonly DeviceCredentials _credentials;
@@ -31,14 +34,10 @@ internal sealed class DeviceWorker : BackgroundService
     private readonly Func<double> _jitterProvider;
 
     private readonly DeviceCapabilityReporter _capabilities;
-    private readonly DeviceChatJobExecutor _chatExecutor;
-    private readonly DeviceSandboxJobExecutor? _sandboxExecutor;
-    private readonly DeviceResourceJobExecutor? _resourceExecutor;
-    private readonly DeviceEngineeringJobExecutor? _engineeringExecutor;
+    private readonly RemoteSynapseWorker _tunnel;
 
     private readonly SemaphoreSlim _wakeSignal = new(0, 1);
     private readonly SemaphoreSlim _heartbeatWake = new(0, 1);
-    private readonly SemaphoreSlim _engineeringConsentWake = new(0, 1);
 
     public DeviceWorker(
         CloudClient cloud,
@@ -83,16 +82,23 @@ internal sealed class DeviceWorker : BackgroundService
             localResourceExecutor,
             engineeringConsent);
 
-        _chatExecutor = new DeviceChatJobExecutor(cloud, _capabilities, logger);
-        _sandboxExecutor = localSandbox is not null
-            ? new DeviceSandboxJobExecutor(cloud, localSandbox, _capabilities, thisMachine, logger)
-            : null;
-        _resourceExecutor = localResourceExecutor is not null
-            ? new DeviceResourceJobExecutor(cloud, localResourceExecutor, _capabilities, thisMachine, logger)
-            : null;
-        _engineeringExecutor = localEngineeringExecutor is not null
-            ? new DeviceEngineeringJobExecutor(cloud, localEngineeringExecutor, _capabilities, thisMachine, _clock, logger)
-            : null;
+        var handlers = new List<IRemoteSynapseHandler>(4) { new ChatSynapseHandler(_capabilities, logger, _clock) };
+        if (localSandbox is not null)
+        {
+            handlers.Add(new SandboxSynapseHandler(localSandbox, _capabilities, thisMachine, logger, _clock));
+        }
+
+        if (localResourceExecutor is not null)
+        {
+            handlers.Add(new PcResourceSynapseHandler(localResourceExecutor, _capabilities, thisMachine, logger, _clock));
+        }
+
+        if (localEngineeringExecutor is not null)
+        {
+            handlers.Add(new EngineeringSynapseHandler(localEngineeringExecutor, _capabilities, thisMachine, logger, _clock));
+        }
+
+        _tunnel = new RemoteSynapseWorker(cloud, handlers, logger);
 
         _consentStore?.Changed += OnSandboxConsentChanged;
         _resourceConsent?.Changed += OnResourceConsentChanged;
@@ -104,7 +110,6 @@ internal sealed class DeviceWorker : BackgroundService
         _capabilities.MarkLinkChanged();
         ReleaseSignal(_wakeSignal);
         ReleaseSignal(_heartbeatWake);
-        ReleaseSignal(_engineeringConsentWake);
     }
 
     internal void NotifyInstallChanged(InstallChanged signal)
@@ -189,8 +194,8 @@ internal sealed class DeviceWorker : BackgroundService
         }
     }
 
-    // One deterministic cycle: ensure Ready models and compute capability heartbeat are reported,
-    // then poll all active lanes concurrently so a slow poll on one lane does not serialize the others.
+    // One deterministic cycle: ensure Ready models and compute capability heartbeat are reported, then poll the tunnel
+    // once and answer the call it returns.
     internal async Task Tick(CancellationToken ct = default)
     {
         var secrets = await _credentials.Read(ct).ConfigureAwait(false);
@@ -201,29 +206,13 @@ internal sealed class DeviceWorker : BackgroundService
         }
 
         await _capabilities.SyncMetadataAsync(secrets, ct).ConfigureAwait(false);
-
-        var laneTasks = new List<Task>(4)
+        if (await _cloud.PollTunnelAsync(ct).ConfigureAwait(false) is { } call)
         {
-            PollAndExecuteChatOnceAsync(ct),
-        };
-
-        if (_sandboxExecutor is not null)
-        {
-            laneTasks.Add(PollAndExecuteSandboxOnceAsync(ct));
+            await _tunnel.ExecuteAsync(call, ct).ConfigureAwait(false);
         }
-
-        if (_resourceExecutor is not null)
-        {
-            laneTasks.Add(PollAndExecuteResourceOnceAsync(ct));
-        }
-
-        if (_engineeringExecutor is not null)
-        {
-            laneTasks.Add(PollAndExecuteEngineeringOnceAsync(ct));
-        }
-
-        await Task.WhenAll(laneTasks).ConfigureAwait(false);
     }
+
+    internal IReadOnlyCollection<string> ServedCapabilities => _tunnel.Capabilities;
 
     internal static TimeSpan ComputeBackoffDelay(int consecutiveFailures, Func<double>? jitterProvider = null)
     {
@@ -258,28 +247,9 @@ internal sealed class DeviceWorker : BackgroundService
 
         void SignalUnlinked() => sessionCts.Cancel();
 
-        var supervisedTasks = new List<Task>(5)
-        {
+        await Task.WhenAll(
             RunHeartbeatLoopAsync(sessionCt, SignalRevoked, SignalUnlinked),
-            RunLaneLoopAsync("chat", PollAndExecuteChatOnceAsync, sessionCt, SignalRevoked),
-        };
-
-        if (_sandboxExecutor is not null)
-        {
-            supervisedTasks.Add(RunLaneLoopAsync("sandbox", PollAndExecuteSandboxOnceAsync, sessionCt, SignalRevoked));
-        }
-
-        if (_resourceExecutor is not null)
-        {
-            supervisedTasks.Add(RunLaneLoopAsync("resource", PollAndExecuteResourceOnceAsync, sessionCt, SignalRevoked));
-        }
-
-        if (_engineeringExecutor is not null)
-        {
-            supervisedTasks.Add(RunLaneLoopAsync("engineering", PollAndExecuteEngineeringWhenConsentedOnceAsync, sessionCt, SignalRevoked));
-        }
-
-        await Task.WhenAll(supervisedTasks).ConfigureAwait(false);
+            RunTunnelLoopAsync(sessionCt, SignalRevoked)).ConfigureAwait(false);
         return Volatile.Read(ref revokedFlag) != 0;
     }
 
@@ -335,85 +305,90 @@ internal sealed class DeviceWorker : BackgroundService
         }
     }
 
-    private async Task RunLaneLoopAsync(
-        string laneName,
-        Func<CancellationToken, Task> pollAndExecuteOnce,
+    private async Task RunTunnelLoopAsync(
         CancellationToken sessionCt,
         Action<DeviceLinkRevokedException, string> onRevoked)
     {
         var consecutiveFailures = 0;
+        var inFlight = new HashSet<Task>();
 
-        while (!sessionCt.IsCancellationRequested)
+        try
         {
-            try
+            while (!sessionCt.IsCancellationRequested)
             {
-                await pollAndExecuteOnce(sessionCt).ConfigureAwait(false);
-                consecutiveFailures = 0;
-            }
-            catch (OperationCanceledException) when (sessionCt.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (DeviceLinkRevokedException error)
-            {
-                onRevoked(error, laneName);
-                break;
-            }
-            catch (Exception error)
-            {
-                consecutiveFailures++;
-                var backoff = ComputeBackoffDelay(consecutiveFailures, _jitterProvider);
-                var reason = error switch
+                inFlight.RemoveWhere(static call => call.IsCompleted);
+                if (inFlight.Count >= MaxConcurrentCalls)
                 {
-                    HttpRequestException => "could not reach cloud",
-                    TaskCanceledException => "cloud call timed out",
-                    _ => "encountered an unexpected error",
-                };
-                _logger.LogWarning(
-                    error,
-                    "Device worker lane '{Lane}' {Reason} (attempt {Attempt}); backing off {DelayMs:F0} ms.",
-                    laneName,
-                    reason,
-                    consecutiveFailures,
-                    backoff.TotalMilliseconds);
-                await DelayQuietlyAsync(backoff, sessionCt).ConfigureAwait(false);
+                    await Task.WhenAny(inFlight).ConfigureAwait(false);
+                    continue;
+                }
+
+                try
+                {
+                    var call = await _cloud.PollTunnelAsync(sessionCt).ConfigureAwait(false);
+                    consecutiveFailures = 0;
+                    if (call is not null)
+                    {
+                        inFlight.Add(Task.Run(() => AnswerAsync(call, sessionCt, onRevoked), CancellationToken.None));
+                    }
+                }
+                catch (OperationCanceledException) when (sessionCt.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (DeviceLinkRevokedException error)
+                {
+                    onRevoked(error, "tunnel");
+                    break;
+                }
+                catch (Exception error)
+                {
+                    consecutiveFailures++;
+                    var backoff = ComputeBackoffDelay(consecutiveFailures, _jitterProvider);
+                    var reason = error switch
+                    {
+                        HttpRequestException => "could not reach cloud",
+                        TaskCanceledException => "cloud call timed out",
+                        _ => "encountered an unexpected error",
+                    };
+                    _logger.LogWarning(
+                        error,
+                        "Device worker tunnel poll {Reason} (attempt {Attempt}); backing off {DelayMs:F0} ms.",
+                        reason,
+                        consecutiveFailures,
+                        backoff.TotalMilliseconds);
+                    await DelayQuietlyAsync(backoff, sessionCt).ConfigureAwait(false);
+                }
             }
         }
-    }
-
-    private Task PollAndExecuteChatOnceAsync(CancellationToken ct)
-        => PollAndExecuteLaneOnceAsync(_cloud.PollNextAsync, _chatExecutor.ExecuteAsync, ct);
-
-    private Task PollAndExecuteSandboxOnceAsync(CancellationToken ct)
-        => PollAndExecuteLaneOnceAsync(_cloud.PollNextSandboxAsync, _sandboxExecutor!.ExecuteAsync, ct);
-
-    private Task PollAndExecuteResourceOnceAsync(CancellationToken ct)
-        => PollAndExecuteLaneOnceAsync(_cloud.PollNextResourceAsync, _resourceExecutor!.ExecuteAsync, ct);
-
-    private async Task PollAndExecuteEngineeringWhenConsentedOnceAsync(CancellationToken ct)
-    {
-        if (!_capabilities.EffectiveAllowConnectedEngineering())
+        finally
         {
-            await _engineeringConsentWake.WaitAsync(ct).ConfigureAwait(false);
-            return;
+            await Task.WhenAll(inFlight).ConfigureAwait(false);
         }
-
-        await PollAndExecuteEngineeringOnceAsync(ct).ConfigureAwait(false);
     }
 
-    private Task PollAndExecuteEngineeringOnceAsync(CancellationToken ct)
-        => PollAndExecuteLaneOnceAsync(_cloud.PollNextEngineeringAsync, _engineeringExecutor!.ExecuteAsync, ct);
-
-    private static async Task PollAndExecuteLaneOnceAsync<TJob>(
-        Func<CancellationToken, Task<TJob?>> poll,
-        Func<TJob, CancellationToken, Task> execute,
-        CancellationToken ct)
-        where TJob : class
+    // One call's failure stays with that call; only a revoked credential ends the session.
+    private async Task AnswerAsync(RemoteSynapseCall call, CancellationToken sessionCt, Action<DeviceLinkRevokedException, string> onRevoked)
     {
-        var job = await poll(ct).ConfigureAwait(false);
-        if (job is not null)
+        try
         {
-            await execute(job, ct).ConfigureAwait(false);
+            await _tunnel.ExecuteAsync(call, sessionCt).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (sessionCt.IsCancellationRequested)
+        {
+        }
+        catch (DeviceLinkRevokedException error)
+        {
+            onRevoked(error, call.Capability);
+        }
+        catch (Exception error)
+        {
+            _logger.LogWarning(
+                error,
+                "Device worker could not answer tunnel call {CallId} ({Capability}) with {ErrorType}.",
+                call.CallId,
+                call.Capability,
+                error.GetType().Name);
         }
     }
 
@@ -421,11 +396,7 @@ internal sealed class DeviceWorker : BackgroundService
 
     private void OnResourceConsentChanged() => ReleaseSignal(_heartbeatWake);
 
-    private void OnEngineeringConsentChanged(bool _)
-    {
-        ReleaseSignal(_heartbeatWake);
-        ReleaseSignal(_engineeringConsentWake);
-    }
+    private void OnEngineeringConsentChanged(bool _) => ReleaseSignal(_heartbeatWake);
 
     private void ReleaseSignal(SemaphoreSlim signal)
     {

@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
@@ -112,33 +113,169 @@ public sealed class CloudBrainRelayClientFacts
         using var handler = new RecordingHandler(_ => Task.FromResult(new HttpResponseMessage(status)));
         using var http = new HttpClient(handler);
         var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+        var transport = new RelayConnectedComputeTransport(client, client);
+        var brain = new BrainId("ada");
 
-        var sandbox = await client.DispatchAsync(
+        var sandbox = await transport.ExecuteAsync(
             ComputeLanes.Sandbox,
-            "ada",
-            "pc-1",
+            brain,
+            Node("pc-1"),
             new ConnectedSandboxRequest("job-1", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", []),
-            TimeSpan.FromSeconds(5),
             Ct);
-        var resource = await client.DispatchAsync(
+        var resource = await transport.ExecuteAsync(
             ComputeLanes.Folders,
-            "ada",
-            "pc-1",
+            brain,
+            Node("pc-1"),
             new PcResourceRequest("job-2", "ada", ClientComputeConsentPolicy.WindowsFolderGatewayCapability, "list", "{}"),
-            TimeSpan.FromSeconds(5),
             Ct);
-        var engineering = await client.DispatchAsync(
+        var engineering = await transport.ExecuteAsync(
             ComputeLanes.Engineering,
-            "ada",
-            "pc-1",
+            brain,
+            Node("pc-1"),
             new ConnectedEngineeringRequest("job-3", "ada", "run-3", "os", "goal"),
-            TimeSpan.FromSeconds(5),
             Ct);
 
         Assert.Null(sandbox);
         Assert.Null(resource);
         Assert.Null(engineering);
         Assert.Equal(3, handler.Requests.Count);
+        Assert.All(handler.Requests, static r => Assert.Equal(DeviceRoutes.TunnelDispatch, r.Uri.AbsolutePath));
+        var unary = await Assert.ThrowsAsync<DeviceUnavailableException>(() => client.Call(
+            brain,
+            new RemoteSynapseCall("c-1", RemoteSynapseCapabilities.Sandbox, "{}", Streaming: false, "pc-1"),
+            reachWithin: null,
+            Ct));
+        Assert.Equal($"relay-{(int)status}", unary.Message);
+    }
+
+    [Fact]
+    public async Task EveryLaneDispatchesOneTunnelCallSignedForTheBrainWithItsPayloadUnchanged()
+    {
+        using var root = new TempDirectory("intochat-brain-relay-tunnel-");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
+        var credentials = new DeviceCredentials(new PlaintextProtector(), Path.Combine(root.Path, "devices", "link.bin"));
+        using var serviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var signer = CreateSigner(serviceKey, "https://hosted-service.test/", clock);
+        var calls = new List<RemoteSynapseCall>();
+
+        using var handler = new RecordingHandler(async (request, ct) =>
+        {
+            var call = JsonSerializer.Deserialize(await request.Content!.ReadAsStringAsync(ct), DeviceWireJson.Default.RemoteSynapseCall)!;
+            lock (calls)
+            {
+                calls.Add(call);
+            }
+
+            if (!call.Streaming)
+            {
+                var payload = call.Capability == RemoteSynapseCapabilities.Sandbox
+                    ? JsonSerializer.Serialize(new ConnectedSandboxResponse(true, "{\"v\":1}", null, null), DeviceWireJson.Default.ConnectedSandboxResponse)
+                    : JsonSerializer.Serialize(new PcResourceResponse(true, "{\"entries\":[]}"), DeviceWireJson.Default.PcResourceResponse);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new RemoteSynapseResult(call.CallId, true, payload, null), DeviceWireJson.Default.RemoteSynapseResult),
+                        Encoding.UTF8,
+                        "application/json"),
+                };
+            }
+
+            var progress = JsonSerializer.Serialize(new EngineeringStreamChunk(Stage: "build"), DeviceWireJson.Default.EngineeringStreamChunk);
+            var done = JsonSerializer.Serialize(
+                new EngineeringStreamChunk(Done: true, Result: new ConnectedEngineeringResponse(true, "run-3", SummaryText: "ok")),
+                DeviceWireJson.Default.EngineeringStreamChunk);
+            var ndjson = string.Join('\n',
+                JsonSerializer.Serialize(new RemoteSynapseChunk(call.CallId, 0, progress, false, null), DeviceWireJson.Default.RemoteSynapseChunk),
+                JsonSerializer.Serialize(new RemoteSynapseChunk(call.CallId, 1, done, true, null), DeviceWireJson.Default.RemoteSynapseChunk)) + "\n";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ndjson, Encoding.UTF8, "application/x-ndjson"),
+            };
+        });
+        using var http = new HttpClient(handler);
+        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+        var transport = new RelayConnectedComputeTransport(client, client);
+        var brain = new BrainId("ada");
+        var sandboxRequest = new ConnectedSandboxRequest("job-1", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", []);
+        var resourceRequest = new PcResourceRequest("job-2", "ada", ClientComputeConsentPolicy.WindowsFolderGatewayCapability, "list", "{}");
+        var engineeringRequest = new ConnectedEngineeringRequest("job-3", "ada", "run-3", "os", "goal");
+        var progressSeen = new List<string?>();
+
+        var sandbox = await transport.ExecuteAsync(ComputeLanes.Sandbox, brain, Node("pc-1"), sandboxRequest, Ct);
+        var resource = await transport.ExecuteAsync(ComputeLanes.Folders, brain, Node("pc-2"), resourceRequest, Ct);
+        var engineering = await transport.ExecuteAsync(
+            ComputeLanes.EngineeringReportingTo(chunk =>
+            {
+                progressSeen.Add(chunk.Stage);
+                return Task.CompletedTask;
+            }),
+            brain,
+            Node("pc-3"),
+            engineeringRequest,
+            Ct);
+
+        Assert.Equal("{\"v\":1}", sandbox!.ResultJson);
+        Assert.Equal("{\"entries\":[]}", resource!.ResultJson);
+        Assert.Equal("ok", engineering!.SummaryText);
+        Assert.Equal(["build", null], progressSeen);
+
+        Assert.Equal(
+            [(RemoteSynapseCapabilities.Sandbox, false, "pc-1"), (RemoteSynapseCapabilities.PcResource, false, "pc-2"), (RemoteSynapseCapabilities.Engineering, true, "pc-3")],
+            calls.Select(static c => (c.Capability, c.Streaming, c.TargetMachineId!)));
+        Assert.Equal(JsonSerializer.Serialize(sandboxRequest, DeviceWireJson.Default.ConnectedSandboxRequest), calls[0].PayloadJson);
+        Assert.Equal(JsonSerializer.Serialize(resourceRequest, DeviceWireJson.Default.PcResourceRequest), calls[1].PayloadJson);
+        Assert.Equal(JsonSerializer.Serialize(engineeringRequest, DeviceWireJson.Default.ConnectedEngineeringRequest), calls[2].PayloadJson);
+        Assert.Equal(3, calls.Select(static c => c.CallId).Distinct(StringComparer.Ordinal).Count());
+
+        Assert.All(handler.Requests, request =>
+        {
+            Assert.Equal("https://hosted-service.test" + DeviceRoutes.TunnelDispatch, request.Uri.AbsoluteUri);
+            Assert.Equal(ServiceAssertion.Scheme, request.AuthScheme);
+            var verified = ServiceAssertion.Verify(
+                request.AuthParameter,
+                issuer => issuer == "os.test.intochat.io" ? (serviceKey, "https://hosted-service.test") : null,
+                clock);
+            Assert.Equal("ada", verified!.Subject);
+            Assert.Equal(CloudBrainRelayClient.ComputeDispatchPurpose, verified.Purpose);
+        });
+    }
+
+    [Fact]
+    public async Task AStreamTheRelayRefusesWithOneResultIsOneTerminalChunkAndUnavailable()
+    {
+        using var root = new TempDirectory("intochat-brain-relay-refused-stream-");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
+        var credentials = new DeviceCredentials(new PlaintextProtector(), Path.Combine(root.Path, "devices", "link.bin"));
+        using var serviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var signer = CreateSigner(serviceKey, "https://hosted-service.test/", clock);
+        using var handler = new RecordingHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new RemoteSynapseResult("c-9", false, null, "pickup-timeout"), DeviceWireJson.Default.RemoteSynapseResult),
+                Encoding.UTF8,
+                "application/json"),
+        }));
+        using var http = new HttpClient(handler);
+        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+
+        var chunks = new List<RemoteSynapseChunk>();
+        await foreach (var chunk in client.Stream(new BrainId("ada"), new RemoteSynapseCall("c-9", RemoteSynapseCapabilities.Engineering, "{}", Streaming: true, "pc-1"), Ct))
+        {
+            chunks.Add(chunk);
+        }
+
+        var terminal = Assert.Single(chunks);
+        Assert.True(terminal.Done);
+        Assert.Equal("pickup-timeout", terminal.Error);
+        Assert.Null(terminal.PayloadJson);
+
+        var engineering = await new RelayConnectedComputeTransport(client, client).ExecuteAsync(
+            ComputeLanes.Engineering,
+            new BrainId("ada"),
+            Node("pc-1"),
+            new ConnectedEngineeringRequest("job-9", "ada", "run-9", "os", "goal"),
+            Ct);
+        Assert.Null(engineering);
     }
 
     [Theory]
@@ -175,14 +312,106 @@ public sealed class CloudBrainRelayClientFacts
         });
         using var http = new HttpClient(handler);
         var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+        var options = new StaticOptions(new DevicesOptions { Compute = new ComputeCapabilityOptions { AvailabilityTimeoutMs = 50 } });
 
-        Assert.Null(await client.DispatchAsync(
+        Assert.Null(await new RelayConnectedComputeTransport(client, client, options).ExecuteAsync(
             ComputeLanes.Sandbox,
-            "ada",
-            "pc-1",
+            new BrainId("ada"),
+            Node("pc-1"),
             new ConnectedSandboxRequest("job-to", "ada", "app", "1.0", "sha256:x", "AQID", "run", "{}", null, null, "https://k", "tok", []),
-            TimeSpan.FromMilliseconds(50),
             Ct));
+    }
+
+    [Fact]
+    public async Task ReachWithinBoundsOnlyTheRelaysHeadersNotThePcsAnswer()
+    {
+        using var root = new TempDirectory("intochat-brain-relay-reach-");
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
+        var credentials = new DeviceCredentials(new PlaintextProtector(), Path.Combine(root.Path, "devices", "link.bin"));
+        using var serviceKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var signer = CreateSigner(serviceKey, "https://hosted-service.test/", clock);
+        var answer = Encoding.UTF8.GetBytes("  " + JsonSerializer.Serialize(
+            new RemoteSynapseResult("c-slow", true, "{}", null),
+            DeviceWireJson.Default.RemoteSynapseResult));
+
+        // Headers come at once (the PC claimed the call); the body arrives well after reachWithin.
+        using var handler = new RecordingHandler(_ =>
+        {
+            var content = new StreamContent(new SlowStream(answer, TimeSpan.FromMilliseconds(300)));
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        });
+        using var http = new HttpClient(handler);
+        var client = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials, signer);
+
+        var result = await client.Call(
+            new BrainId("ada"),
+            new RemoteSynapseCall("c-slow", RemoteSynapseCapabilities.Sandbox, "{}", Streaming: false, "pc-1"),
+            reachWithin: TimeSpan.FromMilliseconds(50),
+            Ct);
+
+        Assert.True(result.Ok);
+        Assert.Equal("{}", result.PayloadJson);
+
+        // Headers that never come within reachWithin cancel the call.
+        using var hanging = new RecordingHandler(async (_, ct) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var hangingHttp = new HttpClient(hanging);
+        var hangingClient = new CloudBrainRelayClient(hangingHttp, new CloudClient(hangingHttp, credentials, clock), credentials, signer);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hangingClient.Call(
+            new BrainId("ada"),
+            new RemoteSynapseCall("c-hang", RemoteSynapseCapabilities.Sandbox, "{}", Streaming: false, "pc-1"),
+            reachWithin: TimeSpan.FromMilliseconds(50),
+            Ct));
+    }
+
+    private sealed class SlowStream(byte[] bytes, TimeSpan firstReadDelay) : Stream
+    {
+        private int _position;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => bytes.Length;
+        public override long Position { get => _position; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_position == 0)
+            {
+                await Task.Delay(firstReadDelay, cancellationToken);
+            }
+
+            var count = Math.Min(buffer.Length, bytes.Length - _position);
+            bytes.AsMemory(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
+    }
+
+    private static ConnectedComputeNode Node(string machineId) => new(
+        BrainId: "ada",
+        MachineId: machineId,
+        DeviceName: machineId,
+        ConsentMode: ComputeConsentMode.ExplicitToggle,
+        SandboxReady: true,
+        SandboxRuntime: "unit-host",
+        Status: ComputeNodeStatus.Online,
+        LastHeartbeatAt: DateTimeOffset.UnixEpoch);
+
+    private sealed class StaticOptions(DevicesOptions value) : IOptionsMonitor<DevicesOptions>
+    {
+        public DevicesOptions CurrentValue => value;
+        public DevicesOptions Get(string? name) => value;
+        public IDisposable? OnChange(Action<DevicesOptions, string?> listener) => null;
     }
 
     [Fact]
