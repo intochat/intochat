@@ -18,10 +18,8 @@ internal sealed class AgentAskNeuron(IModelInference inference) : Neuron<AgentAs
     public async Task<string> Ask(string instructions, string question, string? model = null)
     {
         if (State.Answer is { } kept) { return kept; }
-        ArgumentException.ThrowIfNullOrWhiteSpace(question);
-        AiMessage[] messages = [new("system", [new AiText(instructions ?? "")]), new("user", [new AiText(question)])];
-        var result = await inference.Generate(new InferenceRequest(messages), string.IsNullOrWhiteSpace(model) ? null : new ModelId(model), CancellationToken.None, Id.Brain.Value);
-        var answer = string.Join("\n", result.Messages.SelectMany(message => message.Content).OfType<AiText>().Select(text => text.Text)).Trim();
+        var chosen = string.IsNullOrWhiteSpace(model) ? (ModelId?)null : new ModelId(model);
+        var answer = await ModelReply.Answer((request, ct) => inference.Generate(request, chosen, ct, Id.Brain.Value), instructions, question, CancellationToken.None);
         await Store(new AgentAskState(answer));
         return answer;
     }

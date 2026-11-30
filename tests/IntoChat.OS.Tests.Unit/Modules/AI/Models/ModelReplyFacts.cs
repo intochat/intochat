@@ -138,4 +138,18 @@ public sealed class ModelReplyFacts
         Assert.Equal("REFUSE: no apples here", reply.Name);
         Assert.Single(model.Requests);
     }
+
+    // The one-shot ask shared by IAgentAsk and the sandbox's IAi: blank instructions send no system message, and the reply's
+    // text parts are read as one trimmed string.
+    [Fact]
+    public async Task Answer_sends_instructions_only_when_given_and_reads_the_text()
+    {
+        var model = new ScriptedInference(CapabilitySupport.Unsupported, " four lines ", "plain");
+
+        Assert.Equal("four lines", await ModelReply.Answer((request, ct) => model.Generate(request, null, ct, null), "You are a poet.", "Rain?", Ct));
+        Assert.Equal("plain", await ModelReply.Answer((request, ct) => model.Generate(request, null, ct, null), " ", "Rain?", Ct));
+
+        Assert.Equal(["system", "user"], model.Requests[0].Messages.Select(static message => message.Role));
+        Assert.Equal(["user"], model.Requests[1].Messages.Select(static message => message.Role));
+    }
 }
