@@ -70,7 +70,8 @@ public sealed class ConversationChatClientFacts
     [Fact]
     public async Task DevUiStreamsOneTurnThroughTheSharedClient()
     {
-        await using var os = Start(new StreamingChatClient("one ", "two ", "three"));
+        var model = new SteppedChatClient("one ", "two ", "three");
+        await using var os = Start(model);
         os.Register<ThreadDirectoryNeuron>();
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", Owner)))
         {
@@ -84,22 +85,22 @@ public sealed class ConversationChatClientFacts
             await conversation.Seat("ino", new AgentDefinition { Instructions = "devui" });
             using var client = ConversationChatClient.PerTurn(_ => Task.FromResult<(IConversation, ISignalWatch)>((conversation, new TestOsWatch(os, key))));
 
-            var updates = new List<ChatResponseUpdate>();
-            var pump = Task.Run(async () =>
+            // The model produces each chunk only after DevUI has the one before, so each chunk is its own update while the run is
+            // active. A model that ran ahead would let the client's Read heal several chunks into one update, which is correct but not streaming.
+            var updates = new List<string>();
+            var turn = client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi from devui")], cancellationToken: Ct).GetAsyncEnumerator(Ct);
+            await using (turn)
             {
-                await foreach (var update in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi from devui")], cancellationToken: Ct))
+                for (var chunk = 0; chunk < 3; chunk++)
                 {
-                    updates.Add(update);
+                    model.Next();
+                    Assert.True(await turn.MoveNextAsync().AsTask().WaitAsync(Within, Ct));
+                    updates.Add(turn.Current.Text);
                 }
-            }, Ct);
-            for (var i = 0; i < 200 && !pump.IsCompleted; i++)
-            {
-                await os.Idle();
-                await Task.Delay(15, Ct);
+                Assert.False(await turn.MoveNextAsync().AsTask().WaitAsync(Within, Ct));
             }
-            await pump.WaitAsync(Within, Ct);
 
-            Assert.Equal(["one ", "two ", "three"], updates.Select(static u => u.Text));
+            Assert.Equal(["one ", "two ", "three"], updates);
             var said = (await conversation.Read()).Entries.OfType<Said>().ToArray();
             Assert.Equal(["hi from devui", "one two three"], said.Select(static s => s.Text));
         }
@@ -239,6 +240,29 @@ public sealed class ConversationChatClientFacts
             foreach (var chunk in chunks)
             {
                 await Task.Yield();
+                yield return new ChatResponseUpdate(ChatRole.Assistant, chunk);
+            }
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => serviceType.IsInstanceOfType(this) ? this : null;
+        public void Dispose() { }
+    }
+
+    // A streaming model that yields each chunk only when the test calls Next, so the run cannot get ahead of what the client has followed.
+    private sealed class SteppedChatClient(params string[] chunks) : IChatClient
+    {
+        private readonly SemaphoreSlim _next = new(0);
+
+        public void Next() => _next.Release();
+
+        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+            => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, string.Concat(chunks))));
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            foreach (var chunk in chunks)
+            {
+                await _next.WaitAsync(cancellationToken);
                 yield return new ChatResponseUpdate(ChatRole.Assistant, chunk);
             }
         }
