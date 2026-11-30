@@ -386,7 +386,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.Bind(desktopOs);
             desktopOs.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
             desktopOs.RegisterCatalog();
-            var localExecutor = new LocalConnectedEngineeringExecutor(desktopOs.Proxies, workTree, desktopMachine);
+            var localExecutor = new LocalConnectedEngineeringExecutor(desktopOs.Proxies, workTree, desktopMachine, edge: desktopOs.Edge);
 
             var desktopOptions = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
             {
@@ -552,7 +552,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 "Minimal deterministic Plane 2 edit",
                 "Approved",
                 [],
-                [new EngineerTaskItem("t1", "Update Demo.cs", "Bump version in Flows/Demo.cs", ["Flows/Demo.cs"], [], "Build and live verify pass")]));
+                [new EngineerTaskItem("t1", "Update Demo.cs", "csharp", ["Flows/Demo.cs"], [], "Bump version in Flows/Demo.cs")]));
     }
 
     private sealed class RealWorkTreeModifyingHarness : IEngineeringHarness

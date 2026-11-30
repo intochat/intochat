@@ -187,7 +187,9 @@ public sealed class ConnectedEngineeringPlane2Facts
 
         // NDJSON chunks streamed for each step of the local run, ending paused at approval-gate.
         var chunks = workerHarness.Server.EngineeringStream("eng-ok");
-        Assert.Equal([EngineerFlow.Work, EngineerFlow.ApprovalGate], chunks.Select(static c => c.Stage).Distinct().ToArray());
+        Assert.True(
+            chunks.Select(static c => c.Stage).Distinct().SequenceEqual([EngineerFlow.Work, EngineerFlow.ApprovalGate]),
+            string.Join(" | ", chunks.Select(static c => $"{c.Stage}: {c.Progress} {c.Error}")));
 
         var terminal = chunks.Last();
         Assert.True(terminal.Done);
@@ -475,11 +477,14 @@ public sealed class ConnectedEngineeringPlane2Facts
         // 1. No live environment on this PC: the run records live-verify as not available, which a Cloud run would show the approver;
         //    the Paired PC refuses to hand such a commit to Cloud and cleans its worktree.
         var unconfiguredWorkTree = new FakeWorkTree(validSha);
-        await using (var desktop = Desktop.Start(unconfiguredWorkTree, Ships("run-nolive"), new FakeEngineeringHarness(), live: null))
+        var noLiveScript = Ships("run-nolive");
+        await using (var desktop = Desktop.Start(unconfiguredWorkTree, noLiveScript, new FakeEngineeringHarness(), live: null))
         {
             var unconfiguredResponse = await desktop.Executor().ExecuteAsync(NewEngineeringRequest("eng-nolive", "run-nolive"), Ct);
             Assert.False(unconfiguredResponse.Ok);
-            Assert.StartsWith("live-verify-unconfigured", unconfiguredResponse.Error, StringComparison.Ordinal);
+            Assert.True(
+                unconfiguredResponse.Error?.StartsWith("live-verify-unconfigured", StringComparison.Ordinal) == true,
+                unconfiguredResponse.Error + "\n" + Transcript(noLiveScript));
             Assert.Null(unconfiguredResponse.ChangeSet);
             Assert.Null(unconfiguredResponse.Receipt);
             Assert.Equal(1, unconfiguredWorkTree.CleanupCalls);
@@ -741,7 +746,7 @@ public sealed class ConnectedEngineeringPlane2Facts
         }
 
         public LocalConnectedEngineeringExecutor Executor(MachineId? machine = null, TimeProvider? clock = null)
-            => new(_os.Proxies, _workTree, machine, clock: clock);
+            => new(_os.Proxies, _workTree, machine, edge: _os.Edge, clock: clock);
 
         public async Task<IReadOnlyList<DigitalBrain.Confirmation.ConfirmationRequested>> PendingConfirmations()
             => (await _os.Get<DigitalBrain.Confirmation.IConfirmationInbox>(new NeuronId(OwnerBrain, "runtime.confirmations", DigitalBrain.Confirmation.IConfirmations.ConfirmationsNeuronKey)).Read()).Pending;
@@ -1047,6 +1052,10 @@ public sealed class ConnectedEngineeringPlane2Facts
         }
     }
 
+    // Every call the scripted seat made and what it read back, for a failure message.
+    private static string Transcript(EngineerSpecialistScript script)
+        => string.Join("\n", script.Script.Calls.Select(static c => $"{c.Name} -> {c.ResultText}"));
+
     private sealed class FakeEngineerPlanner : IEngineerPlanner
     {
         public Task<EngineerTaskPlan> PlanAsync(string repositoryId, string goal, IReadOnlyList<string> allowedExtensions, int maxChangedFiles, CancellationToken ct = default)
@@ -1055,7 +1064,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                 "Minimal surgical fix",
                 "Approved",
                 [],
-                [new EngineerTaskItem("t1", "Apply fix", "Update Flows/Demo.cs", ["Flows/Demo.cs"], [], "Tests pass")]));
+                [new EngineerTaskItem("t1", "Apply fix", "csharp", ["Flows/Demo.cs"], [], "Update Flows/Demo.cs")]));
     }
 
     private sealed class FakeEngineeringHarness : IEngineeringHarness
