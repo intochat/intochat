@@ -45,6 +45,8 @@ public sealed class LinearModule : Module
         .OffersSecret(ClientSecretField);
 
     // actor=app makes the token act as the IntoChat app, so comments and issues Ino writes show the app, not the person.
+    // "admin" lets the workspace create its own organization webhook for live events (the owner's choice); a person who declines
+    // it or is not a workspace admin still connects, and the connection catches up without live events.
     public static ConnectorDefinition Connector => new(ManifestName, "Linear", ["oauth", "api-key"], [])
     {
         OptionalIntegrations = [ManifestName],
@@ -53,7 +55,7 @@ public sealed class LinearModule : Module
         OAuthMethods =
         [
             new("oauth", "https://linear.app/oauth/authorize", "https://api.linear.app/oauth/token",
-                ["read", "write", "issues:create", "comments:create"], ManifestName, ClientIdField, ClientSecretField)
+                ["read", "write", "issues:create", "comments:create", "admin"], ManifestName, ClientIdField, ClientSecretField)
             {
                 AuthorizationParameters = new(StringComparer.Ordinal) { ["actor"] = "app", ["prompt"] = "consent" },
                 PublicClient = true,

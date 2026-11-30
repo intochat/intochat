@@ -79,7 +79,11 @@ public sealed class FakeIntegrationCloudBroker : IIntegrationCloudBroker
     public Task<BrokerOAuthStart> StartOAuthAsync(string service, BrokerOAuthStartRequest request, CancellationToken ct = default)
     {
         var state = "state-" + Guid.NewGuid().ToString("N");
-        lock (_gate) { _signIns[state] = (request.CodeChallenge, null); }
+        lock (_gate)
+        {
+            _signIns[state] = (request.CodeChallenge, null);
+            SignInScopes = request.Scopes ?? [];
+        }
         return Task.FromResult(new BrokerOAuthStart(state, $"https://linear.app/oauth/authorize?state={state}", DateTimeOffset.UtcNow.AddMinutes(10)));
     }
 
@@ -88,6 +92,9 @@ public sealed class FakeIntegrationCloudBroker : IIntegrationCloudBroker
     {
         lock (_gate) { _signIns[state] = (_signIns[state].Challenge, tokens); }
     }
+
+    // The scopes the last brokered sign-in asked for.
+    public string[] SignInScopes { get; private set; } = [];
 
     public string[] PendingSignIns { get { lock (_gate) { return [.. _signIns.Keys]; } } }
 

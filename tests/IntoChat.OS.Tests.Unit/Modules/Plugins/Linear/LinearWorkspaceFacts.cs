@@ -40,6 +40,8 @@ public sealed class LinearWorkspaceFacts
         Assert.True(oauth.Pkce);
         Assert.True(oauth.PublicClient);
         Assert.Equal("app", oauth.AuthorizationParameters["actor"]);
+        // Admin, so the workspace can create its live-events webhook; the same scopes go to the cloud broker's sign-in.
+        Assert.Equal(["read", "write", "issues:create", "comments:create", "admin"], oauth.Scopes);
         Assert.Contains(typeof(LinearIssueChanged), connector.Signals);
         Assert.Contains(typeof(LinearCommentAdded), connector.Signals);
         Assert.Contains(LinearModule.Manifest.Needs, static n => n.Name == "/hooks/linear/{hook}");
@@ -193,6 +195,7 @@ public sealed class LinearWorkspaceFacts
 
         var state = Assert.Single(broker.PendingSignIns);
         Assert.Contains(state, url, StringComparison.Ordinal);
+        Assert.Contains("admin", broker.SignInScopes);
         os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
         await os.Idle();
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
