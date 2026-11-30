@@ -31,7 +31,7 @@ public sealed record ForwardedWebhookVector(
     string Brain,
     DateTimeOffset Clock,
     string Body,
-    Dictionary<string, string> Headers,
+    IReadOnlyDictionary<string, string> Headers,
     string AssertionId);
 
 /// <summary>

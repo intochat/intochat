@@ -39,11 +39,19 @@ public static partial class WebhookRoutes
         return $"{Prefix}/{connector}/{hook}";
     }
 
-    /// <summary>The public URL of a connection's hook under <paramref name="baseUrl"/>.</summary>
+    /// <summary>
+    /// The public URL of a connection's hook: <paramref name="baseUrl"/>'s origin and <see cref="For"/>. Hooks live at the origin's
+    /// root, so a base URL with a path is refused; a forwarder and the gate then agree on the audience and the bound path.
+    /// </summary>
     public static Uri UrlFor(Uri baseUrl, string connector, string hook)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
-        return new Uri(AudienceOf(baseUrl) + baseUrl.AbsolutePath.TrimEnd('/') + For(connector, hook));
+        if (baseUrl.IsAbsoluteUri && baseUrl.AbsolutePath != "/")
+        {
+            throw new ArgumentException("A hooks base URL is an origin; hooks live at its root.", nameof(baseUrl));
+        }
+
+        return new Uri(AudienceOf(baseUrl) + For(connector, hook));
     }
 
     /// <summary>The audience a forwarded delivery to <paramref name="url"/> is signed for: its origin, <c>scheme://host[:port]</c>, no trailing slash.</summary>
@@ -70,8 +78,15 @@ public sealed record WebhookScheme(string Connector, string SignatureHeader, str
     /// <summary>GitHub: <c>X-Hub-Signature-256: sha256=&lt;hex&gt;</c>, <c>X-GitHub-Delivery</c>, <c>X-GitHub-Event</c>.</summary>
     public static WebhookScheme GitHub { get; } = new("github", "X-Hub-Signature-256", "sha256=", "X-GitHub-Delivery", "X-GitHub-Event");
 
-    /// <summary>Linear: <c>Linear-Signature: &lt;hex&gt;</c>, <c>Linear-Delivery</c>, <c>Linear-Event</c>.</summary>
+    /// <summary>
+    /// Linear: <c>Linear-Signature: &lt;hex&gt;</c>, <c>Linear-Delivery</c>, <c>Linear-Event</c>. Linear also stamps the body with
+    /// <c>webhookTimestamp</c> (unix milliseconds); the caller refuses a delivery older than <see cref="LinearFreshness"/>, since
+    /// the signature alone does not stop a replay.
+    /// </summary>
     public static WebhookScheme Linear { get; } = new("linear", "Linear-Signature", null, "Linear-Delivery", "Linear-Event");
+
+    /// <summary>How old a Linear delivery's <c>webhookTimestamp</c> may be.</summary>
+    public static TimeSpan LinearFreshness { get; } = TimeSpan.FromSeconds(60);
 }
 
 /// <summary>The one HMAC check for webhook deliveries: the signature header is the scheme's prefix and the lower-case hex HMAC-SHA256 of the raw body under the secret, compared in constant time.</summary>
@@ -132,8 +147,9 @@ public readonly record struct WebhookDecision(WebhookAdmission Admission, string
 /// with the connection's own secret, or when <c>Authorization: Service &lt;jwt&gt;</c> is a service assertion from a trusted issuer
 /// for <see cref="WebhookRoutes.ForwardOperation"/>, bound to POST, this path and query and this exact body, with this brain as its
 /// subject; <c>servicesOf</c> answers each trusted issuer's key with the audience <see cref="WebhookRoutes.AudienceOf"/>
-/// of the current public base URL. A request carrying a Service authorization is decided on it alone, never on a signature header.
-/// Replay is the caller's: dedupe by the delivery id, and for a forwarded delivery also by <see cref="WebhookDecision.AssertionId"/>.
+/// of the current public base URL. A request carrying a Service authorization (the scheme matched case-insensitively) is decided
+/// on it alone, never on a signature header. Replay is the caller's: dedupe by the delivery id, for a forwarded delivery also by
+/// <see cref="WebhookDecision.AssertionId"/>, and for a scheme with a body timestamp (Linear) check its freshness too.
 /// </summary>
 public static class WebhookGate
 {
@@ -155,7 +171,7 @@ public static class WebhookGate
         ArgumentNullException.ThrowIfNull(servicesOf);
         ArgumentNullException.ThrowIfNull(clock);
 
-        if (header("Authorization") is { } authorization && authorization.StartsWith(ServiceAssertion.Scheme + " ", StringComparison.Ordinal))
+        if (header("Authorization") is { } authorization && authorization.StartsWith(ServiceAssertion.Scheme + " ", StringComparison.OrdinalIgnoreCase))
         {
             var claims = ServiceAssertion.Verify(authorization[(ServiceAssertion.Scheme.Length + 1)..], servicesOf, clock);
             return claims is not null
@@ -171,7 +187,11 @@ public static class WebhookGate
             : new WebhookDecision(WebhookAdmission.Refused);
     }
 
-    /// <summary><see cref="Admit(WebhookScheme, Func{string, string?}, ReadOnlySpan{byte}, string, ReadOnlySpan{byte}, string, Func{string, ValueTuple{ECDsa, string}?}, TimeProvider)"/> over ASP.NET request headers.</summary>
+    /// <summary>
+    /// <see cref="Admit(WebhookScheme, Func{string, string?}, ReadOnlySpan{byte}, string, ReadOnlySpan{byte}, string, Func{string, ValueTuple{ECDsa, string}?}, TimeProvider)"/>
+    /// over ASP.NET request headers. A header sent more than once counts as absent, except Authorization and the signature header:
+    /// a repeated one refuses the delivery, so it can never fall through to the other check.
+    /// </summary>
     public static WebhookDecision Admit(
         WebhookScheme scheme,
         IHeaderDictionary headers,
@@ -183,6 +203,13 @@ public static class WebhookGate
         TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(headers);
+        ArgumentNullException.ThrowIfNull(scheme);
+        if (headers.TryGetValue("Authorization", out var authorizations) && authorizations.Count > 1
+            || headers.TryGetValue(scheme.SignatureHeader, out var signatures) && signatures.Count > 1)
+        {
+            return new WebhookDecision(WebhookAdmission.Refused);
+        }
+
         return Admit(scheme, name => headers.TryGetValue(name, out var values) && values.Count == 1 ? values[0] : null,
             body, path, connectionSecret, brain, servicesOf, clock);
     }

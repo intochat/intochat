@@ -123,6 +123,42 @@ public sealed class WebhookGateFacts
     }
 
     [Fact]
+    public void ARepeatedAuthorizationOrSignatureHeaderIsRefused()
+    {
+        var vector = Vectors.Schemes.Single(v => v.Connector == "github");
+        var body = Encoding.UTF8.GetBytes(vector.Body);
+        var secret = WebhookSignature.SecretBytes(vector.Secret);
+        var twoAuthorizations = new Microsoft.AspNetCore.Http.HeaderDictionary
+        {
+            ["X-Hub-Signature-256"] = vector.Header,
+            ["Authorization"] = new Microsoft.Extensions.Primitives.StringValues(["Service a", "Service b"]),
+        };
+        var twoSignatures = new Microsoft.AspNetCore.Http.HeaderDictionary
+        {
+            ["X-Hub-Signature-256"] = new Microsoft.Extensions.Primitives.StringValues([vector.Header, vector.Header]),
+        };
+        var one = new Microsoft.AspNetCore.Http.HeaderDictionary { ["X-Hub-Signature-256"] = vector.Header };
+
+        Assert.Equal(WebhookAdmission.Refused, WebhookGate.Admit(WebhookScheme.GitHub, twoAuthorizations, body, "/hooks/github/abc", secret, "brain", _ => null, TimeProvider.System).Admission);
+        Assert.Equal(WebhookAdmission.Refused, WebhookGate.Admit(WebhookScheme.GitHub, twoSignatures, body, "/hooks/github/abc", secret, "brain", _ => null, TimeProvider.System).Admission);
+        Assert.Equal(WebhookAdmission.ServiceSigned, WebhookGate.Admit(WebhookScheme.GitHub, one, body, "/hooks/github/abc", secret, "brain", _ => null, TimeProvider.System).Admission);
+    }
+
+    [Fact]
+    public void TheServiceSchemeIsMatchedWithoutRegardToCase()
+    {
+        var forwarded = Vectors.Forwarded;
+        var headers = new Dictionary<string, string>(forwarded.Headers, StringComparer.OrdinalIgnoreCase)
+        {
+            ["Authorization"] = "service " + forwarded.Headers["Authorization"]["Service ".Length..],
+        };
+
+        var decision = AdmitForwarded(headers, Encoding.UTF8.GetBytes(forwarded.Body), new Uri(forwarded.HookUrl).PathAndQuery, forwarded.Brain, forwarded.Clock);
+
+        Assert.Equal(WebhookAdmission.Forwarded, decision.Admission);
+    }
+
+    [Fact]
     public void AServiceAuthorizationNeverFallsBackToTheSignatureHeader()
     {
         var vector = Vectors.Schemes.Single(v => v.Connector == "github");
@@ -146,8 +182,9 @@ public sealed class WebhookGateFacts
         Assert.Matches("^[0-9a-f]{64}$", WebhookRoutes.NewSecret());
         Assert.Equal($"/hooks/github/{hook}", WebhookRoutes.For("github", hook));
         Assert.Equal(new Uri($"https://abc.example.test/hooks/linear/{hook}"), WebhookRoutes.UrlFor(new Uri("https://abc.example.test/"), "linear", hook));
-        Assert.Equal(new Uri($"https://abc.example.test:8443/base/hooks/github/{hook}"),
-            WebhookRoutes.UrlFor(new Uri("https://abc.example.test:8443/base/"), "github", hook));
+        Assert.Equal(new Uri($"https://abc.example.test:8443/hooks/github/{hook}"),
+            WebhookRoutes.UrlFor(new Uri("https://abc.example.test:8443"), "github", hook));
+        Assert.Throws<ArgumentException>(() => WebhookRoutes.UrlFor(new Uri("https://abc.example.test/base/"), "github", hook));
         Assert.Equal("https://abc.example.test:8443", WebhookRoutes.AudienceOf(new Uri("https://abc.example.test:8443/hooks/github/x?y=1")));
         Assert.Equal("https://abc.example.test", WebhookRoutes.AudienceOf(new Uri("https://abc.example.test:443/hooks/github/x")));
         Assert.False(WebhookRoutes.IsSegment("../etc"));
@@ -167,7 +204,7 @@ public sealed class WebhookGateFacts
     private static WebhookDecision Admit(WebhookScheme scheme, Dictionary<string, string> headers, byte[] body, string path, byte[] secret)
         => WebhookGate.Admit(scheme, Lookup(headers), body, path, secret, "brain", _ => null, TimeProvider.System);
 
-    private static WebhookDecision AdmitForwarded(Dictionary<string, string> headers, byte[] body, string path, string brain, DateTimeOffset now, string? audience = null)
+    private static WebhookDecision AdmitForwarded(IReadOnlyDictionary<string, string> headers, byte[] body, string path, string brain, DateTimeOffset now, string? audience = null)
     {
         var forwarded = Vectors.Forwarded;
         using var key = forwarded.IssuerKey.ToECDsa();
@@ -175,7 +212,7 @@ public sealed class WebhookGateFacts
             issuer => issuer == forwarded.Issuer ? (key, audience ?? forwarded.Audience) : null, new FixedClock(now));
     }
 
-    private static Func<string, string?> Lookup(Dictionary<string, string> headers)
+    private static Func<string, string?> Lookup(IReadOnlyDictionary<string, string> headers)
     {
         var insensitive = new Dictionary<string, string>(headers, StringComparer.OrdinalIgnoreCase);
         return name => insensitive.TryGetValue(name, out var value) ? value : null;
