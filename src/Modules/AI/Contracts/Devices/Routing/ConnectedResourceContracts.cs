@@ -6,8 +6,8 @@ using DigitalBrain.Contracts;
 namespace IntoChat.OS.Modules.Devices;
 
 /// <summary>
-/// Locked Slice 1 Mode B PC resource request dispatched over <c>/circle/v1/compute/resource/dispatch</c>
-/// and polled by the PC via <c>/circle/v1/compute/resource/next</c> (camelCase JSON).
+/// Locked Slice 1 Mode B PC resource request, the payload of a <see cref="RemoteSynapseCapabilities.PcResource"/>
+/// tunnel call (camelCase JSON).
 /// </summary>
 [GenerateSerializer, Alias("devices.compute.pc-resource-request")]
 public sealed record PcResourceRequest(
@@ -20,8 +20,7 @@ public sealed record PcResourceRequest(
     [property: Id(6)] int TimeoutSeconds = 60);
 
 /// <summary>
-/// Locked Slice 1 Mode B PC resource response posted to <c>/circle/v1/compute/resource/{jobId}/result</c>
-/// and returned from <c>/circle/v1/compute/resource/dispatch</c> (camelCase JSON).
+/// Locked Slice 1 Mode B PC resource response, the payload of the call's <see cref="RemoteSynapseResult"/> (camelCase JSON).
 /// </summary>
 [GenerateSerializer, Alias("devices.compute.pc-resource-response")]
 public sealed record PcResourceResponse(
@@ -30,7 +29,7 @@ public sealed record PcResourceResponse(
     [property: Id(2)] string? Error = null,
     [property: Id(3)] string? ExecutedByMachineId = null);
 
-/// <summary>Locked Slice 1 NDJSON chunk schema for live sandbox streaming over <c>/circle/v1/compute/sandbox/{jobId}/stream</c>.</summary>
+/// <summary>Locked Slice 1 NDJSON chunk schema for live sandbox streaming, the payload of one <see cref="RemoteSynapseChunk"/>.</summary>
 [GenerateSerializer, Alias("devices.compute.sandbox-stream-chunk")]
 public sealed record SandboxStreamChunk(
     [property: Id(0)] string? Stdout = null,

@@ -15,15 +15,4 @@ public interface ICloudBrainRelayClient
     Task<HttpResponseMessage> BrainChatAsync(BrainChatRequest chat, CancellationToken ct = default);
 
     Task<BrainComputeNodesResponse?> BrainComputeNodesAsync(string brain, CancellationToken ct = default);
-
-    // Dispatches one request on a lane to a machine of the brain; null when the PC is unavailable, refused or timed out.
-    Task<TResponse?> DispatchAsync<TRequest, TResponse>(
-        ComputeLane<TRequest, TResponse> lane,
-        string brain,
-        string machineId,
-        TRequest request,
-        TimeSpan availabilityTimeout,
-        CancellationToken ct = default)
-        where TRequest : class
-        where TResponse : class;
 }
