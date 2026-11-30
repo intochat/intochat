@@ -193,6 +193,8 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
                 Expanded(
                   child: Text(
                     '${widget.title} · live brain',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: UiType.textStyle(
                       13,
                       weight: FontWeight.w600,

@@ -16,6 +16,7 @@ namespace DigitalBrain.UI;
 /// <param name="Meta">A line under <paramref name="Line"/>, such as a status word and a count.</param>
 /// <param name="Trailing">An action at the right of the title, such as Open app.</param>
 /// <param name="Danger">Draws the title in the error colour (Danger zone).</param>
+/// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Title"/>.</param>
 [ViewNode("settingsPage")]
 public sealed record SettingsPageNode(
     [Showcase("""{"kind":"settingsPage","key":"apps-muncly","title":"Muncly CRM","line":"Contacts, deals and tasks.","backLabel":"Apps","sections":[{"kind":"settingsSection","key":"ino","label":"Ino access","children":[{"kind":"settingRow","key":"ino-use","label":"Ino can use this app","help":"Ino reads records when you ask about them."}]}]}""")]
@@ -27,12 +28,16 @@ public sealed record SettingsPageNode(
     Command? Back = null,
     Node? Meta = null,
     Node? Trailing = null,
-    bool Danger = false) : Node
+    bool Danger = false,
+    string AutomationName = "") : Node
 {
+    /// <summary>The accessible name: the title unless one is given.</summary>
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
+
     /// <inheritdoc />
     public bool Equals(SettingsPageNode? other) => other is not null && Key == other.Key && Title == other.Title && Line == other.Line
         && BackLabel == other.BackLabel && Equals(Back, other.Back) && Equals(Meta, other.Meta) && Equals(Trailing, other.Trailing)
-        && Danger == other.Danger && Sections.SequenceEqual(other.Sections);
+        && Danger == other.Danger && AutomationName == other.AutomationName && Sections.SequenceEqual(other.Sections);
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Key, Title, Sections.Count);
@@ -45,6 +50,7 @@ public sealed record SettingsPageNode(
 /// <param name="Trailing">Something at the right of the label, such as a count or an "All on" link.</param>
 /// <param name="Description">A line under the panel; null draws none.</param>
 /// <param name="Flat">Draws the rows without the panel (a section of free content).</param>
+/// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Label"/>.</param>
 [ViewNode("settingsSection")]
 public sealed record SettingsSectionNode(
     [Showcase("""{"kind":"settingsSection","key":"connection","label":"Connection","children":[{"kind":"settingRow","key":"url","label":"URL","help":"https://mcpdemo-crm.munc.ly"}]}""")]
@@ -53,11 +59,16 @@ public sealed record SettingsSectionNode(
     IReadOnlyList<Node> Children,
     Node? Trailing = null,
     string? Description = null,
-    bool Flat = false) : Node
+    bool Flat = false,
+    string AutomationName = "") : Node
 {
+    /// <summary>The accessible name: the label unless one is given.</summary>
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Label : AutomationName;
+
     /// <inheritdoc />
     public bool Equals(SettingsSectionNode? other) => other is not null && Key == other.Key && Label == other.Label
-        && Equals(Trailing, other.Trailing) && Description == other.Description && Flat == other.Flat && Children.SequenceEqual(other.Children);
+        && Equals(Trailing, other.Trailing) && Description == other.Description && Flat == other.Flat
+        && AutomationName == other.AutomationName && Children.SequenceEqual(other.Children);
 
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(Key, Label, Children.Count);
@@ -71,6 +82,7 @@ public sealed record SettingsSectionNode(
 /// <param name="Below">Full-width content under the row (a schema, a list).</param>
 /// <param name="Icon">A Lucide icon before the label; null draws none.</param>
 /// <param name="Tag">A small word after the label ("Reads", "Changes").</param>
+/// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Label"/>.</param>
 [ViewNode("settingRow")]
 public sealed record SettingRowNode(
     [Showcase("""{"kind":"settingRow","key":"ask","label":"Ask before changes","help":"Creating, updating or deleting waits for your OK."}""")]
@@ -80,7 +92,12 @@ public sealed record SettingRowNode(
     Node? Control = null,
     Node? Below = null,
     string? Icon = null,
-    string? Tag = null) : Node;
+    string? Tag = null,
+    string AutomationName = "") : Node
+{
+    /// <summary>The accessible name: the label unless one is given.</summary>
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Label : AutomationName;
+}
 
 /// <summary>One thread in a chat sidebar: a 32 px row (44 with a preview), the active one raised as a card, status as an icon.</summary>
 /// <param name="Key">The row's key.</param>
@@ -92,6 +109,7 @@ public sealed record SettingRowNode(
 /// <param name="Unread">Unread messages; 0 draws none.</param>
 /// <param name="Working">An agent is answering in it.</param>
 /// <param name="Pinned">Draws a pin icon at the right.</param>
+/// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Title"/>.</param>
 [ViewNode("threadRow")]
 public sealed record ThreadRowNode(
     [Showcase("""{"kind":"threadRow","key":"ino","title":"Ino","icon":"messages-square","preview":"Here are your 4 open leads.","active":true,"pinned":true}""")]
@@ -103,7 +121,12 @@ public sealed record ThreadRowNode(
     bool Active = false,
     int Unread = 0,
     bool Working = false,
-    bool Pinned = false) : Node;
+    bool Pinned = false,
+    string AutomationName = "") : Node
+{
+    /// <summary>The accessible name: the title unless one is given.</summary>
+    public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
+}
 
 /// <summary>A status as an icon and a word (DESIGN.md §1.6: never a coloured dot).</summary>
 /// <param name="Kind">ok, working, error or idle.</param>

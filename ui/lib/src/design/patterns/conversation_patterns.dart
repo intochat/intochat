@@ -105,6 +105,8 @@ class UiAssistantMessage extends StatefulWidget {
     this.above = const [],
     this.below = const [],
     this.model,
+    this.modelIcon,
+    this.modelKey,
     this.actions = const [],
     this.keepActionsVisible = false,
   });
@@ -117,6 +119,10 @@ class UiAssistantMessage extends StatefulWidget {
   /// What comes after it (cards, attachments, an error line).
   final List<Widget> below;
   final String? model;
+
+  /// The provider's mark before the model's name.
+  final Widget? modelIcon;
+  final Key? modelKey;
   final List<UiMessageAction> actions;
   final bool keepActionsVisible;
 
@@ -159,14 +165,32 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                 child: Row(
                   children: [
                     if (model != null && model.isNotEmpty)
-                      Text(
-                        model,
-                        style: UiType.textStyle(12, color: c.textMuted),
+                      Flexible(
+                        child: Row(
+                          key: widget.modelKey,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.modelIcon != null) ...[
+                              widget.modelIcon!,
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                model,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: UiType.textStyle(12, color: c.textMuted),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     const Spacer(),
                     AnimatedOpacity(
                       duration: UiMotionTokens.fast,
                       opacity: _hover || widget.keepActionsVisible ? 1 : 0,
+                      // Faded until hover, but still reachable by keyboard and screen readers.
+                      alwaysIncludeSemantics: true,
                       child: Row(
                         children: [
                           for (final a in widget.actions)

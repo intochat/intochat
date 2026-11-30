@@ -1011,11 +1011,17 @@ class WindowStatusDot extends StatelessWidget {
       child: Semantics(
         identifier: 'window-status-${window.id}',
         label: status.label.isEmpty ? status.status : status.label,
-        child: Icon(icon, key: ValueKey('window-status-dot-${window.id}'), size: 14, color: color),
+        child: Icon(
+          icon,
+          key: ValueKey('window-status-dot-${window.id}'),
+          size: 14,
+          color: color,
+        ),
       ),
     );
   }
 }
+
 class _TrafficLight extends StatelessWidget {
   const _TrafficLight({
     super.key,
@@ -1053,7 +1059,11 @@ class _TrafficLight extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: showGlyph
-                ? Icon(glyph, size: 8, color: UiColors.of(context).ink.withValues(alpha: 0.7))
+                ? Icon(
+                    glyph,
+                    size: 8,
+                    color: UiColors.of(context).ink.withValues(alpha: 0.7),
+                  )
                 : null,
           ),
         ),

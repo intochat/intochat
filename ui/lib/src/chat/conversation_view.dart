@@ -1211,6 +1211,12 @@ class _AssistantMessageItem extends StatelessWidget {
   final bool reading;
   final ValueChanged<String>? onReadAloud;
 
+  // The provider's mark before the model's name, when the wire names a known one.
+  static Widget? _modelIcon(String? providerIcon, String? label) {
+    final spec = BrandVisuals.tryForIconKey(providerIcon, label: label);
+    return spec == null ? null : IcBrandIcon(spec: spec, size: 13);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
@@ -1249,6 +1255,8 @@ class _AssistantMessageItem extends StatelessWidget {
       child: UiAssistantMessage(
         keepActionsVisible: reading,
         model: modelName,
+        modelKey: ValueKey('msg-model:${message.id}'),
+        modelIcon: _modelIcon(message.providerIcon, formattedChipLabel),
         actions: [
           if (copyText.isNotEmpty && !isRunning)
             UiMessageAction(
@@ -1261,7 +1269,7 @@ class _AssistantMessageItem extends StatelessWidget {
           if (regenerate != null && regenerate.enabled && ctx.interactive)
             UiMessageAction(
               key: ValueKey(regenerate.key),
-              icon: LucideIcons.rotateCcw,
+              icon: LucideIcons.refreshCw,
               hint: regenerate.label,
               onTap: () => unawaited(
                 pressCommand(regenerate.key, regenerate.command, ctx, context),
@@ -1674,8 +1682,8 @@ class _SendIconButton extends StatelessWidget {
           onTap: enabled ? onTap : null,
           child: AnimatedContainer(
             duration: UiTokens.of(context).fast,
-            width: 38,
-            height: 38,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
               color: enabled ? c.accent : c.surfaceSunk,
               borderRadius: BorderRadius.circular(UiTokens.of(context).button),

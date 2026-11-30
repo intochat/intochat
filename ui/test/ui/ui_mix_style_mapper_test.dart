@@ -539,9 +539,9 @@ void main() {
 
       final colors = UiColors.intochatLight;
       expect(displayStyle.fontFamily, UiType.display);
-      expect(displayStyle.fontSize, 24);
+      expect(displayStyle.fontSize, 20);
       expect(headingStyle.fontFamily, UiType.display);
-      expect(headingStyle.fontSize, 17);
+      expect(headingStyle.fontSize, 15);
       expect(headingStyle.fontWeight, FontWeight.w700);
       expect(labelStyle.fontFamily, UiType.sans);
       expect(labelStyle.fontSize, 13.5);

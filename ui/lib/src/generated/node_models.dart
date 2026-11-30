@@ -2474,6 +2474,7 @@ final class SettingRowNode extends Node {
     required this.below,
     required this.icon,
     required this.tag,
+    required this.automationName,
   });
 
   @override
@@ -2486,6 +2487,7 @@ final class SettingRowNode extends Node {
   final Node? below;
   final String? icon;
   final String? tag;
+  final String automationName;
 
   factory SettingRowNode.fromJson(Map<String, dynamic> json) => SettingRowNode(
     key: _string(json['key']),
@@ -2497,6 +2499,7 @@ final class SettingRowNode extends Node {
     below: json['below'] is Map ? Node.fromJson(_map(json['below'])) : null,
     icon: _stringOrNull(json['icon']),
     tag: _stringOrNull(json['tag']),
+    automationName: _string(json['automationName']),
   );
 }
 
@@ -2511,6 +2514,7 @@ final class SettingsPageNode extends Node {
     required this.meta,
     required this.trailing,
     required this.danger,
+    required this.automationName,
   });
 
   @override
@@ -2525,6 +2529,7 @@ final class SettingsPageNode extends Node {
   final Node? meta;
   final Node? trailing;
   final bool danger;
+  final String automationName;
 
   factory SettingsPageNode.fromJson(Map<String, dynamic> json) =>
       SettingsPageNode(
@@ -2541,6 +2546,7 @@ final class SettingsPageNode extends Node {
             ? Node.fromJson(_map(json['trailing']))
             : null,
         danger: _bool(json['danger']),
+        automationName: _string(json['automationName']),
       );
 }
 
@@ -2552,6 +2558,7 @@ final class SettingsSectionNode extends Node {
     required this.trailing,
     required this.description,
     required this.flat,
+    required this.automationName,
   });
 
   @override
@@ -2563,6 +2570,7 @@ final class SettingsSectionNode extends Node {
   final Node? trailing;
   final String? description;
   final bool flat;
+  final String automationName;
 
   factory SettingsSectionNode.fromJson(Map<String, dynamic> json) =>
       SettingsSectionNode(
@@ -2576,6 +2584,7 @@ final class SettingsSectionNode extends Node {
             : null,
         description: _stringOrNull(json['description']),
         flat: _bool(json['flat']),
+        automationName: _string(json['automationName']),
       );
 }
 
@@ -2932,6 +2941,7 @@ final class ThreadRowNode extends Node {
     required this.unread,
     required this.working,
     required this.pinned,
+    required this.automationName,
   });
 
   @override
@@ -2946,6 +2956,7 @@ final class ThreadRowNode extends Node {
   final int unread;
   final bool working;
   final bool pinned;
+  final String automationName;
 
   factory ThreadRowNode.fromJson(Map<String, dynamic> json) => ThreadRowNode(
     key: _string(json['key']),
@@ -2959,6 +2970,7 @@ final class ThreadRowNode extends Node {
     unread: _int(json['unread']),
     working: _bool(json['working']),
     pinned: _bool(json['pinned']),
+    automationName: _string(json['automationName']),
   );
 }
 

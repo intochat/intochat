@@ -653,33 +653,39 @@ class _IcIconBtnState extends State<UiIconBtn> {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final btn = MouseRegion(
-      cursor: widget.onTap == null
-          ? MouseCursor.defer
-          : SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: UiMotionTokens.fast,
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            color: widget.active
-                ? c.accentTint
-                : _hover
-                ? c.selectedOverlay
-                : UiColors.transparent,
-            borderRadius: BorderRadius.circular(UiRadius.sm),
-          ),
-          child: Icon(
-            widget.icon,
-            size: widget.iconSize,
-            color: widget.active
-                ? c.accent
-                : (_hover ? c.textStrong : c.textMuted),
+    final btn = Semantics(
+      container: true,
+      button: true,
+      enabled: widget.onTap != null,
+      label: widget.hint,
+      child: MouseRegion(
+        cursor: widget.onTap == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: UiMotionTokens.fast,
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              color: widget.active
+                  ? c.accentTint
+                  : _hover
+                  ? c.selectedOverlay
+                  : UiColors.transparent,
+              borderRadius: BorderRadius.circular(UiRadius.sm),
+            ),
+            child: Icon(
+              widget.icon,
+              size: widget.iconSize,
+              color: widget.active
+                  ? c.accent
+                  : (_hover ? c.textStrong : c.textMuted),
+            ),
           ),
         ),
       ),

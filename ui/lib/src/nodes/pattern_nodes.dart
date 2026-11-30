@@ -20,7 +20,7 @@ Widget renderSettingsPage(SettingsPageNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Semantics(
     container: true,
-    label: node.title,
+    label: node.automationName,
     child: Builder(
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(32, 28, 32, 40),
@@ -90,7 +90,7 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
             child: NodeRenderer.render(node.children[i], inner),
           ),
       ];
-      return Column(
+      final section = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -123,6 +123,12 @@ Widget renderSettingsSection(SettingsSectionNode node, NodeContext ctx) {
             ),
         ],
       );
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: node.automationName,
+        child: section,
+      );
     },
   );
 }
@@ -148,15 +154,22 @@ Widget renderSettingRow(SettingRowNode node, NodeContext ctx) {
       final c = UiColors.of(context);
       final icon = node.icon == null ? null : uiIcon(node.icon!);
       final tag = node.tag?.trim();
-      return UiSettingRow(
-        label: node.label,
-        help: node.help,
-        first: _FirstRow.of(context),
-        leading: icon == null ? null : Icon(icon, size: 16, color: c.textMuted),
-        control: _rowControl(node, inner, tag),
-        below: node.below == null
-            ? null
-            : NodeRenderer.render(node.below!, inner),
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: node.automationName,
+        child: UiSettingRow(
+          label: node.label,
+          help: node.help,
+          first: _FirstRow.of(context),
+          leading: icon == null
+              ? null
+              : Icon(icon, size: 16, color: c.textMuted),
+          control: _rowControl(node, inner, tag),
+          below: node.below == null
+              ? null
+              : NodeRenderer.render(node.below!, inner),
+        ),
       );
     },
   );
@@ -180,7 +193,10 @@ Widget? _rowControl(SettingRowNode node, NodeContext ctx, String? tag) {
 Widget renderThreadRow(ThreadRowNode node, NodeContext ctx) => Builder(
   builder: (context) {
     final c = UiColors.of(context);
-    return UiSessionRow(
+    final VoidCallback? onTap = node.command == null || !ctx.interactive
+        ? null
+        : () => pressCommand(node.key, node.command, ctx, context);
+    final row = UiSessionRow(
       title: node.title,
       icon: uiIcon(node.icon) ?? LucideIcons.messageSquare,
       preview: node.preview,
@@ -190,9 +206,16 @@ Widget renderThreadRow(ThreadRowNode node, NodeContext ctx) => Builder(
       trailing: node.pinned
           ? Icon(LucideIcons.pin, size: 13, color: c.textSubtle)
           : null,
-      onTap: node.command == null || !ctx.interactive
-          ? null
-          : () => pressCommand(node.key, node.command, ctx, context),
+      onTap: onTap,
+    );
+    return Semantics(
+      container: true,
+      button: node.command != null,
+      selected: node.active,
+      label: node.automationName,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: row,
     );
   },
 );
