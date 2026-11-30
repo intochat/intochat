@@ -4,7 +4,7 @@ Roslyn workspace neuron. MSBuild loads the solution; the grain keeps it.
 
 Module id: `roslyn`.
 
-How to test: `dotnet test --project src/IntoChat.OS.Modules/Microsoft/Roslyn/tests/IntoChat.OS.Modules.Microsoft.Roslyn.Tests.Unit/IntoChat.OS.Modules.Microsoft.Roslyn.Tests.Unit.csproj`
+How to test: unit facts in `tests/IntoChat.OS.Tests.Unit/Modules/Roslyn`, integration facts in `tests/IntoChat.OS.Tests.Integration/Modules/Roslyn`.
 
 Documentation: `docs/modules.md` at the repository root.
 

@@ -4,7 +4,7 @@ Intelligence and compute bounded context: multi-provider LLM and embedding clien
 
 Module id: `ai`.
 
-How to test: `dotnet test --project src/IntoChat.OS.Modules/AI/tests/IntoChat.OS.Modules.AI.Tests.Hosting/IntoChat.OS.Modules.AI.Tests.Hosting.csproj`
+How to test: unit facts in `tests/IntoChat.OS.Tests.Unit/Modules/AI`, integration facts in `tests/IntoChat.OS.Tests.Integration/Modules/AI`.
 
 Documentation: `docs/modules.md` at the repository root.
 
