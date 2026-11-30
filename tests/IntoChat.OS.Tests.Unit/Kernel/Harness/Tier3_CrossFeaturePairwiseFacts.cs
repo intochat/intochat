@@ -14,7 +14,6 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Tests.Unit.Modules.AI;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.AI.Testing;
 using IntoChat.OS.Modules.Apps.Signals;
 using AppRequirements = IntoChat.OS.Modules.Apps.AppRequirements;
 using IntoChat.OS.Host.ServiceDefaults;
@@ -135,36 +134,6 @@ public sealed class Tier3_CrossFeaturePairwiseFacts
 
         Assert.Equal("photocraft", photoActivity.App);
         Assert.NotEqual(activity.App, photoActivity.App);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier3_CrossFeature")]
-    [Trait("Pairwise", "F16_F20")]
-    public async Task TF14_KnowledgeStore_WithTestVerification_StoresAndValidatesRegressionGraph()
-    {
-        // F16 (Canonical Memory with Graph UI) + F20 (Reusable Testing Framework)
-        await using var harness = new TestKnowledgeStore();
-        var store = harness.Store;
-        var verifier = new InMemoryTestVerificationService();
-
-        var testRun = await verifier.RunTargetedSuiteAsync(new TestExecutionRequest("Tier2_BoundaryCorner"));
-        Assert.True(testRun.Success);
-
-        var runNode = new KnowledgeNode(
-            "run_001",
-            "Tier2_BoundaryCorner_Run",
-            "TestResult",
-            new Dictionary<string, string>
-            {
-                ["PassedCount"] = testRun.Passed.ToString(),
-                ["AllPassed"] = testRun.Success.ToString()
-            });
-
-        await store.RecordNodeAsync(runNode);
-
-        var recallHits = await store.SemanticSearchAsync("BoundaryCorner", limit: 5);
-        Assert.NotEmpty(recallHits);
-        Assert.Equal("run_001", recallHits[0].Node.Id);
     }
 
     [Fact]

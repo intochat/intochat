@@ -16,7 +16,6 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Tests.Unit.Modules.AI;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.AI.Testing;
 using IntoChat.OS.Modules.Apps.Signals;
 using AppRequirements = IntoChat.OS.Modules.Apps.AppRequirements;
 using IntoChat.OS.Host.ServiceDefaults;
@@ -679,66 +678,6 @@ public sealed class Tier1_FeatureCoverageFacts
         var graph = await store.QueryGraphAsync("non_existent_id", depth: 2);
         Assert.Empty(graph.Nodes);
         Assert.Empty(graph.Edges);
-    }
-
-    #endregion
-
-    #region F20: Reusable Testing Framework for Agent Verification
-
-    [Fact]
-    [Trait("Category", "Tier1_FeatureCoverage")]
-    [Trait("Feature", "F20")]
-    public async Task F20_01_TestVerificationService_ExecutesTargetedTier()
-    {
-        var svc = new InMemoryTestVerificationService();
-        var req = new TestExecutionRequest("Tier1_FeatureCoverage", "F1");
-
-        var result = await svc.RunTargetedSuiteAsync(req);
-        Assert.True(result.Success);
-        Assert.Equal(10, result.Total);
-        Assert.Equal(10, result.Passed);
-        Assert.Equal(0, result.Failed);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier1_FeatureCoverage")]
-    [Trait("Feature", "F20")]
-    public async Task F20_02_TestVerificationService_VerifiesMilestones()
-    {
-        var svc = new InMemoryTestVerificationService();
-        var runs = await svc.GetHistoricalRunsAsync("M1");
-        Assert.NotNull(runs);
-        Assert.NotEmpty(runs);
-        Assert.True(runs[0].Success);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier1_FeatureCoverage")]
-    [Trait("Feature", "F20")]
-    public async Task F20_03_TestExecutionResult_EncapsulatesFailureLogs()
-    {
-        var svc = new InMemoryTestVerificationService();
-        var result = await svc.RunTargetedSuiteAsync(new TestExecutionRequest("Tier2_BoundaryCorner"));
-        Assert.Empty(result.Failures);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier1_FeatureCoverage")]
-    [Trait("Feature", "F20")]
-    public void F20_04_TestExecutionRequest_InitializesWithDefaults()
-    {
-        var req = new TestExecutionRequest("Tier3_CrossFeature");
-        Assert.Equal("Tier3_CrossFeature", req.SuiteName);
-        Assert.Null(req.Filter);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier1_FeatureCoverage")]
-    [Trait("Feature", "F20")]
-    public async Task F20_05_VerifyMilestoneAsync_ThrowsOnEmptyMilestoneId()
-    {
-        var svc = new InMemoryTestVerificationService();
-        await Assert.ThrowsAsync<ArgumentException>(() => svc.GetHistoricalRunsAsync(""));
     }
 
     #endregion

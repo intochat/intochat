@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using IntoChat.OS.Modules.AI.Testing;
 
 using Orleans;
 using Xunit;
@@ -10,29 +9,6 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 
 public sealed class PersistedStateChallengerFacts
 {
-    [Fact]
-    public void TestVerificationState_IsDiscoveredAsPersistedState()
-    {
-        var states = PersistedStateRules.Discover(ProductionArchitecture.Types);
-        Assert.Contains(states, t => t == typeof(TestVerificationState));
-    }
-
-    [Fact]
-    public void TestVerificationState_IsNotSuppressedInUnmigratedConcreteCollections()
-    {
-        Assert.DoesNotContain("IntoChat.OS.Modules.AI.Testing.TestVerificationState.Runs",
-            PersistedStateRules.UnmigratedConcreteCollections);
-        Assert.All(PersistedStateRules.UnmigratedConcreteCollections,
-            entry => Assert.DoesNotContain("TestVerification", entry));
-    }
-
-    [Fact]
-    public void TestVerificationState_HasZeroShapeViolations()
-    {
-        var violations = PersistedStateRules.ShapeViolations(typeof(TestVerificationState)).ToArray();
-        Assert.Empty(violations);
-    }
-
     [Fact]
     public void PersistedStateRules_CatchesIllegalListInVerificationState_IfReintroduced()
     {
@@ -52,6 +28,6 @@ public sealed class PersistedStateChallengerFacts
     internal sealed class AdversarialListVerificationState
     {
         [Id(0)] public string SuiteId { get; set; } = string.Empty;
-        [Id(1)] public List<TestResultSummary> Runs { get; set; } = [];
+        [Id(1)] public List<string> Runs { get; set; } = [];
     }
 }
