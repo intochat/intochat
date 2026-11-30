@@ -114,6 +114,8 @@ public static class RuntimeSiloBuilderExtensions
         silo.Services.TryAddSingleton<DigitalBrain.Units.ISynapseHost>(sp => sp.GetRequiredService<UnitDeployer>());
         silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, LiveBindingsClusterListener>();
         silo.Services.AddJournalPayloads(modules);
+        silo.Services.TryAddSingleton<HeldSynapses>();
+        silo.Services.TryAddSingleton<IHeldSynapses>(sp => sp.GetRequiredService<HeldSynapses>());
         silo.Services.TryAddSingleton<DigitalBrain.Kernel.INudge, GrainNudge>();
         silo.Services.TryAddSingleton<DigitalBrain.Kernel.IAdmission, GrainAdmission>();
         silo.Services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, SubscriptionSweep>();

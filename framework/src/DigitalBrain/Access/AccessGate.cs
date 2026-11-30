@@ -76,6 +76,25 @@ internal sealed class AccessGate(
     }
 
     /// <summary>
+    /// Whether the current caller may hear the signals of <paramref name="publisher"/>: a read-only call of its own brain, decided
+    /// by <see cref="AccessPolicy"/> and the admission stages. Signals never cross a brain.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">The caller may not hear the publisher.</exception>
+    public ValueTask<Caller> AdmitHearing(NeuronId publisher, CancellationToken cancellationToken = default)
+    {
+        if (callers.Current is not { } caller)
+        {
+            throw new UnauthorizedAccessException($"Hearing {publisher}: the call carries no caller.");
+        }
+        if (IsForeign(caller, publisher)) { throw CrossBrainViolation(caller.Brain, publisher.Brain); }
+        var decision = AccessPolicy.Decide(caller, publisher, OperationAccess.Owner);
+        if (!decision.Allowed) { throw new UnauthorizedAccessException($"{decision.Explanation} (hearing {publisher.Type})"); }
+        return Stages.Length == 0
+            ? ValueTask.FromResult(caller)
+            : RunStagesAsync(publisher, caller, new AccessCall(typeof(Signal), "Hear", OperationAccess.Owner, ReadOnly: true), cancellationToken);
+    }
+
+    /// <summary>
     /// Enforces the cross-brain wall: a caller of another brain reaches only a <see cref="OperationAccess.Shared"/> or
     /// <see cref="OperationAccess.Public"/> operation on a contract marked <see cref="ShareableAttribute"/> (and whose
     /// declaring interface opted in as well).

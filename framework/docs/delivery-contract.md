@@ -29,6 +29,9 @@ Before a synapse is created, the runtime asks the source neuron: `AdmitSynapse` 
 ## Who a reaction runs as
 Delivery is the brain's own work. A reaction runs as the caller whose call made the publisher publish when that caller is of the publisher's brain. When the publish served a caller of another brain, or no caller at all, the subscriber is woken as the scheduler of the brain: a visitor's identity never reaches a reaction, and the signal is delivered all the same. A reaction never runs without a caller: a catch-up that runs when an activation was woken by a message with no caller (a reminder tick) runs as the scheduler of the brain as well.
 
+## Held synapses
+A subscriber outside the brain (a client process) holds a brain-wide synapse through `IHeldSynapses` on the Orleans runtime and pulls instead of being handed signals: `Hold` names its aliases, `Read` returns what it hears after its cursor, `Advance` moves the cursor once it handled a signal, and `Arrival` waits for the next append the synapse hears. Its cursor is kept in the journal like any subscriber's, so it pins the floor while it is live (`StaleCursorAfter`); a reader behind the floor sees `HeldPage.Trimmed`. It hears a publisher only when the reading caller passes the access gate for it and the publisher's `AdmitSynapse` admits the subscriber.
+
 ## Topologies
 `TestOS.Local()` (in process, deterministic) and the Orleans host started by `SiloHost.Local()` honor the same contract.
 

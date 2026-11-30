@@ -181,6 +181,32 @@ public sealed class ScriptClientJourneys
         Assert.Equal(seenA, seenB);
     }
 
+    // A stopped script continues past the history window: with a window of five signals, six hundred tasks created while it is
+    // stopped (checkpoints run meanwhile) all reach it when it starts, with no DataLoss. HeldSynapseFacts proves the pin alone.
+    [Fact]
+    public async Task AStoppedScript_ResumesPastTheHistoryWindow_WithoutDataLoss()
+    {
+        const int count = 600;
+        var window = new Dictionary<string, string?>
+        {
+            ["IntoChatOS:Signalling:Retention:HistoryWindowSignals"] = "5",
+            ["IntoChatOS:Signalling:Retention:HistoryWindowAge"] = "00:00:00",
+        };
+        await using var kernel = await ScriptKernel.StartAsync(new TestModel(), settings: window);
+        await kernel.Approve("late", "script.cursor/{0}/late", "tasks/{0}/*");
+        await kernel.Approve("feeder", "tasks/{0}/*");
+        await kernel.Primed("late");
+        using (var feeder = kernel.Script("feeder"))
+        {
+            var tasks = feeder.Get<ITasks>(ITasks.DefaultKey);
+            for (var i = 1; i <= count; i++) { await tasks.Create($"Task {i}"); }
+        }
+        using var late = kernel.Script("late");
+        var seen = await Collect(late, count).WaitAsync(TimeSpan.FromMinutes(3), Ct);
+        Log($"stopped through {count} tasks: received {seen.Count} ({seen.Distinct().Count()} distinct) from #{seen.Min()} to #{seen.Max()}");
+        Assert.Equal(count, seen.Distinct().Count());
+    }
+
     // A script with no grants is refused before any signal; one granted only its cursor is refused the task board.
     [Fact]
     public async Task AScriptWithoutApproval_IsRefused()
@@ -555,12 +581,14 @@ public sealed class ScriptClientJourneys
         private readonly string _home;
         private readonly int _port;
         private readonly FakeSet _fakes;
+        private readonly IReadOnlyDictionary<string, string?> _settings;
         private WebApplication _app = null!;
         private PortLease _ports = null!;
 
-        private ScriptKernel(TestModel model, string home, int port, Action<FakeGitHub>? github)
+        private ScriptKernel(TestModel model, string home, int port, Action<FakeGitHub>? github, IReadOnlyDictionary<string, string?>? settings)
         {
             _model = model;
+            _settings = settings ?? new Dictionary<string, string?>();
             _home = home;
             _port = port;
             _fakes = new FakeSet().GitHub(github);
@@ -579,7 +607,7 @@ public sealed class ScriptClientJourneys
 
         public string PresenceToken { get; private set; } = "";
 
-        public static async Task<ScriptKernel> StartAsync(TestModel model, Action<FakeGitHub>? github = null)
+        public static async Task<ScriptKernel> StartAsync(TestModel model, Action<FakeGitHub>? github = null, IReadOnlyDictionary<string, string?>? settings = null)
         {
             var home = Path.Combine(Path.GetTempPath(), "intochat-scripts-e2e-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(home, "run"));
@@ -588,7 +616,7 @@ public sealed class ScriptClientJourneys
             listener.Start();
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             listener.Stop();
-            var kernel = new ScriptKernel(model, home, port, github);
+            var kernel = new ScriptKernel(model, home, port, github, settings);
             await kernel.Boot();
             return kernel;
         }
@@ -614,6 +642,7 @@ public sealed class ScriptClientJourneys
                 [AuthKeys.Posture] = "Open",
                 [TopologyContext.SiloPortKey] = _ports.SiloPort.ToString(CultureInfo.InvariantCulture),
             });
+            builder.Configuration.AddInMemoryCollection(_settings);
             LocalRunDefaults.Apply(builder.Configuration);
             builder.AddIntoChatOSServer(server => server.AddOperatingSystem(OperatingSystemModules.InProcessModules));
             builder.Services.RemoveAll<IChatClient>();

@@ -549,6 +549,10 @@ internal sealed class BrainLog : IAsyncDisposable, IJournalView
         {
             return NeuronId.TryParse(text["neuron.host/".Length..], out id);
         }
+        if (text.StartsWith(HeldSynapses.OwnerPrefix, StringComparison.Ordinal))
+        {
+            return NeuronId.TryParse(text[HeldSynapses.OwnerPrefix.Length..], out id);
+        }
         if (NeuronId.TryParse(text, out id)) { return true; }
         var slash = text.IndexOf('/', StringComparison.Ordinal);
         if (slash > 0 && NeuronId.TryParse(text[(slash + 1)..], out id)) { return true; }
