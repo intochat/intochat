@@ -6,27 +6,6 @@ using IntoChat.OS.Modules.Identity.Contracts;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 
-[GenerateSerializer, Alias("conversation.entry-id"), JsonConverter(typeof(EntryIdJsonConverter))]
-public readonly record struct EntryId([property: Id(0)] string Value)
-{
-    public override string ToString() => Value ?? string.Empty;
-}
-
-public sealed class EntryIdJsonConverter : JsonConverter<EntryId>
-{
-    public override EntryId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetString() ?? string.Empty);
-
-    public override void Write(Utf8JsonWriter writer, EntryId value, JsonSerializerOptions options)
-        => writer.WriteStringValue(value.Value ?? string.Empty);
-
-    public override EntryId ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => new(reader.GetString() ?? string.Empty);
-
-    public override void WriteAsPropertyName(Utf8JsonWriter writer, EntryId value, JsonSerializerOptions options)
-        => writer.WritePropertyName(value.Value ?? string.Empty);
-}
-
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "$by")]
 [JsonDerivedType(typeof(Participant.Human), "person")]
 [JsonDerivedType(typeof(Participant.Assistant), "agent")]
