@@ -204,6 +204,10 @@ internal static class EngineerJourneyKit
     public static void AssertAccepted(string toolResult)
         => Assert.DoesNotContain("\"isError\":true", toolResult, StringComparison.Ordinal);
 
+    // Every call the scripted seat made and what it read back, for a failure message.
+    public static string Transcript(EngineerSpecialistScript script)
+        => string.Join("\n---\n", script.Script.Calls.Select(static c => $"{c.Name}({c.ArgumentsJson}) -> {c.ResultText}"));
+
     public static void ClearReadOnlyAttributes(string directory)
     {
         if (!Directory.Exists(directory))

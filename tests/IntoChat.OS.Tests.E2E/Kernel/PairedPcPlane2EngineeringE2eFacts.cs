@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.OS.Tests.Support.Fakes.AI;
+using IntoChat.OS.Tests.Support.Fakes.Devices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -153,7 +154,9 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         }
 
         // 3. Assert OS-Cloud EngineerRunsNeuron returned exact SHA-locked, approval-gated ConnectedPC result.
-        Assert.True(summary.Ok, summary.SummaryText);
+        using var desktopOwner = env.DesktopOs.Edge.Enter(env.DesktopOs.Edge.Person("owner", "owner", OwnerBrain));
+        var localRun = await env.DesktopOs.Get<IEngineerRuns>(IEngineerRuns.Key(OwnerBrain.Value)).InspectEngineerRun($"{OwnerBrain.Value}/{IEngineerRuns.EngineerFlow}/run-plane2-e2e-ok", Ct);
+        Assert.True(summary.Ok, $"{summary.SummaryText}\nlocal: {localRun.Status} {localRun.CurrentStage} sel={localRun.SelectedCandidateIndex} sha={localRun.WinningCommitSha} {localRun.SummaryText}\n{IntoChat.OS.Tests.E2E.EngineerJourneyKit.Transcript(env.Script)}");
         Assert.Equal("ConnectedPC", summary.Backend);
         Assert.Equal(FlowStatus.Waiting, summary.Status);
         Assert.Equal("approval-gate", summary.CurrentStage);
@@ -374,6 +377,12 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 .Done("Demo.Version bumped on the Paired PC.");
             var desktopServiceCollection = new ServiceCollection();
             IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.AddTo(desktopServiceCollection);
+            // The PC's own device link: the real link neuron over this PC's credentials, answered by Cloud's link status.
+            desktopServiceCollection.AddSingleton(desktopMachine);
+            desktopServiceCollection.AddSingleton(desktopCreds);
+            desktopServiceCollection.AddSingleton(new CloudClient(new HttpClient(new CircleStatusHandler(desktopMachine.Value)), desktopCreds, TimeProvider.System));
+            var desktopIdentity = new BrainOwnerIdentity(OwnerBrain.Value, OwnerBrain.Value);
+            desktopServiceCollection.AddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(desktopIdentity);
             desktopServiceCollection.AddSingleton<IWorkTree>(workTree);
             desktopServiceCollection.AddSingleton<IEngineerPlanner>(new DeterministicPlanner());
             desktopServiceCollection.AddSingleton<IWorkspaceSandbox>(new PassingBuildVerifier());
@@ -386,7 +395,15 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.Bind(desktopOs);
             desktopOs.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
             desktopOs.RegisterCatalog();
-            var localExecutor = new LocalConnectedEngineeringExecutor(desktopOs.Proxies, workTree, desktopMachine, edge: desktopOs.Edge);
+
+            // The person joined this PC to the brain and allowed connected engineering on it (whatever this test's worker consent says,
+            // the link is what the executor checks before it runs anything for the brain's verified owner).
+            desktopOs.SeedStoredState(
+                new NeuronId(OwnerBrain, "devices.link", "device-link"),
+                JsonSerializer.Serialize(
+                    new DeviceLinkRecord { State = LinkState.Connected, Server = relay.BaseUri.ToString(), DeviceName = "Paired E2E Workstation", AllowConnectedEngineering = allowConnectedEngineering },
+                    JsonSerializerOptions.Web));
+            var localExecutor = new LocalConnectedEngineeringExecutor(desktopOs.Proxies, workTree, desktopMachine, edge: desktopOs.Edge, identity: desktopIdentity);
 
             var desktopOptions = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
             {
@@ -585,6 +602,21 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 CompletedSlices: request.RatifiedPlan.Slices,
                 ProgressEvents: []);
         }
+    }
+
+    // Cloud's answer to the device link's status check: the link is live and not revoked.
+    private sealed class CircleStatusHandler(string machineId) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(request.RequestUri?.AbsolutePath == CircleRoutes.Status
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new CircleStatusResponse("circle-owner", "Owner", "owner", false, false, machineId), DeviceWireJson.Default.CircleStatusResponse),
+                        Encoding.UTF8,
+                        "application/json"),
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
     private sealed class PassingBuildVerifier : IWorkspaceSandbox

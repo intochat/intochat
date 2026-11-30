@@ -323,10 +323,6 @@ public sealed class InoNativeHarnessJourneys
         Assert.Contains("Dot(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{VectorPath}"]), StringComparison.Ordinal);
     }
 
-    // Every call the scripted seat made and what it read back, for a failure message.
-    private static string Transcript(EngineerSpecialistScript script)
-        => string.Join("\n---\n", script.Script.Calls.Select(static c => $"{c.Name}({c.ArgumentsJson}) -> {c.ResultText}"));
-
     // Every model turn: how many tools it was offered, the first line of its instructions and the last message it read.
     private static string ModelTranscript(ModelCalls calls)
         => string.Join("\n", calls.All.Select(static c =>
