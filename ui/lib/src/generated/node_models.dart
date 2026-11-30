@@ -177,6 +177,9 @@ final class AppShellNode extends Node {
     required this.inspector,
     required this.transition,
     required this.edgeToEdge,
+    required this.windowStatus,
+    required this.windowStatusLabel,
+    required this.externalUrl,
     required this.automationName,
   });
 
@@ -190,6 +193,9 @@ final class AppShellNode extends Node {
   final Node? inspector;
   final String transition;
   final bool edgeToEdge;
+  final String windowStatus;
+  final String windowStatusLabel;
+  final String externalUrl;
   final String automationName;
 
   factory AppShellNode.fromJson(Map<String, dynamic> json) => AppShellNode(
@@ -206,6 +212,9 @@ final class AppShellNode extends Node {
         : null,
     transition: _string(json['transition']),
     edgeToEdge: _bool(json['edgeToEdge']),
+    windowStatus: _string(json['windowStatus']),
+    windowStatusLabel: _string(json['windowStatusLabel']),
+    externalUrl: _string(json['externalUrl']),
     automationName: _string(json['automationName']),
   );
 }
@@ -2903,6 +2912,7 @@ final class WebBrowserNode extends Node {
     required this.height,
     required this.executionMode,
     required this.chrome,
+    required this.embedBlocked,
     required this.automationName,
   });
 
@@ -2915,6 +2925,7 @@ final class WebBrowserNode extends Node {
   final double height;
   final String executionMode;
   final String chrome;
+  final bool embedBlocked;
   final String automationName;
 
   factory WebBrowserNode.fromJson(Map<String, dynamic> json) => WebBrowserNode(
@@ -2924,6 +2935,7 @@ final class WebBrowserNode extends Node {
     height: _double(json['height'], 520.0),
     executionMode: _string(json['executionMode'], 'wasm-ui'),
     chrome: _string(json['chrome'], 'full'),
+    embedBlocked: _bool(json['embedBlocked']),
     automationName: _string(json['automationName']),
   );
 }
