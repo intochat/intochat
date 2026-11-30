@@ -30,6 +30,8 @@ internal sealed class ProviderClientBuilder
     private readonly ILoggerFactory? _loggerFactory;
     private readonly AzureFoundryProviderFactory _foundryFactory;
     private readonly LocalRuntimeInventory _inventory;
+    // How a realtime endpoint's host is resolved before the SDK dials it; DNS unless a fact supplies one.
+    private readonly DigitalBrain.Capabilities.Http.VettedConnect.Resolver? _realtimeResolve;
 
     internal ProviderClientBuilder(
         IServiceProvider services,
@@ -53,7 +55,8 @@ internal sealed class ProviderClientBuilder
         LocalRuntimeInventory inventory,
         ProviderPublicEndpoints? publicEndpoints = null,
         ILoggerFactory? loggerFactory = null,
-        AzureFoundryProviderFactory? foundryFactory = null)
+        AzureFoundryProviderFactory? foundryFactory = null,
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -65,6 +68,7 @@ internal sealed class ProviderClientBuilder
         _publicEndpoints = publicEndpoints;
         _loggerFactory = loggerFactory;
         _foundryFactory = foundryFactory ?? (AzureFoundryProviderFactory)AIClients.Factory(AiProvider.AzureFoundry);
+        _realtimeResolve = realtimeResolve;
     }
 
     private IAiCredentials DeploymentCredentials
@@ -429,7 +433,7 @@ internal sealed class ProviderClientBuilder
                     ct).ConfigureAwait(false);
                 var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
                 {
-                    Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(await ProviderEndpointHttp.RequireRealtime(endpoint, CurrentOptions(), ct: ct).ConfigureAwait(false)),
+                    Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(await ProviderEndpointHttp.RequireRealtime(endpoint, CurrentOptions(), _realtimeResolve, ct).ConfigureAwait(false)),
                 };
                 var rawClient = apiKey is not null
                     ? new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(apiKey), realtimeOptions)
@@ -455,7 +459,7 @@ internal sealed class ProviderClientBuilder
             // The SDK dials the websocket itself with no connect hook: the endpoint and every address it resolves to are checked first.
             try
             {
-                await ProviderEndpointHttp.RequireRealtime(customUri, CurrentOptions(), ct: ct).ConfigureAwait(false);
+                await ProviderEndpointHttp.RequireRealtime(customUri, CurrentOptions(), _realtimeResolve, ct).ConfigureAwait(false);
             }
             catch (ArgumentException error)
             {

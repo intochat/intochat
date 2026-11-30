@@ -91,13 +91,36 @@ public sealed class ProviderMediaEndpointFacts
         Assert.Same(endpoint, await ProviderEndpointHttp.RequireRealtime(endpoint, new AIOptions(), (_, _) => Task.FromResult(new[] { IPAddress.Parse("93.184.216.34") }), Ct));
     }
 
-    private static ProviderClientBuilder Builder(string endpoint)
+    // A host that does not resolve is refused, not handed to the SDK, which would resolve it again unchecked.
+    [Fact]
+    public async Task ARealtimeHostThatDoesNotResolveIsRefused()
+    {
+        var error = await Assert.ThrowsAsync<ArgumentException>(() => ProviderEndpointHttp.RequireRealtime(
+            new Uri("https://realtime.example.test/v1"),
+            new AIOptions(),
+            (_, _) => Task.FromException<IPAddress[]>(new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound)),
+            Ct));
+
+        Assert.Contains("could not be resolved", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TalkRefusesAnEndpointWhoseHostDoesNotResolve()
+    {
+        var talk = await Builder("https://realtime.example.test/v1",
+            (_, _) => Task.FromException<IPAddress[]>(new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound)))
+            .CreateRealtimeClientAsync("local", KnownModels.GptRealtime, Ct);
+
+        Assert.Null(talk.Client);
+        Assert.Contains("could not be resolved", talk.Unavailable, StringComparison.Ordinal);
+    }
+    private static ProviderClientBuilder Builder(string endpoint, DigitalBrain.Capabilities.Http.VettedConnect.Resolver? resolve = null)
     {
         // A hosted kernel: loopback is not reachable.
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [IntoChatOSNames.TopologyKey] = IntoChatOSNames.TopologyCloud })
             .Build();
         var credentials = new FixedAiCredentials().Ready(AiIntegrations.IdOf(AiProvider.OpenAI), "sk-test", endpoint);
-        return new ProviderClientBuilder(credentials, configuration, new LocalRuntimeInventory([]));
+        return new ProviderClientBuilder(credentials, configuration, new LocalRuntimeInventory([]), realtimeResolve: resolve);
     }
 }

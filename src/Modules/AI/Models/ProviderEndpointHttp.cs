@@ -1,6 +1,5 @@
 using System.ClientModel.Primitives;
 using DigitalBrain.Capabilities.Http;
-using DigitalBrain.Log;
 using OpenAI;
 
 namespace IntoChat.OS.Modules.AI.Models;
@@ -52,7 +51,8 @@ internal static class ProviderEndpointHttp
     }
 
     // A realtime (websocket) endpoint: the SDK dials the socket itself and offers no connect hook, so besides the literal check
-    // every address the host resolves to now must be allowed. A host that rebinds between this check and the dial is not caught.
+    // every address the host resolves to now must be allowed; a host that does not resolve is refused. A host that rebinds between
+    // this check and the SDK's dial is not caught (recorded in OWED.md).
     public static async Task<Uri> RequireRealtime(Uri endpoint, AIOptions configuration, VettedConnect.Resolver? resolve = null, CancellationToken ct = default)
     {
         Require(endpoint, configuration);
@@ -66,8 +66,8 @@ internal static class ProviderEndpointHttp
         }
         catch (System.Net.Sockets.SocketException error)
         {
-            // A host that does not resolve now cannot be dialled either: the SDK's own dial fails, so nothing is refused here.
-            IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(ProviderEndpointHttp)).LogSwallowed(error, $"resolving realtime endpoint '{endpoint.IdnHost}'; left to the SDK's own dial");
+            // Fail closed: a host that cannot be resolved now is not handed to the SDK, which would resolve it again unchecked.
+            throw new ArgumentException($"The provider endpoint '{endpoint.IdnHost}' could not be resolved.", nameof(endpoint), error);
         }
 
         return endpoint;
