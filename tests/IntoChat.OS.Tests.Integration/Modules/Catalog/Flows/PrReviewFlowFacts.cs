@@ -182,7 +182,7 @@ public sealed class PrReviewFlowFacts
     }
 
     [Fact]
-    public async Task EngineerPipelineStages_PublishesThroughIRepositoryWhenProvided()
+    public async Task EngineerRunPorts_PublishesThroughIRepositoryWhenProvided()
     {
         var ct = TestContext.Current.CancellationToken;
         var commitSha = CommitSha.Parse(new string('c', 40));

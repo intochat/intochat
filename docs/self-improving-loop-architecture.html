@@ -589,7 +589,7 @@
     <p class="subtitle">
       A unified architectural blueprint reconciling two essential, non-competing execution requirements:
       <strong>Plane 1 (Code Mode)</strong> via <code>CodeOrchestrationSynapse</code> executing typed C# Neuron interactions in the native client/cloud sandbox, and
-      <strong>Plane 2 (Dev Mode)</strong> via a 3-tier candidate verification &amp; self-improving loop &mdash; <strong>Tier 1 Paired PC Relay (<code>$0</code>)</strong>, <strong>Tier 2 Leased Devcontainer Slots (<code>AgentDevSlotsCandidateHost</code> + <code>.devcontainer/</code>)</strong>, and <strong>Tier 3 Policy-Compliant ACA Consumption Jobs (<code>AcaJobCandidateHost</code>, <code>Microsoft.App/jobs</code>)</strong> &mdash; verified end-to-end by unified <code>CandidateLiveVerifier</code> (MCP + Playwright + OTel), <code>LocalSelfReview</code>, active <code>SelfImprovementLoop</code>, and Ino's Engineer PR Drawer (<code>Tournament | Diff | Logs</code> &amp; SHA-locked approval).
+      <strong>Plane 2 (Dev Mode)</strong> via a 3-tier candidate verification &amp; self-improving loop &mdash; <strong>Tier 1 Paired PC Relay (<code>$0</code>)</strong>, <strong>Tier 2 Leased Devcontainer Slots (<code>LocalSlotCandidateSandbox</code> + <code>.devcontainer/</code>)</strong>, and <strong>Tier 3 Policy-Compliant ACA Consumption Jobs (<code>AcaJobCandidateSandbox</code>, <code>Microsoft.App/jobs</code>)</strong> &mdash; verified end-to-end by the one <code>EngineerLiveVerifier</code> (MCP + Playwright + OTel), <code>LocalSelfReview</code>, active <code>SelfImprovementLoop</code>, and Ino's Engineer PR Drawer (<code>Tournament | Diff | Logs</code> &amp; SHA-locked approval).
       All <strong>Next Wave Track A (<code>INT-2593</code>) Waves 1&ndash;3</strong> slices (<code>INT-2595</code>, <code>INT-2596</code>, <code>INT-2599</code>, <code>INT-2600</code>, <code>INT-2603</code>) are <strong>merged on <code>master</code></strong>, with Wave 4 two-cluster &amp; Paired PC E2E suites (<code>INT-2606</code> <code>#572</code>) active.
     </p>
 
@@ -763,7 +763,7 @@
               <strong>Unified Verifier, Self-Review &amp; PR Drawer</strong>
             </td>
             <td>
-              <code>src/Components/Aspire/Neurons/Verification/CandidateLiveVerifier.cs</code><br/>
+              <code>src/Components/Aspire/Neurons/Candidates/CandidateSandbox.cs</code><br/>
               <code>src/Modules/Workspace/Flows/Verification/EngineerLiveVerifier.cs</code><br/>
               <code>src/Modules/Workspace/Flows/Verification/LocalSelfReview.cs</code><br/>
               <code>src/IntoChat.OS.Apps/Ino/InoView.cs</code> &amp; <code>InoCards.cs</code><br/>
@@ -773,7 +773,7 @@
               <em>Not used</em> (Plane 1 checks <code>result.json</code> and exception traces).
             </td>
             <td>
-              <strong>Gatekeeper &amp; Human Gate:</strong> Unified <code>CandidateLiveVerifier</code> (<code>INT-2596</code> <code>#558</code>, <code>#560</code>) runs real <code>/brains/{brainId}/mcp</code> JSON-RPC, Playwright UI checks when <code>TouchesUi</code>, and OTel span verification. <code>LocalSelfReview</code> audits syntax/boundaries/secrets before approval; Ino's Engineer PR Drawer surfaces <code>Tournament | Diff | Logs</code> with SHA-locked approval (<code>INT-2603</code> <code>#567</code>, <code>#578</code>).
+              <strong>Gatekeeper &amp; Human Gate:</strong> The one <code>EngineerLiveVerifier</code> probes the candidate a <code>CandidateSandbox</code> boots through <code>IWorkspaceSandbox.Verify</code>: real <code>/brains/{brainId}/mcp</code> JSON-RPC, Playwright UI checks when the change touches UI, and OTel span verification. <code>LocalSelfReview</code> audits syntax/boundaries/secrets before approval; Ino's Engineer PR Drawer surfaces <code>Tournament | Diff | Logs</code> with SHA-locked approval (<code>INT-2603</code> <code>#567</code>, <code>#578</code>).
             </td>
           </tr>
         </tbody>
@@ -887,7 +887,7 @@
 
         <!-- Step 2.3: Verification, Self-Review & PR Drawer -->
         <rect x="820" y="305" width="250" height="105" rx="8" fill="#1a1816" stroke="#332e2a" />
-        <text x="832" y="328" fill="#4ade80" font-family="var(--mono)" font-size="11" font-weight="700">CandidateLiveVerifier</text>
+        <text x="832" y="328" fill="#4ade80" font-family="var(--mono)" font-size="11" font-weight="700">EngineerLiveVerifier</text>
         <text x="832" y="346" fill="#f3efe9" font-family="var(--sans)" font-size="12">MCP + Playwright + OTel</text>
         <text x="832" y="364" fill="#a69d94" font-family="var(--sans)" font-size="11">&bull; LocalSelfReview (syntax/boundary/secrets)</text>
         <text x="832" y="382" fill="#a69d94" font-family="var(--sans)" font-size="11">&bull; PR Drawer (Tournament | Diff | Logs)</text>

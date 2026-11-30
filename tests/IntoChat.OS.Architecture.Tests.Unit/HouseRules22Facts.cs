@@ -1491,7 +1491,6 @@ public sealed class HouseRules22Facts
             "ILocalProcessProbe",
             "IHardwareProbe",
             "IModelTurnRunner",
-            "ISliceWorker",
             "IToolRouter",
             "IMemoryEmbedder",
             "ITypeTable",

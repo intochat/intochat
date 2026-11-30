@@ -210,3 +210,8 @@ internal sealed partial class EngineerPlanner(
     }
 
 }
+
+internal sealed record EngineerPlannerMemorySnapshot(
+    string? BriefKey,
+    string? BriefContent,
+    string? ProjectNote);

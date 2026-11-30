@@ -597,7 +597,7 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
         var normalized = PathConfinement.Normalize(candidateHome);
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
-        if (ProcessCandidateHost.LiveHome() is { } liveHome)
+        if (CandidateProcesses.LiveHome() is { } liveHome)
         {
             var normalizedLive = PathConfinement.Normalize(liveHome);
             if (PathConfinement.IsInside(normalized, normalizedLive))

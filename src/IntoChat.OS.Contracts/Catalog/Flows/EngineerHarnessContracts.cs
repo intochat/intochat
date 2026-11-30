@@ -73,6 +73,8 @@ public interface IEngineerPlanner
         CancellationToken ct = default);
 }
 
+// Live verification of a change: the one implementation probes either a candidate a workspace sandbox booted
+// (IWorkspaceSandbox.Verify) or the installation's configured live endpoint.
 public interface ILiveVerifier
 {
     Task<EngineerLiveReport> VerifyLiveAsync(
@@ -80,25 +82,41 @@ public interface ILiveVerifier
         string goal,
         IReadOnlyList<string> changedFiles,
         CancellationToken ct = default);
+
+    // What a run knows beyond the change itself: its commit, brain, trace, trace reader and the screens to audit.
+    Task<EngineerLiveReport> VerifyLiveAsync(LiveVerificationRequest request, CancellationToken ct = default)
+        => VerifyLiveAsync(request.WorktreePath, request.Goal, request.ChangedFiles, ct);
 }
 
-/// <summary>Request sent by <c>EngineerLiveVerifier</c> to verify a candidate worktree through <see cref="IWorkspaceSandbox.Verify"/>.</summary>
-/// <remarks>
-/// <see cref="Plan"/> is what the candidate is asked (the same <see cref="VerificationPlan"/> a durable candidate carries);
-/// <see cref="HealthPath"/> and <see cref="TouchesUi"/> say how its HTTP surface is probed. <see cref="VerifyUiAsync"/> runs
-/// against the candidate's UI root before teardown and answers with the UI part of the report.
-/// </remarks>
-public sealed record CandidateLiveVerificationRequest(
+public sealed record LiveVerificationRequest(
     string WorktreePath,
     string Goal,
     IReadOnlyList<string> ChangedFiles,
     string? CommitSha = null,
-    string HealthPath = "/health",
-    bool TouchesUi = false,
-    string? TraceId = null,
     string? BrainId = null,
-    VerificationPlan? Plan = null,
-    Func<string, CancellationToken, Task<EngineerLiveReport>>? VerifyUiAsync = null);
+    string? TraceId = null,
+    IntoChat.OS.Modules.Apps.Trace.ITraceReader? TraceReader = null,
+    IReadOnlyList<(string ScreenName, DigitalBrain.IScreen Screen)>? Screens = null);
+
+// A booted candidate the live verifier probes: its UI and MCP base URLs and, when the location's telemetry can be read,
+// a count of its spans by name.
+public sealed record LiveTarget(
+    string Name,
+    string Sha,
+    string UiUrl,
+    string McpUrl,
+    Func<string, CancellationToken, Task<int>>? Spans = null);
+
+// Sent by the live verifier to IWorkspaceSandbox.Verify: the sandbox prepares (an uncommitted worktree only), boots the
+// candidate, hands it to Probe, and tears it down whatever Probe answered. A boot that fails answers a fail-closed report.
+public sealed record CandidateLiveVerificationRequest(
+    string WorktreePath,
+    string Goal,
+    IReadOnlyList<string> ChangedFiles,
+    Func<LiveTarget, CancellationToken, Task<EngineerLiveReport>> Probe,
+    string? CommitSha = null,
+    string? TraceId = null,
+    string? BrainId = null);
 
 // Whether this installation has a live environment that live-verify can check a change against. The registered ILiveVerifier
 // answers by implementing it. A registered verifier that does not implement it is an environment someone wired, and counts as

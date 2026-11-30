@@ -9,11 +9,11 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
-public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
+public sealed class LocalSlotCandidateSandboxFacts : IDisposable
 {
     private readonly string _workdir;
 
-    public AgentDevSlotsCandidateHostFacts()
+    public LocalSlotCandidateSandboxFacts()
     {
         _workdir = Path.Combine(Path.GetTempPath(), "intochat-devslots-host-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workdir);
@@ -65,7 +65,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             CandidateGroupId = 1000,
         };
         await using var pool = new CandidateSlotLeasePool(slotOptions, isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -91,20 +91,20 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         AssertFlagPair(args, "--user", "1000:1000");
         AssertFlagPair(args, "--security-opt", "no-new-privileges:true");
         AssertFlagPair(args, "--cap-drop", "ALL");
-        AssertFlagPair(args, "--memory", AgentDevSlotsCandidateHost.CandidateMemoryLimit);
-        AssertFlagPair(args, "--cpus", AgentDevSlotsCandidateHost.CandidateCpuLimit);
-        AssertFlagPair(args, "-v", $"{lease.EphemeralHome}:{AgentDevSlotsCandidateHost.ContainerHomePath}");
+        AssertFlagPair(args, "--memory", LocalSlotCandidateSandbox.CandidateMemoryLimit);
+        AssertFlagPair(args, "--cpus", LocalSlotCandidateSandbox.CandidateCpuLimit);
+        AssertFlagPair(args, "-v", $"{lease.EphemeralHome}:{LocalSlotCandidateSandbox.ContainerHomePath}");
         AssertFlagPair(args, "-p", $"127.0.0.1:{lease.Ports.HttpPort}:5080");
 
         // All sidecar published ports must also bind exclusively to host loopback 127.0.0.1.
-        var azuriteRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("run") && c.Args.Contains(AgentDevSlotsCandidateHost.AzuriteOf(lease.SlotId)));
+        var azuriteRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("run") && c.Args.Contains(LocalSlotCandidateSandbox.AzuriteOf(lease.SlotId)));
         AssertFlagPair(azuriteRun.Args, "-p", $"127.0.0.1:{lease.Ports.AzuriteBlobPort}:10000");
         AssertFlagPair(azuriteRun.Args, "-p", $"127.0.0.1:{lease.Ports.AzuriteTablePort}:10002");
 
-        var postgresRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("run") && c.Args.Contains(AgentDevSlotsCandidateHost.PostgresOf(lease.SlotId)));
+        var postgresRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("run") && c.Args.Contains(LocalSlotCandidateSandbox.PostgresOf(lease.SlotId)));
         AssertFlagPair(postgresRun.Args, "-p", $"127.0.0.1:{lease.Ports.PostgresPort}:5432");
 
-        var clickHouseRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("run") && c.Args.Contains(AgentDevSlotsCandidateHost.ClickHouseOf(lease.SlotId)));
+        var clickHouseRun = Assert.Single(runner.Calls, c => c.File == "docker" && c.Args.Contains("run") && c.Args.Contains(LocalSlotCandidateSandbox.ClickHouseOf(lease.SlotId)));
         AssertFlagPair(clickHouseRun.Args, "-p", $"127.0.0.1:{lease.Ports.ClickHousePort}:8123");
 
         // Dynamic port must never collide with live 5080/5081 or legacy 5190.
@@ -119,10 +119,10 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
 
         // Verify scrubbed environment: explicit CandidateSecrets + Aspire connection strings only.
         var env = host.LastRunEnvironment;
-        Assert.Equal(AgentDevSlotsCandidateHost.ContainerHomePath, env["HOME"]);
+        Assert.Equal(LocalSlotCandidateSandbox.ContainerHomePath, env["HOME"]);
         Assert.Equal("/dev/null", env["GIT_CONFIG_GLOBAL"]);
         Assert.Equal("1", env["GIT_CONFIG_NOSYSTEM"]);
-        Assert.Equal(AgentDevSlotsCandidateHost.ContainerIntoChatHomePath, env[CandidateWorkspace.Env(IntoChatOSNames.HomeKey)]);
+        Assert.Equal(LocalSlotCandidateSandbox.ContainerIntoChatHomePath, env[CandidateWorkspace.Env(IntoChatOSNames.HomeKey)]);
         Assert.Equal("explicit-candidate-openai-key", env[modelKeyName]);
 
         // Fresh master key (never host master key) and zero ambient secrets.
@@ -138,7 +138,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         // Aspire service connection strings point to slot-isolated databases.
         Assert.Contains(lease.PostgresDatabaseName, env[CandidateWorkspace.IntegrationVariable("postgres", "ConnectionString")], StringComparison.Ordinal);
         Assert.Contains(lease.ClickHouseDatabaseName, env[CandidateWorkspace.IntegrationVariable("clickhouse", "ConnectionString")], StringComparison.Ordinal);
-        Assert.Contains(AgentDevSlotsCandidateHost.AzuriteOf(lease.SlotId), env[CandidateWorkspace.IntegrationVariable("orleans", "GrainState")], StringComparison.Ordinal);
+        Assert.Contains(LocalSlotCandidateSandbox.AzuriteOf(lease.SlotId), env[CandidateWorkspace.IntegrationVariable("orleans", "GrainState")], StringComparison.Ordinal);
 
         await host.WaitHealthy("a1b2c3d", TimeSpan.FromSeconds(5), Ct);
 
@@ -161,7 +161,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             EnableWarmSlotReuse = true,
         };
         await using var pool = new CandidateSlotLeasePool(slotOptions, isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -183,7 +183,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.Equal(0, host.WarmReuseHits);
 
         var sidecarStartsAfterFirst = runner.Calls.Count(c =>
-            c.File == "docker" && c.Args.Contains("run") && c.Args.Contains($"{AgentDevSlotsCandidateHost.DevSlotLabelKey}.role=sidecar"));
+            c.File == "docker" && c.Args.Contains("run") && c.Args.Contains($"{LocalSlotCandidateSandbox.DevSlotLabelKey}.role=sidecar"));
         Assert.Equal(3, sidecarStartsAfterFirst);
 
         // Remove candidate 1 -> drops lease 1 DBs, deletes ephemeral home, keeps warm sidecars.
@@ -191,7 +191,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.False(Directory.Exists(home1));
         Assert.Contains(runner.Calls, c => c.File == "docker" && c.Args.Contains("exec") && c.Args.Any(a => a.Contains($"DROP DATABASE IF EXISTS \"{pgDb1}\"", StringComparison.Ordinal)));
         Assert.Contains(runner.Calls, c => c.File == "docker" && c.Args.Contains("exec") && c.Args.Any(a => a.Contains($"DROP DATABASE IF EXISTS {chDb1}", StringComparison.Ordinal)));
-        Assert.DoesNotContain(runner.Calls, c => c.File == "docker" && c.Args.Contains("rm") && c.Args.Contains(AgentDevSlotsCandidateHost.PostgresOf(lease1.SlotId)));
+        Assert.DoesNotContain(runner.Calls, c => c.File == "docker" && c.Args.Contains("rm") && c.Args.Contains(LocalSlotCandidateSandbox.PostgresOf(lease1.SlotId)));
 
         // Candidate 2 -> warm hit! Zero new sidecar containers, brand-new isolated DBs & home.
         await host.Run("222bbbb", Ct);
@@ -207,7 +207,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.NotEqual(grainContainer1, lease2.GrainStateContainerName);
 
         var sidecarStartsAfterSecond = runner.Calls.Count(c =>
-            c.File == "docker" && c.Args.Contains("run") && c.Args.Contains($"{AgentDevSlotsCandidateHost.DevSlotLabelKey}.role=sidecar"));
+            c.File == "docker" && c.Args.Contains("run") && c.Args.Contains($"{LocalSlotCandidateSandbox.DevSlotLabelKey}.role=sidecar"));
         Assert.Equal(3, sidecarStartsAfterSecond);
 
         await host.Remove("222bbbb", Ct);
@@ -226,7 +226,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             EnableWarmSlotReuse = true,
         };
         await using var pool = new CandidateSlotLeasePool(slotOptions, isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -261,7 +261,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             EnableWarmSlotReuse = true,
         };
         await using var pool = new CandidateSlotLeasePool(slotOptions, isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -297,7 +297,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             EnableWarmSlotReuse = false,
         };
         await using var pool = new CandidateSlotLeasePool(slotOptions, isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -313,8 +313,8 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         await host.Remove("ddd4444", Ct);
 
         Assert.Equal(0, pool.Snapshot().WarmCount);
-        Assert.Contains(runner.Calls, c => c.File == "docker" && c.Args.Contains("rm") && c.Args.Contains(AgentDevSlotsCandidateHost.PostgresOf(lease.SlotId)));
-        Assert.Contains(runner.Calls, c => c.File == "docker" && c.Args.Contains("network") && c.Args.Contains("rm") && c.Args.Contains(AgentDevSlotsCandidateHost.NetworkOf(lease.SlotId)));
+        Assert.Contains(runner.Calls, c => c.File == "docker" && c.Args.Contains("rm") && c.Args.Contains(LocalSlotCandidateSandbox.PostgresOf(lease.SlotId)));
+        Assert.Contains(runner.Calls, c => c.File == "docker" && c.Args.Contains("network") && c.Args.Contains("rm") && c.Args.Contains(LocalSlotCandidateSandbox.NetworkOf(lease.SlotId)));
     }
 
     [Fact]
@@ -333,7 +333,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
             EnableWarmSlotReuse = false,
         };
         await using var pool = new CandidateSlotLeasePool(slotOptions, isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -366,7 +366,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         await using var pool = new CandidateSlotLeasePool(
             new CandidateSlotPoolOptions { MaxSlots = 2, BasePort = 6500 },
             isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -382,7 +382,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
     }
 
     [Fact]
-    public async Task DockerDaemonUnavailable_AutomaticallyFallsBackToProcessCandidateHost()
+    public async Task DockerDaemonUnavailable_AutomaticallyFallsBackToCandidateProcesses()
     {
         var runner = new RecordingDockerRunner { DockerDaemonUnavailable = true };
         using var http = new HttpClient(new StaticOkHandler());
@@ -390,7 +390,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         var killed = false;
         var exited = false;
 
-        var fallbackHost = new ProcessCandidateHost(
+        var fallbackHost = new CandidateProcesses(
             runner,
             _ => Task.FromResult(_workdir),
             launcher: _ => new CandidateProcessHandle(
@@ -402,13 +402,12 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
                 kill: _ => { killed = true; exited = true; },
                 waitForExit: _ => Task.CompletedTask),
             http: http,
-            portAllocator: () => 5789,
             configuration: config);
 
         await using var pool = new CandidateSlotLeasePool(
             new CandidateSlotPoolOptions { MaxSlots = 2, BasePort = 6550 },
             isPortInUse: _ => false);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,
@@ -427,8 +426,9 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.Equal(1, host.ProcessFallbackCount);
         Assert.Single(runner.Calls, c => c.File == "docker" && c.Args is ["info", ..]);
         Assert.Equal("proc-f00ba12", running.Container);
-        Assert.Equal("http://127.0.0.1:5789", running.Endpoints.Ui);
-        Assert.Equal(0, pool.ActiveCount);
+        // The process takes its port from a lease of the same slot pool a dev slot would have used.
+        Assert.Equal("http://127.0.0.1:6550", running.Endpoints.Ui);
+        Assert.Equal(1, pool.ActiveCount);
 
         await host.WaitHealthy("f00ba12", TimeSpan.FromSeconds(5), Ct);
 
@@ -441,6 +441,7 @@ public sealed class AgentDevSlotsCandidateHostFacts : IDisposable
         Assert.Contains("f00ba12", orphans);
         Assert.False(host.IsUsingProcessFallback("f00ba12"));
         Assert.True(killed);
+        Assert.Equal(0, pool.ActiveCount);
 
         // No docker run or docker build calls were attempted.
         Assert.DoesNotContain(runner.Calls, c => c.File == "docker" && (c.Args.Contains("run") || c.Args.Contains("build")));
