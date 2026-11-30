@@ -23,7 +23,7 @@ internal sealed class ConversationMigrationService(
     public async Task<ConversationMigrationResult> MigrateLegacyAgentAsync(
         NeuronId conversationId,
         AccountId ownerAccount,
-        Func<NeuronId, IAgent>? resolveLegacyAgent = null,
+        Func<NeuronId, ILegacyAgent>? resolveLegacyAgent = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -43,7 +43,7 @@ internal sealed class ConversationMigrationService(
         var legacyId = new NeuronId(conversationId.Brain, AgentSignals.NeuronType, legacyPrefix + rawId);
         var oldAgent = resolveLegacyAgent is not null
             ? resolveLegacyAgent(legacyId)
-            : proxies?.Get<IAgent>(legacyId);
+            : proxies?.Get<ILegacyAgent>(legacyId);
         if (oldAgent is null)
         {
             return ConversationMigrationResult.NothingToMigrate;

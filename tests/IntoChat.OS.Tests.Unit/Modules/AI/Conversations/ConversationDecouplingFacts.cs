@@ -194,31 +194,17 @@ public sealed class ConversationDecouplingFacts
         await os.Idle();
     }
 
-    private sealed class StubLegacyAgent(AgentState state, AiMessage[]? transcript = null) : IAgent
+    private sealed class StubLegacyAgent(AgentState state, AiMessage[]? transcript = null) : ILegacyAgent
     {
         public int TranscriptCalls { get; private set; }
-        public Task Configure(AgentDefinition definition, long expectedRevision) => throw new NotSupportedException();
-        public IAsyncEnumerable<AgentTurnEvent> Run(AgentTurn turn, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string> Start(AgentTurn turn, string? flowId = null) => throw new NotSupportedException();
-        public Task Cancel() => throw new NotSupportedException();
-        public Task CancelRun(string runId) => throw new NotSupportedException();
         public Task<AgentState> Read() => Task.FromResult(state);
         public Task<AiMessage[]> Transcript() { TranscriptCalls++; return Task.FromResult(transcript ?? []); }
-        public Task Clear() => throw new NotSupportedException();
-        public Task Post(string text, string id) => throw new NotSupportedException();
     }
 
-    private sealed class FailingLegacyAgent : IAgent
+    private sealed class FailingLegacyAgent : ILegacyAgent
     {
-        public Task Configure(AgentDefinition definition, long expectedRevision) => throw new NotSupportedException();
-        public IAsyncEnumerable<AgentTurnEvent> Run(AgentTurn turn, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string> Start(AgentTurn turn, string? flowId = null) => throw new NotSupportedException();
-        public Task Cancel() => throw new NotSupportedException();
-        public Task CancelRun(string runId) => throw new NotSupportedException();
         public Task<AgentState> Read() => throw new InvalidOperationException("Simulated legacy store failure.");
         public Task<AiMessage[]> Transcript() => throw new NotSupportedException();
-        public Task Clear() => throw new NotSupportedException();
-        public Task Post(string text, string id) => throw new NotSupportedException();
     }
 
     public interface IStubConversationEmitter

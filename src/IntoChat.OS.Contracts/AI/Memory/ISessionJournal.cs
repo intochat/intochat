@@ -135,9 +135,6 @@ public interface ISessionJournal
     [Description("Finalize an existing Session N block on wrap-up without creating a new block.")]
     Task<SessionJournalBlock> FinalizeSession(int? sessionNumber = null, string? date = null, string[]? openThreads = null);
 
-    [Description("Subscribe this journal to TurnCompleted signals from an agent in the same brain.")]
-    Task FollowAgent(string agentKey);
-
     [ReadOnlyCall, Interleaves]
     Task<SessionJournalDay?> ReadDay(string? date = null);
 

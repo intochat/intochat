@@ -31,9 +31,9 @@ public sealed record AgentRun(
     string? Error = null)
 {
     public AgentToolCall[] ToolCalls { get; init; } = [];
-    // Recorded by IAgent.Post: an assistant-only entry with no user turn and no model call.
+    // An assistant-only entry with no user turn and no model call (a post).
     public bool Posted { get; init; }
-    // The flow that started this run through IAgent.Start, if any.
+    // The flow that started this run, if any.
     public string? FlowId { get; init; }
     // The request trace the run started under; null when the turn arrived outside a trace.
     public string? TraceId { get; init; }
@@ -41,7 +41,7 @@ public sealed record AgentRun(
     public AgentFailure Failure { get; init; }
 }
 
-// Transcript is read through IAgent.Transcript; it is too large to ride along on every read.
+// The transcript is read on its own; it is too large to ride along on every read.
 public sealed record AgentState(
     long Revision,
     AgentDefinition Definition,

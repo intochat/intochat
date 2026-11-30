@@ -170,7 +170,6 @@ public sealed class TurnRunnerHydrateFacts
         public Task<SessionJournalBlock> OpenSession(string? conversationId = null, string? goal = null, string? projectBrief = null, string? date = null) => throw new NotSupportedException();
         public Task<SessionJournalBlock> RecordMilestone(SessionMilestone milestone) => throw new NotSupportedException();
         public Task<SessionJournalBlock> FinalizeSession(int? sessionNumber = null, string? date = null, string[]? openThreads = null) => throw new NotSupportedException();
-        public Task FollowAgent(string agentKey) => throw new NotSupportedException();
         public Task<SessionJournalDay?> ReadDay(string? date = null) => throw new NotSupportedException();
         public Task<string[]> ListDates() => throw new NotSupportedException();
     }

@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Memory;
 
 namespace IntoChat.OS.Modules.AI.Tests.Unit;
@@ -101,44 +100,5 @@ public sealed class SessionJournalFacts
         Assert.False(todayView.IsPriorDay);
         Assert.Equal("2026-11-19", todayView.SourceDate);
         Assert.Equal(["Check production traces"], todayView.OpenThreads);
-    }
-
-    [Fact]
-    public async Task FollowAgentAutoCapturesTurnCompletedSignalsAcrossRestart()
-    {
-        using var person = AsPerson();
-        await using var os = TestOS.Local(options => options.Start = new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero));
-        os.Register<SessionJournalNeuron>();
-        os.Register<StubTurnPublisherNeuron>();
-
-        var journal = os.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(TestBrain));
-        await journal.FollowAgent("conv/alpha");
-
-        var publisher = os.Get<IStubTurnPublisher>(new NeuronId(TestBrain, AgentSignals.NeuronType, "conv/alpha"));
-        await publisher.EmitCompleted(
-            $"{TestBrain.Value}/conv/alpha",
-            "run-1",
-            "Deliverable: docs/architecture.md\nDecision: Use concrete arrays in state\nOpen thread: Add browser E2E test");
-        await os.Idle();
-        await os.Restart();
-
-        var day = await os.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(TestBrain)).ReadDay("2026-11-19");
-        Assert.NotNull(day);
-        var session = Assert.Single(day.Sessions);
-        Assert.Contains(session.Deliverables, d => d.Contains("docs/architecture.md", StringComparison.Ordinal));
-        Assert.Contains(session.Decisions, d => d.Contains("concrete arrays", StringComparison.Ordinal));
-        Assert.Contains(session.OpenThreads, t => t.Contains("browser E2E", StringComparison.Ordinal));
-    }
-
-    public interface IStubTurnPublisher
-    {
-        Task EmitCompleted(string agentId, string runId, string reply);
-    }
-
-    [DigitalBrain.Neurons.Neuron(AgentSignals.NeuronType)]
-    private sealed class StubTurnPublisherNeuron : DigitalBrain.Neurons.Neuron, IStubTurnPublisher
-    {
-        public Task EmitCompleted(string agentId, string runId, string reply)
-            => Publish(new TurnCompleted(agentId, runId, reply));
     }
 }
