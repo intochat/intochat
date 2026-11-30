@@ -26,7 +26,7 @@ internal sealed partial class PrReviewFlow : Flow<PrReviewState>, IFlowStarter
     public const string ConfirmationKind = "review.pr.submit";
     private const string PlanPrefix = "app:pr-review";
 
-    public static readonly TimeSpan ApprovalWindow = EngineerPipelineStages.DefaultApprovalWindow;
+    public static readonly TimeSpan ApprovalWindow = EngineerRunPorts.DefaultApprovalWindow;
 
     public static readonly string[] Names =
     [
@@ -35,7 +35,7 @@ internal sealed partial class PrReviewFlow : Flow<PrReviewState>, IFlowStarter
         "submit",
     ];
 
-    internal static readonly JsonSerializerOptions Json = EngineerPipelineStages.Json;
+    internal static readonly JsonSerializerOptions Json = EngineerRunPorts.Json;
 
     protected override IReadOnlyList<string> Steps => Names;
 
@@ -46,7 +46,7 @@ internal sealed partial class PrReviewFlow : Flow<PrReviewState>, IFlowStarter
         return Start(title, owner, parentFlowId, initial);
     }
 
-    public Task<FlowHead> Head() => Task.FromResult(EngineerPipelineStages.BuildHead(
+    public Task<FlowHead> Head() => Task.FromResult(EngineerRunPorts.BuildHead(
         Names,
         State.Owner,
         State.TraceId,
@@ -108,7 +108,7 @@ internal sealed partial class PrReviewFlow : Flow<PrReviewState>, IFlowStarter
     public static string BuildPlanId(string repository, int number, string headSha)
     {
         var runKey = string.Create(CultureInfo.InvariantCulture, $"{repository}#{number}");
-        return EngineerPipelineStages.BuildPlanId(PlanPrefix, runKey, headSha);
+        return EngineerRunPorts.BuildPlanId(PlanPrefix, runKey, headSha);
     }
 
     public static ReviewFinding[] FilterModelFindings(IEnumerable<ReviewFinding>? modelFindings)

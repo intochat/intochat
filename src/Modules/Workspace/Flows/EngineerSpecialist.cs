@@ -12,6 +12,9 @@ internal static class EngineerSpecialist
 {
     public const string Handle = "@engineer";
 
+    // The status a candidate has once its seat asked for approval and every gate passed for its head commit.
+    public const string Ready = "ready";
+
     // The conversation each candidate's seat talks on: {brain}/flow-conv/{runKey}/w{n}.
     public const string ConversationPrefix = "flow-conv/";
 
@@ -50,4 +53,16 @@ internal static class EngineerSpecialist
         A refused call names the gate that is not met: meet it, never work around it. A person ratifies plans and approves publishing.
         End your turn with a one-sentence summary of what changed.
         """;
+}
+
+// Configured under IntoChatOS:Coder. EscalateToFrontier switches the one reseat on a frontier model off.
+internal sealed class EngineerSpecialistOptions
+{
+    public bool EscalateToFrontierOnRepeatedFailure { get; init; } = true;
+
+    public static EngineerSpecialistOptions Bind(global::Microsoft.Extensions.Configuration.IConfiguration? configuration)
+        => new()
+        {
+            EscalateToFrontierOnRepeatedFailure = !bool.TryParse(configuration?["IntoChatOS:Coder:EscalateToFrontier"], out var escalate) || escalate,
+        };
 }
