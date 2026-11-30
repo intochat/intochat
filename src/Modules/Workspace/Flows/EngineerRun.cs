@@ -187,6 +187,14 @@ internal sealed record EngineerRun
     [JsonIgnore]
     public int SelectedCandidateIndex => SelectedInstanceIndex;
 
+    // The run holds a drafted plan that a person has to ratify before any seat works.
+    [JsonIgnore]
+    public bool AwaitsPlanRatification => RequirePlanRatification && Plan is not null && RatifiedPlan is not { Ratified: true };
+
+    // The run asked a person to approve a commit and has not published it yet.
+    [JsonIgnore]
+    public bool AwaitsApproval => Approval is { PlanId.Length: > 0 } && string.IsNullOrWhiteSpace(Publication?.PushedRef);
+
     [JsonIgnore]
     public bool IsInitialized => Repository is not null && !string.IsNullOrWhiteSpace(Goal);
 

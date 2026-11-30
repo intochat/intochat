@@ -147,6 +147,7 @@ internal sealed class ConfinedWorkTreeSandbox
     {
         if (string.IsNullOrEmpty(oldText)) { throw new ArgumentException("old_text must not be empty."); }
         var (rel, full) = ResolveConfinedPath(relativePath, requireWriteAllowed: true, allowDirectory: false);
+        EnforceOwnedPath(rel);
         if (!File.Exists(full)) { throw new FileNotFoundException($"File '{rel}' does not exist."); }
 
         EnforceMaxTouchedBudget(rel);
@@ -176,12 +177,22 @@ internal sealed class ConfinedWorkTreeSandbox
     public async Task<string> WriteFileAsync(string relativePath, string content, CancellationToken ct)
     {
         var (rel, full) = ResolveConfinedPath(relativePath, requireWriteAllowed: true, allowDirectory: false);
+        EnforceOwnedPath(rel);
         EnforceMaxTouchedBudget(rel);
         var dir = Path.GetDirectoryName(full);
         if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); }
         await File.WriteAllTextAsync(full, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), ct).ConfigureAwait(false);
         _touched.Add(rel);
         return JsonSerializer.Serialize(new FileActionPayload(true, rel, "written"), CatalogAotJsonContext.Relaxed.FileActionPayload);
+    }
+
+    // A slice writes only inside its owned paths; with none named, the change policy alone confines the write.
+    private void EnforceOwnedPath(string rel)
+    {
+        if (_sliceOwnedPaths is { Length: > 0 })
+        {
+            InoCodeOrchestrator.EnsureWithinSliceOwnership(rel, _sliceOwnedPaths);
+        }
     }
 
     private void EnforceMaxTouchedBudget(string rel)
