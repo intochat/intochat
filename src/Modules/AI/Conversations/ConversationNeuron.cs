@@ -269,7 +269,7 @@ internal sealed class ConversationNeuron(
             }
 
             var ownerAccount = CallerAccount();
-            var migrated = await migrationService.MigrateLegacyAgentAsync(Id, ownerAccount, Context.Get<IAgent>);
+            var migrated = await migrationService.MigrateLegacyAgentAsync(Id, ownerAccount, Context.Get<ILegacyAgent>);
             if (migrated.Status == ConversationMigrationStatus.Failed) { return; }
             if (migrated.Status == ConversationMigrationStatus.NothingToMigrate)
             {

@@ -219,14 +219,15 @@ public sealed class ZeroLegacyShimsFacts : E2ETestBase
     }
 
     [Fact]
-    public void T1_F05_TC03_AgentNeuron_ContainsNoIWorkContinuation()
+    public void T1_F05_TC03_LegacyAgentNeuron_IsAReaderWithNoRunLane()
     {
-        var path = Path.Combine(SrcDir, "Modules", "AI", "Agents", "AgentNeuron.cs");
-        Assert.True(File.Exists(path), $"AgentNeuron.cs must exist at expected path: {path}");
+        var path = Path.Combine(SrcDir, "Modules", "AI", "Agents", "LegacyAgentNeuron.cs");
+        Assert.True(File.Exists(path), $"LegacyAgentNeuron.cs must exist at expected path: {path}");
 
         var text = File.ReadAllText(path);
         Assert.DoesNotContain("IWorkContinuation", text);
-        Assert.DoesNotContain("_continuationHeld", text);
+        Assert.DoesNotContain("InterleavingRunHost", text);
+        Assert.DoesNotContain("IAgentDriver", text);
     }
 
     [Fact]

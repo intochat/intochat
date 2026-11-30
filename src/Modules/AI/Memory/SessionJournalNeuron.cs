@@ -4,7 +4,6 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.State;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using DigitalBrain.Capabilities.Secrets;
 
 namespace IntoChat.OS.Modules.AI.Memory;
@@ -164,26 +163,6 @@ internal sealed partial class SessionJournalNeuron(ISecretRedactor? redactor = n
         return finalized;
     }
 
-    public async Task FollowAgent(string agentKey)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(agentKey);
-        var relative = NormalizeAgentKey(agentKey);
-        await Context.Wires.Ensure<TurnCompleted>(new NeuronId(Id.Brain, AgentSignals.NeuronType, relative)).ConfigureAwait(true);
-    }
-
-    [On]
-    public async Task OnTurnCompleted(TurnCompleted signal)
-    {
-        ArgumentNullException.ThrowIfNull(signal);
-        if (string.IsNullOrWhiteSpace(signal.Reply))
-        {
-            return;
-        }
-
-        var milestone = ExtractMilestoneFromTurn(signal.AgentId, userText: null, signal.Reply);
-        await RecordMilestone(milestone).ConfigureAwait(true);
-    }
-
     public Task<SessionJournalDay?> ReadDay(string? date = null)
     {
         var targetDate = string.IsNullOrWhiteSpace(date) ? FormatDate(Context.Time.GetUtcNow()) : date.Trim();
@@ -309,13 +288,6 @@ internal sealed partial class SessionJournalNeuron(ISecretRedactor? redactor = n
                 static d => !IsoDatePattern().IsMatch(d) || !DateOnly.TryParseExact(d, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _),
                 $"Date '{trimmed}' must use YYYY-MM-DD format."));
         return trimmed;
-    }
-
-    private string NormalizeAgentKey(string agentKey)
-    {
-        var trimmed = agentKey.Trim();
-        var prefix = Id.Brain.Value + "/";
-        return trimmed.StartsWith(prefix, StringComparison.Ordinal) ? trimmed[prefix.Length..] : trimmed;
     }
 
     private async Task<string> MaskAsync(string text)

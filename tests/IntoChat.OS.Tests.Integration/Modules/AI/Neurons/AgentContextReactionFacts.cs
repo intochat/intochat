@@ -8,9 +8,9 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using DigitalBrain.Capabilities.Secrets;
@@ -18,8 +18,8 @@ using DigitalBrain.Runtime.Http.Surface;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 
-// The agent follows the contexts it lists and blocks on a trusted interrupt. A turn needs the model loop, which reaches
-// contexts through the silo's grain factory, so these facts run on the silo runtime only.
+// A conversation follows the contexts its agents list and blocks on a trusted interrupt. A turn needs the model loop, which
+// reaches contexts through the silo's grain factory, so these facts run on the silo runtime only.
 public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture<AiFixture>
 {
     private static readonly TimeSpan Within = TimeSpan.FromSeconds(20);
@@ -30,91 +30,65 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
         var ct = TestContext.Current.CancellationToken;
         await using var runtime = await Start(ct);
         using var person = runtime.As(Who.Person);
-        var (agent, id) = await Agent(runtime, "cancel");
+        var conversation = await Conversation(runtime, ContextKeys.Of(runtime.Brain.Value, "cancel"));
 
-        var runId = await agent.Start(Turn("hello"));
-        await runtime.WaitForSignals<TurnProgressed>(id, 1, Within, ct);
+        await conversation.Say("hello");
+        await Until(conversation, view => view.Active is not null, ct);
         await Interrupt(runtime, "cancel", ct);
 
-        var failed = Assert.Single(await runtime.WaitForSignals<TurnFailed>(id, 1, Within, ct));
-        Assert.Equal((runId, true), (failed.RunId, failed.Cancelled));
-        var state = await Until(agent, state => state.Blocked && state.ActiveRun is null, ct);
-        Assert.Equal(AgentRunStatus.Cancelled, Assert.Single(state.Runs).Status);
-        Assert.True(Assert.Single(await runtime.WaitForSignals<AgentBlocked>(id, 1, Within, ct)).Blocked);
-        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => agent.Start(Turn("again")));
+        var view = await Until(conversation, view => view.Blocked && view.Active is null && view.Runs.Length > 0, ct);
+        Assert.Equal(AgentRunStatus.Cancelled, Assert.Single(view.Runs).Status);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => conversation.Say("again"));
         Assert.Equal("Blocked: halt now", refused.Message);
     }
 
     [Fact]
-    public async Task ARelativeContextKeyBlocksTheAgent()
+    public async Task ARelativeContextKeyBlocksTheConversation()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var runtime = await Start(ct);
         using var person = runtime.As(Who.Person);
-        var agent = runtime.Get<IAgent>(runtime.Id("agent", "agents/react-relative"));
-        await agent.Configure(new() { Contexts = ["context/relative-x"] }, 0);
+        var conversation = await Conversation(runtime, "context/relative-x");
 
         await Interrupt(runtime, "relative-x", ct);
-        Assert.True((await Until(agent, state => state.Blocked, ct)).Blocked);
+        Assert.True((await Until(conversation, view => view.Blocked, ct)).Blocked);
 
         using (runtime.Edge.EnterKernel(runtime.Brain)) { await runtime.Get<IAgentContext>(ContextId(runtime, "relative-x")).Remove("stop"); }
-        Assert.False((await Until(agent, state => !state.Blocked, ct)).Blocked);
+        Assert.False((await Until(conversation, view => !view.Blocked, ct)).Blocked);
     }
 
     [Fact]
-    public async Task RemovingTheInterruptUnblocks()
+    public async Task AnInterruptSetBeforeTheAgentIsSeatedBlocks()
     {
-        var ct = TestContext.Current.CancellationToken;
-        await using var runtime = await Start(ct);
-        using var person = runtime.As(Who.Person);
-        var (agent, id) = await Agent(runtime, "unblock");
-        await Interrupt(runtime, "unblock", ct);
-        await Until(agent, state => state.Blocked, ct);
-
-        using (runtime.Edge.EnterKernel(runtime.Brain)) { await runtime.Get<IAgentContext>(ContextId(runtime, "unblock")).Remove("stop"); }
-
-        await Until(agent, state => !state.Blocked, ct);
-        var signals = await runtime.WaitForSignals<AgentBlocked>(id, 2, Within, ct);
-        Assert.Equal([true, false], signals.Select(signal => signal.Blocked));
-        var runId = await agent.Start(Turn("hello"));
-        Assert.Equal(runId, (await agent.Read()).ActiveRun?.RunId);
-        await agent.Cancel();
-    }
-
-    [Fact]
-    public async Task BlockedIsRecomputedOnActivation()
-    {
-        // The fixture has no silo restart, so this asserts the stored flag follows the contexts without a turn.
         var ct = TestContext.Current.CancellationToken;
         await using var runtime = await Start(ct);
         using var person = runtime.As(Who.Person);
         await Interrupt(runtime, "recompute", ct);
-        var (agent, _) = await Agent(runtime, "recompute");
-        Assert.True((await agent.Read()).Blocked);
+        var conversation = await Conversation(runtime, ContextKeys.Of(runtime.Brain.Value, "recompute"));
+        Assert.True((await Until(conversation, view => view.Blocked, ct)).Blocked);
 
         using (runtime.Edge.EnterKernel(runtime.Brain)) { await runtime.Get<IAgentContext>(ContextId(runtime, "recompute")).Remove("stop"); }
 
-        Assert.False((await Until(agent, state => !state.Blocked, ct)).Blocked);
+        Assert.False((await Until(conversation, view => !view.Blocked, ct)).Blocked);
     }
 
-    private static async Task<AgentState> Until(IAgent agent, Func<AgentState, bool> done, CancellationToken ct)
+    private static async Task<ConversationView> Until(IConversation conversation, Func<ConversationView, bool> done, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(Within);
         while (true)
         {
-            var state = await agent.Read();
-            if (done(state)) { return state; }
+            var view = await conversation.Read();
+            if (done(view)) { return view; }
             await Task.Delay(50, limit.Token);
         }
     }
 
-    private static async Task<(IAgent Agent, NeuronId Id)> Agent(INeuronRuntime runtime, string name)
+    private static async Task<IConversation> Conversation(INeuronRuntime runtime, string context)
     {
-        var id = runtime.Id("agent", "agents/react-" + name);
-        var agent = runtime.Get<IAgent>(id);
-        await agent.Configure(new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, name)] }, 0);
-        return (agent, id);
+        var conversation = runtime.Get<IConversation>(runtime.Id(IConversation.Type, IConversation.KeyOf(ConversationId.New())));
+        await conversation.Seat("ino", new AgentDefinition { Contexts = [context] });
+        return conversation;
     }
 
     private static Task Interrupt(INeuronRuntime runtime, string name, CancellationToken ct) => Task.Run(async () =>
@@ -124,8 +98,6 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
     }, ct);
 
     private static NeuronId ContextId(INeuronRuntime runtime, string name) => runtime.Id("agent-context", "context/" + name);
-
-    private static AgentTurn Turn(string text) => new(new AiMessage("user", [new AiText(text)]));
 
     // Streams a first word, then waits until the run is cancelled.
     private static async IAsyncEnumerable<ChatResponseUpdate> Endless(IReadOnlyList<ChatMessage> messages, ChatOptions? options, [EnumeratorCancellation] CancellationToken ct)
@@ -144,6 +116,7 @@ public sealed class AgentContextReactionFacts(AiFixture fixture) : IClassFixture
             services.AddSingleton<ISecretRedactor, NoSecrets>();
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
+            services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(DefaultAgentId: "ino"));
         });
 
     private sealed class NoProviders : IAiCredentials

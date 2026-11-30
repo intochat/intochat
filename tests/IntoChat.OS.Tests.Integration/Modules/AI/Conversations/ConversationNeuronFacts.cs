@@ -268,56 +268,6 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
     }
 
     [Fact]
-    public async Task AnOldInoConversationIsImportedOnFirstRead()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var turn = 0;
-        var client = new StubChatClient((_, _, _) =>
-            Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, ++turn == 1 ? "r1" : "r2"))));
-
-        await using var runtime = await Start(client, ct);
-        using var person = runtime.As(Who.Person);
-        var convId = ConversationId.New();
-        var oldAgentId = runtime.Id("agent", "ino/conversations/" + convId.Value);
-        var oldAgent = runtime.Get<IAgent>(oldAgentId);
-
-        await oldAgent.Start(AgentTurn.Text("one"));
-        await runtime.WaitForSignals<TurnCompleted>(oldAgentId, 1, Within, ct);
-        await oldAgent.Start(AgentTurn.Text("two"));
-        await runtime.WaitForSignals<TurnCompleted>(oldAgentId, 2, Within, ct);
-
-        var conversation = runtime.Get<IConversation>(runtime.Id(IConversation.Type, IConversation.KeyOf(convId)));
-        var view = await conversation.Read();
-
-        Assert.Equal(["one", "r1", "two", "r2"], view.Entries.OfType<Said>().Select(s => s.Text));
-        Assert.Equal(2, view.Runs.Length);
-    }
-
-    [Fact]
-    public async Task ImportLeavesTheOldAgentUntouched()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var writes = new CountingAgentWrites();
-        await using var runtime = await Start(StubChatClient.Replying("old reply"), ct, agentWrites: writes);
-        using var person = runtime.As(Who.Person);
-        var convId = ConversationId.New();
-        var oldAgentId = runtime.Id("agent", "ino/conversations/" + convId.Value);
-        var oldAgent = runtime.Get<IAgent>(oldAgentId);
-
-        await oldAgent.Start(AgentTurn.Text("legacy prompt"));
-        await runtime.WaitForSignals<TurnCompleted>(oldAgentId, 1, Within, ct);
-        var before = await oldAgent.Read();
-        writes.Reset();
-
-        var conversation = runtime.Get<IConversation>(runtime.Id(IConversation.Type, IConversation.KeyOf(convId)));
-        var view = await conversation.Read();
-
-        Assert.Equal(["legacy prompt", "old reply"], view.Entries.OfType<Said>().Select(s => s.Text));
-        Assert.Equal(0, writes.Count);
-        Assert.Equal(before.Version, (await oldAgent.Read()).Version);
-    }
-
-    [Fact]
     public async Task AnInterruptBlocksAndItsRemovalUnblocks()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -849,7 +799,6 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         StubChatClient client,
         CancellationToken ct,
         string? secret = null,
-        AgentWrites? agentWrites = null,
         bool wireSurface = false)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
@@ -878,10 +827,6 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
             {
                 services.AddSingleton<ISecretRedactor, NoSecrets>();
             }
-            if (agentWrites is not null)
-            {
-                services.AddSingleton(agentWrites);
-            }
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
             services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(
@@ -889,18 +834,6 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
                 LegacyAgentKeyPrefix: "ino/conversations/",
                 AllowedInviteSurfaces: ["app.ino", "app.friends"]));
         });
-
-    private sealed class CountingAgentWrites : AgentWrites
-    {
-        private int _count;
-        public int Count => Volatile.Read(ref _count);
-        public void Reset() => Interlocked.Exchange(ref _count, 0);
-        public override Task Before(AgentStorage next)
-        {
-            Interlocked.Increment(ref _count);
-            return Task.CompletedTask;
-        }
-    }
 
     private sealed class StaticSecretSource(params string[] secrets) : ISecretValueSource
     {

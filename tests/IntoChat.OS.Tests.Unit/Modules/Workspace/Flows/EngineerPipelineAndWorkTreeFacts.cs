@@ -2088,7 +2088,6 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         public Task<SessionJournalBlock> FinalizeSession(int? sessionNumber = null, string? date = null, string[]? openThreads = null)
             => Task.FromResult(new SessionJournalBlock { SessionNumber = sessionNumber ?? 1, Status = SessionBlockStatus.Finalized });
 
-        public Task FollowAgent(string agentKey) => Task.CompletedTask;
 
         public Task<SessionJournalDay?> ReadDay(string? date = null) => Task.FromResult<SessionJournalDay?>(null);
 

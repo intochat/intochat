@@ -102,7 +102,7 @@ internal sealed class NativeSliceWorker(
             : "Confine all writes within the repository policy.";
         var memorySection = string.IsNullOrWhiteSpace(work.HydratedContext) ? string.Empty : $"\nShared Hydrated Brain Context (<3KB):\n{work.HydratedContext}\n";
         var systemPrompt = $"""
-            You are {work.AgentKey}, an autonomous parallel AgentNeuron slice worker inside InoNativeHarness.
+            You are {work.AgentKey}, an autonomous parallel slice worker inside InoNativeHarness.
             {work.Policy.Describe()}
             {ownedSummary}
             {memorySection}
