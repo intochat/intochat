@@ -96,7 +96,7 @@ internal static class FlutterClientTargets
         IResourceBuilder<ExecutableResource>? web = null;
         if (!HasTarget(WebResourceName))
         {
-            web = AddWebClientTarget(appHost, uiDir, parentResource, flutterCommand, effectiveOptions, presenceDefines, getKernelEndpoint);
+            web = AddWebClientTarget(appHost, uiDir, parentResource, flutterCommand, effectiveOptions, getKernelEndpoint);
         }
 
         string? resolvedDevice = null;
@@ -192,14 +192,15 @@ internal static class FlutterClientTargets
 
     // A browser reads no process environment, so the web target gets what RunWebApp gives its host: a fixed
     // Aspire endpoint the server binds, and web/config.json carrying the kernel URL, written before each start.
-    // The kernel's CORS origin for this endpoint is added by ShellHostingExtensions.
+    // The kernel's CORS origin for this endpoint is added by ShellHostingExtensions. It never gets the presence defines: a
+    // web build compiles every define into main.dart.js, which any local process can read from the loopback port. The
+    // person signs in through the kernel instead, as on any browser.
     private static IResourceBuilder<ExecutableResource> AddWebClientTarget(
         IDistributedApplicationBuilder appHost,
         string uiDir,
         IResource parentResource,
         string flutterCommand,
         FlutterHostOptions options,
-        string? presenceDefines,
         Func<EndpointReference?>? getKernelEndpoint)
     {
         var webDirectory = FlutterHostLaunch.ResolveWebPackageDirectory(uiDir) ?? uiDir;
@@ -230,10 +231,6 @@ internal static class FlutterClientTargets
                 context.Args.Add("--release");
                 context.Args.Add($"--web-hostname={ShellNames.FlutterWebHostname}");
                 context.Args.Add(ReferenceExpression.Create($"--web-port={endpoint.Property(EndpointProperty.TargetPort)}"));
-                if (!string.IsNullOrWhiteSpace(presenceDefines))
-                {
-                    context.Args.Add(presenceDefines);
-                }
             })
             .OnBeforeResourceStarted((_, _, ct) => File.WriteAllTextAsync(
                 configPath,
