@@ -1,7 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
+using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Confirmation;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using DigitalBrain.Flows;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
@@ -119,7 +123,8 @@ internal sealed class EngineerRunsKit : IDisposable
         IWorkspaceSandbox buildVerifier,
         ILiveVerifier? liveVerifier,
         EngineerSpecialistScript? specialist = null,
-        IEngineerPlanner? planner = null) : BothRuntimesFixture
+        IEngineerPlanner? planner = null,
+        IIdentityClient? identity = null) : BothRuntimesFixture
     {
         // The Engineer specialist runs on the shared agent engine, so the AI module and its conversations are hosted with the catalog.
         protected override IReadOnlyList<Type> Modules =>
@@ -150,8 +155,46 @@ internal sealed class EngineerRunsKit : IDisposable
             if (liveVerifier is not null) { services.AddSingleton(liveVerifier); }
             else { services.AddSingleton<ILiveVerifier, EngineerLiveVerifier>(); }
             services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
+            if (identity is not null) { services.AddSingleton(identity); }
             services.AddEngineering();
         }
+    }
+
+    // The identity module as far as an engineering run asks it: who verifiably owns the brain. Nothing else is answered.
+    internal sealed class BrainOwnerIdentity(string brain, string ownerPrincipal) : IIdentityClient
+    {
+        private Account Owner => new() { AccountId = "acct-" + ownerPrincipal, Name = ownerPrincipal, OwnerPrincipalId = ownerPrincipal };
+
+        public Task<Account?> OwnerOfBrain(string brainId) => Task.FromResult(brainId == brain ? Owner : null);
+
+        public Task<Member?> Membership(string brainScopeId, string principalId)
+            => Task.FromResult(brainScopeId == brain && principalId == ownerPrincipal
+                ? new Member { PrincipalId = ownerPrincipal, AccountId = Owner.AccountId, BrainId = brain, Role = MemberRole.Owner, DisplayName = ownerPrincipal }
+                : null);
+
+        public Task<Account?> ReadAccount(string accountId) => throw Unasked();
+        public Task EnsureAccount(Account account) => throw Unasked();
+        public Task<BrainProvision> CreateBrain(string accountId, string principalId, string operationId, string displayName, BrainKind kind) => throw Unasked();
+        public Task<BrainProvision> EnsureBrain(Member owner) => throw Unasked();
+        public Task<BrainProvision> ProvisionOwner(Member owner) => throw Unasked();
+        public Task<bool> IsRegistered(string principalId) => throw Unasked();
+        public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName) => throw Unasked();
+        public Task<BrainProvision?> CompleteRegistration(string principalId) => throw Unasked();
+        public Task<BrainEntry[]> BrainsOf(string principalId) => throw Unasked();
+        public Task<BrainKind> KindOf(string brainScopeId) => throw Unasked();
+        public Task<bool> BrainExists(string brainScopeId) => throw Unasked();
+        public Task<Member?> EnsureMember(Member member) => throw Unasked();
+        public Task RemoveMember(string brainScopeId, string accountId) => throw Unasked();
+        public Task RemovePrincipalMember(string brainScopeId, string principalId) => throw Unasked();
+        public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => throw Unasked();
+        public Task<Grant[]> ListGrants(string brainScopeId) => throw Unasked();
+        public Task<Grant> GrantAsOwner(string brainId, Grant grant) => throw Unasked();
+        public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => throw Unasked();
+        public Task RevokeAsOwner(string brainId, string grantId) => throw Unasked();
+        [Obsolete("Use RevokeAsOwner with grantId")]
+        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw Unasked();
+
+        private static NotSupportedException Unasked() => new("an engineering run asks the identity module only who owns the brain");
     }
 
     // What @engineer writes when it implements the goal on one candidate; each candidate differs by a comment so two worktrees make

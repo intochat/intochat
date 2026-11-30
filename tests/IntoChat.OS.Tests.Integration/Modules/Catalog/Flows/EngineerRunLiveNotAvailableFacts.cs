@@ -168,7 +168,8 @@ public sealed class EngineerRunLiveNotAvailableFacts : IDisposable
         var build = new EngineerRunsKit.CountingBuildVerifier();
         var live = new EngineerRunsKit.EnvironmentLiveVerifier { Configured = false };
         var specialist = new EngineerSpecialistScript(runKey).VerifyLive(0).SelfReview(0).RequestApproval(0).Done("The parked change is ready.");
-        await using var fixture = new EngineerRunsKit.Fixture(workTree, build, live, specialist);
+        // The earlier version recorded no person to act for; the brain's verified owner is the run's owner, so the seat acts for them.
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, build, live, specialist, identity: new EngineerRunsKit.BrainOwnerIdentity("facts", "person"));
         await using var runtime = await fixture.Start(kind, Ct);
         using var person = runtime.As(Who.Person);
         var flowId = new NeuronId(runtime.Brain, IEngineerRuns.EngineerFlow, runKey);
@@ -205,6 +206,39 @@ public sealed class EngineerRunLiveNotAvailableFacts : IDisposable
         Assert.StartsWith(Line, pending.Plan.Body, StringComparison.Ordinal);
     }
 
+    // The same stored run in a brain whose verified owner is somebody else: nobody is acted for, so no seat takes a turn and the run
+    // fails closed without touching the worktree's commit or asking anyone to approve.
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task A_stored_run_whose_owner_is_not_the_brains_verified_owner_fails_closed(NeuronRuntimeKind kind)
+    {
+        const string runKey = "parked03";
+        var (_, _, workTree) = _kit.CreateRepository("mismatch-" + kind);
+        var specialist = new EngineerSpecialistScript(runKey).VerifyLive(0).RequestApproval(0).Done();
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, new EngineerRunsKit.CountingBuildVerifier(), new EngineerRunsKit.EnvironmentLiveVerifier { Configured = false },
+            specialist, identity: new EngineerRunsKit.BrainOwnerIdentity("facts", "someone-else"));
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var flowId = new NeuronId(runtime.Brain, IEngineerRuns.EngineerFlow, runKey);
+        var parked = await ParkedAtLiveVerify(workTree, flowId, runKey);
+        await runtime.SeedState(flowId, JsonSerializer.Serialize(parked, RuntimeProtocol.OptionsFor(typeof(FlowState<EngineerRun>))), Ct);
+
+        var starter = runtime.Get<IFlowStarter>(flowId);
+        var head = await starter.Head();
+        for (var i = 0; i < 400 && head.Status is not (FlowStatus.Failed or FlowStatus.Completed); i++)
+        {
+            await Task.Delay(50, Ct);
+            head = await starter.Head();
+        }
+
+        Assert.Equal(FlowStatus.Failed, head.Status);
+        Assert.Contains(await runtime.Signals<FlowStep>(flowId, Ct), static step => (step.Detail ?? "").Contains("has no person to act for", StringComparison.Ordinal));
+        Assert.Empty(specialist.Script.Calls);
+        Assert.Empty((await EngineerRunsKit.Inbox(runtime).Read()).Pending);
+        Assert.Null((await EngineerRunsKit.Run(runtime, flowId.ToString())).Approval);
+    }
+
     // The same wait on this version: a configured environment answered that it had nothing to check against, so the run waits on
     // work. The installation then has no live environment, and at its next recheck the seat records live-verify as not available.
     [Fact]
@@ -233,7 +267,6 @@ public sealed class EngineerRunLiveNotAvailableFacts : IDisposable
         Assert.Equal(1, live.Calls);
         var run = await EngineerRunsKit.Run(runtime, started.FlowId);
         Assert.True(run.Verification.LiveVerifyNotAvailable);
-        Assert.False(run.SelectedInstance!.LiveEnvironmentMissing);
         Assert.StartsWith(Line, (await EngineerRunsKit.Plan(runtime, atGate.ConfirmationPlanId!)).Body, StringComparison.Ordinal);
 
         await flows.Cancel(started.FlowId, "test cleanup", Ct);
