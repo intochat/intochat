@@ -6,7 +6,7 @@ namespace IntoChat.Aspire.Candidates;
 // At most one candidate is live per brain; the rest wait here in proposal order.
 // A plain neuron since 06-06d.
 [DigitalBrain.Neurons.Neuron("aspire.candidates")]
-internal sealed partial class CandidateQueueNeuron(CandidateWorkspace workspace, ICandidateRuntime runtime) : DigitalBrain.Neurons.Neuron<CandidateQueueState>, ICandidates
+internal sealed partial class CandidateQueueNeuron(CandidateWorkspace workspace, CandidateSandbox sandbox) : DigitalBrain.Neurons.Neuron<CandidateQueueState>, ICandidates
 {
     [DigitalBrain.Slot(Key = IDeployment.Relative)]
     private partial IDeployment LiveCluster { get; }
@@ -51,7 +51,7 @@ internal sealed partial class CandidateQueueNeuron(CandidateWorkspace workspace,
             // Begin is a no-op past Queued, so a Begin that did arrive and is still building is not repeated.
             else if (stage is CandidateStage.Proposed or CandidateStage.Queued) { await Candidate(live).Begin(); }
         }
-        await runtime.Orphans(await Known(), CancellationToken.None);
+        await sandbox.Orphans(await Known(), CancellationToken.None);
     }
 
     private static bool Ended(CandidateStage stage) => stage is CandidateStage.Promoted or CandidateStage.Discarded or CandidateStage.Failed;

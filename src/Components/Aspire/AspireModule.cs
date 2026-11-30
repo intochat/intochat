@@ -41,7 +41,7 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
     // Discovery refuses a connector without an authentication method; the deployment's Workdir is its only credential.
     public static ConnectorDefinition Connector => new("aspire", "Aspire", ["deployment"], ["aspire"])
     {
-        Neurons = [typeof(IAspire), typeof(ICandidate), typeof(IDeployment)],
+        Neurons = [typeof(IAspire), typeof(ICandidates), typeof(ICandidate), typeof(IDeployment)],
         Signals = [typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused), typeof(CandidatePromoted), typeof(CandidateFailed), typeof(DeploymentChanged)],
     };
 
@@ -62,27 +62,23 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
         });
 
         services.TryAddSingleton<Candidates.CandidateWorkspace>();
-        services.TryAddSingleton<Candidates.ProcessCandidateHost>();
+        services.TryAddSingleton<Candidates.CandidateProcesses>();
         services.TryAddSingleton<Candidates.IAcaJobTokenProvider, Candidates.DefaultAzureAcaJobTokenProvider>();
+        services.TryAddSingleton<Deployment.IClusterHost, Deployment.AspireCliClusterHost>();
 
+        // The one location this installation boots candidates on: a local slot (dev slot or process) or an ACA job. The
+        // durable candidates boot on it and, as an IWorkspaceSandbox, an engineering run's live-verify does too.
         var modeValue = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(ManifestName))[nameof(AspireOptions.CandidateHostMode)];
-        switch (RuntimeMode(modeValue))
+        if (RuntimeMode(modeValue) == CandidateHostMode.AcaJob)
         {
-            case CandidateHostMode.Process:
-                services.TryAddSingleton<Candidates.ICandidateRuntime>(static sp => sp.GetRequiredService<Candidates.ProcessCandidateHost>());
-                break;
-            case CandidateHostMode.AcaJob:
-                services.TryAddSingleton<Candidates.ICandidateRuntime, Candidates.AcaJobCandidateHost>();
-                break;
-            default:
-                services.TryAddSingleton<Candidates.ICandidateRuntime, Candidates.AgentDevSlotsCandidateHost>();
-                break;
+            services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.AcaJobCandidateSandbox>();
+        }
+        else
+        {
+            services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.LocalSlotCandidateSandbox>();
         }
 
-        services.TryAddSingleton<Deployment.IClusterHost, Deployment.AspireCliClusterHost>();
-        services.TryAddSingleton<Verification.CandidateLiveVerifier>();
-        services.TryAddSingleton<Verification.ICandidateVerifier>(sp => sp.GetRequiredService<Verification.CandidateLiveVerifier>());
-        services.AddBuiltIn<IWorkspaceSandbox, Verification.CandidateLiveVerifier>(static sp => sp.GetRequiredService<Verification.CandidateLiveVerifier>());
+        services.AddBuiltIn<IWorkspaceSandbox, Candidates.CandidateSandbox>(static sp => sp.GetRequiredService<Candidates.CandidateSandbox>());
         // The Aspire app (Screens/AspireApp) ships with this component.
         services.AddSingleton(new CompiledAppsRegistration(typeof(AspireModule).Assembly));
     }

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Storage.Confinement;
@@ -162,9 +161,9 @@ internal sealed class CandidateProcessHandle : IDisposable
     }
 }
 
-// Runs each candidate as an isolated headless local OS process on a dynamically allocated
-// loopback TCP port (never 5080/5081) with an isolated temp home (never ~/.intochat).
-internal sealed class ProcessCandidateHost : ICandidateRuntime
+// The local slot's process boot: each candidate as an isolated headless local OS process on its slot lease's loopback
+// HTTP port (never 5080/5081) with an isolated temp home (never ~/.intochat). LocalSlotCandidateSandbox leases the slot.
+internal sealed class CandidateProcesses
 {
     private const string OsProject = "src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj";
     private const int LiveHttpPort = 5080;
@@ -177,7 +176,6 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
     private readonly Func<CancellationToken, Task<CandidateSecrets>> _secrets;
     private readonly IConfiguration? _live;
     private readonly Func<ProcessStartInfo, CandidateProcessHandle> _launcher;
-    private readonly Func<int> _portAllocator;
     private readonly HttpClient _http;
     private readonly ConcurrentDictionary<string, TrackedProcess> _tracked = new(StringComparer.Ordinal);
 
@@ -187,7 +185,7 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
         int HttpPort,
         string HomeDirectory);
 
-    public ProcessCandidateHost(
+    public CandidateProcesses(
         IModuleIntegrations<AspireModule> integrations,
         IProcessRunner processes,
         IConfiguration? configuration = null)
@@ -197,18 +195,16 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
             ct => Secrets(integrations, ct),
             launcher: null,
             http: new HttpClient { Timeout = TimeSpan.FromSeconds(5) },
-            portAllocator: null,
             configuration: configuration)
     {
     }
 
-    internal ProcessCandidateHost(
+    internal CandidateProcesses(
         IProcessRunner processes,
         Func<CancellationToken, Task<string>> workdir,
         Func<CancellationToken, Task<CandidateSecrets>>? secrets = null,
         Func<ProcessStartInfo, CandidateProcessHandle>? launcher = null,
         HttpClient? http = null,
-        Func<int>? portAllocator = null,
         IConfiguration? configuration = null)
     {
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
@@ -217,7 +213,6 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
         _live = configuration;
         _launcher = launcher ?? CandidateProcessHandle.Start;
         _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        _portAllocator = portAllocator ?? AllocateEphemeralLoopbackPort;
     }
 
     public async Task<string> Publish(string sha, CancellationToken ct)
@@ -231,12 +226,12 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
         return build;
     }
 
-    public async Task<RunningCandidate> Run(string sha, CancellationToken ct)
+    public async Task<RunningCandidate> Run(string sha, int port, CancellationToken ct)
     {
         Checked(sha);
         var root = await _workdir(ct).ConfigureAwait(false);
         var given = await _secrets(ct).ConfigureAwait(false);
-        var httpPort = AllocateSafeLoopbackPort();
+        var httpPort = SafeLoopbackPort(port);
         var candidateHome = Path.GetFullPath(Path.Combine(root, "homes", sha));
         EnsureNotLiveHome(candidateHome);
         Directory.CreateDirectory(candidateHome);
@@ -344,7 +339,7 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
                 catch (HttpRequestException error)
                 {
                     // Candidate still binding loopback listener; check exit state and retry.
-                    IntoChat.OS.Host.Logging.OsConsoleLog.For<ProcessCandidateHost>().LogDebug(error, "Candidate {Sha} is not answering health yet.", sha);
+                    IntoChat.OS.Host.Logging.OsConsoleLog.For<CandidateProcesses>().LogDebug(error, "Candidate {Sha} is not answering health yet.", sha);
                 }
 
                 if (tracked.Process.HasExited)
@@ -403,34 +398,20 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
     // Whether Run started sha here: another runtime that fell back to this one routes its later calls by it.
     internal bool Runs(string sha) => _tracked.ContainsKey(sha);
 
-    private int AllocateSafeLoopbackPort()
+    // A lease's port range never holds the live OS's own ports, nor a port another candidate here runs on.
+    private int SafeLoopbackPort(int httpPort)
     {
-        for (var attempt = 0; attempt < 64; attempt++)
+        if (httpPort is LiveHttpPort or LiveMcpPort)
         {
-            var candidate = _portAllocator();
-            if (candidate is LiveHttpPort or LiveMcpPort)
-            {
-                continue;
-            }
-
-            if (_tracked.Values.Any(t => t.HttpPort == candidate))
-            {
-                continue;
-            }
-
-            return candidate;
+            throw new CandidateHostException("run", $"Port {httpPort} is the live OS's own; a candidate never runs on it.");
         }
 
-        throw new CandidateHostException("run", "Unable to allocate a free non-live loopback TCP port for candidate.");
-    }
+        if (_tracked.Values.Any(t => t.HttpPort == httpPort))
+        {
+            throw new CandidateHostException("run", $"Port {httpPort} already runs another candidate on this host.");
+        }
 
-    private static int AllocateEphemeralLoopbackPort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        return httpPort;
     }
 
     // The developer's live OS home a candidate must never share; null when there is no user profile.
@@ -492,7 +473,7 @@ internal sealed class ProcessCandidateHost : ICandidateRuntime
         }
     }
 
-    private static readonly ILogger Log = OsConsoleLog.For<ProcessCandidateHost>();
+    private static readonly ILogger Log = OsConsoleLog.For<CandidateProcesses>();
 
     private static void StopAndDispose(CandidateProcessHandle process)
     {

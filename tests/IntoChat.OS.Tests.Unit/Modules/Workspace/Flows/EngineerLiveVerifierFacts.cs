@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Unit.Flows;
@@ -145,7 +146,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
         using (var errorSpanVerifier = new EngineerLiveVerifier(
             sandboxes: new([new FakeCandidateSandbox((req, _) =>
             {
-                Assert.Equal("/health", req.HealthPath);
+                Assert.NotNull(req.Probe);
                 return Task.FromResult(new EngineerLiveReport(
                     Succeeded: false,
                     HostHealthy: true,
@@ -182,57 +183,41 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
             errActivity?.SetStatus(ActivityStatusCode.Error, "Injected error span");
         }
 
-        var report = await localSpanVerifier.VerifyLiveAsync(
-            _worktree,
-            "Verify local OTel error span fails verification",
-            [Workspace + "/Flows/EngineerFlow.cs"],
-            new EngineerLiveContext(TraceId: "trace-err-span"),
-            Ct);
+        var report = await localSpanVerifier.VerifyLiveAsync(new LiveVerificationRequest(_worktree, "Verify local OTel error span fails verification", [Workspace + "/Flows/EngineerFlow.cs"], TraceId: "trace-err-span"), Ct);
 
         Assert.False(report.Succeeded);
         Assert.True(report.ErrorSpanCount >= 1);
         Assert.Contains(report.Probes, static p => p.Name == "otel-activity-spans" && !p.Passed);
     }
 
+    // The sandbox boots and hands the candidate to the verifier's probe: GET /health, the plan the changed files derive
+    // (here app.calculator's Read) over the candidate's MCP server, and the candidate's own error spans.
     [Fact]
     public async Task VerifyLiveAsync_WhenCandidatePassesHealthMcpAndZeroErrorSpans_Succeeds()
     {
-        CandidateLiveVerificationRequest? observedRequest = null;
-        using var verifier = new EngineerLiveVerifier(
-            sandboxes: new([new FakeCandidateSandbox((req, _) =>
-            {
-                observedRequest = req;
-                return Task.FromResult(new EngineerLiveReport(
-                    Succeeded: true,
-                    HostHealthy: true,
-                    McpProbesPassed: true,
-                    PlaywrightPassed: true,
-                    Http4xxCount: 0,
-                    Http5xxCount: 0,
-                    ErrorSpanCount: 0,
-                    ErrorLogCount: 0,
-                    Probes:
-                    [
-                        new EngineerLiveProbe("candidate-health", "host", true, 200, "GET /health -> HTTP 200"),
-                        new EngineerLiveProbe("candidate-mcp", "mcp", true, 200, "MCP app.calculator Read -> ok"),
-                        new EngineerLiveProbe("candidate-otel-spans", "otel", true, 200, "0 error spans"),
-                    ],
-                    TraceSummaries: ["span candidate.health status=OK", "span candidate.mcp status=OK"],
-                    Summary: "Candidate verified: /health 200, MCP ok, 0 error spans."));
-            })]));
+        var requested = new List<string>();
+        using var http = new HttpClient(new RecordingHandler(requested));
+        var mcpCalls = new List<string>();
+        var mcp = new IntoChat.OS.Tests.Support.Fakes.FakeCandidateMcp { Answer = (tool, args) => { mcpCalls.Add($"{tool} {args}"); return null; } };
+        var spanQueries = new List<string>();
+        var target = new LiveTarget("candidate-abc1234", "abc1234", "http://127.0.0.1:6200", "http://127.0.0.1:6200",
+            (span, _) => { spanQueries.Add(span); return Task.FromResult(0); });
+        using var provider = new ServiceCollection()
+            .AddSingleton<IWorkspaceSandbox>(new FakeCandidateSandbox((req, ct) => req.Probe(target, ct)))
+            .AddSingleton<WorkspaceSandboxRouter>()
+            .AddSingleton(http)
+            .AddSingleton<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(mcp)
+            .BuildServiceProvider();
+        using var verifier = new EngineerLiveVerifier(services: provider);
 
         verifier.ClearCapturedSpans();
-        var report = await verifier.VerifyLiveAsync(
-            _worktree,
-            "Verify healthy candidate succeeds",
-            [Apps + "/Calculator/CalculatorApp.cs"],
-            new EngineerLiveContext(TraceId: "trace-ok-cand"),
-            Ct);
+        var report = await verifier.VerifyLiveAsync(new LiveVerificationRequest(_worktree, "Verify healthy candidate succeeds", [Apps + "/Calculator/CalculatorApp.cs"], TraceId: "trace-ok-cand"), Ct);
 
-        Assert.NotNull(observedRequest);
-        Assert.Equal("/health", observedRequest.HealthPath);
-        Assert.NotNull(observedRequest.Plan);
-        Assert.Contains(observedRequest.Plan.Calls, static c => Reads(c, "app.calculator"));
+        Assert.Contains("http://127.0.0.1:6200/health", requested);
+        Assert.Contains(mcp.Connected, static url => url == "http://127.0.0.1:6200/brains/owner/mcp");
+        Assert.Contains(mcpCalls, static c => c.StartsWith("neurons_call", StringComparison.Ordinal) && c.Contains("app.calculator", StringComparison.Ordinal) && c.Contains("Read", StringComparison.Ordinal));
+        Assert.Contains("error", spanQueries);
+        Assert.Contains(report.Probes, static p => p.Name == "candidate-otel-spans" && p.Passed);
 
         Assert.True(report.Succeeded, report.Summary);
         Assert.True(report.HostHealthy);
@@ -240,6 +225,15 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
         Assert.Equal(0, report.ErrorSpanCount);
         Assert.Equal(0, report.Http4xxCount);
         Assert.Equal(0, report.Http5xxCount);
+    }
+
+    private sealed class RecordingHandler(List<string> requested) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            requested.Add(request.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{\"status\":\"Healthy\"}") });
+        }
     }
 
     [Fact]
@@ -256,12 +250,7 @@ public sealed class EngineerLiveVerifierFacts : IDisposable
             errActivity?.SetStatus(ActivityStatusCode.Error, "Injected component error span");
         }
 
-        var report = await verifier.VerifyLiveAsync(
-            _worktree,
-            "Verify component ActivitySource error span is captured",
-            [$"{Aspire}/Neurons/Telemetry/AspireNeuron.cs"],
-            new EngineerLiveContext(TraceId: "trace-component-err"),
-            Ct);
+        var report = await verifier.VerifyLiveAsync(new LiveVerificationRequest(_worktree, "Verify component ActivitySource error span is captured", [$"{Aspire}/Neurons/Telemetry/AspireNeuron.cs"], TraceId: "trace-component-err"), Ct);
 
         Assert.False(report.Succeeded);
         Assert.True(report.ErrorSpanCount >= 1);

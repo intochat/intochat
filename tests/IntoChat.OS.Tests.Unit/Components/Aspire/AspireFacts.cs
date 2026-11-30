@@ -105,14 +105,14 @@ public sealed class AspireFacts
     }
 
     [Fact]
-    public void AgentDevSlotsCandidateHostExposesContainerResourceLimits()
+    public void LocalSlotCandidateSandboxExposesContainerResourceLimits()
     {
-        Assert.Equal("2g", AgentDevSlotsCandidateHost.CandidateMemoryLimit);
-        Assert.Equal("2", AgentDevSlotsCandidateHost.CandidateCpuLimit);
+        Assert.Equal("2g", LocalSlotCandidateSandbox.CandidateMemoryLimit);
+        Assert.Equal("2", LocalSlotCandidateSandbox.CandidateCpuLimit);
     }
 
     [Fact]
-    public async Task AgentDevSlotsCandidateHostEnforcesMemoryAndCpuCapsAndCanaryRollback()
+    public async Task LocalSlotCandidateSandboxEnforcesMemoryAndCpuCapsAndCanaryRollback()
     {
         var runner = new RecordingCandidateProcessRunner();
         using var http = new HttpClient(new AlwaysHealthyHttpMessageHandler());
@@ -124,7 +124,7 @@ public sealed class AspireFacts
             await using var pool = new CandidateSlotLeasePool(
                 new CandidateSlotPoolOptions { MaxSlots = 2, BasePort = 6600, EnableWarmSlotReuse = false },
                 isPortInUse: _ => false);
-            await using var host = new AgentDevSlotsCandidateHost(
+            await using var host = new LocalSlotCandidateSandbox(
                 runner,
                 config,
                 pool,

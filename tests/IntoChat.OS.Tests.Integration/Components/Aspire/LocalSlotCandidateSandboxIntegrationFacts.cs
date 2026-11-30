@@ -11,11 +11,11 @@ namespace IntoChat.OS.Tests.Integration.Components.Aspire;
 // Integration verification of Plane 2 leased devcontainer slots (agent-dev-slots):
 // verifies real OS TCP port binding, collision detection against live sockets, concurrent candidate
 // container lifecycle with real HTTP /health checks, ephemeral $HOME cleanup, and warm slot reuse.
-public sealed class AgentDevSlotsCandidateHostIntegrationFacts : IDisposable
+public sealed class LocalSlotCandidateSandboxIntegrationFacts : IDisposable
 {
     private readonly string _workdir;
 
-    public AgentDevSlotsCandidateHostIntegrationFacts()
+    public LocalSlotCandidateSandboxIntegrationFacts()
     {
         _workdir = Path.Combine(Path.GetTempPath(), "intochat-devslots-int-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workdir);
@@ -123,7 +123,7 @@ public sealed class AgentDevSlotsCandidateHostIntegrationFacts : IDisposable
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         var config = new ConfigurationBuilder().Build();
         await using var pool = new CandidateSlotLeasePool(slotOptions);
-        await using var host = new AgentDevSlotsCandidateHost(
+        await using var host = new LocalSlotCandidateSandbox(
             runner,
             config,
             pool,

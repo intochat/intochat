@@ -729,12 +729,8 @@ internal sealed class EngineerFlow(
             }
 
             var changedPaths = instance.Commit.ChangedFiles.Select(static f => f.Value).ToArray();
-            var instanceLiveContext = liveContext with { CommitSha = instance.Commit.Commit.Value, BrainId = Id.Brain.Value };
-            var report = verifier is EngineerLiveVerifier stageVerifier
-                ? await stageVerifier.VerifyLiveAsync(instance.Lease.TreePath, inner.Goal, changedPaths, instanceLiveContext, ct).ConfigureAwait(true)
-                : await Task.Run(
-                    () => verifier.VerifyLiveAsync(instance.Lease.TreePath, inner.Goal, changedPaths, ct),
-                    ct).ConfigureAwait(true);
+            var instanceLiveContext = liveContext with { WorktreePath = instance.Lease.TreePath, Goal = inner.Goal, ChangedFiles = changedPaths, CommitSha = instance.Commit.Commit.Value, BrainId = Id.Brain.Value };
+            var report = await Task.Run(() => verifier.VerifyLiveAsync(instanceLiveContext, ct), ct).ConfigureAwait(true);
             if (EngineerLiveVerifier.EnvironmentMissing(report))
             {
                 // Not checked is not failed: the candidate keeps its state and is checked when there is something to check against.
@@ -787,7 +783,8 @@ internal sealed class EngineerFlow(
         return updated.Advance();
     }
 
-    private EngineerLiveContext BuildLiveVerificationContext()
+    // What every live-verify of this run carries; each call adds its worktree, change and commit.
+    private LiveVerificationRequest BuildLiveVerificationContext()
     {
         IntoChat.OS.Modules.Apps.Trace.ITraceReader? traceReader = null;
         try
@@ -813,7 +810,7 @@ internal sealed class EngineerFlow(
             ConsoleLogger.LogDebug(ex, "Live verification IScreen skipped in headless test host.");
         }
 
-        return new EngineerLiveContext(State.TraceId, traceReader, screens);
+        return new LiveVerificationRequest("", "", [], TraceId: State.TraceId, TraceReader: traceReader, Screens: screens);
     }
 
     private async Task<StepResult<EngineerRun>> ApprovalGateStepAsync(string step, EngineerRun inner, CancellationToken ct)
@@ -959,23 +956,13 @@ internal sealed class EngineerFlow(
                 var amendedChangedPaths = currentCommit.ChangedFiles.Select(static f => f.Value).ToArray();
                 var amendedLiveContext = BuildLiveVerificationContext() with
                 {
+                    WorktreePath = repairedLease.TreePath,
+                    Goal = inner.Goal,
+                    ChangedFiles = amendedChangedPaths,
                     CommitSha = currentCommit.Commit.Value,
                     BrainId = Id.Brain.Value,
                 };
-                var liveReport = liveVerifierInstance is EngineerLiveVerifier stageVerifier
-                    ? await stageVerifier.VerifyLiveAsync(
-                        repairedLease.TreePath,
-                        inner.Goal,
-                        amendedChangedPaths,
-                        amendedLiveContext,
-                        ct).ConfigureAwait(true)
-                    : await Task.Run(
-                        () => liveVerifierInstance.VerifyLiveAsync(
-                            repairedLease.TreePath,
-                            inner.Goal,
-                            amendedChangedPaths,
-                            ct),
-                        ct).ConfigureAwait(true);
+                var liveReport = await Task.Run(() => liveVerifierInstance.VerifyLiveAsync(amendedLiveContext, ct), ct).ConfigureAwait(true);
 
                 if (EngineerLiveVerifier.EnvironmentMissing(liveReport))
                 {

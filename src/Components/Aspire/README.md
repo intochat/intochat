@@ -1,6 +1,6 @@
 # IntoChat.Aspire
 
-The Aspire component: telemetry of the running app (`IAspire`), candidate builds (`ICandidate`, `ICandidates`), deployment rolls (`IDeployment`) and candidate verification.
+The Aspire component: telemetry of the running app (`IAspire`), candidate builds (`ICandidate`, `ICandidates`), deployment rolls (`IDeployment`) and the one location candidates boot on per `CandidateHostMode` (`LocalSlotCandidateSandbox`: a leased dev slot or a process; `AcaJobCandidateSandbox`), which is also the `IWorkspaceSandbox` an engineering run's live-verify boots through.
 
 Parts: contracts in `Contracts/` (assembly `IntoChat.Aspire.Contracts`, package `IntoChat.OS.Components.Aspire.Contracts`); neurons in `Neurons/` (assembly `IntoChat.Aspire`, package `IntoChat.OS.Components.Aspire`); the screen in `Screens/`; AppHost hosting in `Hosting/`, compiled only into the AppHost.
 
