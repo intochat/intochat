@@ -271,7 +271,8 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
     public async Task AnInterruptBlocksAndItsRemovalUnblocks()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var runtime = await Start(StubChatClient.Replying("ok"), ct);
+        // The person raises and clears the posture interrupt, which only the brain's owner may.
+        await using var runtime = await Start(StubChatClient.Replying("ok"), ct, ownedByThePerson: true);
         using var person = runtime.As(Who.Person);
         var convId = ConversationId.New();
         var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
@@ -799,10 +800,12 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         StubChatClient client,
         CancellationToken ct,
         string? secret = null,
-        bool wireSurface = false)
+        bool wireSurface = false,
+        bool ownedByThePerson = false)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
         {
             services.AddSingleton<IChatClient>(client);
+            if (ownedByThePerson) { services.OwnedBy(); }
             if (wireSurface)
             {
                 var compiled = new CompiledTypes([typeof(IAgentContext).Assembly]);

@@ -53,3 +53,13 @@ public static class ContextKeys
 {
     public static string Of(string brain, string name) => $"{brain}/context/{name}";
 }
+
+// The brain's security posture: its interrupt stops the agents, so only the brain's owner or the platform raises, overwrites
+// or clears it. The owner acts directly or through one of these shipped screens of the brain (Settings, whose Danger zone
+// lives in settings.general, and Ino).
+public static class SecurityPosture
+{
+    public const string Key = "context/security.posture";
+
+    public static readonly string[] OwnerSurfaces = ["app.settings", "settings.general", "app.ino"];
+}

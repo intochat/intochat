@@ -92,6 +92,7 @@ public sealed class PresenceFacts
             services.AddJournalPayloads(typeof(TurnStarted).Assembly);
             services.AddJournalPayloads(typeof(ConversationChanged).Assembly);
             services.TryAddSingleton(TimeProvider.System);
+            services.OwnedBy();
         }
     }
 

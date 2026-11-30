@@ -1,0 +1,31 @@
+using DigitalBrain.Access;
+using DigitalBrain.Rules;
+using IntoChat.OS.Modules.Apps;
+
+namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;
+
+// The security posture's interrupt stops the agents, so it is the brain owner's or the platform's to raise, overwrite or clear. Any
+// other person (a shared-room member, a person of another brain), an agent, an app, the guest app and a call with no caller
+// are refused. Guarded is true when the call raises an interrupt there or displaces a held trusted one.
+internal sealed record PostureInterruptByOwner(bool Guarded, string CallerTrust, bool CallerIsOwner) : Rule("ai.context-posture-interrupt-by-owner")
+{
+    public override bool Broken => Guarded && CallerTrust is not ContextTrust.Platform && !CallerIsOwner;
+
+    public override string Message => "only the brain's owner or the platform sets or clears the security posture interrupt";
+
+    public static bool Raises(ContextEntry entry) => entry.EffectiveTags.Contains(ContextTags.Interrupt);
+
+    public static bool Holds(ContextEntry? held)
+        => held is { EffectiveTags: var tags } && tags.Contains(ContextTags.Interrupt)
+            && held.Provenance?.Trust is ContextTrust.User or ContextTrust.Platform;
+
+    // The PersonActs shape: a person of this brain, acting directly or through a screen SecurityPosture lists, whose account
+    // owns it. Fails closed when no IBrainOwners is registered.
+    public static async Task<bool> IsOwner(Caller? caller, DigitalBrain.BrainId brain, IBrainOwners? owners)
+    {
+        if (owners is null || caller?.Actor is not Actor.Person person || string.IsNullOrEmpty(person.Account) || caller.Brain != brain) { return false; }
+        if (caller.Via is { } via && (via.Brain != brain || !SecurityPosture.OwnerSurfaces.Contains(via.Type, StringComparer.Ordinal))) { return false; }
+        var owner = await owners.OwnerAccount(brain).ConfigureAwait(true);
+        return string.Equals(owner, person.Account, StringComparison.Ordinal);
+    }
+}
