@@ -44,7 +44,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             RatifiedAt: inner.RequirePlanRatification ? null : Context.Time.GetUtcNow(),
             Harness: inner.Harness);
         var next = inner.RequirePlanRatification ? inner.WithPlan(plan).WithDraftPlan(ratified) : inner.WithPlan(plan).WithRatifiedPlan(ratified);
-        await Save(State with { Inner = next }, Step($"Drafted plan ({ratified.Slices.Length} slice(s)).")).ConfigureAwait(true);
+        await Save(State with { Inner = next }, WorkNote($"Drafted plan ({ratified.Slices.Length} slice(s)).")).ConfigureAwait(true);
         return View(next, inner.RequirePlanRatification ? "the plan waits for a person to ratify it" : null);
     }
 
@@ -117,7 +117,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         if (liveVerifier is ILiveEnvironment { Configured: false })
         {
             var notAvailable = inner.WithLiveVerifyNotAvailable();
-            await Save(State with { Inner = notAvailable }, Step(LiveVerifyNotAvailableReason)).ConfigureAwait(true);
+            await Save(State with { Inner = notAvailable }, WorkNote(LiveVerifyNotAvailableReason)).ConfigureAwait(true);
             return View(notAvailable, LiveVerifyNotAvailableReason);
         }
 
@@ -183,20 +183,30 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             new SelfReviewClean(instance)).ConfigureAwait(true);
 
         // The candidate is offered to a person when the seats have ended: the approval gate asks for the best-ranked ready one.
-        var ready = (instance with { Status = EngineerSpecialist.Ready, FailureDetail = null }).WithComputedScore();
+        // As the retired harness reported its slices: a candidate offered for approval completed every ratified slice.
+        var slices = (RatifiedOrAuto(inner).Slices ?? [])
+            .Select(static s => s with { Status = "completed", Percent = 100 })
+            .ToArray();
+        var ready = (instance with
+        {
+            Status = EngineerSpecialist.Ready,
+            FailureDetail = null,
+            Slices = slices,
+            CompletedTaskIds = [.. slices.Select(static s => s.SliceId).Order(StringComparer.Ordinal)],
+        }).WithComputedScore();
         return await SaveCandidate(inner, ready, $"Candidate {candidate} is ready for approval at commit {instance.Commit!.Commit.Value}; a person is asked when the turn ends.").ConfigureAwait(true);
     }
 
     public async Task<string> ListFiles(int candidate, string? directory = null, string? filter = null, CancellationToken ct = default)
     {
         var (_, _, lease) = await ReadableCandidate("ListFiles", candidate).ConfigureAwait(true);
-        return Confined(State.Inner, State.Inner.Instances[candidate], lease).ListFiles(directory, filter, MaxListedFiles);
+        return await Confine("ListFiles", () => Task.FromResult(Confined(State.Inner, State.Inner.Instances[candidate], lease).ListFiles(directory, filter, MaxListedFiles))).ConfigureAwait(true);
     }
 
     public async Task<string> ReadFile(int candidate, string path, CancellationToken ct = default)
     {
         var (inner, instance, lease) = await ReadableCandidate("ReadFile", candidate).ConfigureAwait(true);
-        return await Confined(inner, instance, lease).ReadFileAsync(path, ct).ConfigureAwait(true);
+        return await Confine("ReadFile", () => Confined(inner, instance, lease).ReadFileAsync(path, ct)).ConfigureAwait(true);
     }
 
     public Task<string> WriteFile(int candidate, string path, string content, CancellationToken ct = default)
@@ -208,13 +218,13 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
     public async Task<string> RoslynSymbols(int candidate, string? filter = null, CancellationToken ct = default)
     {
         var (inner, instance, lease) = await ReadableCandidate("RoslynSymbols", candidate).ConfigureAwait(true);
-        return await Confined(inner, instance, lease).InspectRoslynSymbolsAsync(filter, ct).ConfigureAwait(true);
+        return await Confine("RoslynSymbols", () => Confined(inner, instance, lease).InspectRoslynSymbolsAsync(filter, ct)).ConfigureAwait(true);
     }
 
     public async Task<string> RoslynDiagnostics(int candidate, string? path = null, CancellationToken ct = default)
     {
         var (inner, instance, lease) = await ReadableCandidate("RoslynDiagnostics", candidate).ConfigureAwait(true);
-        return await Confined(inner, instance, lease).InspectRoslynDiagnosticsAsync(path, ct).ConfigureAwait(true);
+        return await Confine("RoslynDiagnostics", () => Confined(inner, instance, lease).InspectRoslynDiagnosticsAsync(path, ct)).ConfigureAwait(true);
     }
 
     public Task<string> RoslynBatchEdit(int candidate, WorkbenchCSharpEdit[] edits, CancellationToken ct = default)
@@ -256,7 +266,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
     {
         var (inner, instance, lease) = await EditableCandidate(operation, candidate).ConfigureAwait(true);
         var sandbox = Confined(inner, instance, lease);
-        var result = await edit(sandbox).ConfigureAwait(true);
+        var result = await Confine(operation, () => edit(sandbox)).ConfigureAwait(true);
         var touched = sandbox.TouchedFiles.ToArray();
         if (!touched.SequenceEqual(instance.Touched ?? [], StringComparer.Ordinal))
         {
@@ -264,6 +274,29 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         }
 
         return result;
+    }
+
+    // The worktree's confinement (traversal, .git, instruction files, change policy, changed-file budget, slice ownership) and a
+    // path the model named that is not there refuse the call as a rule: the model reads why, nothing changed, the seat keeps its
+    // turn. Any other failure is not a refusal and propagates.
+    private async Task<T> Confine<T>(string operation, Func<Task<T>> call)
+    {
+        string? refusal;
+        try
+        {
+            return await call().ConfigureAwait(true);
+        }
+        catch (System.Security.SecurityException error)
+        {
+            refusal = error.Message;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            refusal = error.Message;
+        }
+
+        await Check(operation, new EditStaysConfined(refusal)).ConfigureAwait(true);
+        throw new InvalidOperationException(refusal);
     }
 
     private ConfinedWorkTreeSandbox Confined(EngineerRun inner, EngineerInstance instance, WorkTreeLease lease)
@@ -308,13 +341,19 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
     {
         var instances = inner.Instances.Select(i => i.InstanceIndex == updated.InstanceIndex ? updated : i).ToArray();
         var next = inner.WithUpdatedInstances(instances, inner.SelectedInstanceIndex);
-        await Save(State with { Inner = next }, Step(note ?? $"Edited worktree files on candidate {updated.InstanceIndex}.")).ConfigureAwait(true);
+        await Save(State with { Inner = next }, WorkNote(note ?? $"Edited worktree files on candidate {updated.InstanceIndex}.")).ConfigureAwait(true);
 
         return View(next, note);
     }
 
-    private FlowStep Step(string detail)
-        => new(Id.ToString(), State.Current ?? "work", StepOutcome.Started, detail);
+    // A note on the run's current step. While the flow waits (the seats work, a live recheck, a plan ratification) the note is
+    // followed by the wait itself, so the flows index keeps showing the wait rather than a running step.
+    private DigitalBrain.Signal[] WorkNote(string detail, Waiting? waiting = null)
+    {
+        var shown = waiting ?? State.Waiting;
+        var note = new FlowStep(Id.ToString(), shown?.Step ?? State.Current ?? Work, StepOutcome.Started, detail);
+        return shown is null ? [note] : [note, new FlowWaiting(Id.ToString(), shown.Step, shown.Reason, shown.ConfirmationPlanId)];
+    }
 
     private WorkbenchView View(EngineerRun inner, string? note = null)
         => new(
