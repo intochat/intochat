@@ -53,6 +53,25 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
     }
 
     [Fact]
+    public void AFavouritedSessionStaysInTodayAndClearShowsOnlyWhenItHasSomethingToArchive()
+    {
+        ThreadEntry favourite = new("fav-1", "Starred Plan", DateTimeOffset.UtcNow, false, IsFavourite: true, Kind: ThreadKind.DirectAssistant);
+        ThreadEntry plain = new("today-1", "Quick Question", DateTimeOffset.UtcNow, false, Kind: ThreadKind.DirectAssistant);
+        var options = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        string Render(params ThreadEntry[] entries) => JsonSerializer.Serialize(
+            InoArcSidebar.RenderSidebar(new InoAppState(), new ThreadShelf([.. entries.Where(static e => e.IsFavourite)], [], [], entries, 0), null, "main", "alice"),
+            options);
+
+        var onlyFavourite = Render(favourite);
+        Assert.Contains("session-today-fav-1", onlyFavourite, StringComparison.Ordinal);
+        Assert.DoesNotContain(InoArcSidebar.ClearTodayKey, onlyFavourite, StringComparison.Ordinal);
+
+        var both = Render(favourite, plain);
+        Assert.Contains("session-today-fav-1", both, StringComparison.Ordinal);
+        Assert.Contains(InoArcSidebar.ClearTodayKey, both, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ArcSidebarRenders264pxSplitPaneWithAllSectionsAndTrustHeaderBadges()
     {
         var entries = new ThreadEntry[]
@@ -62,10 +81,12 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
             new("squad-1", "Release Squad", DateTimeOffset.UtcNow, false, Folder: "Projects", Kind: ThreadKind.Squad),
             new("room-1", "Design Sync", DateTimeOffset.UtcNow, false, Kind: ThreadKind.SharedRoom, TrustPosture: ThreadTrustPosture.CrossBrainShared, UnreadCount: 3),
             new("today-1", "Quick Question", DateTimeOffset.UtcNow, false, Kind: ThreadKind.DirectAssistant),
+            new("fav-squad", "Starred Squad", DateTimeOffset.UtcNow, false, IsFavourite: true, Kind: ThreadKind.Squad),
+            new("fav-pin", "Starred Pinned Agent", DateTimeOffset.UtcNow, false, IsFavourite: true, IsPinned: true, Kind: ThreadKind.DirectAssistant),
         };
         var shelf = new ThreadShelf(
-            Favourites: [entries[0]],
-            Pinned: [entries[1]],
+            Favourites: [entries[0], entries[5], entries[6]],
+            Pinned: [entries[1], entries[6]],
             Folders: ["Projects"],
             Entries: entries,
             TotalUnread: 5);
@@ -114,6 +135,10 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         });
         Assert.Contains(InoArcSidebar.InoRowKey, json, StringComparison.Ordinal);
         Assert.DoesNotContain("Favourites", json, StringComparison.Ordinal);
+        // No Favourites grid, so a favourited session, squad or pinned thread stays in its own section.
+        Assert.Contains("session-today-fav-ino", json, StringComparison.Ordinal);
+        Assert.Contains("session-squad-fav-squad", json, StringComparison.Ordinal);
+        Assert.Contains("session-pinned-fav-pin", json, StringComparison.Ordinal);
         Assert.Contains("Pinned", json, StringComparison.Ordinal);
         Assert.Contains("Squads & Projects", json, StringComparison.Ordinal);
         Assert.Contains("Friends & Rooms", json, StringComparison.Ordinal);

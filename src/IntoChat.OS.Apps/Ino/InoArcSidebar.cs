@@ -82,7 +82,7 @@ public static class InoArcSidebar
 
         // 3. Other pinned threads (agents and squads; people and rooms are listed above)
         var pinnedLoose = shelf.Pinned
-            .Where(static e => string.IsNullOrWhiteSpace(e.Folder) && !e.IsFavourite && e.Kind is not (ThreadKind.DirectPerson or ThreadKind.SharedRoom))
+            .Where(static e => string.IsNullOrWhiteSpace(e.Folder) && e.Kind is not (ThreadKind.DirectPerson or ThreadKind.SharedRoom))
             .ToArray();
         if (pinnedLoose.Length > 0)
         {
@@ -100,7 +100,7 @@ public static class InoArcSidebar
             .OrderBy(static g => g.Key, StringComparer.Ordinal)
             .ToArray();
         var unfolderedSquads = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.Squad && string.IsNullOrWhiteSpace(e.Folder) && !e.IsFavourite && !e.IsPinned)
+            .Where(static e => e.Kind == ThreadKind.Squad && string.IsNullOrWhiteSpace(e.Folder) && !e.IsPinned)
             .ToArray();
 
         if (folderedEntries.Length > 0 || unfolderedSquads.Length > 0)
@@ -126,11 +126,12 @@ public static class InoArcSidebar
 
         // 5. Today (unpinned DirectAssistant sessions + Clear)
         var today = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsFavourite && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
+            .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
             .ToArray();
         items.Add(HStack(Space.Xs)[
             MutedText("Today"),
-            today.Length > 0
+            // Clear archives today's sessions but spares favourites, so it shows only when it has something to archive.
+            today.Any(static e => !e.IsFavourite)
                 ? GhostButton("Clear")
                     .Small()
                     .Key(ClearTodayKey)
