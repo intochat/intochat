@@ -27,8 +27,9 @@ public static class Ui
         bool selected = false,
         string? badge = null,
         Command? command = null,
-        string automationName = "") =>
-        new(key, label, icon, action, selected, badge, command, string.IsNullOrEmpty(automationName) ? label : automationName);
+        string automationName = "",
+        string? subtitle = null) =>
+        new(key, label, icon, action, selected, badge, command, string.IsNullOrEmpty(automationName) ? label : automationName, subtitle);
 
     /// <summary>Creates a tabular-numeral (<c>tnum</c>) KPI stat card with optional delta pill and semantic tone.</summary>
     public static StatCardNode StatCard(

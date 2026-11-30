@@ -302,8 +302,9 @@ public static class Kit
         bool selected = false,
         string? badge = null,
         Command? command = null,
-        string automationName = "")
-        => Ui.NavItem(key, label, icon, action, selected, badge, command, string.IsNullOrWhiteSpace(automationName) ? label : automationName);
+        string automationName = "",
+        string? subtitle = null)
+        => Ui.NavItem(key, label, icon, action, selected, badge, command, string.IsNullOrWhiteSpace(automationName) ? label : automationName, subtitle);
 
     /// <summary>The command that brings <paramref name="signal"/> to the <c>[On]</c> reaction of the view's own neuron ("."), for a node that takes a <see cref="Command"/>.</summary>
     public static Command Sends<TSignal>(TSignal signal) where TSignal : DigitalBrain.Signal => DigitalBrain.ScreenCommands.Sends(signal);

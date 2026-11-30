@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
@@ -280,6 +281,31 @@ class _ConversationViewState extends State<ConversationView> {
       widget.ctx.interactive &&
       !_submitting &&
       !_uploadingAttachment;
+
+  // The composer's paperclip: one file from the person's device, uploaded and staged above the field.
+  Future<void> _pickAttachment() async {
+    final uploader = widget.ctx.uploadAttachment;
+    if (uploader == null || _uploadingAttachment) return;
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !mounted) return;
+    setState(() => _uploadingAttachment = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final uploaded = await uploader(
+        bytes,
+        picked.name,
+        mediaType: mediaTypeForFileName(picked.name),
+      );
+      if (mounted) setState(() => _stagedAttachments.add(uploaded));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not attach: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
 
   // A held mic: the clip is staged and sent at once, the way a messenger sends a voice note.
   Future<void> _sendVoiceNote(Uint8List audio, String mimeType) async {
@@ -914,6 +940,22 @@ class _ConversationViewState extends State<ConversationView> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
+                          if (_hasHeader && canHoldVoiceNote) ...[
+                            IconButton(
+                              key: const ValueKey('composer-attach'),
+                              tooltip: 'Attach a file',
+                              onPressed:
+                                  _composerEnabled && !_uploadingAttachment
+                                  ? () => unawaited(_pickAttachment())
+                                  : null,
+                              icon: Icon(
+                                LucideIcons.paperclip,
+                                size: 18,
+                                color: c.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                          ],
                           Expanded(
                             child: Focus(
                               onKeyEvent: _handleComposerKey,

@@ -89,4 +89,31 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('a sidebar row shows its thread'
+      's latest line under the name', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: UiTheme.light(null),
+        home: Scaffold(
+          body: NodeRenderer.render(
+            const NavItemNode(
+              key: 'session-room-dm-1',
+              label: 'Marcus Reid',
+              icon: 'user',
+              action: 'switch-conversation',
+              selected: false,
+              badge: '2',
+              command: null,
+              automationName: 'Marcus Reid',
+              subtitle: 'sounds good, send the deck',
+            ),
+            ctx(),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Marcus Reid'), findsOneWidget);
+    expect(find.text('sounds good, send the deck'), findsOneWidget);
+  });
 }

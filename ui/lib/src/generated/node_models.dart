@@ -2122,6 +2122,7 @@ final class NavItemNode extends Node {
     required this.selected,
     required this.badge,
     required this.command,
+    required this.subtitle,
     required this.automationName,
   });
 
@@ -2135,6 +2136,7 @@ final class NavItemNode extends Node {
   final bool selected;
   final String? badge;
   final Command? command;
+  final String? subtitle;
   final String automationName;
 
   factory NavItemNode.fromJson(Map<String, dynamic> json) => NavItemNode(
@@ -2147,6 +2149,7 @@ final class NavItemNode extends Node {
     command: json['command'] is Map
         ? Command.fromJson(_map(json['command']))
         : null,
+    subtitle: _stringOrNull(json['subtitle']),
     automationName: _string(json['automationName']),
   );
 }

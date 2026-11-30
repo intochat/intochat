@@ -153,6 +153,7 @@ public sealed record AppShellNode(
 }
 
 /// <summary>Navigation rail / sidebar item with icon, active indicator, and optional count/status badge.</summary>
+/// <param name="Subtitle">A second line under the label (a thread's latest message); null draws one line.</param>
 [ViewNode("navItem")]
 public sealed record NavItemNode(
     string Key,
@@ -162,12 +163,13 @@ public sealed record NavItemNode(
     bool Selected = false,
     string? Badge = null,
     Command? Command = null,
-    string AutomationName = "") : Node
+    string AutomationName = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null) : Node
 {
     // Reads stored views and fixtures written before nav items carried commands: a legacy "emit" reads as a command to ".".
     [JsonConstructor]
-    private NavItemNode(string key, string label, string icon, string action, bool selected, string? badge, Command? command, string automationName, Command? legacyEmit)
-        : this(key, label, icon, action, selected, badge, command ?? legacyEmit, automationName ?? "")
+    private NavItemNode(string key, string label, string icon, string action, bool selected, string? badge, Command? command, string automationName, Command? legacyEmit, string? subtitle)
+        : this(key, label, icon, action, selected, badge, command ?? legacyEmit, automationName ?? "", subtitle)
     {
     }
 

@@ -2620,6 +2620,11 @@
         "default": null
       },
       {
+        "name": "subtitle",
+        "type": "String?",
+        "default": null
+      },
+      {
         "name": "automationName",
         "type": "String",
         "default": ""

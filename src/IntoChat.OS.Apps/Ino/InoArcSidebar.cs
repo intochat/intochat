@@ -260,7 +260,8 @@ public static class InoArcSidebar
             "switch-conversation",
             selected: isCurrent,
             badge: badge,
-            command: Sends(new InoSwitchConversation(main)));
+            command: Sends(new InoSwitchConversation(main)),
+            subtitle: entry?.Preview);
     }
 
     private static Node RenderThreadRow(ThreadEntry entry, string currentId, string section)
@@ -278,7 +279,8 @@ public static class InoArcSidebar
             "switch-conversation",
             selected: isCurrent,
             badge: badge,
-            command: Sends(new InoSwitchConversation(entry.Id)));
+            command: Sends(new InoSwitchConversation(entry.Id)),
+            subtitle: entry.Preview);
     }
 
     public static Node RenderTrustHeader(InoAppState s, ConversationView? view)

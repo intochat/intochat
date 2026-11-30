@@ -328,8 +328,9 @@ internal sealed class ThreadDirectoryNeuron(
             dedupeKey: $"thread-invite:{entry.Id}");
     }
 
-    public async Task Changed(NeuronId thread, long revision)
+    public async Task Changed(NeuronId thread, long revision, string? preview = null)
     {
+        var line = Threads.PreviewFrom(preview);
         await RequireNoticeOf(thread);
         var entryId = Threads.EntryIdFor(Id.Brain, thread);
         var existing = FindByThreadOrId(thread, entryId);
@@ -345,6 +346,7 @@ internal sealed class ThreadDirectoryNeuron(
                 LastRevision = nextRevision,
                 UnreadCount = unread,
                 UpdatedAt = Now(),
+                Preview = line ?? existing.Preview,
             }
             : new ThreadEntry(
                 Id: entryId,
@@ -357,6 +359,7 @@ internal sealed class ThreadDirectoryNeuron(
                 LastRevision: nextRevision,
                 LastReadRevision: 0,
                 UnreadCount: unread,
+                Preview: line,
                 IsHost: thread.Brain == Id.Brain);
 
         var next = Snapshot.Entries.Where(e => e.Id != entry.Id).Append(entry).ToArray();
