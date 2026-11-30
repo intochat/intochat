@@ -17,7 +17,6 @@ public sealed partial class EgressFacts
         ["framework/src/DigitalBrain/Capabilities/Http/"] = "IEgress itself: the one place an outbound handler and client are built.",
         ["framework/src/DigitalBrain.Testing/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
         ["framework/src/DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs"] = "Registers a metered name; WithEgress puts it under a policy.",
-        [ModuleFolderFacts.SourceFolder + "/Modules/AI/Voice/GeminiLiveRealtimeClient.cs"] = "The websocket dials through an IEgress client (ClientWebSocket.ConnectAsync with an invoker).",
     };
 
     // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a
@@ -65,6 +64,9 @@ public sealed partial class EgressFacts
     [InlineData("using var client = egress.Client(Name);", 0)]
     [InlineData("client ??= await catalog.CreateClient(plan.ScopeId, resolved, ct);", 0)]
     [InlineData("return new BraveSearch(WebSearchNeuron.CreateClient(clients), key);", 0)]
+    [InlineData("using var client = subcatalog.CreateClient(Name);", 1)]
+    [InlineData("using var client = myegress.CreateClient(Name);", 1)]
+    [InlineData("using var client = _catalog.CreateClient(Name);", 0)]
     public void TheFactoryCounterFlagsAFactoryClient(string line, int expected) => Assert.Equal(expected, CountFactoryClient(line));
 
     [Theory]
@@ -80,8 +82,18 @@ public sealed partial class EgressFacts
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : FactoryClient().Matches(line).Count;
 
     // A CreateClient call whose receiver is not a model catalog, an egress or the web search helper.
-    [GeneratedRegex(@"(?<!(?i:catalog|egress)\??)(?<!WebSearchNeuron)\.CreateClient\(", RegexOptions.CultureInvariant)]
+    // Receivers are matched whole: a model catalog (`catalog`, `_catalog`) and the web search helper, nothing that merely ends so.
+    [GeneratedRegex(@"(?<!(?<![\w.])_?catalog\??)(?<!(?<![\w.])WebSearchNeuron)\.CreateClient\(", RegexOptions.CultureInvariant)]
     private static partial Regex FactoryClient();
+
+    [GeneratedRegex(@"\bnew\s+ClientWebSocket\b|\bClientWebSocket\s+\w+\s*=\s*new\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex NewWebSocket();
+
+    [GeneratedRegex(@"\b(?:egress|Egress|_egress)\.Client\(", RegexOptions.CultureInvariant)]
+    private static partial Regex EgressInvoker();
+
+    [GeneratedRegex(@"\.ConnectAsync\(\s*[\w.]+\s*,\s*invoker\s*,", RegexOptions.CultureInvariant)]
+    private static partial Regex InvokerDial();
 
     [GeneratedRegex(@"\bEgressHost\.OwnMachine\b|\.AddEgressHost\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex OwnMachine();
@@ -145,10 +157,29 @@ public sealed partial class EgressFacts
 
     internal static List<(string File, int Count)> RawSites(string root)
         => SourceFiles(root)
-            .Select(path => (File: Relative(root, path), Count: File.ReadLines(path).Sum(Count)))
+            .Select(path => (File: Relative(root, path), Count: CountFile(File.ReadAllText(path))))
             .Where(site => site.Count > 0 && !Exemptions.Keys.Any(exempt => site.File.StartsWith(exempt, StringComparison.Ordinal)))
             .OrderBy(site => site.File, StringComparer.Ordinal)
             .ToList();
+
+    // A file's raw sites. A websocket the file dials through an egress client (one `egress.Client(...)` invoker passed to
+    // ConnectAsync, as GeminiLiveRealtimeClient does) is vetted at the dial, so each such dial excuses one `new ClientWebSocket`;
+    // every other raw form in the file still counts.
+    internal static int CountFile(string text)
+    {
+        var lines = text.Split('\n');
+        var raw = lines.Sum(Count);
+        var sockets = lines.Count(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal) && NewWebSocket().IsMatch(line));
+        var dialled = Math.Min(EgressInvoker().Matches(text).Count, InvokerDial().Matches(text).Count);
+        return raw - Math.Min(sockets, dialled);
+    }
+
+    [Theory]
+    [InlineData("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);", 0)]
+    [InlineData("var ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, ct);", 1)]
+    [InlineData("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nvar other = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);", 1)]
+    [InlineData("using var invoker = egress.Client(Name);\nvar ws = new ClientWebSocket();\nawait ws.ConnectAsync(endpoint, invoker, ct);\nvar http = new HttpClient();", 1)]
+    public void OnlyAWebsocketDialledThroughEgressIsExcused(string text, int expected) => Assert.Equal(expected, CountFile(text));
 
     internal static int Count(string line)
         => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : RawSite().Matches(line).Count;
