@@ -31,6 +31,10 @@ public sealed class EngineerVerificationPolicyFacts
             .WithUpdatedInstances([new EngineerInstance(0, Lease, ["t1"], new CoderEdit("Done", "m", [RepoPath.Parse("code/Calculator.cs")]), [], commit, build, live, "implemented")], 0);
     }
 
+    // The approval gate's rules on the head commit (CandidateCommitted, BuildPassedForHead, LiveVerifiedForHead, SelfReviewClean), with
+    // a clean self-review, so each fact reads what the build and live policy alone decide.
+    private static string? Gates(EngineerRun run) => EngineerFlow.GateRefusal(run, run.Instances[0] with { SelfReview = SelfReviewReport.Empty });
+
     [Fact]
     public void Every_gate_is_on_unless_the_run_was_started_otherwise()
     {
@@ -84,6 +88,10 @@ public sealed class EngineerVerificationPolicyFacts
     [Fact]
     public void With_every_gate_on_a_commit_reaches_approval_only_after_build_and_live_passed()
     {
+        Assert.Contains("build-and-test has not run for the head commit", Gates(Committed(null, null, null)), StringComparison.Ordinal);
+        Assert.Contains("live verification has not run for the head commit", Gates(Committed(null, BuildOk, null)), StringComparison.Ordinal);
+        Assert.Contains("build-and-test failed for the head commit", Gates(Committed(null, BuildOk with { Succeeded = false, Summary = "1 test failed" }, LiveOk)), StringComparison.Ordinal);
+        Assert.Null(Gates(Committed(null, BuildOk, LiveOk)));
         Assert.Throws<InvalidOperationException>(() => Committed(null, null, null).WithApprovalPending("app:engineer:r1:" + Sha.Value, DateTimeOffset.UtcNow.AddHours(1)));
         Assert.Throws<InvalidOperationException>(() => Committed(null, BuildOk, null).WithApprovalPending("app:engineer:r1:" + Sha.Value, DateTimeOffset.UtcNow.AddHours(1)));
 
@@ -95,6 +103,9 @@ public sealed class EngineerVerificationPolicyFacts
     public void A_skipped_gate_is_not_asked_for_but_a_gate_left_on_still_is()
     {
         var liveOff = new EngineerVerificationPolicy(LiveVerify: false, SkippedBy: "ada");
+        Assert.Contains("build-and-test has not run", Gates(Committed(liveOff, null, null)), StringComparison.Ordinal);
+        Assert.Null(Gates(Committed(liveOff, BuildOk, null)));
+        Assert.Null(Gates(Committed(new EngineerVerificationPolicy(BuildAndTest: false, LiveVerify: false, SkippedBy: "ada"), null, null)));
         Assert.Throws<InvalidOperationException>(() => Committed(liveOff, null, null).WithApprovalPending("app:engineer:r1:" + Sha.Value, DateTimeOffset.UtcNow.AddHours(1)));
         var builtOnly = Committed(liveOff, BuildOk, null).WithApprovalPending("app:engineer:r1:" + Sha.Value, DateTimeOffset.UtcNow.AddHours(1));
         Assert.Equal("person-1", builtOnly.EnsureCanPublish(PersonApproved, Sha));
@@ -120,6 +131,7 @@ public sealed class EngineerVerificationPolicyFacts
     {
         var failedBuild = BuildOk with { Succeeded = false, Summary = "1 test failed" };
         var buildOff = new EngineerVerificationPolicy(BuildAndTest: false, SkippedBy: "ada");
+        Assert.Contains("build-and-test failed for the head commit: 1 test failed", Gates(Committed(buildOff, failedBuild, LiveOk)), StringComparison.Ordinal);
 
         // The policy skips the gate; it does not forgive a result that is there.
         Assert.Throws<InvalidOperationException>(() => Committed(buildOff, failedBuild, LiveOk).WithApprovalPending("app:engineer:r1:" + Sha.Value, DateTimeOffset.UtcNow.AddHours(1)));
@@ -187,6 +199,9 @@ public sealed class EngineerVerificationPolicyFacts
     {
         var notAvailable = new EngineerVerificationPolicy(LiveVerifyNotAvailable: true);
         var liveFailed = LiveOk with { Succeeded = false, Summary = "MCP probe failed" };
+        Assert.Contains("build-and-test has not run", Gates(Committed(notAvailable, null, null)), StringComparison.Ordinal);
+        Assert.Contains("live verification failed for the head commit: MCP probe failed", Gates(Committed(notAvailable, BuildOk, liveFailed)), StringComparison.Ordinal);
+        Assert.Null(Gates(Committed(notAvailable, BuildOk, null)));
 
         // Build-and-test still gates.
         Assert.Throws<InvalidOperationException>(() => Committed(notAvailable, null, null).WithApprovalPending("app:engineer:r1:" + Sha.Value, DateTimeOffset.UtcNow.AddHours(1)));
@@ -217,8 +232,8 @@ public sealed class EngineerVerificationPolicyFacts
         var run = Committed(null, BuildOk, null).WithLiveVerifyNotAvailable();
         var winner = run.SelectedInstance!;
 
-        var body = EngineerPipelineStages.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, run.Verification));
-        var full = EngineerPipelineStages.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, EngineerVerificationPolicy.Full));
+        var body = EngineerRunPorts.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, run.Verification));
+        var full = EngineerRunPorts.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, EngineerVerificationPolicy.Full));
 
         Assert.Contains("- **Not live-verified:** `live-verify` did not run because no live environment is available", body, StringComparison.Ordinal);
         Assert.DoesNotContain("Verification skipped", body, StringComparison.Ordinal);
@@ -232,8 +247,8 @@ public sealed class EngineerVerificationPolicyFacts
         var run = Committed(policy, BuildOk, null);
         var winner = run.SelectedInstance!;
 
-        var skipped = EngineerPipelineStages.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, run.Verification));
-        var full = EngineerPipelineStages.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, EngineerVerificationPolicy.Full));
+        var skipped = EngineerRunPorts.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, run.Verification));
+        var full = EngineerRunPorts.BuildPullRequestBody("Goal", "Done", "m", winner.Commit!, "person-1", "plan-1", new EngineerPullRequestContext(run.Plan, 1, winner, null, EngineerVerificationPolicy.Full));
 
         Assert.Contains("- **Verification skipped:** `live-verify` (switched off by `ada` when the run was started)", skipped, StringComparison.Ordinal);
         Assert.DoesNotContain("Verification skipped", full, StringComparison.Ordinal);

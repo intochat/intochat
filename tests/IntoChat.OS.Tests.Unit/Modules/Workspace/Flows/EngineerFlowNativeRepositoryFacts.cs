@@ -8,6 +8,8 @@ using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+using IntoChat.OS.Modules.Apps.Tests.Unit.Flows;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Workspace.Flows;
@@ -156,7 +158,7 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
     }
 
     [Fact]
-    public async Task EngineerPipelineStages_WithNativeRepository_PushesLocalWorktreeAndCreatesDraftPrWithoutGhCli()
+    public async Task EngineerRunPorts_WithNativeRepository_PushesLocalWorktreeAndCreatesDraftPrWithoutGhCli()
     {
         var commitSha = CommitSha.Parse(new string('b', 40));
         var lease = new WorkTreeLease(
@@ -178,10 +180,10 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
             deletions: 0);
         var planId = EngineerFlow.BuildPlanId("run-a4", commitSha.Value);
         var confirmations = new ApprovedConfirmations(planId, "person-vlad");
-        var forbiddenHostCliWorkTree = new ThrowingHostPublishWorkTree();
+        var forbiddenHostCliWorkTree = new PublishGuardWorkTree(new WorkTreeService(), forbidHostPublish: true);
         var nativeRepo = new RecordingNativeRepository();
 
-        var (approvedBy, pushedCommit, pushedRef) = await EngineerPipelineStages.ExecutePushAsync(
+        var (approvedBy, pushedCommit, pushedRef) = await EngineerRunPorts.ExecutePushAsync(
             forbiddenHostCliWorkTree,
             confirmations,
             lease,
@@ -206,7 +208,7 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         Assert.Equal(commitSha.Value, pushReq.CommitSha);
         Assert.Equal(_tempDir, pushReq.LocalWorktreePath);
 
-        var prUrl = await EngineerPipelineStages.ExecutePullRequestAsync(
+        var prUrl = await EngineerRunPorts.ExecutePullRequestAsync(
             forbiddenHostCliWorkTree,
             lease,
             changeSet,
@@ -227,85 +229,62 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
         Assert.Contains(commitSha.Value, prReq.Body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task EngineerFlow_UsesInjectedNativeRepositoryForPushAndPr_AndFallsBackCleanlyWhenAbsent()
+    // publish pushes the approved commit and opens the draft PR through a connected native IRepository, never through the host's
+    // git push or gh CLI; without one it falls back to the worktree's own push and PR.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PublishUsesTheNativeRepositoryForPushAndPrAndFallsBackToTheWorkTreeWithoutOne(bool native)
     {
-        var commitSha = CommitSha.Parse(new string('c', 40));
-        var lease = new WorkTreeLease(
-            RunId: "run-flow",
-            RepositoryId: "intochat",
-            SourceRepoPath: _tempDir,
-            TreePath: _tempDir,
-            RealGitDirPath: Path.Combine(_tempDir, ".git"),
-            GitPointerSha256Hex: new string('0', 64),
-            BaseBranch: "master",
-            BaseCommitSha: new string('0', 40),
-            BranchName: "ino/feat-engineer-native",
-            GitHubRepo: "intochat/intochat");
-        var changeSet = ChangeSet.Create(
-            commitSha,
-            [RepoPath.Parse("lib/Demo.cs")],
-            "+ // demo",
-            additions: 1,
-            deletions: 0);
-
-        // 1. With IRepository registered in DI, EngineerFlow pushes and opens Draft PR natively without touching WorkTree push/gh CLI.
+        var (bareOrigin, _, workTree) = EngineerSpecialistHost.Repository(Path.Combine(_tempDir, native ? "native" : "fallback"));
+        var guarded = new PublishGuardWorkTree(workTree, forbidHostPublish: native);
         var nativeRepo = new RecordingNativeRepository();
-        var planId = EngineerFlow.BuildPlanId("run-flow", commitSha.Value);
-        var services = new ServiceCollection();
-        services.AddSingleton<IWorkTree>(new ThrowingHostPublishWorkTree());
-        services.AddSingleton<IConfirmationRequests>(new ApprovedConfirmations(planId, "person-vlad"));
-        services.AddSingleton<IRepository>(nativeRepo);
-        using var provider = services.AddEngineering().BuildServiceProvider();
+        var runKey = native ? "nativepr01" : "nativepr02";
+        var script = new EngineerSpecialistScript(runKey)
+            .Implements(0, "code/Calculator.cs", EngineerSpecialistHost.Calculator("    public static int Multiply(int a, int b) => a * b;"))
+            .Done();
+        await using var host = EngineerSpecialistHost.Start(script, new(guarded, new EngineerSpecialistHost.GreenBuild(), new EngineerSpecialistHost.GreenLive(),
+            More: services =>
+            {
+                if (native) { services.AddSingleton<IRepository>(nativeRepo); }
+            }));
 
-        var flowWithRepo = ActivatorUtilities.CreateInstance<EngineerFlow>(provider);
+        var flowId = await host.Start("Add Multiply to Calculator");
+        var waiting = await host.Settled(flowId);
+        Assert.True(waiting is { Status: DigitalBrain.Flows.FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, host.Describe(waiting));
+        // Nothing is published before a person approves the commit.
+        Assert.Empty(nativeRepo.Pushes);
+        Assert.Equal(0, guarded.Pushes);
+        await host.Inbox.Resolve(waiting.ConfirmationPlanId!, approve: true);
+        var completed = await host.Settled(flowId);
 
-        var plan = new EngineerTaskPlan(
-            "Add native PR support",
-            "Wire native IRepository",
-            "Approved",
-            [],
-            [new EngineerTaskItem("t1", "Wire native PR", "Wire native PR", ["lib/Demo.cs"], [], "done")]);
-        var run = EngineerRun.Start("run-flow", RepositoryId.Parse("intochat"), "Add native PR support")
-            .WithPlan(plan)
-            .WithLeases("run-flow", [lease]);
-        var updatedInstance = run.Instances[0] with
+        Assert.True(completed.Status == DigitalBrain.Flows.FlowStatus.Completed, host.Describe(completed));
+        var run = await host.Run(flowId);
+        var winner = run.SelectedInstance!;
+        Assert.Equal("owner", run.Approval?.ApprovedBy);
+        Assert.Equal($"refs/heads/{winner.Lease!.BranchName}", run.Publication?.PushedRef);
+        Assert.True(run.Publication?.Cleaned);
+        if (native)
         {
-            Commit = changeSet,
-            Edit = new CoderEdit("Native PR", "test-model", [RepoPath.Parse("lib/Demo.cs")]),
-            Build = new EngineerBuildReport(true, true, true, true, 1, 0, 0, 0, [], 10, "ok"),
-            Live = new EngineerLiveReport(true, true, true, true, 0, 0, 0, 0, [], [], "ok"),
-            Status = "verified",
-        };
-        run = run.WithUpdatedInstances([updatedInstance], 0)
-            .WithApprovalPending(planId, DateTimeOffset.UtcNow.AddHours(1));
-
-        var pushStepMethod = typeof(EngineerFlow).GetMethod("PushStepAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-        var prStepMethod = typeof(EngineerFlow).GetMethod("PullRequestStepAsync", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
-
-        var pushResult = await (Task<DigitalBrain.Flows.StepResult<EngineerRun>>)pushStepMethod.Invoke(flowWithRepo, [run, Ct])!;
-        Assert.Equal("refs/heads/ino/feat-engineer-native", pushResult.Next.Publication?.PushedRef);
-        Assert.Single(nativeRepo.Pushes);
-
-        var prResult = await (Task<DigitalBrain.Flows.StepResult<EngineerRun>>)prStepMethod.Invoke(flowWithRepo, [pushResult.Next, Ct])!;
-        Assert.Equal("https://github.com/intochat/intochat/pull/570", prResult.Next.Publication?.PullRequestUrl);
-        Assert.Single(nativeRepo.PullRequests);
-
-        // 2. Without IRepository configured, EngineerFlow falls back cleanly to IWorkTree.
-        var fallbackWorkTree = new RecordingFallbackWorkTree();
-        var fallbackServices = new ServiceCollection();
-        fallbackServices.AddSingleton<IWorkTree>(fallbackWorkTree);
-        fallbackServices.AddSingleton<IConfirmationRequests>(new ApprovedConfirmations(planId, "person-vlad"));
-        using var fallbackProvider = fallbackServices.AddEngineering().BuildServiceProvider();
-        var flowWithoutRepo = ActivatorUtilities.CreateInstance<EngineerFlow>(fallbackProvider);
-
-        var fallbackPush = await (Task<DigitalBrain.Flows.StepResult<EngineerRun>>)pushStepMethod.Invoke(flowWithoutRepo, [run, Ct])!;
-        Assert.Equal("refs/heads/ino/feat-engineer-native", fallbackPush.Next.Publication?.PushedRef);
-        Assert.Equal(1, fallbackWorkTree.PushCount);
-
-        var fallbackPr = await (Task<DigitalBrain.Flows.StepResult<EngineerRun>>)prStepMethod.Invoke(flowWithoutRepo, [fallbackPush.Next, Ct])!;
-        Assert.Equal("https://github.com/intochat/intochat/pull/999", fallbackPr.Next.Publication?.PullRequestUrl);
-        Assert.Equal(1, fallbackWorkTree.PrCount);
+            var push = Assert.Single(nativeRepo.Pushes);
+            Assert.Equal(winner.Lease.BranchName, push.Branch);
+            Assert.Equal(winner.Commit!.Commit.Value, push.CommitSha);
+            var pr = Assert.Single(nativeRepo.PullRequests);
+            Assert.True(pr.Draft);
+            Assert.Equal(winner.Lease.BranchName, pr.HeadBranch);
+            Assert.Contains(winner.Commit.Commit.Value, pr.Body, StringComparison.Ordinal);
+            Assert.Equal("https://github.com/intochat/intochat/pull/570", run.Publication?.PullRequestUrl);
+            Assert.Equal(0, guarded.Pushes);
+            Assert.Equal(0, guarded.PullRequests);
+            Assert.Equal("", EngineerSpecialistHost.Git(bareOrigin, "branch", "--list", "ino/*").Trim());
+        }
+        else
+        {
+            Assert.Empty(nativeRepo.Pushes);
+            Assert.Equal(1, guarded.Pushes);
+            Assert.Equal(1, guarded.PullRequests);
+            Assert.Equal(winner.Commit!.Commit.Value, EngineerSpecialistHost.Git(bareOrigin, "rev-parse", run.Publication!.PushedRef!).Trim());
+        }
     }
 
     private sealed class FakeGitHubIntegrations(string appId, string privateKeyPem)
@@ -380,43 +359,40 @@ public sealed class EngineerFlowNativeRepositoryFacts : IDisposable
                     : null);
     }
 
-    private sealed class ThrowingHostPublishWorkTree : IWorkTree
+    // Forbids the host push and gh CLI when a native repository is connected, and counts them otherwise.
+    private sealed class PublishGuardWorkTree(IWorkTree inner, bool forbidHostPublish) : IWorkTree
     {
-        public IReadOnlyList<RegisteredRepository> ListRepositories() => [];
-        public void RegisterRepository(RegisteredRepository repository) => throw new NotSupportedException();
-        public RegisteredRepository ResolveRepository(RepositoryId repositoryId) => throw new NotSupportedException();
-        public Task<WorkTreeLease> PrepareAsync(RepositoryId repositoryId, string runId, string goal, BranchName? baseBranch = null, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ChangeSet> VerifyAndCommitAsync(WorkTreeLease lease, string commitMessage, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<string> PushAsync(WorkTreeLease lease, CommitSha approvedSha, CancellationToken ct = default)
-            => throw new InvalidOperationException("Host git push must not be called when native IRepository is available.");
-        public Task<string?> CreateDraftPullRequestAsync(WorkTreeLease lease, string prTitle, string prBody, CancellationToken ct = default)
-            => throw new InvalidOperationException("Host gh CLI must not be called when native IRepository is available.");
-        public Task<PublishedPrResult> PublishAsync(WorkTreeLease lease, CommitSha approvedSha, string prTitle, string prBody, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task CleanupAsync(WorkTreeLease lease, CancellationToken ct = default) => Task.CompletedTask;
-    }
+        private int _pushes;
+        private int _pullRequests;
 
-    private sealed class RecordingFallbackWorkTree : IWorkTree
-    {
-        public int PushCount { get; private set; }
-        public int PrCount { get; private set; }
+        public int Pushes => Volatile.Read(ref _pushes);
 
-        public IReadOnlyList<RegisteredRepository> ListRepositories() => [];
-        public void RegisterRepository(RegisteredRepository repository) => throw new NotSupportedException();
-        public RegisteredRepository ResolveRepository(RepositoryId repositoryId) => throw new NotSupportedException();
-        public Task<WorkTreeLease> PrepareAsync(RepositoryId repositoryId, string runId, string goal, BranchName? baseBranch = null, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<ChangeSet> VerifyAndCommitAsync(WorkTreeLease lease, string commitMessage, CancellationToken ct = default) => throw new NotSupportedException();
+        public int PullRequests => Volatile.Read(ref _pullRequests);
+
+        public IReadOnlyList<RegisteredRepository> ListRepositories() => inner.ListRepositories();
+        public void RegisterRepository(RegisteredRepository repository) => inner.RegisterRepository(repository);
+        public RegisteredRepository ResolveRepository(RepositoryId repositoryId) => inner.ResolveRepository(repositoryId);
+        public Task<WorkTreeLease> PrepareAsync(RepositoryId repositoryId, string runId, string goal, BranchName? baseBranch = null, CancellationToken ct = default)
+            => inner.PrepareAsync(repositoryId, runId, goal, baseBranch, ct);
+        public Task<IReadOnlyList<WorkTreeLease>> PrepareParallelAsync(RepositoryId repositoryId, string runId, string goal, int instanceCount, BranchName? baseBranch = null, CancellationToken ct = default)
+            => inner.PrepareParallelAsync(repositoryId, runId, goal, instanceCount, baseBranch, ct);
+        public Task<ChangeSet> VerifyAndCommitAsync(WorkTreeLease lease, string commitMessage, CancellationToken ct = default) => inner.VerifyAndCommitAsync(lease, commitMessage, ct);
+        public Task<ChangeSet> VerifyAndAmendAsync(WorkTreeLease lease, CommitSha expectedPreviousHead, string commitMessage, CancellationToken ct = default)
+            => inner.VerifyAndAmendAsync(lease, expectedPreviousHead, commitMessage, ct);
         public Task<string> PushAsync(WorkTreeLease lease, CommitSha approvedSha, CancellationToken ct = default)
         {
-            PushCount++;
-            return Task.FromResult($"refs/heads/{lease.BranchName}");
+            if (forbidHostPublish) { throw new InvalidOperationException("Host git push must not be called when native IRepository is available."); }
+            Interlocked.Increment(ref _pushes);
+            return inner.PushAsync(lease, approvedSha, ct);
         }
         public Task<string?> CreateDraftPullRequestAsync(WorkTreeLease lease, string prTitle, string prBody, CancellationToken ct = default)
         {
-            PrCount++;
-            return Task.FromResult<string?>("https://github.com/intochat/intochat/pull/999");
+            if (forbidHostPublish) { throw new InvalidOperationException("Host gh CLI must not be called when native IRepository is available."); }
+            Interlocked.Increment(ref _pullRequests);
+            return Task.FromResult<string?>(null);
         }
         public Task<PublishedPrResult> PublishAsync(WorkTreeLease lease, CommitSha approvedSha, string prTitle, string prBody, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task CleanupAsync(WorkTreeLease lease, CancellationToken ct = default) => Task.CompletedTask;
+        public Task CleanupAsync(WorkTreeLease lease, CancellationToken ct = default) => inner.CleanupAsync(lease, ct);
     }
 
     private sealed class RecordingNativeRepository : IRepository
