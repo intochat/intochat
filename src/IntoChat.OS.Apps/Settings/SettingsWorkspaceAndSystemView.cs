@@ -322,14 +322,18 @@ internal static class SettingsWorkspaceAndSystemView
                 sourceNeuronUri: "neuron://local/apps/settings#keyboard")
         ];
 
-    public static Node RenderDangerSection(string? exportedArchiveJson) =>
-        Surface(SurfaceKind.Elevated, "Danger zone", "Portable brain archive export/restore and irreversible account actions")
+    // The Danger zone's controlled check box: also cancel Ino's running flows when it is stopped.
+    public const string CancelInoFlowsKey = "danger-stop-ino-cancel-flows";
+
+    public static Node RenderDangerSection(GeneralAppearanceState state, Func<string, CheckBoxProps, Node> checkBox) =>
+        Surface(SurfaceKind.Elevated, "Danger zone", "Stop Ino, portable brain archive export/restore and irreversible account actions")
             .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
             VStack(Space.Md)[
                 StatusPill(StatusKind.NeedsYou, "Two-step confirmation enforced on destructive actions"),
-                string.IsNullOrWhiteSpace(exportedArchiveJson)
+                RenderInoStopCard(state, checkBox),
+                string.IsNullOrWhiteSpace(state.ExportedArchiveJson)
                     ? null
-                    : CodeBlock("Exported brain archive", exportedArchiveJson, "json"),
+                    : CodeBlock("Exported brain archive", state.ExportedArchiveJson, "json"),
                 HStack(Space.Sm)[
                     PrimaryButton("Export brain archive", "download")
                         .Key("danger:export-brain")
@@ -346,4 +350,79 @@ internal static class SettingsWorkspaceAndSystemView
                 ]
             ]
         ];
+
+    // The cancel-flows choice is mounted in every state of the card (a child that comes and goes is read after it is gone), so
+    // it can still be changed in the confirmation, and while stopped it shows, read-only, what the stop did.
+    private static Node CancelFlowsCheckBox(GeneralAppearanceState state, Func<string, CheckBoxProps, Node> checkBox)
+        => checkBox(CancelInoFlowsKey, new CheckBoxProps(
+            "Also cancel Ino's running flows (cannot be undone)",
+            AutomationName: "Also cancel Ino's running flows",
+            IsOn: state.CancelInoFlows));
+
+    // Stop Ino: the brain owner's kill switch. Stopped, it says since when and offers Resume; running, it offers Stop, which a
+    // second click confirms. Flows the stop cancelled stay cancelled after Resume, and the copy says so.
+    private static Node RenderInoStopCard(GeneralAppearanceState state, Func<string, CheckBoxProps, Node> checkBox)
+    {
+        if (state.InoStopped is { } stopped)
+        {
+            var since = $"Stopped since {stopped.At.ToUniversalTime().ToString("d MMM, HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture)}";
+            return Card("Ino", "Ino is stopped: it starts no flows, takes no turns and does nothing on its own.")
+                .Style(OsMixStyles.Card())[
+                VStack(Space.Sm)[
+                    StatusPill(StatusKind.Error, since),
+                    // Read-only while stopped: it records what this stop did to the flows that were running.
+                    checkBox(CancelInoFlowsKey, new CheckBoxProps(
+                        stopped.CancelledFlows ? "Ino's running flows were cancelled" : "Ino's running flows were kept",
+                        IsEnabled: false,
+                        AutomationName: "Also cancel Ino's running flows",
+                        IsOn: stopped.CancelledFlows)),
+                    MutedText(stopped.CancelledFlows
+                        ? "Resume lets Ino start flows and answer again. The flows this stop cancelled stay cancelled; start them again if you need them."
+                        : "Resume lets Ino start flows and answer again. Flows that were waiting carry on."),
+                    HStack(Space.Sm)[
+                        PrimaryButton("Resume Ino", Icons.Play)
+                            .Key("danger:resume-ino")
+                            .Small()
+                            .Sends(new SettingsResumeIno())
+                    ]
+                ]
+            ];
+        }
+
+        if (state.ConfirmingInoStop)
+        {
+            return Card("Stop Ino?", "Ino stops starting flows, taking turns and acting on its own until you resume it.")
+                .Style(OsMixStyles.Card(elevated: true))[
+                VStack(Space.Sm)[
+                    CancelFlowsCheckBox(state, checkBox),
+                    StatusPill(StatusKind.NeedsYou, state.CancelInoFlows
+                        ? "Ino's running flows will be cancelled. This cannot be undone: Resume does not restart them."
+                        : "Running flows are kept and pause at their next step."),
+                    HStack(Space.Sm)[
+                        DangerButton(state.CancelInoFlows ? "Stop Ino and cancel flows" : "Stop Ino now", "power-off")
+                            .Key("danger:stop-ino-confirm")
+                            .Small()
+                            .Sends(new SettingsStopIno(state.CancelInoFlows, Confirmed: true)),
+                        Button("Keep Ino running", "x")
+                            .Key("danger:stop-ino-dismiss")
+                            .Small()
+                            .Sends(new SettingsDismissStopIno())
+                    ]
+                ]
+            ];
+        }
+
+        return Card("Ino", "Stop Ino from starting flows, taking turns and acting on its own. Only you, the brain's owner, can stop or resume it.")
+            .Style(OsMixStyles.Card())[
+            VStack(Space.Sm)[
+                CancelFlowsCheckBox(state, checkBox),
+                HStack(Space.Sm)[
+                    DangerButton("Stop Ino", "power-off")
+                        .Key("danger:stop-ino")
+                        .Small()
+                        .Sends(new SettingsStopIno(state.CancelInoFlows))
+                ]
+            ]
+        ];
+    }
 }

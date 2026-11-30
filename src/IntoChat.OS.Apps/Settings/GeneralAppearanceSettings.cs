@@ -4,6 +4,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI.Controls;
@@ -29,7 +30,10 @@ public sealed record GeneralAppearanceState(
     bool ShowOsBarComputeMeter = true,
     bool ShowOsBarClock = true,
     string? ExportedArchiveJson = null,
-    IReadOnlyList<UserVariableEntry>? Variables = null)
+    IReadOnlyList<UserVariableEntry>? Variables = null,
+    InoStopStatus? InoStopped = null,
+    bool CancelInoFlows = false,
+    bool ConfirmingInoStop = false)
 {
     public GeneralAppearanceState()
         : this(DefaultModel: "")
@@ -117,6 +121,20 @@ public sealed record GeneralAppearanceState(
     }
 }
 
+/// <summary>The owner's stop on Ino, as the security posture holds it: since when, why, and whether it also cancelled Ino's flows.</summary>
+public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool CancelledFlows)
+{
+    public const string Text = "Stopped from Settings.";
+
+    // The posture's stop entry when it is a trusted interrupt (the owner's or the platform's); null otherwise.
+    public static InoStopStatus? Of(ContextSnapshot? posture)
+        => posture?.Entries.FirstOrDefault(static entry => entry.Name == SecurityPosture.StopEntry) is { } entry
+            && entry.EffectiveTags.Contains(ContextTags.Interrupt)
+            && entry.Provenance is { Trust: ContextTrust.User or ContextTrust.Platform } provenance
+            ? new InoStopStatus(provenance.At, entry.Text, entry.EffectiveTags.Contains(SecurityPosture.CancelFlowsTag))
+            : null;
+}
+
 /// <summary>
 /// Bounded-context Settings sub-screen for General (Appearance &amp; Regional Preferences),
 /// Desktop &amp; Dock, and the Danger zone with its portable brain archive export/import.
@@ -129,6 +147,8 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     [Slot(Key = "profile", Required = false)] private partial IProfile? Profile { get; }
     [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
     [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
+    // The security posture: Stop Ino writes the owner's interrupt there as the person, and only the owner's is accepted.
+    [Slot(Key = SecurityPosture.Key, Required = false)] private partial IAgentContext? Posture { get; }
 
     public BrainPreferenceStore? PreferenceStore { get; }
 
@@ -161,12 +181,16 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ThemeMode);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.BarLayout);
         await FollowChild<IFormControl, Submitted>(SettingsControls.Regional);
+        await FollowChild<ICheckBoxControl, Toggled>(SettingsWorkspaceAndSystemView.CancelInoFlowsKey);
     }
 
     [On] public Task OnSync(SettingsSubScreenSync sync) => Sync(sync.Section, sync.SubPage);
     [On] public Task OnReloadPreferences(SettingsReloadPreferences _) => Report(ReloadPreferences());
     [On] public Task OnExportBrain(SettingsExportBrain _) => Report(ExportBrain());
     [On] public Task OnImportBrain(SettingsImportBrain req) => Report(ImportBrain(req));
+    [On] public Task OnStopIno(SettingsStopIno req) => Report(StopIno(req));
+    [On] public Task OnDismissStopIno(SettingsDismissStopIno _) => Show(State with { ConfirmingInoStop = false });
+    [On] public Task OnResumeIno(SettingsResumeIno _) => Report(ResumeIno());
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
 
     // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
@@ -179,6 +203,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
         var next = user is not null
             ? State.HydrateFrom(user, section: section)
             : State with { Section = section };
+        next = next with { InoStopped = InoStopStatus.Of(await TryReadPostureAsync()), ConfirmingInoStop = false };
         await Show(next);
         return new SettingsActionResult($"Settings ({next.DisplayName} · {next.Theme} · {next.DefaultModel})");
     }
@@ -262,11 +287,64 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
             NavigateSection: "danger");
     }
 
+    // Stop Ino, step one arms the confirmation; step two (Confirmed) writes the interrupt. A refusal (not the brain's owner) is
+    // the rejection banner, and nothing is written.
+    public async Task<SettingsActionResult> StopIno(SettingsStopIno request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!request.Confirmed)
+        {
+            await Show(State with { ConfirmingInoStop = true, CancelInoFlows = request.CancelFlows });
+            return new SettingsActionResult("Confirm to stop Ino.", NavigateSection: "danger");
+        }
+
+        var posture = RequirePosture();
+        string[] tags = request.CancelFlows ? [ContextTags.Interrupt, SecurityPosture.CancelFlowsTag] : [ContextTags.Interrupt];
+        try
+        {
+            await posture.Set(new ContextEntry(SecurityPosture.StopEntry, InoStopStatus.Text, [], tags));
+        }
+        catch (RuleViolationException refused)
+        {
+            await Show(State with { ConfirmingInoStop = false });
+            return SettingsActionResult.Refused(refused.Rejected);
+        }
+
+        var stopped = InoStopStatus.Of(await posture.Read());
+        await Show(State with { InoStopped = stopped, ConfirmingInoStop = false, CancelInoFlows = false });
+        return new SettingsActionResult(
+            request.CancelFlows ? "Ino is stopped, and its running flows were cancelled." : "Ino is stopped.",
+            NavigateSection: "danger");
+    }
+
+    public async Task<SettingsActionResult> ResumeIno()
+    {
+        // A host without the posture holds no stop, so there is nothing to resume.
+        if (Posture is not { } posture) { return new SettingsActionResult("Ino is not stopped.", NavigateSection: "danger"); }
+        try
+        {
+            await posture.Remove(SecurityPosture.StopEntry);
+        }
+        catch (RuleViolationException refused)
+        {
+            return SettingsActionResult.Refused(refused.Rejected);
+        }
+
+        await Show(State with { InoStopped = InoStopStatus.Of(await posture.Read()) });
+        return new SettingsActionResult("Ino is running again. Flows cancelled by the stop stay cancelled.", NavigateSection: "danger");
+    }
+
     [On]
     public async Task OnToggled(Toggled toggled)
     {
         ArgumentNullException.ThrowIfNull(toggled);
         var key = SignalChild;
+        if (string.Equals(key, SettingsWorkspaceAndSystemView.CancelInoFlowsKey, StringComparison.Ordinal))
+        {
+            await Show(State with { CancelInoFlows = toggled.IsOn });
+            return;
+        }
+
         var next = key switch
         {
             "bar-notifications" when State.ShowOsBarNotifications != toggled.IsOn => State with { ShowOsBarNotifications = toggled.IsOn },
@@ -326,7 +404,7 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     protected override Node Render(GeneralAppearanceState state) => state.Section switch
     {
         "desktop" => SettingsGeneralAndDevicesView.RenderDesktopSection(state, ChildBuilders),
-        "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state.ExportedArchiveJson),
+        "danger" => SettingsWorkspaceAndSystemView.RenderDangerSection(state, Child<ICheckBoxControl, CheckBoxProps>),
         _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders),
     };
 
@@ -334,6 +412,22 @@ public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralA
     private IProfile RequireProfile() => Profile ?? throw new InvalidOperationException("The profile is unavailable, so the brain archive cannot be exported or restored.");
 
     private ISynapseStudio RequireSynapseStudio() => SynapseStudio ?? throw new InvalidOperationException("Synapse Studio is unavailable, so the brain archive cannot be exported or restored.");
+
+    private IAgentContext RequirePosture() => Posture ?? throw new InvalidOperationException("The security posture is unavailable, so Ino cannot be stopped or resumed here.");
+
+    private async Task<ContextSnapshot?> TryReadPostureAsync()
+    {
+        if (Posture is null) { return null; }
+        try
+        {
+            return await Posture.Read();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogDebug(ex, "The security posture is unavailable during detached preview.");
+            return null;
+        }
+    }
 
     private async Task<UserSettingsState?> TryReadUserSettingsAsync()
     {

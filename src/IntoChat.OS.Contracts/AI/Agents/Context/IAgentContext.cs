@@ -61,5 +61,8 @@ public static class SecurityPosture
 {
     public const string Key = "context/security.posture";
 
+    // The entry Settings' Stop Ino writes, and the tag that also cancels Ino's running flows (for good: Resume does not restart them).
+    public const string StopEntry = "stop", CancelFlowsTag = "cancel-flows";
+
     public static readonly string[] OwnerSurfaces = ["app.settings", "settings.general", "app.ino"];
 }

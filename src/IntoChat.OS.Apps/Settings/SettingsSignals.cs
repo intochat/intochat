@@ -145,3 +145,14 @@ public sealed record SettingsTeamSynced(
 
 [Signal("settings.client-compute-consent")]
 public sealed record SettingsClientComputeConsentChanged(bool AllowClientCodeSandbox) : Signal;
+
+// Danger zone · Stop Ino. The first click arms a confirmation; Confirmed writes the owner's interrupt into the security posture,
+// with cancel-flows when CancelFlows (those flows stay cancelled after Resume).
+[Signal("settings.stop-ino")]
+public sealed record SettingsStopIno(bool CancelFlows = false, bool Confirmed = false) : Signal;
+
+[Signal("settings.stop-ino-dismiss")]
+public sealed record SettingsDismissStopIno : Signal;
+
+[Signal("settings.resume-ino")]
+public sealed record SettingsResumeIno : Signal;

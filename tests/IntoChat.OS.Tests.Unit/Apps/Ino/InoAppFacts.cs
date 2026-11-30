@@ -952,6 +952,30 @@ public sealed class InoAppFacts
         Assert.Contains("Ino is paused.", Texts(InoDrawing.Screen(ino.App)));
     }
 
+    // While stopped, Ino's header says so and points at Resume in Settings (the Danger zone); it never resumes from here.
+    [Fact]
+    public async Task AStoppedInoShowsTheStoppedBannerWithResumeInSettings()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
+        await using var os = BackgroundOs();
+        var ino = await os.Install<InoApp>();
+        Assert.Null(InoView.RenderStoppedBanner(ino.App.State));
+        Assert.DoesNotContain("Ino is stopped by you", Texts(InoDrawing.Screen(ino.App)));
+
+        BackgroundConversation.Block("main");
+        await Deliver(ino, new ConversationChanged(ConversationId.Parse("main"), BackgroundConversation.Revision));
+
+        Assert.Contains("Ino is stopped by you", Texts(InoDrawing.Screen(ino.App)));
+        var banner = Assert.IsType<InfoBar>(InoView.RenderStoppedBanner(ino.App.State));
+        Assert.Equal("warning", banner.Tone);
+        Assert.Equal("Resume in Settings", banner.Action?.Label);
+        Assert.Contains("os://window/settings?section=danger", JsonSerializer.Serialize(banner), StringComparison.Ordinal);
+
+        // A prompt refused while stopped is said once, by the banner, and never as a provider setup to finish.
+        await Record.ExceptionAsync(() => ino.Request("send", new InoSend("are you there?")));
+        Assert.DoesNotContain("Provider setup unsaved", Texts(InoDrawing.Screen(ino.App)));
+    }
+
     [Fact]
     public async Task StopCancelsActiveRun()
     {

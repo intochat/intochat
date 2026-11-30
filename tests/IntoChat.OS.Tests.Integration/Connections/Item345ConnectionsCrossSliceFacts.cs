@@ -589,6 +589,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         var os = TestOS.Local(o => o.Services = provider)
             .Register<ConnectionCatalogNeuron>()
             .Register<ToggleSwitchNeuron>()
+            .Register<CheckBoxNeuron>()
             .Register<ComboBoxNeuron>()
             .Register<FormNeuron>()
             .Register<ChatThreadNeuron>()

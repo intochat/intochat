@@ -910,6 +910,136 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             SelfReview: selfReviewReport);
     }
 
+    // Stop Ino, from Settings > Danger zone in Chromium: the owner stops Ino, Ino refuses a prompt and shows the stopped banner, then
+    // the owner resumes from the Danger zone and Ino answers again. INTOCHAT_SCREENSHOT_DIR, when set, keeps a screenshot of each step.
+    [Fact]
+    public async Task Journey_StopIno_FromTheDangerZone_ThenResume()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var brainId = new BrainId(host.Scope);
+        await using var context = await host.NewBrowserContextAsync(ViewportWidth, ViewportHeight, ct);
+        var page = await context.NewPageAsync();
+        var errors = TrackBrowserErrors(page);
+
+        try
+        {
+            await NavigateSettingsAsync("danger", ct);
+            await page.GotoAsync(host.ShellFor("apps/settings/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
+            await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
+            await WaitForSemanticsTextContainsAsync(page, "can stop or resume it", ct);
+            await ScreenshotAsync(page, "stop-ino-1-danger-zone", ct);
+
+            // Two steps: Stop asks, and only the confirmation writes the owner's interrupt; this one also cancels Ino's flows.
+            await page.KeyedNode("danger-stop-ino-cancel-flows").First.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
+            await page.ClickButtonAsync("danger:stop-ino", ct);
+            await WaitForSemanticsTextContainsAsync(page, "Stop Ino?", ct);
+            await WaitForSemanticsTextContainsAsync(page, "Resume does not restart them", ct);
+            await ScreenshotAsync(page, "stop-ino-2-confirm", ct);
+            await page.ClickButtonAsync("danger:stop-ino-confirm", ct);
+            await WaitForSemanticsTextContainsAsync(page, "Stopped since", ct);
+            await WaitForSemanticsTextContainsAsync(page, "stay cancelled", ct);
+            await ScreenshotAsync(page, "stop-ino-3-stopped", ct);
+
+            // Ino refuses a prompt while stopped and says who stopped it; Resume there only opens Settings.
+            var before = await AssistantReplies(brainId);
+            await SendToInoAsync("Are you there?", ct);
+            await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
+            await WaitForSemanticsTextContainsAsync(page, "Ino is stopped by you", ct);
+            await WaitForSemanticsTextContainsAsync(page, "Resume in Settings", ct);
+            await ScreenshotAsync(page, "stop-ino-4-ino-banner", ct);
+            Assert.Equal(before, await AssistantReplies(brainId));
+
+            // Resume from the Danger zone: Ino answers again.
+            await NavigateSettingsAsync("danger", ct);
+            await page.GotoAsync(host.ShellFor("apps/settings/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
+            await page.ClickButtonAsync("danger:resume-ino", ct);
+            await WaitForSemanticsTextContainsAsync(page, "can stop or resume it", ct);
+            await ScreenshotAsync(page, "stop-ino-5-resumed", ct);
+
+            var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(45);
+            var answered = false;
+            while (!answered && DateTimeOffset.UtcNow < deadline)
+            {
+                try { await SendToInoAsync("Are you back?", ct); }
+                catch (Xunit.Sdk.XunitException) { await Task.Delay(250, ct); continue; }
+                for (var i = 0; i < 40 && !answered; i++)
+                {
+                    answered = await AssistantReplies(brainId) > before;
+                    if (!answered) { await Task.Delay(250, ct); }
+                }
+            }
+            Assert.True(answered, "Ino did not answer after Resume.");
+            await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
+            await WaitForSemanticsTextContainsAsync(page, "Received your message", ct);
+            await WaitForSemanticsNotContainsAsync(page, "Ino is stopped by you", ct);
+            await ScreenshotAsync(page, "stop-ino-6-ino-answers", ct);
+        }
+        catch (Exception ex)
+        {
+            throw await BuildDiagnosticFailureAsync("Journey (Stop Ino from the Danger zone, then Resume)", page, errors, ex, ct);
+        }
+        finally
+        {
+            // Never leave the shared brain stopped for the journeys after this one.
+            using (host.StampOwner())
+            {
+                var posture = SiloNeurons.Get<IntoChat.OS.Modules.AI.Agents.Context.IAgentContext>(
+                    host.Services, new NeuronId(brainId, "agent-context", IntoChat.OS.Modules.AI.Agents.Context.SecurityPosture.Key));
+                await posture.Remove(IntoChat.OS.Modules.AI.Agents.Context.SecurityPosture.StopEntry);
+            }
+        }
+
+        Assert.True(errors.Count == 0, string.Join('\n', errors));
+    }
+
+    private async Task NavigateSettingsAsync(string section, CancellationToken ct)
+    {
+        using var kernel = host.CreateKernelClient();
+        using var navigate = await kernel.PostAsJsonAsync(
+            $"/brains/{host.Scope}/act",
+            new { neuron = $"{host.Scope}/apps/settings", target = ".", signal = "settings.navigate", args = new { section } },
+            ct);
+        await AssertActSucceededAsync(navigate, $"settings.navigate({section})", ct);
+    }
+
+    private async Task SendToInoAsync(string message, CancellationToken ct)
+    {
+        using var kernel = host.CreateKernelClient();
+        using var send = await kernel.PostAsJsonAsync(
+            $"/brains/{host.Scope}/act",
+            new { neuron = $"{host.Scope}/apps/ino", target = ".", signal = "ino.send", args = new { message } },
+            ct);
+        await AssertActSucceededAsync(send, "ino.send", ct);
+    }
+
+    private async Task<int> AssistantReplies(BrainId brainId)
+    {
+        using (host.StampOwner())
+        {
+            var conversation = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(brainId, IConversation.Type, IConversation.KeyOf(ConversationId.Parse("main"))));
+            return (await conversation.Read()).Entries.OfType<Said>().Count(static said => said.By is Participant.Assistant);
+        }
+    }
+
+    private static async Task ScreenshotAsync(IPage page, string name, CancellationToken ct)
+    {
+        if (Environment.GetEnvironmentVariable("INTOCHAT_SCREENSHOT_DIR") is not { Length: > 0 } folder) { return; }
+        Directory.CreateDirectory(folder);
+        await page.WaitForTimeoutAsync(400).WaitAsync(ct);
+        await page.ScreenshotAsync(new() { Path = Path.Combine(folder, name + ".png") }).WaitAsync(ct);
+    }
+
+    private static async Task WaitForSemanticsNotContainsAsync(IPage page, string unexpected, CancellationToken ct)
+    {
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(45);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            if (!(await ReadAllSemanticsTextAsync(page, ct)).Contains(unexpected, StringComparison.OrdinalIgnoreCase)) { return; }
+            await page.WaitForTimeoutAsync(150).WaitAsync(ct);
+        }
+        Assert.DoesNotContain(unexpected, await ReadAllSemanticsTextAsync(page, ct), StringComparison.OrdinalIgnoreCase);
+    }
+
     private static async Task AssertActSucceededAsync(HttpResponseMessage response, string action, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode)

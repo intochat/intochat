@@ -395,6 +395,10 @@ public static partial class InoView
         {
             InoArcSidebar.RenderTrustHeader(s, effectiveHeader),
         };
+        if (RenderStoppedBanner(s) is { } stopped)
+        {
+            navAboveList.Add(stopped);
+        }
         if (effectiveShelf is null && string.Equals(s.ActiveSection, "chats", StringComparison.Ordinal) && effectiveSessions is not null)
         {
             navAboveList.Add(Sessions(effectiveSessions, s.ConversationId));
@@ -470,6 +474,22 @@ public static partial class InoView
 
         return mainPane;
     }
+
+    // While an interrupt holds Ino (the owner's Stop Ino in Settings), the header says so for as long as it lasts. Resume opens the
+    // Danger zone: it never runs from here, so clearing the stop stays on the one owner-checked path.
+    internal const string StoppedBannerKey = "ino-stopped";
+
+    internal static Node? RenderStoppedBanner(InoAppState s)
+        => !s.Blocked ? null : Banner(
+            "Ino is stopped by you",
+            string.IsNullOrWhiteSpace(s.BlockedReason) ? "Ino starts no flows and takes no turns until you resume it." : s.BlockedReason,
+            tone: "warning",
+            action: Button("Resume in Settings", Icons.Play)
+                .Small()
+                .Key(StoppedBannerKey + ":resume")
+                .WithIntent(IntentKind.OpenWindow, "os://window/settings?section=danger")
+                .ToButton(),
+            key: StoppedBannerKey);
 
     private static Node RenderSpecialistBanner(InoAppState s, InoConversationHeader? header)
     {
@@ -1005,6 +1025,11 @@ public static partial class InoView
 
     private static Node[] RenderNavigationSeedNodes(InoAppState s, Rejected? departureRejection)
     {
+        // A prompt refused because Ino is stopped is already said by the stopped banner; it is not a provider setup to finish.
+        if (s.Blocked && departureRejection is { Rules: var rules } && rules.Contains("not_blocked", StringComparer.Ordinal))
+        {
+            departureRejection = null;
+        }
         var hasDraft = !string.IsNullOrWhiteSpace(s.DraftPrompt);
         var hasFocus = !string.IsNullOrWhiteSpace(s.ActiveFocusTarget);
         if (departureRejection is null && !hasDraft && !hasFocus)
