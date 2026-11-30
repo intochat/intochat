@@ -246,7 +246,9 @@ class _UiVoiceInputState extends State<UiVoiceInput>
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: _recording ? UiColors.of(context).error : UiColors.of(context).accent,
+          color: _recording
+              ? UiColors.of(context).error
+              : UiColors.of(context).accent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
