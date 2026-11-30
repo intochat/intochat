@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
@@ -443,7 +444,7 @@ void main() {
     );
 
     expect(find.byType(UiVoiceInput), findsNothing);
-    expect(find.byIcon(Icons.mic_none_rounded), findsNothing);
+    expect(find.byIcon(LucideIcons.mic), findsNothing);
     expect(find.byKey(const Key('workspace_voice')), findsNothing);
   });
 
@@ -537,21 +538,21 @@ void main() {
     );
 
     expect(find.byType(UiVoiceInput), findsOneWidget);
-    expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+    expect(find.byIcon(LucideIcons.mic), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('workspace_voice')));
     await pumpUntil(
       tester,
-      () => find.byIcon(Icons.stop_circle_outlined).evaluate().isNotEmpty,
+      () => find.byIcon(LucideIcons.circleStop).evaluate().isNotEmpty,
     );
-    expect(find.byIcon(Icons.stop_circle_outlined), findsOneWidget);
+    expect(find.byIcon(LucideIcons.circleStop), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('workspace_voice')));
     await pumpUntil(
       tester,
-      () => find.byIcon(Icons.mic_none_rounded).evaluate().isNotEmpty,
+      () => find.byIcon(LucideIcons.mic).evaluate().isNotEmpty,
     );
-    expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+    expect(find.byIcon(LucideIcons.mic), findsOneWidget);
 
     expect(transcriptions, hasLength(1));
     expect(transcriptions.single.audio, const [1, 2, 3, 4]);
@@ -565,16 +566,16 @@ void main() {
     await tester.tap(find.byKey(const Key('workspace_voice')));
     await pumpUntil(
       tester,
-      () => find.byIcon(Icons.stop_circle_outlined).evaluate().isNotEmpty,
+      () => find.byIcon(LucideIcons.circleStop).evaluate().isNotEmpty,
     );
-    expect(find.byIcon(Icons.stop_circle_outlined), findsOneWidget);
+    expect(find.byIcon(LucideIcons.circleStop), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('workspace_voice')));
     await pumpUntil(
       tester,
-      () => find.byIcon(Icons.mic_none_rounded).evaluate().isNotEmpty,
+      () => find.byIcon(LucideIcons.mic).evaluate().isNotEmpty,
     );
-    expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
+    expect(find.byIcon(LucideIcons.mic), findsOneWidget);
 
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,

@@ -375,7 +375,8 @@ class _VoiceModeViewState extends State<VoiceModeView> {
             borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
-                color: c.accent.withValues(alpha: 0.18),
+                // Accent on the ink stage: the ink-safe accent keeps AA in light mode too (DESIGN 1.6).
+                color: c.accentOnInk.withValues(alpha: 0.18),
                 spreadRadius: 6 + level * 12,
               ),
             ],
@@ -434,7 +435,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
                                       ))
                               .abs(),
                   decoration: BoxDecoration(
-                    color: c.accent,
+                    color: c.accentOnInk,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -548,7 +549,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
                       12,
                       weight: FontWeight.w600,
                       color: speaker == widget.callTitle
-                          ? c.accent
+                          ? c.accentOnInk
                           : c.onInk.withValues(alpha: 0.7),
                     ),
                   ),

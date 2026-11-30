@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show resolveArtCraftWebUrl;
 
+import '../../primitives/button.dart';
+import '../../theme/ui_colors.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
 import 'open_in_browser.dart';
@@ -270,22 +273,24 @@ final class BlockedEmbedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    // On the kit (DESIGN 2, 8.2, 11.1): page and card surfaces, a hairline, the initial on an ink tile (the accent is for
+    // action only), and the kit's primary button.
+    final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
     final initial = title.trim().isEmpty ? '?' : title.trim()[0].toUpperCase();
     return SizedBox(
       width: double.infinity,
       height: height,
       child: ColoredBox(
-        color: scheme.surface,
+        color: c.surfacePage,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: scheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(tokens.surfaceRadius),
-                border: Border.all(color: scheme.outlineVariant),
+                color: c.surfaceCard,
+                borderRadius: BorderRadius.circular(tokens.card),
+                border: Border.all(color: c.borderHairline),
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
@@ -297,15 +302,15 @@ final class BlockedEmbedCard extends StatelessWidget {
                       height: 44,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: scheme.primary,
+                        color: c.surfaceInk,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         initial,
-                        style: TextStyle(
-                          color: scheme.onPrimary,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 20,
+                        style: UiType.textStyle(
+                          20,
+                          weight: FontWeight.w700,
+                          color: c.onInk,
                         ),
                       ),
                     ),
@@ -313,25 +318,25 @@ final class BlockedEmbedCard extends StatelessWidget {
                     Text(
                       "$title can't open inside IntoChat",
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: UiType.bodyFamily,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                        color: scheme.onSurface,
+                      style: UiType.textStyle(
+                        15,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'The site blocks embedding. It opens in your browser instead.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: scheme.onSurfaceVariant),
+                      style: UiType.textStyle(13.5, color: c.textMuted),
                     ),
                     const SizedBox(height: 16),
-                    FilledButton.icon(
+                    UiMixButton.preset(
                       key: const ValueKey('blocked-embed-open-in-browser'),
+                      label: 'Open in browser',
+                      style: UiMixButtonStyle.primary,
+                      iconData: LucideIcons.externalLink,
                       onPressed: () => openInBrowser(url),
-                      icon: const Icon(Icons.open_in_new, size: 16),
-                      label: const Text('Open in browser'),
                     ),
                   ],
                 ),
