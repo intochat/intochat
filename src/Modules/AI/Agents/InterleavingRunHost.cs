@@ -142,14 +142,14 @@ internal abstract class InterleavingRunHost<TState>(
     // The write barrier for calls that interleave: one at a time, after any write in flight, each derives its next state from
     // the committed one with no await between, so no interleaved write is lost even where calls run concurrently.
     // A change that returns null writes nothing.
-    protected async Task<bool> Write(Func<TState, TState?> change, bool announce = true)
+    protected async Task<bool> Write(Func<TState, TState?> change, bool announce = true, ActiveRunScope? ends = null)
     {
         await _writeGate.WaitAsync();
         try
         {
             await AwaitPendingWrite();
             if (change(_state) is not { } next) { return false; }
-            await Persist(next, announce);
+            await Persist(next, announce, ends);
             return true;
         }
         finally
@@ -267,11 +267,11 @@ internal abstract class InterleavingRunHost<TState>(
         return new ClosedRunFailure(closedRun, error, cancelled, failureKind);
     }
 
-    protected async Task<bool> TryPersistClosedRunAsync(TState next, string runId)
+    protected async Task<bool> TryPersistClosedRunAsync(TState next, string runId, ActiveRunScope? ends = null)
     {
         try
         {
-            await Persist(next);
+            await Persist(next, ends: ends);
             return true;
         }
         catch (Exception persistError)
@@ -351,7 +351,9 @@ internal abstract class InterleavingRunHost<TState>(
 
     // Neuron<TState>.Save always publishes a signal; interleaving hosts persist through Store directly
     // behind a write-barrier and publish signals after commit so a failed signal never undoes a write.
-    protected async Task Persist(TState next, bool announce = true)
+    // A run's closing write passes its scope as ends: the host is idle from the moment that write is visible, so a caller that
+    // reads the closed run can start the next one at once, while the run's own clean-up still holds its scope.
+    protected async Task Persist(TState next, bool announce = true, ActiveRunScope? ends = null)
     {
         var previous = _state;
         var writing = _write = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -360,6 +362,7 @@ internal abstract class InterleavingRunHost<TState>(
         try
         {
             await Store(_state);
+            ends?.End();
         }
         catch
         {
@@ -422,14 +425,20 @@ internal abstract class InterleavingRunHost<TState>(
                 ? new(timedOutMessage, Cancelled: false) { Failure = AgentFailure.TimedOut }
                 : failed;
 
-        public void Dispose()
+        // The run's outcome is committed: the host no longer counts it as active. A newer run's scope is left alone.
+        public void End()
         {
-            if (_disposed) { return; }
-            _disposed = true;
             if (ReferenceEquals(host._active, lifetime))
             {
                 host._active = null;
             }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed) { return; }
+            _disposed = true;
+            End();
             lifetime.Dispose();
             timeout.Dispose();
         }
