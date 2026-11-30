@@ -151,6 +151,8 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         Assert.Contains("Invite / redeem friend code", json, StringComparison.Ordinal);
         Assert.Contains("New specialist", json, StringComparison.Ordinal);
         Assert.Contains("End-to-end encrypted", json, StringComparison.Ordinal);
+        Assert.Contains("\"word\":true", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("statusWord", json, StringComparison.Ordinal);
         Assert.DoesNotContain("CrossBrainShared", json, StringComparison.Ordinal);
         Assert.Contains("Pinned Apps", json, StringComparison.Ordinal);
         Assert.Contains("alice/apps/room.checklist/view", json, StringComparison.Ordinal);

@@ -1000,12 +1000,7 @@ class WindowStatusDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final status = window.appStatus;
-    final (icon, color) = switch (parseStatusWordKind(status.status)) {
-      UiStatusKind.ok => (LucideIcons.circleCheck, c.done),
-      UiStatusKind.error => (LucideIcons.circleAlert, c.error),
-      UiStatusKind.working => (LucideIcons.loaderCircle, c.working),
-      UiStatusKind.idle => (LucideIcons.circleDashed, c.textMuted),
-    };
+    final (icon, color) = uiStatusLook(nodeToneOf(status.status), c);
     return Tooltip(
       message: status.label,
       child: Semantics(

@@ -487,9 +487,4 @@ const nodeSamples = <String, Map<String, dynamic>>{
     'active': true,
     'automationName': 'Ino',
   },
-  'statusWord': {
-    'kind': 'statusWord',
-    'statusKind': 'ok',
-    'label': 'Connected',
-  },
 };

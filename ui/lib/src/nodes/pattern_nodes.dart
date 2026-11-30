@@ -10,7 +10,6 @@ import 'action_nodes.dart';
 import 'node_context.dart';
 import 'node_renderer.dart';
 import '../theme/ui_icon.dart';
-import '../theme/wire_node_values.dart';
 
 // The designed patterns as nodes: a screen in C# picks the pattern and the
 // kit draws it, so every page gets the same rows, labels and spacing.
@@ -223,7 +222,3 @@ Widget renderThreadRow(ThreadRowNode node, NodeContext ctx) => Builder(
     );
   },
 );
-
-/// A status as an icon and a word.
-Widget renderStatusWord(StatusWordNode node, NodeContext ctx) =>
-    UiStatusWord(kind: parseStatusWordKind(node.statusKind), label: node.label);

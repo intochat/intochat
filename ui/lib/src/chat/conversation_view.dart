@@ -1291,7 +1291,7 @@ class _AssistantMessageItem extends StatelessWidget {
             UiTag(
               agentBadgeLabel,
               key: ValueKey('msg-agent-badge:${message.id}'),
-              tone: UiTagTone.accent,
+              tone: UiNodeTone.accent,
               icon: LucideIcons.sparkles,
             ),
           if (activities.isNotEmpty)

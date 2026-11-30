@@ -433,12 +433,6 @@
               "group": "Data nodes"
             },
             {
-              "id": "statusWord",
-              "title": "statusWord",
-              "subtitle": null,
-              "group": "Data nodes"
-            },
-            {
               "id": "stepper",
               "title": "stepper",
               "subtitle": null,

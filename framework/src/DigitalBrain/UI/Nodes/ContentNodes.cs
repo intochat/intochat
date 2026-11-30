@@ -46,7 +46,14 @@ public sealed record Text(string Value) : Node
 
 /// <summary>Compact status badge.</summary>
 [ViewNode("badge")]
-public sealed record Badge(string Label, string Tone = "neutral", string? Icon = null) : Node;
+public sealed record Badge(string Label, string Tone = "neutral", string? Icon = null) : Node
+{
+    /// <summary>True to draw the status as an icon and a word, no pill (DESIGN.md §1.6: never a coloured dot); the tone picks the icon.</summary>
+    /// <remarks>An init property, not a parameter, so stored units built against the three-argument constructor still load.</remarks>
+    [Showcase("""{"kind":"badge","label":"Connected","tone":"done","word":true}""")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Word { get; init; }
+}
 
 /// <summary>22px desktop tag pill with tabular figures and optional Lucide icon.</summary>
 [ViewNode("tagPill")]

@@ -39,7 +39,7 @@ final _patterns = <String, Widget Function()>{
           backLabel: 'Apps',
           onBack: () {},
           meta: const UiStatusWord(
-            kind: UiStatusKind.ok,
+            tone: UiNodeTone.done,
             label: 'Connected · 6 tools',
           ),
         ),
@@ -121,11 +121,11 @@ final _patterns = <String, Widget Function()>{
     spacing: 16,
     runSpacing: 12,
     children: [
-      UiStatusWord(kind: UiStatusKind.ok, label: 'Connected'),
-      UiStatusWord(kind: UiStatusKind.error, label: 'Unreachable'),
-      UiStatusWord(kind: UiStatusKind.idle, label: 'Not connected'),
+      UiStatusWord(tone: UiNodeTone.done, label: 'Connected'),
+      UiStatusWord(tone: UiNodeTone.error, label: 'Unreachable'),
+      UiStatusWord(tone: UiNodeTone.neutral, label: 'Not connected'),
       UiTag('Reads'),
-      UiTag('Changes', tone: UiTagTone.accent),
+      UiTag('Changes', tone: UiNodeTone.accent),
     ],
   ),
   'composer': () => UiComposerFrame(

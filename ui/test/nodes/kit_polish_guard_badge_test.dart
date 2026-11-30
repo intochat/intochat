@@ -74,7 +74,7 @@ void main() {
           await tester.pumpWidget(
             host(
               NodeRenderer.render(
-                BadgeNode(label: label, tone: tone, icon: null),
+                BadgeNode(label: label, tone: tone, icon: null, word: false),
                 ctx,
               ),
             ),

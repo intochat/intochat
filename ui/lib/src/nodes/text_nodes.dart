@@ -8,6 +8,7 @@ import '../components/json/ui_json_tree.dart';
 import '../primitives/display_primitives.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
+import '../design/patterns/conversation_patterns.dart' show UiStatusWord;
 import '../theme/wire_node_values.dart';
 import 'node_common.dart';
 import 'node_context.dart';
@@ -167,12 +168,14 @@ Widget renderMarkdown(MarkdownNode node, NodeContext ctx) => Builder(
 );
 
 // --- src/nodes/badge.dart ---
-Widget renderBadge(BadgeNode node, NodeContext ctx) => UiBadge.fromWire(
-  label: node.label,
-  tone: node.tone,
-  icon: node.icon,
-  statusBadge: true,
-);
+Widget renderBadge(BadgeNode node, NodeContext ctx) => node.word
+    ? UiStatusWord(tone: nodeToneOf(node.tone), label: node.label)
+    : UiBadge.fromWire(
+        label: node.label,
+        tone: node.tone,
+        icon: node.icon,
+        statusBadge: true,
+      );
 
 // --- src/nodes/tag_pill.dart ---
 Widget renderTagPill(TagPillNode node, NodeContext ctx) => UiBadge.fromWire(

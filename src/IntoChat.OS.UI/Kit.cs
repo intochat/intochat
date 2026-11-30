@@ -222,16 +222,18 @@ public static class Kit
     public static TagPill StatusPill(StatusKind status, string label)
     {
         ArgumentNullException.ThrowIfNull(label);
-        (string tone, string? icon) = status switch
-        {
-            StatusKind.Done => ("done", Icons.Check),
-            StatusKind.Working => ("working", Icons.LoaderCircle),
-            StatusKind.Error => ("error", Icons.TriangleAlert),
-            StatusKind.NeedsYou => ("accent", Icons.Hand),
-            _ => ("neutral", null),
-        };
+        var (tone, icon) = StatusLook(status);
         return new TagPill(label, tone, icon);
     }
+
+    private static (string Tone, string? Icon) StatusLook(StatusKind status) => status switch
+    {
+        StatusKind.Done => ("done", Icons.Check),
+        StatusKind.Working => ("working", Icons.LoaderCircle),
+        StatusKind.Error => ("error", Icons.TriangleAlert),
+        StatusKind.NeedsYou => ("accent", Icons.Hand),
+        _ => ("neutral", null),
+    };
 
     /// <summary>Alias for <see cref="StatusPill(StatusKind, string)"/> aligned with the UI Kit component catalogue.</summary>
     public static TagPill StatusChip(StatusKind status, string label)
@@ -334,14 +336,8 @@ public static class Kit
         bool active = false, int unread = 0, bool working = false, bool pinned = false)
         => Ui.ThreadRow(key, title, icon, command, preview, active, unread, working, pinned);
 
-    /// <summary>A status as an icon and a word, never a coloured dot.</summary>
-    public static StatusWordNode StatusWord(StatusKind kind, string label) => Ui.StatusWord(kind switch
-    {
-        StatusKind.Done => "ok",
-        StatusKind.Working => "working",
-        StatusKind.Error => "error",
-        _ => "idle",
-    }, label);
+    /// <summary>A status as an icon and a word (a <see cref="Badge"/> drawn as a word), never a coloured dot; the tone picks the icon.</summary>
+    public static Badge StatusWord(StatusKind kind, string label) => new(label, StatusLook(kind).Tone) { Word = true };
 
     /// <summary>The command that brings <paramref name="signal"/> to the <c>[On]</c> reaction of the view's own neuron ("."), for a node that takes a <see cref="Command"/>.</summary>
     public static Command Sends<TSignal>(TSignal signal) where TSignal : DigitalBrain.Signal => DigitalBrain.ScreenCommands.Sends(signal);

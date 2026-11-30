@@ -346,7 +346,7 @@
       },
       {
         "step": "expect",
-        "contains": "The badge node has no [Showcase] example yet.",
+        "contains": "Connected",
         "target": "."
       }
     ]
@@ -1705,30 +1705,6 @@
       {
         "step": "expect",
         "contains": "The statCard node has no [Showcase] example yet.",
-        "target": "."
-      }
-    ]
-  },
-  {
-    "name": "statusWord",
-    "appId": "gallery",
-    "steps": [
-      {
-        "step": "act",
-        "signal": "control.select",
-        "args": {
-          "id": "statusWord"
-        },
-        "target": "nav"
-      },
-      {
-        "step": "expect",
-        "contains": "statusWord",
-        "target": "."
-      },
-      {
-        "step": "expect",
-        "contains": "Connected",
         "target": "."
       }
     ]

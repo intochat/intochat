@@ -17,7 +17,6 @@ public sealed class ControlSchemaFacts
         "Intent",
         "Collection",
         "Toast",
-        "Badge",
         "Progress",
         "Column", // built by Kit.VStack (a StackBuilder), a name the kind match cannot see
     };
