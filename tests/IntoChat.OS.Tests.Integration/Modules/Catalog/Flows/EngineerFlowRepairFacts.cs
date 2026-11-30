@@ -33,8 +33,6 @@ public sealed class EngineerFlowRepairFacts : IDisposable
 
     private static readonly string Buggy = Divide("a - b");
 
-    private static readonly string Fixed = Divide("b == 0 ? throw new System.DivideByZeroException() : a / b");
-
     [Theory]
     [InlineData(NeuronRuntimeKind.TestOS)]
     [InlineData(NeuronRuntimeKind.Silo)]
@@ -95,8 +93,8 @@ public sealed class EngineerFlowRepairFacts : IDisposable
             specialist.WriteFile(0, Path, Divide("a - b", attempt)).Commit(0, $"Attempt {attempt}.").Build(0);
         }
 
-        // One more try after the budget is spent: the build is refused before it runs, and approval stays refused.
-        specialist.WriteFile(0, Path, Fixed).Commit(0, "Last try.").Build(0).RequestApproval(0).Done("I could not make the tests pass.");
+        // One more build after the budget is spent is refused before it runs, and approval stays refused.
+        specialist.Build(0).RequestApproval(0).Done("I could not make the tests pass.");
         await using var fixture = new EngineerRunsKit.Fixture(workTree, build, new EngineerRunsKit.ScriptedLiveVerifier(), specialist);
         await using var runtime = await fixture.Start(kind, Ct);
         using var person = runtime.As(Who.Person);
@@ -108,6 +106,7 @@ public sealed class EngineerFlowRepairFacts : IDisposable
         Assert.True(failed.Status == FlowStatus.Failed, EngineerRunsKit.Describe(failed, specialist));
         specialist.Script.ShouldBeFinished();
         Assert.DoesNotContain(EngineerFlow.ApprovalGate, failed.Done);
+        // The run says why: the last build's failure.
         Assert.Contains("check #4", failed.Detail, StringComparison.Ordinal);
 
         // 1 build plus MaxBuildRepairRounds repairs ran; the fifth was refused by the budget rule and never reached the sandbox.

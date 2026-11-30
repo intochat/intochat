@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Capabilities;
@@ -172,6 +175,16 @@ internal sealed class EngineerRunsKit : IDisposable
             static v => v is { Status: FlowStatus.Failed, Detail.Length: > 0 } or { Status: FlowStatus.Completed or FlowStatus.Cancelled }
                 || v is { Status: FlowStatus.Waiting, WaitingStep: not null and not EngineerFlow.Work }
                 || v is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, ConfirmationPlanId: { } plan } && plan.StartsWith("plan:ratify:", StringComparison.Ordinal));
+
+    // The run's persisted state, as the flow saved it.
+    public static async Task<EngineerRun> Run(INeuronRuntime runtime, string flowId)
+        => JsonSerializer.Deserialize<EngineerRun>((await runtime.Get<IFlowStarter>(FlowTypeFacts.Id(flowId)).Head()).InnerJson, EngineerFlow.Json)!;
+
+    public static IConfirmationInbox Inbox(INeuronRuntime runtime)
+        => runtime.Get<IConfirmationInbox>(new NeuronId(runtime.Brain, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey));
+
+    public static async Task<ConfirmationPlan> Plan(INeuronRuntime runtime, string planId)
+        => Assert.Single((await Inbox(runtime).Read()).Pending, pending => pending.PlanId == planId).Plan;
 
     // What a failed assertion says about the run: where the flow stands and what each scripted call answered.
     public static string Describe(FlowView view, EngineerSpecialistScript? specialist = null)
