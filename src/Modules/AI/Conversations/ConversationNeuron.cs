@@ -310,6 +310,7 @@ internal sealed class ConversationNeuron(
             return;
         }
 
+        await WhenFinishingRunEndedAsync();
         EnsureIdle();
         if (State.TrustPosture == ThreadTrustPosture.OwnerTrusted)
         {
@@ -378,6 +379,7 @@ internal sealed class ConversationNeuron(
         AuthorizeOwnerOnly();
         await Fresh();
         await EnsureImportedAsync();
+        await WhenFinishingRunEndedAsync();
         EnsureIdle();
 
         var heardId = EntryIds.Heard(id);
@@ -457,6 +459,7 @@ internal sealed class ConversationNeuron(
         }
 
         EnsureUnblocked();
+        await WhenFinishingRunEndedAsync();
         EnsureIdle();
         await EnforceTrialTurnPolicyAsync();
 
@@ -808,6 +811,7 @@ internal sealed class ConversationNeuron(
         await Fresh();
         await EnsureImportedAsync();
         EnsureUnblocked();
+        await WhenFinishingRunEndedAsync();
         EnsureIdle();
 
         var targetRunId = EntryIds.RunOf(reply);
