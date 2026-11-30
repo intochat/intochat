@@ -140,8 +140,8 @@ public sealed class SettingsAppFacts
 
         (string Section, string SubPage, string ChildKey, string ExpectedMarker)[] subPages =
         [
-            ("apps", "ino", "workspace", "AppPage \\u00B7 ino"),
-            ("apps", "memory", "workspace", "Ino Memory Store"),
+            ("apps", "ino", "apps", "apps:open-ino"),
+            ("apps", "memory", "apps", "Ino Memory Store"),
             ("connections", "google_drive", "connections", "ConnectionPage \\u00B7 google_drive"),
             ("team", "astrid", "workspace", "PersonPage \\u00B7 astrid"),
             ("models", "local-server", "models", "Ollama Local Server"),

@@ -172,6 +172,10 @@ void main() {
         ],
       };
 
+      tester.view.physicalSize = const Size(1400, 1800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: UiTheme.dark('fluent-acrylic'),
@@ -215,7 +219,11 @@ void main() {
         isTrue,
       );
 
-      // 2. IAspire ActivityNode renders with aspire.png & label 'Aspire'
+      // 2. IAspire ActivityNode renders with aspire.png & label 'Aspire' once
+      // the reply's folded tool line is opened.
+      expect(find.text('Used 2 tools'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('msg-tools-toggle')));
+      await tester.pumpAndSettle();
       expect(find.text('Aspire'), findsOneWidget);
       expect(find.text('· Resources'), findsOneWidget);
 

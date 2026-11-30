@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -321,6 +323,10 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (w.appStatus.status.isNotEmpty) ...[
+                WindowStatusDot(window: w),
+                const SizedBox(width: 7),
+              ],
               IcAppIcon(appId: w.appId, accentHex: w.accentHex, size: 16),
               const SizedBox(width: 7),
               Flexible(
@@ -430,6 +436,10 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (w.appStatus.status.isNotEmpty) ...[
+                    WindowStatusDot(window: w),
+                    const SizedBox(width: 6),
+                  ],
                   IcAppIcon(appId: w.appId, accentHex: w.accentHex, size: 19),
                   const SizedBox(width: 8),
                   Text(
@@ -747,6 +757,12 @@ class WindowTestingMenuHost extends StatelessWidget {
                       actions.openAppSettings();
                     }
                   : null,
+              onOpenInBrowser: w.appStatus.externalUrl.isEmpty
+                  ? null
+                  : () {
+                      onDismiss();
+                      unawaited(openInBrowser(w.appStatus.externalUrl));
+                    },
             ),
           ),
       ],
@@ -765,6 +781,7 @@ class AppTestingMenuPopover extends StatelessWidget {
     required this.onResetSandbox,
     required this.onInspectSandbox,
     this.onOpenAppSettings,
+    this.onOpenInBrowser,
     this.onRunTests,
   });
 
@@ -775,6 +792,7 @@ class AppTestingMenuPopover extends StatelessWidget {
   final VoidCallback onResetSandbox;
   final VoidCallback onInspectSandbox;
   final VoidCallback? onOpenAppSettings;
+  final VoidCallback? onOpenInBrowser;
   final VoidCallback? onRunTests;
 
   static const _modes = [
@@ -834,6 +852,29 @@ class AppTestingMenuPopover extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
+          // What the app itself offers: its page in the browser, and its settings.
+          if (onOpenInBrowser != null) ...[
+            UiMixButton.preset(
+              key: const ValueKey('window-open-in-browser-btn'),
+              label: 'Open in browser',
+              style: UiMixButtonStyle.secondary,
+              compact: true,
+              iconData: LucideIcons.externalLink,
+              onPressed: onOpenInBrowser,
+            ),
+            const SizedBox(height: 6),
+          ],
+          if (onOpenAppSettings != null) ...[
+            UiMixButton.preset(
+              key: const ValueKey('window-open-app-settings-btn'),
+              label: 'App settings',
+              style: UiMixButtonStyle.secondary,
+              compact: true,
+              iconData: LucideIcons.slidersHorizontal,
+              onPressed: onOpenAppSettings,
+            ),
+            const SizedBox(height: 6),
+          ],
           Divider(height: 1, color: c.borderHairline),
           const SizedBox(height: 8),
 
@@ -942,18 +983,39 @@ class AppTestingMenuPopover extends StatelessWidget {
               ),
             ],
           ),
-          if (onOpenAppSettings != null) ...[
-            const SizedBox(height: 6),
-            UiMixButton.preset(
-              key: const ValueKey('window-open-app-settings-btn'),
-              label: 'App Settings…',
-              style: UiMixButtonStyle.secondary,
-              compact: true,
-              iconData: LucideIcons.slidersHorizontal,
-              onPressed: onOpenAppSettings,
-            ),
-          ],
         ],
+      ),
+    );
+  }
+}
+
+/// The title bar's status dot: green when the app is fine, amber while it
+/// works, red when it fails; hovering shows why.
+class WindowStatusDot extends StatelessWidget {
+  const WindowStatusDot({super.key, required this.window});
+
+  final DesktopWindowState window;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final status = window.appStatus;
+    final color = switch (status.status) {
+      'ok' => c.done,
+      'error' => c.error,
+      _ => c.working,
+    };
+    return Tooltip(
+      message: status.label,
+      child: Semantics(
+        identifier: 'window-status-${window.id}',
+        label: status.label.isEmpty ? status.status : status.label,
+        child: Container(
+          key: ValueKey('window-status-dot-${window.id}'),
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
       ),
     );
   }

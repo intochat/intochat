@@ -34,7 +34,11 @@ class ModelPickerButton extends StatefulWidget {
     this.enabled = true,
     this.onSelect,
     this.onPin,
+    this.trigger,
   });
+
+  /// Draws what opens the picker (a header "…" button) instead of the model chip.
+  final Widget Function(BuildContext context, bool open)? trigger;
 
   final List<ModelChoice> models;
   final String? activeModelId;
@@ -90,7 +94,8 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
     final spec = BrandVisuals.fromNode(label: displayLabel, iconKey: iconKey);
 
     if (!_canOpen) {
-      return IcBrandChip(spec: spec, compact: true);
+      return widget.trigger?.call(context, false) ??
+          IcBrandChip(spec: spec, compact: true);
     }
 
     return MenuAnchor(
@@ -148,7 +153,9 @@ class _ModelPickerButtonState extends State<ModelPickerButton> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _toggle,
-            child: _PickerChipTrigger(spec: spec, open: controller.isOpen),
+            child: widget.trigger != null
+                ? widget.trigger!(context, controller.isOpen)
+                : _PickerChipTrigger(spec: spec, open: controller.isOpen),
           ),
         ),
       ),
@@ -220,7 +227,11 @@ class ModelPickerPopover extends StatefulWidget {
     this.activeModelId,
     this.onSelect,
     this.onPin,
+    this.trigger,
   });
+
+  /// Draws what opens the picker (a header "…" button) instead of the model chip.
+  final Widget Function(BuildContext context, bool open)? trigger;
 
   final List<ModelChoice> models;
   final String? activeModelId;

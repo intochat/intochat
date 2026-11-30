@@ -31,7 +31,13 @@ class VoiceModeView extends StatefulWidget {
     required this.out,
     this.onClose,
     this.initialExpanded = false,
+    this.callTitle,
   });
+
+  /// Draws the full call layout for a call with [callTitle] (avatar, timer,
+  /// waveform, captions, live tool chips, a transcript rail and call controls)
+  /// instead of the docked HUD.
+  final String? callTitle;
 
   final Future<TalkSocket> Function() connect;
   final MicStream mic;
@@ -91,6 +97,13 @@ class _VoiceModeViewState extends State<VoiceModeView> {
   String _reply = '';
   String? _error;
   final List<_ActiveToolCall> _tools = <_ActiveToolCall>[];
+  // The call layout's running transcript (speaker, line), and its controls.
+  final List<(String, String)> _transcript = <(String, String)>[];
+  final Stopwatch _callClock = Stopwatch();
+  Timer? _callTicker;
+  bool _muted = false;
+  bool _speakerOff = false;
+  bool _captions = true;
   bool _closing = false;
   bool _tornDown = false;
 
@@ -98,6 +111,12 @@ class _VoiceModeViewState extends State<VoiceModeView> {
   void initState() {
     super.initState();
     _expanded = widget.initialExpanded;
+    if (widget.callTitle != null) {
+      _callClock.start();
+      _callTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && !_closing) setState(() {});
+      });
+    }
     unawaited(_start());
   }
 
@@ -136,7 +155,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
 
   void _onMicFrame(Uint8List pcm16) {
     if (_closing) return;
-    final gatedByPtt = _pushToTalk && !_pttHeld;
+    final gatedByPtt = (_pushToTalk && !_pttHeld) || _muted;
     final gatedByEcho = _muteWhileSpeaking && _phase == TalkPhase.speaking;
     if (!gatedByPtt && !gatedByEcho) {
       _socket?.send(pcm16);
@@ -150,7 +169,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
 
   void _onAudio(Uint8List pcm16) {
     if (_closing) return;
-    widget.out.push(pcm16);
+    if (!_speakerOff) widget.out.push(pcm16);
     final rms = _pcm16Rms(pcm16);
     final smoothed = (_ttsLevel * 0.55 + rms * 0.45).clamp(0.0, 1.0);
     if ((smoothed - _ttsLevel).abs() > 0.01 && mounted) {
@@ -168,9 +187,18 @@ class _VoiceModeViewState extends State<VoiceModeView> {
           _heard = text;
           _reply = '';
           _tools.clear();
+          if (text.trim().isNotEmpty) _transcript.add(('You', text.trim()));
         });
       case TalkReplyEvent(:final text):
-        setState(() => _reply = '$_reply$text');
+        setState(() {
+          _reply = '$_reply$text';
+          final speaker = widget.callTitle ?? 'Ino';
+          if (_transcript.isNotEmpty && _transcript.last.$1 == speaker) {
+            _transcript[_transcript.length - 1] = (speaker, _reply.trim());
+          } else if (_reply.trim().isNotEmpty) {
+            _transcript.add((speaker, _reply.trim()));
+          }
+        });
       case TalkToolEvent():
         setState(() => _upsertTool(event));
       case TalkCancelEvent():
@@ -275,6 +303,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
   @override
   void dispose() {
     _closing = true;
+    _callTicker?.cancel();
     unawaited(_teardown());
     super.dispose();
   }
@@ -658,10 +687,308 @@ class _VoiceModeViewState extends State<VoiceModeView> {
     );
   }
 
+  String get _callDuration {
+    final s = _callClock.elapsed.inSeconds;
+    return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  Widget _callControl({
+    required String keyName,
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool on = false,
+    bool danger = false,
+  }) {
+    final c = UiColors.of(context);
+    final bg = danger
+        ? c.error
+        : on
+        ? c.onInk
+        : c.onInk.withValues(alpha: 0.10);
+    final fg = on && !danger ? c.ink : c.onInk;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          toggled: danger ? null : on,
+          label: label,
+          child: Material(
+            color: bg,
+            shape: const CircleBorder(),
+            child: InkWell(
+              key: ValueKey('voice-call-$keyName'),
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 54,
+                height: 54,
+                child: Icon(icon, color: fg, size: 22),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          label,
+          style: UiType.textStyle(11, color: c.onInk.withValues(alpha: 0.7)),
+        ),
+      ],
+    );
+  }
+
+  // The call with Ino: centre stage (avatar, timer, waveform, live tool chips,
+  // the caption of what is being said, controls) and a transcript rail.
+  Widget _buildCallBody(UiColors c, UiTokens tokens, BoxConstraints box) {
+    final title = widget.callTitle!;
+    final speaking = _phase == TalkPhase.speaking;
+    final caption = speaking || _reply.isNotEmpty
+        ? (title, _reply)
+        : ('You', _heard);
+    final level = _activeLevel;
+    final wide = box.maxWidth >= 720;
+    final stage = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 120,
+          height: 120,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: c.accent,
+            boxShadow: [
+              BoxShadow(
+                color: c.accent.withValues(alpha: 0.18),
+                spreadRadius: 10 + level * 14,
+              ),
+            ],
+          ),
+          child: Text(
+            title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
+            style: UiType.textStyle(
+              42,
+              weight: FontWeight.w700,
+              color: c.onInk,
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          title,
+          style: UiType.textStyle(20, weight: FontWeight.w600, color: c.onInk),
+        ),
+        Text(
+          _error != null
+              ? 'Call trouble: $_error'
+              : 'On call · $_callDuration · $_phaseLabel',
+          key: const ValueKey('voice-call-status'),
+          style: UiType.textStyle(13, color: c.onInk.withValues(alpha: 0.7)),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 48,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < 14; i++)
+                Container(
+                  width: 4,
+                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  height: 6 + 40 * level * (0.35 + 0.65 * ((i * 7) % 5) / 4),
+                  decoration: BoxDecoration(
+                    color: c.accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (_tools.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildToolChips(c, tokens, alignment: WrapAlignment.center),
+        ],
+        if (_captions && caption.$2.trim().isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            key: const ValueKey('voice-call-caption'),
+            constraints: const BoxConstraints(maxWidth: 520),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.onInk.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  caption.$1,
+                  style: UiType.textStyle(
+                    12,
+                    color: c.onInk.withValues(alpha: 0.7),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  caption.$2.trim(),
+                  textAlign: TextAlign.center,
+                  style: UiType.textStyle(16, color: c.onInk, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 18,
+          runSpacing: 12,
+          alignment: WrapAlignment.center,
+          children: [
+            _callControl(
+              keyName: 'mute',
+              icon: _muted ? Icons.mic_off : Icons.mic,
+              label: _muted ? 'Unmute' : 'Mute',
+              on: _muted,
+              onTap: () => setState(() => _muted = !_muted),
+            ),
+            _callControl(
+              keyName: 'speaker',
+              icon: _speakerOff ? Icons.volume_off : Icons.volume_up,
+              label: 'Speaker',
+              on: !_speakerOff,
+              onTap: () {
+                setState(() => _speakerOff = !_speakerOff);
+                if (_speakerOff) widget.out.flush();
+              },
+            ),
+            _callControl(
+              keyName: 'captions',
+              icon: Icons.closed_caption,
+              label: 'Captions',
+              on: _captions,
+              onTap: () => setState(() => _captions = !_captions),
+            ),
+            _callControl(
+              keyName: 'end',
+              icon: Icons.call_end,
+              label: 'End',
+              danger: true,
+              onTap: _close,
+            ),
+          ],
+        ),
+      ],
+    );
+    final rail = Container(
+      key: const ValueKey('voice-call-transcript'),
+      width: wide ? 330 : double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.onInk.withValues(alpha: 0.04),
+        border: Border(
+          left: BorderSide(color: c.onInk.withValues(alpha: 0.08)),
+        ),
+      ),
+      child: ListView(
+        children: [
+          Text(
+            'TRANSCRIPT',
+            style: UiType.textStyle(
+              11,
+              weight: FontWeight.w600,
+              color: c.onInk.withValues(alpha: 0.7),
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final (speaker, line) in _transcript)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: speaker,
+                      style: UiType.textStyle(
+                        13,
+                        weight: FontWeight.w600,
+                        color: c.accent,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' · $line',
+                      style: UiType.textStyle(
+                        13,
+                        color: c.onInk.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    return Container(
+      key: const ValueKey('voice-call'),
+      decoration: BoxDecoration(color: c.ink),
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, area) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: area.maxHeight),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: stage,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                rail,
+              ],
+            )
+          : Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: stage,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 160, child: rail),
+              ],
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final tokens = UiTokens.of(context);
+
+    if (widget.callTitle != null) {
+      return CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},
+        child: Focus(
+          autofocus: true,
+          child: Semantics(
+            container: true,
+            label: 'Voice call with ${widget.callTitle}',
+            child: LayoutBuilder(
+              builder: (context, box) => _buildCallBody(c, tokens, box),
+            ),
+          ),
+        ),
+      );
+    }
 
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _close},

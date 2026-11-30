@@ -27,7 +27,9 @@ public sealed record ThreadEntry(
     bool IsFavourite = false,
     bool IsPinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Folder = null,
-    bool IsHost = true);
+    bool IsHost = true,
+    // The thread's latest visible line, as the sidebar shows it under the title ("You: thanks!"); null before the first.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Preview = null);
 
 public sealed record ThreadPage(ThreadEntry[] Entries, int Total);
 
@@ -83,7 +85,7 @@ public interface IThreadDirectory
 
     Task Unarchive(string id);
 
-    Task Touch(string id, string? firstMessage);
+    Task Touch(string id, string? firstMessage, string? latestLine = null);
 
     Task SetModel(string id, string? modelChoice);
 
@@ -101,7 +103,7 @@ public interface IThreadDirectory
     Task Invited(NeuronId thread, string? title = null, ThreadKind? kind = null);
 
     [Shared]
-    Task Changed(NeuronId thread, long revision);
+    Task Changed(NeuronId thread, long revision, string? preview = null);
 
     [ReadOnlyCall]
     Task<long> LastRevision(NeuronId thread);
@@ -145,6 +147,26 @@ public static partial class Threads
                 : thread.Key;
         }
         return thread.FullKey();
+    }
+
+    public const int PreviewClip = 80;
+
+    // One line of a message for the sidebar: whitespace folded, controls dropped, clipped; null for nothing to show.
+    public static string? PreviewFrom(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) { return null; }
+        var text = new StringBuilder(Math.Min(message.Length, PreviewClip * 4));
+        var space = false;
+        for (var at = 0; at < message.Length && text.Length <= PreviewClip * 4; at++)
+        {
+            var c = message[at];
+            if (char.IsWhiteSpace(c)) { space = text.Length > 0; continue; }
+            if (char.IsControl(c) || (Invisible(c) && !Joins(message, at))) { continue; }
+            if (space) { text.Append(' '); space = false; }
+            text.Append(c);
+        }
+        var line = Clip(text.ToString(), PreviewClip).TrimEnd();
+        return line.Length == 0 ? null : line;
     }
 
     public static string TitleFrom(string? message)

@@ -31,7 +31,7 @@ public sealed class MunclyModule : Module
     public static ConnectorDefinition Connector => new(ManifestName, "Muncly CRM", ["bearer-token"], [])
     {
         Neurons = [],
-        Signals = [typeof(MunclyOpen), typeof(MunclyConnect), typeof(MunclyReload), typeof(MunclyProbe), typeof(MunclyDisconnect), typeof(MunclyToggleInspector)],
+        Signals = [typeof(MunclyOpen), typeof(MunclyConnect), typeof(MunclyReload), typeof(MunclyProbe), typeof(MunclyDisconnect)],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -39,5 +39,6 @@ public sealed class MunclyModule : Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(new CompiledAppsRegistration(typeof(MunclyModule).Assembly));
+        services.AddHttpClient(IntoChat.Muncly.Screens.EmbedPolicy.HttpClientName, static client => client.Timeout = IntoChat.Muncly.Screens.EmbedPolicy.CheckBudget);
     }
 }

@@ -125,16 +125,16 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
     public async Task<ToolDescriptor[]> ListToolsAsync(
         Uri endpoint,
         Func<Uri, CancellationToken, Task<McpClient>> createClient,
-        string[]? allowedTools,
         CancellationToken ct)
     {
+        // Every tool the server offers: the allow list filters what agents see and run, not what the connection knows.
         var tools = await RunWithSessionAsync(
             endpoint,
             createClient,
             async (client, token) => Describe(await client.ListToolsAsync(cancellationToken: token).ConfigureAwait(false)),
             ct).ConfigureAwait(false);
 
-        return FilterAllowedTools(tools, allowedTools);
+        return tools;
     }
 
     public async Task<ToolResult> CallToolAsync(
@@ -157,14 +157,12 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
     public async Task<ToolDescriptor[]> ProbeAsync(
         Uri endpoint,
         Dictionary<string, string>? headers,
-        string[]? allowedTools,
         CancellationToken ct)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(CallBudget);
         await using var client = await CreateClientAsync(endpoint, headers, budget.Token).ConfigureAwait(false);
-        var tools = Describe(await client.ListToolsAsync(cancellationToken: budget.Token).ConfigureAwait(false));
-        return FilterAllowedTools(tools, allowedTools);
+        return Describe(await client.ListToolsAsync(cancellationToken: budget.Token).ConfigureAwait(false));
     }
 
     // Runs a single one-shot SSRF-validated MCP HTTP session (used by Salesforce and other plugin connectors).

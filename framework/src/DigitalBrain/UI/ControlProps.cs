@@ -510,12 +510,18 @@ public sealed record ModelChoice(
 /// <param name="TalkConversation">The conversation voice mode talks to; null hides the voice-mode button.</param>
 /// <param name="ActiveContextLabel">Optional active artifact/app context name rendered as a 28px chip above the composer; null hides the chip.</param>
 /// <param name="Waiting">Optional docked waiting prompt node (e.g., a ChoiceCardNode) rendered above the composer.</param>
+/// <param name="Title">Who the thread is with, drawn in its header; null draws no header.</param>
+/// <param name="Presence">The line under the title (for example "online"); null draws none.</param>
+/// <param name="AvatarKind">How the header avatar is drawn: "agent", "person", "room" or "squad"; null draws initials.</param>
 public sealed record ChatThreadProps(string Placeholder = "Message", bool CanSend = true, string? ActiveModelLabel = null, string? ActiveProviderIcon = null,
     bool Dictation = false, string Status = "ready", bool Working = false, string? EmptyText = null, ChatThreadError? Error = null,
     bool IsEnabled = true, string? AutomationName = null, IReadOnlyList<ModelChoice>? Models = null, string? ActiveModelId = null,
     string? Conversation = null, bool ReadAloud = false, string? TalkConversation = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ActiveContextLabel = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Node? Waiting = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Node? Waiting = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Title = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Presence = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? AvatarKind = null)
     : ControlProps(IsEnabled, AutomationName)
 {
     /// <summary>The reason a failed message draws when it carries none.</summary>
@@ -567,6 +573,9 @@ public sealed record ChatThreadProps(string Placeholder = "Message", bool CanSen
         && TalkConversation == other.TalkConversation
         && ActiveContextLabel == other.ActiveContextLabel
         && Equals(Waiting, other.Waiting)
+        && Title == other.Title
+        && Presence == other.Presence
+        && AvatarKind == other.AvatarKind
         && SequenceEquals(Models, other.Models);
 
     /// <inheritdoc />

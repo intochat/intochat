@@ -20,7 +20,9 @@ public sealed record MunclyAppState(
     public ConnectionStatus ConnectionStatus { get; init; } = ConnectionStatus.Disconnected;
     public string[] DiscoveredTools { get; init; } = [];
     public string? ConnectionDetail { get; init; }
-    public bool ShowToolsInspector { get; init; }
+    // The CRM refuses to be framed (X-Frame-Options or CSP frame-ancestors), as last checked for EmbedCheckedFor.
+    public bool EmbedBlocked { get; init; }
+    public string? EmbedCheckedFor { get; init; }
 
     public MunclyAppState() : this(
         BaseUrl: DefaultBaseUrl,

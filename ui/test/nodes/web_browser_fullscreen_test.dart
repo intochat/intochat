@@ -14,6 +14,9 @@ void main() {
         inspector: null,
         transition: '',
         edgeToEdge: true,
+        windowStatus: '',
+        windowStatusLabel: '',
+        externalUrl: '',
         body: WebBrowserNode(
           key: 'photocraft-wasm',
           url: '/artcraft/photocraft/index.html',
@@ -22,6 +25,7 @@ void main() {
           executionMode: 'wasm-ui',
           automationName: 'PhotoCraft WASM Studio',
           chrome: 'frameless',
+          embedBlocked: false,
         ),
         automationName: 'PhotoCraft WASM Studio',
       );

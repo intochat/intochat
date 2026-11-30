@@ -12,8 +12,11 @@ public static class Ui
         Node? inspector = null,
         string automationName = "",
         string transition = "",
-        bool edgeToEdge = false) =>
-        new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge);
+        bool edgeToEdge = false,
+        string windowStatus = "",
+        string windowStatusLabel = "",
+        string externalUrl = "") =>
+        new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl);
 
     /// <summary>Creates a sidebar navigation item with a Lucide icon key, operation name, selection state, and optional badge.</summary>
     public static NavItemNode NavItem(
@@ -24,8 +27,9 @@ public static class Ui
         bool selected = false,
         string? badge = null,
         Command? command = null,
-        string automationName = "") =>
-        new(key, label, icon, action, selected, badge, command, string.IsNullOrEmpty(automationName) ? label : automationName);
+        string automationName = "",
+        string? subtitle = null) =>
+        new(key, label, icon, action, selected, badge, command, string.IsNullOrEmpty(automationName) ? label : automationName, subtitle);
 
     /// <summary>Creates a tabular-numeral (<c>tnum</c>) KPI stat card with optional delta pill and semantic tone.</summary>
     public static StatCardNode StatCard(
@@ -46,8 +50,9 @@ public static class Ui
         double height = 520,
         string executionMode = "wasm-ui",
         string automationName = "",
-        string chrome = "full") =>
-        new(key, url, title, height, executionMode, automationName, chrome);
+        string chrome = "full",
+        bool embedBlocked = false) =>
+        new(key, url, title, height, executionMode, automationName, chrome, embedBlocked);
 
     /// <summary>Creates a micro-app telemetry tile with optional sparkline, threshold, and quick actions.</summary>
     public static MetricTileNode MetricTile(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
@@ -27,6 +28,7 @@ import '../widgets/voice/voice_mode_view.dart';
 import 'conversation_controller.dart';
 import 'model_label.dart';
 import 'model_picker.dart';
+import 'thread_header.dart';
 import 'ui_copyable_message.dart';
 import 'voice_clip_card.dart';
 
@@ -49,7 +51,20 @@ class ConversationView extends StatefulWidget {
     this.talkConversation,
     this.deltas,
     this.readConversation,
+    this.title,
+    this.presence,
+    this.avatarKind,
   });
+
+  /// Who the thread is with, drawn in its header; null draws no header (and
+  /// the model picker stays in the composer).
+  final String? title;
+
+  /// The line under [title] (for example "online").
+  final String? presence;
+
+  /// How the header avatar is drawn: `agent`, `person`, `room` or `squad`.
+  final String? avatarKind;
 
   final ConversationNode node;
   final NodeContext ctx;
@@ -267,6 +282,37 @@ class _ConversationViewState extends State<ConversationView> {
       !_submitting &&
       !_uploadingAttachment;
 
+  // The composer's paperclip: one file from the person's device, uploaded and staged above the field.
+  Future<void> _pickAttachment() async {
+    final uploader = widget.ctx.uploadAttachment;
+    if (uploader == null || _uploadingAttachment) return;
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !mounted) return;
+    setState(() => _uploadingAttachment = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final uploaded = await uploader(
+        bytes,
+        picked.name,
+        mediaType: mediaTypeForFileName(picked.name),
+      );
+      if (mounted) setState(() => _stagedAttachments.add(uploaded));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not attach: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
+
+  // A held mic: the clip is staged and sent at once, the way a messenger sends a voice note.
+  Future<void> _sendVoiceNote(Uint8List audio, String mimeType) async {
+    await _stageVoiceNoteClip(audio, mimeType);
+    if (mounted && _stagedAttachments.isNotEmpty) await _submit();
+  }
+
   Future<void> _stageVoiceNoteClip(Uint8List audio, String mimeType) async {
     final uploader = widget.ctx.uploadAttachment;
     if (uploader == null || !mounted) return;
@@ -464,6 +510,7 @@ class _ConversationViewState extends State<ConversationView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_hasHeader) _buildHeader(context),
           Expanded(
             child: hasTimelineEntries
                 ? _buildTimeline(context, messages, error)
@@ -476,14 +523,85 @@ class _ConversationViewState extends State<ConversationView> {
       ),
     );
 
+    // A call with the thread's agent covers the thread; its turns land in it.
+    final call = _hasHeader ? _conversation.voiceSession : null;
+    final framed = call == null
+        ? content
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              content,
+              Positioned.fill(
+                child: VoiceModeView(
+                  key: ValueKey('voice-call:${call.conversation}'),
+                  connect: call.connect,
+                  mic: call.mic,
+                  out: call.out,
+                  callTitle: widget.title!.trim(),
+                  onClose: _conversation.closeVoiceMode,
+                ),
+              ),
+            ],
+          );
+
     return Focus(
       autofocus: waiting == null,
       onKeyEvent: _handleConversationKey,
       child: LayoutBuilder(
         builder: (context, constraints) => constraints.hasBoundedHeight
-            ? content
-            : SizedBox(height: 460, child: content),
+            ? framed
+            : SizedBox(height: 460, child: framed),
       ),
+    );
+  }
+
+  bool get _hasHeader {
+    final title = widget.title?.trim();
+    return title != null && title.isNotEmpty;
+  }
+
+  String? get _talkConversation {
+    final raw = widget.talkConversation?.trim();
+    return raw != null && raw.isNotEmpty && widget.ctx.talk != null
+        ? raw
+        : null;
+  }
+
+  // The thread header: avatar, name and presence; a call button only where the
+  // thread can be called (Ino), and the model picker behind "…".
+  Widget _buildHeader(BuildContext context) {
+    final composer = widget.node.composer;
+    final models = widget.models ?? const <ModelChoice>[];
+    final talk = _talkConversation;
+    return ThreadHeaderBar(
+      title: widget.title!.trim(),
+      presence: widget.presence,
+      avatarKind: widget.avatarKind,
+      inCall: _conversation.voiceSession != null,
+      onCall: talk == null || !widget.ctx.enabled
+          ? null
+          : () => _conversation.toggleVoiceMode(talk),
+      menu: models.isEmpty
+          ? null
+          : ModelPickerButton(
+              key: const ValueKey('thread-header-menu'),
+              models: models,
+              activeModelId: widget.activeModelId,
+              activeModelLabel: composer.activeModelLabel,
+              activeProviderIcon: composer.activeProviderIcon,
+              enabled: widget.ctx.interactive,
+              trigger: (context, open) => ThreadHeaderIconButton(
+                icon: LucideIcons.ellipsis,
+                tooltip: 'More: model',
+                active: open,
+              ),
+              onSelect: widget.selectModel == null
+                  ? null
+                  : (id) => unawaited(_selectModel(widget.selectModel!, id)),
+              onPin: widget.pinModel == null
+                  ? null
+                  : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+            ),
     );
   }
 
@@ -607,13 +725,16 @@ class _ConversationViewState extends State<ConversationView> {
         (composer.activeProviderIcon != null &&
             composer.activeProviderIcon!.trim().isNotEmpty);
     final models = widget.models ?? const <ModelChoice>[];
-    final showModelChip = hasActiveModel || models.isNotEmpty;
+    final showModelChip = !_hasHeader && (hasActiveModel || models.isNotEmpty);
+    final canHoldVoiceNote = widget.ctx.uploadAttachment != null;
     final rawTalkConversation = widget.talkConversation?.trim();
     final talkConversation =
         rawTalkConversation != null && rawTalkConversation.isNotEmpty
         ? rawTalkConversation
         : null;
-    final showVoiceMode = talkConversation != null && widget.ctx.talk != null;
+    // With a header, calling lives there; the composer keeps attach, text and mic.
+    final showVoiceMode =
+        !_hasHeader && talkConversation != null && widget.ctx.talk != null;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
@@ -628,7 +749,7 @@ class _ConversationViewState extends State<ConversationView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_conversation.voiceSession case final voice?)
+              if (_conversation.voiceSession case final voice? when !_hasHeader)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: VoiceModeView(
@@ -819,6 +940,22 @@ class _ConversationViewState extends State<ConversationView> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
+                          if (_hasHeader && canHoldVoiceNote) ...[
+                            IconButton(
+                              key: const ValueKey('composer-attach'),
+                              tooltip: 'Attach a file',
+                              onPressed:
+                                  _composerEnabled && !_uploadingAttachment
+                                  ? () => unawaited(_pickAttachment())
+                                  : null,
+                              icon: Icon(
+                                LucideIcons.paperclip,
+                                size: 18,
+                                color: c.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                          ],
                           Expanded(
                             child: Focus(
                               onKeyEvent: _handleComposerKey,
@@ -891,7 +1028,7 @@ class _ConversationViewState extends State<ConversationView> {
                               onDraft: _appendDictationDraft,
                             ),
                           ],
-                          if (widget.ctx.uploadAttachment != null) ...[
+                          if (canHoldVoiceNote && !_hasHeader) ...[
                             const SizedBox(width: 4),
                             UiVoiceInput(
                               key: const ValueKey('composer-voice-note'),
@@ -912,12 +1049,26 @@ class _ConversationViewState extends State<ConversationView> {
                             ),
                           ],
                           const SizedBox(width: 8),
-                          _SendIconButton(
-                            key: const ValueKey('composer-send'),
-                            enabled: canSend,
-                            busy: _submitting,
-                            onTap: _submit,
-                          ),
+                          // Messenger composer: the mic stands where Send will be until there is
+                          // something to send; holding it records and sends a voice note.
+                          if (_hasHeader &&
+                              canHoldVoiceNote &&
+                              !canSend &&
+                              !_submitting)
+                            UiVoiceInput(
+                              key: const ValueKey('composer-voice-note'),
+                              enabled: _composerEnabled,
+                              holdToRecord: true,
+                              label: 'Hold to record a voice note',
+                              onAudio: _sendVoiceNote,
+                            )
+                          else
+                            _SendIconButton(
+                              key: const ValueKey('composer-send'),
+                              enabled: canSend,
+                              busy: _submitting,
+                              onTap: _submit,
+                            ),
                         ],
                       ),
                     ),
@@ -1194,6 +1345,10 @@ class _AssistantMessageItem extends StatelessWidget {
         ? modelLabel(rawChipModel, modelNames)
         : null;
     final retry = message.retry;
+    final regenerate = retry != null && isRegenerateRetryKey(retry.key)
+        ? retry
+        : null;
+    final failedRetry = regenerate == null ? retry : null;
     final sender = message.sender;
     final showRoomAgentBadge =
         sender != null && sender.kind == SenderKind.agent && sender.roomScoped;
@@ -1238,20 +1393,48 @@ class _AssistantMessageItem extends StatelessWidget {
               const SizedBox(height: 6),
             ],
             if (activities.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final act in activities) _ActivityPill(activity: act),
-                ],
+              _ToolsSummary(
+                key: ValueKey('msg-tools:${message.id}'),
+                activities: activities,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
             ],
             if (text.isNotEmpty || isRunning)
               UiCopyableMessage(
                 copyText: (_) => text,
                 keepActionsVisible: reading,
                 actions: [
+                  // Regenerate lives in the hover bar; a failed reply keeps its retry below.
+                  if (regenerate != null)
+                    keyedControl(
+                      regenerate.key,
+                      Material(
+                        color: c.surfaceSunk,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: regenerate.enabled && ctx.interactive
+                              ? () => pressCommand(
+                                  regenerate.key,
+                                  regenerate.command,
+                                  ctx,
+                                  context,
+                                )
+                              : null,
+                          child: Tooltip(
+                            message: regenerate.label,
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(
+                                LucideIcons.refreshCw,
+                                size: 14,
+                                color: c.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (readAloud &&
                       ctx.speak != null &&
                       !isRunning &&
@@ -1262,26 +1445,43 @@ class _AssistantMessageItem extends StatelessWidget {
                       onTap: () => onReadAloud?.call(text),
                     ),
                 ],
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (text.isNotEmpty)
-                      Flexible(
-                        child: GptMarkdown(
-                          text,
-                          style: UiType.textStyle(
-                            14,
-                            color: c.textBody,
-                            height: 1.6,
+                child: Container(
+                  key: ValueKey('msg-bubble:${message.id}'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surfaceCard,
+                    border: Border.all(color: c.borderHairline),
+                    borderRadius: BorderRadius.only(
+                      topLeft: Radius.circular(UiTokens.of(context).bubble),
+                      topRight: Radius.circular(UiTokens.of(context).bubble),
+                      bottomRight: Radius.circular(UiTokens.of(context).bubble),
+                      bottomLeft: const Radius.circular(5),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (text.isNotEmpty)
+                        Flexible(
+                          child: GptMarkdown(
+                            text,
+                            style: UiType.textStyle(
+                              14,
+                              color: c.textBody,
+                              height: 1.6,
+                            ),
                           ),
                         ),
-                      ),
-                    if (isRunning) ...[
-                      if (text.isNotEmpty) const SizedBox(width: 8),
-                      WorkingSpinner(size: 14, color: c.working),
+                      if (isRunning) ...[
+                        if (text.isNotEmpty) const SizedBox(width: 8),
+                        WorkingSpinner(size: 14, color: c.working),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             if (attachments.isNotEmpty) ...[
@@ -1318,7 +1518,7 @@ class _AssistantMessageItem extends StatelessWidget {
                 ctx: ctx,
               ),
             ],
-            if (hasModelInfo || retry != null) ...[
+            if (hasModelInfo || failedRetry != null) ...[
               const SizedBox(height: 6),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1333,21 +1533,19 @@ class _AssistantMessageItem extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (retry != null) ...[
+                  if (failedRetry != null) ...[
                     if (hasModelInfo) const SizedBox(width: 10),
                     keyedControl(
-                      retry.key,
+                      failedRetry.key,
                       UiMixButton.preset(
-                        label: retry.label,
+                        label: failedRetry.label,
                         style: UiMixButtonStyle.secondary,
-                        iconData: isRegenerateRetryKey(retry.key)
-                            ? LucideIcons.refreshCw
-                            : LucideIcons.rotateCcw,
+                        iconData: LucideIcons.rotateCcw,
                         compact: true,
-                        onPressed: retry.enabled && ctx.interactive
+                        onPressed: failedRetry.enabled && ctx.interactive
                             ? () => pressCommand(
-                                retry.key,
-                                retry.command,
+                                failedRetry.key,
+                                failedRetry.command,
                                 ctx,
                                 context,
                               )
@@ -1361,6 +1559,102 @@ class _AssistantMessageItem extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A reply's tool calls folded to one "Used N tools" line; a tap lists them.
+/// While a tool still runs, the line shows it running.
+class _ToolsSummary extends StatefulWidget {
+  const _ToolsSummary({super.key, required this.activities});
+
+  final List<ActivityNode> activities;
+
+  @override
+  State<_ToolsSummary> createState() => _ToolsSummaryState();
+}
+
+class _ToolsSummaryState extends State<_ToolsSummary> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final activities = widget.activities;
+    final running = activities.any(
+      (a) => parseActivityStatus(a.status) == WireActivityStatus.running,
+    );
+    final failed = activities.any(
+      (a) => parseActivityStatus(a.status) == WireActivityStatus.failed,
+    );
+    final count = activities.length;
+    final label = running
+        ? 'Using ${count == 1 ? '1 tool' : '$count tools'}…'
+        : 'Used ${count == 1 ? '1 tool' : '$count tools'}';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          expanded: _open,
+          label: label,
+          child: InkWell(
+            key: const ValueKey('msg-tools-toggle'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _open = !_open),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: c.surfaceSunk,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (running)
+                    WorkingSpinner(size: 11, color: c.working)
+                  else
+                    Icon(
+                      failed ? LucideIcons.circleAlert : LucideIcons.wrench,
+                      size: 12,
+                      color: failed ? c.error : c.textMuted,
+                    ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w500,
+                      color: c.textBody,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                    size: 12,
+                    color: c.textSubtle,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_open || running) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final act in activities)
+                if (_open ||
+                    parseActivityStatus(act.status) ==
+                        WireActivityStatus.running)
+                  _ActivityPill(activity: act),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

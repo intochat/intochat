@@ -15,7 +15,8 @@ internal static class SettingsTestExtensions
             .Register<DevicesSettings>()
             .Register<ConnectionsSettings>()
             .Register<ModelsBillingSettings>()
-            .Register<WorkspacePrivacySettings>();
+            .Register<WorkspacePrivacySettings>()
+            .Register<AppsSettings>();
 
     public static async Task<PublishedView> ReadChildViewAsync(this InstalledApp<SettingsApp> settings, string childKey, BrainId? brain = null)
     {

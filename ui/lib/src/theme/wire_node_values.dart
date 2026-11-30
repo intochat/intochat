@@ -14,6 +14,40 @@ enum UiNodeTone { neutral, accent, done, working, error }
 
 enum WireMessageRole { user, assistant, other }
 
+/// How a thread header draws its avatar (`ChatThreadProps.AvatarKind`).
+enum WireAvatarKind { agent, person, room, squad }
+
+WireAvatarKind parseAvatarKind(String? raw) =>
+    switch (raw?.trim().toLowerCase()) {
+      'person' => WireAvatarKind.person,
+      'room' => WireAvatarKind.room,
+      'squad' => WireAvatarKind.squad,
+      _ => WireAvatarKind.agent,
+    };
+
+/// Whether a thread header's presence line (`ChatThreadProps.Presence`) says
+/// the other side is there now.
+bool isOnlinePresence(String? raw) => raw?.trim().toLowerCase() == 'online';
+
+/// The media type a picked file is uploaded as, from its extension.
+String mediaTypeForFileName(String name) {
+  final dot = name.lastIndexOf('.');
+  final ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+  return switch (ext) {
+    'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'gif' => 'image/gif',
+    'webp' => 'image/webp',
+    'pdf' => 'application/pdf',
+    'txt' || 'md' => 'text/plain',
+    'csv' => 'text/csv',
+    'json' => 'application/json',
+    'wav' => 'audio/wav',
+    'mp3' => 'audio/mpeg',
+    _ => 'application/octet-stream',
+  };
+}
+
 enum WireAttachmentKind { image, file, voiceNote }
 
 WireAttachmentKind parseAttachmentKind(String? raw) =>

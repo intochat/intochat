@@ -214,63 +214,21 @@
                 "padding": 0
               },
               {
-                "kind": "column",
-                "children": [
-                  {
-                    "kind": "text",
-                    "value": "Favourites",
-                    "tone": "muted",
-                    "tabular": false,
-                    "mono": false
-                  },
-                  {
-                    "kind": "grid",
-                    "columns": 2,
-                    "children": [
-                      {
-                        "kind": "button",
-                        "key": "fav-ino-default",
-                        "label": "@Ino",
-                        "command": {
-                          "target": ".",
-                          "signal": "ino.switch-conversation",
-                          "args": {
-                            "conversationId": "main"
-                          }
-                        },
-                        "intent": null,
-                        "enabled": true,
-                        "tone": "neutral",
-                        "tooltip": null,
-                        "visible": true,
-                        "automationName": "fav-ino-default",
-                        "style": {
-                          "tone": "accentTint",
-                          "typography": "label",
-                          "elevation": "flat",
-                          "motion": "snappy",
-                          "paddingX": 12,
-                          "paddingY": 5,
-                          "radius": 999,
-                          "hover": {
-                            "tone": "accent"
-                          },
-                          "press": {
-                            "scale": 0.97
-                          },
-                          "focus": {
-                            "elevation": "subtle"
-                          }
-                        },
-                        "icon": "sparkles",
-                        "small": true
-                      }
-                    ],
-                    "gap": 6
+                "kind": "navItem",
+                "key": "ino:pinned-ino",
+                "label": "@Ino",
+                "icon": "sparkles",
+                "action": "switch-conversation",
+                "selected": true,
+                "badge": "Pinned",
+                "command": {
+                  "target": ".",
+                  "signal": "ino.switch-conversation",
+                  "args": {
+                    "conversationId": "main"
                   }
-                ],
-                "gap": 2,
-                "padding": 0
+                },
+                "automationName": "@Ino"
               },
               {
                 "kind": "row",
@@ -446,7 +404,7 @@
             "refKind": "child",
             "neuronUri": "conversation",
             "props": {
-              "placeholder": "Ask anything.",
+              "placeholder": "Message Ino…",
               "canSend": true,
               "activeModelLabel": "Gemma 4 12B",
               "activeProviderIcon": "provider:ollama",
@@ -828,6 +786,9 @@
               "conversation": "conversations/main",
               "readAloud": false,
               "talkConversation": null,
+              "title": "Ino",
+              "presence": "online",
+              "avatarKind": "agent",
               "isEnabled": true,
               "automationName": null
             }

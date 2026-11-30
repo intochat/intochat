@@ -18,14 +18,13 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Settings;
 
 public sealed record WorkspacePrivacySettingsState(
-    string Section = "apps",
+    string Section = "variables",
     string? SubPage = null,
     string DisplayName = "User",
     string DefaultModel = "",
     string StylePreset = "fluent-acrylic",
     string TimeZone = "UTC",
     IReadOnlyList<UserVariableEntry>? Variables = null,
-    IReadOnlyList<string>? DeployedUnits = null,
     IReadOnlyList<Approval>? PendingApprovals = null,
     Friend[]? TeamRoster = null,
     string? ActiveFriendCode = null,
@@ -58,7 +57,6 @@ public sealed record WorkspacePrivacySettingsState(
 public sealed partial class WorkspacePrivacySettings : AggregateScreen<WorkspacePrivacySettingsState>
 {
     [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
     [Slot(Key = "approvals/index", Required = false)] private partial IApprovals? Approvals { get; }
     [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
     [Slot(Required = false)] private partial SlotCollection<IHandleDirectory> Handles { get; }
@@ -128,7 +126,6 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
 
         next = section switch
         {
-            "apps" => next with { DeployedUnits = await TryReadDeployedUnitsAsync() },
             "notifications" => next with { PendingApprovals = await TryReadPendingApprovalsAsync() },
             "team" => next with
             {
@@ -270,24 +267,13 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
         "team" => SettingsWorkspaceAndSystemView.RenderTeamSection(state, state.SubPage, ChildBuilders),
         "notifications" => SettingsWorkspaceAndSystemView.RenderNotificationsSection(state, ChildBuilders),
         "keyboard" => SettingsWorkspaceAndSystemView.RenderKeyboardSection(),
-        _ => SettingsWorkspaceAndSystemView.RenderAppsSection(state, state.SubPage),
+        _ => SettingsWorkspaceAndSystemView.RenderVariablesSection(state),
     };
 
     private async Task<UserSettingsState?> TryReadUserSettingsAsync()
     {
         try { return await UserSettings.Read(); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IUserSettings optional."); return null; }
-    }
-
-    private async Task<IReadOnlyList<string>> TryReadDeployedUnitsAsync()
-    {
-        try
-        {
-            if (SynapseStudio is not { } studio) { return State.DeployedUnits ?? []; }
-            var deployed = await studio.List();
-            return [.. deployed.Select(d => d.SourceKey).Where(k => !string.IsNullOrWhiteSpace(k)).OrderBy(k => k, StringComparer.Ordinal)];
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "SynapseStudio optional."); return State.DeployedUnits ?? []; }
     }
 
     private async Task<Friend[]?> TryReadTeamRosterAsync()

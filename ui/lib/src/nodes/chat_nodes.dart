@@ -144,6 +144,9 @@ class _ChatThreadSurfaceState extends State<_ChatThreadSurface> {
       readAloud: props.readAloud,
       conversationKey: conversation,
       talkConversation: props.talkConversation,
+      title: props.title,
+      presence: props.presence,
+      avatarKind: props.avatarKind,
       deltas: _deltas,
       readConversation: conversation != null && callNeuron != null
           ? () => callNeuron(

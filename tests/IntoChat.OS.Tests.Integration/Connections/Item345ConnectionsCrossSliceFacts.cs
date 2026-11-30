@@ -604,6 +604,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             .Register<ConnectionsSettings>()
             .Register<ModelsBillingSettings>()
             .Register<WorkspacePrivacySettings>()
+            .Register<AppsSettings>()
             .Register<MunclyApp>();
 
         osRef = os;

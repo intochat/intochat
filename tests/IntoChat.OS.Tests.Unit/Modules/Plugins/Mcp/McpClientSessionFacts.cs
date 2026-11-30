@@ -77,7 +77,7 @@ public sealed class McpClientSessionFacts
         await using var session = new McpClientSession(handler);
         var endpoint = new Uri("https://retry.example.test/mcp");
 
-        var tools = await session.ListToolsAsync(endpoint, (ep, ct) => session.CreateClientAsync(ep, null, ct), null, Ct);
+        var tools = await session.ListToolsAsync(endpoint, (ep, ct) => session.CreateClientAsync(ep, null, ct), Ct);
         Assert.Single(tools, t => t.Name == "big");
 
         handler.FailNextToolCallWithHttpError = true;

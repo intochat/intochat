@@ -216,6 +216,7 @@ Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) => Semantics(
         ),
         height: effectiveHeight,
         chrome: node.chrome,
+        embedBlocked: node.embedBlocked,
       );
     },
   ),

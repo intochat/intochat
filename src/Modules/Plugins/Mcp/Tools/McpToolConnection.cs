@@ -126,7 +126,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         ToolDescriptor[] tools;
         try
         {
-            tools = await _session.ListToolsAsync(endpoint, CreateClientAsync, normalized.AllowedTools, ct).ConfigureAwait(true);
+            tools = await _session.ListToolsAsync(endpoint, CreateClientAsync, ct).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -328,7 +328,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
 
         try
         {
-            var tools = await _session.ListToolsAsync(endpoint, CreateClientAsync, normalized.AllowedTools, CancellationToken.None).ConfigureAwait(true);
+            var tools = await _session.ListToolsAsync(endpoint, CreateClientAsync, CancellationToken.None).ConfigureAwait(true);
             var connected = Snapshot with
             {
                 Url = normalized.Url,
@@ -380,7 +380,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         {
             var secret = ExtractToken(credential.Value);
             var headers = McpClientSession.BuildHeaders(normalized.HeaderName, normalized.HeaderPrefix, secret);
-            var tools = await _session.ProbeAsync(endpoint, headers, normalized.AllowedTools, ct).ConfigureAwait(true);
+            var tools = await _session.ProbeAsync(endpoint, headers, ct).ConfigureAwait(true);
             return ConnectionProbeResult.Connected($"Connected to {normalized.Title} ({tools.Length} tools).");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -432,6 +432,18 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         if (mode == McpConfirmationMode.None)
         {
             return null;
+        }
+
+        if (mode == McpConfirmationMode.Changes)
+        {
+            var descriptor = Snapshot.Tools.FirstOrDefault(t => string.Equals(t.Name, tool.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (descriptor is { ReadOnly: true })
+            {
+                return null;
+            }
+
+            // A change asks on every call, exactly like EveryCall.
+            mode = McpConfirmationMode.EveryCall;
         }
 
         var caller = Context?.Caller;

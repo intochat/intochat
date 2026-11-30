@@ -518,6 +518,7 @@ class _NavItemPillState extends State<_NavItemPill> {
     final iconData =
         (node.icon.isNotEmpty ? uiIcon(node.icon) : null) ??
         LucideIcons.circleDot;
+    final hasSubtitle = node.subtitle?.trim().isNotEmpty ?? false;
 
     return Semantics(
       button: true,
@@ -563,7 +564,7 @@ class _NavItemPillState extends State<_NavItemPill> {
               AnimatedContainer(
                 duration: duration,
                 curve: tokens.ease,
-                height: tokens.rowHeight,
+                height: hasSubtitle ? tokens.rowHeight + 18 : tokens.rowHeight,
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(tokens.sm),
@@ -589,15 +590,32 @@ class _NavItemPillState extends State<_NavItemPill> {
                     ),
                     SizedBox(width: tokens.p6),
                     Expanded(
-                      child: Text(
-                        node.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          13,
-                          weight: selected ? FontWeight.w600 : FontWeight.w500,
-                          color: fg,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            node.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.textStyle(
+                              13,
+                              weight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: fg,
+                            ),
+                          ),
+                          if (hasSubtitle)
+                            Text(
+                              node.subtitle!.trim(),
+                              key: ValueKey('nav_subtitle:${node.key}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: UiType.textStyle(12, color: c.muted),
+                            ),
+                        ],
                       ),
                     ),
                     if (node.badge case final badge? when badge.isNotEmpty) ...[

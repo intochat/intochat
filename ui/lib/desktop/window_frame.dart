@@ -34,6 +34,15 @@ class DesktopWindowState extends ChangeNotifier {
   String? sandboxStatusBadge;
   final String? accentHex;
 
+  /// What the app inside asked the title bar to show (status dot, "Open in browser").
+  WindowAppStatus appStatus = WindowAppStatus.none;
+
+  void setAppStatus(WindowAppStatus next) {
+    if (next == appStatus) return;
+    appStatus = next;
+    notifyListeners();
+  }
+
   static String formatExecutionMode(String mode) {
     return switch (mode.toLowerCase()) {
       'wasm-ui' => 'WASM Web UI',
