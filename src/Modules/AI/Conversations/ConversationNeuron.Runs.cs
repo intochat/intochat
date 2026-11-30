@@ -19,7 +19,8 @@ internal sealed partial class ConversationNeuron
 
     private CancellationTokenSource? _active;
     // Completed when the active run's scope ends. A turn that hands off writes its closing state but keeps its scope until its
-    // hand-off run is dispatched, so an interleaved read can already show the conversation idle while the run is still finishing.
+    // turn returns, so an interleaved read can already show the conversation idle while the run is still finishing. The hand-off
+    // run is started only after that, and only while no other run has been admitted in between.
     private TaskCompletionSource? _closed;
     private string? _cancelBeforeDrive;
     private bool _mutating;
@@ -140,6 +141,31 @@ internal sealed partial class ConversationNeuron
         }
     }
 
+    // A new run's admission, the only one: on the write barrier, judged on the committed state, so of the runs admitted by calls
+    // that interleave (an owner message, a regenerate, a hand-off) exactly one starts and none overwrites another. admit returns
+    // null to decline. Returns false when the conversation is busy or admit declined; nothing is written then.
+    private async Task<bool> AdmitRun(Func<ConversationState, ConversationState?> admit, string? activityText = null)
+    {
+        long? activityRevision = null;
+        try
+        {
+            return await Write(state =>
+            {
+                if (_active is not null || state.ActiveRun is not null || admit(state) is not { } next) { return null; }
+                if (activityText is not null)
+                {
+                    activityRevision = state.Revision + 1;
+                    _pendingActivity = (activityRevision.Value, ActivityPreview(activityText));
+                }
+                return next;
+            });
+        }
+        finally
+        {
+            if (activityRevision is { } revision && _pendingActivity is { } pending && pending.Revision == revision) { _pendingActivity = null; }
+        }
+    }
+
     private async Task EnsureContextWires(string[] contexts)
     {
         foreach (var ctxId in Runner.ContextIds(contexts))
@@ -211,7 +237,7 @@ internal sealed partial class ConversationNeuron
 
     // A command that finds a run which has written its end (no active run in the state) but whose scope has not ended yet waits
     // for it, briefly, instead of being refused as busy. Only a turn that hands off leaves that gap: its closing write keeps the
-    // scope so the hand-off run follows it. A run still active in the state is not waited for.
+    // scope until the turn returns. A run still active in the state is not waited for.
     private async Task WhenFinishingRunEndedAsync()
     {
         if (_active is not null && _state.ActiveRun is null && _closed is { } closed)

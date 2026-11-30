@@ -70,13 +70,16 @@ internal sealed partial class ConversationNeuron(
     private async Task PersistWithActivityAsync(ConversationState next, string activityText)
     {
         var nextRevision = State.Revision + 1;
-        _pendingActivity = (nextRevision, activityText.Length <= MaxActivityPreviewCharacters ? activityText : activityText[..MaxActivityPreviewCharacters]);
+        _pendingActivity = (nextRevision, ActivityPreview(activityText));
         try { await Persist(next); }
         finally
         {
             if (_pendingActivity is { } pending && pending.Revision == nextRevision) { _pendingActivity = null; }
         }
     }
+
+    private static string ActivityPreview(string activityText)
+        => activityText.Length <= MaxActivityPreviewCharacters ? activityText : activityText[..MaxActivityPreviewCharacters];
 
     // The base write barrier, under the host module's authority when a friend's call made the write.
     private async Task<bool> WriteAsModule(Func<ConversationState, ConversationState?> change, bool announce = true, ActiveRunScope? ends = null)
@@ -449,8 +452,6 @@ internal sealed partial class ConversationNeuron(
             Attachments: sanitizedAttachments,
             MessageId: cleanMessageId,
             ReplyTo: replyTo);
-        var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, said);
-        var participants = WithParticipants(State.Participants, speaker);
         var runSummaryText = SummarizePromptText(masked, sanitizedAttachments);
         var activeRun = new AgentRun(runId, AgentRunStatus.Running, runSummaryText, now)
         {
@@ -461,17 +462,21 @@ internal sealed partial class ConversationNeuron(
         var targetAgentId = targetAgents[0];
         var queuedAgents = targetAgents.Length > 1 ? targetAgents[1..] : null;
 
-        await PersistWithActivityAsync(
-            State with
+        // The checks above awaited; a run admitted meanwhile (another message, a hand-off) is refused as busy, never overwritten.
+        if (!await AdmitRun(
+            state => state with
             {
                 PostureLocked = true,
-                Participants = participants,
-                Log = nextLog,
+                Participants = WithParticipants(state.Participants, speaker),
+                Log = ConversationLog.Append(state.Log, state.Revision + 1, said),
                 ActiveRun = activeRun,
                 Replacing = null,
                 HandoffLimitNotice = null,
             },
-            runSummaryText);
+            runSummaryText))
+        {
+            throw new InvalidOperationException(BusyMessage);
+        }
 
         try
         {
@@ -808,11 +813,13 @@ internal sealed partial class ConversationNeuron(
             TraceId = TraceContext.Current?.TraceId,
         };
 
-        await Persist(State with
+        // The policy check awaited; a run admitted meanwhile, or a newer run that answered, refuses the regenerate.
+        if (!await AdmitRun(state => state.Runs.LastOrDefault(static r => !r.Posted)?.RunId == targetRunId && !ConversationLog.IsSuperseded(state.Log, reply)
+            ? state with { ActiveRun = activeRun, Replacing = reply }
+            : null))
         {
-            ActiveRun = activeRun,
-            Replacing = reply,
-        });
+            throw new InvalidOperationException(BusyMessage);
+        }
 
         var modelOverride = latestRun.Status != AgentRunStatus.Failed
             && latestRun.Model is { Provider: not AiProvider.Host, Model.Length: > 0 } prevModel
@@ -1238,7 +1245,7 @@ internal sealed partial class ConversationNeuron(
                             }
 
                             storeCount++;
-                            // A turn that hands off does not end here: its hand-off run follows it on this conversation.
+                            // A turn that hands off keeps its scope until it returns; its hand-off run follows after that.
                             await CloseRun(state => state with
                             {
                                 Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
@@ -1285,7 +1292,15 @@ internal sealed partial class ConversationNeuron(
             {
                 TraceId = TraceContext.Current?.TraceId,
             };
-            await Write(state => state with { ActiveRun = handoffRun, Replacing = null });
+            // The turn's scope has ended, so a run can be admitted before this write. The hand-off follows only while this turn's run
+            // is still the latest: it never replaces a run that is active and never follows one that has already answered.
+            if (!await AdmitRun(state => state.Runs is [.., var latest] && latest.RunId == runId
+                ? state with { ActiveRun = handoffRun, Replacing = null }
+                : null))
+            {
+                Logger.LogInformation("Run {RunId} did not hand off to {Agent}: another run started after it.", runId, handoffTarget);
+                return;
+            }
             try
             {
                 await Context.Get<IConversationDriver>(Id).Drive(nextRunId, model, null, handoffTarget, handoffDepth, nextQueue);
