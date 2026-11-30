@@ -8,4 +8,9 @@ public interface IServiceAssertions
     // "Authorization: Service <token>", signed by the issuer for this install's audience, unexpired, name this operation and bind
     // this method, path with query and body. Its jti is spent here, so the same assertion is admitted once.
     Task<string?> Verify(string? authorization, string operation, string method, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
+
+    // The issuer that forwarded this webhook delivery to a brain's hook, or null (DigitalBrain.Runtime.Http.Webhooks.WebhookGate).
+    // The assertion is signed for the hook URL's origin (audience), names webhooks.forward, has the brain as subject and binds
+    // POST, this path with query and this body. Its jti is spent here, like Verify's.
+    Task<string?> VerifyForwardedWebhook(string? authorization, string audience, string brain, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken);
 }

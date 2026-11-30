@@ -43,6 +43,9 @@ public sealed record HostProcessRequest(string FileName, IReadOnlyList<string>? 
     /// <summary>Called for each standard-error line as it arrives; the line is still captured.</summary>
     public Action<string>? OnErrorLine { get; init; }
 
+    /// <summary>False keeps a long-lived child's streamed lines out of <see cref="HostProcessResult"/>, so its output never piles up in memory.</summary>
+    public bool KeepOutput { get; init; } = true;
+
     public bool CreateNoWindow { get; init; } = true;
 }
 
@@ -85,8 +88,8 @@ public static class HostProcess
         else
         {
             process.StandardInput.Close();
-            output = Drain(process.StandardOutput, request.OnOutputLine);
-            error = Drain(process.StandardError, request.OnErrorLine);
+            output = Drain(process.StandardOutput, request.OnOutputLine, request.KeepOutput);
+            error = Drain(process.StandardError, request.OnErrorLine, request.KeepOutput);
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -205,9 +208,9 @@ public static class HostProcess
         return false;
     }
 
-    private static async Task<string> Drain(StreamReader reader, Action<string>? onLine)
+    private static async Task<string> Drain(StreamReader reader, Action<string>? onLine, bool keep)
     {
-        if (onLine is null)
+        if (onLine is null && keep)
         {
             return await reader.ReadToEndAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -215,8 +218,8 @@ public static class HostProcess
         var text = new StringBuilder();
         while (await reader.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) is { } line)
         {
-            text.Append(line).Append('\n');
-            onLine(line);
+            if (keep) { text.Append(line).Append('\n'); }
+            onLine?.Invoke(line);
         }
         return text.ToString();
     }
