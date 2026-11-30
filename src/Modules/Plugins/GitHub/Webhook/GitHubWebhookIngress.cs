@@ -6,6 +6,7 @@ using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http.Webhooks;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -177,24 +178,9 @@ internal sealed class GitHubWebhookIngress(GitHubAppRegistration registration, I
     private static long? RoutingHint(JsonElement payload, string parent, string name)
         => payload.TryGetProperty(parent, out var value) && value.TryGetProperty(name, out var number) ? number.GetInt64() : null;
 
+    // GitHub's X-Hub-Signature-256, through the one HMAC check every webhook shares.
     internal static bool ValidateSignature(ReadOnlySpan<byte> body, string? signature, string secret)
-    {
-        if (signature is not { Length: 71 } || !signature.StartsWith("sha256=", StringComparison.Ordinal))
-        {
-            return false;
-        }
-        byte[] supplied;
-        try
-        {
-            supplied = Convert.FromHexString(signature.AsSpan(7));
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-        var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body);
-        return CryptographicOperations.FixedTimeEquals(supplied, expected);
-    }
+        => WebhookSignature.Holds(WebhookScheme.GitHub, signature, body, WebhookSignature.SecretBytes(secret));
 
     private T GetNeuron<T>(string fullKey) where T : class
         => plain.GetService<INeuronProxies>() is { } proxies
