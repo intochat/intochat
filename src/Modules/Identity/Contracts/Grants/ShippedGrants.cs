@@ -23,7 +23,6 @@ public static class ShippedGrants
             Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"chat/{brain}/*", GrantRelations.Run),
             Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"ui.workspace/{brain}/*", GrantRelations.Run),
             Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"person/{brain}/*", GrantRelations.Run),
-            Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"textfield/{brain}/*", GrantRelations.Run),
             Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"apps.app2/{brain}/*", GrantRelations.Run),
             Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"apps.artcraft-engine/{brain}/*", GrantRelations.Run),
             Grant.Tuple($"brain:{brain}", $"app:{CallerApps.Assistant}", $"artcraft/{brain}/*", GrantRelations.Run),

@@ -10,8 +10,6 @@ public sealed partial class OneUiPathFacts
     private static readonly string[] Kept =
     [
         "view", "webbrowser", "viewport",
-        // The read-only reader of preferences stored as text fields before they moved into the brain's settings (OWED.md).
-        "ui.field",
         // Non-UI neurons of the module: a chat's stored projection (rendered as view nodes by its app) and the shell's sources.
         "chat",
         "chat-index", "ui.compute", "ui.problem-reports", "ui.screens", "ui.space", "ui.workspace",

@@ -1426,7 +1426,6 @@ public sealed class HouseRules22Facts
             "IHostedAppTypes",
             "IModuleTypeSource",
             "ITopologyModule",
-            "IRegistryBroker",
             "IRuntimeBuilder",
             "INeuronState",
             "INeuronStateStore",
