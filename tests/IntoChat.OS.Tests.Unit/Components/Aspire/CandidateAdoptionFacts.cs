@@ -3,7 +3,7 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Host.Cluster;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Deployment;
-using IntoChat.Aspire.Verification;
+using IntoChat.OS.Host.Brains;
 using Microsoft.Extensions.DependencyInjection;
 using IntoChat.Aspire;
 using IntoChat.OS.Modules.Apps.Flows;
@@ -25,11 +25,12 @@ public sealed class CandidateAdoptionFacts
             IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
 
         var git = new FakeCandidateGit(oldSha);
-        var runtime = new FakeCandidateRuntime();
-        var verifier = new FakeCandidateVerifier();
+        var workspace = Workspace(git);
+        var verifier = new FakeCandidateMcp();
         var clusterHost = new FakeClusterHost(oldSha);
+        var runtime = new ScriptedCandidateSandbox(workspace, port: 6100, cluster: clusterHost);
 
-        await using var os = CreateOs(git, runtime, verifier, clusterHost);
+        await using var os = CreateOs(workspace, runtime, verifier, clusterHost);
 
         // Initial deployment activation observes oldSha.
         var deploymentId = new NeuronId(Brain, "aspire.deployment", IDeployment.Relative);
@@ -72,6 +73,7 @@ public sealed class CandidateAdoptionFacts
         var promoted = await os.Get<ICandidate>(candidateId).Read();
         Assert.Equal(CandidateStage.Promoted, promoted.Stage);
         Assert.Contains(newSha, runtime.RemovedShas);
+        Assert.Contains("neurons_context", verifier.Calls);
     }
 
     [Fact]
@@ -84,11 +86,12 @@ public sealed class CandidateAdoptionFacts
             IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", Brain));
 
         var git = new FakeCandidateGit(oldSha);
-        var runtime = new FakeCandidateRuntime();
-        var verifier = new FakeCandidateVerifier();
+        var workspace = Workspace(git);
+        var verifier = new FakeCandidateMcp();
         var clusterHost = new FakeClusterHost(oldSha);
+        var runtime = new ScriptedCandidateSandbox(workspace, port: 6100, cluster: clusterHost);
 
-        await using var os = CreateOs(git, runtime, verifier, clusterHost);
+        await using var os = CreateOs(workspace, runtime, verifier, clusterHost);
 
         var deploymentId = new NeuronId(Brain, "aspire.deployment", IDeployment.Relative);
         var initialDeployment = await os.Get<IDeployment>(deploymentId).Read();
@@ -122,19 +125,20 @@ public sealed class CandidateAdoptionFacts
         Assert.Contains(newSha, git.Uncommitted);
         Assert.Equal(oldSha, git.Live);
         Assert.Contains(newSha, runtime.RemovedShas);
+        Assert.Contains("neurons_context", verifier.Calls);
     }
 
     private static TestOS CreateOs(
-        FakeCandidateGit git,
-        FakeCandidateRuntime runtime,
-        FakeCandidateVerifier verifier,
+        CandidateWorkspace workspace,
+        ScriptedCandidateSandbox runtime,
+        FakeCandidateMcp verifier,
         FakeClusterHost clusterHost)
     {
         var services = new ServiceCollection()
             .AddLogging()
-            .AddSingleton(new CandidateWorkspace(git, _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-adoption", ".intochat-os"))))
-            .AddSingleton<ICandidateRuntime>(runtime)
-            .AddSingleton<ICandidateVerifier>(verifier)
+            .AddSingleton(workspace)
+            .AddSingleton<CandidateSandbox>(runtime)
+            .AddSingleton<IIntoChatOSBrains>(verifier)
             .AddSingleton<IClusterHost>(clusterHost)
             .AddSingleton<IClusterMembershipFeed>(new FakeClusterMembershipFeed());
         services.AddOptions<AspireOptions>();
@@ -147,41 +151,8 @@ public sealed class CandidateAdoptionFacts
         return os;
     }
 
-    private sealed class FakeCandidateRuntime : ICandidateRuntime
-    {
-        public List<string> RemovedShas { get; } = [];
-
-        public Task<string> Publish(string sha, CancellationToken ct) => Task.FromResult($"/tmp/builds/{sha}");
-
-        public Task<RunningCandidate> Run(string sha, CancellationToken ct)
-            => Task.FromResult(new RunningCandidate(
-                sha,
-                new CandidateEndpoints("http://127.0.0.1:6100", "http://127.0.0.1:6100"),
-                $"candidate-{sha}"));
-
-        public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) => Task.CompletedTask;
-
-        public Task Remove(string sha, CancellationToken ct)
-        {
-            RemovedShas.Add(sha);
-            return Task.CompletedTask;
-        }
-
-        public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult(Array.Empty<string>());
-    }
-
-    private sealed class FakeCandidateVerifier : ICandidateVerifier
-    {
-        public Task<VerificationReport> Verify(
-            string brainId,
-            string sha,
-            CandidateEndpoints endpoints,
-            VerificationPlan plan,
-            CancellationToken ct)
-            => Task.FromResult(new VerificationReport(
-                Checks: [new VerificationCheck("smoke", true, "ok")],
-                Elapsed: TimeSpan.FromMilliseconds(5)));
-    }
+    private static CandidateWorkspace Workspace(FakeCandidateGit git)
+        => new(git, _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-adoption", ".intochat-os")));
 
     private sealed class FakeClusterHost(string initialSha) : IClusterHost
     {
@@ -212,7 +183,8 @@ public sealed class CandidateAdoptionFacts
         public string? Self => "OperatingSystem-0";
         public DateTimeOffset SelfStarted => DateTimeOffset.UtcNow;
         public Task<DateTimeOffset?> StartedAt(string name, CancellationToken ct) => Task.FromResult<DateTimeOffset?>(DateTimeOffset.UtcNow);
-        public Task<int> Spans(string service, string span, CancellationToken ct) => Task.FromResult(0);
+        // The plan's spans were each seen once; the candidate reported no error spans.
+        public Task<int> Spans(string service, string span, CancellationToken ct) => Task.FromResult(span == "error" ? 0 : 1);
     }
 
     private sealed class FakeClusterMembershipFeed : IClusterMembershipFeed

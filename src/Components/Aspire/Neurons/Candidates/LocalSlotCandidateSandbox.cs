@@ -9,6 +9,8 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using IntoChat.Aspire.Deployment;
+using IntoChat.OS.Modules.Apps;
 using static IntoChat.Aspire.Candidates.CandidateWorkspace;
 
 namespace IntoChat.Aspire.Candidates;
@@ -17,7 +19,10 @@ namespace IntoChat.Aspire.Candidates;
 // Runs candidates inside unprivileged (UID 1000) leased devcontainer slots with scrubbed
 // ephemeral $HOME mounts, dynamic lock-free port ranges, and optional warm sidecar reuse
 // (Azurite, Postgres, ClickHouse) with strict per-lease database/storage/worktree isolation.
-internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IAsyncDisposable, IDisposable
+//
+// Every candidate takes a lease from the one ICandidateSlotPool. It boots in the leased dev slot, or as a local process on
+// the lease's HTTP port when CandidateHostMode is Process or Docker is unavailable.
+internal sealed partial class LocalSlotCandidateSandbox : CandidateSandbox, IAsyncDisposable, IDisposable
 {
     public const string CandidateMemoryLimit = "2g";
     public const string CandidateCpuLimit = "2";
@@ -33,7 +38,7 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
     private const string OrleansIntegration = "orleans";
     private static readonly TimeSpan DependencyBudget = TimeSpan.FromSeconds(90);
 
-    private static readonly ILogger Log = OsConsoleLog.For<AgentDevSlotsCandidateHost>();
+    private static readonly ILogger Log = OsConsoleLog.For<LocalSlotCandidateSandbox>();
 
     private readonly IProcessRunner _processes;
     private readonly IConfiguration _live;
@@ -41,22 +46,25 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
     private readonly CandidateSlotPoolOptions _options;
     private readonly Func<CancellationToken, Task<string>> _workdir;
     private readonly Func<CancellationToken, Task<CandidateSecrets>> _secrets;
-    private readonly ProcessCandidateHost _processFallback;
+    private readonly CandidateProcesses _processFallback;
     private readonly Func<CancellationToken, Task<bool>> _dockerAvailableProbe;
     private readonly HttpClient _http;
     private readonly bool _ownsHttpClient;
     private readonly Func<CandidateSlotLease, CancellationToken, Task> _dependenciesReady;
     private readonly Func<CandidateSlotWarmState, CancellationToken, Task<bool>> _warmHealthProbe;
+    private readonly bool _processOnly;
     private readonly ConcurrentDictionary<string, string> _containerBySha = new(StringComparer.Ordinal);
     private int _disposed;
 
-    public AgentDevSlotsCandidateHost(
+    public LocalSlotCandidateSandbox(
         IModuleIntegrations<AspireModule> integrations,
         IConfiguration configuration,
         IProcessRunner processes,
         ICandidateSlotPool slotPool,
         IOptions<AspireOptions> options,
-        ProcessCandidateHost processFallback)
+        CandidateProcesses candidateProcesses,
+        CandidateWorkspace workspace,
+        IClusterHost cluster)
         : this(
             processes,
             configuration,
@@ -67,12 +75,15 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
             options: options?.Value.ToSlotPoolOptions(),
             dependenciesReady: null,
             warmHealthProbe: null,
-            processFallback: processFallback ?? throw new ArgumentNullException(nameof(processFallback)),
-            dockerAvailableProbe: null)
+            processFallback: candidateProcesses ?? throw new ArgumentNullException(nameof(candidateProcesses)),
+            dockerAvailableProbe: null,
+            processOnly: options?.Value.CandidateHostMode == CandidateHostMode.Process,
+            workspace: workspace,
+            cluster: cluster)
     {
     }
 
-    internal AgentDevSlotsCandidateHost(
+    internal LocalSlotCandidateSandbox(
         IProcessRunner processes,
         IConfiguration configuration,
         ICandidateSlotPool slotPool,
@@ -82,8 +93,12 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         CandidateSlotPoolOptions? options = null,
         Func<CandidateSlotLease, CancellationToken, Task>? dependenciesReady = null,
         Func<CandidateSlotWarmState, CancellationToken, Task<bool>>? warmHealthProbe = null,
-        ProcessCandidateHost? processFallback = null,
-        Func<CancellationToken, Task<bool>>? dockerAvailableProbe = null)
+        CandidateProcesses? processFallback = null,
+        Func<CancellationToken, Task<bool>>? dockerAvailableProbe = null,
+        bool processOnly = false,
+        CandidateWorkspace? workspace = null,
+        IClusterHost? cluster = null)
+        : base(workspace, cluster, null)
     {
         _processes = processes ?? throw new ArgumentNullException(nameof(processes));
         _live = configuration ?? throw new ArgumentNullException(nameof(configuration));
@@ -106,10 +121,13 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         _processFallback = processFallback is not null
             ? processFallback
             : CreateProcessFallback(_processes, _workdir, _secrets, _http, _live);
-        _dockerAvailableProbe = dockerAvailableProbe ?? ProbeDockerDaemonAsync;
+        _dockerAvailableProbe = processOnly ? static _ => Task.FromResult(false) : dockerAvailableProbe ?? ProbeDockerDaemonAsync;
+        _processOnly = processOnly;
         _dependenciesReady = dependenciesReady ?? WaitForDependenciesReadyAsync;
         _warmHealthProbe = warmHealthProbe ?? ProbeWarmSidecarsHealthyAsync;
     }
+
+    public override WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
 
     public IReadOnlyDictionary<string, string> LastRunEnvironment { get; private set; } = new Dictionary<string, string>();
     public IReadOnlyList<string> LastRunArguments { get; private set; } = [];
@@ -124,7 +142,7 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
 
     // The same publish whichever way Run then boots it: a dev-slot image is built from this output, or the process
     // runtime runs it as it is.
-    public async Task<string> Publish(string sha, CancellationToken ct)
+    internal override async Task<string> Publish(string sha, CancellationToken ct)
     {
         Checked(sha);
         var root = await _workdir(ct).ConfigureAwait(false);
@@ -135,14 +153,24 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
 
     // Decides once, from the daemon probe, where the candidate runs: in a dev slot, or as a local process when Docker is
     // unavailable. The later calls follow where it runs (the process runtime tracks what it started).
-    public async Task<RunningCandidate> Run(string sha, CancellationToken ct)
+    internal override async Task<RunningCandidate> Run(string sha, CancellationToken ct)
     {
         Checked(sha);
         if (!await _dockerAvailableProbe(ct).ConfigureAwait(false))
         {
-            Log.LogWarning("Docker daemon is unavailable for candidate '{Sha}'; it runs as a local process instead.", sha);
-            Interlocked.Increment(ref _processFallbackCount);
-            return await _processFallback.Run(sha, ct).ConfigureAwait(false);
+            if (!_processOnly)
+            {
+                Log.LogWarning("Docker daemon is unavailable for candidate '{Sha}'; it runs as a local process instead.", sha);
+                Interlocked.Increment(ref _processFallbackCount);
+            }
+
+            var processLease = await _slotPool.AcquireAsync(sha, await _workdir(ct).ConfigureAwait(false), ct: ct).ConfigureAwait(false);
+            try { return await _processFallback.Run(sha, processLease.Ports.HttpPort, ct).ConfigureAwait(false); }
+            catch
+            {
+                await processLease.ReleaseAsync(preserveWarmDependencies: false, CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
         }
 
         await BuildImage(sha, ct).ConfigureAwait(false);
@@ -177,7 +205,7 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         }
     }
 
-    public async Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
+    internal override async Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
     {
         Checked(sha);
         if (_processFallback.Runs(sha))
@@ -229,12 +257,13 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         }
     }
 
-    public async Task Remove(string sha, CancellationToken ct)
+    internal override async Task Remove(string sha, CancellationToken ct)
     {
         Checked(sha);
         if (_processFallback.Runs(sha))
         {
             await _processFallback.Remove(sha, ct).ConfigureAwait(false);
+            await _slotPool.ReleaseAsync(sha, preserveWarmDependencies: false, ct).ConfigureAwait(false);
             return;
         }
 
@@ -275,10 +304,15 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         await lease.ReleaseAsync(preserveWarmDependencies: preserveWarm, ct).ConfigureAwait(false);
     }
 
-    public async Task<string[]> Orphans(string[] known, CancellationToken ct)
+    internal override async Task<string[]> Orphans(string[] known, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(known);
         var removed = new List<string>(await _processFallback.Orphans(known, ct).ConfigureAwait(false));
+        foreach (var sha in removed)
+        {
+            await _slotPool.ReleaseAsync(sha, preserveWarmDependencies: false, ct).ConfigureAwait(false);
+        }
+
         if (!await _dockerAvailableProbe(ct).ConfigureAwait(false))
         {
             return [.. removed];
@@ -382,7 +416,7 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         }
         catch (Exception ex)
         {
-            Log.LogWarning(ex, "Best-effort warm slot drain failed during AgentDevSlotsCandidateHost disposal.");
+            Log.LogWarning(ex, "Best-effort warm slot drain failed during LocalSlotCandidateSandbox disposal.");
         }
 
         if (_ownsHttpClient)
@@ -823,7 +857,8 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         var root = await _workdir(ct).ConfigureAwait(false);
         var worktree = WorktreeOf(root, sha);
         var output = Path.Combine(root, "builds", sha, "os");
-        var dockerfile = Path.Combine(root, "Candidate.devslot.Dockerfile");
+        // One Dockerfile per candidate: candidates boot concurrently from the same Workdir.
+        var dockerfile = Path.Combine(root, $"Candidate.{sha}.devslot.Dockerfile");
         var baseImage = (await Dotnet(
             _processes,
             "image",
@@ -879,13 +914,13 @@ internal sealed partial class AgentDevSlotsCandidateHost : ICandidateRuntime, IA
         => $"DefaultEndpointsProtocol=http;AccountName={CandidateStorage.AccountName};AccountKey={CandidateStorage.AccountKey};"
             + $"BlobEndpoint=http://{azuriteContainer}:10000/{CandidateStorage.AccountName};TableEndpoint=http://{azuriteContainer}:10002/{CandidateStorage.AccountName};";
 
-    private static ProcessCandidateHost CreateProcessFallback(
+    private static CandidateProcesses CreateProcessFallback(
         IProcessRunner processes,
         Func<CancellationToken, Task<string>> workdir,
         Func<CancellationToken, Task<CandidateSecrets>> secrets,
         HttpClient http,
         IConfiguration live)
-        => new(processes, workdir, secrets, launcher: null, http: http, portAllocator: null, configuration: live);
+        => new(processes, workdir, secrets, launcher: null, http: http, configuration: live);
 
     private static string ImageOf(string sha) => $"intochat-os-candidate:{sha}";
     internal static string CandidateContainerOf(string slotId, string sha) => $"devslot-{slotId}-candidate-{sha}";

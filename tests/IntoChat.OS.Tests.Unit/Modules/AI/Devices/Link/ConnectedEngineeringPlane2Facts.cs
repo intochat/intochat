@@ -12,7 +12,7 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
-using IntoChat.Aspire.Verification;
+using IntoChat.OS.Tests.Unit.Components.Aspire;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
@@ -156,17 +156,17 @@ public sealed class ConnectedEngineeringPlane2Facts
         var planner = new FakeEngineerPlanner();
         var harnessImpl = new FakeEngineeringHarness();
         var buildVerifier = new FakeBuildVerifier(succeeded: true);
-        var fakeCandidateHost = new FakeCandidateRuntime();
+        var fakeCandidateHost = new ScriptedCandidateSandbox(Workspace(), port: 52100);
         using var okHttp = new HttpClient(new StubLiveHttpHandler());
-        var liveVerifier = new CandidateLiveVerifier(Workspace(), fakeCandidateHost, okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
+        using var liveVerifier = LiveVerifier(fakeCandidateHost, okHttp);
 
         var localExecutor = new LocalConnectedEngineeringExecutor(
             workTree,
             planner,
-            new([buildVerifier, liveVerifier]),
+            new([buildVerifier, fakeCandidateHost]),
             new EngineeringHarnesses([harnessImpl]),
             UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: null);
+            liveVerifier: liveVerifier);
 
         await using var workerHarness = await OpenWorkerAsync(consent, localExecutor);
         workerHarness.Server.EnqueueEngineering(NewEngineeringRequest("eng-ok", "run-ok"));
@@ -268,7 +268,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                         PushedRef: null,
                         BuildVerified: true,
                         LiveVerified: true,
-                        CandidateHostKind: "ConnectedPC/AgentDevSlotsCandidateHost",
+                        CandidateHostKind: "ConnectedPC/LocalSlotCandidateSandbox",
                         VerificationSummary: "LiveVerify=True"),
                     ExecutedByMachineId: node.MachineId));
             });
@@ -454,7 +454,7 @@ public sealed class ConnectedEngineeringPlane2Facts
     {
         const string validSha = "0123456789abcdef0123456789abcdef01234567";
 
-        // 1. Fails closed when neither CandidateLiveVerifier nor ILiveVerifier is configured, and cleans up worktree.
+        // 1. Fails closed when no ILiveVerifier is configured, and cleans up worktree.
         var unconfiguredWorkTree = new FakeWorkTree(validSha);
         var unconfiguredExecutor = new LocalConnectedEngineeringExecutor(
             unconfiguredWorkTree,
@@ -474,16 +474,16 @@ public sealed class ConnectedEngineeringPlane2Facts
 
         // 2. Hardcodes PausedAtApprovalGate == true even when request sets PauseAtApprovalGate == false.
         var okWorkTree = new FakeWorkTree(validSha);
-        var fakeCandidateHost = new FakeCandidateRuntime();
+        var fakeCandidateHost = new ScriptedCandidateSandbox(Workspace(), port: 52100);
         using var okHttp = new HttpClient(new StubLiveHttpHandler());
-        var liveVerifier = new CandidateLiveVerifier(Workspace(), fakeCandidateHost, okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
+        using var liveVerifier = LiveVerifier(fakeCandidateHost, okHttp);
         var okExecutor = new LocalConnectedEngineeringExecutor(
             okWorkTree,
             new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true), liveVerifier]),
+            new([new FakeBuildVerifier(succeeded: true), fakeCandidateHost]),
             new EngineeringHarnesses([new FakeEngineeringHarness()]),
             UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: null);
+            liveVerifier: liveVerifier);
 
         var okResponse = await okExecutor.ExecuteAsync(
             NewEngineeringRequest("eng-gate", "run-gate") with { PauseAtApprovalGate = false },
@@ -500,10 +500,10 @@ public sealed class ConnectedEngineeringPlane2Facts
         var cancelExecutor = new LocalConnectedEngineeringExecutor(
             cancelWorkTree,
             new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true), liveVerifier]),
+            new([new FakeBuildVerifier(succeeded: true), fakeCandidateHost]),
             new EngineeringHarnesses([blockingHarness]),
             UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: null);
+            liveVerifier: liveVerifier);
 
         using var callerCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
         var cancelTask = cancelExecutor.ExecuteAsync(NewEngineeringRequest("eng-cancel", "run-cancel"), callerCts.Token);
@@ -520,10 +520,10 @@ public sealed class ConnectedEngineeringPlane2Facts
         var timeoutExecutor = new LocalConnectedEngineeringExecutor(
             timeoutWorkTree,
             new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true), liveVerifier]),
+            new([new FakeBuildVerifier(succeeded: true), fakeCandidateHost]),
             new EngineeringHarnesses([new BlockingEngineeringHarness(timeoutHarnessEntered)]),
             UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: null,
+            liveVerifier: liveVerifier,
             clock: clock);
 
         var timeoutTask = timeoutExecutor.ExecuteAsync(
@@ -581,7 +581,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                     PushedRef: pushedRef,
                     BuildVerified: buildVerified,
                     LiveVerified: liveVerified,
-                    CandidateHostKind: "ConnectedPC/AgentDevSlotsCandidateHost",
+                    CandidateHostKind: "ConnectedPC/LocalSlotCandidateSandbox",
                     VerificationSummary: "LiveVerify"),
                 ExecutedByMachineId: node.MachineId)));
 
@@ -1049,15 +1049,11 @@ public sealed class ConnectedEngineeringPlane2Facts
 
     private static CandidateWorkspace Workspace() => new(new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-plane2", ".intochat-os")));
 
-    private sealed class FakeCandidateRuntime : ICandidateRuntime
-    {
-        public List<string> Calls { get; } = [];
-        public Task<string> Publish(string sha, CancellationToken ct) { Calls.Add($"publish:{sha}"); return Task.FromResult(Path.GetTempPath()); }
-        public Task<RunningCandidate> Run(string sha, CancellationToken ct) { Calls.Add($"run:{sha}"); return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:52100", "http://127.0.0.1:52100"), $"slot-{sha}")); }
-        public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) { Calls.Add($"healthy:{sha}"); return Task.CompletedTask; }
-        public Task Remove(string sha, CancellationToken ct) { Calls.Add($"remove:{sha}"); return Task.CompletedTask; }
-        public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
-    }
+    private static EngineerLiveVerifier LiveVerifier(IWorkspaceSandbox candidates, HttpClient http)
+        => new(services: new ServiceCollection()
+            .AddSingleton(candidates).AddSingleton<WorkspaceSandboxRouter>()
+            .AddSingleton(http).AddSingleton<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(new FakeCandidateMcp())
+            .BuildServiceProvider());
 
     private sealed class StubLiveHttpHandler : HttpMessageHandler
     {

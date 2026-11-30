@@ -539,12 +539,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         var healthyScreen = new FakeVerifyScreen(
             JsonDocument.Parse("""{"kind":"appShell","children":[{"kind":"banner","tone":"info","title":"Healthy"}]}""").RootElement.Clone());
 
-        var healthyReport = await verifier.VerifyLiveAsync(
-            treeDir,
-            "Verify healthy telemetry and screen",
-            ["code/Calculator.cs"],
-            new EngineerLiveContext("trace-clean", cleanTrace, [("app.engineer", healthyScreen)]),
-            Ct);
+        var healthyReport = await verifier.VerifyLiveAsync(new LiveVerificationRequest(treeDir, "Verify healthy telemetry and screen", ["code/Calculator.cs"], TraceId: "trace-clean", TraceReader: cleanTrace, Screens: [("app.engineer", healthyScreen)]), Ct);
 
         Assert.True(healthyReport.Succeeded, healthyReport.Summary);
         Assert.Equal(0, healthyReport.ErrorSpanCount);
@@ -564,12 +559,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
         var errorScreen = new FakeVerifyScreen(
             JsonDocument.Parse("""{"kind":"appShell","children":[{"kind":"infoBar","tone":"error","title":"Crash"}]}""").RootElement.Clone());
 
-        var failingReport = await verifier.VerifyLiveAsync(
-            treeDir,
-            "Verify error span and error node detection",
-            ["code/Calculator.cs"],
-            new EngineerLiveContext("trace-bad", cleanTrace, [("app.engineer", errorScreen)]),
-            Ct);
+        var failingReport = await verifier.VerifyLiveAsync(new LiveVerificationRequest(treeDir, "Verify error span and error node detection", ["code/Calculator.cs"], TraceId: "trace-bad", TraceReader: cleanTrace, Screens: [("app.engineer", errorScreen)]), Ct);
 
         Assert.False(failingReport.Succeeded);
         Assert.True(failingReport.ErrorSpanCount >= 1);
@@ -608,12 +598,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             other?.SetStatus(ActivityStatusCode.Error, "Unrelated failure");
         }
 
-        var report = await verifier.VerifyLiveAsync(
-            treeDir,
-            "Verify only this run's spans count",
-            ["code/Calculator.cs"],
-            new EngineerLiveContext("trace-mine", cleanTrace, [("app.engineer", healthyScreen)]),
-            Ct);
+        var report = await verifier.VerifyLiveAsync(new LiveVerificationRequest(treeDir, "Verify only this run's spans count", ["code/Calculator.cs"], TraceId: "trace-mine", TraceReader: cleanTrace, Screens: [("app.engineer", healthyScreen)]), Ct);
 
         Assert.True(report.Succeeded, report.Summary);
         Assert.Equal(0, report.ErrorSpanCount);
@@ -1593,12 +1578,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .BuildServiceProvider();
 
         using var healthyVerifier = new EngineerLiveVerifier(services: healthySp);
-        var passingReport = await healthyVerifier.VerifyLiveAsync(
-            treeDir,
-            "Verify valid AggregateScreen view, Playwright DOM session, and loopback health",
-            uiTouchedFiles,
-            new EngineerLiveContext("trace-ui-ok", null, [("app.tasks", liveTasksScreen)]),
-            Ct);
+        var passingReport = await healthyVerifier.VerifyLiveAsync(new LiveVerificationRequest(treeDir, "Verify valid AggregateScreen view, Playwright DOM session, and loopback health", uiTouchedFiles, TraceId: "trace-ui-ok", TraceReader: null, Screens: [("app.tasks", liveTasksScreen)]), Ct);
 
         Assert.True(passingReport.Succeeded, passingReport.Summary);
         Assert.True(passingReport.HostHealthy);
@@ -1642,12 +1622,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             """).RootElement.Clone();
         var brokenShellScreen = new FakeVerifyScreen(brokenShellJson);
 
-        var brokenShellReport = await healthyVerifier.VerifyLiveAsync(
-            treeDir,
-            "Detect broken AppShellNode and missing AutomationName/duplicate key invariants",
-            uiTouchedFiles,
-            new EngineerLiveContext("trace-ui-broken-shell", null, [("app.engineer", brokenShellScreen)]),
-            Ct);
+        var brokenShellReport = await healthyVerifier.VerifyLiveAsync(new LiveVerificationRequest(treeDir, "Detect broken AppShellNode and missing AutomationName/duplicate key invariants", uiTouchedFiles, TraceId: "trace-ui-broken-shell", TraceReader: null, Screens: [("app.engineer", brokenShellScreen)]), Ct);
 
         Assert.False(brokenShellReport.Succeeded);
         Assert.False(brokenShellReport.McpProbesPassed);
@@ -1666,12 +1641,7 @@ public sealed class EngineerPipelineAndWorkTreeFacts : IDisposable
             .BuildServiceProvider();
         using var failingHttpVerifier = new EngineerLiveVerifier(services: failingHttpSp);
 
-        var http503Report = await failingHttpVerifier.VerifyLiveAsync(
-            treeDir,
-            "Detect HTTP 503 loopback failure",
-            uiTouchedFiles,
-            new EngineerLiveContext("trace-ui-503", null, [("app.tasks", liveTasksScreen)]),
-            Ct);
+        var http503Report = await failingHttpVerifier.VerifyLiveAsync(new LiveVerificationRequest(treeDir, "Detect HTTP 503 loopback failure", uiTouchedFiles, TraceId: "trace-ui-503", TraceReader: null, Screens: [("app.tasks", liveTasksScreen)]), Ct);
 
         Assert.False(http503Report.Succeeded);
         Assert.True(http503Report.Http5xxCount >= 1);

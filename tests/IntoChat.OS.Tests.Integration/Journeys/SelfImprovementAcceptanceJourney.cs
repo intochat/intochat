@@ -14,7 +14,6 @@ using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
 using IntoChat.Aspire.Deployment;
 using IntoChat.OS.Tests.Integration.Components.Aspire;
-using IntoChat.Aspire.Verification;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests.Integration.Modules.Roslyn;
@@ -131,7 +130,7 @@ public sealed class SelfImprovementAcceptanceJourney
                 sandboxes: new([new FakeCandidateSandbox((req, _) =>
                 {
                     Interlocked.Increment(ref liveVerifierCalls);
-                    Assert.Equal("/health", req.HealthPath);
+                    Assert.NotNull(req.Probe);
                     return Task.FromResult(new EngineerLiveReport(
                         Succeeded: true,
                         HostHealthy: true,
@@ -151,9 +150,11 @@ public sealed class SelfImprovementAcceptanceJourney
                 })]));
 
             var candidateGit = new FakeCandidateGit(beforeSha);
-            var candidateHost = new TrackingCandidateRuntime(candidateGit);
+            // The candidate's MCP server: a durable candidate's Verify runs the plan's checks against it.
+            var candidateMcp = new FakeCandidateMcp();
+            var candidateWorkspace = new CandidateWorkspace(candidateGit, _ => Task.FromResult(Path.Combine(tempRoot, ".intochat-os")));
+            var candidateHost = new TrackingCandidateRuntime(candidateGit, candidateWorkspace, "http://127.0.0.1:5190");
             var clusterHost = new FakeClusterHost { Current = beforeSha };
-            var candidateVerifier = new FakeVerifier { Passed = true };
 
             await using var os = await JourneyOS.Start(
                 kind,
@@ -175,15 +176,18 @@ public sealed class SelfImprovementAcceptanceJourney
                     services.AddRoslynWorkspace();
                     services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
                     services.AddEngineering();
-                    services.AddSingleton(new CandidateWorkspace(candidateGit, _ => Task.FromResult(Path.Combine(tempRoot, ".intochat-os"))));
-                    services.AddSingleton<ICandidateRuntime>(candidateHost);
+                    services.AddSingleton(candidateWorkspace);
+                    services.AddSingleton<CandidateSandbox>(candidateHost);
+                    services.AddSingleton<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(candidateMcp);
                     services.AddSingleton<IClusterHost>(clusterHost);
-                    services.AddSingleton<ICandidateVerifier>(candidateVerifier);
                     services.TryAddSingleton<IClusterMembershipFeed>(new StubClusterMembershipFeed());
                 }),
                 Ct);
 
             var brain = os.Runtime.Brain;
+            candidateMcp.Answer = (tool, _) => tool == "neurons_context"
+                ? new IntoChat.OS.Modules.Tools.ToolResult(false, JsonSerializer.Serialize(new { brainId = brain.Value }), [])
+                : null;
             using var personScope = os.Runtime.As(Who.Person);
 
             var flows = os.Runtime.Get<IFlows>(IFlows.Key(brain.Value));
@@ -276,7 +280,9 @@ public sealed class SelfImprovementAcceptanceJourney
             var startedGood = await goodCandidate.Start();
             Assert.Equal(CandidateStage.Healthy, startedGood.Stage);
             var verifiedGood = await goodCandidate.Verify();
-            Assert.Equal(CandidateStage.Verified, verifiedGood.Stage);
+            Assert.True(verifiedGood.Stage == CandidateStage.Verified, verifiedGood.Failure);
+            Assert.Contains("neurons_context", candidateMcp.Calls);
+            Assert.Contains(candidateMcp.Connected, url => url == $"http://127.0.0.1:5190/brains/{brain.Value}/mcp");
             var promotingGood = await goodCandidate.Promote();
             Assert.Equal(CandidateStage.Promoting, promotingGood.Stage);
             Assert.Equal(approvedSha.Value, candidateHost.Live);
@@ -521,36 +527,38 @@ public sealed class SelfImprovementAcceptanceJourney
     }
 
     // The runtime half of a candidate; its git half (prepare, gate, commit, uncommit) is the FakeCandidateGit both share Calls with.
-    private sealed class TrackingCandidateRuntime(FakeCandidateGit git) : ICandidateRuntime
+    private sealed class TrackingCandidateRuntime(FakeCandidateGit git, CandidateWorkspace workspace, string mcp) : CandidateSandbox(workspace, null, null)
     {
+        public override WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
         public List<string> Calls => git.Calls;
         public string? Live => git.Live;
 
-        public Task<string> Publish(string sha, CancellationToken ct)
+        internal override Task<string> Publish(string sha, CancellationToken ct)
         {
             Calls.Add($"publish {sha}");
             return Task.FromResult($"builds/{sha}");
         }
 
-        public Task<RunningCandidate> Run(string sha, CancellationToken ct)
+        internal override Task<RunningCandidate> Run(string sha, CancellationToken ct)
         {
             Calls.Add($"run {sha}");
-            return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:5191", "http://127.0.0.1:5190"), $"candidate-{sha}"));
+            return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints(mcp, "http://127.0.0.1:5191"), $"candidate-{sha}"));
         }
 
-        public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
+        internal override Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
         {
             Calls.Add($"healthy {sha}");
             return Task.CompletedTask;
         }
 
-        public Task Remove(string sha, CancellationToken ct)
+        internal override Task Remove(string sha, CancellationToken ct)
         {
             Calls.Add($"remove {sha}");
             return Task.CompletedTask;
         }
 
-        public Task<string[]> Orphans(string[] known, CancellationToken ct)
+        internal override Task<string[]> Orphans(string[] known, CancellationToken ct)
         {
             Calls.Add("orphans");
             return Task.FromResult(Array.Empty<string>());

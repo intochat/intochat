@@ -121,7 +121,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         }
 
         var changed = instance.Commit!.ChangedFiles.Select(static f => f.Value).ToArray();
-        var report = await liveVerifier.VerifyLiveAsync(lease.TreePath, inner.Goal, changed, ct).ConfigureAwait(true);
+        var report = await liveVerifier.VerifyLiveAsync(LiveRequest(lease.TreePath, inner.Goal, changed, instance.Commit.Commit.Value), ct).ConfigureAwait(true);
         if (EngineerLiveVerifier.EnvironmentMissing(report))
         {
             // Not checked is not failed: nothing is recorded, and the gate stays closed until there is something to check against.
@@ -274,6 +274,27 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             owned.Length > 0 ? owned : null,
             new InoCodeOrchestrator(roslyn, policy),
             instance.Touched);
+    }
+
+    // What the live verifier reads beyond the change: the commit, the brain, the run's trace and, where this host has them, the
+    // trace reader and the screens it audits.
+    private LiveVerificationRequest LiveRequest(string treePath, string goal, string[] changed, string commitSha)
+    {
+        IntoChat.OS.Modules.Apps.Trace.ITraceReader? traceReader = null;
+        IReadOnlyList<(string ScreenName, DigitalBrain.IScreen Screen)>? screens = null;
+        var traceReaderId = IntoChat.OS.Modules.Apps.Trace.ITraceReader.Key(Id.Brain.Value);
+        if (Implements<IntoChat.OS.Modules.Apps.Trace.ITraceReader>(traceReaderId))
+        {
+            traceReader = Context.Get<IntoChat.OS.Modules.Apps.Trace.ITraceReader>(traceReaderId);
+        }
+
+        var tasksScreen = new DigitalBrain.NeuronId(Id.Brain, "app.tasks", "default");
+        if (Implements<DigitalBrain.IScreen>(tasksScreen))
+        {
+            screens = [("app.tasks", Context.Get<DigitalBrain.IScreen>(tasksScreen))];
+        }
+
+        return new LiveVerificationRequest(treePath, goal, changed, commitSha, Id.Brain.Value, State.TraceId, traceReader, screens);
     }
 
     private EngineerEditGates EditGates(EngineerRun inner)

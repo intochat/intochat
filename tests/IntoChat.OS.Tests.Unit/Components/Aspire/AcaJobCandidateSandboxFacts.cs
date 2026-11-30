@@ -12,12 +12,12 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
-public sealed class AcaJobCandidateHostFacts : IDisposable
+public sealed class AcaJobCandidateSandboxFacts : IDisposable
 {
     private const string SubscriptionId = "2a985480-6bb9-44ff-959d-edd5efe2cdb2";
     private readonly string _workdir;
 
-    public AcaJobCandidateHostFacts()
+    public AcaJobCandidateSandboxFacts()
     {
         _workdir = Path.Combine(Path.GetTempPath(), "intochat-acajob-host-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workdir);
@@ -63,7 +63,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
             .Build();
 
         var modelKeyName = CandidateWorkspace.IntegrationVariable("openai", "ApiKey");
-        using var host = new AcaJobCandidateHost(
+        using var host = new AcaJobCandidateSandbox(
             config,
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -118,7 +118,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
         handler.PollStatuses.Enqueue("Failed");
 
         using var http = new HttpClient(handler);
-        using var host = new AcaJobCandidateHost(
+        using var host = new AcaJobCandidateSandbox(
             new ConfigurationBuilder().Build(),
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -166,7 +166,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
         };
 
         using var http = new HttpClient(handler);
-        using var host = new AcaJobCandidateHost(
+        using var host = new AcaJobCandidateSandbox(
             new ConfigurationBuilder().Build(),
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -242,7 +242,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
     {
         var handler = new FakeArmHandler { StartExecutionName = "../evil-exec" };
         using var http = new HttpClient(handler);
-        using var host = new AcaJobCandidateHost(
+        using var host = new AcaJobCandidateSandbox(
             new ConfigurationBuilder().Build(),
             ValidOptions(),
             _ => Task.FromResult(_workdir),
@@ -263,7 +263,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
 
         var handler = new FakeArmHandler { FailNextStop = true };
         using var http = new HttpClient(handler);
-        using var host = new AcaJobCandidateHost(
+        using var host = new AcaJobCandidateSandbox(
             new ConfigurationBuilder().Build(),
             opts,
             _ => Task.FromResult(_workdir),
@@ -305,7 +305,7 @@ public sealed class AcaJobCandidateHostFacts : IDisposable
         AspireModule.ConfigureServices(services, config);
 
         using var provider = services.BuildServiceProvider();
-        Assert.Throws<ArgumentException>(provider.GetRequiredService<ICandidateRuntime>);
+        Assert.Throws<ArgumentException>(provider.GetRequiredService<CandidateSandbox>);
     }
 
     private static AcaJobCandidateOptions ValidOptions() => new()

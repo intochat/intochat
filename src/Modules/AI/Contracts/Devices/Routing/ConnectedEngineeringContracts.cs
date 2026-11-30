@@ -31,7 +31,7 @@ public sealed record ConnectedEngineeringRequest(
 
 /// <summary>
 /// SHA-locked git change set returned by a Paired PC after local worktree isolation, build/test,
-/// and live verification (<c>AgentDevSlotsCandidateHost</c> + <c>CandidateLiveVerifier</c>).
+/// and live verification (<c>LocalSlotCandidateSandbox</c> + <c>EngineerLiveVerifier</c>).
 /// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-changeset")]
 public sealed record ConnectedEngineeringChangeSet(
@@ -91,7 +91,7 @@ public interface IClientEngineeringConsent
 
 /// <summary>
 /// Executes a <see cref="ConnectedEngineeringRequest"/> locally on a Paired PC using isolated git worktrees,
-/// <c>AgentDevSlotsCandidateHost</c>, and <c>CandidateLiveVerifier</c>, pausing at <c>approval-gate</c>
+/// <c>LocalSlotCandidateSandbox</c>, and <c>EngineerLiveVerifier</c>, pausing at <c>approval-gate</c>
 /// to return a SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and <see cref="EngineerVerificationReceipt"/>.
 /// </summary>
 public interface ILocalEngineeringExecutor
