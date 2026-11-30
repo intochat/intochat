@@ -137,7 +137,11 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
 
         if (liveVerifier is ILiveEnvironment { Configured: false })
         {
+            // Not configured is an outcome, not a missing environment: nothing will come to recheck against.
             var notAvailable = inner.WithLiveVerifyNotAvailable();
+            notAvailable = notAvailable.WithUpdatedInstances(
+                [.. notAvailable.Instances.Select(i => i.InstanceIndex == instance.InstanceIndex ? i with { LiveEnvironmentMissing = false } : i)],
+                notAvailable.SelectedInstanceIndex);
             await Save(State with { Inner = notAvailable }, WorkNote(LiveVerifyNotAvailableReason)).ConfigureAwait(true);
             return View(notAvailable, LiveVerifyNotAvailableReason);
         }

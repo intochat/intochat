@@ -183,9 +183,14 @@ internal sealed partial class EngineerFlow(
             CodeGraphDigest: candidatePlan.CodeGraphDigest ?? currentInner.RatifiedPlan?.CodeGraphDigest);
 
         var nextInner = currentInner.WithPlan(candidatePlan).WithRatifiedPlan(ratified);
+        // A run waiting for this ratification now waits for its seats: the note already shows that wait, not the ratification's.
+        var ratifyNote = string.Create(CultureInfo.InvariantCulture, $"Ratified plan ({effectiveSlices.Length} slice(s), {effectiveCleanup.Length} cleanup target(s)).");
+        var seatsAhead = State is { Status: FlowStatus.Waiting, Waiting: { Step: Work, Reason: WaitReason.External } ratifyWait }
+            ? ratifyWait with { ConfirmationPlanId = $"engineer:seats:{EffectiveRunId(nextInner)}" }
+            : null;
         await Save(
-            State with { Inner = nextInner },
-            WorkNote(string.Create(CultureInfo.InvariantCulture, $"Ratified plan ({effectiveSlices.Length} slice(s), {effectiveCleanup.Length} cleanup target(s))."))).ConfigureAwait(true);
+            seatsAhead is null ? State with { Inner = nextInner } : State with { Inner = nextInner, Waiting = seatsAhead },
+            WorkNote(ratifyNote, seatsAhead)).ConfigureAwait(true);
 
         // A run waiting for the ratification now has its plan: the worktrees are prepared and the first seat is said the goal; a
         // seat that already worked is told to continue.
