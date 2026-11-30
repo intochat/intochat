@@ -272,10 +272,9 @@ public sealed class ChildEnvironmentHostingFacts
             var siloEnv = new Dictionary<string, object>();
             var siloCtx = new EnvironmentCallbackContext(builder.ExecutionContext, silo.Resource, siloEnv, ct);
             foreach (var cb in silo.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) { await cb.Callback(siloCtx); }
-            var corsKey = DigitalBrain.Modules.Configuration.ModuleConfiguration.EnvironmentName(
-                IntoChat.OS.Host.Http.KernelCorsOptions.SectionName, nameof(IntoChat.OS.Host.Http.KernelCorsOptions.AllowedOrigin));
-            Assert.True(siloEnv.TryGetValue(corsKey, out var origin), "The kernel must admit the web target's origin.");
-            Assert.Same(web, Assert.IsType<EndpointReference>(origin).Resource);
+            // The kernel admits the web target's origin: the one variable the silo receives that names its endpoint.
+            var origin = Assert.Single(siloEnv, e => e.Value is EndpointReference reference && ReferenceEquals(reference.Resource, web));
+            Assert.EndsWith(nameof(IntoChat.OS.Host.Http.KernelCorsOptions.AllowedOrigin), origin.Key, StringComparison.Ordinal);
 
             var siloEndpoint = Assert.Single(silo.Resource.Annotations.OfType<EndpointAnnotation>(), e => e.Name == ShellNames.HttpEndpointName);
             siloEndpoint.AllocatedEndpoint = new AllocatedEndpoint(siloEndpoint, "localhost", 5080);
