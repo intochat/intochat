@@ -5,7 +5,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.AI.SystemOne;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;

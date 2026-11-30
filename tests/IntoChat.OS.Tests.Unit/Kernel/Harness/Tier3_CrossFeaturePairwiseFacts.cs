@@ -12,7 +12,6 @@ using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Tests.Unit.Modules.AI;
-using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Signals;
 using AppRequirements = IntoChat.OS.Modules.Apps.AppRequirements;

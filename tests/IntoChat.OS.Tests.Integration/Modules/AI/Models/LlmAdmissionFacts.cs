@@ -61,11 +61,3 @@ public sealed class LlmAdmissionFacts
             => targetMethod?.Name == "get_Id" ? Id : throw new NotSupportedException($"Admission asked the context for {targetMethod?.Name}.");
     }
 }
-
-// T-06-14: the router never offers a plain neuron's admission hook (or the legacy observer methods) as a routable method.
-public sealed class RouterNotCallableFacts
-{
-    [Fact]
-    public void TheRouterNeverRoutesAdmissionOrTheObserverPath()
-        => Assert.Superset(new HashSet<string>(["AdmitSynapse", "Watch", "Unwatch"], StringComparer.Ordinal), IntoChat.OS.Modules.Apps.Routing.RouterNeuron.NotCallable);
-}

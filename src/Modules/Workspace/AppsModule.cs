@@ -72,7 +72,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
 
         services.AddEngineering();
         services.TryAddSingleton<ICodeOrchestrationAstSanitizer>(UnavailableCodeOrchestrationAstSanitizer.Instance);
-        services.TryAddSingleton<AppOperationCatalog>();
         services.AddHostedService<AppMenuHost>();
         services.AddNeuronProxies();
         StorageContentHosting.AddServices(services);
