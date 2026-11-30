@@ -24,22 +24,6 @@ public sealed record DirectoryBrainSnapshot
     public BrainKind Kind { get; init; }
 }
 
-/// <summary>Outcome of linking an alias principal to an existing principal's account and brains.</summary>
-public enum PrincipalLinkStatus
-{
-    /// <summary>The principal was linked and added to all of the source principal's brains.</summary>
-    Linked = 0,
-
-    /// <summary>The principal was already linked to the same account and default brain.</summary>
-    AlreadyLinked = 1,
-
-    /// <summary>The source principal does not exist in the directory.</summary>
-    NoSuchPrincipal = 2,
-
-    /// <summary>The linked principal already signs in to a different account or brain; nothing was changed.</summary>
-    Conflict = 3,
-}
-
 /// <summary>Optional host observer notified when <see cref="DirectoryNeuron"/> activates or commits state.</summary>
 public interface IDirectoryChangeObserver
 {

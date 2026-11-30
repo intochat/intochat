@@ -102,9 +102,6 @@ public interface IDirectory
     /// <summary>Atomically spends one-time grants by identifier in <paramref name="brainId"/>; returns false when any is no longer live.</summary>
     Task<bool> SpendOnce(string brainId, string[] grantIds);
 
-    /// <summary>Links <paramref name="linkedPrincipalId"/> to <paramref name="principalId"/>'s default membership and brains.</summary>
-    Task<PrincipalLinkStatus> LinkPrincipal(string principalId, string linkedPrincipalId);
-
     /// <summary>Promotes an ephemeral brain into the durable directory under <paramref name="principalId"/>, preserving <paramref name="brainScopeId"/>.</summary>
     Task<BrainProvision> ClaimBrain(string brainScopeId, string principalId, string displayName, Grant[]? carriedGrants = null);
 }
@@ -676,53 +673,6 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         var remaining = brain.Grants.Where(g => !spent.Contains(g.Id)).ToImmutableArray();
         await Save(State.With(brain with { Grants = remaining }), new DirectoryChanged(brainId)).ConfigureAwait(true);
         return true;
-    }
-
-    /// <inheritdoc />
-    public async Task<PrincipalLinkStatus> LinkPrincipal(string principalId, string linkedPrincipalId)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(principalId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(linkedPrincipalId);
-
-        if (State.PrincipalOf(principalId) is not { DefaultMembership: { } membership })
-        {
-            return PrincipalLinkStatus.NoSuchPrincipal;
-        }
-
-        if (State.PrincipalOf(linkedPrincipalId) is { DefaultMembership: { } existing })
-        {
-            return existing.AccountId == membership.AccountId && existing.BrainId == membership.BrainId
-                ? PrincipalLinkStatus.AlreadyLinked
-                : PrincipalLinkStatus.Conflict;
-        }
-
-        var members = State.Members.ToList();
-        var sourceBrains = State.BrainsOf(principalId);
-        foreach (var entry in sourceBrains)
-        {
-            if (State.MemberOf(entry.Id, principalId) is { } sourceMember
-                && !members.Any(m => m.BrainId == entry.Id && m.PrincipalId == linkedPrincipalId))
-            {
-                members.Add(sourceMember with { PrincipalId = linkedPrincipalId });
-            }
-        }
-
-        var linkedRecord = new PrincipalRecord(
-            linkedPrincipalId,
-            membership with { PrincipalId = linkedPrincipalId },
-            registrationComplete: true);
-        var principals = State.Principals
-            .Where(p => !string.Equals(p.PrincipalId, linkedPrincipalId, StringComparison.Ordinal))
-            .Append(linkedRecord)
-            .ToArray();
-
-        var next = State with
-        {
-            Principals = principals,
-            Members = [.. members],
-        };
-        await Save(next, new DirectoryChanged(membership.BrainId)).ConfigureAwait(true);
-        return PrincipalLinkStatus.Linked;
     }
 
     /// <inheritdoc />
