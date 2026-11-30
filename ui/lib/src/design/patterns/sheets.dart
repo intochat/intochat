@@ -8,7 +8,6 @@ import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
 import 'controls.dart';
 
-
 /// Lets any widget inside a window host open or close a modal sheet
 /// (DESIGN.md §6.3 & §10.10).
 class UiSheetScope extends InheritedWidget {
@@ -22,9 +21,11 @@ class UiSheetScope extends InheritedWidget {
   final void Function(Widget sheet) showSheet;
   final VoidCallback closeSheet;
 
-  static UiSheetScope of(BuildContext context) => context.getInheritedWidgetOfExactType<UiSheetScope>()!;
+  static UiSheetScope of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<UiSheetScope>()!;
 
-  static UiSheetScope? maybeOf(BuildContext context) => context.getInheritedWidgetOfExactType<UiSheetScope>();
+  static UiSheetScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<UiSheetScope>();
 
   @override
   bool updateShouldNotify(UiSheetScope oldWidget) =>
@@ -73,13 +74,19 @@ class UiSheetFrame extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(title, style: UiType.displayStyle(20, color: c.textStrong)),
+                    child: Text(
+                      title,
+                      style: UiType.displayStyle(20, color: c.textStrong),
+                    ),
                   ),
                   UiIconBtn(icon: LucideIcons.x, hint: 'Close', onTap: close),
                 ],
               ),
             ),
-            Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 20), child: child),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+              child: child,
+            ),
             if (footer != null)
               Container(
                 padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
@@ -129,7 +136,11 @@ class _ConfirmSheetState extends State<UiConfirmSheet> {
   void initState() {
     super.initState();
     _text.addListener(() => setState(() {}));
-    if (widget.typeToConfirm != null) WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+    if (widget.typeToConfirm != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _focus.requestFocus(),
+      );
+    }
   }
 
   @override
@@ -143,7 +154,9 @@ class _ConfirmSheetState extends State<UiConfirmSheet> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final close = widget.onCancel ?? UiSheetScope.maybeOf(context)?.closeSheet;
-    final ok = widget.typeToConfirm == null || _text.text.trim() == widget.typeToConfirm;
+    final ok =
+        widget.typeToConfirm == null ||
+        _text.text.trim() == widget.typeToConfirm;
     void go() {
       if (!ok) return;
       close?.call();
@@ -159,14 +172,22 @@ class _ConfirmSheetState extends State<UiConfirmSheet> {
         children: [
           UiBtn(label: 'Cancel', onTap: close),
           const SizedBox(width: 8),
-          UiBtn(label: widget.action, primary: true, danger: widget.danger, onTap: ok ? go : null),
+          UiBtn(
+            label: widget.action,
+            primary: true,
+            danger: widget.danger,
+            onTap: ok ? go : null,
+          ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(widget.body, style: UiType.textStyle(14, color: c.textBody, height: 1.45)),
+          Text(
+            widget.body,
+            style: UiType.textStyle(14, color: c.textBody, height: 1.45),
+          ),
           if (widget.typeToConfirm != null) ...[
             const SizedBox(height: 14),
             Text.rich(
@@ -175,7 +196,11 @@ class _ConfirmSheetState extends State<UiConfirmSheet> {
                   const TextSpan(text: 'Type '),
                   TextSpan(
                     text: widget.typeToConfirm,
-                    style: UiType.textStyle(13, weight: FontWeight.w700, color: c.textStrong),
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w700,
+                      color: c.textStrong,
+                    ),
                   ),
                   const TextSpan(text: ' to confirm.'),
                 ],
@@ -183,7 +208,11 @@ class _ConfirmSheetState extends State<UiConfirmSheet> {
               style: UiType.textStyle(13, color: c.textMuted),
             ),
             const SizedBox(height: 8),
-            UiInputBox(controller: _text, focusNode: _focus, onSubmitted: (_) => go()),
+            UiInputBox(
+              controller: _text,
+              focusNode: _focus,
+              onSubmitted: (_) => go(),
+            ),
           ],
         ],
       ),

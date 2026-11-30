@@ -18,6 +18,29 @@ public static class Ui
         string externalUrl = "") =>
         new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl);
 
+    /// <summary>A settings or app page with its sections (<see cref="SettingsPageNode"/>).</summary>
+    public static SettingsPageNode SettingsPage(string key, string title, IReadOnlyList<Node> sections, string? line = null,
+        string? backLabel = null, Command? back = null, Node? meta = null, Node? trailing = null, bool danger = false) =>
+        new(key, title, sections, line, backLabel, back, meta, trailing, danger);
+
+    /// <summary>A group label over a panel of rows (<see cref="SettingsSectionNode"/>).</summary>
+    public static SettingsSectionNode SettingsSection(string key, string label, IReadOnlyList<Node> children, Node? trailing = null,
+        string? description = null, bool flat = false) =>
+        new(key, label, children, trailing, description, flat);
+
+    /// <summary>One setting row (<see cref="SettingRowNode"/>).</summary>
+    public static SettingRowNode SettingRow(string key, string label, string? help = null, Node? control = null, Node? below = null,
+        string? icon = null, string? tag = null) =>
+        new(key, label, help, control, below, icon, tag);
+
+    /// <summary>One thread in a chat sidebar (<see cref="ThreadRowNode"/>).</summary>
+    public static ThreadRowNode ThreadRow(string key, string title, string icon, Command? command = null, string? preview = null,
+        bool active = false, int unread = 0, bool working = false, bool pinned = false) =>
+        new(key, title, icon, command, preview, active, unread, working, pinned);
+
+    /// <summary>A status as an icon and a word (<see cref="StatusWordNode"/>): ok, working, error or idle.</summary>
+    public static StatusWordNode StatusWord(string kind, string label) => new(kind, label);
+
     /// <summary>Creates a sidebar navigation item with a Lucide icon key, operation name, selection state, and optional badge.</summary>
     public static NavItemNode NavItem(
         string key,

@@ -41,10 +41,15 @@ class UiSectionHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (onBack != null) UiBackLink(label: backLabel ?? 'Back', onTap: onBack!),
+                if (onBack != null)
+                  UiBackLink(label: backLabel ?? 'Back', onTap: onBack!),
                 Text(
                   title,
-                  style: UiType.displayStyle(30, weight: FontWeight.w800, color: danger ? c.error : c.textStrong),
+                  style: UiType.displayStyle(
+                    30,
+                    weight: FontWeight.w800,
+                    color: danger ? c.error : c.textStrong,
+                  ),
                 ),
                 if (line != null && line!.isNotEmpty) ...[
                   const SizedBox(height: 6),
@@ -84,7 +89,14 @@ class UiBackLink extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(LucideIcons.chevronLeft, size: 16, color: c.accent),
-                Text(label, style: UiType.textStyle(14, weight: FontWeight.w600, color: c.accent)),
+                Text(
+                  label,
+                  style: UiType.textStyle(
+                    14,
+                    weight: FontWeight.w600,
+                    color: c.accent,
+                  ),
+                ),
               ],
             ),
           ),
@@ -114,7 +126,12 @@ class UiGroupLabel extends StatelessWidget {
           Expanded(
             child: Text(
               text.toUpperCase(),
-              style: UiType.textStyle(11.5, weight: FontWeight.w700, color: c.textMuted, letterSpacing: 0.6),
+              style: UiType.textStyle(
+                11.5,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+                letterSpacing: 0.6,
+              ),
             ),
           ),
           ?trailing,
@@ -165,10 +182,20 @@ class UiSettingRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: UiType.textStyle(14, weight: FontWeight.w500, color: c.textStrong)),
+                    Text(
+                      label,
+                      style: UiType.textStyle(
+                        14,
+                        weight: FontWeight.w500,
+                        color: c.textStrong,
+                      ),
+                    ),
                     if (help != null && help!.isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text(help!, style: UiType.textStyle(13.5, color: c.textMuted)),
+                      Text(
+                        help!,
+                        style: UiType.textStyle(13.5, color: c.textMuted),
+                      ),
                     ],
                   ],
                 ),

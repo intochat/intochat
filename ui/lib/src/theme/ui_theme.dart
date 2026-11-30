@@ -28,6 +28,9 @@ final class UiTypeSet {
     required this.toast,
     required this.rowTitle,
     required this.caption,
+    required this.pageTitle,
+    required this.groupLabel,
+    required this.help,
   });
 
   final TextStyle title;
@@ -48,8 +51,17 @@ final class UiTypeSet {
   /// A 13 px row title.
   final TextStyle rowTitle;
 
-  /// A 12 px compact label (toolbar pickers).
+  /// Caption, 12.5 (DESIGN.md type scale).
   final TextStyle caption;
+
+  /// A settings or app page title, 30/800 Inter Display.
+  final TextStyle pageTitle;
+
+  /// The UPPERCASE label over a group of rows, 11.5/700.
+  final TextStyle groupLabel;
+
+  /// The help line under a row label, 13.5.
+  final TextStyle help;
 }
 
 abstract final class UiType {
@@ -175,16 +187,19 @@ abstract final class UiType {
       metric: s(_metric, c.strong, tnum: true),
       body: s(_body, c.body),
       bodyMuted: s(_bodyMuted, c.muted),
-      meta: s(_meta, c.muted, isMono: true, tnum: true),
-      metaStrong: s(_metaStrong, c.strong, isMono: true, tnum: true),
+      meta: s(_meta, c.muted, tnum: true),
+      metaStrong: s(_metaStrong, c.strong, tnum: true),
       empty: s(_empty, c.strong, head: true),
       control: s(_control, c.strong),
       fieldLabel: s(_fieldLabel, c.strong),
       menuItem: s(_menuItem, c.body),
-      menuLabel: s(_menuLabel, c.muted, isMono: true, tnum: true),
+      menuLabel: s(_menuLabel, c.muted),
       toast: s(_toast, c.body),
       rowTitle: s(_rowTitle, c.strong),
       caption: s(_caption, c.body),
+      pageTitle: s(_pageTitle, c.strong, head: true),
+      groupLabel: s(_menuLabel, c.muted),
+      help: s(_help, c.muted),
     );
   }
 
@@ -193,6 +208,24 @@ abstract final class UiType {
   static const bodyFallback = ['Segoe UI Variable Text', 'Segoe UI', 'Roboto'];
   static const monoFallback = bodyFallback;
 }
+
+final _pageTitle = TextStyle(
+  fontFamily: UiType.display,
+  fontFamilyFallback: UiType.bodyFallback,
+  fontSize: 30,
+  fontWeight: FontWeight.w800,
+  letterSpacing: -0.4,
+  height: 1.15,
+  color: UiColors.intochatDark.strong,
+);
+
+final _help = TextStyle(
+  fontFamily: UiType.sans,
+  fontFamilyFallback: UiType.bodyFallback,
+  fontSize: 13.5,
+  fontWeight: FontWeight.w400,
+  color: UiColors.intochatDark.muted,
+);
 
 final _title = TextStyle(
   fontFamily: UiType.sans,
@@ -207,7 +240,7 @@ final _heading = TextStyle(
   fontFamily: UiType.display,
   fontFamilyFallback: UiType.bodyFallback,
   fontSize: 28,
-  fontWeight: FontWeight.w700,
+  fontWeight: FontWeight.w800,
   letterSpacing: -0.4,
   height: 1.15,
   color: UiColors.intochatDark.strong,
@@ -225,7 +258,7 @@ final _cardTitle = TextStyle(
 final _metric = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 17,
+  fontSize: 15,
   fontWeight: FontWeight.w600,
   letterSpacing: -0.2,
   fontFeatures: UiType.tabular,
@@ -251,9 +284,9 @@ final _bodyMuted = TextStyle(
 final _meta = TextStyle(
   fontFamily: UiType.mono,
   fontFamilyFallback: UiType.monoFallback,
-  fontSize: 11,
-  fontWeight: FontWeight.w500,
-  letterSpacing: 0.45,
+  fontSize: 12.5,
+  fontWeight: FontWeight.w400,
+  letterSpacing: 0,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.muted,
 );
@@ -261,9 +294,9 @@ final _meta = TextStyle(
 final _metaStrong = TextStyle(
   fontFamily: UiType.mono,
   fontFamilyFallback: UiType.monoFallback,
-  fontSize: 11,
+  fontSize: 12,
   fontWeight: FontWeight.w600,
-  letterSpacing: 0.45,
+  letterSpacing: 0,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.strong,
 );
@@ -271,7 +304,7 @@ final _metaStrong = TextStyle(
 final _empty = TextStyle(
   fontFamily: UiType.display,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 18,
+  fontSize: 20,
   fontWeight: FontWeight.w700,
   letterSpacing: -0.4,
   height: 1.15,
@@ -281,8 +314,8 @@ final _empty = TextStyle(
 final _control = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 14,
-  fontWeight: FontWeight.w700,
+  fontSize: 13,
+  fontWeight: FontWeight.w600,
   color: UiColors.intochatDark.strong,
 );
 
@@ -305,9 +338,9 @@ final _menuItem = TextStyle(
 final _menuLabel = TextStyle(
   fontFamily: UiType.mono,
   fontFamilyFallback: UiType.monoFallback,
-  fontSize: 11,
-  fontWeight: FontWeight.w500,
-  letterSpacing: 0.88,
+  fontSize: 11.5,
+  fontWeight: FontWeight.w700,
+  letterSpacing: 0.6,
   fontFeatures: UiType.tabular,
   color: UiColors.intochatDark.strong,
 );
@@ -323,8 +356,8 @@ final _rowTitle = TextStyle(
 final _caption = TextStyle(
   fontFamily: UiType.sans,
   fontFamilyFallback: UiType.bodyFallback,
-  fontSize: 12,
-  fontWeight: FontWeight.w500,
+  fontSize: 12.5,
+  fontWeight: FontWeight.w400,
   color: UiColors.intochatDark.body,
 );
 

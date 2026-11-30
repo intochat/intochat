@@ -25,7 +25,10 @@ class UiMessageFrame extends StatelessWidget {
     child: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: kUiConversationColumn),
-        child: Align(alignment: isMine ? Alignment.centerRight : Alignment.centerLeft, child: child),
+        child: Align(
+          alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+          child: child,
+        ),
       ),
     ),
   );
@@ -41,7 +44,11 @@ class UiUserBubble extends StatelessWidget {
   /// The text style a bubble's text uses.
   static TextStyle textStyleOf(BuildContext context) {
     final c = UiColors.of(context);
-    return UiType.textStyle(14, color: c.isDark ? c.surfacePage : c.onInk, height: 1.5);
+    return UiType.textStyle(
+      14,
+      color: c.isDark ? c.surfacePage : c.onInk,
+      height: 1.5,
+    );
   }
 
   @override
@@ -49,7 +56,9 @@ class UiUserBubble extends StatelessWidget {
     final c = UiColors.of(context);
     return LayoutBuilder(
       builder: (context, box) => ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: box.maxWidth.isFinite ? box.maxWidth * 0.78 : 560),
+        constraints: BoxConstraints(
+          maxWidth: box.maxWidth.isFinite ? box.maxWidth * 0.78 : 560,
+        ),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
@@ -61,7 +70,10 @@ class UiUserBubble extends StatelessWidget {
               bottomRight: Radius.circular(6),
             ),
           ),
-          child: DefaultTextStyle.merge(style: textStyleOf(context), child: child),
+          child: DefaultTextStyle.merge(
+            style: textStyleOf(context),
+            child: child,
+          ),
         ),
       ),
     );
@@ -70,7 +82,12 @@ class UiUserBubble extends StatelessWidget {
 
 /// One hover action under a reply (Copy, Retry).
 class UiMessageAction {
-  const UiMessageAction({required this.icon, required this.hint, required this.onTap, this.key});
+  const UiMessageAction({
+    required this.icon,
+    required this.hint,
+    required this.onTap,
+    this.key,
+  });
 
   final IconData icon;
   final String hint;
@@ -118,7 +135,8 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final model = widget.model?.trim();
-    final showFooter = (model != null && model.isNotEmpty) || widget.actions.isNotEmpty;
+    final showFooter =
+        (model != null && model.isNotEmpty) || widget.actions.isNotEmpty;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -129,7 +147,10 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final w in widget.above) ...[w, const SizedBox(height: 8)],
-            DefaultTextStyle.merge(style: UiAssistantMessage.textStyleOf(context), child: widget.body),
+            DefaultTextStyle.merge(
+              style: UiAssistantMessage.textStyleOf(context),
+              child: widget.body,
+            ),
             for (final w in widget.below) ...[const SizedBox(height: 10), w],
             if (showFooter) ...[
               const SizedBox(height: 6),
@@ -137,7 +158,11 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                 height: 28,
                 child: Row(
                   children: [
-                    if (model != null && model.isNotEmpty) Text(model, style: UiType.textStyle(12, color: c.textMuted)),
+                    if (model != null && model.isNotEmpty)
+                      Text(
+                        model,
+                        style: UiType.textStyle(12, color: c.textMuted),
+                      ),
                     const Spacer(),
                     AnimatedOpacity(
                       duration: UiMotionTokens.fast,
@@ -145,7 +170,13 @@ class _UiAssistantMessageState extends State<UiAssistantMessage> {
                       child: Row(
                         children: [
                           for (final a in widget.actions)
-                            UiIconBtn(key: a.key, icon: a.icon, hint: a.hint, iconSize: 14, onTap: a.onTap),
+                            UiIconBtn(
+                              key: a.key,
+                              icon: a.icon,
+                              hint: a.hint,
+                              iconSize: 14,
+                              onTap: a.onTap,
+                            ),
                         ],
                       ),
                     ),
@@ -185,7 +216,9 @@ class UiThreadHeader extends StatelessWidget {
     return Container(
       height: 52,
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.borderHairline))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.borderHairline)),
+      ),
       child: Row(
         children: [
           leading,
@@ -196,12 +229,19 @@ class UiThreadHeader extends StatelessWidget {
               key: const ValueKey('thread-header-title'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(15, weight: FontWeight.w600, color: c.textStrong),
+              style: UiType.textStyle(
+                15,
+                weight: FontWeight.w600,
+                color: c.textStrong,
+              ),
             ),
           ),
           if (status != null && status.isNotEmpty) ...[
             const SizedBox(width: 10),
-            if (statusIcon != null) ...[Icon(statusIcon, size: 13, color: c.textMuted), const SizedBox(width: 4)],
+            if (statusIcon != null) ...[
+              Icon(statusIcon, size: 13, color: c.textMuted),
+              const SizedBox(width: 4),
+            ],
             Text(status, style: UiType.textStyle(12.5, color: c.textMuted)),
           ],
           const Spacer(),
@@ -216,7 +256,12 @@ class UiThreadHeader extends StatelessWidget {
 enum UiStatusKind { ok, working, error, idle }
 
 class UiStatusWord extends StatelessWidget {
-  const UiStatusWord({super.key, required this.kind, required this.label, this.size = 12.5});
+  const UiStatusWord({
+    super.key,
+    required this.kind,
+    required this.label,
+    this.size = 12.5,
+  });
 
   final UiStatusKind kind;
   final String label;
@@ -246,7 +291,11 @@ class UiStatusWord extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(size, weight: FontWeight.w500, color: kind == UiStatusKind.idle ? c.textMuted : color),
+              style: UiType.textStyle(
+                size,
+                weight: FontWeight.w500,
+                color: kind == UiStatusKind.idle ? c.textMuted : color,
+              ),
             ),
           ),
         ],

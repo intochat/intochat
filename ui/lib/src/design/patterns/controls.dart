@@ -10,6 +10,7 @@ import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
 import '../../primitives/display_primitives.dart';
 import '../keys.dart';
+
 class UiBtn extends StatefulWidget {
   const UiBtn({
     super.key,
@@ -43,7 +44,11 @@ class _BtnState extends State<UiBtn> {
     final c = UiColors.of(context);
     final disabled = widget.onTap == null;
     final fill = widget.danger ? c.error : (_hover ? c.accentHover : c.accent);
-    final bg = widget.primary ? fill : (_hover ? (widget.danger ? c.errorBg : c.surfaceSunk) : c.surfaceCard);
+    final bg = widget.primary
+        ? fill
+        : (_hover
+              ? (widget.danger ? c.errorBg : c.surfaceSunk)
+              : c.surfaceCard);
     final fg = widget.primary
         ? (widget.danger && c.isDark ? c.surfaceInk : c.onAccent)
         : (widget.danger ? c.error : c.textStrong);
@@ -68,21 +73,34 @@ class _BtnState extends State<UiBtn> {
                 duration: UiMotionTokens.fast,
                 transform: Matrix4.translationValues(0, _down ? 1 : 0, 0),
                 height: widget.small ? 30 : 36,
-                padding: EdgeInsets.symmetric(horizontal: widget.small ? 10 : 14),
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.small ? 10 : 14,
+                ),
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(UiRadius.button),
-                  border: widget.primary ? null : Border.all(color: widget.danger ? c.error : c.borderInput),
+                  border: widget.primary
+                      ? null
+                      : Border.all(
+                          color: widget.danger ? c.error : c.borderInput,
+                        ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   // Centred when a parent stretches the button.
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (widget.icon != null) ...[Icon(widget.icon, size: 15, color: fg), const SizedBox(width: 6)],
+                    if (widget.icon != null) ...[
+                      Icon(widget.icon, size: 15, color: fg),
+                      const SizedBox(width: 6),
+                    ],
                     Text(
                       widget.label,
-                      style: UiType.textStyle(13, weight: FontWeight.w600, color: fg),
+                      style: UiType.textStyle(
+                        13,
+                        weight: FontWeight.w600,
+                        color: fg,
+                      ),
                     ),
                   ],
                 ),
@@ -130,7 +148,11 @@ class UiPatternField extends StatelessWidget {
         children: [
           if (controller.text.isEmpty)
             IgnorePointer(
-              child: Text(placeholder, maxLines: 1, style: st.copyWith(color: c.textSubtle)),
+              child: Text(
+                placeholder,
+                maxLines: 1,
+                style: st.copyWith(color: c.textSubtle),
+              ),
             ),
           EditableText(
             controller: controller,
@@ -147,7 +169,9 @@ class UiPatternField extends StatelessWidget {
             onChanged: onChanged,
             obscureText: obscure,
             obscuringCharacter: '•',
-            keyboardType: maxLines == 1 ? TextInputType.text : TextInputType.multiline,
+            keyboardType: maxLines == 1
+                ? TextInputType.text
+                : TextInputType.multiline,
           ),
         ],
       ),
@@ -162,7 +186,8 @@ class NeedsYouIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Icon(LucideIcons.hand, size: size, color: UiColors.of(context).accent);
+  Widget build(BuildContext context) =>
+      Icon(LucideIcons.hand, size: size, color: UiColors.of(context).accent);
 }
 
 /// On/off switch. Saves at once; the caller shows the toast.
@@ -193,9 +218,17 @@ class UiTag extends StatelessWidget {
     final c = UiColors.of(context);
     final (bg, fg, borderColor) = switch (tone) {
       UiTagTone.neutral => (c.surfaceSunk, c.textBody, c.borderHairline),
-      UiTagTone.accent => (c.accentTint, c.accent, c.accent.withValues(alpha: 0.4)),
+      UiTagTone.accent => (
+        c.accentTint,
+        c.accent,
+        c.accent.withValues(alpha: 0.4),
+      ),
       UiTagTone.done => (c.doneBg, c.done, c.done.withValues(alpha: 0.25)),
-      UiTagTone.working => (c.workingBg, c.working, c.working.withValues(alpha: 0.25)),
+      UiTagTone.working => (
+        c.workingBg,
+        c.working,
+        c.working.withValues(alpha: 0.25),
+      ),
       UiTagTone.error => (c.errorBg, c.error, c.error.withValues(alpha: 0.25)),
     };
     final iconColor = tone == UiTagTone.neutral ? c.textMuted : fg;
@@ -219,7 +252,12 @@ class UiTag extends StatelessWidget {
           ],
           Text(
             label,
-            style: UiType.textStyle(12, weight: FontWeight.w600, color: fg, tnum: true),
+            style: UiType.textStyle(
+              12,
+              weight: FontWeight.w600,
+              color: fg,
+              tnum: true,
+            ),
           ),
           if (trailing != null) ...[
             const SizedBox(width: 4),
@@ -241,7 +279,11 @@ class UiTag extends StatelessWidget {
 
 /// A bordered card holding rows (DESIGN.md §6.1: hairline only, no shadow).
 class UiPanel extends StatelessWidget {
-  const UiPanel({super.key, required this.child, this.padding = const EdgeInsets.symmetric(horizontal: 12)});
+  const UiPanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12),
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -263,7 +305,6 @@ class UiPanel extends StatelessWidget {
 
 /// One option in [UiSegmented].
 @immutable
-
 class UiInputBox extends StatelessWidget {
   const UiInputBox({
     super.key,
@@ -307,10 +348,14 @@ class UiInputBox extends StatelessWidget {
               color: c.surfaceCard,
               borderRadius: BorderRadius.circular(UiRadius.button),
               border: Border.all(
-                color: error ? c.error : (focusNode.hasFocus ? c.accent : c.borderInput),
+                color: error
+                    ? c.error
+                    : (focusNode.hasFocus ? c.accent : c.borderInput),
                 width: focusNode.hasFocus || error ? 1.5 : 1,
               ),
-              boxShadow: focusNode.hasFocus ? [BoxShadow(color: c.ring, spreadRadius: 2)] : null,
+              boxShadow: focusNode.hasFocus
+                  ? [BoxShadow(color: c.ring, spreadRadius: 2)]
+                  : null,
             ),
             child: Row(
               children: [
@@ -323,7 +368,11 @@ class UiInputBox extends StatelessWidget {
                     obscure: obscure,
                     onSubmitted: onSubmitted,
                     onChanged: onChanged,
-                    style: UiType.textStyle(13.5, color: c.textStrong, tnum: true),
+                    style: UiType.textStyle(
+                      13.5,
+                      color: c.textStrong,
+                      tnum: true,
+                    ),
                   ),
                 ),
                 if (suffix != null) ...[const SizedBox(width: 6), suffix!],
@@ -435,10 +484,18 @@ class _IcInlineSaveState extends State<UiInlineSave> {
               placeholder: widget.placeholder,
               error: _error != null,
               onSubmitted: (_) => _save(),
-              prefix: widget.prefix == null ? null : Text(widget.prefix!, style: UiType.textStyle(13.5, color: c.textMuted)),
+              prefix: widget.prefix == null
+                  ? null
+                  : Text(
+                      widget.prefix!,
+                      style: UiType.textStyle(13.5, color: c.textMuted),
+                    ),
               suffix: widget.suffixText == null
                   ? null
-                  : Text(widget.suffixText!, style: UiType.textStyle(13.5, color: c.textMuted)),
+                  : Text(
+                      widget.suffixText!,
+                      style: UiType.textStyle(13.5, color: c.textMuted),
+                    ),
             ),
             SizedBox(
               width: 86,
@@ -450,7 +507,10 @@ class _IcInlineSaveState extends State<UiInlineSave> {
                     children: [
                       const WorkingSpinner(size: 13),
                       const SizedBox(width: 6),
-                      Text('Saving', style: UiType.textStyle(13, color: c.textMuted)),
+                      Text(
+                        'Saving',
+                        style: UiType.textStyle(13, color: c.textMuted),
+                      ),
                     ],
                   ),
                   UiSaveState.saved => Row(
@@ -460,11 +520,23 @@ class _IcInlineSaveState extends State<UiInlineSave> {
                       const SizedBox(width: 4),
                       Text(
                         'Saved',
-                        style: UiType.textStyle(13, weight: FontWeight.w600, color: c.textBody),
+                        style: UiType.textStyle(
+                          13,
+                          weight: FontWeight.w600,
+                          color: c.textBody,
+                        ),
                       ),
                     ],
                   ),
-                  UiSaveState.idle => dirty ? UiBtn(label: 'Save', primary: true, small: true, onTap: _save) : null,
+                  UiSaveState.idle =>
+                    dirty
+                        ? UiBtn(
+                            label: 'Save',
+                            primary: true,
+                            small: true,
+                            onTap: _save,
+                          )
+                        : null,
                 },
               ),
             ),
@@ -475,7 +547,11 @@ class _IcInlineSaveState extends State<UiInlineSave> {
             padding: const EdgeInsets.only(top: 6, right: 86),
             child: Text(
               _error!,
-              style: UiType.textStyle(12.5, weight: FontWeight.w500, color: c.error),
+              style: UiType.textStyle(
+                12.5,
+                weight: FontWeight.w500,
+                color: c.error,
+              ),
             ),
           ),
       ],
@@ -511,7 +587,12 @@ class UiKeyCap extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: UiType.textStyle(11.5, weight: FontWeight.w600, color: c.textBody, tnum: true),
+          style: UiType.textStyle(
+            11.5,
+            weight: FontWeight.w600,
+            color: c.textBody,
+            tnum: true,
+          ),
         ),
       );
     }
@@ -532,7 +613,12 @@ class UiKeyCap extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: UiType.textStyle(12.5, weight: FontWeight.w600, color: c.textStrong, tnum: true),
+        style: UiType.textStyle(
+          12.5,
+          weight: FontWeight.w600,
+          color: c.textStrong,
+          tnum: true,
+        ),
       ),
     );
   }
@@ -568,7 +654,9 @@ class _IcIconBtnState extends State<UiIconBtn> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final btn = MouseRegion(
-      cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      cursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
@@ -589,18 +677,27 @@ class _IcIconBtnState extends State<UiIconBtn> {
           child: Icon(
             widget.icon,
             size: widget.iconSize,
-            color: widget.active ? c.accent : (_hover ? c.textStrong : c.textMuted),
+            color: widget.active
+                ? c.accent
+                : (_hover ? c.textStrong : c.textMuted),
           ),
         ),
       ),
     );
-    return widget.hint == null ? btn : UiHoverHint(label: widget.hint!, child: btn);
+    return widget.hint == null
+        ? btn
+        : UiHoverHint(label: widget.hint!, child: btn);
   }
 }
 
 /// Small label shown under (or above) a widget while hovered (DESIGN.md §10.8).
 class UiHoverHint extends StatefulWidget {
-  const UiHoverHint({super.key, required this.label, required this.child, this.above = false});
+  const UiHoverHint({
+    super.key,
+    required this.label,
+    required this.child,
+    this.above = false,
+  });
 
   final String label;
   final Widget child;
@@ -646,26 +743,41 @@ class _IcHoverHintState extends State<UiHoverHint> {
           controller: _portal,
           overlayChildBuilder: (_) => CompositedTransformFollower(
             link: _link,
-            targetAnchor: widget.above ? Alignment.topCenter : Alignment.bottomCenter,
-            followerAnchor: widget.above ? Alignment.bottomCenter : Alignment.topCenter,
+            targetAnchor: widget.above
+                ? Alignment.topCenter
+                : Alignment.bottomCenter,
+            followerAnchor: widget.above
+                ? Alignment.bottomCenter
+                : Alignment.topCenter,
             offset: Offset(0, widget.above ? -6 : 6),
             child: Align(
-              alignment: widget.above ? Alignment.bottomCenter : Alignment.topCenter,
+              alignment: widget.above
+                  ? Alignment.bottomCenter
+                  : Alignment.topCenter,
               widthFactor: 1,
               heightFactor: 1,
               child: IgnorePointer(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: c.isDark ? c.surfaceCard : c.surfaceInk,
                     borderRadius: BorderRadius.circular(UiRadius.xs),
-                    border: c.isDark ? Border.all(color: c.borderHairline) : null,
+                    border: c.isDark
+                        ? Border.all(color: c.borderHairline)
+                        : null,
                     boxShadow: UiShadows.sm(c),
                   ),
                   child: Text(
                     widget.label,
                     softWrap: false,
-                    style: UiType.textStyle(12, weight: FontWeight.w500, color: const Color(0xFFFBFAF7)),
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w500,
+                      color: const Color(0xFFFBFAF7),
+                    ),
                   ),
                 ),
               ),
@@ -682,7 +794,13 @@ class _IcHoverHintState extends State<UiHoverHint> {
 /// check = done (DESIGN.md §11.12).
 
 class UiStatusLine extends StatelessWidget {
-  const UiStatusLine(this.text, {super.key, this.needsYou = false, this.working = false, this.done = false});
+  const UiStatusLine(
+    this.text, {
+    super.key,
+    this.needsYou = false,
+    this.working = false,
+    this.done = false,
+  });
 
   final String text;
   final bool needsYou;

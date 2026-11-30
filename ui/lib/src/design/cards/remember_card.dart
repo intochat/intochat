@@ -11,7 +11,6 @@ import '../keys.dart';
 import '../patterns/controls.dart';
 import 'card_shell.dart';
 
-
 enum RememberState { pending, saved, skipped }
 
 class RememberData {
@@ -79,7 +78,10 @@ class _RememberCardState extends State<RememberCard> {
   void _start({bool byKey = false}) {
     _byKey = byKey;
     _text.text = widget.data.text;
-    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+    _text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _text.text.length,
+    );
     setState(() => _editing = true);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
@@ -101,9 +103,19 @@ class _RememberCardState extends State<RememberCard> {
     final d = widget.data;
     switch (widget.state) {
       case RememberState.saved:
-        return CardResult(source: widget.source, tone: ResultTone.done, text: 'Ino will remember this', detail: d.text);
+        return CardResult(
+          source: widget.source,
+          tone: ResultTone.done,
+          text: 'Ino will remember this',
+          detail: d.text,
+        );
       case RememberState.skipped:
-        return CardResult(source: widget.source, tone: ResultTone.neutral, text: 'Not remembered', detail: d.text);
+        return CardResult(
+          source: widget.source,
+          tone: ResultTone.neutral,
+          text: 'Not remembered',
+          detail: d.text,
+        );
       case RememberState.pending:
         final style = UiType.textStyle(
           14.5,
@@ -129,12 +141,20 @@ class _RememberCardState extends State<RememberCard> {
                   const SizedBox(width: 8),
                   Text(
                     'Remember this?',
-                    style: UiType.textStyle(15, weight: FontWeight.w600, color: c.textStrong),
+                    style: UiType.textStyle(
+                      15,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
                   ),
                   const Spacer(),
                   Text(
                     d.kind,
-                    style: UiType.textStyle(12, weight: FontWeight.w600, color: c.textMuted),
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w600,
+                      color: c.textMuted,
+                    ),
                   ),
                 ],
               ),
@@ -142,7 +162,8 @@ class _RememberCardState extends State<RememberCard> {
               if (_editing)
                 Focus(
                   onKeyEvent: (_, e) {
-                    if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+                    if (e is KeyDownEvent &&
+                        e.logicalKey == LogicalKeyboardKey.escape) {
                       setState(() => _editing = false);
                       _back();
                       return KeyEventResult.handled;
@@ -150,9 +171,20 @@ class _RememberCardState extends State<RememberCard> {
                     return KeyEventResult.ignored;
                   },
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: CardShell.editingDecoration(c, radius: UiRadius.button),
-                    child: UiPatternField(controller: _text, focusNode: _focus, style: style, onSubmitted: (_) => _commit()),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: CardShell.editingDecoration(
+                      c,
+                      radius: UiRadius.button,
+                    ),
+                    child: UiPatternField(
+                      controller: _text,
+                      focusNode: _focus,
+                      style: style,
+                      onSubmitted: (_) => _commit(),
+                    ),
                   ),
                 )
               else
@@ -167,10 +199,17 @@ class _RememberCardState extends State<RememberCard> {
                       child: SelectionRing(
                         on: v.selected,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
-                            color: _hover || v.selected ? c.surfaceSunk : c.surfacePage,
-                            borderRadius: BorderRadius.circular(UiRadius.button),
+                            color: _hover || v.selected
+                                ? c.surfaceSunk
+                                : c.surfacePage,
+                            borderRadius: BorderRadius.circular(
+                              UiRadius.button,
+                            ),
                             border: Border.all(color: c.borderHairline),
                           ),
                           child: Row(
@@ -178,7 +217,11 @@ class _RememberCardState extends State<RememberCard> {
                             children: [
                               Expanded(child: Text(d.text, style: style)),
                               const SizedBox(width: 8),
-                              Icon(LucideIcons.pencil, size: 13, color: _hover ? c.textBody : c.textSubtle),
+                              Icon(
+                                LucideIcons.pencil,
+                                size: 13,
+                                color: _hover ? c.textBody : c.textSubtle,
+                              ),
                             ],
                           ),
                         ),
@@ -194,7 +237,11 @@ class _RememberCardState extends State<RememberCard> {
               const SizedBox(height: 14),
               PromptOptions(
                 options: [
-                  PromptOption('Remember', icon: LucideIcons.check, onTap: widget.onSave),
+                  PromptOption(
+                    'Remember',
+                    icon: LucideIcons.check,
+                    onTap: widget.onSave,
+                  ),
                   PromptOption('Not now', onTap: widget.onSkip),
                 ],
               ),

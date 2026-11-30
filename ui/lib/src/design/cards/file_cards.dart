@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../primitives/display_primitives.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
@@ -15,10 +16,15 @@ import '../keys.dart';
 import '../patterns/controls.dart';
 import 'card_shell.dart';
 
-
 /// A file as cards show it: name, path, icon, size.
 class FileRef {
-  const FileRef({required this.name, required this.path, required this.icon, this.size = '', this.where = ''});
+  const FileRef({
+    required this.name,
+    required this.path,
+    required this.icon,
+    this.size = '',
+    this.where = '',
+  });
 
   final String name;
 
@@ -34,7 +40,13 @@ class FileRef {
 /// File reference chip: in Ino's input and in messages. Click opens the file
 /// selected and flashed in Files. Hover shows the path.
 class FileChip extends StatefulWidget {
-  const FileChip({super.key, required this.file, this.onTap, this.onRemove, this.missing = false});
+  const FileChip({
+    super.key,
+    required this.file,
+    this.onTap,
+    this.onRemove,
+    this.missing = false,
+  });
 
   final FileRef file;
   final VoidCallback? onTap;
@@ -60,7 +72,9 @@ class _FileChipState extends State<FileChip> {
     final f = widget.file;
     final fg = widget.missing ? c.textMuted : c.textStrong;
     return MouseRegion(
-      cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+      cursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
       onEnter: (_) {
         setState(() => _hover = true);
         Future.delayed(const Duration(milliseconds: 380), () {
@@ -87,16 +101,25 @@ class _FileChipState extends State<FileChip> {
               child: IgnorePointer(
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 420),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: c.isDark ? c.surfaceCard : c.surfaceInk,
                     borderRadius: BorderRadius.circular(UiRadius.xs),
-                    border: c.isDark ? Border.all(color: c.borderHairline) : null,
+                    border: c.isDark
+                        ? Border.all(color: c.borderHairline)
+                        : null,
                     boxShadow: UiShadows.sm(c),
                   ),
                   child: Text(
                     widget.missing ? '${f.path}  ·  in Trash' : f.path,
-                    style: UiType.textStyle(12, weight: FontWeight.w500, color: const Color(0xFFFBFAF7)),
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w500,
+                      color: const Color(0xFFFBFAF7),
+                    ),
                   ),
                 ),
               ),
@@ -112,16 +135,29 @@ class _FileChipState extends State<FileChip> {
                 child: AnimatedContainer(
                   duration: UiMotionTokens.fast,
                   height: 28,
-                  padding: EdgeInsets.only(left: 8, right: widget.onRemove == null ? 10 : 4),
+                  padding: EdgeInsets.only(
+                    left: 8,
+                    right: widget.onRemove == null ? 10 : 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: _hover && widget.onTap != null ? c.accentTint : c.surfaceCard,
+                    color: _hover && widget.onTap != null
+                        ? c.accentTint
+                        : c.surfaceCard,
                     borderRadius: BorderRadius.circular(UiRadius.sm),
-                    border: Border.all(color: _hover && widget.onTap != null ? c.accent : c.borderInput),
+                    border: Border.all(
+                      color: _hover && widget.onTap != null
+                          ? c.accent
+                          : c.borderInput,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(f.icon, size: 14, color: widget.missing ? c.textMuted : c.accent),
+                      Icon(
+                        f.icon,
+                        size: 14,
+                        color: widget.missing ? c.textMuted : c.accent,
+                      ),
                       const SizedBox(width: 6),
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 260),
@@ -129,10 +165,17 @@ class _FileChipState extends State<FileChip> {
                           f.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(12.5, weight: FontWeight.w600, color: fg).copyWith(
-                            decoration: widget.missing ? TextDecoration.lineThrough : null,
-                            decorationColor: c.textMuted,
-                          ),
+                          style:
+                              UiType.textStyle(
+                                12.5,
+                                weight: FontWeight.w600,
+                                color: fg,
+                              ).copyWith(
+                                decoration: widget.missing
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                                decorationColor: c.textMuted,
+                              ),
                         ),
                       ),
                       if (widget.onRemove != null) ...[
@@ -147,9 +190,15 @@ class _FileChipState extends State<FileChip> {
                                 padding: const EdgeInsets.all(4),
                                 decoration: BoxDecoration(
                                   color: v.selected ? c.accent : null,
-                                  borderRadius: BorderRadius.circular(UiRadius.xs),
+                                  borderRadius: BorderRadius.circular(
+                                    UiRadius.xs,
+                                  ),
                                 ),
-                                child: Icon(LucideIcons.x, size: 13, color: v.selected ? c.onAccent : c.textMuted),
+                                child: Icon(
+                                  LucideIcons.x,
+                                  size: 13,
+                                  color: v.selected ? c.onAccent : c.textMuted,
+                                ),
                               ),
                             ),
                           ),
@@ -247,7 +296,11 @@ class FileCard extends StatelessWidget {
                 f.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(14, weight: FontWeight.w600, color: c.textStrong),
+                style: UiType.textStyle(
+                  14,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
@@ -315,14 +368,27 @@ class FileCard extends StatelessWidget {
                       width: 22,
                       height: 22,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(color: c.surfaceSunk, borderRadius: BorderRadius.circular(UiRadius.xs)),
+                      decoration: BoxDecoration(
+                        color: c.surfaceSunk,
+                        borderRadius: BorderRadius.circular(UiRadius.xs),
+                      ),
                       child: Text(
                         'V${i + 1}',
-                        style: UiType.textStyle(11, weight: FontWeight.w700, color: c.textBody, tnum: true),
+                        style: UiType.textStyle(
+                          11,
+                          weight: FontWeight.w700,
+                          color: c.textBody,
+                          tnum: true,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Expanded(child: fileRow(data.versions[i].$1, line: data.versions[i].$2)),
+                    Expanded(
+                      child: fileRow(
+                        data.versions[i].$1,
+                        line: data.versions[i].$2,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -331,14 +397,22 @@ class FileCard extends StatelessWidget {
             const SizedBox(height: 4),
             PromptOptions(
               options: [
-                PromptOption('Merge them', icon: LucideIcons.gitMerge, onTap: onMerge),
+                PromptOption(
+                  'Merge them',
+                  icon: LucideIcons.gitMerge,
+                  onTap: onMerge,
+                ),
                 for (var i = 0; i < data.versions.length; i++)
                   PromptOption(
                     'Keep V${i + 1}',
                     detail: data.versions[i].$2,
                     onTap: onKeep == null ? null : () => onKeep!(i),
                   ),
-                PromptOption('Show in Files', icon: LucideIcons.folderSearch, onTap: onReveal),
+                PromptOption(
+                  'Show in Files',
+                  icon: LucideIcons.folderSearch,
+                  onTap: onReveal,
+                ),
               ],
             ),
           ] else ...[
@@ -354,14 +428,24 @@ class FileCard extends StatelessWidget {
             ),
             if (data.note != null && state != FileCardState.failed) ...[
               const SizedBox(height: 10),
-              Text(data.note!, style: UiType.textStyle(13, color: c.textBody, height: 1.45)),
+              Text(
+                data.note!,
+                style: UiType.textStyle(13, color: c.textBody, height: 1.45),
+              ),
             ],
             const SizedBox(height: 14),
             switch (state) {
               FileCardState.writing => const Row(
-                children: [Skeleton(width: 84, height: 30), SizedBox(width: 8), Skeleton(width: 120, height: 30)],
+                children: [
+                  Skeleton(width: 84, height: 30),
+                  SizedBox(width: 8),
+                  Skeleton(width: 120, height: 30),
+                ],
               ),
-              FileCardState.failed => CardError(text: data.errorText, onRetry: onRetry),
+              FileCardState.failed => CardError(
+                text: data.errorText,
+                onRetry: onRetry,
+              ),
               _ => Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -373,8 +457,18 @@ class FileCard extends StatelessWidget {
                     small: true,
                     onTap: onOpen,
                   ),
-                  UiBtn(label: 'Reveal in Files', icon: LucideIcons.folderSearch, small: true, onTap: onReveal),
-                  UiBtn(label: 'Save to…', icon: LucideIcons.folderInput, small: true, onTap: onSaveTo),
+                  UiBtn(
+                    label: 'Reveal in Files',
+                    icon: LucideIcons.folderSearch,
+                    small: true,
+                    onTap: onReveal,
+                  ),
+                  UiBtn(
+                    label: 'Save to…',
+                    icon: LucideIcons.folderInput,
+                    small: true,
+                    onTap: onSaveTo,
+                  ),
                 ],
               ),
             },
@@ -388,7 +482,13 @@ class FileCard extends StatelessWidget {
 enum SaveToState { pending, saving, saved, cancelled }
 
 class SaveToData {
-  SaveToData({required this.fileName, required this.folder, required this.folders, required this.icon, this.why});
+  SaveToData({
+    required this.fileName,
+    required this.folder,
+    required this.folders,
+    required this.icon,
+    this.why,
+  });
 
   /// Pre-filled from the naming convention; the person corrects it in place.
   String fileName;
@@ -465,7 +565,10 @@ class _SaveToPickerState extends State<SaveToPicker> {
     setState(() => _editingName = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final dot = _name.text.lastIndexOf('.');
-      _name.selection = TextSelection(baseOffset: 0, extentOffset: dot > 0 ? dot : _name.text.length);
+      _name.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: dot > 0 ? dot : _name.text.length,
+      );
       _focus.requestFocus();
     });
   }
@@ -474,12 +577,15 @@ class _SaveToPickerState extends State<SaveToPicker> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final d = widget.data;
-    if (widget.state == SaveToState.saved || widget.state == SaveToState.cancelled) {
+    if (widget.state == SaveToState.saved ||
+        widget.state == SaveToState.cancelled) {
       final saved = widget.state == SaveToState.saved;
       return CardResult(
         source: widget.source,
         tone: saved ? ResultTone.done : ResultTone.rejected,
-        text: saved ? 'Saved by Jeff${d.decidedAt == null ? '' : ', ${d.decidedAt}'}' : 'Not saved',
+        text: saved
+            ? 'Saved by Jeff${d.decidedAt == null ? '' : ', ${d.decidedAt}'}'
+            : 'Not saved',
         detail: saved ? '${d.fileName} in ${d.folder}' : d.fileName,
       );
     }
@@ -501,7 +607,9 @@ class _SaveToPickerState extends State<SaveToPicker> {
             child: Stop(
               onActivate: onKey ?? onEdit,
               builder: (context, v) => MouseRegion(
-                cursor: onEdit == null ? MouseCursor.defer : SystemMouseCursors.click,
+                cursor: onEdit == null
+                    ? MouseCursor.defer
+                    : SystemMouseCursors.click,
                 child: GestureDetector(
                   onTap: onEdit,
                   child: SelectionRing(
@@ -509,7 +617,10 @@ class _SaveToPickerState extends State<SaveToPicker> {
                     radius: UiRadius.sm,
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
                       decoration: BoxDecoration(
                         color: c.surfaceSunk,
                         borderRadius: BorderRadius.circular(UiRadius.sm),
@@ -540,16 +651,24 @@ class _SaveToPickerState extends State<SaveToPicker> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Save it here?', style: UiType.displayStyle(17, color: c.textStrong)),
+          Text(
+            'Save it here?',
+            style: UiType.displayStyle(17, color: c.textStrong),
+          ),
           if (d.why != null) ...[
             const SizedBox(height: 4),
-            Text(d.why!, style: UiType.textStyle(13, color: c.textMuted, height: 1.4)),
+            Text(
+              d.why!,
+              style: UiType.textStyle(13, color: c.textMuted, height: 1.4),
+            ),
           ],
           const SizedBox(height: 10),
           editableRow(
             label: 'Name',
             onEdit: pending && !_editingName ? _startName : null,
-            onKey: pending && !_editingName ? () => _startName(byKey: true) : null,
+            onKey: pending && !_editingName
+                ? () => _startName(byKey: true)
+                : null,
             value: Row(
               children: [
                 Icon(d.icon, size: 15, color: c.accent),
@@ -558,7 +677,8 @@ class _SaveToPickerState extends State<SaveToPicker> {
                   child: _editingName
                       ? Focus(
                           onKeyEvent: (_, e) {
-                            if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+                            if (e is KeyDownEvent &&
+                                e.logicalKey == LogicalKeyboardKey.escape) {
                               _name.text = d.fileName;
                               _commitName();
                               return KeyEventResult.handled;
@@ -568,22 +688,33 @@ class _SaveToPickerState extends State<SaveToPicker> {
                           child: UiPatternField(
                             controller: _name,
                             focusNode: _focus,
-                            style: UiType.textStyle(13.5, weight: FontWeight.w600, color: c.textStrong),
+                            style: UiType.textStyle(
+                              13.5,
+                              weight: FontWeight.w600,
+                              color: c.textStrong,
+                            ),
                             onSubmitted: (_) => _commitName(),
                           ),
                         )
                       : Text(
                           d.fileName,
-                          style: UiType.textStyle(13.5, weight: FontWeight.w600, color: c.textStrong),
+                          style: UiType.textStyle(
+                            13.5,
+                            weight: FontWeight.w600,
+                            color: c.textStrong,
+                          ),
                         ),
                 ),
-                if (pending && !_editingName) Icon(LucideIcons.pencil, size: 13, color: c.textMuted),
+                if (pending && !_editingName)
+                  Icon(LucideIcons.pencil, size: 13, color: c.textMuted),
               ],
             ),
           ),
           editableRow(
             label: 'Folder',
-            onEdit: pending ? () => setState(() => _foldersOpen = !_foldersOpen) : null,
+            onEdit: pending
+                ? () => setState(() => _foldersOpen = !_foldersOpen)
+                : null,
             value: Row(
               children: [
                 Icon(LucideIcons.folder, size: 15, color: c.accent),
@@ -591,10 +722,19 @@ class _SaveToPickerState extends State<SaveToPicker> {
                 Expanded(
                   child: Text(
                     d.folder,
-                    style: UiType.textStyle(13.5, weight: FontWeight.w600, color: c.textStrong),
+                    style: UiType.textStyle(
+                      13.5,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
                   ),
                 ),
-                if (pending) Icon(LucideIcons.chevronsUpDown, size: 14, color: c.textMuted),
+                if (pending)
+                  Icon(
+                    LucideIcons.chevronsUpDown,
+                    size: 14,
+                    color: c.textMuted,
+                  ),
               ],
             ),
           ),
@@ -646,7 +786,11 @@ class _SaveToPickerState extends State<SaveToPicker> {
 }
 
 class _FolderOption extends StatefulWidget {
-  const _FolderOption({required this.label, required this.selected, required this.onTap});
+  const _FolderOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -683,10 +827,19 @@ class _FolderOptionState extends State<_FolderOption> {
                   Expanded(
                     child: Text(
                       widget.label,
-                      style: UiType.textStyle(13, weight: FontWeight.w500, color: lit ? c.onAccent : c.textBody),
+                      style: UiType.textStyle(
+                        13,
+                        weight: FontWeight.w500,
+                        color: lit ? c.onAccent : c.textBody,
+                      ),
                     ),
                   ),
-                  if (widget.selected) Icon(LucideIcons.check, size: 14, color: lit ? c.onAccent : c.accent),
+                  if (widget.selected)
+                    Icon(
+                      LucideIcons.check,
+                      size: 14,
+                      color: lit ? c.onAccent : c.accent,
+                    ),
                 ],
               ),
             ),

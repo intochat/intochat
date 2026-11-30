@@ -145,4 +145,9 @@ public sealed record View(string Title, Node Root)
 [JsonDerivedType(typeof(Controls.StepperView), "stepperView")]
 [JsonDerivedType(typeof(Controls.TreeView), "treeView")]
 [JsonDerivedType(typeof(Controls.SliderView), "sliderView")]
+[JsonDerivedType(typeof(SettingsPageNode), "settingsPage")]
+[JsonDerivedType(typeof(SettingsSectionNode), "settingsSection")]
+[JsonDerivedType(typeof(SettingRowNode), "settingRow")]
+[JsonDerivedType(typeof(ThreadRowNode), "threadRow")]
+[JsonDerivedType(typeof(StatusWordNode), "statusWord")]
 public abstract record Node;

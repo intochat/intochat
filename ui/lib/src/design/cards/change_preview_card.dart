@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../primitives/display_primitives.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
@@ -13,12 +14,16 @@ import '../keys.dart';
 import '../patterns/controls.dart';
 import 'card_shell.dart';
 
-
 enum ChangeState { pending, applying, applied, cancelled, error }
 
 /// One field that changes. [newValue] is pre-filled; you correct it in place.
 class ChangeField {
-  ChangeField({required this.label, required this.oldValue, required this.newValue, this.editable = true});
+  ChangeField({
+    required this.label,
+    required this.oldValue,
+    required this.newValue,
+    this.editable = true,
+  });
 
   final String label;
 
@@ -136,16 +141,28 @@ class ChangePreviewCard extends StatelessWidget {
             children: [
               Text(
                 d.objectLabel.toUpperCase(),
-                style: UiType.textStyle(11, weight: FontWeight.w700, color: c.textMuted),
+                style: UiType.textStyle(
+                  11,
+                  weight: FontWeight.w700,
+                  color: c.textMuted,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
                 d.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(15, weight: FontWeight.w600, color: c.textStrong),
+                style: UiType.textStyle(
+                  15,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                ),
               ),
-              if (d.subtitle != null) Text(d.subtitle!, style: UiType.textStyle(13, color: c.textMuted)),
+              if (d.subtitle != null)
+                Text(
+                  d.subtitle!,
+                  style: UiType.textStyle(13, color: c.textMuted),
+                ),
               const SizedBox(height: 8),
               Text(
                 error
@@ -169,16 +186,24 @@ class ChangePreviewCard extends StatelessWidget {
                 PromptOptions(
                   options: [
                     if (error)
-                      PromptOption('Try again', icon: LucideIcons.rotateCcw, onTap: onRetry)
+                      PromptOption(
+                        'Try again',
+                        icon: LucideIcons.rotateCcw,
+                        onTap: onRetry,
+                      )
                     else
                       PromptOption(
                         d.isNew ? 'Create' : 'Apply $changes',
-                        detail: d.isNew ? 'Creates it in ${d.systemName}' : 'Saves to ${d.systemName}',
+                        detail: d.isNew
+                            ? 'Creates it in ${d.systemName}'
+                            : 'Saves to ${d.systemName}',
                         onTap: onApply,
                       ),
                     PromptOption(
                       'Cancel',
-                      detail: d.isNew ? 'Nothing is created' : 'Nothing is changed',
+                      detail: d.isNew
+                          ? 'Nothing is created'
+                          : 'Nothing is changed',
                       onTap: onCancel,
                     ),
                   ],
@@ -197,7 +222,11 @@ class ChangePreviewCard extends StatelessWidget {
 }
 
 class _Body extends StatefulWidget {
-  const _Body({required this.data, required this.readOnly, required this.onEdited});
+  const _Body({
+    required this.data,
+    required this.readOnly,
+    required this.onEdited,
+  });
 
   final ChangeData data;
   final bool readOnly;
@@ -215,7 +244,11 @@ class _BodyState extends State<_Body> {
       flex: flex,
       child: Text(
         t,
-        style: UiType.textStyle(11.5, weight: FontWeight.w600, color: c.textMuted),
+        style: UiType.textStyle(
+          11.5,
+          weight: FontWeight.w600,
+          color: c.textMuted,
+        ),
       ),
     );
     return Container(
@@ -227,7 +260,13 @@ class _BodyState extends State<_Body> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: Row(children: [head('Field', flex: 3), head('Now'), head('After', flex: 5)]),
+            child: Row(
+              children: [
+                head('Field', flex: 3),
+                head('Now'),
+                head('After', flex: 5),
+              ],
+            ),
           ),
           for (final f in widget.data.fields)
             _FieldRow(
@@ -245,7 +284,11 @@ class _BodyState extends State<_Body> {
 }
 
 class _FieldRow extends StatefulWidget {
-  const _FieldRow({required this.field, required this.readOnly, required this.onEdited});
+  const _FieldRow({
+    required this.field,
+    required this.readOnly,
+    required this.onEdited,
+  });
 
   final ChangeField field;
   final bool readOnly;
@@ -287,7 +330,10 @@ class _FieldRowState extends State<_FieldRow> {
   void _start({bool byKey = false}) {
     _byKey = byKey;
     _text.text = widget.field.newValue;
-    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+    _text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _text.text.length,
+    );
     setState(() => _editing = true);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
@@ -308,7 +354,12 @@ class _FieldRowState extends State<_FieldRow> {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final f = widget.field;
-    final style = UiType.textStyle(13, weight: FontWeight.w600, color: f.edited ? c.accent : c.textStrong, tnum: true);
+    final style = UiType.textStyle(
+      13,
+      weight: FontWeight.w600,
+      color: f.edited ? c.accent : c.textStrong,
+      tnum: true,
+    );
     final Widget after;
     if (_editing) {
       after = Focus(
@@ -325,7 +376,12 @@ class _FieldRowState extends State<_FieldRow> {
           padding: const EdgeInsets.symmetric(horizontal: 6),
           alignment: Alignment.centerLeft,
           decoration: CardShell.editingDecoration(c),
-          child: UiPatternField(controller: _text, focusNode: _focus, style: style, onSubmitted: (_) => _commit()),
+          child: UiPatternField(
+            controller: _text,
+            focusNode: _focus,
+            style: style,
+            onSubmitted: (_) => _commit(),
+          ),
         ),
       );
     } else {
@@ -334,7 +390,9 @@ class _FieldRowState extends State<_FieldRow> {
         builder: (context, v) {
           final lit = (_hover || v.selected) && !widget.readOnly;
           return MouseRegion(
-            cursor: widget.readOnly ? MouseCursor.defer : SystemMouseCursors.text,
+            cursor: widget.readOnly
+                ? MouseCursor.defer
+                : SystemMouseCursors.text,
             onEnter: (_) => setState(() => _hover = true),
             onExit: (_) => setState(() => _hover = false),
             child: GestureDetector(
@@ -344,7 +402,10 @@ class _FieldRowState extends State<_FieldRow> {
                 radius: UiRadius.xs,
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 26),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: lit ? c.surfaceSunk : const Color(0x00000000),
                     borderRadius: BorderRadius.circular(UiRadius.xs),
@@ -352,7 +413,10 @@ class _FieldRowState extends State<_FieldRow> {
                   child: Row(
                     children: [
                       Flexible(child: Text(f.newValue, style: style)),
-                      if (lit) ...[const SizedBox(width: 6), Icon(LucideIcons.pencil, size: 12, color: c.textMuted)],
+                      if (lit) ...[
+                        const SizedBox(width: 6),
+                        Icon(LucideIcons.pencil, size: 12, color: c.textMuted),
+                      ],
                     ],
                   ),
                 ),
@@ -373,7 +437,11 @@ class _FieldRowState extends State<_FieldRow> {
             flex: 3,
             child: Text(
               f.label,
-              style: UiType.textStyle(13, weight: FontWeight.w500, color: c.textBody),
+              style: UiType.textStyle(
+                13,
+                weight: FontWeight.w500,
+                color: c.textBody,
+              ),
             ),
           ),
           Expanded(
@@ -388,7 +456,10 @@ class _FieldRowState extends State<_FieldRow> {
                         13,
                         color: c.textMuted,
                         tnum: true,
-                      ).copyWith(decoration: TextDecoration.lineThrough, decorationColor: c.textMuted),
+                      ).copyWith(
+                        decoration: TextDecoration.lineThrough,
+                        decorationColor: c.textMuted,
+                      ),
               ),
             ),
           ),

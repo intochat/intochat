@@ -10,8 +10,13 @@ import '../keys.dart';
 import '../patterns/controls.dart';
 import 'card_shell.dart';
 
-
-enum AppInstallState { pending, installed, dismissed, alreadyInstalled, notFound }
+enum AppInstallState {
+  pending,
+  installed,
+  dismissed,
+  alreadyInstalled,
+  notFound,
+}
 
 class AppInstallData {
   const AppInstallData({
@@ -77,7 +82,12 @@ class AppInstallCard extends StatelessWidget {
           detail: '${d.handle} ${d.version}',
         );
       case AppInstallState.dismissed:
-        return CardResult(source: source, tone: ResultTone.neutral, text: 'Not installed', detail: d.name);
+        return CardResult(
+          source: source,
+          tone: ResultTone.neutral,
+          text: 'Not installed',
+          detail: d.name,
+        );
       case AppInstallState.notFound:
         return CardShell(
           source: source,
@@ -93,7 +103,11 @@ class AppInstallCard extends StatelessWidget {
             children: [
               Text(
                 'That link doesn\'t point to an app',
-                style: UiType.textStyle(15, weight: FontWeight.w600, color: c.textStrong),
+                style: UiType.textStyle(
+                  15,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -144,14 +158,22 @@ class AppInstallCard extends StatelessWidget {
                           d.name,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(15, weight: FontWeight.w600, color: c.textStrong),
+                          style: UiType.textStyle(
+                            15,
+                            weight: FontWeight.w600,
+                            color: c.textStrong,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${d.handle}  ·  ${d.version}  ·  Made by ${d.publisher}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(12.5, color: c.textMuted, tnum: true),
+                          style: UiType.textStyle(
+                            12.5,
+                            color: c.textMuted,
+                            tnum: true,
+                          ),
                         ),
                       ],
                     ),
@@ -159,7 +181,10 @@ class AppInstallCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(d.summary, style: UiType.textStyle(14, color: c.textBody, height: 1.4)),
+              Text(
+                d.summary,
+                style: UiType.textStyle(14, color: c.textBody, height: 1.4),
+              ),
               if (d.worksThrough.isNotEmpty && !installed) ...[
                 const SizedBox(height: 12),
                 Wrap(
@@ -169,7 +194,11 @@ class AppInstallCard extends StatelessWidget {
                   children: [
                     Text(
                       'Works through',
-                      style: UiType.textStyle(12.5, weight: FontWeight.w600, color: c.textMuted),
+                      style: UiType.textStyle(
+                        12.5,
+                        weight: FontWeight.w600,
+                        color: c.textMuted,
+                      ),
                     ),
                     for (final (icon, name) in d.worksThrough)
                       Container(
@@ -186,7 +215,11 @@ class AppInstallCard extends StatelessWidget {
                             const SizedBox(width: 6),
                             Text(
                               name,
-                              style: UiType.textStyle(12, weight: FontWeight.w600, color: c.textBody),
+                              style: UiType.textStyle(
+                                12,
+                                weight: FontWeight.w600,
+                                color: c.textBody,
+                              ),
                             ),
                           ],
                         ),
@@ -212,7 +245,8 @@ class AppInstallCard extends StatelessWidget {
                   options: [
                     PromptOption(
                       'Review and install',
-                      detail: 'You see what it may do before anything is installed',
+                      detail:
+                          'You see what it may do before anything is installed',
                       onTap: onReview,
                     ),
                     PromptOption('Not now', onTap: onDismiss),

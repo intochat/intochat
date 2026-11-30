@@ -55,14 +55,20 @@ class _UiSessionRowState extends State<UiSessionRow> {
       margin: const EdgeInsets.symmetric(vertical: 1),
       padding: const EdgeInsets.only(left: 8, right: 8),
       decoration: BoxDecoration(
-        color: active ? c.surfaceCard : (_hover ? c.hoverOverlay : const Color(0x00000000)),
+        color: active
+            ? c.surfaceCard
+            : (_hover ? c.hoverOverlay : const Color(0x00000000)),
         borderRadius: BorderRadius.circular(UiRadius.sm),
         border: active ? Border.all(color: c.borderHairline) : null,
         boxShadow: active ? UiShadows.sm(c) : null,
       ),
       child: Row(
         children: [
-          Icon(widget.icon, size: 15, color: active ? c.textStrong : c.textMuted),
+          Icon(
+            widget.icon,
+            size: 15,
+            color: active ? c.textStrong : c.textMuted,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -75,7 +81,9 @@ class _UiSessionRowState extends State<UiSessionRow> {
                   overflow: TextOverflow.ellipsis,
                   style: UiType.textStyle(
                     13,
-                    weight: active || widget.unread > 0 ? FontWeight.w600 : FontWeight.w500,
+                    weight: active || widget.unread > 0
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                     color: active ? c.textStrong : c.textBody,
                   ),
                 ),
@@ -90,17 +98,28 @@ class _UiSessionRowState extends State<UiSessionRow> {
             ),
           ),
           if (widget.working)
-            Padding(padding: const EdgeInsets.only(left: 6), child: WorkingSpinner(size: 12, color: c.working))
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: WorkingSpinner(size: 12, color: c.working),
+            )
           else if (widget.unread > 0)
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: Text(
                 '${widget.unread}',
-                style: UiType.textStyle(12, weight: FontWeight.w600, color: c.accent, tnum: true),
+                style: UiType.textStyle(
+                  12,
+                  weight: FontWeight.w600,
+                  color: c.accent,
+                  tnum: true,
+                ),
               ),
             )
           else if (widget.trailing != null)
-            Padding(padding: const EdgeInsets.only(left: 6), child: widget.trailing),
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: widget.trailing,
+            ),
         ],
       ),
     );
@@ -110,10 +129,16 @@ class _UiSessionRowState extends State<UiSessionRow> {
       selected: active,
       label: hasPreview ? '${widget.title}, $preview' : widget.title,
       child: MouseRegion(
-        cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        cursor: widget.onTap == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap, child: row),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: row,
+        ),
       ),
     );
   }
@@ -137,7 +162,12 @@ class UiSidebarHeading extends StatelessWidget {
           Expanded(
             child: Text(
               text.toUpperCase(),
-              style: UiType.textStyle(11.5, weight: FontWeight.w700, color: c.textMuted, letterSpacing: 0.6),
+              style: UiType.textStyle(
+                11.5,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+                letterSpacing: 0.6,
+              ),
             ),
           ),
           ?action,
@@ -160,8 +190,15 @@ class UiInoTile extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: c.surfaceInk, borderRadius: BorderRadius.circular(size * 0.28)),
-      child: Icon(LucideIcons.messagesSquare, size: size * 0.52, color: c.onInk),
+      decoration: BoxDecoration(
+        color: c.surfaceInk,
+        borderRadius: BorderRadius.circular(size * 0.28),
+      ),
+      child: Icon(
+        LucideIcons.messagesSquare,
+        size: size * 0.52,
+        color: c.onInk,
+      ),
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../primitives/display_primitives.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
@@ -12,7 +13,6 @@ import '../../theme/ui_tokens.dart';
 import '../keys.dart';
 import '../patterns/controls.dart';
 import 'card_shell.dart';
-
 
 /// Lifecycle state of an INT-307 Decision Gate card.
 enum DecisionGateState { pending, applying, approved, rejected, error }
@@ -42,12 +42,15 @@ class DecisionGateChange {
     this.tone = UiTagTone.neutral,
   });
 
-  factory DecisionGateChange.fromJson(Map<String, Object?> json) => DecisionGateChange(
-    label: json['label'] as String,
-    detail: json['detail'] as String,
-    delta: json['delta'] as String,
-    tone: UiTagTone.values.asNameMap()[json['tone'] as String?] ?? UiTagTone.neutral,
-  );
+  factory DecisionGateChange.fromJson(Map<String, Object?> json) =>
+      DecisionGateChange(
+        label: json['label'] as String,
+        detail: json['detail'] as String,
+        delta: json['delta'] as String,
+        tone:
+            UiTagTone.values.asNameMap()[json['tone'] as String?] ??
+            UiTagTone.neutral,
+      );
 
   final String label;
   final String detail;
@@ -81,24 +84,31 @@ class DecisionGateData {
     this.errorText,
   });
 
-  factory DecisionGateData.fromJson(Map<String, Object?> json) => DecisionGateData(
-    gateId: json['gateId'] as String,
-    kind: DecisionGateKind.fromWire(json['kind'] as String? ?? 'PlanRatification'),
-    title: json['title'] as String,
-    summary: json['summary'] as String,
-    changes: (json['changes'] as List? ?? const [])
-        .cast<Map<String, Object?>>()
-        .map(DecisionGateChange.fromJson)
-        .toList(growable: false),
-    approveLabel: json['approveLabel'] as String? ?? 'Ratify Plan',
-    approveDetail: json['approveDetail'] as String? ?? 'Lock slices and continue execution',
-    rejectLabel: json['rejectLabel'] as String? ?? 'Revise Slices',
-    rejectDetail: json['rejectDetail'] as String? ?? 'Return to planning without applying changes',
-    decidedBy: json['decidedBy'] as String? ?? 'Jeff',
-    decidedAt: json['decidedAt'] as String? ?? '14:48',
-    resultDetail: json['resultDetail'] as String?,
-    errorText: json['errorText'] as String?,
-  );
+  factory DecisionGateData.fromJson(Map<String, Object?> json) =>
+      DecisionGateData(
+        gateId: json['gateId'] as String,
+        kind: DecisionGateKind.fromWire(
+          json['kind'] as String? ?? 'PlanRatification',
+        ),
+        title: json['title'] as String,
+        summary: json['summary'] as String,
+        changes: (json['changes'] as List? ?? const [])
+            .cast<Map<String, Object?>>()
+            .map(DecisionGateChange.fromJson)
+            .toList(growable: false),
+        approveLabel: json['approveLabel'] as String? ?? 'Ratify Plan',
+        approveDetail:
+            json['approveDetail'] as String? ??
+            'Lock slices and continue execution',
+        rejectLabel: json['rejectLabel'] as String? ?? 'Revise Slices',
+        rejectDetail:
+            json['rejectDetail'] as String? ??
+            'Return to planning without applying changes',
+        decidedBy: json['decidedBy'] as String? ?? 'Jeff',
+        decidedAt: json['decidedAt'] as String? ?? '14:48',
+        resultDetail: json['resultDetail'] as String?,
+        errorText: json['errorText'] as String?,
+      );
 
   final String gateId;
   final DecisionGateKind kind;
@@ -293,7 +303,11 @@ class DecisionGateCard extends StatelessWidget {
                 children: [
                   Text(
                     d.kind.label.toUpperCase(),
-                    style: UiType.textStyle(11, weight: FontWeight.w700, color: c.textMuted).copyWith(letterSpacing: 0.6),
+                    style: UiType.textStyle(
+                      11,
+                      weight: FontWeight.w700,
+                      color: c.textMuted,
+                    ).copyWith(letterSpacing: 0.6),
                   ),
                   const SizedBox(width: 8),
                   UiTag(d.gateId, tone: UiTagTone.neutral),
@@ -304,10 +318,18 @@ class DecisionGateCard extends StatelessWidget {
                 d.title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: UiType.textStyle(16, weight: FontWeight.w600, color: c.textStrong, height: 1.4),
+                style: UiType.textStyle(
+                  16,
+                  weight: FontWeight.w600,
+                  color: c.textStrong,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 2),
-              Text(d.summary, style: UiType.textStyle(13, color: c.textMuted, height: 1.45)),
+              Text(
+                d.summary,
+                style: UiType.textStyle(13, color: c.textMuted, height: 1.45),
+              ),
               if (d.changes.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 _changesTable(c, d),
@@ -315,13 +337,17 @@ class DecisionGateCard extends StatelessWidget {
               if (error) ...[
                 const SizedBox(height: 12),
                 CardError(
-                  text: d.errorText ?? 'Gate check failed before applying. Nothing changed.',
+                  text:
+                      d.errorText ??
+                      'Gate check failed before applying. Nothing changed.',
                   onRetry: onRetry,
                 ),
               ],
               const SizedBox(height: 12),
               if (applying)
-                const CardWorking(text: 'Recording decision and dispatching worktree runners…')
+                const CardWorking(
+                  text: 'Recording decision and dispatching worktree runners…',
+                )
               else
                 PromptOptions(
                   options: [
@@ -347,7 +373,8 @@ class DecisionGateCard extends StatelessWidget {
                       onTap: onReject,
                     ),
                   ],
-                  note: '${d.changes.length} ${d.changes.length == 1 ? 'item' : 'items'} in scope',
+                  note:
+                      '${d.changes.length} ${d.changes.length == 1 ? 'item' : 'items'} in scope',
                 ),
               if (!applying) ...[
                 const SizedBox(height: 10),
@@ -365,11 +392,20 @@ class DecisionGateCard extends StatelessWidget {
         );
 
         final withScope = onChat != null && scope?.onChat != onChat
-            ? PromptScope(docked: scope?.docked ?? false, onChat: onChat, child: card)
+            ? PromptScope(
+                docked: scope?.docked ?? false,
+                onChat: onChat,
+                child: card,
+              )
             : card;
 
         final withKeys = (!hasAncestorKeys || focusNode != null)
-            ? PromptKeys(focusNode: focusNode, autofocus: autofocus, onEscape: onDismiss, child: withScope)
+            ? PromptKeys(
+                focusNode: focusNode,
+                autofocus: autofocus,
+                onEscape: onDismiss,
+                child: withScope,
+              )
             : withScope;
 
         return Focus(
@@ -395,7 +431,9 @@ class DecisionGateCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: i.isOdd ? c.surfaceSunk.withValues(alpha: 0.45) : null,
-                border: i == 0 ? null : Border(top: BorderSide(color: c.borderHairline)),
+                border: i == 0
+                    ? null
+                    : Border(top: BorderSide(color: c.borderHairline)),
               ),
               child: Row(
                 children: [
@@ -405,7 +443,11 @@ class DecisionGateCard extends StatelessWidget {
                       ch.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: UiType.textStyle(13, weight: FontWeight.w600, color: c.textStrong),
+                      style: UiType.textStyle(
+                        13,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),

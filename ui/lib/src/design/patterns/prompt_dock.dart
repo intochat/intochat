@@ -2,6 +2,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../primitives/display_primitives.dart';
+
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
@@ -9,7 +10,6 @@ import '../../theme/ui_shadows.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
 import '../keys.dart';
-
 
 /// Focused composer surface (`DESIGN.md §13.3` / `§14.8`): `UiRadius.panel`,
 /// `surfaceCard`, `accent` border and `ring` spread shadow while focused.
@@ -81,24 +81,39 @@ class UiPromptWaitingBanner extends StatelessWidget {
             decoration: BoxDecoration(
               color: working ? c.surfaceCard : c.accentTint,
               borderRadius: BorderRadius.circular(UiRadius.button),
-              border: Border.all(color: working ? c.borderHairline : c.accent.withValues(alpha: 0.45)),
+              border: Border.all(
+                color: working
+                    ? c.borderHairline
+                    : c.accent.withValues(alpha: 0.45),
+              ),
             ),
             child: Row(
               children: [
-                if (working) WorkingSpinner(size: 13, color: c.textBody) else Icon(icon, size: 14, color: c.accent),
+                if (working)
+                  WorkingSpinner(size: 13, color: c.textBody)
+                else
+                  Icon(icon, size: 14, color: c.accent),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     text,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: UiType.textStyle(13, weight: FontWeight.w600, color: c.textStrong),
+                    style: UiType.textStyle(
+                      13,
+                      weight: FontWeight.w600,
+                      color: c.textStrong,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Text(
                   keyHint,
-                  style: UiType.textStyle(12.5, weight: FontWeight.w600, color: working ? c.textMuted : c.accent),
+                  style: UiType.textStyle(
+                    12.5,
+                    weight: FontWeight.w600,
+                    color: working ? c.textMuted : c.accent,
+                  ),
                 ),
               ],
             ),
@@ -179,7 +194,11 @@ class UiDockedPromptComposer extends StatelessWidget {
         ),
       );
       if (dockedSemanticLabel != null) {
-        body = Semantics(liveRegion: true, label: dockedSemanticLabel, child: body);
+        body = Semantics(
+          liveRegion: true,
+          label: dockedSemanticLabel,
+          child: body,
+        );
       }
       if (maxDockedHeight != null) {
         body = ConstrainedBox(
@@ -196,7 +215,11 @@ class UiDockedPromptComposer extends StatelessWidget {
       children: [
         ...aboveComposer,
         ?banner,
-        UiComposerFrame(focused: composerFocused, padding: composerPadding, child: composer),
+        UiComposerFrame(
+          focused: composerFocused,
+          padding: composerPadding,
+          child: composer,
+        ),
       ],
     );
   }

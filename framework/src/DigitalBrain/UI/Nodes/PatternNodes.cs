@@ -1,0 +1,115 @@
+using System.Text.Json.Serialization;
+using DigitalBrain.UI.Commands;
+
+namespace DigitalBrain.UI;
+
+// The designed patterns screens are composed of (DESIGN.md settings anatomy and Ino sidebar): a screen picks the pattern, the
+// client draws the pixels, so every screen gets the same rows, labels and spacing.
+
+/// <summary>A settings or app page: back link, page title (30/800), one line, a meta line, a trailing action, then its sections.</summary>
+/// <param name="Key">The page's key.</param>
+/// <param name="Title">The page title.</param>
+/// <param name="Sections">The page's sections, top to bottom (usually <see cref="SettingsSectionNode"/>s).</param>
+/// <param name="Line">One line under the title; null draws none.</param>
+/// <param name="BackLabel">The back link's text ("Apps"); null draws no back link.</param>
+/// <param name="Back">What the back link does.</param>
+/// <param name="Meta">A line under <paramref name="Line"/>, such as a status word and a count.</param>
+/// <param name="Trailing">An action at the right of the title, such as Open app.</param>
+/// <param name="Danger">Draws the title in the error colour (Danger zone).</param>
+[ViewNode("settingsPage")]
+public sealed record SettingsPageNode(
+    [Showcase("""{"kind":"settingsPage","key":"apps-muncly","title":"Muncly CRM","line":"Contacts, deals and tasks.","backLabel":"Apps","sections":[{"kind":"settingsSection","key":"ino","label":"Ino access","children":[{"kind":"settingRow","key":"ino-use","label":"Ino can use this app","help":"Ino reads records when you ask about them."}]}]}""")]
+    string Key,
+    string Title,
+    IReadOnlyList<Node> Sections,
+    string? Line = null,
+    string? BackLabel = null,
+    Command? Back = null,
+    Node? Meta = null,
+    Node? Trailing = null,
+    bool Danger = false) : Node
+{
+    /// <inheritdoc />
+    public bool Equals(SettingsPageNode? other) => other is not null && Key == other.Key && Title == other.Title && Line == other.Line
+        && BackLabel == other.BackLabel && Equals(Back, other.Back) && Equals(Meta, other.Meta) && Equals(Trailing, other.Trailing)
+        && Danger == other.Danger && Sections.SequenceEqual(other.Sections);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Key, Title, Sections.Count);
+}
+
+/// <summary>A group of rows: an UPPERCASE group label (11.5/700) over one hairline panel of rows.</summary>
+/// <param name="Key">The section's key.</param>
+/// <param name="Label">The group label.</param>
+/// <param name="Children">The rows in the panel, usually <see cref="SettingRowNode"/>s.</param>
+/// <param name="Trailing">Something at the right of the label, such as a count or an "All on" link.</param>
+/// <param name="Description">A line under the panel; null draws none.</param>
+/// <param name="Flat">Draws the rows without the panel (a section of free content).</param>
+[ViewNode("settingsSection")]
+public sealed record SettingsSectionNode(
+    [Showcase("""{"kind":"settingsSection","key":"connection","label":"Connection","children":[{"kind":"settingRow","key":"url","label":"URL","help":"https://mcpdemo-crm.munc.ly"}]}""")]
+    string Key,
+    string Label,
+    IReadOnlyList<Node> Children,
+    Node? Trailing = null,
+    string? Description = null,
+    bool Flat = false) : Node
+{
+    /// <inheritdoc />
+    public bool Equals(SettingsSectionNode? other) => other is not null && Key == other.Key && Label == other.Label
+        && Equals(Trailing, other.Trailing) && Description == other.Description && Flat == other.Flat && Children.SequenceEqual(other.Children);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Key, Label, Children.Count);
+}
+
+/// <summary>One setting: label and one help line on the left, the control on the right, hairline above.</summary>
+/// <param name="Key">The row's key.</param>
+/// <param name="Label">The row label.</param>
+/// <param name="Help">One help line; null draws none.</param>
+/// <param name="Control">The control at the right (a switch, a button, a value).</param>
+/// <param name="Below">Full-width content under the row (a schema, a list).</param>
+/// <param name="Icon">A Lucide icon before the label; null draws none.</param>
+/// <param name="Tag">A small word after the label ("Reads", "Changes").</param>
+[ViewNode("settingRow")]
+public sealed record SettingRowNode(
+    [Showcase("""{"kind":"settingRow","key":"ask","label":"Ask before changes","help":"Creating, updating or deleting waits for your OK."}""")]
+    string Key,
+    string Label,
+    string? Help = null,
+    Node? Control = null,
+    Node? Below = null,
+    string? Icon = null,
+    string? Tag = null) : Node;
+
+/// <summary>One thread in a chat sidebar: a 32 px row (44 with a preview), the active one raised as a card, status as an icon.</summary>
+/// <param name="Key">The row's key.</param>
+/// <param name="Title">The thread's title.</param>
+/// <param name="Icon">A Lucide icon for the thread's kind.</param>
+/// <param name="Command">What a tap does (switch to the thread).</param>
+/// <param name="Preview">The thread's latest line; null draws one line.</param>
+/// <param name="Active">The open thread.</param>
+/// <param name="Unread">Unread messages; 0 draws none.</param>
+/// <param name="Working">An agent is answering in it.</param>
+/// <param name="Pinned">Draws a pin icon at the right.</param>
+[ViewNode("threadRow")]
+public sealed record ThreadRowNode(
+    [Showcase("""{"kind":"threadRow","key":"ino","title":"Ino","icon":"messages-square","preview":"Here are your 4 open leads.","active":true,"pinned":true}""")]
+    string Key,
+    string Title,
+    string Icon,
+    Command? Command = null,
+    string? Preview = null,
+    bool Active = false,
+    int Unread = 0,
+    bool Working = false,
+    bool Pinned = false) : Node;
+
+/// <summary>A status as an icon and a word (DESIGN.md §1.6: never a coloured dot).</summary>
+/// <param name="Kind">ok, working, error or idle.</param>
+/// <param name="Label">The word.</param>
+[ViewNode("statusWord")]
+public sealed record StatusWordNode(
+    [Showcase("""{"kind":"statusWord","statusKind":"ok","label":"Connected"}""")]
+    [property: JsonPropertyName("statusKind")] string Kind,
+    string Label) : Node;
