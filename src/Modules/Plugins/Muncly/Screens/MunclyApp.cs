@@ -11,6 +11,7 @@ re-probe, disconnect and Ino access live in Settings > Apps > Muncly CRM (`Muncl
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
@@ -47,7 +48,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
     private ISecretVaultPort? SecretVaultPort { get; }
     private IConnectionSecretBinder? ConnectionSecretBinder { get; }
     private ILogger<MunclyApp>? InjectedLogger { get; }
-    private IHttpClientFactory? HttpClients { get; }
+    private IEgress? Egress { get; }
     private ILogger Log => InjectedLogger ?? ConsoleLog;
 
     public MunclyApp() : this(null, null, null, null, null) { }
@@ -58,9 +59,9 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         ISecretVaultPort? secretVaultPort = null,
         ILogger<MunclyApp>? logger = null,
         IConnectionSecretBinder? connectionSecretBinder = null,
-        IHttpClientFactory? httpClients = null)
+        IEgress? egress = null)
     {
-        HttpClients = httpClients;
+        Egress = egress;
         Configuration = configuration;
         SecretVaultPort = secretVaultPort;
         InjectedLogger = logger;
@@ -459,12 +460,12 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
     // Asks the CRM once per address whether it lets IntoChat frame it; the answer decides between the frame and the card.
     private async Task<MunclyAppState> CheckEmbedAsync(MunclyAppState state, CancellationToken ct)
     {
-        if (!state.IsConfiguredEndpoint || HttpClients is null || string.Equals(state.EmbedCheckedFor, state.BaseUrl, StringComparison.Ordinal))
+        if (!state.IsConfiguredEndpoint || Egress is null || string.Equals(state.EmbedCheckedFor, state.BaseUrl, StringComparison.Ordinal))
         {
             return state;
         }
 
-        var blocked = await EmbedPolicy.CheckAsync(HttpClients.CreateClient(EmbedPolicy.HttpClientName), state.BaseUrl, Log, ct);
+        var blocked = await EmbedPolicy.CheckAsync(Egress.Client(EmbedPolicy.HttpClientName), state.BaseUrl, Log, ct);
         Log.LogDebug("Muncly CRM at {Url} {Verdict} framing.", state.BaseUrl, blocked ? "refuses" : "allows");
         return state with { EmbedBlocked = blocked, EmbedCheckedFor = state.BaseUrl };
     }

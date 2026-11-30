@@ -30,7 +30,7 @@ public sealed class EmbedPolicyFacts
     public async Task AnAddressTheKernelMayNotCallIsRefusedAndOpenedExternally(string url)
     {
         var resolver = new RecordingResolver(IPAddress.Parse("203.0.113.10"));
-        using var client = new HttpClient(EmbedPolicy.Handler(resolver.Resolve, allowLoopback: false));
+        using var client = Egress.Standalone(EmbedPolicy.Reach, EgressHost.Hosted, resolver.Resolve).Client(EmbedPolicy.HttpClientName);
 
         Assert.True(await EmbedPolicy.CheckAsync(client, url, new RecordingLogger(), Ct));
         Assert.Equal(0, resolver.Calls);
@@ -45,7 +45,7 @@ public sealed class EmbedPolicyFacts
     public async Task AHostNameThatResolvesInwardIsRefusedAtConnectTime(string address)
     {
         var resolver = new RecordingResolver(IPAddress.Parse(address));
-        using var client = new HttpClient(EmbedPolicy.Handler(resolver.Resolve, allowLoopback: false));
+        using var client = Egress.Standalone(EmbedPolicy.Reach, EgressHost.Hosted, resolver.Resolve).Client(EmbedPolicy.HttpClientName);
 
         Assert.True(await EmbedPolicy.CheckAsync(client, "https://crm.example.test/", new RecordingLogger(), Ct));
         Assert.Equal(1, resolver.Calls);
@@ -109,7 +109,7 @@ public sealed class EmbedPolicyFacts
         Assert.False(sockets.UseProxy);
         Assert.NotNull(sockets.ConnectCallback);
 
-        var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(EmbedPolicy.HttpClientName);
+        var client = services.GetRequiredService<IEgress>().Client(EmbedPolicy.HttpClientName);
         Assert.True(await EmbedPolicy.CheckAsync(client, "http://127.0.0.1:9/", new RecordingLogger(), Ct));
     }
 

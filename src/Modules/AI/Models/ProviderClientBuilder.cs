@@ -139,7 +139,7 @@ internal sealed class ProviderClientBuilder
         }
         else
         {
-            var configuration = new AIOptions { LoopbackReachable = CurrentOptions().LoopbackReachable };
+            var configuration = new AIOptions { EgressHost = CurrentOptions().EgressHost };
             configuration.Provider(resolved.Provider).Endpoint = resolved.Endpoint;
             if (resolved.Provider == AiProvider.AzureFoundry)
             {
@@ -356,7 +356,7 @@ internal sealed class ProviderClientBuilder
                 : _services!.GetRequiredService<ProviderPublicEndpoints>().Of(resolved.Provider);
             return await factory.CreateChatClient(
                 resolved.Model,
-                new AIOptions { LoopbackReachable = configuration.LoopbackReachable },
+                new AIOptions { EgressHost = configuration.EgressHost },
                 new BrainKeyCredentials(AiIntegrations.IdOf(resolved.Provider), key),
                 publicEndpoint,
                 ct).ConfigureAwait(false);

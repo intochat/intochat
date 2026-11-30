@@ -163,6 +163,8 @@ public static class ServerHostingExtensions
                 DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(
                     IntoChat.OS.Kernel.Sandbox.SandboxOptions.SectionName)));
         builder.Services.AddHttpClient("SandboxWorker");
+        // Where the kernel runs, for every egress client: a loopback callback reaches loopback only on a local kernel.
+        IntoChat.OS.Host.ServiceDefaults.EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Auth.WebViewTickets>();
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.AppTokenService>();

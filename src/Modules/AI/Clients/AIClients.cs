@@ -103,7 +103,7 @@ internal static class AIClients
             // Without a configuration the flag keeps its value: false unless the host set it.
             if (configuration is not null)
             {
-                options.LoopbackReachable = BindPolicy.IsLocal(configuration);
+                options.EgressHost = EgressHosting.HostOf(configuration);
             }
         }
     }

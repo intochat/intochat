@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.AI;
@@ -14,6 +15,10 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
 {
     internal static readonly Uri DefaultEndpoint =
         new("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent");
+
+    // Google's live host only, at its public addresses: the socket is dialled through the same vetted connect as every
+    // outbound request, so a host that resolves inward (or rebinds) is refused at the dial, not just before it.
+    internal static readonly IEgress LiveEgress = Egress.Standalone(EgressPolicy.FixedHosts(DefaultEndpoint.IdnHost), EgressHost.Hosted);
 
     internal const int InputSampleRate = 16_000;
     internal const int OutputSampleRate = 24_000;
@@ -69,11 +74,21 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
 
     public void Dispose() { }
 
-    private static async Task<WebSocket> DefaultConnectAsync(
+    private static Task<WebSocket> DefaultConnectAsync(
+        Uri endpoint,
+        IReadOnlyDictionary<string, string> headers,
+        CancellationToken ct)
+        => ConnectAsync(LiveEgress, endpoint, headers, ct);
+
+    internal static async Task<WebSocket> ConnectAsync(
+        IEgress egress,
         Uri endpoint,
         IReadOnlyDictionary<string, string> headers,
         CancellationToken ct)
     {
+        // The socket outlives the handshake, and a dial without an invoker had no timeout but ct, so neither does this one.
+        using var invoker = egress.Client(nameof(GeminiLiveRealtimeClient));
+        invoker.Timeout = Timeout.InfiniteTimeSpan;
         var ws = new ClientWebSocket();
         foreach (var (name, value) in headers)
         {
@@ -82,7 +97,7 @@ internal sealed class GeminiLiveRealtimeClient : IRealtimeClient
 
         try
         {
-            await ws.ConnectAsync(endpoint, ct).ConfigureAwait(false);
+            await ws.ConnectAsync(endpoint, invoker, ct).ConfigureAwait(false);
             return ws;
         }
         catch

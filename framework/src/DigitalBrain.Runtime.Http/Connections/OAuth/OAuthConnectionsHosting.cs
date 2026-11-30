@@ -1,5 +1,6 @@
 using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,8 +13,7 @@ public static class OAuthConnectionsHosting
 {
     public static IServiceCollection AddDigitalBrainOAuthConnections(
         this IServiceCollection services,
-        Action<OAuthConnectionsOptions>? configure = null,
-        bool allowLoopback = false)
+        Action<OAuthConnectionsOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -38,16 +38,16 @@ public static class OAuthConnectionsHosting
         services.TryAddSingleton<OAuthDeviceFlow>();
         services.TryAddSingleton<IOAuthDeviceFlow>(sp => sp.GetRequiredService<OAuthDeviceFlow>());
 
-        // Token and device endpoints come from connector definitions and integration settings: every OAuth client follows no
-        // redirect, uses no proxy and connects only to a public address (loopback too when the host says the process runs on
-        // the person's own machine), checked at connect time.
-        services.AddHttpClient(resolved.ResolvedHttpClientName, client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
+        // Token and device endpoints come from connector definitions and integration settings: every OAuth client is a
+        // loopback-allowed egress client (no redirect, no proxy, public addresses only, loopback too when the host says the
+        // process runs on the person's own machine), checked at connect time.
+        services.AddEgressClient(resolved.ResolvedHttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);
         services.AddMeteredHttpClient(resolved.ResolvedMeteredHttpClientName)
-            .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
-        services.AddHttpClient(resolved.ResolvedDeviceHttpClientName, client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
+            .WithEgress(EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);
+        services.AddEgressClient(resolved.ResolvedDeviceHttpClientName, EgressPolicy.LoopbackAllowed)
+            .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpSurface, OAuthCallback>());
         // "Request starting" lines carry the callback's query (code and state); never log them, whatever the host's level.

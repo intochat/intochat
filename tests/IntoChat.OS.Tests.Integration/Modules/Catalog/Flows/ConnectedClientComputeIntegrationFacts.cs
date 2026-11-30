@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Flows;
 using DigitalBrain.Testing;
 using IntoChat.OS.Kernel.Sandbox;
@@ -138,6 +139,8 @@ public sealed class ConnectedClientComputeIntegrationFacts
             // 2. Client-side local sandbox executor (separate AppTokenService signing key so it cannot self-verify server tokens).
             var clientServices = new ServiceCollection();
             clientServices.AddHttpClient();
+            // The client PC is the person's own machine, so its loopback callback to the edge is reachable.
+            clientServices.AddEgressHost(loopbackReachable: true);
             var clientSandboxOptions = Options.Create(new SandboxOptions
             {
                 TokenSigningMaterial = "different-client-only-secret",

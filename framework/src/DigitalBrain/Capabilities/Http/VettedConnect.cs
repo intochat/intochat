@@ -7,21 +7,17 @@ namespace DigitalBrain.Capabilities.Http;
 // unspecified or multicast, IPv4-mapped included) and connects to the first that answers. A host with none is refused before any
 // socket opens, so an allowed name that resolves inward cannot reach the host's own network. Checking the address actually
 // connected to, not the name, defeats DNS rebinding. allowLoopback also keeps loopback addresses, for a process that runs on
-// the person's own machine and may reach a local server; never for a hosted one.
-public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false)
+// the person's own machine and may reach a local server; never for a hosted one. fixedHosts, when given, names the only hosts
+// connected to (exact names), each still only at a public address. Egress.Handler builds the handler.
+public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false, EgressPolicy? fixedHosts = null)
 {
     public delegate Task<IPAddress[]> Resolver(string host, CancellationToken ct);
 
     public static readonly Resolver Dns = static (host, ct) => System.Net.Dns.GetHostAddressesAsync(host, ct);
 
-    // The one handler for a request to an address a person or a model named: no redirect followed (a hop could lead inward),
-    // no proxy (the vetted address is the one connected to), and every connection vetted.
-    public static SocketsHttpHandler Handler(bool allowLoopback = false, Resolver? resolve = null)
-        => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = new VettedConnect(resolve ?? Dns, allowLoopback).Connect };
-
     // For a client that opens its own connection (a websocket the SDK dials): every address the host resolves to now must be
     // allowed, so none it might pick is inward. The connection itself is not vetted, so a host that rebinds between this
-    // check and the dial is not caught; a client with a connect hook uses Handler instead.
+    // check and the dial is not caught; a client with a connect hook uses Egress instead.
     public static async Task RequireResolvesAllowed(Uri url, bool allowLoopback, Resolver? resolve = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(url);
@@ -37,6 +33,11 @@ public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoop
     {
         ArgumentNullException.ThrowIfNull(context);
         var host = context.DnsEndPoint.Host;
+        if (fixedHosts is not null && !fixedHosts.Lists(host))
+        {
+            throw new HostNotAllowedException(host);
+        }
+
         var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal) ? [literal] : await resolve(host, ct).ConfigureAwait(false);
         Exception? last = null;
         foreach (var address in Allowed(host, addresses, allowLoopback))

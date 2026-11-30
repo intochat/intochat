@@ -41,8 +41,8 @@ public sealed class HttpModule : Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.AddHttpClient(ClientName, static client => client.Timeout = HostBoundHttp.Timeout)
-            .ConfigurePrimaryHttpMessageHandler(static () => HostBoundHttp.Handler(VettedConnect.Dns));
+        services.AddEgressClient(ClientName, EgressPolicy.Public)
+            .ConfigureHttpClient(static client => client.Timeout = HostBoundHttp.Timeout);
         services.TryAddSingleton<IConnectionHosts, KernelConnectionHosts>();
     }
 }
@@ -105,7 +105,7 @@ internal sealed class HttpReadConnection(
             ? ConnectionProbeResult.Connected($"Reads {string.Join(", ", IConnectionHosts.Parse(credential.Value))}.")
             : ConnectionProbeResult.Failing("The allow-list names no host."));
 
-    private static readonly HttpClient FallbackClient = new(HostBoundHttp.Handler(VettedConnect.Dns)) { Timeout = HostBoundHttp.Timeout };
+    private static readonly HttpClient FallbackClient = HostBoundHttp.Fallback();
 
     private HostBoundHttp Http() => new(clients?.CreateClient(HttpModule.ClientName) ?? FallbackClient);
 

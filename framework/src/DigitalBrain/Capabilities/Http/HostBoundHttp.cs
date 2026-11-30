@@ -22,11 +22,13 @@ public sealed class HostBoundHttp(HttpClient client)
 
     public long TotalBytesRead => Interlocked.Read(ref _totalBytesRead);
 
-    internal static HttpClient Shared { get; } = new(Handler(VettedConnect.Dns)) { Timeout = Timeout };
-
-    // No redirect followed by the client, no proxy (the vetted address is the one connected to), and every connection vetted.
-    public static SocketsHttpHandler Handler(VettedConnect.Resolver resolve)
-        => VettedConnect.Handler(allowLoopback: false, resolve);
+    // A public client of a hosted process, for a read made without the service container.
+    public static HttpClient Fallback()
+    {
+        var client = Egress.PublicOnly.Client(nameof(HostBoundHttp));
+        client.Timeout = Timeout;
+        return client;
+    }
 
     public async Task<JsonElement> GetJson(Uri url, IReadOnlyList<string> allowed, CancellationToken ct)
     {

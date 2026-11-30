@@ -3,6 +3,7 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Tools;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Limits;
@@ -54,11 +55,11 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
 
     [ActivatorUtilitiesConstructor]
     public McpToolConnection(
-        McpTransport? transport = null,
+        IEgress? egress = null,
         ILogger<McpToolConnection>? logger = null)
     {
         _log = logger ?? McpConsoleLog.For<McpToolConnection>();
-        _session = new McpClientSession(transport);
+        _session = new McpClientSession(egress);
     }
 
     public Task<IReadOnlyList<string>> List()

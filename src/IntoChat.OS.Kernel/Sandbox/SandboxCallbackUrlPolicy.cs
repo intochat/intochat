@@ -86,18 +86,10 @@ internal static class SandboxCallbackUrlPolicy
         return true;
     }
 
-    /// <summary>
-    /// Creates a <see cref="SocketsHttpHandler"/> that disables redirects and vets every resolved IP address
-    /// at TCP connect time to prevent DNS rebinding into loopback, link-local/metadata, or RFC1918/ULA ranges.
-    /// </summary>
-    public static SocketsHttpHandler CreateRemoteCallbackHandler(
-        bool allowLoopback,
-        VettedConnect.Resolver? resolver = null)
-        => new()
-        {
-            AllowAutoRedirect = false,
-            ConnectCallback = new VettedConnect(resolver ?? VettedConnect.Dns, allowLoopback).Connect,
-        };
+    // The egress policy of the remote callback client: loopback only when the options allow a loopback callback, and then only
+    // on a kernel on the person's own machine (EgressHost); every connection is vetted at connect time, which also refuses DNS
+    // rebinding into link-local/metadata or RFC1918/ULA ranges.
+    public static EgressPolicy Reach(bool allowLoopback) => allowLoopback ? EgressPolicy.LoopbackAllowed : EgressPolicy.Public;
 
     private static bool IsLoopbackHost(string cleanHost)
     {

@@ -34,7 +34,7 @@ public sealed class ProviderEndpointHttpFacts
     public void APublicEndpointAndALocalKernelsLoopbackPass(string endpoint, bool loopbackReachable)
     {
         var uri = new Uri(endpoint);
-        Assert.Same(uri, ProviderEndpointHttp.Require(uri, new AIOptions { LoopbackReachable = loopbackReachable }));
+        Assert.Same(uri, ProviderEndpointHttp.Require(uri, new AIOptions { EgressHost = loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted }));
     }
 
     [Theory]
@@ -45,21 +45,23 @@ public sealed class ProviderEndpointHttpFacts
     public async Task AHostNameThatResolvesInwardIsRefusedAtConnectTime(string address)
     {
         var resolved = IPAddress.Parse(address);
-        using var client = new HttpClient(VettedConnect.Handler(allowLoopback: false, (_, _) => Task.FromResult(new[] { resolved })));
+        using var client = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted, (_, _) => Task.FromResult(new[] { resolved })).Client(ProviderEndpointHttp.HttpClientName);
 
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("https://api.example.test/v1/models"), Ct));
 
         Assert.IsType<HostNotAllowedException>(error.InnerException);
     }
 
-    [Fact]
-    public void TheProviderClientFollowsNoRedirectAndUsesNoProxy()
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task TheProviderClientRefusesLoopbackOnAHostedKernel(bool loopbackReachable, bool refused)
     {
-        var handler = VettedConnect.Handler(allowLoopback: false);
+        using var client = ProviderEndpointHttp.Client(new AIOptions { EgressHost = loopbackReachable ? EgressHost.OwnMachine : EgressHost.Hosted });
 
-        Assert.False(handler.AllowAutoRedirect);
-        Assert.False(handler.UseProxy);
-        Assert.NotNull(handler.ConnectCallback);
+        // Port 9 (discard) is closed: a local kernel gets as far as a refused socket, a hosted one is refused before any socket.
+        var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://127.0.0.1:9/v1/models"), Ct));
+        Assert.Equal(refused, error.InnerException is HostNotAllowedException);
     }
 
     [Theory]

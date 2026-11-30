@@ -17,11 +17,10 @@ internal static class EmbedPolicy
 
     public static readonly TimeSpan CheckBudget = TimeSpan.FromSeconds(5);
 
-    // The person names the address, so the kernel's own request must not reach its network: the client never follows a
-    // redirect itself and never goes through a proxy, and every connection is vetted at connect time (VettedConnect), which
-    // also defeats DNS rebinding. Loopback only when the kernel runs on the person's own machine.
-    public static SocketsHttpHandler Handler(VettedConnect.Resolver resolve, bool allowLoopback)
-        => VettedConnect.Handler(allowLoopback, resolve);
+    // The person names the address, so the kernel's own request must not reach its network: the client is a loopback-allowed
+    // egress client (MunclyModule), so it never follows a redirect itself, never goes through a proxy, and every connection is
+    // vetted at connect time, which also defeats DNS rebinding. Loopback only when the kernel runs on the person's own machine.
+    public static readonly EgressPolicy Reach = EgressPolicy.LoopbackAllowed;
 
     public static bool RefusesFraming(HttpResponseHeaders headers)
     {

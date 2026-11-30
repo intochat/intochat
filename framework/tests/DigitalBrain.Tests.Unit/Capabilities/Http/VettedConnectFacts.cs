@@ -83,7 +83,7 @@ public sealed class VettedConnectFacts
     {
         var asked = new List<string>();
         Task<IPAddress[]> Resolve(string host, CancellationToken ct) { asked.Add(host); return Task.FromResult(new[] { IPAddress.Loopback }); }
-        using var client = new HttpClient(HostBoundHttp.Handler(Resolve));
+        using var client = new HttpClient(Egress.Handler(EgressPolicy.Public, EgressHost.Hosted, Resolve));
 
         var error = await Assert.ThrowsAnyAsync<Exception>(() => new HostBoundHttp(client).GetText(new Uri("http://api.x.com/a"), ["api.x.com"], Ct));
 
