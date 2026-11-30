@@ -134,7 +134,7 @@ public sealed class SettingsGitHubHubFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task ConnectionsHub_RendersLiveCatalogRows_RealPort5080Webhook_AndProbeDisconnectActions()
+    public async Task ConnectionsHub_RendersLiveCatalogRows_WithoutAHandMadeWebhook_AndProbeDisconnectActions()
     {
         FakeSettingsConnectionCatalog.Reset();
         FakeGitHubConnectionNeuron.Reset();
@@ -178,7 +178,9 @@ public sealed class SettingsGitHubHubFacts
             var wire = await settings.ReadChildJsonAsync("connections", brain);
             Assert.Contains("intochat/os", wire, StringComparison.Ordinal);
             Assert.Contains("ada@example.com", wire, StringComparison.Ordinal);
-            Assert.Contains("http://localhost:5080/integrations/github/webhook", wire, StringComparison.Ordinal);
+            // The brain registers its own hook (POST /hooks/github/{hook}); there is no webhook URL to copy by hand.
+            Assert.DoesNotContain("/integrations/github/webhook", wire, StringComparison.Ordinal);
+            Assert.DoesNotContain("settings:github:copy-webhook-url", wire, StringComparison.Ordinal);
             Assert.DoesNotContain("localhost:5000", wire, StringComparison.Ordinal);
             Assert.Contains("conn:probe:github:main", wire, StringComparison.Ordinal);
             Assert.Contains("conn:disconnect:github:main", wire, StringComparison.Ordinal);
@@ -211,16 +213,13 @@ public sealed class SettingsGitHubHubFacts
     }
 
     [Fact]
-    public async Task GitHubPatFormSubmission_SealsPatAndWebhookSecretWithoutLeakingRawSecrets()
+    public async Task GitHubPatFormSubmission_SealsPatWithoutLeakingRawSecrets()
     {
         FakeGitHubConnectionNeuron.Reset();
         var pat = "github_pat_" + new string('a', 32);
-        var webhookSecret = "whsec_" + new string('w', 24);
         var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
-        var webhookRef = SecretReferences.For("local", "app.settings/default/github-pat/WebhookSecret", "Webhook secret", isSet: true).Reference;
         var vault = new ReferenceSecretVaultPort();
         vault.SetSecret(patRef, pat);
-        vault.SetSecret(webhookRef, webhookSecret);
         await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
 
         try
@@ -236,7 +235,7 @@ public sealed class SettingsGitHubHubFacts
             await settings.App.NavigateToAsync(new SettingsNavArgs("connections"), cancellationToken: Ct);
             await os.Idle();
 
-            var secretRefs = new Dictionary<string, string> { ["PersonalAccessToken"] = patRef, ["WebhookSecret"] = webhookRef };
+            var secretRefs = new Dictionary<string, string> { ["PersonalAccessToken"] = patRef };
 
             // 1. Raw secret in values is refused at FormControl gate
             var raw = await Assert.ThrowsAsync<ActivationRefusedException>(() => SubmitForm(settings, SettingsControls.GitHubPat, new Dictionary<string, string>
@@ -252,22 +251,19 @@ public sealed class SettingsGitHubHubFacts
             Assert.NotNull(settings.App.LastRejection);
             Assert.Contains("invalid_github_repository", settings.App.LastRejection!.Rules);
 
-            // 3. Valid "owner/repo" seals BOTH PAT and WebhookSecret
+            // 3. Valid "owner/repo" seals the PAT; the brain makes its own webhook secret
             await SubmitForm(settings, SettingsControls.GitHubPat, new Dictionary<string, string> { ["Repository"] = "intochat/os", ["ConnectionSlug"] = "main" }, secretRefs);
 
             Assert.NotNull(FakeGitHubConnectionNeuron.LastGrant);
             Assert.Equal("pat", FakeGitHubConnectionNeuron.LastGrant!.AuthMethodId);
             Assert.Equal("intochat/os", FakeGitHubConnectionNeuron.LastGrant.Target);
             Assert.Equal(pat, FakeGitHubConnectionNeuron.LastGrant.AccessToken);
-            Assert.Contains(webhookSecret, FakeGitHubConnectionNeuron.LastGrant.Response, StringComparison.Ordinal);
+            Assert.DoesNotContain("webhookSecret", FakeGitHubConnectionNeuron.LastGrant.Response, StringComparison.Ordinal);
 
             var childJson = await settings.ReadChildJsonAsync("connections", brain);
             Assert.Contains("intochat/os", childJson, StringComparison.Ordinal);
-            foreach (var secret in new[] { pat, webhookSecret })
-            {
-                Assert.DoesNotContain(secret, childJson, StringComparison.Ordinal);
-                Assert.DoesNotContain(secret, JsonSerializer.Serialize(settings.App.State), StringComparison.Ordinal);
-            }
+            Assert.DoesNotContain(pat, childJson, StringComparison.Ordinal);
+            Assert.DoesNotContain(pat, JsonSerializer.Serialize(settings.App.State), StringComparison.Ordinal);
         }
         finally
         {
@@ -340,7 +336,6 @@ public sealed class SettingsGitHubHubFacts
         FakeGitHubConnectionNeuron.Reset();
         var pat = "github_pat_" + new string('b', 32);
         var patRef = SecretReferences.For("local", "app.settings/default/github-pat/PersonalAccessToken", "Personal access token", isSet: true).Reference;
-        var webhookRef = SecretReferences.For("local", "app.settings/default/github-pat/WebhookSecret", "Webhook secret", isSet: true).Reference;
         var vault = new ReferenceSecretVaultPort();
         await using var sp = new ServiceCollection().AddSingleton<ISecretVaultPort>(vault).BuildServiceProvider();
 
@@ -370,20 +365,8 @@ public sealed class SettingsGitHubHubFacts
             Assert.DoesNotContain(patRef, patFail, StringComparison.Ordinal);
             Assert.Contains("unseal", settings.App.State.Status, StringComparison.OrdinalIgnoreCase);
 
-            // 2. A valid PAT with an unopenable webhook secret fails closed: it never claims "Webhook secret sealed".
+            // 2. A valid PAT whose AcceptGrant and Connect both fail is Failing, never Connected, and the parent says why.
             vault.SetSecret(patRef, pat);
-            await SubmitForm(
-                settings,
-                SettingsControls.GitHubPat,
-                new Dictionary<string, string> { ["Repository"] = "intochat/os", ["ConnectionSlug"] = "main" },
-                new Dictionary<string, string> { ["PersonalAccessToken"] = patRef, ["WebhookSecret"] = webhookRef });
-
-            Assert.Null(FakeGitHubConnectionNeuron.LastGrant);
-            var webhookFail = await settings.ReadChildJsonAsync("connections", brain);
-            Assert.Contains("Failed to unseal GitHub Webhook Secret from vault.", webhookFail, StringComparison.Ordinal);
-            Assert.DoesNotContain("Webhook secret sealed", webhookFail, StringComparison.OrdinalIgnoreCase);
-
-            // 3. A valid PAT whose AcceptGrant and Connect both fail is Failing, never Connected, and the parent says why.
             FakeGitHubConnectionNeuron.ThrowOnConnect = new InvalidOperationException("Bad credentials");
             await SubmitForm(
                 settings,

@@ -15,7 +15,6 @@ public static class SettingsRules
     public const long MinMonthlyBudgetMicros = 1_000_000L;       // $1.00
     public const long MaxMonthlyBudgetMicros = 10_000_000_000L;  // $10,000.00
 
-    public const string DefaultWebhookBaseUrl = "http://localhost:5080";
     public const string DefaultMunclyCrmUrl = "https://mcpdemo-crm.munc.ly";
     public const string MunclyMcpServerName = "muncly-crm";
     public const string FriendGrantsVariable = "settings.friend-connection-grants";

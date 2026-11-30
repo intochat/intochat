@@ -24,6 +24,8 @@ A connection links a brain to an outside service, such as one GitHub account. It
 
 The connection owns its credential as sealed state. Apps never receive the credential. The contract is `IConnection`, and `ConnectionStatus` says whether a connection is connected, expired, failing or disconnected.
 
+An expiring OAuth token is refreshed by the connection shortly before it lapses; a connector that holds something bound to the token (the GitHub and Linear connections bind their remote MCP tools to it) re-binds it then. On a desktop, GitHub App user tokens and Linear tokens are refreshed through IntoChat Cloud, which holds the client secrets (`IIntegrationCloudBroker`). Webhooks reach one route, `POST /hooks/{connector}/{hook}`, where the hook is an opaque id per connection. On a desktop that route runs on its own loopback listener (`HooksListener`), never the edge, and a cloudflared tunnel (`CloudflaredTunnel`) gives it a public URL (`IPublicIngress`). A connection creates its own webhook with its own secret: a GitHub repository webhook or a Linear organization webhook. For IntoChat's shared GitHub App, IntoChat Cloud receives the delivery and forwards it unchanged, with a service assertion for the brain (`WebhookGate`). After a start, a reconnect or a new URL, each connection catches up once: GitHub redelivers what failed, and Linear answers a since-query. Nothing polls.
+
 ## Capability
 
 A capability is something a brain can do that a connection provides, for example storage or secrets. An app asks for a capability, not for a named service. `ICapabilityBroker` finds the connections of the brain that implement it. The capabilities the framework ships contracts for are listed in `Capability`.

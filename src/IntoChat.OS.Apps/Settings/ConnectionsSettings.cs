@@ -28,7 +28,6 @@ public sealed record ConnectionsSettingsState(
     SettingsConnectionRow[]? ActiveConnections = null,
     SettingsConnectorOffer[]? AvailableConnectors = null,
     McpServerRow[]? McpServers = null,
-    string WebhookBaseUrl = SettingsRules.DefaultWebhookBaseUrl,
     IReadOnlyList<string>? FriendGrants = null,
     string[]? ManagedControls = null)
 {
@@ -405,7 +404,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         var slug = SettingsRules.NormalizeConnectionSlug(rawSlug, fallback: "main");
         var connectionKey = $"connection/github/{slug}";
         var patRef = secretRefs?.GetValueOrDefault("PersonalAccessToken");
-        var webhookRef = secretRefs?.GetValueOrDefault("WebhookSecret");
 
         var unsealedPat = await TryOpenSecretRefAsync(patRef, "PersonalAccessToken");
         if (string.IsNullOrWhiteSpace(unsealedPat))
@@ -414,21 +412,10 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, reason);
         }
 
-        string? unsealedWebhook = null;
-        if (!string.IsNullOrWhiteSpace(webhookRef))
-        {
-            unsealedWebhook = await TryOpenSecretRefAsync(webhookRef, "WebhookSecret");
-            if (string.IsNullOrWhiteSpace(unsealedWebhook))
-            {
-                return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Failed to unseal GitHub Webhook Secret from vault.");
-            }
-        }
-
         var payload = new Dictionary<string, string>(StringComparer.Ordinal) { ["auth_kind"] = "pat", ["repository"] = normalizedRepo };
-        if (!string.IsNullOrWhiteSpace(unsealedWebhook)) { payload["webhookSecret"] = unsealedWebhook; }
 
         ConnectionStatus status;
-        string? detail = !string.IsNullOrWhiteSpace(unsealedWebhook) ? "Webhook secret sealed" : null;
+        string? detail = null;
         if (TryBrainOrNull() is { Value.Length: > 0 } brain)
         {
             var connId = new NeuronId(brain, "github", connectionKey);
@@ -444,7 +431,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
                 try
                 {
                     var cp = new Dictionary<string, string>(StringComparer.Ordinal) { ["repository"] = normalizedRepo, ["token"] = unsealedPat };
-                    if (!string.IsNullOrWhiteSpace(unsealedWebhook)) { cp["webhookSecret"] = unsealedWebhook; }
                     var view = await Connections[connId].Connect("pat", JsonSerializer.Serialize(cp, SettingsJson.Default.DictionaryStringString));
                     status = view.Status;
                     detail = view.Detail ?? detail;
@@ -468,7 +454,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
 
     private async Task<SettingsActionResult> RecordGitHubOutcomeAsync(string key, string slug, string repo, ConnectionStatus status, string? detail)
     {
-        var row = new SettingsConnectionRow(key, "github", slug, $"GitHub · {slug}", status, repo, Endpoint: $"{ResolveWebhookBaseUrl()}/integrations/github/webhook", Detail: detail);
+        var row = new SettingsConnectionRow(key, "github", slug, $"GitHub · {slug}", status, repo, Detail: detail);
         var refreshed = await RefreshProjectionAsync(State with { Section = "connections", SubPage = null, ActiveConnections = UpsertConnectionRow(State.ActiveConnections, row) });
         await Show(refreshed);
         var outcome = status == ConnectionStatus.Connected ? $"Connected GitHub {repo}." : $"GitHub {repo} is {status.ToString().ToLowerInvariant()}";
@@ -571,7 +557,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             Section = navigateToConnections ? "connections" : State.Section,
             McpServers = UpsertMcpRow(State.McpServers, mcpRow),
             ActiveConnections = UpsertConnectionRow(State.ActiveConnections, connRow),
-            WebhookBaseUrl = ResolveWebhookBaseUrl(),
             AvailableConnectors = ResolveAvailableConnectors(),
         });
         return new SettingsActionResult(statusMessage, NavigateSection: navigateToConnections ? "connections" : null);
@@ -610,7 +595,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             ActiveConnections = [.. byKey.Values.OrderBy(static r => r.Key, StringComparer.OrdinalIgnoreCase)],
             AvailableConnectors = ResolveAvailableConnectors(),
             McpServers = mcpServers,
-            WebhookBaseUrl = ResolveWebhookBaseUrl(),
         };
     }
 
@@ -684,14 +668,6 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         if (Connectors is not { Count: > 0 }) { return DefaultConnectorOffers; }
         var offers = Connectors.Where(static c => !string.IsNullOrWhiteSpace(c.Id)).Select(static c => new SettingsConnectorOffer(c.Id, string.IsNullOrWhiteSpace(c.DisplayName) ? c.Id : c.DisplayName, [.. (c.AuthMethods ?? []).Concat((c.DeviceMethods ?? []).Select(static d => d.Id)).Distinct(StringComparer.OrdinalIgnoreCase)], string.IsNullOrWhiteSpace(c.ExternalSystem) ? c.DisplayName : c.ExternalSystem)).ToArray();
         return offers.Length > 0 ? offers : DefaultConnectorOffers;
-    }
-
-    private string ResolveWebhookBaseUrl()
-    {
-        var configured = Configuration?["IntoChatOS:PublicUrl"] ?? Configuration?["IntoChatOS:CloudUrl"];
-        return !string.IsNullOrWhiteSpace(configured) && Uri.TryCreate(configured.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-            ? uri.AbsoluteUri.TrimEnd('/')
-            : SettingsRules.DefaultWebhookBaseUrl;
     }
 
     private string ResolveDeviceFlowMethodId(string connectorId, string? requestedMethodId)

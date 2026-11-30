@@ -214,7 +214,6 @@ internal static class SettingsControls
             [
                 new FormInput("Repository", "Repository (owner/repo)", Placeholder: "owner/repo", MaxLength: 140),
                 new FormInput("PersonalAccessToken", "Personal access token", FormFieldKind.Secret, Placeholder: "github_pat_…"),
-                new FormInput("WebhookSecret", "Webhook secret (optional)", FormFieldKind.Secret, Placeholder: "whsec_…"),
                 new FormInput("ConnectionSlug", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
             ],
             "Seal & connect GitHub",
