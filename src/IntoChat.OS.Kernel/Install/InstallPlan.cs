@@ -545,8 +545,7 @@ public static class InstallPlan
 
     private static string BrainLogDirectory(InstallConfig c) => "/data/brain/" + c.StorageFormat;
 
-    // The Cloud app's storage namespace. The OS app keeps the install's own names (no OS data moves); the cloud's records are moved
-    // into these once (BrainRecordMove), before the Cloud app first starts on them.
+    // The Cloud app's storage namespace, separate from the install's own names, which the OS app keeps.
     private sealed record CloudNames(string ClusterId, string ServiceId, string GrainState, string Lease, string Home);
 
     private static CloudNames CloudNamespace(InstallConfig c) => new(

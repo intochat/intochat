@@ -83,30 +83,3 @@ dotnet run --project src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj -- pulum
 ## The declarative test stack (`deploy/`)
 
 The `test` environment also has a declarative Pulumi YAML program: `deploy/Pulumi.yaml`, with the stack config `deploy/Pulumi.test.yaml`. Images and secrets are stack config: `deploy/use-release-manifest.sh`, run by hand, writes the immutable image digests of a release's `release-manifest.json` into `deploy/Pulumi.test.yaml`. The secret keys are never committed and nothing sets them yet. No workflow deploys this program: the shared test stack (`LeftTwixWand/intochat-os/test`) is deployed only by the cloud repository's release workflow, and a `pulumi up` of this program against it would delete the cloud app and its ingress. The cost guardrails sit in it as in the synthesized stack: the three Azure Policy Deny rules from `deploy/policies/`, the €185 budget with the `Stop-IntoChatCostBreaker` runbook from `deploy/runbooks/`, the 0.2 GB/day Log Analytics cap, and the `intochat-test-devslot` Consumption Job. `DeclarativeTestStackFacts` proves the program renders to exactly what `PulumiStackSynthesizer` produces for `test`; regenerate it with `UPDATE_DEPLOY=1` after an intended change (see `deploy/README.md`). No other environment has a stack config in `deploy/`.
-
-## Moving the cloud's records out of an existing install
-
-An install that ran the cloud image before the split keeps the cloud's records (auth, organisations, invites, mail rate, lobby, machine credentials) in the OS app's brain store. Move them once into the cloud's Home with the kernel's `move-inventory` and `move-records` verbs (`MoveInventoryCommand`, `RecordMoveCommand`, over `BrainRecordMove`) and the cloud host's `move-plan` verb. Run the OS verbs in a one-off container from the OS image that mounts both shares (`brainlog` and `brainlog-cloud`) and a folder outside both for the lists and the backup, with `IntoChatOS__MasterKey` set from the vault: they open each brain store with the same key custody as the OS app.
-
-1. Stop both container apps (scale to 0) and wait until no replica runs: the verbs claim each brain store as its writer.
-2. List what the OS app's store holds. It changes no record:
-
-   ```
-   os move-inventory --home /data/brain/<format> --out /data/split
-   ```
-
-   It writes `brains.txt` (one brain id per line: `system` and every brain of the identity directory), `principals.txt` (one principal id per line) and `machines.txt` (one `<brain> <machine id>` per line, every enrolled device that is not revoked). With `machines.txt` the cloud keeps each device's machine credential, so no device enrolls again.
-3. Make the plan with the cloud image's `move-plan` verb from `brains.txt` and `machines.txt` (the cloud repository's `ops/cluster-split`), then move:
-
-   ```
-   os move-records plan.json plan            # lists what the rules select; writes nothing to the target
-   os move-records plan.json backup          # byte copy of every listed brain store, verified by SHA-256
-   os move-records plan.json copy            # writes and verifies each selected record in the cloud's Home
-   ```
-
-   The plan (`BrainMovePlan`) names `sourceHome`, `targetHome`, `backup`, the `brains` and the `rules` (a neuron type or a grain id prefix). Every phase can run again. A record the cloud's Home already holds with other content is reported as a conflict (exit code 2) and never overwritten.
-4. Deploy the split build. Start the Cloud app once with the cloud's principal-links export pointed at `principals.txt`: it reads the moved auth records and writes `principals.txt.links.json`, the `{ issuer, email, principal }` entries of the people it signed up before the split. This must come before step 5, because only the cloud can read those records.
-5. Start the OS app once with `IntoChatOS:Auth:PrincipalLinks` naming that `.links.json` file (`PrincipalLinks`). Those people then sign in through the cloud's ticket to the accounts and brains they already have. The result is written beside the file. Remove both settings afterwards; both apps keep running.
-6. Only after the cloud has run on its copy: stop both apps, `os move-records plan.json remove-source` clears the copied records from the OS app's store, and only those still identical in both stores.
-
-Rollback: until step 6 no record of the OS app's store is changed by the move (opening a store may compact its journal, as any start does), so going back is deploying the previous images into the previous shape. After step 6, restore the listed brain folders from the backup (`<backup>/brains/<folder>`) with both apps stopped. The principal links only add rows; a linked person also keeps the principal they had.

@@ -221,7 +221,7 @@ public sealed class DirectoryStateMigrationFacts
     }
 
     [Fact]
-    public async Task LinkPrincipal_And_ClaimBrain_And_SpendOnce_WorkEndToEnd()
+    public async Task ClaimBrain_And_SpendOnce_WorkEndToEnd()
     {
         await using var os = TestOS.Local().Register<DirectoryNeuron>();
         var directory = os.Get<IDirectory>(new NeuronId(BrainId.Kernel, IDirectory.Type, "main"));
@@ -230,14 +230,6 @@ public sealed class DirectoryStateMigrationFacts
         {
             var registered = await directory.RegisterPrincipal("alice", "Alice");
             Assert.True(registered.NewBrain);
-
-            // LinkPrincipal: first time Linked, second time AlreadyLinked
-            Assert.Equal(PrincipalLinkStatus.Linked, await directory.LinkPrincipal("alice", "external:cloud:alice@example.com"));
-            Assert.Equal(PrincipalLinkStatus.AlreadyLinked, await directory.LinkPrincipal("alice", "external:cloud:alice@example.com"));
-            Assert.Equal(PrincipalLinkStatus.NoSuchPrincipal, await directory.LinkPrincipal("nobody", "external:cloud:nobody@example.com"));
-
-            var linkedBrains = await directory.BrainsOf("external:cloud:alice@example.com");
-            Assert.Contains(linkedBrains, b => b.Id == registered.Member.BrainId);
 
             // ClaimBrain: preserves exact brainScopeId and carries grants
             var carried = new[] { Grant.Tuple("brain:try-123", "app:try-123/apps/notes", "try-123/apps/notes", "run") };
