@@ -26,7 +26,8 @@ internal sealed record EngineerInstance(
     EngineerTaskSlice[]? Slices = null,
     string[]? DeletedFiles = null,
     SelfReviewReport? SelfReview = null,
-    int SelfReviewRepairAttempts = 0)
+    int SelfReviewRepairAttempts = 0,
+    string[]? Touched = null)
 {
     [JsonIgnore]
     public string EffectiveStrategy => string.IsNullOrWhiteSpace(Strategy)

@@ -26,7 +26,7 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 [DigitalBrain.Neurons.Neuron(Alias)]
 // The collaborators the host must provide come first. The optional ones are brain context a host may inject; without
 // them the flow asks the brain's own neurons on its turn.
-internal sealed class EngineerFlow(
+internal sealed partial class EngineerFlow(
     IWorkTree workTree,
     IEngineerPlanner planner,
     WorkspaceSandboxRouter sandboxes,

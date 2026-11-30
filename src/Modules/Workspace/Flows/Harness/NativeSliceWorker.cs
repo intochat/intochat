@@ -389,8 +389,10 @@ internal sealed class NativeSliceWorker(
             ChangePolicy? policy = null,
             IWorktreeRoslyn? roslyn = null,
             string[]? sliceOwnedPaths = null,
-            InoCodeOrchestrator? batchOrchestrator = null)
+            InoCodeOrchestrator? batchOrchestrator = null,
+            IEnumerable<string>? alreadyTouched = null)
         {
+            foreach (var touched in alreadyTouched ?? []) { _touched.Add(touched); }
             _root = Path.GetFullPath(treeRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             _policy = policy ?? ChangePolicy.Default;
             _roslyn = roslyn ?? UnavailableWorktreeRoslyn.Instance;
@@ -542,7 +544,7 @@ internal sealed class NativeSliceWorker(
             }
         }
 
-        private async Task<string> ApplyRoslynBatchEditAsync(RoslynBatchEditArg[]? editsArg, CancellationToken ct)
+        internal async Task<string> ApplyRoslynBatchEditAsync(RoslynBatchEditArg[]? editsArg, CancellationToken ct)
         {
             if (editsArg is null)
             {
@@ -565,13 +567,13 @@ internal sealed class NativeSliceWorker(
             return JsonSerializer.Serialize(new RoslynBatchResultPayload(summary.Succeeded, summary.TouchedFiles, summary.Diagnostics, summary.Detail), CatalogAotJsonContext.Relaxed.RoslynBatchResultPayload);
         }
 
-        private async Task<string> InspectRoslynSymbolsAsync(string? filter, CancellationToken ct)
+        internal async Task<string> InspectRoslynSymbolsAsync(string? filter, CancellationToken ct)
         {
             var symbols = await _roslyn.InspectSymbolsAsync(_root, filter, ct).ConfigureAwait(false);
             return JsonSerializer.Serialize(new RoslynSymbolsPayload(true, symbols.Count, symbols), CatalogAotJsonContext.Relaxed.RoslynSymbolsPayload);
         }
 
-        private async Task<string> InspectRoslynDiagnosticsAsync(string? path, CancellationToken ct)
+        internal async Task<string> InspectRoslynDiagnosticsAsync(string? path, CancellationToken ct)
         {
             string[]? paths = null;
             if (!string.IsNullOrWhiteSpace(path))
