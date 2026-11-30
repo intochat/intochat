@@ -43,20 +43,6 @@ public sealed partial class TasksApp
 
     public static Intent OpenTrace(string traceId) => AppSignals.OpenApp("creator", $"trace/{traceId}");
 
-    public static Intent BuildEngineerIssueIntent(string repository, int issueNumber, string? escalatedFlowId = null)
-    {
-        var repo = string.IsNullOrWhiteSpace(repository) ? "os" : repository.Trim();
-        var targetId = issueNumber > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"{repo}#{issueNumber}")
-            : repo;
-        return AppSignals.OpenApp(
-            "tasks",
-            new StudioNavArgs(
-                TargetId: targetId,
-                Lens: "plan",
-                FlowId: Blank(escalatedFlowId)));
-    }
-
     // What the Tasks view needs from its screen to draw a control child: only the screen can render one.
     private sealed record TasksChildren(
         Func<string, TabStripProps, Node> Tabs,
@@ -151,25 +137,24 @@ public sealed partial class TasksApp
         FlowView[] liveFlows,
         Approval[] approvals,
         ConfirmationRequested[] confirmations,
-        PendingIssueTriageDraft[] issueDrafts,
         DateTimeOffset now,
         string transition = "")
     {
         var visible = board.Visible(state.Query, liveFlows);
         var activeTab = TasksWorkspaceState.NormalizeTab(state.ActiveTab);
 
-        var toolbar = RenderTopBar(controls, state, board, approvals, issueDrafts);
+        var toolbar = RenderTopBar(controls, state, board, approvals);
         var sidebar = RenderSidebar(state, visible, liveFlows, approvals);
         // The inspector stays collapsed until a card or flow is picked, so the board's columns get the width.
         var hasSelection = state.SelectedTaskId is { Length: > 0 };
-        Node? inspector = hasSelection || confirmations.Length > 0 || approvals.Length > 0 || issueDrafts.Length > 0
-            ? RenderRightInspector(controls, state, board, liveFlows, approvals, confirmations, issueDrafts)
+        Node? inspector = hasSelection || confirmations.Length > 0 || approvals.Length > 0
+            ? RenderRightInspector(controls, state, board, liveFlows, approvals, confirmations)
             : null;
 
         var body = activeTab switch
         {
             "table" or "list" => RenderFullBleedStage(controls.Table(TableKey, TableOf(state, visible)), lastRejection),
-            "approvals" or "details" => RenderApprovalsAndDetailsTab(state, board, lastRejection, liveFlows, approvals, confirmations, issueDrafts, now),
+            "approvals" or "details" => RenderApprovalsAndDetailsTab(state, board, lastRejection, liveFlows, approvals, confirmations, now),
             _ => RenderFullBleedStage(controls.Kanban(KanbanKey, BoardOf(state, visible)), lastRejection),
         };
 
@@ -189,14 +174,13 @@ public sealed partial class TasksApp
         TasksChildren controls,
         TasksWorkspaceState state,
         TaskBoard board,
-        Approval[] approvals,
-        PendingIssueTriageDraft[] issueDrafts)
+        Approval[] approvals)
     {
         var isAllFilter = state.Query.Status is null && string.IsNullOrWhiteSpace(state.Query.Owner);
         var isRunningFilter = state.Query.Status == FlowStatus.Running;
         var isWaitingFilter = state.Query.Status == FlowStatus.Waiting;
         var isInoOwner = string.Equals(state.Query.Owner, "ino", StringComparison.Ordinal);
-        var pendingGates = approvals.Length + issueDrafts.Length;
+        var pendingGates = approvals.Length;
 
         List<Node?> items =
         [
@@ -312,8 +296,7 @@ public sealed partial class TasksApp
         TaskBoard board,
         FlowView[] liveFlows,
         Approval[] approvals,
-        ConfirmationRequested[] confirmations,
-        PendingIssueTriageDraft[] issueDrafts)
+        ConfirmationRequested[] confirmations)
     {
         var selectedTask = board.Find(state.SelectedTaskId);
         var targetFlowId = board.FlowIdOf(state.SelectedTaskId);
@@ -445,106 +428,8 @@ public sealed partial class TasksApp
             children.Add(MutedText("Nothing waiting for you."));
         }
 
-        // Pending GitHub issue comment drafts, read from the brain's GitHub connections.
-        var activeTab = TasksWorkspaceState.NormalizeTab(state.ActiveTab);
-        var draftKeyPrefix = activeTab is "approvals" or "details" ? "inspector:" : string.Empty;
-        var orphanEscalations = state.EscalatedIssues
-            .Where(link => !issueDrafts.Any(d => string.Equals(d.PreviewId, link.PreviewId, StringComparison.Ordinal)))
-            .ToArray();
-
-        children.Add(SectionHeader(
-            "GitHub issue replies",
-            issueDrafts.Length > 0
-                ? string.Create(CultureInfo.InvariantCulture, $"{issueDrafts.Length} draft(s) to review")
-                : "From your GitHub connection"));
-        if (issueDrafts.Length > 0)
-        {
-            foreach (var draft in issueDrafts)
-            {
-                children.Add(RenderIssueTriageDraftItem(state, draft, draftKeyPrefix, draft.PreviewId));
-            }
-        }
-        else
-        {
-            children.Add(MutedText("No issue replies waiting."));
-        }
-
-        foreach (var escalated in orphanEscalations)
-        {
-            children.Add(RenderEscalatedIssueLinkItem(escalated, draftKeyPrefix));
-        }
-
         return VStack(Space.Sm, [.. children]);
     }
-
-    private static Node RenderIssueTriageDraftItem(
-        TasksWorkspaceState state,
-        PendingIssueTriageDraft draft,
-        string keyPrefix,
-        string cardId)
-    {
-        var labelsNote = draft.SuggestedLabels.Length > 0
-            ? $"Labels: {string.Join(", ", draft.SuggestedLabels)}"
-            : "Triage comment preview";
-        var isFocused = string.Equals(state.FocusedDraftPreviewId, draft.PreviewId, StringComparison.Ordinal);
-        var escalatedFlowId = state.FindEscalatedFlowId(draft.PreviewId, draft.Repository, draft.IssueNumber);
-        var studioIntent = BuildEngineerIssueIntent(draft.Repository, draft.IssueNumber, escalatedFlowId);
-
-        return VStack(Space.Xs)[
-            DraftCard(
-                id: cardId,
-                channel: "GitHub Issue",
-                to: string.Create(CultureInfo.InvariantCulture, $"{draft.Repository} #{draft.IssueNumber}"),
-                body: draft.Body,
-                from: draft.ConnectionKey,
-                subject: labelsNote,
-                status: isFocused ? "focused" : "pending"),
-            HStack(Space.Xs)[
-                PrimaryButton("Approve & Post", "circle-check")
-                    .Key($"{keyPrefix}tasks:approve-issue-draft:{draft.PreviewId}")
-                    .Small()
-                    .Sends(new TasksApproveIssueDraft(draft.ConnectionKey, draft.IssueNumber, draft.PreviewId)),
-                GhostButton("Dismiss", "x")
-                    .Key($"{keyPrefix}tasks:dismiss-issue-draft:{draft.PreviewId}")
-                    .Small()
-                    .Sends(new TasksDismissIssueDraft(draft.ConnectionKey, draft.PreviewId)),
-                Button("Fix in Studio ↗", Icons.Sparkles)
-                    .Key($"{keyPrefix}tasks:escalate-issue:{draft.PreviewId}")
-                    .Small()
-                    .Sends(new TasksEscalateIssue(draft.ConnectionKey, draft.Repository, draft.IssueNumber, draft.PreviewId))
-            ],
-            HStack(Space.Xs)[
-                escalatedFlowId is not null
-                    ? StatusPill(StatusKind.Working, string.Create(CultureInfo.InvariantCulture, $"Run: {FlowKey(escalatedFlowId)}"))
-                    : null,
-                new Button(
-                    $"{keyPrefix}tasks:open-engineer-issue:{draft.PreviewId}",
-                    escalatedFlowId is not null ? "Open Run in Studio ↗" : "Open Engineer Studio ↗",
-                    Intent: studioIntent)
-                {
-                    Small = true,
-                    Style = OsMixStyles.LinkAction(),
-                    Icon = "external-link",
-                    AutomationName = "Open in Engineer Studio",
-                }
-            ]
-        ];
-    }
-
-    private static Node RenderEscalatedIssueLinkItem(EscalatedIssueLink link, string keyPrefix)
-        => HStack(Space.Xs)[
-            StatusPill(StatusKind.Working, string.Create(CultureInfo.InvariantCulture, $"{link.Repository} #{link.IssueNumber}")),
-            new Button(
-                $"{keyPrefix}tasks:open-engineer-issue:{link.PreviewId}",
-                "Open Run in Studio ↗",
-                Intent: BuildEngineerIssueIntent(link.Repository, link.IssueNumber, link.FlowId))
-            {
-                Small = true,
-                Style = OsMixStyles.LinkAction(),
-                Icon = "external-link",
-                AutomationName = "Open in Engineer Studio",
-            }
-        ];
 
     private static Node RenderApprovalsAndDetailsTab(
         TasksWorkspaceState state,
@@ -553,7 +438,6 @@ public sealed partial class TasksApp
         FlowView[] liveFlows,
         Approval[] approvals,
         ConfirmationRequested[] confirmations,
-        PendingIssueTriageDraft[] issueDrafts,
         DateTimeOffset now)
     {
         List<Node?> sections = [];
@@ -565,7 +449,7 @@ public sealed partial class TasksApp
 
         sections.Add(Banner(
             "Only you can confirm these",
-            "Pull request approvals, new capabilities and GitHub replies wait here until you, signed in, say yes.",
+            "Pull request approvals and new capabilities wait here until you, signed in, say yes.",
             tone: "neutral"));
 
         if (confirmations.Length > 0 || approvals.Length > 0)
@@ -604,25 +488,6 @@ public sealed partial class TasksApp
             sections.Add(Surface(SurfaceKind.Elevated, "Pending Confirmations", string.Create(CultureInfo.InvariantCulture, $"{gateCards.Count} item(s)"))
                 .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
                 VStack(Space.Sm, [.. gateCards])
-            ]);
-        }
-
-        var orphanTabEscalations = state.EscalatedIssues
-            .Where(link => !issueDrafts.Any(d => string.Equals(d.PreviewId, link.PreviewId, StringComparison.Ordinal)))
-            .ToArray();
-        if (issueDrafts.Length > 0 || orphanTabEscalations.Length > 0)
-        {
-            List<Node> draftNodes =
-            [
-                .. issueDrafts.Select(draft => RenderIssueTriageDraftItem(state, draft, string.Empty, $"tab:{draft.PreviewId}")),
-                .. orphanTabEscalations.Select(link => RenderEscalatedIssueLinkItem(link, string.Empty)),
-            ];
-            sections.Add(Surface(
-                SurfaceKind.Elevated,
-                "Pending GitHub Issue Triage Drafts",
-                string.Create(CultureInfo.InvariantCulture, $"{issueDrafts.Length} draft(s)"))
-                .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-                VStack(Space.Sm, [.. draftNodes])
             ]);
         }
 

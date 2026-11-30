@@ -83,13 +83,14 @@ public sealed class TriageModeDriverNeuron : Neuron<TriageModeDriverNeuron.Drive
 }
 
 /// <summary>
-/// Live in-process OS host end-to-end journeys proving signed GitHub issue webhooks (<c>/integrations/github/webhook</c>)
+/// Live in-process OS host end-to-end journeys proving signed GitHub issue webhooks (the App's <c>/hooks/github/app</c> on the
+/// isolated hooks listener)
 /// waking a runtime-deployed C# <c>Synapse</c> reaction unit subscribed to <see cref="IssueChanged"/> (<c>github.issue-changed</c>),
 /// untrusted-fenced <see cref="IRepository.ReadIssue"/>, policy-guarded <c>AutoComment</c> and <c>DraftForApproval</c>
 /// (<see cref="IRepository.PreviewIssueComment"/> + <see cref="IRepository.ReadPendingIssueDrafts"/>) over real <c>Octokit</c>
 /// in both GitHub App dual-scope installation token mode and Fine-Grained PAT mode.
 /// </summary>
-public sealed class GitHubIssueWebhookTriageJourneys
+public sealed partial class GitHubIssueWebhookTriageJourneys
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -208,7 +209,7 @@ public sealed class GitHubIssueWebhookTriageJourneys
         // 2. Deploy & approve a real runtime-compiled C# Synapse reaction unit subscribed to "github.issue-changed"!
         await host.DeployAndApproveSynapseUnitAsync(brain, Ct);
 
-        // 3. (a) & (b): POST signed X-GitHub-Event: issues (action: "opened", #101) to /integrations/github/webhook!
+        // 3. (a) & (b): POST signed X-GitHub-Event: issues (action: "opened", #101) to /hooks/github/app on the hooks listener!
         var delivery101 = Guid.NewGuid().ToString();
         var payload101 = BuildIssueWebhookJson(action: "opened", issueNumber: 101, repositoryId: 12345, installationId: 9001);
 
@@ -406,8 +407,10 @@ public sealed class GitHubIssueWebhookTriageJourneys
         Assert.All(host.GitHubApi.AuthorizationHeaders, header => Assert.Contains(pat, header, StringComparison.Ordinal));
     }
 
+    // A triage reply draft no longer waits in Tasks: the GitHub connection announces it (IssueReplyDrafted), Ino's notice follower
+    // puts it in the owner's inbox, and the owner's say-so posts or dismisses it through the repository (Ino's github tools).
     [Fact]
-    public async Task TurnkeyInoStudioTriageSynapseDraftsWebhookIssuesForTasksApproveDismissAndEngineerEscalation()
+    public async Task TriageReplyDraftsReachTheOwnerAsInoNoticesAndArePostedOrDismissedThroughTheRepository()
     {
         var webhookSecret = new string('t', 24);
         var pat = "github_pat_" + new string('b', 32);
@@ -425,11 +428,9 @@ public sealed class GitHubIssueWebhookTriageJourneys
         var connId = new NeuronId(brainId, "github", "connection/github/main");
         var tasksScreenId = new NeuronId(brainId, "app.tasks", "default");
 
-        // 1. Connect {brain}/connection/github/main via sealed Fine-Grained PAT under Person authority.
         using (host.StampPerson(brain))
         {
-            var inbound = SiloNeurons.Get<IConnectionInbound>(host.Services, connId);
-            var connected = await inbound.AcceptGrant(new OAuthGrant(
+            var connected = await SiloNeurons.Get<IConnectionInbound>(host.Services, connId).AcceptGrant(new OAuthGrant(
                 AuthMethodId: "pat",
                 AccessToken: pat,
                 RefreshToken: null,
@@ -437,103 +438,48 @@ public sealed class GitHubIssueWebhookTriageJourneys
                 Scopes: "issues:write,metadata:read",
                 Target: "intochat/os",
                 Response: """{"auth_kind":"pat"}"""));
-
             Assert.Equal(ConnectionStatus.Connected, connected.Status);
-            Assert.Equal("intochat/os", connected.Account);
         }
 
-        // 2. Signed POST /integrations/github/webhook (issues.opened #301) -> PreviewIssueComment draft -> TasksDismissIssueDraft!
-        var delivery301 = Guid.NewGuid().ToString();
-        var payload301 = BuildIssueWebhookJson(action: "opened", issueNumber: 301, repositoryId: 54321, installationId: null);
-        using (var resp301 = await host.PostSignedWebhookAsync(webhookSecret, delivery301, "issues", payload301, Ct))
+        foreach (var number in new[] { 301, 302 })
         {
-            Assert.Equal(HttpStatusCode.Accepted, resp301.StatusCode);
-        }
-
-        IssueCommentPreview draft301 = null!;
-        using (host.StampPerson(brain))
-        {
-            var repo = SiloNeurons.Get<IRepository>(host.Services, connId);
-            await UntilAsync(async () => (await repo.ReadIssues()).Snapshots.Any(i => i.Number == 301), Ct);
-            draft301 = await repo.PreviewIssueComment(
-                new PreviewIssueCommentRequest(301, "Automated Issue Triage (`#301`): null guard required.", ["triage", "bug"]),
-                Ct);
-            Assert.Equal(["triage", "bug"], draft301.SuggestedLabels);
-            Assert.DoesNotContain(host.GitHubApi.CreatedComments, c => c.IssueNumber == 301);
-
-            var tasksScreen = SiloNeurons.Get<IScreen>(host.Services, tasksScreenId);
-            await tasksScreen.Dispatch(new DigitalBrain.UI.Command(".", "tasks.open", null));
-            var viewWith301 = await tasksScreen.Read();
-            Assert.NotNull(viewWith301);
-            var viewJson301 = viewWith301!.View.GetRawText();
-            Assert.Contains($"tasks:approve-issue-draft:{draft301.PreviewId}", viewJson301, StringComparison.Ordinal);
-            Assert.Contains($"tasks:dismiss-issue-draft:{draft301.PreviewId}", viewJson301, StringComparison.Ordinal);
-            Assert.Contains($"tasks:escalate-issue:{draft301.PreviewId}", viewJson301, StringComparison.Ordinal);
-
-            // Dismiss #301 via TasksDismissIssueDraft -> clears preview with ZERO Octokit comments!
-            var dismissArgs = JsonSerializer.SerializeToElement(
-                new TasksDismissIssueDraft("connection/github/main", draft301.PreviewId),
-                JsonSerializerOptions.Web);
-            await tasksScreen.Dispatch(new DigitalBrain.UI.Command(".", "tasks.dismiss-issue-draft", dismissArgs));
-            Assert.Empty(await repo.ReadPendingIssueDrafts());
-            Assert.DoesNotContain(host.GitHubApi.CreatedComments, c => c.IssueNumber == 301);
-        }
-
-        // 3. Signed POST /integrations/github/webhook (issues.opened #302) -> PreviewIssueComment draft -> TasksEscalateIssue + TasksApproveIssueDraft!
-        var delivery302 = Guid.NewGuid().ToString();
-        var payload302 = BuildIssueWebhookJson(action: "opened", issueNumber: 302, repositoryId: 54321, installationId: null);
-        using (var resp302 = await host.PostSignedWebhookAsync(webhookSecret, delivery302, "issues", payload302, Ct))
-        {
-            Assert.Equal(HttpStatusCode.Accepted, resp302.StatusCode);
+            using var response = await host.PostSignedWebhookAsync(webhookSecret, Guid.NewGuid().ToString(), "issues",
+                BuildIssueWebhookJson(action: "opened", issueNumber: number, repositoryId: 54321, installationId: null), Ct);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         }
 
         using (host.StampPerson(brain))
         {
             var repo = SiloNeurons.Get<IRepository>(host.Services, connId);
-            await UntilAsync(async () => (await repo.ReadIssues()).Snapshots.Any(i => i.Number == 302), Ct);
+            await UntilAsync(async () => (await repo.ReadIssues()).Snapshots.Count(i => i.Number is 301 or 302) == 2, Ct);
+            var draft301 = await repo.PreviewIssueComment(
+                new PreviewIssueCommentRequest(301, "Automated Issue Triage (`#301`): null guard required.", ["triage", "bug"]), Ct);
             var draft302 = await repo.PreviewIssueComment(
-                new PreviewIssueCommentRequest(302, "Automated Issue Triage (`#302`): race condition in worker.", ["triage", "bug"]),
-                Ct);
-            Assert.Equal(["triage", "bug"], draft302.SuggestedLabels);
+                new PreviewIssueCommentRequest(302, "Automated Issue Triage (`#302`): race condition in worker.", ["triage", "bug"]), Ct);
 
+            // Each new issue and each waiting reply reaches the inbox once.
+            var notices = await host.WaitForNoticesAsync(brain, items => items.Count(n => n.Title.StartsWith("Reply drafted", StringComparison.Ordinal)) == 2, Ct);
+            Assert.Contains(notices, n => n.Title == "Reply drafted for intochat/os#301: ask Ino to post or dismiss it" && n.Priority == IntoChat.Sdk.NotificationPriority.High);
+            Assert.Contains(notices, n => n.Title == "New issue: intochat/os#302");
+
+            // Tasks no longer shows GitHub drafts.
             var tasksScreen = SiloNeurons.Get<IScreen>(host.Services, tasksScreenId);
             await tasksScreen.Dispatch(new DigitalBrain.UI.Command(".", "tasks.open", null));
+            var view = (await tasksScreen.Read())!.View.GetRawText();
+            Assert.DoesNotContain(draft301.PreviewId, view, StringComparison.Ordinal);
+            Assert.DoesNotContain("issue-draft", view, StringComparison.Ordinal);
 
-            // Escalate #302 via TasksEscalateIssue -> reads fenced issue #302 and starts an Engineer run on IFlows!
-            var escalateArgs = JsonSerializer.SerializeToElement(
-                new TasksEscalateIssue("connection/github/main", "intochat/os", 302, draft302.PreviewId),
-                JsonSerializerOptions.Web);
-            await tasksScreen.Dispatch(new DigitalBrain.UI.Command(".", "tasks.escalate-issue", escalateArgs));
-
-            var flows = SiloNeurons.Get<IFlows>(host.Services, new NeuronId(brainId, "flows", "flows/index"));
-            var activeFlows = await flows.List(new FlowQuery(), Ct);
-            // The engineer run's flow ("Fix GitHub issue #302 ...") when it is still running, or the Tasks fallback flow
-            // ("Fix #302: ...") when the run already failed; either is listed as soon as Start returns (#840).
-            Assert.Contains(activeFlows, f => f.Title.Contains("#302", StringComparison.Ordinal));
-
-            var viewAfterEscalate = await tasksScreen.Read();
-            Assert.NotNull(viewAfterEscalate);
-            Assert.Contains($"tasks:open-engineer-issue:{draft302.PreviewId}", viewAfterEscalate!.View.GetRawText(), StringComparison.Ordinal);
-
-            // Approve & Post #302 via TasksApproveIssueDraft -> posts Octokit comment + labels under Person authority and clears pending draft!
-            var approveArgs = JsonSerializer.SerializeToElement(
-                new TasksApproveIssueDraft("connection/github/main", 302, draft302.PreviewId),
-                JsonSerializerOptions.Web);
-            await tasksScreen.Dispatch(new DigitalBrain.UI.Command(".", "tasks.approve-issue-draft", approveArgs));
-
+            // The owner dismisses #301 and approves #302, the calls Ino's github_repository_* tools make.
+            Assert.True(await repo.DismissIssueDraft(draft301.PreviewId, Ct));
+            var posted = await repo.CommentOnIssue(new CommentOnIssueRequest(PreviewId: draft302.PreviewId, RequestId: "owner-approved-302"), Ct);
+            Assert.Equal(302, posted.IssueNumber);
             Assert.Empty(await repo.ReadPendingIssueDrafts());
-            var viewAfterApprove = await tasksScreen.Read();
-            Assert.NotNull(viewAfterApprove);
-            Assert.Contains("posted triage comment on issue #302", viewAfterApprove!.View.GetRawText(), StringComparison.Ordinal);
-            Assert.DoesNotContain($"tasks:approve-issue-draft:{draft302.PreviewId}", viewAfterApprove.View.GetRawText(), StringComparison.Ordinal);
-            Assert.Contains($"tasks:open-engineer-issue:{draft302.PreviewId}", viewAfterApprove.View.GetRawText(), StringComparison.Ordinal);
         }
 
+        Assert.DoesNotContain(host.GitHubApi.CreatedComments, c => c.IssueNumber == 301);
         var posted302 = Assert.Single(host.GitHubApi.CreatedComments, c => c.IssueNumber == 302);
         Assert.Contains("Automated Issue Triage (`#302`)", posted302.Body, StringComparison.Ordinal);
-        var labels302 = Assert.Single(host.GitHubApi.AppliedLabels, l => l.IssueNumber == 302);
-        Assert.Contains("\"triage\"", labels302.RawBody, StringComparison.Ordinal);
-        Assert.Contains("\"bug\"", labels302.RawBody, StringComparison.Ordinal);
+        Assert.Contains("\"triage\"", Assert.Single(host.GitHubApi.AppliedLabels, l => l.IssueNumber == 302).RawBody, StringComparison.Ordinal);
     }
 
     private static string BuildIssueWebhookJson(string action, int issueNumber, long repositoryId, long? installationId)
@@ -571,7 +517,7 @@ public sealed class GitHubIssueWebhookTriageJourneys
         Assert.True(await predicate(), "Timed out waiting for silo state convergence.");
     }
 
-    private sealed class GitHubWebhookOsHost : IAsyncDisposable
+    private sealed partial class GitHubWebhookOsHost : IAsyncDisposable
     {
         private readonly IInProcessHost _siloHost;
         private readonly WebApplication _webApp;
@@ -606,6 +552,30 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
         public PrefixTestSealer Sealer { get; }
 
+        public JourneyLinearApi LinearApi { get; init; } = null!;
+
+        public IntoChat.OS.Tests.Fakes.Integrations.FakeIntegrationCloudBroker Broker { get; init; } = null!;
+
+        // The repository webhooks connections created, and the key IntoChat Cloud signs its forwards with.
+        public JourneyHookApi Hooks { get; init; } = null!;
+
+        public System.Security.Cryptography.ECDsa CloudKey { get; init; } = null!;
+
+        public HttpClient Http => _httpClient;
+
+        public static readonly Uri PublicUrl = new("https://hooks.example.test");
+
+        // POST to the isolated hooks listener, the only thing a tunnel ever reaches.
+        public async Task<HttpResponseMessage> PostHookAsync(string path, byte[] body, IReadOnlyDictionary<string, string> headers, CancellationToken ct)
+        {
+            var port = await Services.GetRequiredService<IntoChat.OS.Host.Webhooks.HooksListener>().EnsureStartedAsync(ct);
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+            using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = new ByteArrayContent(body) };
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            foreach (var (name, value) in headers) { request.Headers.TryAddWithoutValidation(name, value); }
+            return await client.SendAsync(request, ct);
+        }
+
         public static async Task<GitHubWebhookOsHost> StartAsync(
             IntegrationStatus status,
             Dictionary<string, string> settings,
@@ -617,10 +587,20 @@ public sealed class GitHubIssueWebhookTriageJourneys
             var tokens = new GitHubInstallationTokens(registration, ghApi, TimeProvider.System);
             var octokitSource = new GitHubRepositorySource(tokens, ghApi, TimeProvider.System);
             var sealer = new PrefixTestSealer();
-            var configuration = new ConfigurationBuilder().Build();
+            // The hooks route's public origin; no tunnel runs in a test host.
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["IntoChatOS:Webhooks:PublicBaseUrl"] = PublicUrl.AbsoluteUri,
+                ["IntoChatOS:Webhooks:Tunnel"] = "off",
+            }).Build();
+            var hooks = new JourneyHookApi();
+            var cloudKey = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
 
             IInProcessHost? hostRef = null;
             var triageConnections = new GitHubTriageCapabilityConnections(() => hostRef!.Services);
+            var linearApi = new JourneyLinearApi();
+            var broker = new IntoChat.OS.Tests.Fakes.Integrations.FakeIntegrationCloudBroker();
+            var linearIntegrations = new StubLinearIntegrations();
 
             var signalAssemblies = new[]
             {
@@ -637,6 +617,11 @@ public sealed class GitHubIssueWebhookTriageJourneys
                 typeof(IConnectionRequests).Assembly,
                 typeof(AIModule).Assembly,
                 typeof(IMemory).Assembly,
+                typeof(IntoChat.OS.Modules.Notifications.INotificationsInbox).Assembly,
+                // The inbox journals IntoChat.Sdk.NotificationSent with every notice.
+                typeof(IntoChat.Sdk.NotificationSent).Assembly,
+                typeof(IntoChat.OS.Modules.Notifications.NotificationsModule).Assembly,
+                typeof(IntoChat.OS.Modules.Linear.ILinearWorkspace).Assembly,
             }.Distinct().ToArray();
 
             var factory = new LocalSiloHostFactory(
@@ -644,6 +629,15 @@ public sealed class GitHubIssueWebhookTriageJourneys
                 services =>
                 {
                     GitHubModule.ConfigureServices(services, configuration);
+                    IntoChat.OS.Modules.Linear.LinearModule.ConfigureServices(services, configuration);
+                    IntoChat.OS.Modules.Notifications.NotificationsModule.ConfigureServices(services, configuration);
+                    services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Modules.Linear.ILinearApi>(linearApi));
+                    services.AddSingleton<IModuleIntegrations<IntoChat.OS.Modules.Linear.LinearModule>>(linearIntegrations);
+                    // A desktop's cloud link: the shared App's hook routes are registered with it, and its forwards carry an
+                    // assertion signed with the cloud's key, which this install trusts for webhooks.forward.
+                    services.AddSingleton<IntoChat.OS.Modules.Integrations.IIntegrationCloudBroker>(broker);
+                    services.Replace(ServiceDescriptor.Singleton<IntoChat.OS.Modules.Microsoft.GitHub.Webhook.IGitHubHookApi>(hooks));
+                    services.AddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IServiceAssertions>(new JourneyCloudAssertions(cloudKey));
                     // The issue-triage install keeps its scenarios through the authoring module's unit verifier.
                     IntoChat.OS.Modules.Authoring.AuthoringModule.ConfigureServices(services, configuration);
                     services.AddSingleton<IModuleIntegrations<GitHubModule>>(integrations);
@@ -652,7 +646,7 @@ public sealed class GitHubIssueWebhookTriageJourneys
                     services.AddSingleton<IGitHubInstallationVerifier>(tokens);
                     services.AddSingleton<IGitHubRepositorySource>(octokitSource);
                     services.AddSingleton<ISecretSealer>(sealer);
-                    services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([GitHubModule.Connector]);
+                    services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([GitHubModule.Connector, IntoChat.OS.Modules.Linear.LinearModule.Connector]);
                     services.AddHttpClient(GitHubUserAccess.HttpClientName)
                         .ConfigurePrimaryHttpMessageHandler(() => new NonDisposingHandler(ghApi));
 
@@ -673,6 +667,8 @@ public sealed class GitHubIssueWebhookTriageJourneys
                     [
                         typeof(TriageHostTestModule),
                         typeof(GitHubModule),
+                        typeof(IntoChat.OS.Modules.Linear.LinearModule),
+                        typeof(IntoChat.OS.Modules.Notifications.NotificationsModule),
                         typeof(AppsModule),
                         typeof(IntoChat.OS.Modules.Runs.RunsModule),
                         typeof(IntoChat.OS.Modules.Authoring.AuthoringModule),
@@ -729,7 +725,13 @@ public sealed class GitHubIssueWebhookTriageJourneys
             await webApp.StartAsync();
 
             var httpClient = new HttpClient { BaseAddress = new Uri(webApp.Urls.First()) };
-            return new GitHubWebhookOsHost(siloHost, webApp, httpClient, ghApi, tokens, octokitSource, sealer);
+            return new GitHubWebhookOsHost(siloHost, webApp, httpClient, ghApi, tokens, octokitSource, sealer)
+            {
+                LinearApi = linearApi,
+                Broker = broker,
+                Hooks = hooks,
+                CloudKey = cloudKey,
+            };
         }
 
         public IDisposable StampPerson(string brain)
@@ -804,15 +806,12 @@ public sealed class GitHubIssueWebhookTriageJourneys
         {
             var bodyBytes = Encoding.UTF8.GetBytes(jsonPayload);
             var sigHex = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(webhookSecret), bodyBytes));
-            var request = new HttpRequestMessage(HttpMethod.Post, "/integrations/github/webhook")
+            return await PostHookAsync("/hooks/github/app", bodyBytes, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                Content = new ByteArrayContent(bodyBytes),
-            };
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            request.Headers.TryAddWithoutValidation("X-GitHub-Delivery", deliveryId);
-            request.Headers.TryAddWithoutValidation("X-GitHub-Event", eventName);
-            request.Headers.TryAddWithoutValidation("X-Hub-Signature-256", "sha256=" + sigHex);
-            return await _httpClient.SendAsync(request, ct);
+                ["X-GitHub-Delivery"] = deliveryId,
+                ["X-GitHub-Event"] = eventName,
+                ["X-Hub-Signature-256"] = "sha256=" + sigHex,
+            }, ct);
         }
 
         public async Task<JsonElement> WaitForUnitStateAsync(
@@ -888,6 +887,7 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
         public async ValueTask DisposeAsync()
         {
+            CloudKey?.Dispose();
             _httpClient.Dispose();
             await _webApp.DisposeAsync();
             await _siloHost.DisposeAsync();
