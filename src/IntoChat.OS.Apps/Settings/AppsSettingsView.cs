@@ -106,7 +106,7 @@ internal static class AppsSettingsView
             line: tile?.Description,
             backLabel: "Apps",
             back: Sends(new SettingsGoBack()),
-            meta: page?.Status is { Length: > 0 } status ? new Badge(status, page.StatusTone, Word: true) : null,
+            meta: page?.Status is { Length: > 0 } status ? new Badge(status, page.StatusTone) { Word = true } : null,
             trailing: Button("Open app", "external-link")
                 .Key($"apps:open-{appId}")
                 .Small()

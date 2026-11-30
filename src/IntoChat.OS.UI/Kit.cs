@@ -337,7 +337,7 @@ public static class Kit
         => Ui.ThreadRow(key, title, icon, command, preview, active, unread, working, pinned);
 
     /// <summary>A status as an icon and a word (a <see cref="Badge"/> drawn as a word), never a coloured dot; the tone picks the icon.</summary>
-    public static Badge StatusWord(StatusKind kind, string label) => new(label, StatusLook(kind).Tone, Word: true);
+    public static Badge StatusWord(StatusKind kind, string label) => new(label, StatusLook(kind).Tone) { Word = true };
 
     /// <summary>The command that brings <paramref name="signal"/> to the <c>[On]</c> reaction of the view's own neuron ("."), for a node that takes a <see cref="Command"/>.</summary>
     public static Command Sends<TSignal>(TSignal signal) where TSignal : DigitalBrain.Signal => DigitalBrain.ScreenCommands.Sends(signal);

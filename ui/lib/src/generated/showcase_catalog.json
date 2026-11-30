@@ -259,7 +259,7 @@
       {
         "name": "word",
         "type": "bool",
-        "default": false
+        "default": null
       }
     ],
     "state": [],
