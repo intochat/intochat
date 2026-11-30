@@ -140,18 +140,18 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         Assert.Contains("session-squad-fav-squad", json, StringComparison.Ordinal);
         Assert.Contains("session-pinned-fav-pin", json, StringComparison.Ordinal);
         Assert.Contains("Pinned", json, StringComparison.Ordinal);
-        Assert.Contains("Squads & Projects", json, StringComparison.Ordinal);
+        Assert.Contains("folder-Projects", json, StringComparison.Ordinal);
         Assert.Contains("Friends & Rooms", json, StringComparison.Ordinal);
         Assert.Contains(InoArcSidebar.AddFriendKey, json, StringComparison.Ordinal);
         Assert.Contains("Today", json, StringComparison.Ordinal);
-        Assert.Contains("History (1)", json, StringComparison.Ordinal);
+        Assert.Contains("Earlier", json, StringComparison.Ordinal);
         Assert.Contains("New chat", json, StringComparison.Ordinal);
         Assert.Contains("New squad", json, StringComparison.Ordinal);
         Assert.Contains("New encrypted room", json, StringComparison.Ordinal);
         Assert.Contains("Invite / redeem friend code", json, StringComparison.Ordinal);
         Assert.Contains("New specialist", json, StringComparison.Ordinal);
-        Assert.Contains("CrossBrainShared · E2EE", json, StringComparison.Ordinal);
-        Assert.Contains("@Ino · Room only", json, StringComparison.Ordinal);
+        Assert.Contains("End-to-end encrypted", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("CrossBrainShared", json, StringComparison.Ordinal);
         Assert.Contains("Pinned Apps", json, StringComparison.Ordinal);
         Assert.Contains("alice/apps/room.checklist/view", json, StringComparison.Ordinal);
     }

@@ -141,7 +141,7 @@ public sealed class SettingsAppFacts
         (string Section, string SubPage, string ChildKey, string ExpectedMarker)[] subPages =
         [
             ("apps", "ino", "apps", "apps:open-ino"),
-            ("apps", "memory", "apps", "Ino Memory Store"),
+            ("apps", "memory", "apps", "apps-memory"),
             ("connections", "google_drive", "connections", "ConnectionPage \\u00B7 google_drive"),
             ("team", "astrid", "workspace", "PersonPage \\u00B7 astrid"),
             ("models", "local-server", "models", "Ollama Local Server"),
@@ -631,7 +631,7 @@ public sealed class SettingsAppFacts
         Assert.Equal("English", general.Language);
         Assert.Equal("UTC", general.TimeZone);
         Assert.Equal("17 Oct 2026", general.DateFormat);
-        Assert.Equal("fluent-acrylic", general.StylePreset);
+        Assert.Equal("warm-paper", general.StylePreset);
         Assert.Equal("dark", general.Theme);
     }
 
