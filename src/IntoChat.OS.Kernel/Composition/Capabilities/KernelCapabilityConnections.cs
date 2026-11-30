@@ -50,7 +50,6 @@ public static class KernelCapabilities
         builder.Services.AddSecretsCapability<DigitalBrain.Identity.Local.Vault.LocalVaultPort>();
         IntoChat.OS.Modules.Identity.Directory.OsDirectoryHosting.AddOsDirectoryPort(builder.Services);
         builder.Services.AddIdentityCapability<IntoChat.OS.Modules.Identity.Directory.EphemeralDirectoryPort>();
-        builder.Services.TryAddSingleton<IntoChat.OS.Kernel.Composition.Registry.IRegistryBroker, IntoChat.OS.Kernel.Composition.Registry.RegistryBroker>();
         return builder;
     }
 }

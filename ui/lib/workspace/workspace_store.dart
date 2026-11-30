@@ -99,7 +99,6 @@ final class WorkspaceLocalPreferences implements LocalPreferences {
       PreferenceStore.localReducedMotion =>
         settings.reducedMotion ? 'on' : 'off',
       PreferenceStore.localDefaultModel => settings.defaultModelProfile,
-      _ => null,
     };
   }
 
@@ -117,8 +116,6 @@ final class WorkspaceLocalPreferences implements LocalPreferences {
         settings.reducedMotion = value == 'on';
       case PreferenceStore.localDefaultModel:
         settings.defaultModelProfile = value.isEmpty ? null : value;
-      default:
-        throw ArgumentError.value(store, 'store', 'Not a device preference.');
     }
     await this.store.save();
     if (this.store.persistenceError case final String error) {
