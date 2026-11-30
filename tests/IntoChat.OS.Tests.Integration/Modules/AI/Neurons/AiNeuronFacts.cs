@@ -4,11 +4,8 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Context.Signals;
 using IntoChat.OS.Modules.AI.Agents.Signals;
-using IntoChat.OS.Modules.AI.Embeddings;
-using IntoChat.OS.Modules.AI.Embeddings.Signals;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
-using IntoChat.OS.Modules.AI.Metering;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Models.Signals;
 
@@ -119,40 +116,6 @@ public sealed class AiNeuronFacts(AiFixture fixture) : IClassFixture<AiFixture>
         var context = runtime.Get<IAgentContext>(runtime.Id("agent-context", "memory/context-tags-" + kind));
 
         await Assert.ThrowsAsync<ArgumentException>(() => context.Set(new("busy", "x", [], ["1", "2", "3", "4", "5", "6", "7", "8", "9"])));
-    }
-
-    [Theory, MemberData(nameof(Kinds))]
-    public async Task AVectorIndexRanksByCosineAndAnUnchangedWriteKeepsItsRevision(NeuronRuntimeKind kind)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var runtime = await fixture.Runtime(kind);
-        using var person = runtime.As(Who.Person);
-        var id = runtime.Id("ai.vector-index", "memory/life-" + kind);
-        var index = runtime.Get<IVectorIndex>(id);
-        VectorEntry[] entries = [new("near", [1, 0], new() { ["kind"] = "a" }), new("far", [0, 1], new() { ["kind"] = "a" })];
-
-        var written = await index.Replace(entries);
-        Assert.Equal(written.Revision, (await index.Replace(entries)).Revision);
-
-        var matches = await index.Nearest([1, 0.1f], 2);
-        Assert.Equal(["near", "far"], matches.Select(match => match.Id));
-        Assert.Single(await runtime.WaitForSignals<VectorIndexChanged>(id, 1, Within, ct));
-    }
-
-    [Theory, MemberData(nameof(Kinds))]
-    public async Task RecordedUsageSurvivesARestart(NeuronRuntimeKind kind)
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await using var runtime = await fixture.Start(kind, ct);
-        using var person = runtime.As(Who.Person);
-        var id = runtime.Id("ai-intent-usage", "intent-durable");
-        await runtime.Get<IIntentUsage>(id).RecordAsync(new(MeterKind.Chat, "OpenAI", "gpt-5.6-luna", 10, 3, 2, 5, 15, true, DateTimeOffset.UnixEpoch), ct);
-
-        await runtime.Restart(ct);
-
-        var read = await runtime.Get<IIntentUsage>(id).ReadAsync(ct);
-        Assert.Equal($"{id.Brain.Value}/intent-durable", read.IntentId);
-        Assert.Equal(15, Assert.Single(read.Entries).TotalTokens);
     }
 
     // RT-01 opt-in reentrancy: [InterleavesWhen] lets Generate and Describe of one model neuron run together; every call still

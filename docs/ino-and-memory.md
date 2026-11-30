@@ -34,13 +34,13 @@ The tools come only from the contracts in the agent definition. A context entry 
 
 A context is a neuron with the `IAgentContext` contract. It holds named text entries. Each entry records who wrote it and with what trust.
 
-Ino lists nine contexts, each under the key `context/` plus a name:
+Ino lists ten contexts, each under the key `context/` plus a name. Besides `working.memory` and `session.journal`, they are:
 
 | Name | What it holds |
 | --- | --- |
 | `user.profile` | Who you are: name, language, time zone, date format. Written from your settings. |
 | `conversation.summary` | A summary of earlier conversation, written by the agent when the transcript is shortened. |
-| `conversation.inference`, `conversation.inference.tone` | What has been inferred about the conversation. `ToneObserverNeuron` writes the tone. |
+| `conversation.inference` | What has been inferred about the conversation, such as your model and temperature settings. |
 | `apps.capabilities` | What the apps in the brain can do. |
 | `security.posture` | The brain's security posture. An interrupt entry written by you or the platform stops Ino from starting flows; tagged cancel-flows, it also cancels Ino's running flows. |
 | `ui.focus`, `ui.state` | What you are looking at. `IFocus` writes the focus when Ino points you at something. |
