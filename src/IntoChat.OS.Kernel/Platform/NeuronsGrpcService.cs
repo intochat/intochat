@@ -116,6 +116,74 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         }
     }
 
+    // A named script's signals from the brain journal, after the position its cursor keeps. The journal is the buffer: the
+    // stream waits on the client (gRPC flow control) instead of dropping, and a reconnect continues from the cursor. The cursor
+    // is read and moved through the gate, so a script the person has not granted its cursor is refused before any signal, and
+    // a signal reaches it only from a publisher it is granted to call.
+    public override async Task Follow(FollowRequest request, IServerStreamWriter<SignalEnvelope> responseStream, ServerCallContext context)
+    {
+        var caller = await BrainCall.Enter(context, request.BrainId);
+        using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
+        if (string.IsNullOrWhiteSpace(request.Script) || request.SignalAliases.Count == 0)
+        { throw new RpcException(new Status(StatusCode.InvalidArgument, "Name the script and at least one signal alias.")); }
+        var ct = context.CancellationToken;
+        var cursor = typeof(IntoChat.OS.Modules.Apps.Scripts.IScriptCursor).FullName!;
+        var aliases = request.SignalAliases.ToHashSet(StringComparer.Ordinal);
+        var key = IntoChat.OS.Modules.Apps.Scripts.IScriptCursor.Key(request.BrainId, request.Script);
+        try
+        {
+            // A script hears only publishers it may call: the gate's own grant rules, asked once per publisher.
+            var heard = new Dictionary<string, bool>(StringComparer.Ordinal);
+            async Task<bool> MayHear(string publisher)
+            {
+                if (heard.TryGetValue(publisher, out var known)) { return known; }
+                var allowed = DigitalBrain.NeuronId.TryParse(publisher, out var id);
+                try
+                {
+                    foreach (var stage in services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>())
+                    { await stage.AdmitAsync(id, new(typeof(DigitalBrain.Signal), "Follow", default, ReadOnly: true), ct); }
+                }
+                catch (UnauthorizedAccessException) { allowed = false; }
+                return heard[publisher] = allowed;
+            }
+            var journal = services.GetService<IBrainJournalWriter>() ?? throw new NotSupportedException("This host keeps no brain journal.");
+            await journal.Claim(request.BrainId, ct);
+            var position = (await surface.Call(cursor, key, "Position", "{}", ct))?.GetInt64() ?? 0;
+            if (position == 0)
+            {
+                // A script's first connection starts at the brain's present: it is not handed the brain's whole history.
+                position = (await journal.ReadSince(request.BrainId, 0, 1, ct)).Last;
+                await surface.Call(cursor, key, "Ack", $$"""{"position":{{position}}}""", ct);
+            }
+            while (!ct.IsCancellationRequested)
+            {
+                var page = await journal.ReadSince(request.BrainId, position, FollowPage, ct);
+                if (page.Floor > position) { throw new RpcException(new Status(StatusCode.DataLoss, $"The signals after {position} were trimmed; the journal holds from {page.Floor}.")); }
+                foreach (var entry in page.Signals)
+                {
+                    if (aliases.Contains(entry.Type) && await MayHear(entry.Publisher))
+                    {
+                        await responseStream.WriteAsync(new SignalEnvelope
+                        {
+                            Source = request.Script,
+                            Type = entry.Type,
+                            Publisher = entry.Publisher,
+                            Sequence = entry.Position,
+                            Payload = ByteString.CopyFrom(entry.Json.Span),
+                            ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                        }, ct);
+                    }
+                    position = entry.Position;
+                }
+                if (page.Signals.Count < FollowPage) { await Task.Delay(FollowIdle, ct); }
+            }
+        }
+        catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    private const int FollowPage = 256;
+    private static readonly TimeSpan FollowIdle = TimeSpan.FromMilliseconds(50);
+
     // The retained last signal of each type first, then live ones. Only [Signal] records are
     // published by a plain neuron; a gap is sent as nothing, because a change signal only tells the view to read again.
     private async Task PlainPump(DigitalBrain.NeuronId id, string key, Type[] wanted, ChannelWriter<SignalEnvelope> writer, CancellationToken ct)

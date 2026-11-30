@@ -715,6 +715,23 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
                 comments.Add(new GitHubReviewComment(idProp.GetInt64(), author, body, path, line, Timestamp(item, "created_at")));
             }
 
+            // Submitted reviews too, every page (their bodies, no path): a caller that marks its reviews can see what it posted.
+            // Past 30 pages the list is unknown (null), never read as "no review".
+            for (var pageNumber = 1; ; pageNumber++)
+            {
+                var reviews = await GetAsync(repository, $"{repository.RepositoryPath}/pulls/{number}/reviews?per_page=100&page={pageNumber}", token).ConfigureAwait(false);
+                if (reviews.Json.ValueKind != JsonValueKind.Array || reviews.HasNext && pageNumber == 30) { return null; }
+                foreach (var item in reviews.Json.EnumerateArray())
+                {
+                    if (item.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.Number && OptionalString(item, "body") is { Length: > 0 } body)
+                    {
+                        var author = item.TryGetProperty("user", out var user) && user.ValueKind == JsonValueKind.Object ? OptionalString(user, "login") ?? "reviewer" : "reviewer";
+                        comments.Add(new GitHubReviewComment(idProp.GetInt64(), author, body, null, null, Timestamp(item, "submitted_at")));
+                    }
+                }
+                if (!reviews.HasNext) { break; }
+            }
+
             return comments.ToArray();
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
