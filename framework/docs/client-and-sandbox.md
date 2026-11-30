@@ -19,6 +19,7 @@ The runtime stamps the caller. The proxy never does.
 - `JournalTailEndpoints.Map(endpoints)` maps `GET /brains/{brainId}/journal/tail`: a server-sent event stream of the brain journal.
 - A module adds its own routes with `IModuleHttpSurface`. The host maps them with `MapModuleHttpSurfaces()`. Every route needs an authenticated caller unless it opts out.
 - `ISessionIssuer` writes and clears the session cookie. `SessionPrincipal.Create` builds the cookie principal.
+- `WebhookGate` decides one webhook delivery to `POST /hooks/{connector}/{hook}`: the connection's own HMAC secret, or a service assertion for `webhooks.forward` from a trusted issuer that forwards the original delivery. `IPublicIngress` is the public base URL hooks are registered under.
 
 See `src/DigitalBrain.Runtime.Http/README.md`.
 

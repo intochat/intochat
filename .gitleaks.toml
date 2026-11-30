@@ -4,7 +4,7 @@
 useDefault = true
 
 [allowlist]
-description = "Azurite well-known development storage key, Azure built-in RBAC role GUIDs, Auth test hashing keys, and Identity grant test fixtures, and neuron key paths the generic rule mistakes for keys"
+description = "Azurite well-known development storage key, Azure built-in RBAC role GUIDs, Auth test hashing keys, and Identity grant test fixtures, neuron key paths the generic rule mistakes for keys, and the webhook golden vectors"
 commits = [
   "5947a731031e53c66a41b720fd6331510e7d6338",
   "16f94509427027c713ba9fa8979d23d31135771d",
@@ -21,6 +21,8 @@ paths = [
   '''tests/IntoChat\.OS\.Tests\.Integration/Modules/AI/Agents/AgentNeuronFacts\.cs''',
   '''(framework/)?src/DigitalBrain\.Analyzers\.CodeFixes/Fixes\.cs''',
   '''(framework/)?tests/DigitalBrain\.Capabilities\.Connections\.Tests\.Unit/AdversarialConnectionsChallengeFacts\.cs''',
+  # Webhook golden vectors: a forwarded delivery's service assertion signed by a throwaway test key, and fake HMAC secrets.
+  '''framework/src/DigitalBrain\.Runtime\.Http/Webhooks/WebhookGoldenVectors\.json''',
 ]
 regexes = [
   '''(?i)Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==''',

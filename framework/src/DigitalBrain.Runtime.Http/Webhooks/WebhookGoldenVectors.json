@@ -1,0 +1,39 @@
+{
+  "schemes": [
+    {
+      "connector": "github",
+      "secret": "golden-vector-github-secret-not-a-credential",
+      "body": "{\"action\":\"opened\",\"issue\":{\"number\":7,\"title\":\"Golden vector issue\"},\"repository\":{\"id\":424242,\"full_name\":\"example-org/example-repo\"},\"installation\":{\"id\":31337}}",
+      "header": "sha256=7422574d35ba365861d17083b68d197df1bf514b6c2ebc81edede2898a4aafe0"
+    },
+    {
+      "connector": "linear",
+      "secret": "golden-vector-linear-secret-not-a-credential",
+      "body": "{\"action\":\"create\",\"type\":\"Issue\",\"data\":{\"id\":\"golden-issue\",\"identifier\":\"ENG-7\",\"title\":\"Golden vector issue\"},\"webhookId\":\"golden-webhook\",\"webhookTimestamp\":1796083200000,\"createdAt\":\"2026-12-01T00:00:00.000Z\"}",
+      "header": "148d7a3d6ace6df6bd70adf7803791470cd92572c987390e0a41e7af9f42cf88"
+    }
+  ],
+  "forwarded": {
+    "hookUrl": "https://hooks.example.test/hooks/github/0123456789abcdef0123456789abcdef",
+    "audience": "https://hooks.example.test",
+    "issuer": "intochat-cloud",
+    "issuerKey": {
+      "kty": "EC",
+      "crv": "P-256",
+      "x": "XmZqcmmRDCLpQmO_lC2N0T_NnRXzGWwnZ42IXr3AeDM",
+      "y": "aNezxSOjK3O5E9nJZfHssNbCCQ4JiSx4uAAAr2s0Lpg"
+    },
+    "brain": "golden-brain",
+    "clock": "2026-12-01T00:00:00Z",
+    "body": "{\"action\":\"opened\",\"issue\":{\"number\":7,\"title\":\"Golden vector issue\"},\"repository\":{\"id\":424242,\"full_name\":\"example-org/example-repo\"},\"installation\":{\"id\":31337}}",
+    "headers": {
+      "Content-Type": "application/json",
+      "X-GitHub-Event": "issues",
+      "X-GitHub-Delivery": "00000000-0000-4000-8000-000000000007",
+      "X-GitHub-Hook-Installation-Target-ID": "31337",
+      "X-GitHub-Hook-Installation-Target-Type": "integration",
+      "Authorization": "Service eyJhbGciOiJFUzI1NiIsInR5cCI6InNlcnZpY2UiLCJraWQiOiJpbnRvY2hhdC1jbG91ZCJ9.eyJpc3MiOiJpbnRvY2hhdC1jbG91ZCIsImF1ZCI6Imh0dHBzOi8vaG9va3MuZXhhbXBsZS50ZXN0IiwiZXhwIjoxNzk2MDgzMjMwLCJqdGkiOiJnb2xkZW4tanRpLTAwMDEiLCJvcCI6IndlYmhvb2tzLmZvcndhcmQiLCJyZXEiOiJDUXBBUDA5a0xtRVYwX2t4WVVnWm5UWUlJQkVVa3JFMGo4U05WN1VpbHFvIiwic3ViIjoiZ29sZGVuLWJyYWluIn0.ZdJBFg4rH3BGcsfTIb5x3ELiX1Lmp2sNMeQjniwDZUwXlYlMkflJIKIqJTkW-R4aMYQRjJDy3zUbmozElPH5aA"
+    },
+    "assertionId": "golden-jti-0001"
+  }
+}
