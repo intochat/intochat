@@ -1289,6 +1289,7 @@ internal sealed class ConversationNeuron(
 
                                 var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, [.. newEntries]);
                                 storeCount++;
+                                // A turn that hands off does not end here: its hand-off run follows it on this conversation.
                                 await Persist(State with
                                 {
                                     Log = nextLog,
@@ -1296,7 +1297,6 @@ internal sealed class ConversationNeuron(
                                     Replacing = null,
                                     Runs = Keep(State.Runs, turnState.Run),
                                     HandoffLimitNotice = handoffLimitNotice ?? State.HandoffLimitNotice,
-                                // A turn that hands off does not end here: its hand-off run follows it on this conversation.
                                 }, ends: handoffTarget is null ? activeRun : null);
                                 postCommitSummary = summarized ? nextSummary : null;
                                 postCommitUserText = turnState.Run.UserText;
