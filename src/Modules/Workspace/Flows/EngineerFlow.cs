@@ -45,7 +45,9 @@ internal sealed partial class EngineerFlow(
     IRoslyn? diffReviewer = null,
     IModelRoleClients? modelRoles = null,
     EngineerSpecialistOptions? specialistOptions = null,
-    AgentStepOptions? agentOptions = null) : Flow<EngineerRun>, IFlowStarter, IEngineerFlow
+    AgentStepOptions? agentOptions = null,
+    DigitalBrain.Access.EdgeAuthority? edge = null,
+    IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient? identity = null) : Flow<EngineerRun>, IFlowStarter, IEngineerFlow
 {
     public const string Alias = IEngineerRuns.EngineerFlow;
     public const string ConfirmationKind = "engineer.publish";
@@ -90,6 +92,11 @@ internal sealed partial class EngineerFlow(
         if (run.Verification.SkipsAny)
         {
             run = run.WithVerificationSkippedBy(DigitalBrain.Access.CallerRules.ActsFor(caller) ?? "kernel");
+        }
+
+        if (caller?.For is { } person)
+        {
+            run = run.WithActsFor(person);
         }
 
         await Start(title, owner, parentFlowId, run).ConfigureAwait(true);
@@ -809,6 +816,10 @@ internal sealed partial class EngineerFlow(
     {
         var seat = SeatNeuron(candidate);
         await Context.Wires.Ensure<ConversationChanged>(seat).ConfigureAwait(true);
+        // Every seat turn, whatever entered this neuron (a request, a resume, an activation, a reminder), runs for the run's own
+        // person: a caller on behalf of that person, via this flow, so the provenance shows the delegation.
+        var onBehalf = await OnBehalfOfOwnerAsync(inner).ConfigureAwait(true);
+        using var delegated = edge?.Enter(onBehalf);
         var conversation = Context.Get<IConversation>(seat);
         await conversation.Seat(SeatId, EngineerSpecialist.For(Id.Key, candidate, inner.Instances.Length, model)).ConfigureAwait(true);
         var before = await conversation.Read().ConfigureAwait(true);
@@ -829,6 +840,29 @@ internal sealed partial class EngineerFlow(
         var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
         var goal = GoalPrompt(inner, candidate);
         return string.IsNullOrWhiteSpace(hydrated.CompactContext) ? goal : goal + "\nShared brain context (<3KB):\n" + hydrated.CompactContext;
+    }
+
+    // The person the seats act for: the one recorded from the kernel-stamped caller that started the run, or, for a run stored
+    // before that was recorded, the brain's verified owner when that owner is the run's kernel-stamped Owner. Nobody else.
+    private async Task<DigitalBrain.Access.Caller> OnBehalfOfOwnerAsync(EngineerRun inner)
+    {
+        var authority = edge ?? throw new UnauthorizedAccessException("No edge authority is hosted here: an engineering run cannot seat @engineer for its person.");
+        DigitalBrain.Access.Actor.Person? person = null;
+        if (inner.ActsForPrincipal is { Length: > 0 } principal && inner.ActsForAccount is { Length: > 0 } account
+            && string.Equals(principal, State.Owner, StringComparison.Ordinal))
+        {
+            person = new DigitalBrain.Access.Actor.Person(principal, account);
+        }
+        else if (identity is not null
+            && await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners.VerifiedOwnerAsync(identity, Id.Brain.Value).ConfigureAwait(true) is { } owner
+            && string.Equals(owner.OwnerPrincipalId, State.Owner, StringComparison.Ordinal))
+        {
+            person = new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId);
+        }
+
+        return person is null
+            ? throw new UnauthorizedAccessException($"Engineering run '{Id.Key}' has no person to act for (its owner is '{State.Owner}').")
+            : authority.OnBehalfOf(person, Id.Brain, via: Id);
     }
 
     private static string GoalPrompt(EngineerRun inner, int candidate)
