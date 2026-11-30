@@ -35,7 +35,7 @@ internal static class EngineerDelegationSummaries
             Backend: EngineerRun.NormalizeBackend(backend) ?? nameof(WorkTreeBackendKind.LocalGit),
             ParallelInstances: Math.Clamp(parallelInstances <= 0 ? 1 : parallelInstances, 1, EngineerRun.MaxParallelInstances),
             Status: FlowStatus.Failed,
-            CurrentStage: "brainstorm-and-plan",
+            CurrentStage: EngineerFlow.Work,
             CompletedStages: [],
             ConfirmationPlanId: null,
             TraceId: null,
@@ -77,10 +77,10 @@ internal static class EngineerDelegationSummaries
         var currentStage = view?.WaitingStep
             ?? view?.Current
             ?? (status == FlowStatus.Completed
-                ? "clean"
+                ? EngineerFlow.PublishStep
                 : head.Steps.FirstOrDefault(s => !completedStages.Contains(s, StringComparer.Ordinal))
                     ?? completedStages.LastOrDefault()
-                    ?? "brainstorm-and-plan");
+                    ?? EngineerFlow.Work);
 
         var parallelInstances = run.Instances.Length > 0
             ? run.Instances.Length
@@ -94,18 +94,21 @@ internal static class EngineerDelegationSummaries
             ? run.RunId
             : NeuronId.TryParse(flowId, out var parsedFlowId) ? parsedFlowId.Key : flowId;
 
-        var awaitingRatification = status == FlowStatus.Waiting
-            && string.Equals(currentStage, "brainstorm-and-plan", StringComparison.Ordinal)
-            && run.RequirePlanRatification
-            && run.RatifiedPlan is not { Ratified: true };
+        // Read from the run's own state, never from a step name: a drafted plan a person has not ratified, or an approval asked
+        // for a commit that is not published yet.
+        var awaitingRatification = status == FlowStatus.Waiting && run.AwaitsPlanRatification;
+        var awaitingApproval = status == FlowStatus.Waiting && !awaitingRatification && run.AwaitsApproval;
 
         var winner = run.SelectedInstance;
         var winningSha = winner?.Commit?.Commit.Value;
+        // While the seats work, the wait's id names the seats, not a confirmation: no plan id is reported then.
         var confirmationPlanId = awaitingRatification
             ? view?.ConfirmationPlanId
-            : status == FlowStatus.Waiting
-                ? (run.Approval?.PlanId ?? view?.ConfirmationPlanId)
-                : (view?.ConfirmationPlanId ?? run.Approval?.PlanId);
+            : awaitingApproval
+                ? run.Approval!.PlanId
+                : status == FlowStatus.Waiting
+                    ? null
+                    : run.Approval?.PlanId;
         var traceId = !string.IsNullOrWhiteSpace(view?.TraceId) ? view!.TraceId : head.TraceId;
 
         var tasksUri = $"neuron://{IntoChat.OS.Host.Primitives.AppRef.Of(brain, "tasks").Key}#{flowId}";
@@ -181,6 +184,7 @@ internal static class EngineerDelegationSummaries
             winningSha,
             confirmationPlanId,
             awaitingRatification,
+            awaitingApproval,
             engineerUri,
             view?.Detail);
 
@@ -352,6 +356,7 @@ internal static class EngineerDelegationSummaries
         string? winningSha,
         string? confirmationPlanId,
         bool awaitingRatification,
+        bool awaitingApproval,
         string engineerUri,
         string? viewDetail)
     {
@@ -378,14 +383,14 @@ internal static class EngineerDelegationSummaries
             return (true, text, ratifyCard);
         }
 
-        if (status == FlowStatus.Waiting && !string.IsNullOrWhiteSpace(confirmationPlanId))
+        if (awaitingApproval && !string.IsNullOrWhiteSpace(confirmationPlanId))
         {
             var branch = winner?.Lease?.BranchName ?? "ino/engineer";
             var filesCount = winner?.Commit?.ChangedFiles.Length ?? 0;
             var sb = new StringBuilder();
             sb.Append(string.Create(
                 CultureInfo.InvariantCulture,
-                $"IntoChat-Engineer run `{flowId}` completed {taskCount} Architect+Critic task(s) across {parallelInstances} parallel `{backend}` worktree(s) (`{run.Harness}`) and is waiting for your approval at `approval-gate`.\n"));
+                $"IntoChat-Engineer run `{flowId}` completed {taskCount} Architect+Critic task(s) across {parallelInstances} parallel `{backend}` worktree(s) (`{run.Harness}`) and is waiting for your approval at `{EngineerFlow.ApprovalGate}`.\n"));
             sb.Append(string.Create(
                 CultureInfo.InvariantCulture,
                 $"- Repository: `{repoSlug}` · Winning branch: `{branch}` · Verified commit: `{winningSha}` ({filesCount} file(s))\n"));
