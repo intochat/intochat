@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Apps.Flows;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
@@ -204,7 +205,7 @@ public sealed class DeviceWorkerFacts
                     Assert.Equal(0, sandbox.StreamingCalls);
                     break;
                 case RemoteSynapseCapabilities.Engineering:
-                    var engineered = tunnel.ResultPayload(id, DeviceWireJson.Default.ConnectedEngineeringResponse)!;
+                    var engineered = tunnel.ResultPayload(id, EngineeringWireJson.Default.ConnectedEngineeringResponse)!;
                     Assert.True(engineered.Ok);
                     Assert.Equal("run-" + id, engineered.RunId);
                     Assert.Equal(harness.MachineId, engineered.ExecutedByMachineId);
@@ -239,7 +240,7 @@ public sealed class DeviceWorkerFacts
                 Assert.Equal(0, sandbox.UnaryExecuteCalls);
                 break;
             default:
-                var engineeringChunks = tunnel.ChunkPayloads(id, DeviceWireJson.Default.EngineeringStreamChunk);
+                var engineeringChunks = tunnel.ChunkPayloads(id, EngineeringWireJson.Default.EngineeringStreamChunk);
                 Assert.Equal("building", engineeringChunks[0].Stage);
                 Assert.True(engineeringChunks[^1].Result!.Ok);
                 Assert.Equal(harness.MachineId, engineeringChunks[^1].Result!.ExecutedByMachineId);

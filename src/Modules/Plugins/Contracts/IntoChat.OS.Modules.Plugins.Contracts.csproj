@@ -5,12 +5,18 @@
     <IsIntoChatOSModule>false</IsIntoChatOSModule>
     <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <PackageId>IntoChat.OS.Modules.Plugins.Contracts</PackageId>
-    <Description>The plugins module's published contracts: GitHub repositories and work trees, Playwright, web search and read, Gmail, Salesforce, ArtCraft, Muncly and Treg.</Description>
+    <Description>The Plugins context's published contracts: MCP tool connections and tool sources, GitHub repositories and work trees, Playwright, web search and read, Gmail, Salesforce, ArtCraft, Muncly and Treg.</Description>
+    <NoWarn>$(NoWarn);CS1591;ORLEANSEXP005</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Stored synapse builds from before #464 name the MCP contracts assembly; its types live here now. -->
+    <AssemblyMetadata Include="DigitalBrain.ReplacesAssembly" Value="IntoChat.OS.Modules.Mcp.Contracts" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../../IntoChat.OS/IntoChat.OS.csproj" />
-    <ProjectReference Include="../../../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="../../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
+    <ProjectReference Include="../../AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
   </ItemGroup>
 </Project>

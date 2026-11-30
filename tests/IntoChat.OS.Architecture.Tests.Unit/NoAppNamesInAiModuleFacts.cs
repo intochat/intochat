@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // The AI module is app-agnostic: no app name and no app-owned context or tool name appears in its sources. An app
-// brings its own vocabulary through the contexts and tools it registers.
+// brings its own vocabulary through the contexts and tools it registers. The rule is the module's: its Contracts assembly
+// (the AI context's shared contracts, which until #642 stage 2 lived in IntoChat.OS.Contracts) is not scanned.
 public sealed partial class NoAppNamesInAiModuleFacts
 {
     [GeneratedRegex(@"\bino\b|photocraft|filmcraft|chart\.|database\.query", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -15,6 +16,7 @@ public sealed partial class NoAppNamesInAiModuleFacts
         var root = Repository.ProjectNamed("IntoChat.OS.Modules.AI").Directory;
         var sources = Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
             .Where(path => !Repository.Relative(path).Split('/').Any(part => part is "obj" or "bin"))
+            .Where(path => !Repository.IsUnder(path, Path.Combine(root, "Contracts")))
             .ToList();
 
         Assert.NotEmpty(sources);

@@ -47,7 +47,9 @@
     <IntoChatOSProjectMap Include="IntoChat.OS.Modules.Plugins" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" IsAnalyzer="false" />
     <IntoChatOSProjectMap Include="IntoChat.OS.Modules.Plugins.Contracts" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" IsAnalyzer="false" />
     <IntoChatOSProjectMap Include="IntoChat.OS.Modules.Roslyn" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" IsAnalyzer="false" />
+    <IntoChatOSProjectMap Include="IntoChat.OS.Modules.Roslyn.Contracts" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" IsAnalyzer="false" />
     <IntoChatOSProjectMap Include="IntoChat.OS.Modules.UI" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/UI/IntoChat.OS.Modules.UI.csproj" IsAnalyzer="false" />
     <IntoChatOSProjectMap Include="IntoChat.OS.Modules.Workspace" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" IsAnalyzer="false" />
+    <IntoChatOSProjectMap Include="IntoChat.OS.Modules.Workspace.Contracts" ProjectPath="$(IntoChatOSRepoRoot)src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" IsAnalyzer="false" />
   </ItemGroup>
 </Project>

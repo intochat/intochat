@@ -17,6 +17,11 @@ COPY src/IntoChat.OS.Sandbox/ ./src/IntoChat.OS.Sandbox/
 COPY src/Modules/AI/Generators/ ./src/Modules/AI/Generators/
 COPY src/Modules/AI/Models/models.json ./src/Modules/AI/Models/models.json
 COPY src/Modules/Identity/Contracts/ ./src/Modules/Identity/Contracts/
+# The contexts' Contracts assemblies IntoChat.OS.Contracts forwards to (#642 stage 2).
+COPY src/Modules/AI/Contracts/ ./src/Modules/AI/Contracts/
+COPY src/Modules/Workspace/Contracts/ ./src/Modules/Workspace/Contracts/
+COPY src/Modules/Roslyn/Contracts/ ./src/Modules/Roslyn/Contracts/
+COPY src/Modules/Plugins/Contracts/ ./src/Modules/Plugins/Contracts/
 COPY framework/src/ ./framework/src/
 
 ARG NUGET_TOKEN=""

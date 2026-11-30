@@ -42,7 +42,7 @@ The kernel then deploys the assembly through `ISandboxRuntimeBridge`, implemente
 
 Both sides use one wire: the records and the two source-generated JSON contexts in `src/IntoChat.OS.Contracts/Sandbox/Wire/SandboxWire.cs` (`SandboxWireJsonContext` for HTTP, `UnitHostFrameJsonContext` for the JSON lines, which leave out null fields). The worker does not compile; the kernel compiles and checks the assembly before it deploys it.
 
-Inside the worker, `AppSandboxHost` loads each app into its own collectible `AppLoadContext`. That context refuses to load process, networking, kernel and Orleans runtime assemblies. From the OS it admits `IntoChat.OS`, `IntoChat.OS.UI`, `IntoChat.OS.Contracts`, and each module's `Contracts` assembly (except identity's), never a module implementation. The `notifications@1` slot interface is in `IntoChat.OS.Contracts` for that reason.
+Inside the worker, `AppSandboxHost` loads each app into its own collectible `AppLoadContext`. That context refuses to load process, networking, kernel and Orleans runtime assemblies. From the OS it admits `IntoChat.OS`, `IntoChat.OS.UI`, `IntoChat.OS.Contracts` (the sandbox wire, and the forwarders to the context assemblies), and each module's `Contracts` assembly (except identity's), never a module implementation. The `notifications@1` slot interface is in `IntoChat.OS.Modules.Workspace.Contracts` for that reason.
 
 ## What a sandboxed app can do
 

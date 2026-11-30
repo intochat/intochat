@@ -26,8 +26,8 @@ public sealed class OrleansBanFacts
     private static readonly string[] UnportedGrainModules =
     [
         "IntoChat.OS.Modules.Workspace",
-        // Shared contract records (formerly Catalog.Contracts) still carry Orleans serializer attributes ([GenerateSerializer], [Id]).
-        "IntoChat.OS.Contracts",
+        // Workspace contract records (formerly Catalog.Contracts, then IntoChat.OS.Contracts) still carry Orleans serializer attributes.
+        "IntoChat.OS.Modules.Workspace.Contracts",
         "IntoChat.OS.Apps",
     ];
 

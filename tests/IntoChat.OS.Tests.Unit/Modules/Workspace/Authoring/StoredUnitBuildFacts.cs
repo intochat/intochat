@@ -17,6 +17,13 @@ public sealed class StoredUnitBuildFacts
 {
     private static readonly BrainId Owner = new("owner");
 
+    // Compiled at 0aca5ca4a against IntoChat.OS.Modules.Catalog.Contracts (before #464).
+    private const string PreMerge = "btcalert.build.json";
+
+    // The same source compiled at 98de34fd1 against IntoChat.OS.Contracts, before that assembly split into one Contracts
+    // assembly per context (#642 stage 2): it binds to IntoChat.OS.Contracts, which now forwards every type it names.
+    private const string PreSplit = "btcalert.contracts.build.json";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private sealed record Stored(string SourceKey, string Hash, string AssemblyName, byte[] Assembly, byte[] Symbols, string Source);
@@ -34,35 +41,39 @@ public sealed class StoredUnitBuildFacts
         }
         """;
 
-    private static Stored Read()
+    private static Stored Read(string file = PreMerge)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "StoredBuild", "btcalert.build.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "StoredBuild", file);
         return JsonSerializer.Deserialize<Stored>(File.ReadAllText(path), JsonSerializerOptions.Web)!;
     }
 
     private static BuildImage Image(Stored stored)
         => new(new BuildRef(stored.SourceKey, stored.Hash), stored.AssemblyName, stored.Assembly, stored.Symbols);
 
-    [Fact]
-    public void TheStoredBuildBindsToTheCatalogContractsByAssemblyNameAndToNoImplementation()
+    [Theory]
+    [InlineData(PreMerge, "IntoChat.OS.Modules.Catalog.Contracts")]
+    [InlineData(PreSplit, "IntoChat.OS.Contracts")]
+    public void TheStoredBuildBindsToTheCatalogContractsByAssemblyNameAndToNoImplementation(string file, string contracts)
     {
-        var stored = Read();
+        var stored = Read(file);
         using var pe = new PEReader(new MemoryStream(stored.Assembly, writable: false));
         var metadata = pe.GetMetadataReader();
         var references = metadata.AssemblyReferences.Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name)).ToArray();
 
-        Assert.Contains("IntoChat.OS.Modules.Catalog.Contracts", references);
+        Assert.Contains(contracts, references);
         Assert.DoesNotContain("IntoChat.OS.Modules.Catalog", references);
         Assert.DoesNotContain("IntoChat.OS.Modules.Authoring", references);
-        // The contract the build names now lives in IntoChat.OS.Contracts and resolves via DigitalBrain.ReplacesAssembly.
-        Assert.Equal("IntoChat.OS.Contracts", typeof(Notifications.INotifications).Assembly.GetName().Name);
+        // The contract the build names now lives in the Workspace context's Contracts assembly and resolves via DigitalBrain.ReplacesAssembly.
+        Assert.Equal("IntoChat.OS.Modules.Workspace.Contracts", typeof(Notifications.INotifications).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Apps.Notifications.INotifications", typeof(Notifications.INotifications).FullName);
     }
 
-    [Fact]
-    public async Task TheStoredBuildLoadsDeploysWithoutACompileAndReactsToATick()
+    [Theory]
+    [InlineData(PreMerge)]
+    [InlineData(PreSplit)]
+    public async Task TheStoredBuildLoadsDeploysWithoutACompileAndReactsToATick(string file)
     {
-        var stored = Read();
+        var stored = Read(file);
         var notifications = new CountingNotifications();
         string[] slots = ["market", "notify"];
 

@@ -144,7 +144,7 @@ jobs:
             "$RUNNER_TEMP/gitleaks-bin/gitleaks" git . --redact --verbose --config .gitleaks.toml --baseline-path .gitleaks-baseline.json
           fi
 
-      # #642: a contract file moved inside IntoChat.OS.Contracts keeps its content byte for byte (namespaces and attributes are
+      # #642: a contract file moved inside IntoChat.OS.Contracts or into a context's Contracts folder keeps its content byte for byte (namespaces and attributes are
       # wire identity). Every commit is checked on its own, so a move and an edit go in separate commits.
       - name: Moved contract files have zero content edits
         env:
@@ -161,7 +161,7 @@ jobs:
           fi
           status=0
           for commit in $(git rev-list --no-merges "$range"); do
-            edited=$(git diff-tree -r -M --no-commit-id --name-status --diff-filter=R "$commit" -- src/IntoChat.OS.Contracts | awk '$1 != "R100"')
+            edited=$(git diff-tree -r -M --no-commit-id --name-status --diff-filter=R "$commit" -- src/IntoChat.OS.Contracts 'src/Modules/*/Contracts' | awk '$1 != "R100"')
             if [ -n "$edited" ]; then
               echo "::error::$commit moves contract files and edits them in the same commit:"
               echo "$edited"

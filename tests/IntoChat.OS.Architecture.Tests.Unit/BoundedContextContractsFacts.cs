@@ -1,27 +1,42 @@
 using System.Reflection;
-using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
-// #642 Pillar 3, stage 1: the contracts fold into five bounded contexts (AI, Workspace, Roslyn, Plugins, Identity). Inside
-// IntoChat.OS.Contracts each context is a folder; Identity, the device contracts of AI and the plugins are their own Contracts
-// assemblies. A context names only the contexts below it; the crossings that remain are pinned by name and may only shrink.
-// The shared kernel (IntoChat.OS, DigitalBrain) and the sandbox process wire stay outside the five.
-public sealed partial class BoundedContextContractsFacts
+// #642 Pillar 3: the contracts fold into five bounded contexts, one Contracts assembly each (AI, Workspace, Roslyn, Plugins,
+// Identity). A context names only the contexts below it, both in its assembly references and in the types its contracts
+// name. IntoChat.OS.Contracts keeps the sandbox process wire and forwards every type it held before the split, so stored
+// synapse builds that name it keep loading. The shared kernel (IntoChat.OS, DigitalBrain) stays outside the five.
+public sealed class BoundedContextContractsFacts
 {
     internal const string AI = "AI", Workspace = "Workspace", Roslyn = "Roslyn", Plugins = "Plugins", Identity = "Identity", SandboxWire = "SandboxWire";
 
-    // The contract assemblies the five contexts live in.
-    internal static readonly string[] ContextAssemblies =
-    [
-        "IntoChat.OS.Contracts",
-        "IntoChat.OS.Modules.AI.Contracts",
-        "IntoChat.OS.Modules.Identity.Contracts",
-        "IntoChat.OS.Modules.Plugins.Contracts",
-    ];
+    internal const string Shared = "IntoChat.OS.Contracts";
 
-    // Namespace prefix -> context; the longest prefix wins, matched on whole namespace segments.
-    internal static readonly (string Prefix, string Context)[] Map =
+    // Each context's one Contracts assembly.
+    internal static readonly Dictionary<string, string> Assemblies = new(StringComparer.Ordinal)
+    {
+        ["IntoChat.OS.Modules.AI.Contracts"] = AI,
+        ["IntoChat.OS.Modules.Workspace.Contracts"] = Workspace,
+        ["IntoChat.OS.Modules.Roslyn.Contracts"] = Roslyn,
+        ["IntoChat.OS.Modules.Plugins.Contracts"] = Plugins,
+        ["IntoChat.OS.Modules.Identity.Contracts"] = Identity,
+        [Shared] = SandboxWire,
+    };
+
+    internal static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
+    {
+        [Identity] = [],
+        [Roslyn] = [],
+        [AI] = [Identity],
+        [Plugins] = [AI, Identity],
+        [Workspace] = [AI, Plugins, Roslyn, Identity],
+        // The shared assembly only forwards; it references every context it forwards to, and no context references it.
+        [SandboxWire] = [AI, Workspace, Roslyn, Plugins, Identity],
+    };
+
+    // Namespace prefix -> the context whose vocabulary it is; the longest prefix wins, on whole segments.
+    internal static readonly (string Prefix, string Context)[] Namespaces =
     [
         ("IntoChat.OS.Modules.AI", AI), ("IntoChat.OS.Modules.Devices", AI),
         ("IntoChat.OS.Modules.Apps", Workspace), ("IntoChat.OS.Modules.Flutter", Workspace),
@@ -35,98 +50,85 @@ public sealed partial class BoundedContextContractsFacts
         ("IntoChat.OS.Sandbox.Wire", SandboxWire),
     ];
 
-    // The folders of IntoChat.OS.Contracts and the context each one holds.
-    internal static readonly Dictionary<string, string> Folders = new(StringComparer.Ordinal)
+    // Types that moved to another context but keep their namespace, which is their wire identity (Orleans alias, JSON, the
+    // runtime protocol). Exact names; this list may only shrink.
+    internal static readonly Dictionary<string, string> KeptNamespaces = new(StringComparer.Ordinal)
     {
-        ["AI"] = AI,
-        ["Workspace"] = Workspace,
-        ["Roslyn"] = Roslyn,
-        ["Plugins"] = Plugins,
-        ["Sandbox"] = SandboxWire,
-    };
-
-    // Types whose home is a context other than their namespace's: they moved (M9, M10) but keep their namespace, which is their
-    // wire identity. Exact names; the files that hold them are the only ones whose namespace may differ from their folder.
-    internal static readonly Dictionary<string, string> Homes = new(StringComparer.Ordinal)
-    {
+        // M9, M10: memory names them.
         ["IntoChat.OS.Modules.Flutter.Conversations.EntryId"] = AI,
         ["IntoChat.OS.Modules.Flutter.Conversations.EntryIdJsonConverter"] = AI,
         ["IntoChat.OS.Modules.Apps.BotMemoryScope"] = AI,
+        // The conversation-migration port hands back Workspace conversation entries.
+        ["IntoChat.OS.Modules.AI.Conversations.ConversationMigrationResult"] = Workspace,
+        ["IntoChat.OS.Modules.AI.Conversations.ConversationMigrationStatus"] = Workspace,
+        ["IntoChat.OS.Modules.AI.Conversations.IConversationMigrationService"] = Workspace,
+        // The paired-PC engineering wire names Workspace flow types.
+        ["IntoChat.OS.Modules.Devices.ConnectedEngineeringRequest"] = Workspace,
+        ["IntoChat.OS.Modules.Devices.ConnectedEngineeringChangeSet"] = Workspace,
+        ["IntoChat.OS.Modules.Devices.ConnectedEngineeringResponse"] = Workspace,
+        ["IntoChat.OS.Modules.Devices.EngineeringStreamChunk"] = Workspace,
+        ["IntoChat.OS.Modules.Devices.IClientEngineeringConsent"] = Workspace,
+        ["IntoChat.OS.Modules.Devices.ILocalEngineeringExecutor"] = Workspace,
+        ["IntoChat.OS.Modules.Devices.IStreamingLocalEngineeringExecutor"] = Workspace,
     };
 
-    internal static readonly string[] HomedFiles = ["AI/Memory/EntryId.cs", "AI/Memory/BotMemoryScope.cs"];
-
-    internal static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
-    {
-        [Identity] = [],
-        [Roslyn] = [],
-        [AI] = [Identity],
-        [Plugins] = [AI, Identity],
-        [Workspace] = [AI, Plugins, Roslyn, Identity],
-        [SandboxWire] = [],
-    };
-
-    // The ratchet: every crossing the graph forbids that exists today, "From -> To" by exact full name. A new crossing fails
-    // NoContextReachesIntoAContextAboveIt; a fixed one left listed fails TheKnownCrossingsAreExactlyTheCurrentOnes, so this
-    // list only shrinks. Stage 2 moves the engineering-routing contracts into Workspace and empties it.
-    internal static readonly string[] KnownCrossings =
-    [
-        // AI conversation migration hands back Workspace conversation entries.
-        "IntoChat.OS.Modules.AI.Conversations.ConversationMigrationResult -> IntoChat.OS.Modules.Flutter.Conversations.ConversationEntry",
-        // Paired-PC engineering routing (Q4: moves into Workspace in stage 2), and the device JSON contexts that list its types.
-        "IntoChat.OS.Modules.Devices.ConnectedEngineeringRequest -> IntoChat.OS.Modules.Apps.Flows.EngineeringHarnessKind",
-        "IntoChat.OS.Modules.Devices.ConnectedEngineeringResponse -> IntoChat.OS.Modules.Apps.Flows.EngineerVerificationReceipt",
-        "IntoChat.OS.Modules.Devices.DevicesJson -> IntoChat.OS.Modules.Apps.Flows.EngineerVerificationReceipt",
-        "IntoChat.OS.Modules.Devices.DevicesJson -> IntoChat.OS.Modules.Apps.Flows.EngineeringHarnessKind",
-        "IntoChat.OS.Modules.Devices.Link.DeviceWireJson -> IntoChat.OS.Modules.Apps.Flows.EngineerVerificationReceipt",
-        "IntoChat.OS.Modules.Devices.Link.DeviceWireJson -> IntoChat.OS.Modules.Apps.Flows.EngineeringHarnessKind",
-    ];
+    // The ratchet: every crossing the graph forbids that exists today, "From -> To" by exact full name. Stage 2 cleared the
+    // seven stage 1 pinned; a new one fails NoContextNamesATypeOfAContextAboveIt.
+    internal static readonly string[] KnownCrossings = [];
 
     [Fact]
-    public void EveryContractFileLivesInItsContextFolder()
+    public void EachContextIsOneContractsAssembly()
     {
-        var root = Repository.Projects["IntoChat.OS.Contracts"].Directory;
-        var wrong = new List<string>();
-        foreach (var file in Repository.SourceFiles(root, "*.cs"))
-        {
-            var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            var folder = relative.Split('/')[0];
-            if (!Folders.TryGetValue(folder, out var context))
-            {
-                wrong.Add($"{relative}: '{folder}' is not a context folder ({string.Join(", ", Folders.Keys)})");
-                continue;
-            }
+        var byContext = ContractTypes().GroupBy(ContextOf).ToDictionary(group => group.Key!, group => group.Select(type => type.Assembly.GetName().Name).Distinct().ToArray());
 
-            var ns = NamespaceOf(File.ReadAllText(file));
-            var named = ns is null ? null : ContextOf(ns);
-            if (named != context && !HomedFiles.Contains(relative, StringComparer.Ordinal))
+        foreach (var (assembly, context) in Assemblies)
+        {
+            Assert.True(byContext.TryGetValue(context, out var homes), $"{context} has no contract types");
+            Assert.Equal([assembly], homes);
+        }
+    }
+
+    [Fact]
+    public void ContextAssembliesReferenceOnlyTheContextsBelowThem()
+    {
+        var wrong = new List<string>();
+        foreach (var assembly in ContextAssemblies())
+        {
+            var from = Assemblies[assembly.GetName().Name!];
+            foreach (var reference in assembly.GetReferencedAssemblies())
             {
-                wrong.Add($"{relative}: namespace {ns ?? "(none)"} belongs to {named ?? "no context"}, the folder to {context}");
+                if (Assemblies.TryGetValue(reference.Name!, out var to) && to != from && !Allowed[from].Contains(to, StringComparer.Ordinal))
+                {
+                    wrong.Add($"{assembly.GetName().Name} references {reference.Name}");
+                }
             }
         }
 
-        Assert.True(wrong.Count == 0, "Contract files outside their context folder:\n" + string.Join("\n", wrong));
-        Assert.All(HomedFiles, homed => Assert.True(File.Exists(Path.Combine(root, homed)), $"{homed} is listed in HomedFiles but does not exist"));
+        Assert.True(wrong.Count == 0, "A context assembly references a context the graph does not allow:\n" + string.Join("\n", wrong));
     }
 
     [Fact]
-    public void EveryContractNamespaceBelongsToAContext()
+    public void ContractsProjectReferencesFollowTheContextGraph()
     {
-        var unmapped = ContractTypes().Select(type => type.Namespace ?? "(global)").Distinct(StringComparer.Ordinal)
-            .Where(ns => ContextOf(ns) is null).Order(StringComparer.Ordinal).ToArray();
+        var wrong = new List<string>();
+        foreach (var (name, context) in Assemblies)
+        {
+            var project = Repository.Projects[name];
+            foreach (var include in XDocument.Load(project.Path).Descendants("ProjectReference").Select(element => element.Attribute("Include")!.Value))
+            {
+                var referenced = Path.GetFileNameWithoutExtension(include);
+                if (Assemblies.TryGetValue(referenced, out var to) && to != context && !Allowed[context].Contains(to, StringComparer.Ordinal))
+                {
+                    wrong.Add($"{name} -> {referenced}");
+                }
+            }
+        }
 
-        Assert.True(unmapped.Length == 0, "Contract namespaces that map to no context (add them to Map):\n" + string.Join("\n", unmapped));
+        Assert.True(wrong.Count == 0, "A Contracts project references a context the graph does not allow:\n" + string.Join("\n", wrong));
     }
 
     [Fact]
-    public void EveryHomeNamesAContractTypeOfThatContext()
-    {
-        var types = ContractTypes().ToDictionary(type => type.FullName!, StringComparer.Ordinal);
-        Assert.All(Homes, home => Assert.True(types.ContainsKey(home.Key), $"{home.Key} is listed in Homes but is not a contract type"));
-    }
-
-    [Fact]
-    public void NoContextReachesIntoAContextAboveIt()
+    public void NoContextNamesATypeOfAContextAboveIt()
     {
         var added = Crossings().Except(KnownCrossings, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
@@ -136,12 +138,65 @@ public sealed partial class BoundedContextContractsFacts
     [Fact]
     public void TheKnownCrossingsAreExactlyTheCurrentOnes()
     {
-        var current = Crossings();
-        var gone = KnownCrossings.Except(current, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var gone = KnownCrossings.Except(Crossings(), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
         Assert.True(gone.Length == 0, "Fixed crossings still listed in KnownCrossings (remove them; the ratchet only shrinks):\n" + string.Join("\n", gone));
-        Assert.Equal(KnownCrossings.Length, KnownCrossings.Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain(KnownCrossings, entry => entry.Contains('*', StringComparison.Ordinal));
+    }
+
+    // A type lives in the context its namespace names, unless KeptNamespaces lists it (exactly, and only while it is so).
+    [Fact]
+    public void EveryContractTypeLivesInTheContextItsNamespaceNames()
+    {
+        var wrong = new List<string>();
+        var types = ContractTypes().Where(type => type.DeclaringType is null).ToArray();
+        foreach (var type in types)
+        {
+            var named = ContextOf(type.Namespace ?? "");
+            var home = ContextOf(type);
+            if (named is null) { wrong.Add($"{type.FullName}: namespace {type.Namespace} maps to no context"); continue; }
+            var expected = KeptNamespaces.TryGetValue(type.FullName!, out var kept) ? kept : named;
+            if (home != expected) { wrong.Add($"{type.FullName}: lives in {home}, expected {expected}"); }
+        }
+
+        var byName = types.ToDictionary(type => type.FullName!, StringComparer.Ordinal);
+        foreach (var (name, context) in KeptNamespaces)
+        {
+            if (!byName.TryGetValue(name, out var type)) { wrong.Add($"{name} is listed in KeptNamespaces but is not a contract type"); }
+            else if (ContextOf(type.Namespace ?? "") == context) { wrong.Add($"{name} is listed in KeptNamespaces but its namespace already names {context}"); }
+        }
+
+        Assert.True(wrong.Count == 0, "Contract types outside the context their namespace names:\n" + string.Join("\n", wrong));
+    }
+
+    // The shared assembly defines only the sandbox process wire and forwards, exactly, every type ForwardedTypes.txt lists:
+    // what it exported before the split.
+    [Fact]
+    public void TheSharedContractsAssemblyHoldsTheSandboxWireAndForwardsEveryTypeThatLeftIt()
+    {
+        var shared = Assembly.Load(Shared);
+        Assert.All(shared.GetExportedTypes(), type => Assert.Equal("IntoChat.OS.Sandbox.Wire", type.Namespace));
+
+        var listed = File.ReadAllLines(Path.Combine(Repository.Projects[Shared].Directory, "ForwardedTypes.txt"))
+            .Select(line => line.Trim()).Where(line => line.Length > 0 && !line.StartsWith('#')).Order(StringComparer.Ordinal).ToArray();
+        var forwarded = shared.GetForwardedTypes().Where(type => type.DeclaringType is null)
+            .Select(type => type.FullName!).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(620, listed.Length);
+        Assert.Equal(listed, forwarded);
+        Assert.All(listed, name => Assert.Equal(name, Type.GetType($"{name}, {Shared}", throwOnError: true)!.FullName));
+    }
+
+    // Stored builds from before #464 name these assemblies; each name resolves to the context that holds its types now.
+    [Fact]
+    public void ThePreMergeContractAssemblyNamesResolveToTheirContext()
+    {
+        AssertReplaces("IntoChat.OS.Modules.Workspace.Contracts", "IntoChat.OS.Modules.Catalog.Contracts", "IntoChat.OS.Modules.Shell.Contracts");
+        AssertReplaces("IntoChat.OS.Modules.Plugins.Contracts", "IntoChat.OS.Modules.Mcp.Contracts");
+        AssertReplaces(Shared);
+        // AI and Roslyn are real assemblies by their pre-merge names again.
+        Assert.NotNull(Assembly.Load("IntoChat.OS.Modules.AI.Contracts"));
+        Assert.NotNull(Assembly.Load("IntoChat.OS.Modules.Roslyn.Contracts"));
     }
 
     // The walk itself: a nested type and a generic constraint are seen.
@@ -154,22 +209,29 @@ public sealed partial class BoundedContextContractsFacts
         Assert.Contains(typeof(Outer.IInner), Named(typeof(Outer.IInner.Deeper)));
     }
 
+    private static void AssertReplaces(string assembly, params string[] expected)
+    {
+        var replaced = Assembly.Load(assembly).GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Where(attribute => attribute.Key == "DigitalBrain.ReplacesAssembly")
+            .Select(attribute => attribute.Value!).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected.Order(StringComparer.Ordinal).ToArray(), replaced);
+    }
+
     internal static string? ContextOf(Type type)
     {
         var outer = type;
         while (outer.DeclaringType is { } declaring) { outer = declaring; }
-        if (!ContextAssemblies.Contains(outer.Assembly.GetName().Name, StringComparer.Ordinal)) { return null; }
-        return Homes.TryGetValue(outer.FullName!, out var home) ? home : ContextOf(outer.Namespace ?? "");
+        return Assemblies.TryGetValue(outer.Assembly.GetName().Name!, out var context) ? context : null;
     }
 
     internal static string? ContextOf(string ns)
-        => Map.Where(entry => ns == entry.Prefix || ns.StartsWith(entry.Prefix + ".", StringComparison.Ordinal))
+        => Namespaces.Where(entry => ns == entry.Prefix || ns.StartsWith(entry.Prefix + ".", StringComparison.Ordinal))
             .OrderByDescending(entry => entry.Prefix.Length).Select(entry => entry.Context).FirstOrDefault();
 
-    internal static Type[] ContractTypes()
-        => [.. ProductionArchitecture.Assemblies
-            .Where(assembly => ContextAssemblies.Contains(assembly.GetName().Name, StringComparer.Ordinal))
-            .SelectMany(ContractRing.ContractTypes)];
+    internal static Assembly[] ContextAssemblies()
+        => [.. ProductionArchitecture.Assemblies.Where(assembly => Assemblies.ContainsKey(assembly.GetName().Name!))];
+
+    internal static Type[] ContractTypes() => [.. ContextAssemblies().SelectMany(ContractRing.ContractTypes)];
 
     // Every forbidden "From -> To" crossing between contract types of two contexts.
     internal static HashSet<string> Crossings()
@@ -196,7 +258,8 @@ public sealed partial class BoundedContextContractsFacts
 
     // Every type a type names in its shape: base type, interfaces, generic arguments and constraints, the declaring type, and
     // the types of its fields, properties, events, method and constructor parameters and returns (generic methods' constraints
-    // too). Arrays, by-refs, pointers and constructed generics are unwrapped.
+    // too). Arrays, by-refs, pointers and constructed generics are unwrapped. Method bodies are covered by the assembly
+    // references (ContextAssembliesReferenceOnlyTheContextsBelowThem).
     internal static HashSet<Type> Named(Type type)
     {
         var found = new HashSet<Type>();
@@ -239,11 +302,6 @@ public sealed partial class BoundedContextContractsFacts
         found.RemoveWhere(static t => t.IsGenericParameter);
         return found;
     }
-
-    private static string? NamespaceOf(string source) => NamespaceLine().Match(source) is { Success: true } match ? match.Groups[1].Value : null;
-
-    [GeneratedRegex(@"^namespace\s+([\w.]+)", RegexOptions.Multiline)]
-    private static partial Regex NamespaceLine();
 
     private sealed class Outer
     {

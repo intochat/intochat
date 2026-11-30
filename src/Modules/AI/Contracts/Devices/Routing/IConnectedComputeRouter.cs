@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.Devices;
 
@@ -23,7 +22,7 @@ public enum ComputeConsentMode
     Disabled = 2,
 }
 
-/// <summary>Device OS family used to derive RFC-2 default consent for Connected Client Compute (<see cref="IWorkspaceSandbox.CapabilityId"/>).</summary>
+/// <summary>Device OS family used to derive RFC-2 default consent for Connected Client Compute (<see cref="ClientComputeConsentPolicy.CodeSandboxCapability"/>).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ClientDevicePlatform>))]
 public enum ClientDevicePlatform
 {
@@ -47,7 +46,7 @@ public enum ClientDevicePlatform
 }
 
 /// <summary>
-/// RFC-2 policy for Connected Client Compute (<see cref="IWorkspaceSandbox.CapabilityId"/>):
+/// RFC-2 policy for Connected Client Compute (<see cref="ClientComputeConsentPolicy.CodeSandboxCapability"/>):
 /// defaults <c>AllowClientCodeSandbox</c> to <see langword="true"/> on Desktop (Windows, macOS, Linux)
 /// and <see langword="false"/> on Mobile (Android, iOS) or unknown platforms, and enforces consent on both
 /// client capability advertisement and server dispatch eligibility.
@@ -78,8 +77,8 @@ public static class ClientComputeConsentPolicy
     /// <summary>Persisted user settings variable key backing the Plane 2 Connected PC engineering toggle.</summary>
     public const string AllowConnectedEngineeringVariableKey = "settings.toggle." + AllowConnectedEngineeringToggleKey;
 
-    /// <summary>Canonical capability identifier advertised over the paired P-256 relay.</summary>
-    public const string CodeSandboxCapability = IWorkspaceSandbox.CapabilityId;
+    /// <summary>Canonical capability identifier advertised over the paired P-256 relay (IWorkspaceSandbox.CapabilityId is this one).</summary>
+    public const string CodeSandboxCapability = "ICodeSandbox";
 
     /// <summary>Mode B capability identifier for consented Windows folders over the Circle relay.</summary>
     public const string WindowsFolderGatewayCapability = "IWindowsFolderGateway";
@@ -345,7 +344,7 @@ public sealed record ConnectedComputeNode(
     [property: Id(14)] bool ConsoleRequiresPersonApproval = true,
     [property: Id(15)] bool AllowConnectedEngineering = false)
 {
-    /// <summary>True when this node explicitly advertises the <see cref="IWorkspaceSandbox.CapabilityId"/> capability.</summary>
+    /// <summary>True when this node explicitly advertises the <see cref="ClientComputeConsentPolicy.CodeSandboxCapability"/> capability.</summary>
     public bool AdvertisesCodeSandbox =>
         ClientComputeConsentPolicy.HasCodeSandboxCapability(AdvertisedCapabilities);
 
@@ -364,7 +363,7 @@ public sealed record ConnectedComputeNode(
     /// <summary>
     /// True only when the node is online, advertises local sandbox readiness, and satisfies RFC-2 consent enforcement
     /// (<see cref="ComputeConsentMode.ExplicitToggle"/> with <see cref="AllowClientCodeSandbox"/> and
-    /// <see cref="IWorkspaceSandbox.CapabilityId"/> advertised, or backward-compatible <see cref="ComputeConsentMode.AutoAll"/>).
+    /// <see cref="ClientComputeConsentPolicy.CodeSandboxCapability"/> advertised, or backward-compatible <see cref="ComputeConsentMode.AutoAll"/>).
     /// </summary>
     public bool IsEligibleForSovereignCompute =>
         Status == ComputeNodeStatus.Online
@@ -558,19 +557,4 @@ public interface IConnectedComputeRouter
         ConnectedSandboxRequest request,
         CancellationToken ct = default)
         => TryExecuteAsync(ComputeLanes.Sandbox, brainId, request, preferredMachineId: null, ct);
-
-    /// <summary>Plane 2 engineering route decision (<see cref="ComputeLanes.Engineering"/>).</summary>
-    Task<ComputeRouteDecision> ResolveEngineeringRouteAsync(BrainId brainId, CancellationToken ct = default)
-        => ResolveRouteAsync(ComputeLanes.Engineering, brainId, ct);
-
-    /// <summary>
-    /// Dispatches a Plane 2 engineering job (<c>pauseAtApprovalGate: true</c>) to an online Paired PC advertising
-    /// <c>AllowConnectedEngineering == true</c> (<see cref="ComputeLanes.Engineering"/>).
-    /// </summary>
-    Task<ConnectedEngineeringResponse?> TryExecuteEngineeringOnConnectedClientAsync(
-        BrainId brainId,
-        ConnectedEngineeringRequest request,
-        Func<EngineeringStreamChunk, Task>? onProgress = null,
-        CancellationToken ct = default)
-        => TryExecuteAsync(ComputeLanes.EngineeringReportingTo(onProgress), brainId, request, preferredMachineId: null, ct);
 }

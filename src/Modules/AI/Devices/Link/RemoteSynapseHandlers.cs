@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Apps.Flows;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -241,11 +242,11 @@ internal sealed class EngineeringSynapseHandler(
 {
     public override string Capability => RemoteSynapseCapabilities.Engineering;
 
-    protected override JsonTypeInfo<ConnectedEngineeringRequest> RequestJson => DeviceWireJson.Default.ConnectedEngineeringRequest;
+    protected override JsonTypeInfo<ConnectedEngineeringRequest> RequestJson => EngineeringWireJson.Default.ConnectedEngineeringRequest;
 
-    protected override JsonTypeInfo<ConnectedEngineeringResponse> ResultJson => DeviceWireJson.Default.ConnectedEngineeringResponse;
+    protected override JsonTypeInfo<ConnectedEngineeringResponse> ResultJson => EngineeringWireJson.Default.ConnectedEngineeringResponse;
 
-    protected override JsonTypeInfo<EngineeringStreamChunk> ChunkJson => DeviceWireJson.Default.EngineeringStreamChunk;
+    protected override JsonTypeInfo<EngineeringStreamChunk> ChunkJson => EngineeringWireJson.Default.EngineeringStreamChunk;
 
     protected override string JobId(ConnectedEngineeringRequest request) => request.JobId;
 

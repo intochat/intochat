@@ -304,7 +304,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                 AllowConnectedEngineering: false),
             Ct);
 
-        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct)).Target);
+        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(EngineeringComputeLanes.Engineering, OwnerBrain, Ct)).Target);
 
         // 2. Register an eligible online Paired PC advertising AllowConnectedEngineering == true -> Tier 1 selected!
         await router.RecordHeartbeatAsync(
@@ -323,7 +323,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                 AllowConnectedEngineering: true),
             Ct);
 
-        var tier1 = await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct);
+        var tier1 = await router.ResolveRouteAsync(EngineeringComputeLanes.Engineering, OwnerBrain, Ct);
         Assert.Equal(ComputeExecutionTarget.ConnectedClient, tier1.Target);
         Assert.Equal("pc-eng-1", tier1.Node?.MachineId);
 
@@ -356,7 +356,7 @@ public sealed class ConnectedEngineeringPlane2Facts
 
         // 4. When the Paired PC goes offline, engineering routes back to the cloud sandbox.
         await router.MarkOfflineAsync(OwnerBrain, "pc-eng-1", Ct);
-        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(ComputeLanes.Engineering, OwnerBrain, Ct)).Target);
+        Assert.Equal(ComputeExecutionTarget.CloudSandbox, (await router.ResolveRouteAsync(EngineeringComputeLanes.Engineering, OwnerBrain, Ct)).Target);
     }
 
     [Fact]
@@ -385,7 +385,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                 new RemoteSynapseChunk(
                     "eng-big",
                     0,
-                    JsonSerializer.Serialize(new EngineeringStreamChunk(Progress: new string('x', 60_000)), DeviceWireJson.Default.EngineeringStreamChunk),
+                    JsonSerializer.Serialize(new EngineeringStreamChunk(Progress: new string('x', 60_000)), EngineeringWireJson.Default.EngineeringStreamChunk),
                     Done: false,
                     Error: null),
                 DeviceWireJson.Default.RemoteSynapseChunk) + "\n";
@@ -396,7 +396,7 @@ public sealed class ConnectedEngineeringPlane2Facts
             var oversizedRelay = new CloudBrainRelayClient(oversizedHttp, oversizedCloud, credentials, clock: clock);
 
             var oversizedResult = await new RelayConnectedComputeTransport(oversizedRelay, oversizedRelay, clock: clock).ExecuteAsync(
-                ComputeLanes.Engineering,
+                EngineeringComputeLanes.Engineering,
                 OwnerBrain,
                 Node("pc-1"),
                 NewEngineeringRequest("eng-big", "run-big"),
@@ -419,7 +419,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                 streamIdleTimeout: TimeSpan.FromSeconds(5));
 
             var idleTask = new RelayConnectedComputeTransport(idleRelay, idleRelay, clock: clock).ExecuteAsync(
-                ComputeLanes.Engineering,
+                EngineeringComputeLanes.Engineering,
                 OwnerBrain,
                 Node("pc-1"),
                 NewEngineeringRequest("eng-idle", "run-idle"),
@@ -443,7 +443,7 @@ public sealed class ConnectedEngineeringPlane2Facts
                 streamIdleTimeout: TimeSpan.FromSeconds(120));
 
             var totalTask = new RelayConnectedComputeTransport(totalRelay, totalRelay, clock: clock).ExecuteAsync(
-                ComputeLanes.Engineering,
+                EngineeringComputeLanes.Engineering,
                 OwnerBrain,
                 Node("pc-1"),
                 NewEngineeringRequest("eng-total", "run-total") with { TimeoutSeconds = 15 },
@@ -925,11 +925,11 @@ public sealed class ConnectedEngineeringPlane2Facts
 
         // The terminal answer, whether the PC posted it unary or as its stream's last chunk.
         public ConnectedEngineeringResponse? EngineeringResult(string jobId)
-            => Tunnel.ResultPayload(jobId, DeviceWireJson.Default.ConnectedEngineeringResponse)
+            => Tunnel.ResultPayload(jobId, EngineeringWireJson.Default.ConnectedEngineeringResponse)
                 ?? EngineeringStream(jobId).LastOrDefault(static c => c.Done)?.Result;
 
         public IReadOnlyList<EngineeringStreamChunk> EngineeringStream(string jobId)
-            => Tunnel.ChunkPayloads(jobId, DeviceWireJson.Default.EngineeringStreamChunk);
+            => Tunnel.ChunkPayloads(jobId, EngineeringWireJson.Default.EngineeringStreamChunk);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
