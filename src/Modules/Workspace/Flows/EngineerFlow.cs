@@ -27,7 +27,7 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 /// </summary>
 [DigitalBrain.Neurons.Neuron(Alias)]
 // Seats @engineer for the person who started the run, while they are away (owner decision (a), 30 Nov 2026). It declares no owner
-// act: none of the existing owner checks admits its caller today (OwnerDelegateAuditFacts).
+// act: none of the existing owner checks admits its caller today (AuthorityShadowFacts).
 [DigitalBrain.Access.OwnerDelegate(Alias, Acts = [])]
 // The collaborators the host must provide come first. The optional ones are brain context a host may inject; without
 // them the flow asks the brain's own neurons on its turn.

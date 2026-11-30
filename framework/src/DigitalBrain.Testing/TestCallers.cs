@@ -19,6 +19,16 @@ public static class TestCallers
         return caller.Hop(via: from, inside: inside, from: from, fromClass: fromClass);
     }
 
+    /// <summary>
+    /// <paramref name="caller"/> as the edge stands it once its membership decision proved <paramref name="standing"/>
+    /// (<c>BrainRouteGroups.Stood</c>); <paramref name="presentEdgeApp"/> as the edge passes it for the shipped cli.
+    /// </summary>
+    public static Caller Stand(Caller caller, Standing standing, bool presentEdgeApp = false)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        return EdgeAuthority.CreateInternal().Stand(caller, standing, presentEdgeApp);
+    }
+
     /// <summary><paramref name="caller"/> carrying <paramref name="standing"/> and <paramref name="agency"/> as if the cluster had carried them.</summary>
     public static Caller With(Caller caller, Standing standing, Agency agency)
     {

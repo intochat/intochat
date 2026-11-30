@@ -85,19 +85,10 @@ public sealed class EdgeAuthority
         return new(new Actor.Person(principal, account), brain, conversation, via, inside: via is not null, remoteVerified: true);
     }
 
-    /// <summary>Mints a delegated caller acting on behalf of <paramref name="forPerson"/> without direct human edge authority.</summary>
-    public Caller OnBehalfOf(Actor.Person forPerson, BrainId brain, string? viaApp = null, NeuronId? via = null, string? conversation = null)
-    {
-        ArgumentNullException.ThrowIfNull(forPerson);
-        return string.IsNullOrWhiteSpace(viaApp)
-            ? new(forPerson, brain, conversation, via, inside: true)
-            : new(new Actor.App(viaApp, forPerson), brain, conversation, via, inside: via is not null);
-    }
-
     /// <summary>
     /// Mints a caller for <paramref name="delegate"/>, a declared <see cref="OwnerDelegateAttribute"/>, acting for <paramref name="forPerson"/>
-    /// while they are away: the same actor and position as <see cref="OnBehalfOf(Actor.Person, BrainId, string?, NeuronId?, string?)"/>,
-    /// with <see cref="Agency.Delegated"/> naming the delegate and its declared acts. Standing starts at <see cref="Standing.None"/>:
+    /// while they are away: the person, inside the cluster, via <paramref name="via"/>, with <see cref="Agency.Delegated"/> naming the
+    /// delegate and its declared acts. Standing starts at <see cref="Standing.None"/>:
     /// only the edge's membership decision proves standing.
     /// </summary>
     public Caller OnBehalfOf(Actor.Person forPerson, BrainId brain, Type @delegate, NeuronId? via = null, string? conversation = null)
@@ -110,12 +101,13 @@ public sealed class EdgeAuthority
     }
 
     /// <summary>
+    /// Internal: only the edge's membership decision (BrainRouteGroups.Stood) proves standing.
     /// The edge's caller with <paramref name="standing"/>, the standing the edge's membership decision proved for its person in its
     /// brain. When <paramref name="presentEdgeApp"/> is true the edge has proven the person's live session behind an edge app it
     /// names, and an owner's call through it gets the owner surface <c>edge:{key}</c>. Any standing <paramref name="caller"/> already
     /// carried is replaced: every edge recomputes it.
     /// </summary>
-    public Caller Stand(Caller caller, Standing standing, bool presentEdgeApp = false)
+    internal Caller Stand(Caller caller, Standing standing, bool presentEdgeApp = false)
     {
         ArgumentNullException.ThrowIfNull(caller);
         var direct = caller.Via is null && !caller.Inside;

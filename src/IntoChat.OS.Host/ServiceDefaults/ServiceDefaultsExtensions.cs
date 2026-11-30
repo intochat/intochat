@@ -118,7 +118,9 @@ public static class ServiceDefaultsExtensions
                 .AddMeter("Experimental.Microsoft.Extensions.AI.*")
                 .AddMeter("Microsoft.Extensions.AI")
                 .AddMeter("Microsoft.Extensions.AI.*")
-                .AddMeter("Microsoft.Orleans"))
+                .AddMeter("Microsoft.Orleans")
+                // Item 857 step 1a: the stamped-authority shadow's disagreement counter, so shadow mode yields data before step 1b.
+                .AddMeter(DigitalBrain.Access.AuthorityShadow.MeterName))
             .WithTracing(tracing => tracing
                 .SetSampler(sampler)
                 .AddProcessor(new SuppressNoiseActivityProcessor())

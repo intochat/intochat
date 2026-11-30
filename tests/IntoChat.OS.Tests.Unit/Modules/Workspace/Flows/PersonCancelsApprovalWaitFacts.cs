@@ -1,5 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps.Flows.Rules;
 using IntoChat.OS.Tests;
 
@@ -27,7 +28,7 @@ public sealed class PersonCancelsApprovalWaitFacts
         ["relayed person with a conversation"] = Edge.RelayedPerson("person", "person", Brain, via: Tasks, conversation: "ino/conversations/main", inside: true),
         ["mcp agent"] = Edge.Agent(Owner, Brain, "mcp"),
         ["app"] = Edge.App("tasks", Owner, Brain),
-        ["app through an app"] = Edge.OnBehalfOf(Owner, Brain, viaApp: "tasks", via: Tasks),
+        ["app through an app"] = TestCallers.Hop(Edge.App("tasks", Owner, Brain), Tasks, fromClass: null),
         ["person with a conversation"] = Edge.Person("person", "person", Brain, "ino/conversations/main"),
         ["scheduler"] = Edge.Scheduler(Brain),
         ["nobody"] = null,

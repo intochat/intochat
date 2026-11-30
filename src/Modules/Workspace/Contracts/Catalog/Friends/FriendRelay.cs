@@ -18,9 +18,11 @@ public static class FriendRelay
     public const string ShadowSite = "friends.relay";
 
     // The stamped predicate for the owner part of this check: the owner of caller.Brain, present when the call began, through
-    // that brain's relay neuron of relayType (the hop through the relay made them delegated).
+    // that brain's own relay neuron of relayType (the hop through the relay made them delegated). A relay of another brain is not theirs.
     public static bool OwnerThroughRelay(Caller? caller, string relayType)
-        => caller is { Actor: Actor.Person, Standing: Standing.Owner, Agency: Agency.Delegated { OwnerPresentOrigin: true, Delegate: var relay } }
+        => caller is { Actor: Actor.Person, Standing: Standing.Owner, Agency: Agency.Delegated { OwnerPresentOrigin: true, Delegate: var relay }, Via: { } via }
+            && via.Brain == caller.Brain
+            && string.Equals(via.Type, relayType, StringComparison.Ordinal)
             && string.Equals(relay, relayType, StringComparison.Ordinal);
 
     public static async Task<(string Account, BrainId Brain)> Require(

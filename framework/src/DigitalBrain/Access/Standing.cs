@@ -19,6 +19,6 @@ public enum Standing
     /// <summary>A guest session on its own ephemeral brain.</summary>
     Guest = 3,
 
-    /// <summary>A person of another brain.</summary>
+    /// <summary>A person of another brain. Reserved: no edge proves it yet (the cross-cloud relay mints at <see cref="None"/>).</summary>
     Foreign = 4,
 }

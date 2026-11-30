@@ -46,7 +46,7 @@ public sealed class AuthorityFacts
         Assert.Equal(new Agency.App("cli"), Edge.App("cli", new Actor.Person("alice", "alice"), Brain).Agency);
         Assert.Equal(new Agency.App("guest"), Edge.Guest("try-1", "try-1", Brain).Agency);
         Assert.IsType<Agency.Delegated>(Edge.RelayedPerson("alice", "alice", Brain, Neuron("relay")).Agency);
-        Assert.IsType<Agency.Delegated>(Edge.OnBehalfOf(new Actor.Person("alice", "alice"), Brain, via: Neuron("flow")).Agency);
+        Assert.IsType<Agency.Delegated>(Edge.OnBehalfOf(new Actor.Person("alice", "alice"), Brain, typeof(DeclaredFlow), via: Neuron("flow")).Agency);
         foreach (var platform in new[] { Edge.Module("m", Brain), Edge.Scheduler(Brain), Edge.Kernel(Brain) })
         {
             Assert.Equal(Standing.None, platform.Standing);
@@ -125,6 +125,63 @@ public sealed class AuthorityFacts
         Assert.False(TestCallers.Hop(throughPlain, Neuron("app.surface"), typeof(SurfaceScreen)).IsOwnerPresent);
         Assert.False(TestCallers.Hop(owner, Neuron("app.surface", Other), typeof(SurfaceScreen)).IsOwnerPresent);
         Assert.False(TestCallers.Hop(owner, Neuron("app.surface"), fromClass: null).IsOwnerPresent);
+    }
+
+    [Fact]
+    public void NoAgencyClaimsMoreThanTheCallersPositionShows()
+    {
+        var owner = Stood(Edge.Person("alice", "alice", Brain), Membership("alice", MemberRole.Owner));
+
+        // A call that reached a neuron inside the cluster with no sending neuron (a resolver proxy, a direct grain call) is not
+        // the person in person, though the agency it carried said Direct.
+        var inside = TestCallers.Hop(owner, from: null, fromClass: null, inside: true);
+        Assert.Equal(Agency.Delegated.Undeclared("inside"), inside.Agency);
+        Assert.False(inside.IsOwnerPresent);
+
+        // Direct with an intermediary, a surface named by another neuron, or an edge surface inside the cluster: all delegated.
+        var relayed = Edge.RelayedPerson("alice", "alice", Brain, Neuron("relay"));
+        Assert.False(TestCallers.With(relayed, Standing.Owner, new Agency.Direct()).IsOwnerPresent);
+        Assert.False(TestCallers.With(relayed, Standing.Owner, new Agency.OwnerSurface("app.surface")).IsOwnerPresent);
+        var cli = Stood(Edge.App("cli", new Actor.Person("alice", "alice"), Brain), Membership("alice", MemberRole.Owner), presentEdgeApp: true);
+        Assert.True(cli.IsOwnerPresent);
+        Assert.False(TestCallers.Hop(cli, from: null, fromClass: null, inside: true).IsOwnerPresent);
+    }
+
+    [Fact]
+    public void AReactionIsNeverThePersonInPerson()
+    {
+        var owner = Stood(Edge.Person("alice", "alice", Brain), Membership("alice", MemberRole.Owner));
+        var throughSurface = TestCallers.Hop(owner, Neuron("app.surface"), typeof(SurfaceScreen));
+
+        foreach (var present in new[] { owner, throughSurface })
+        {
+            var reacting = DigitalBrain.Kernel.DeliveryCaller.Of(present, Brain);
+            Assert.Equal(Agency.Delegated.Undeclared("reaction", ownerPresentOrigin: true), reacting.Agency);
+            Assert.Equal(Standing.Owner, reacting.Standing);
+            Assert.False(reacting.IsOwnerPresent);
+        }
+
+        var app = Stood(Edge.App("notes", new Actor.Person("alice", "alice"), Brain), Membership("alice", MemberRole.Owner));
+        Assert.Same(app, DigitalBrain.Kernel.DeliveryCaller.Of(app, Brain));
+    }
+
+    [Fact]
+    public void AClassFromACollectibleLoadContextIsNeverAnOwnerSurface()
+    {
+        // A synapse unit or runtime-authored code loads collectible: whatever it declares, it is not a surface of the owner.
+        var context = new System.Runtime.Loader.AssemblyLoadContext("authority-facts", isCollectible: true);
+        try
+        {
+            var copy = context.LoadFromAssemblyPath(typeof(AuthorityFacts).Assembly.Location);
+            var declared = copy.GetType(typeof(SurfaceScreen).FullName!, throwOnError: true)!;
+            Assert.True(Agency.IsOwnerSurface(typeof(SurfaceScreen)));
+            Assert.NotNull(declared.GetCustomAttributes(inherit: false).SingleOrDefault(a => a.GetType().Name == nameof(OwnerSurfaceAttribute)));
+            Assert.False(Agency.IsOwnerSurface(declared));
+        }
+        finally
+        {
+            context.Unload();
+        }
     }
 
     [Fact]

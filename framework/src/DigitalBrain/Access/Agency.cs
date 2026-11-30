@@ -74,9 +74,11 @@ public abstract record Agency
     public static bool IsOwnerSurface(Type neuronClass)
     {
         ArgumentNullException.ThrowIfNull(neuronClass);
+        // A class from a collectible load context (a synapse unit, runtime-authored code) is never an owner surface, whatever it declares.
         return Surfaces.GetValue(neuronClass, static type => new(
-            type.GetCustomAttribute<OwnerSurfaceAttribute>(inherit: true) is not null
-            || type.GetInterfaces().Any(static i => i.GetCustomAttribute<OwnerSurfaceAttribute>() is not null))).Value;
+            !type.Assembly.IsCollectible
+            && type.GetCustomAttribute<OwnerSurfaceAttribute>(inherit: true) is not null
+            || (!type.Assembly.IsCollectible && type.GetInterfaces().Any(static i => !i.Assembly.IsCollectible && i.GetCustomAttribute<OwnerSurfaceAttribute>() is not null)))).Value;
     }
 }
 
@@ -89,7 +91,10 @@ public sealed class OwnerSurfaceAttribute : Attribute;
 
 /// <summary>
 /// Declares a flow or executor that acts for the brain's owner while the owner is away, and the owner acts it may do then.
-/// Only <see cref="EdgeAuthority.OnBehalfOf(Actor.Person, BrainId, OwnerDelegation, NeuronId?, string?)"/> reads it.
+/// Only <see cref="EdgeAuthority.OnBehalfOf(Actor.Person, BrainId, Type, NeuronId?, string?)"/> reads it. Step 1a (shadow mode):
+/// the acts are inert. That mint starts at no standing and no owner-present origin, so <see cref="Caller.IsOwnerAct"/> never
+/// admits a delegate yet; how a delegate run records its owner-present start and proves its standing is defined before the
+/// owner checks switch to the predicate.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
 public sealed class OwnerDelegateAttribute(string name) : Attribute

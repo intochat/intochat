@@ -22,8 +22,27 @@ public sealed record Caller
         // The kernel, the scheduler and a module act for nobody: no standing, platform agency, whatever was passed.
         var platform = actor is Actor.Kernel or Actor.Scheduler or Actor.Module;
         Standing = platform ? Standing.None : standing;
-        Agency = platform ? new Agency.Platform() : agency ?? Agency.Of(actor, via, inside);
+        Agency = platform ? new Agency.Platform() : Consistent(agency ?? Agency.Of(actor, via, inside), via, inside);
     }
+
+    // Agency never claims more than the caller's position shows, whoever built it (an edge mint, a hop, a wire read after the edge
+    // filter set Inside, a reaction): Direct only outside the cluster with no intermediary neuron, OwnerSurface only through that
+    // surface (or, for an edge app, at the edge). Anything else is delegated, with no owner-present origin.
+    private static Agency Consistent(Agency agency, NeuronId? via, bool inside)
+    {
+        var holds = agency switch
+        {
+            Agency.Direct => via is null && !inside,
+            Agency.OwnerSurface { Surface: var surface } => via is { } neuron
+                ? string.Equals(neuron.Type, surface, StringComparison.Ordinal)
+                : !inside && surface.StartsWith(EdgeSurfacePrefix, StringComparison.Ordinal),
+            _ => true,
+        };
+        return holds ? agency : Agency.Delegated.Undeclared(via?.Type ?? InsideDelegate);
+    }
+
+    private const string InsideDelegate = "inside";
+    private const string EdgeSurfacePrefix = "edge:";
 
     /// <summary>Who is behind this call.</summary>
     public Actor Actor { get; }
@@ -79,7 +98,7 @@ public sealed record Caller
     }
 
     /// <summary>The owner-surface name an edge app gets when the edge proved its person present (for example <c>edge:cli</c>).</summary>
-    public static string EdgeSurface(string appKey) => "edge:" + appKey;
+    public static string EdgeSurface(string appKey) => EdgeSurfacePrefix + appKey;
 
     /// <summary>A human directly: not routed through an intermediary neuron and not sent by a cluster grain.</summary>
     public bool Direct => Via is null && !Inside;
@@ -112,6 +131,15 @@ public sealed record Caller
 
     internal Caller WithoutComponent()
         => Component is null ? this : new(Actor, Brain, Conversation, Via, Inside, component: null, remoteVerified: RemoteVerified, standing: Standing, agency: Agency);
+
+    // A reaction is the brain's own work run for the caller that carried the delivery: never the person in person. A present person
+    // becomes delegated to the reaction (an owner-present origin); delegated, app and platform agency stay as they are.
+    internal Caller AsReaction()
+        => Agency is Agency.Direct or Agency.OwnerSurface
+            ? new(Actor, Brain, Conversation, Via, Inside, Component, RemoteVerified, Standing, Agency.Delegated.Undeclared(ReactionDelegate, IsOwnerPresent))
+            : this;
+
+    private const string ReactionDelegate = "reaction";
 
     internal Caller WithAuthority(Standing standing, Agency agency)
         => new(Actor, Brain, Conversation, Via, Inside, Component, RemoteVerified, standing, agency);

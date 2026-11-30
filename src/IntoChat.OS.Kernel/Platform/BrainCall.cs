@@ -163,9 +163,10 @@ internal static class BrainCall
             var code = denied is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized } ? StatusCode.Unauthenticated : StatusCode.PermissionDenied;
             throw new RpcException(new Status(code, "This brain is not yours."));
         }
-        // Standing is proven here, from the membership Decide just read, never from the message. Only the shipped cli, acting for a
-        // person whose session this request proved, is an edge app the owner is present on (owner decision (b), 30 Nov 2026).
-        return BrainRouteGroups.Stood(http, caller, brainId, presentEdgeApp: IsPresentEdgeApp(caller, asApp)) ?? caller;
+        // Standing is proven here, from the membership Decide just read, never from the message. Only the shipped cli, on this machine,
+        // acting for a person whose live session this request proved, is an edge app the owner is present on (owner decision (b),
+        // 30 Nov 2026; Security & QA: loopback and never Basic).
+        return BrainRouteGroups.Stood(http, caller, brainId, presentEdgeApp: IsPresentEdgeApp(caller, asApp, http)) ?? caller;
     }
 
     // Enforces IBrainCapabilityPolicy on gRPC neuron calls so unauthenticated Day-0 ephemeral sessions cannot bypass
@@ -350,10 +351,13 @@ internal static class BrainCall
         return false;
     }
 
-    // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm).
-    internal static bool IsPresentEdgeApp(Caller caller, string? asApp)
+    // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm), from this
+    // machine (a loopback connection), and proven by a live session or the presence token: a Basic credential never counts.
+    internal static bool IsPresentEdgeApp(Caller caller, string? asApp, HttpContext http)
         => asApp is not null && string.Equals(asApp, ShippedGrants.CliApp, StringComparison.Ordinal)
-            && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside;
+            && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside
+            && http.Connection.RemoteIpAddress is { } remote && System.Net.IPAddress.IsLoopback(remote)
+            && !http.Request.Headers.Authorization.Any(value => value?.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase) == true);
 
     // The edge app a proven person asked to act as (ActingApp), or null. A header naming anything else is refused rather than
     // ignored, so a caller never runs with more authority than it asked for.

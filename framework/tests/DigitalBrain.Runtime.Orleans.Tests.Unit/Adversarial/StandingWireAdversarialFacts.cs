@@ -14,6 +14,7 @@ public sealed class StandingWireAdversarialFacts
 {
     private static readonly GrainId TargetNeuron = GrainId.Create("neuron", "victim-brain/agent.context/security");
     private static readonly GrainId ExternalSysClient = GrainId.Create("sys.client", "client-1");
+    private static readonly GrainId InternalGrain = GrainId.Create("neuron", "victim-brain/worker/0");
 
     [Theory]
     [InlineData(false)]
@@ -84,6 +85,30 @@ public sealed class StandingWireAdversarialFacts
             Assert.Equal(Standing.Owner, seen.Standing);
             Assert.True(seen.IsOwnerPresent);
         }
+    }
+
+    [Fact]
+    public async Task AnOwnersDirectCallSentOnByAGrainWithoutAHopIsNotOwnerPresent()
+    {
+        // Review B1: the owner's call reached neuron A in person; A calls on without a kernel hop (a resolver proxy, a grain factory
+        // call). The edge filter marks it Inside, and the Direct agency it carried must not survive that.
+        var wire = new CallerWire
+        {
+            Actor = CallerWire.ActorPerson,
+            Principal = "alice",
+            Account = "alice",
+            Brain = "victim-brain",
+            Standing = (byte)Standing.Owner,
+            Agency = CallerWire.AgencyDirect,
+        };
+
+        using var sent = SiloOrigin.Enter();
+        var seen = await ThroughFilter(wire, InternalGrain);
+
+        Assert.True(seen.Inside);
+        Assert.Equal(Standing.Owner, seen.Standing);
+        Assert.IsType<Agency.Delegated>(seen.Agency);
+        Assert.False(seen.IsOwnerPresent);
     }
 
     [Fact]
