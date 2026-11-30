@@ -1,7 +1,12 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Confirmation;
+using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.OS.Modules.Microsoft.Roslyn;
 using DigitalBrain.Flows;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Microsoft.GitHub;
@@ -17,38 +22,62 @@ internal sealed record EngineerPullRequestContext(
     EngineerCandidateResult[]? TournamentCandidates = null,
     EngineerVerificationPolicy? Verification = null);
 
-/// <summary>
-/// The pipeline stages of <see cref="EngineerFlow"/> (<c>flow.engineer</c>): worktrees, the approval gate, push, pull request, cleanup.
-/// The Paired-PC executor runs the same stages, under the same names, up to the approval gate.
-/// </summary>
-internal static partial class EngineerPipelineStages
+// What the gates after an edit need: the Roslyn analyzer, the brain's UI introspector when one is hosted, and the policy
+// that confines the paths they read.
+internal sealed record EngineerEditGates(IWorktreeRoslyn Roslyn, IUiIntrospector? UiIntrospector, ChangePolicy Policy);
+
+// The verdict of the gates on one edit. Diagnostics is null when the edit changed no live C# file, so nothing was analyzed.
+internal sealed record EngineerEditGate(RepoPath[] Touched, WorktreeDiagnostic[]? Diagnostics, string? Refusal);
+
+// One engineering run as the per-candidate stages see it: who runs it, what it was asked, the harness it runs on and the
+// gates every edit passes. EngineerFlow builds it per step; the Paired-PC executor builds it once.
+internal sealed record EngineerInstanceRun(
+    string FlowId,
+    string RunId,
+    BrainId? Brain,
+    RepositoryId? Repository,
+    string Goal,
+    BranchName? RequestedBaseBranch,
+    EngineeringHarnessKind HarnessKind,
+    int TotalInstances,
+    RatifiedPlan Plan,
+    string? BrainContext,
+    IEngineeringHarness Harness,
+    IWorkTree WorkTree,
+    EngineerEditGates Gates,
+    Func<OperationProgressed, Task>? OnProgress);
+
+// The ports an engineering run calls, each in one place: the worktrees, the edit gates, the build, the approval plan, push, pull
+// request and cleanup. EngineerFlow's workbench and steps call them; none of them decides an order.
+internal static class EngineerRunPorts
 {
-    internal const string Plan = "brainstorm-and-plan";
-    internal const string PrepareWorktree = "prepare-worktree";
-    internal const string ImplementTasks = "implement-tasks";
-    internal const string BuildAndTest = "build-and-test";
-    internal const string LiveVerify = "live-verify";
-    internal const string ApprovalGate = "approval-gate";
-    internal const string Push = "push";
-    internal const string PullRequest = "pr";
-    internal const string Clean = "clean";
-
-    internal static readonly string[] Names =
-    [
-        Plan,
-        PrepareWorktree,
-        ImplementTasks,
-        BuildAndTest,
-        LiveVerify,
-        ApprovalGate,
-        Push,
-        PullRequest,
-        Clean,
-    ];
-
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     internal static readonly TimeSpan DefaultApprovalWindow = TimeSpan.FromHours(48);
+
+    internal static FlowHead BuildHead<TInner>(
+        IReadOnlyList<string> stepNames,
+        string owner,
+        string traceId,
+        string? parentFlowId,
+        DateTimeOffset started,
+        TInner inner,
+        string title,
+        FlowStatus status,
+        IReadOnlyList<string> done,
+        DateTimeOffset? ended)
+        => new(
+            [.. stepNames],
+            owner,
+            traceId,
+            parentFlowId,
+            started,
+            JsonSerializer.Serialize(inner, Json),
+            title,
+            status,
+            [.. done],
+            ended,
+            null);
 
     internal static string ResolveEffectiveRunId(string? explicitRunId, Func<string> grainKeyAccessor)
     {
@@ -77,30 +106,6 @@ internal static partial class EngineerPipelineStages
 
         return $"{prefix}:{cleanRun}:{commitSha.Trim()}";
     }
-
-    internal static FlowHead BuildHead<TInner>(
-        IReadOnlyList<string> stepNames,
-        string owner,
-        string traceId,
-        string? parentFlowId,
-        DateTimeOffset started,
-        TInner inner,
-        string title,
-        FlowStatus status,
-        IReadOnlyList<string> done,
-        DateTimeOffset? ended)
-        => new(
-            [.. stepNames],
-            owner,
-            traceId,
-            parentFlowId,
-            started,
-            JsonSerializer.Serialize(inner, Json),
-            title,
-            status,
-            [.. done],
-            ended,
-            null);
 
     internal static ConfirmationPlan BuildConfirmationPlan(
         string planId,
@@ -186,23 +191,6 @@ internal static partial class EngineerPipelineStages
         }
 
         return (leases, new FlowSubject(flowId, $"{leases[0].RepositoryId}:{leases[0].BranchName}"));
-    }
-
-    internal static async Task<ChangeSet> VerifyCommitAndCheckCardAsync(
-        IWorkTree workTree,
-        WorkTreeLease? lease,
-        string goal,
-        string? summary,
-        Func<ChangeSet, Change> previewChangeFactory,
-        string stepName,
-        CancellationToken ct)
-    {
-        var activeLease = lease ?? throw new FlowFailed(stepName, "Worktree lease is missing.");
-        var commitTitle = ChangePolicy.BuildCommitMessage(goal, summary);
-        var committed = await Task.Run(() => workTree.VerifyAndCommitAsync(activeLease, commitTitle, ct), ct).ConfigureAwait(true);
-
-        EnsureCardAcceptsDiff(previewChangeFactory, committed, stepName);
-        return committed;
     }
 
     internal static void EnsureCardAcceptsDiff(
@@ -322,25 +310,56 @@ internal static partial class EngineerPipelineStages
             ct).ConfigureAwait(true);
     }
 
-    internal static async Task ExecuteCleanupAsync(
+    // Each lease is cleaned exactly once per worktree port, whoever asks first: a run's publish or failure path, or the Paired-PC
+    // executor abandoning a run. Two owners racing (a run failing while the executor gives up on it) clean it once. A lease is the
+    // whole record, so a worktree prepared again for the same run is a new lease. A cleanup that throws releases its claim.
+    private static readonly ConditionalWeakTable<IWorkTree, ConcurrentDictionary<WorkTreeLease, byte>> Cleaned = new();
+
+    private static WorkTreeLease[] Claim(IWorkTree workTree, IEnumerable<WorkTreeLease> leases)
+    {
+        var claimed = Cleaned.GetValue(workTree, static _ => new ConcurrentDictionary<WorkTreeLease, byte>());
+        return [.. leases.Distinct().Where(lease => claimed.TryAdd(lease, 0))];
+    }
+
+    private static void Release(IWorkTree workTree, IEnumerable<WorkTreeLease> leases)
+    {
+        if (Cleaned.TryGetValue(workTree, out var claimed))
+        {
+            foreach (var lease in leases) { claimed.TryRemove(lease, out _); }
+        }
+    }
+
+    internal static async Task CleanupOnceAsync(IWorkTree workTree, IReadOnlyList<WorkTreeLease> leases, CancellationToken ct)
+    {
+        var mine = Claim(workTree, leases);
+        if (mine.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (mine.Length == 1)
+            {
+                await workTree.CleanupAsync(mine[0], ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await workTree.CleanupParallelAsync(mine, ct).ConfigureAwait(true);
+            }
+        }
+        catch
+        {
+            Release(workTree, mine);
+            throw;
+        }
+    }
+
+    internal static Task ExecuteCleanupAsync(
         IWorkTree workTree,
         IReadOnlyList<WorkTreeLease> activeLeases,
         CancellationToken ct)
-    {
-        if (activeLeases.Count == 0)
-        {
-            return;
-        }
-
-        if (activeLeases.Count == 1)
-        {
-            var single = activeLeases[0];
-            await Task.Run(() => workTree.CleanupAsync(single, ct), ct).ConfigureAwait(true);
-            return;
-        }
-
-        await Task.Run(() => workTree.CleanupParallelAsync(activeLeases, ct), ct).ConfigureAwait(true);
-    }
+        => activeLeases.Count == 0 ? Task.CompletedTask : Task.Run(() => CleanupOnceAsync(workTree, activeLeases, ct), ct);
 
     internal static async Task CleanupFailedLeasesBestEffortAsync(
         IWorkTree workTree,
@@ -355,14 +374,7 @@ internal static partial class EngineerPipelineStages
 
         try
         {
-            if (activeLeases.Count == 1)
-            {
-                await workTree.CleanupAsync(activeLeases[0], CancellationToken.None).ConfigureAwait(true);
-            }
-            else
-            {
-                await workTree.CleanupParallelAsync(activeLeases, CancellationToken.None).ConfigureAwait(true);
-            }
+            await CleanupOnceAsync(workTree, activeLeases, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception cleanupEx) when (cleanupEx is not OperationCanceledException)
         {
@@ -458,4 +470,94 @@ internal static partial class EngineerPipelineStages
 
         return sb.ToString().Trim();
     }
+
+    // Every harness's edit passes the same gates before it is committed or amended: no Roslyn error in a changed C# file,
+    // and every changed aggregate screen keeps a healthy UI state graph.
+    internal static async Task<EngineerEditGate> GateEditAsync(
+        EngineerEditGates gates,
+        string worktreePath,
+        IReadOnlyList<string> touchedFiles,
+        IReadOnlyCollection<string> deletedFiles,
+        CancellationToken ct)
+    {
+        var touched = touchedFiles
+            .Select(static raw => RepoPath.TryParse(raw, out var parsed) ? parsed : null)
+            .OfType<RepoPath>()
+            .Distinct()
+            .OrderBy(static p => p.Value, StringComparer.Ordinal)
+            .ToArray();
+        var liveCSharp = touched
+            .Where(p => p.IsCSharp && !deletedFiles.Contains(p.Value, StringComparer.OrdinalIgnoreCase))
+            .Select(static p => p.Value)
+            .ToArray();
+        if (liveCSharp.Length == 0)
+        {
+            return new EngineerEditGate(touched, null, null);
+        }
+
+        var diagnostics = (await gates.Roslyn.AnalyzeAsync(worktreePath, liveCSharp, ct).ConfigureAwait(false)).ToArray();
+        if (diagnostics.FirstOrDefault(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase)) is { } error)
+        {
+            return new EngineerEditGate(touched, diagnostics, $"Roslyn error {error.Id} in {error.FilePath}:{error.Line}: {error.Message}");
+        }
+
+        var screens = await new InoCodeOrchestrator(gates.Roslyn, gates.Policy)
+            .VerifyModifiedScreensAsync(worktreePath, liveCSharp, gates.UiIntrospector, ct)
+            .ConfigureAwait(false);
+        return new EngineerEditGate(touched, diagnostics, screens.Succeeded ? null : string.Join("; ", screens.Violations));
+    }
+
+    internal static EngineeringHarnessRequest HarnessRequest(
+        EngineerInstanceRun run,
+        EngineerInstance instance,
+        WorkTreeLease lease,
+        string goal,
+        RatifiedPlan plan)
+    {
+        var (_, strategyLabel, strategyLens) = EngineerCandidateStrategies.ForCandidate(instance.InstanceIndex);
+        return new EngineeringHarnessRequest(
+            FlowId: run.FlowId,
+            RunId: run.RunId,
+            RepositoryId: run.Repository?.Value ?? lease.RepositoryId,
+            Goal: goal,
+            WorktreeId: lease.EffectiveLeaseId,
+            WorktreePath: lease.TreePath,
+            InstanceIndex: instance.InstanceIndex,
+            TotalInstances: run.TotalInstances,
+            Strategy: instance.EffectiveStrategy,
+            StrategyLabel: strategyLabel,
+            StrategyPromptLens: strategyLens,
+            Harness: run.HarnessKind,
+            RatifiedPlan: plan,
+            Brain: run.Brain,
+            BaseBranch: lease.BaseBranch,
+            SourceRepositoryPath: lease.SourceRepoPath,
+            BrainContext: run.BrainContext);
+    }
+
+    internal static string[] OwnedPaths(RatifiedPlan plan, IEnumerable<string> alsoOwned)
+        => (plan.Slices ?? [])
+            .SelectMany(static s => s.OwnedPaths ?? [])
+            .Concat(alsoOwned)
+            .Where(static p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    // The built-in local build gets the lease, so a container-volume worktree builds in its volume; any other adapter gets
+    // the tree path.
+    internal static async Task<EngineerBuildReport> VerifyBuildAsync(WorkspaceSandboxRouter sandboxes, EngineerInstance instance, CancellationToken ct)
+    {
+        var lease = instance.Lease ?? throw new InvalidOperationException($"WorkTreeLease missing on instance {instance.InstanceIndex}.");
+        var changedPaths = instance.Commit?.ChangedFiles.Select(static f => f.Value).ToArray() ?? [];
+        foreach (var sandbox in sandboxes.Adapters)
+        {
+            var report = sandbox is EngineerBuildVerifier local
+                ? await local.VerifyAsync(lease, changedPaths, ct).ConfigureAwait(false)
+                : await sandbox.Build(lease.TreePath, changedPaths, ct).ConfigureAwait(false);
+            if (report is not null) { return report; }
+        }
+
+        throw new InvalidOperationException("No workspace sandbox builds worktrees in this installation.");
+    }
+
 }

@@ -161,7 +161,7 @@ public sealed class CandidateSlotLeasePoolFacts : IDisposable
         Assert.Equal(2, pool.AvailableCount);
 
         // Must refuse a workdir pointing inside the developer's live home.
-        if (ProcessCandidateHost.LiveHome() is { } liveHome)
+        if (CandidateProcesses.LiveHome() is { } liveHome)
         {
             var ex = await Assert.ThrowsAsync<CandidateHostException>(
                 () => pool.AcquireAsync("b2c3d4e", Path.Combine(liveHome, "forbidden"), ct: Ct).AsTask());
@@ -331,8 +331,8 @@ public sealed class CandidateSlotLeasePoolFacts : IDisposable
         services.AddSingleton<IConfiguration>(config);
         AspireModule.ConfigureServices(services, config);
 
-        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateRuntime));
-        Assert.Equal(typeof(AgentDevSlotsCandidateHost), hostRegistration.ImplementationType);
+        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(CandidateSandbox));
+        Assert.Equal(typeof(LocalSlotCandidateSandbox), hostRegistration.ImplementationType);
 
         var poolRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateSlotPool));
         Assert.NotNull(poolRegistration.ImplementationFactory);
@@ -354,8 +354,8 @@ public sealed class CandidateSlotLeasePoolFacts : IDisposable
         services.AddSingleton(Options.Create(new AspireOptions { CandidateHostMode = CandidateHostMode.AgentDevSlots }));
         AspireModule.ConfigureServices(services, config);
 
-        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateRuntime));
-        Assert.Equal(typeof(AgentDevSlotsCandidateHost), hostRegistration.ImplementationType);
+        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(CandidateSandbox));
+        Assert.Equal(typeof(LocalSlotCandidateSandbox), hostRegistration.ImplementationType);
 
         var poolRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateSlotPool));
         Assert.NotNull(poolRegistration.ImplementationFactory);
@@ -377,8 +377,8 @@ public sealed class CandidateSlotLeasePoolFacts : IDisposable
         services.AddSingleton<IConfiguration>(config);
         AspireModule.ConfigureServices(services, config);
 
-        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(ICandidateRuntime));
-        Assert.Equal(typeof(AgentDevSlotsCandidateHost), hostRegistration.ImplementationType);
+        var hostRegistration = Assert.Single(services, d => d.ServiceType == typeof(CandidateSandbox));
+        Assert.Equal(typeof(LocalSlotCandidateSandbox), hostRegistration.ImplementationType);
         Assert.Equal(4, (int)CandidateHostMode.ConnectedDevice);
         Assert.Equal(CandidateHostMode.AgentDevSlots, AspireModule.RuntimeMode("ConnectedDevice"));
         Assert.Equal(CandidateHostMode.AgentDevSlots, AspireModule.RuntimeMode("4"));

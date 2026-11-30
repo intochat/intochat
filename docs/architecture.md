@@ -67,6 +67,16 @@ A screen mounts control neurons in its view as children, by key. The controls li
 - `CreatorSelect`, `CreatorTrace` and `CreatorReplay` drive the inspector and step through a trace.
 - `CreatorShare` publishes the selected unit to your profile.
 
+### Engineering runs
+
+An engineering run is one `EngineerFlow` (`flow.engineer`), started through `IEngineerRuns`. It has three durable steps.
+
+- `work`: the run drafts its plan and waits for a person to ratify it when asked. It then prepares one worktree per candidate and seats the `@engineer` specialist (`EngineerSpecialist`) on each candidate's conversation, one after another. The specialist runs on the shared agent engine like any other agent. Its tools are the run's `IEngineerWorkbench` and `IWorktreeEdits`.
+- `approval-gate`: a person is asked to approve the best-ranked ready candidate, and the approval is bound to its commit.
+- `publish`: pushes only that approved commit, opens the draft PR and cleans the worktrees.
+
+The gates are rules on the run's state (`src/Modules/Workspace/Flows/Rules/EngineerGates.cs`), checked on every workbench call. Edits wait for a ratified plan. Approval waits for a passing build, live check and self-review of the head commit. Publishing waits for a confirmation bound to that commit's SHA. A new commit clears the earlier results. The model chooses the order but cannot skip a gate. On a Paired PC, `LocalConnectedEngineeringExecutor` runs the same flow and stops at `approval-gate`.
+
 ## Modules and components
 
 A module adds neurons, contracts and settings to the kernel. Each lives in a folder under `src/Modules`. A component, in `src/Components/<Name>`, is the same plus the app screens of that capability. Their layers, from the bottom: the contracts assembly (`IntoChat.<Name>.Contracts`), which other projects reference; the implementation (`IntoChat.<Name>`), which the Kernel references to compose it (the AppHost project references it too, and compiles the component's `Hosting` folder; the test projects reference it as well); the host layer `src/IntoChat.OS.Host`, which a component uses and which references no component today. A component's implementation project references other modules and components only through their `Contracts` projects (`ComponentFacts`). See [modules](modules.md).

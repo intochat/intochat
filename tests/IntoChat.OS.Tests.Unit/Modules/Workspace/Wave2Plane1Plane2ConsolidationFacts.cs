@@ -11,6 +11,7 @@ using DigitalBrain.Testing;
 using DigitalBrain.Units;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
+using IntoChat.OS.Tests.Unit.Components.Aspire;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Ino;
@@ -213,105 +214,97 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
     {
         const string sampleFile = "Flows/EngineerFlow.cs";
 
-        // 1. Unconfigured CandidateLiveVerifier fails closed (never placebo green).
-        var unconfiguredBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(workspace: null, runtime: null);
-        Assert.False(unconfiguredBridge.IsConfigured);
+        // 1. A candidate sandbox with no Workdir boots nothing: it answers no verify, and the live verifier fails closed
+        //    (never placebo green).
+        var unconfiguredSandbox = new ScriptedCandidateSandbox(workspace: null);
+        Assert.Null(unconfiguredSandbox.CandidateHost);
+        Assert.Null(await ((IWorkspaceSandbox)unconfiguredSandbox).Verify(
+            new CandidateLiveVerificationRequest(Path.GetTempPath(), "Check fail-closed", [sampleFile], static (_, _) => throw new InvalidOperationException("never probed")),
+            Ct));
+        using (var unconfiguredVerifier = Verifier(unconfiguredSandbox, http: null, brains: null))
+        {
+            Assert.False(unconfiguredVerifier.Configured);
+            var unconfiguredReport = await unconfiguredVerifier.VerifyLiveAsync(Path.GetTempPath(), "Check fail-closed", [sampleFile], Ct);
+            Assert.False(unconfiguredReport.Succeeded);
+            Assert.False(unconfiguredReport.HostHealthy);
+            Assert.Contains(unconfiguredReport.Probes, static p => p.Name == "candidate-host-required" && !p.Passed);
+            Assert.Empty(unconfiguredSandbox.Calls);
+        }
 
-        var unconfiguredReport = await unconfiguredBridge.VerifyCandidateAsync(
-            new CandidateLiveVerificationRequest(Path.GetTempPath(), "Check fail-closed", [sampleFile]),
-            Ct);
-        Assert.False(unconfiguredReport.Succeeded);
-        Assert.False(unconfiguredReport.HostHealthy);
-        Assert.Contains(unconfiguredReport.Probes, static p => p.Name == "candidate-host-required" && !p.Passed);
-
-        // 2. A wired candidate runtime configures EngineerLiveVerifier, boots directly from CommitSha (no double-Prepare),
-        //    gates it, and runs the plan's checks against /brains/{brainId}/mcp (neurons_context + neurons_list).
-        var fakeHost = new RecordingCandidateHost(healthy: true);
-        var mcpHandler = new StubHttpHandler(HttpStatusCode.OK, "{\"status\":\"Healthy\"}");
-        var okHttp = new HttpClient(mcpHandler);
-        var mcp = new FakeCandidateMcp();
+        // 2. A wired candidate sandbox configures EngineerLiveVerifier, boots directly from CommitSha (no double-Prepare),
+        //    gates it, probes /health and runs the plan's checks against /brains/{brainId}/mcp (neurons_context + neurons_list).
         var git = new FakeCandidateGit();
-        var hostBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(git), fakeHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: mcp);
-        Assert.True(hostBridge.IsConfigured);
+        var fakeHost = new ScriptedCandidateSandbox(Workspace(git));
+        var okHttp = new HttpClient(new StubHttpHandler(HttpStatusCode.OK, "{\"status\":\"Healthy\"}"));
+        var mcp = new FakeCandidateMcp();
+        Assert.Equal(nameof(ScriptedCandidateSandbox), fakeHost.CandidateHost);
+        using (var liveVerifier = Verifier(fakeHost, okHttp, mcp))
+        {
+            Assert.True(liveVerifier.Configured);
+            var passReport = await liveVerifier.VerifyLiveAsync(
+                new LiveVerificationRequest(Path.GetTempPath(), "Verify candidate host path", [sampleFile], CommitSha: "0123456789abcdef", BrainId: "owner"),
+                Ct);
 
-        await using var sp = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(hostBridge).AddSingleton<WorkspaceSandboxRouter>()
-            .BuildServiceProvider();
-
-        using var liveVerifier = new EngineerLiveVerifier(services: sp);
-        Assert.True(liveVerifier.Configured);
-
-        var passReport = await liveVerifier.VerifyLiveAsync(
-            Path.GetTempPath(),
-            "Verify candidate host path",
-            [sampleFile],
-            new EngineerLiveContext(CommitSha: "0123456789abcdef", BrainId: "owner"),
-            Ct);
-
-        Assert.True(passReport.Succeeded, passReport.Summary);
-        Assert.True(passReport.HostHealthy);
-        Assert.True(passReport.McpProbesPassed);
-        Assert.Equal(["publish:0123456789ab", "run:0123456789ab", "healthy:0123456789ab", "remove:0123456789ab"], fakeHost.Calls);
-        Assert.Contains("gate 0123456789ab", git.Calls);
-        Assert.Contains(mcp.Connected, static url => url.EndsWith("/brains/owner/mcp", StringComparison.Ordinal));
-        Assert.Contains("neurons_context", mcp.Calls);
-        Assert.Contains("neurons_list", mcp.Calls);
+            Assert.True(passReport.Succeeded, passReport.Summary);
+            Assert.True(passReport.HostHealthy);
+            Assert.True(passReport.McpProbesPassed);
+            Assert.Equal(["publish:0123456789ab", "run:0123456789ab", "healthy:0123456789ab", "remove:0123456789ab"], fakeHost.Calls);
+            Assert.Contains("gate 0123456789ab", git.Calls);
+            Assert.Contains(passReport.Probes, static p => p.Name == "candidate-host-health" && p.Passed);
+            Assert.Contains(passReport.Probes, static p => p.Name == "candidate-http-health" && p.Passed && p.Detail.Contains("/health", StringComparison.Ordinal));
+            Assert.Contains(mcp.Connected, static url => url == "http://127.0.0.1:51999/brains/owner/mcp");
+            Assert.Contains("neurons_context", mcp.Calls);
+            Assert.Contains("neurons_list", mcp.Calls);
+        }
 
         // 2b. An MCP tool error fails closed even when /health returns 200.
-        var errorMcpHost = new RecordingCandidateHost(healthy: true);
+        var errorMcpHost = new ScriptedCandidateSandbox(Workspace());
         var errorMcp = new FakeCandidateMcp { Answer = static (tool, _) => tool == "neurons_list" ? new ToolResult(true, "tool failed", []) : null };
-        var errorMcpBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), errorMcpHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: errorMcp);
-        var errorMcpReport = await errorMcpBridge.VerifyCandidateAsync(
-            new CandidateLiveVerificationRequest(Path.GetTempPath(), "MCP error fails closed", [sampleFile], CommitSha: "3334567890ab", BrainId: "owner"),
-            Ct);
-        Assert.False(errorMcpReport.Succeeded);
-        Assert.False(errorMcpReport.McpProbesPassed);
-        Assert.Contains("remove:3334567890ab", errorMcpHost.Calls);
+        using (var errorVerifier = Verifier(errorMcpHost, okHttp, errorMcp))
+        {
+            var errorMcpReport = await errorVerifier.VerifyLiveAsync(
+                new LiveVerificationRequest(Path.GetTempPath(), "MCP error fails closed", [sampleFile], CommitSha: "3334567890ab", BrainId: "owner"),
+                Ct);
+            Assert.False(errorMcpReport.Succeeded);
+            Assert.False(errorMcpReport.McpProbesPassed);
+            Assert.Contains("remove:3334567890ab", errorMcpHost.Calls);
+        }
 
         // 3. Failing candidate host fails closed and still cleans up the candidate.
-        var failingHost = new RecordingCandidateHost(healthy: false);
-        var failingBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failingHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
-        using var failingVerifier = new EngineerLiveVerifier(sandboxes: new([failingBridge]));
+        var failingHost = new ScriptedCandidateSandbox(Workspace(), healthy: false);
+        using (var failingVerifier = Verifier(failingHost, okHttp, new FakeCandidateMcp()))
+        {
+            var failReport = await failingVerifier.VerifyLiveAsync(
+                new LiveVerificationRequest(Path.GetTempPath(), "Verify failing candidate fails closed", [sampleFile], CommitSha: "abcdef012345"),
+                Ct);
 
-        var failReport = await failingVerifier.VerifyLiveAsync(
-            Path.GetTempPath(),
-            "Verify failing candidate fails closed",
-            [sampleFile],
-            new EngineerLiveContext(CommitSha: "abcdef012345"),
-            Ct);
+            Assert.False(failReport.Succeeded);
+            Assert.False(failReport.HostHealthy);
+            Assert.Contains(failReport.Probes, static p => p.Name == "candidate-host-startup" && !p.Passed && p.Detail.Contains("'healthy'", StringComparison.Ordinal));
+            Assert.Contains("remove:abcdef012345", failingHost.Calls);
+        }
 
-        Assert.False(failReport.Succeeded);
-        Assert.False(failReport.HostHealthy);
-        Assert.Contains("remove:abcdef012345", failingHost.Calls);
+        // 3b. No HttpClient and no brain client fails closed, and the candidate is still removed.
+        var noHttpHost = new ScriptedCandidateSandbox(Workspace());
+        using (var noHttpVerifier = Verifier(noHttpHost, http: null, brains: null))
+        {
+            var noHttpReport = await noHttpVerifier.VerifyLiveAsync(
+                new LiveVerificationRequest(Path.GetTempPath(), "No http client", [sampleFile], CommitSha: "1234567890ab"),
+                Ct);
+            Assert.False(noHttpReport.Succeeded);
+            Assert.False(noHttpReport.HostHealthy);
+            Assert.False(noHttpReport.McpProbesPassed);
+            Assert.False(noHttpReport.PlaywrightPassed);
+            Assert.Contains("remove:1234567890ab", noHttpHost.Calls);
+        }
 
-        // 3b. No HttpClient and no brain client fails closed, and invalid HealthPath is rejected fail-closed.
-        var noHttpHost = new RecordingCandidateHost(healthy: true);
-        var noHttpBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), noHttpHost, httpClient: null, healthBudget: TimeSpan.FromSeconds(5));
-        var noHttpReport = await noHttpBridge.VerifyCandidateAsync(
-            new CandidateLiveVerificationRequest(Path.GetTempPath(), "No http client", [sampleFile], CommitSha: "1234567890ab"),
-            Ct);
-        Assert.False(noHttpReport.Succeeded);
-        Assert.False(noHttpReport.HostHealthy);
-        Assert.False(noHttpReport.McpProbesPassed);
-        Assert.False(noHttpReport.PlaywrightPassed);
-        Assert.Contains("remove:1234567890ab", noHttpHost.Calls);
-
-        var badPathHost = new RecordingCandidateHost(healthy: true);
-        var badPathBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), badPathHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
-        var badPathReport = await badPathBridge.VerifyCandidateAsync(
-            new CandidateLiveVerificationRequest(Path.GetTempPath(), "Bad health path", [sampleFile], CommitSha: "2234567890ab", HealthPath: "//evil.example/health"),
-            Ct);
-        Assert.False(badPathReport.Succeeded);
-        Assert.False(badPathReport.HostHealthy);
-        Assert.Empty(badPathHost.Calls);
-
-        // 4. ProcessCandidateHost scrubs host custody keys and presence tokens before spawning candidate process.
+        // 4. CandidateProcesses scrubs host custody keys and presence tokens before spawning candidate process.
         ProcessStartInfo? capturedStartInfo = null;
         var tempRoot = Path.Combine(Path.GetTempPath(), "intochat-proc-scrub-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(tempRoot);
         try
         {
-            var procHost = new ProcessCandidateHost(
+            var procHost = new CandidateProcesses(
                 processes: new NoOpProcessRunner(),
                 workdir: _ => Task.FromResult(tempRoot),
                 secrets: _ => Task.FromResult(new CandidateSecrets(new Dictionary<string, string>
@@ -333,10 +326,9 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
                         kill: _ => { },
                         waitForExit: _ => Task.CompletedTask);
                 },
-                http: okHttp,
-                portAllocator: () => 51999);
+                http: okHttp);
 
-            var running = await procHost.Run("abcdef1", Ct);
+            var running = await procHost.Run("abcdef1", 51999, Ct);
             Assert.NotNull(capturedStartInfo);
             Assert.NotEqual("LEAKED-HOST-MASTER-KEY", capturedStartInfo!.Environment[IntoChatOSNames.MasterKeyEnvironmentVariable]);
             Assert.False(capturedStartInfo.Environment.ContainsKey("INTOCHAT_PRESENCE_TOKEN"));
@@ -354,35 +346,27 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
     }
 
     [Fact]
-    public async Task CandidateLiveVerifierRunsPlaywrightAgainstLiveUiBeforeTeardownAndCleansUpOnFailure()
+    public async Task EngineerLiveVerifierRunsPlaywrightAgainstLiveUiBeforeTeardownAndCleansUpOnFailure()
     {
         const string uiFile = "ui/lib/src/nodes/app_shell.dart";
         const string expectedUiUrl = "http://127.0.0.1:51999/";
         using var okHttp = new HttpClient(new StubHttpHandler(HttpStatusCode.OK, "{\"status\":\"Healthy\"}"));
 
-        // 1. Passing TouchesUi=true run: Playwright navigates to live running.Endpoints.Ui BEFORE candidate Remove.
+        // 1. Passing UI change: Playwright navigates to the live candidate's UI BEFORE the candidate is removed.
         var passTimeline = new List<string>();
-        var passHost = new RecordingCandidateHost(healthy: true, timeline: passTimeline);
+        var passHost = new ScriptedCandidateSandbox(Workspace(), timeline: passTimeline);
         var passSession = new RecordingBrowserPageSession(passTimeline, throwOnNavigate: null);
-        var passBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), passHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
-
-        await using (var sp = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(passBridge).AddSingleton<WorkspaceSandboxRouter>()
-            .AddSingleton<IBrowserPageSession>(passSession)
-            .BuildServiceProvider())
+        using (var verifier = Verifier(passHost, okHttp, new FakeCandidateMcp(), passSession))
         {
-            using var verifier = new EngineerLiveVerifier(services: sp);
             var report = await verifier.VerifyLiveAsync(
-                Path.GetTempPath(),
-                "Verify UI Playwright runs before candidate teardown",
-                [uiFile],
-                new EngineerLiveContext(CommitSha: "aa1122334455", BrainId: "owner"),
+                new LiveVerificationRequest(Path.GetTempPath(), "Verify UI Playwright runs before candidate teardown", [uiFile], CommitSha: "aa1122334455", BrainId: "owner"),
                 Ct);
 
             Assert.True(report.Succeeded, report.Summary);
             Assert.True(report.PlaywrightPassed);
             Assert.Equal([expectedUiUrl], passSession.NavigatedUrls);
             Assert.Contains(report.Probes, static p => p.Name == "playwright-page-session" && p.Passed);
+            Assert.Contains(report.Probes, static p => p.Name == "candidate-ui-root" && p.Passed);
             Assert.Equal(
                 ["publish:aa1122334455", "run:aa1122334455", "healthy:aa1122334455", $"playwright.navigate:{expectedUiUrl}", "remove:aa1122334455"],
                 passTimeline);
@@ -390,21 +374,12 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
 
         // 2. Failing Playwright NavigateAsync: Playwright still ran before Remove, report fails, and Remove runs in finally.
         var failTimeline = new List<string>();
-        var failHost = new RecordingCandidateHost(healthy: true, timeline: failTimeline);
+        var failHost = new ScriptedCandidateSandbox(Workspace(), timeline: failTimeline);
         var failSession = new RecordingBrowserPageSession(failTimeline, throwOnNavigate: new InvalidOperationException("Browser crashed during navigation"));
-        var failBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), failHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
-
-        await using (var sp = new ServiceCollection()
-            .AddSingleton<IWorkspaceSandbox>(failBridge).AddSingleton<WorkspaceSandboxRouter>()
-            .AddSingleton<IBrowserPageSession>(failSession)
-            .BuildServiceProvider())
+        using (var verifier = Verifier(failHost, okHttp, new FakeCandidateMcp(), failSession))
         {
-            using var verifier = new EngineerLiveVerifier(services: sp);
             var report = await verifier.VerifyLiveAsync(
-                Path.GetTempPath(),
-                "Verify candidate teardown runs when Playwright throws",
-                [uiFile],
-                new EngineerLiveContext(CommitSha: "bb1122334455", BrainId: "owner"),
+                new LiveVerificationRequest(Path.GetTempPath(), "Verify candidate teardown runs when Playwright throws", [uiFile], CommitSha: "bb1122334455", BrainId: "owner"),
                 Ct);
 
             Assert.False(report.Succeeded);
@@ -416,31 +391,39 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
                 failTimeline);
         }
 
-        // 3. Direct CandidateLiveVerifier VerifyUiAsync exception still cleans up in finally.
+        // 3. A probe that throws inside the sandbox's Verify still tears the candidate down and fails closed.
         var hookTimeline = new List<string>();
-        var hookHost = new RecordingCandidateHost(healthy: true, timeline: hookTimeline);
-        var hookBridge = new IntoChat.Aspire.Verification.CandidateLiveVerifier(Workspace(), hookHost, httpClient: okHttp, healthBudget: TimeSpan.FromSeconds(5), brains: new FakeCandidateMcp());
-        var hookReport = await hookBridge.VerifyCandidateAsync(
+        var hookHost = new ScriptedCandidateSandbox(Workspace(), timeline: hookTimeline);
+        var hookReport = await ((IWorkspaceSandbox)hookHost).Verify(
             new CandidateLiveVerificationRequest(
                 Path.GetTempPath(),
-                "Verify direct VerifyUiAsync exception cleans up",
+                "Verify a throwing probe cleans up",
                 [uiFile],
-                CommitSha: "cc1122334455",
-                TouchesUi: true,
-                BrainId: "owner",
-                VerifyUiAsync: (url, _) =>
+                (target, _) =>
                 {
-                    hookTimeline.Add($"verify-ui:{url}");
+                    hookTimeline.Add($"probe:{target.UiUrl}/");
                     throw new InvalidOperationException("Playwright hook exploded");
-                }),
+                },
+                CommitSha: "cc1122334455",
+                BrainId: "owner"),
             Ct);
 
+        Assert.NotNull(hookReport);
         Assert.False(hookReport.Succeeded);
         Assert.False(hookReport.PlaywrightPassed);
-        Assert.Contains(hookReport.Probes, static p => p.Name == "playwright-live-ui" && !p.Passed);
+        Assert.Contains(hookReport.Probes, static p => p.Name == "candidate-host-startup" && !p.Passed && p.Detail.Contains("Playwright hook exploded", StringComparison.Ordinal));
         Assert.Equal(
-            ["publish:cc1122334455", "run:cc1122334455", "healthy:cc1122334455", $"verify-ui:{expectedUiUrl}", "remove:cc1122334455"],
+            ["publish:cc1122334455", "run:cc1122334455", "healthy:cc1122334455", $"probe:{expectedUiUrl}", "remove:cc1122334455"],
             hookTimeline);
+    }
+
+    private static EngineerLiveVerifier Verifier(IWorkspaceSandbox sandbox, HttpClient? http, IntoChat.OS.Host.Brains.IIntoChatOSBrains? brains, IBrowserPageSession? session = null)
+    {
+        var services = new ServiceCollection().AddSingleton(sandbox).AddSingleton<WorkspaceSandboxRouter>();
+        if (http is not null) { services.AddSingleton(http); }
+        if (brains is not null) { services.AddSingleton(brains); }
+        if (session is not null) { services.AddSingleton(session); }
+        return new EngineerLiveVerifier(services: services.BuildServiceProvider());
     }
 
     private sealed class RecordingSandboxBridge : ISandboxRuntimeBridge
@@ -509,42 +492,6 @@ public sealed class Wave2Plane1Plane2ConsolidationFacts
 
     private static CandidateWorkspace Workspace(FakeCandidateGit? git = null)
         => new(git ?? new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-wave2", ".intochat-os")));
-
-    private sealed class RecordingCandidateHost(bool healthy, List<string>? timeline = null) : ICandidateRuntime
-    {
-        public List<string> Calls { get; } = timeline ?? [];
-
-        public Task<string> Publish(string sha, CancellationToken ct)
-        {
-            Calls.Add($"publish:{sha}");
-            return Task.FromResult(Path.GetTempPath());
-        }
-
-        public Task<RunningCandidate> Run(string sha, CancellationToken ct)
-        {
-            Calls.Add($"run:{sha}");
-            return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:51999", "http://127.0.0.1:51999"), $"proc-{sha}"));
-        }
-
-        public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
-        {
-            Calls.Add($"healthy:{sha}");
-            if (!healthy)
-            {
-                throw new CandidateHostException("healthy", $"proc-{sha} exited with code 1");
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task Remove(string sha, CancellationToken ct)
-        {
-            Calls.Add($"remove:{sha}");
-            return Task.CompletedTask;
-        }
-
-        public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
-    }
 
     private sealed class StubHttpHandler(HttpStatusCode status, string body) : HttpMessageHandler
     {

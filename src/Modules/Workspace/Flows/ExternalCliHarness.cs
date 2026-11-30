@@ -17,7 +17,8 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 /// Optional secondary <see cref="IEngineeringHarness"/> adapter wrapping confined <c>claude</c>
 /// (<c>-p ... --output-format stream-json</c>) and <c>codex</c> (<c>exec --json ...</c>) CLIs via
 /// <see cref="EngineeringCommands"/>, with <c>.worktreeinclude</c> sync, capability probing, and
-/// identical <see cref="OperationProgressed"/> progress signals for side-by-side benchmarking against <see cref="InoNativeHarness"/>.
+/// identical <see cref="OperationProgressed"/> progress signals. The @engineer specialist reaches it through the workbench's
+/// RunExternalHarness, and its edits pass the same commit, build, live and approval gates.
 /// </summary>
 internal sealed class ExternalCliHarness : IEngineeringHarness
 {

@@ -67,11 +67,16 @@ internal static class MissionCollaboratorResolver
             }
         }
 
-        var personFocus = status == FlowStatus.Waiting && run.RequirePlanRatification && run.RatifiedPlan is not { Ratified: true }
-            ? "brainstorm-and-plan"
-            : status == FlowStatus.Waiting
-                ? "approval-gate"
+        var personFocus = status == FlowStatus.Waiting && run.AwaitsPlanRatification
+            ? EngineerFlow.Work
+            : status == FlowStatus.Waiting && run.AwaitsApproval
+                ? EngineerFlow.ApprovalGate
                 : currentStage;
+
+        // The seats work while the run waits on work for them (or runs its first turn of work); not while it waits for a person.
+        var seatsWorking = status is FlowStatus.Running or FlowStatus.Waiting
+            && string.Equals(currentStage, EngineerFlow.Work, StringComparison.Ordinal)
+            && !run.AwaitsPlanRatification;
 
         var normalizedOwnerId = string.IsNullOrWhiteSpace(ownerId) ? brain.Value : ownerId;
         if (seenIds.Add(normalizedOwnerId))
@@ -131,7 +136,7 @@ internal static class MissionCollaboratorResolver
                     DisplayName: cliLabel,
                     Kind: "cli-agent",
                     FocusNodeId: selectedLeaseId,
-                    Active: status == FlowStatus.Running && string.Equals(currentStage, "implement-tasks", StringComparison.Ordinal)));
+                    Active: seatsWorking));
             }
         }
         else
@@ -162,8 +167,7 @@ internal static class MissionCollaboratorResolver
                         continue;
                     }
 
-                    var isSliceActive = status == FlowStatus.Running
-                        && string.Equals(currentStage, "implement-tasks", StringComparison.Ordinal)
+                    var isSliceActive = seatsWorking
                         && !string.Equals(slice.Status, "completed", StringComparison.OrdinalIgnoreCase);
 
                     list.Add(new MissionCollaborator(

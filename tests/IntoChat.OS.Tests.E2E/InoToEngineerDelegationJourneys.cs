@@ -21,19 +21,19 @@ using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Tests.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using static IntoChat.OS.Tests.E2E.EngineerJourneyKit;
 
 namespace IntoChat.OS.Tests.E2E;
 
 /// <summary>
-/// Live in-process OS end-to-end journey proving <c>app.ino</c> -&gt; <c>flow.engineer</c> -&gt; <c>app.engineer</c> delegation:
-/// 1. User/Ino invokes the Engineer delegation tool (<c>ParallelInstances = 2</c>, <c>ContainerVolume</c>) on a real Git repo + bare remote.
-/// 2. Live multi-agent Architect + Critic planning refines a multi-task <see cref="EngineerTaskPlan"/>, Roslyn AST edits compile in Release
-///    across both parallel worktrees, and <see cref="ILiveVerifier"/> verifies OpenTelemetry spans, <c>ITraceReader</c>, and <see cref="IScreen"/> health
-///    before parking at <c>approval-gate</c>.
-/// 3. <see cref="EngineerApp"/> (<c>app.engineer</c>) opened in the same brain immediately reflects the delegated <c>flow.engineer</c> run state,
-///    stages, brainstorm turns, tasks, telemetry rows, and parallel worktree leases across its <see cref="IStepper"/>, <see cref="ITreeView"/>,
-///    <see cref="IKanbanBoard"/>, <see cref="ITable"/>, <see cref="IChatThread"/>, and <see cref="ITabs"/>.
-/// 4. Human owner approval via <see cref="IConfirmationInbox"/> pushes the verified commit SHA to bare <c>origin</c> and cleans up both worktrees.
+/// Live in-process OS end-to-end journey proving <c>app.ino</c> -&gt; <c>flow.engineer</c> delegation on the Engineer specialist:
+/// 1. Ino starts a 2-worktree ContainerVolume run that requires plan ratification on a real Git repo + bare remote.
+/// 2. The Architect + Critic planner drafts the plan; the run waits on <c>work</c> and refuses every edit until the person ratifies it.
+/// 3. After ratification <c>@engineer</c> is seated on each candidate; its Roslyn AST edits compile in Release and
+///    <see cref="ILiveVerifier"/> checks OpenTelemetry spans, <c>ITraceReader</c> and <see cref="IScreen"/> health before
+///    <c>approval-gate</c>.
+/// 4. Owner approval via <see cref="IConfirmationInbox"/> pushes the approved commit SHA to bare <c>origin</c> and cleans both worktrees.
 /// </summary>
 public sealed class InoToEngineerDelegationJourneys
 {
@@ -55,60 +55,42 @@ public sealed class InoToEngineerDelegationJourneys
 
     private async Task ExecuteDelegationJourneyAsync(string homeRoot)
     {
-        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedCompilableGitRepository(homeRoot);
+        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedMathKit(homeRoot);
+        var configuration = Configuration();
+        var workTree = WorkTree(configuration, sourceRepo, bareOrigin, workTreeHome, volumeRoot);
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Engineer:RunTestSuites"] = "false",
-            })
-            .Build();
-
-        var workTree = new WorkTreeService(
-            configuration: configuration,
-            options: new WorkTreeOptions
-            {
-                HomeDirectory = workTreeHome,
-                VolumeMountRoot = volumeRoot,
-                Backend = WorkTreeBackendKind.ContainerVolume,
-                VerifyFormatting = false,
-            });
-        workTree.RegisterRepository(new RegisteredRepository(
-            Id: "os",
-            LocalPath: sourceRepo,
-            DefaultBaseBranch: "main",
-            RemoteCloneUrl: bareOrigin));
+        // After the person ratifies the plan, @engineer is seated on w1 and then on w2; each makes both Roslyn AST edits in its own
+        // worktree and drives its candidate through every gate to request_approval.
+        const string runId = "deleg01";
+        var script = new EngineerSpecialistScript(runId).Read();
+        foreach (var candidate in new[] { 0, 1 })
+        {
+            script.AddMember(candidate, CalculatorPath, "Calculator", "Subtract", "public static int Subtract(int a, int b) => a - b;")
+                .AddMember(candidate, CalculatorPath, "Calculator", "Clamp", "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);")
+                .ShipsForApproval(candidate, "Added Subtract and Clamp to MathKit.Calculator.")
+                .Done($"Candidate {candidate} adds Subtract and Clamp.");
+        }
 
         var plannerPrompts = new List<string>();
         var inference = new ArchitectCriticModelInference(plannerPrompts);
         var roslyn = new WorktreeRoslynAnalyzer();
-        var coder = new DelegatedRoslynCoder(roslyn);
-        using var liveVerifier = new EngineerLiveVerifier(
-            configuration,
-            sandboxes: new([FakeCandidateSandbox.Healthy()]));
-
-        var serviceCollection = new ServiceCollection();
-        serviceCollection.AddSingleton<IConfiguration>(configuration);
-        serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ISliceWorker>(coder);
-        serviceCollection.AddSingleton<IModelInference>(inference);
-        serviceCollection.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
-        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
-        serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
-        serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
+        using var liveVerifier = new EngineerLiveVerifier(configuration, sandboxes: new([FakeCandidateSandbox.Healthy()]));
+        var calls = new ModelCalls();
+        await using var services = Services(script, calls, s =>
+        {
+            s.AddSingleton(configuration);
+            s.AddSingleton<IWorkTree>(workTree);
+            s.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(PlannerServices(sp, inference)));
+            s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
+            s.AddSingleton<ILiveVerifier>(liveVerifier);
+            s.AddSingleton<IWorktreeRoslyn>(roslyn);
+        });
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inodeleg-{Guid.NewGuid():N}");
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
 
-        os.RegisterCatalog();
-        os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
-        os.Register(typeof(UiModule).Assembly);
-        os.Register(typeof(InoApp).Assembly);
+        os.RegisterEngineering(typeof(InoApp));
 
         // Verify Ino's live screen and agent persona expose the Engineer delegation handoff.
         var inoScreen = os.Get<IScreen>(new NeuronId(brain, "app.ino", "default"));
@@ -131,38 +113,53 @@ public sealed class InoToEngineerDelegationJourneys
                     Goal: "Add Subtract and Clamp helpers to Calculator",
                     ParallelInstances: 2,
                     Backend: "ContainerVolume",
-                    RunId: "deleg01"),
+                    RunId: runId,
+                    RequirePlanRatification: true),
                 Ct);
         }
 
         Assert.True(started.Ok, started.SummaryText);
         Assert.Equal($"{brain.Value}/{IEngineerRuns.EngineerFlow}/deleg01", started.FlowId);
 
-        // 2. Drive flow.engineer through Architect+Critic planning -> 2 parallel worktrees -> Roslyn AST edits -> Release build -> OTel/Trace/IScreen live-verify -> approval-gate.
-        EngineerRunSummary? waiting = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snapshot = await runs.InspectEngineerRun(started.FlowId, Ct);
-            if (snapshot.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed)
-            {
-                waiting = snapshot;
-                break;
-            }
+        // 2. The run drafts its plan with the Architect + Critic planner and waits on 'work' for the person to ratify it. No seat is
+        //    said anything and nothing may be written yet.
+        var awaiting = await Until(os, runs, started.FlowId, static s => s.AwaitingPlanRatification, Ct);
+        Assert.True(awaiting.AwaitingPlanRatification, $"Expected the run to wait for plan ratification, got {awaiting.Status} ({awaiting.CurrentStage}): {awaiting.SummaryText}");
+        Assert.Equal(FlowStatus.Waiting, awaiting.Status);
+        Assert.Equal("work", awaiting.CurrentStage);
+        Assert.Empty(calls.All);
 
-            await Task.Delay(50, Ct);
+        // Before ratification the run has prepared no worktree and seated nobody, so nothing can be edited: even a person calling
+        //    the run's tools directly is refused, and Ino's own conversation is not one of the run's seats, so the workbench refuses
+        //    it outright.
+        Assert.Empty(awaiting.Instances);
+        Assert.Empty(await Instances(os, started.FlowId));
+        var edits = os.Get<IWorktreeEdits>(NeuronId.Parse(started.FlowId));
+        var beforeRatification = await Assert.ThrowsAnyAsync<Exception>(() => edits.WriteFile(0, CalculatorPath, "namespace MathKit;"));
+        Assert.True(beforeRatification.Message.Contains(Gate.NoWorktree, StringComparison.Ordinal), beforeRatification.ToString());
+        using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), brain, conversation: "main")))
+        {
+            var foreign = await Assert.ThrowsAnyAsync<Exception>(() => os.Get<IEngineerWorkbench>(NeuronId.Parse(started.FlowId)).Commit(0, "not my run"));
+            Assert.True(foreign.Message.Contains(Gate.OwnConversation, StringComparison.Ordinal), foreign.ToString());
         }
 
-        Assert.NotNull(waiting);
+        Assert.Empty(calls.All);
+        _ = await runs.RatifyEngineerPlan(started.FlowId, ct: Ct);
+
+        // 3. Ratified: both seats work in turn, Release build, OTel/Trace/IScreen live-verify, and the best candidate waits at approval-gate.
+        var waiting = await UntilApprovalGate(os, runs, started.FlowId, Ct);
         Assert.True(
-            waiting!.Status == FlowStatus.Waiting,
-            $"Expected delegated flow.engineer run to park at approval-gate, got {waiting.Status}: {waiting.SummaryText}");
-        Assert.Equal("approval-gate", waiting.CurrentStage);
+            waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate",
+            $"Expected delegated flow.engineer run to park at approval-gate, got {waiting.Status} ({waiting.CurrentStage}): {waiting.SummaryText}");
+        script.Script.ShouldBeFinished();
+        Assert.All(script.Results(EngineerSpecialistScript.Workbench + "request_approval"), AssertAccepted);
         Assert.Equal(2, waiting.ParallelInstances);
         Assert.Equal("ContainerVolume", waiting.Backend);
-        Assert.NotNull(waiting.ConfirmationPlanId);
-        Assert.StartsWith("app:engineer:deleg01:", waiting.ConfirmationPlanId!, StringComparison.Ordinal);
+        Assert.Equal($"app:engineer:{runId}:{waiting.WinningCommitSha}", waiting.ConfirmationPlanId);
         Assert.Contains($"neuron://{brain.Value}/apps/tasks#{started.FlowId}", waiting.EngineerAppUri, StringComparison.Ordinal);
+        Assert.NotNull(waiting.RatifiedPlan);
+        Assert.True(waiting.RatifiedPlan!.Ratified);
+        Assert.Equal("owner", waiting.RatifiedPlan.RatifiedBy);
 
         // Verify distinct Architect and Critic model turns executed and refined the 2-task DAG.
         Assert.Equal(2, plannerPrompts.Count);
@@ -199,7 +196,7 @@ public sealed class InoToEngineerDelegationJourneys
             for (var idx = 0; idx < 2; idx++)
             {
                 var inst = instances[idx];
-                Assert.Equal("verified", inst.GetProperty("status").GetString());
+                Assert.Equal("ready", inst.GetProperty("status").GetString());
                 Assert.True(inst.GetProperty("build").GetProperty("succeeded").GetBoolean());
                 var live = inst.GetProperty("live");
                 Assert.True(live.GetProperty("succeeded").GetBoolean());
@@ -228,23 +225,9 @@ public sealed class InoToEngineerDelegationJourneys
         Assert.Equal(EngineerFlow.ConfirmationKind, pendingItem.Plan.Kind);
         await inbox.Resolve(waiting.ConfirmationPlanId!, approve: true);
 
-        EngineerRunSummary? completed = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snapshot = await runs.InspectEngineerRun(started.FlowId, Ct);
-            if (snapshot.Status is FlowStatus.Completed or FlowStatus.Failed)
-            {
-                completed = snapshot;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.NotNull(completed);
+        var completed = await UntilEnded(os, runs, started.FlowId, Ct);
         Assert.True(
-            completed!.Status == FlowStatus.Completed,
+            completed.Status == FlowStatus.Completed,
             $"Expected delegated flow.engineer run to complete after owner approval, got {completed.Status}: {completed.SummaryText}");
         Assert.Equal(EngineerFlow.Names, completed.CompletedStages);
         Assert.NotNull(completed.Card);
@@ -274,76 +257,6 @@ public sealed class InoToEngineerDelegationJourneys
         Assert.NotNull(completed.Receipt);
         Assert.Equal(completed.WinningCommitSha, completed.Receipt!.CommitSha);
         Assert.Empty((await inbox.Read()).Pending);
-    }
-
-    // The props Engineer drew on its child `key` in a published view.
-    private static T EngineerChild<T>(DigitalBrain.Units.PublishedView view, string key)
-        => EngineerNodes(view.View).Single(n => n.TryGetProperty("kind", out var kind) && kind.GetString() == "neuronRef"
-                && n.GetProperty("refKind").GetString() == "child" && n.GetProperty("neuronUri").GetString()!.EndsWith("/" + key, StringComparison.Ordinal))
-            .GetProperty("props").Deserialize<T>(JsonSerializerOptions.Web)!;
-
-    // The text of the code block Engineer's Changes & Diff and PR tabs draw.
-    private static string EngineerCode(DigitalBrain.Units.PublishedView view)
-        => EngineerNodes(view.View).Single(n => n.TryGetProperty("surfaceKind", out var kind) && kind.GetString()!.StartsWith("code:", StringComparison.Ordinal))
-            .GetProperty("subtitle").GetString()!;
-
-    private static IEnumerable<JsonElement> EngineerNodes(JsonElement element) => element.ValueKind switch
-    {
-        JsonValueKind.Object => [element, .. element.EnumerateObject().SelectMany(property => EngineerNodes(property.Value))],
-        JsonValueKind.Array => element.EnumerateArray().SelectMany(EngineerNodes),
-        _ => [],
-    };
-
-    private static (string BareOrigin, string SourceRepo, string WorkTreeHome, string VolumeRoot) SeedCompilableGitRepository(string baseDir)
-    {
-        var bareOrigin = Path.Combine(baseDir, "origin.git");
-        var sourceRepo = Path.Combine(baseDir, "repo");
-        var wtHome = Path.Combine(baseDir, "wt-home");
-        var volRoot = Path.Combine(baseDir, "volumes");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(sourceRepo);
-        Directory.CreateDirectory(wtHome);
-        Directory.CreateDirectory(volRoot);
-
-        RunGit(bareOrigin, ["init", "--bare", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["init", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["config", "user.name", "OS Owner"]);
-        RunGit(sourceRepo, ["config", "user.email", "owner@intochat.test"]);
-
-        var projDir = Path.Combine(sourceRepo, "modules", "MathKit");
-        Directory.CreateDirectory(projDir);
-        File.WriteAllText(
-            Path.Combine(sourceRepo, ".gitignore"),
-            "bin/\nobj/\nartifacts/\n");
-        File.WriteAllText(
-            Path.Combine(projDir, "MathKit.csproj"),
-            """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net11.0</TargetFramework>
-                <ImplicitUsings>enable</ImplicitUsings>
-                <Nullable>enable</Nullable>
-                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-              </PropertyGroup>
-            </Project>
-            """);
-        File.WriteAllText(
-            Path.Combine(projDir, "Calculator.cs"),
-            """
-            namespace MathKit;
-
-            public static class Calculator
-            {
-                public static int Add(int a, int b) => a + b;
-            }
-            """);
-
-        RunGit(sourceRepo, ["add", "."]);
-        RunGit(sourceRepo, ["commit", "-m", "Initial compilable MathKit library"]);
-        RunGit(sourceRepo, ["remote", "add", "origin", bareOrigin]);
-        RunGit(sourceRepo, ["push", "-u", "origin", "main"]);
-
-        return (bareOrigin, sourceRepo, wtHome, volRoot);
     }
 
     private sealed class ArchitectCriticModelInference(List<string> recordedPrompts) : IModelInference
@@ -424,86 +337,5 @@ public sealed class InoToEngineerDelegationJourneys
 
         public IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, ModelId? model, CancellationToken cancellationToken, string? brainId)
             => throw new NotSupportedException();
-    }
-
-    private sealed class DelegatedRoslynCoder(IWorktreeRoslyn roslyn) : ISliceWorker
-    {
-        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
-        {
-            var goal = work.Prompt;
-            var symbols = await roslyn.InspectSymbolsAsync(work.WorktreePath, "modules/MathKit", ct);
-            Assert.Contains(symbols, static s => s.Name == "Calculator");
-
-            var isSubtract = goal.Contains("t1-subtract", StringComparison.Ordinal);
-            var memberName = isSubtract ? "Subtract" : "Clamp";
-            var memberSource = isSubtract
-                ? "public static int Subtract(int a, int b) => a - b;"
-                : "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);";
-
-            var edit = await roslyn.ApplyEditsAsync(
-                work.WorktreePath,
-                [
-                    new WorktreeCSharpEdit(
-                        WorktreeCSharpEditKind.AddOrReplaceMember,
-                        "modules/MathKit/Calculator.cs",
-                        TypeName: "Calculator",
-                        MemberName: memberName,
-                        Source: memberSource),
-                ],
-                ct);
-            Assert.True(edit.Succeeded, edit.Detail);
-            Assert.DoesNotContain(edit.Diagnostics, static d => d.Severity == "Error");
-
-            return new CoderEditResult(
-                $"Added {memberName} to MathKit.Calculator via WorktreeRoslynAnalyzer in lease {work.WorktreeId}.",
-                edit.TouchedFiles,
-                "qwen2.5-coder:14b");
-        }
-    }
-
-    private static void ClearReadOnlyAttributes(string directory)
-    {
-        if (!Directory.Exists(directory))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-        {
-            try
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
-        }
-
-        return stdout;
     }
 }

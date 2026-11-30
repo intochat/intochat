@@ -1,31 +1,30 @@
-using System.Diagnostics;
-using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
-using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
-using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Tests.Support;
-using Microsoft.Extensions.Configuration;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
+using static IntoChat.OS.Tests.E2E.EngineerJourneyKit;
 
 namespace IntoChat.OS.Tests.E2E;
 
 /// <summary>
-/// Live in-process OS end-to-end tournament journey proving true parallel candidate execution,
-/// deterministic candidate scoring, side-by-side diff inspection &amp; human candidate promotion in <see cref="EngineerApp"/>,
-/// SHA-bound confirmation re-minting at <c>approval-gate</c>, and bare Git remote publication of the promoted candidate.
+/// Live in-process OS end-to-end tournament journey: an <c>N = 2</c> <see cref="EngineerFlow"/> run seats the scripted
+/// <c>@engineer</c> specialist on each candidate worktree, scores both diffs deterministically, lets the person promote w2,
+/// re-binds the SHA-bound confirmation to w2's commit at <c>approval-gate</c>, and publishes exactly w2's commit to a bare
+/// Git remote.
 /// </summary>
 public sealed class EngineerTournamentJourneys
 {
+    private const string RunId = "tournament01";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -44,99 +43,79 @@ public sealed class EngineerTournamentJourneys
 
     private async Task RunTournamentJourneyAsync(string homeRoot)
     {
-        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedCompilableGitRepository(homeRoot);
+        var (bareOrigin, sourceRepo, workTreeHome, volumeRoot) = SeedMathKit(homeRoot);
+        var configuration = Configuration();
+        var workTree = WorkTree(configuration, sourceRepo, bareOrigin, workTreeHome, volumeRoot);
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["IntoChatOS:Engineer:RunTestSuites"] = "false",
-            })
-            .Build();
+        // w1 is the surgical patch (the smaller diff); w2 is the defensive refactor with an extra helper. w2 first asks for approval
+        // of a commit that has not been built, which the build gate refuses.
+        var script = new EngineerSpecialistScript(RunId)
+            .AddMember(0, CalculatorPath, "Calculator", "Subtract", "public static int Subtract(int a, int b) => a - b;")
+            .AddMember(0, CalculatorPath, "Calculator", "Clamp", "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);")
+            .ShipsForApproval(0, "Surgical patch: Subtract and Clamp.")
+            .Done("w1: surgical Subtract and Clamp.")
+            .AddMember(1, CalculatorPath, "Calculator", "Subtract", "public static int Subtract(int a, int b) => checked(a - b);")
+            .AddMember(1, CalculatorPath, "Calculator", "Clamp", """
+                public static int Clamp(int value, int min, int max)
+                {
+                    if (min > max)
+                    {
+                        throw new global::System.ArgumentOutOfRangeException(nameof(min), "min cannot exceed max.");
+                    }
 
-        var workTree = new WorkTreeService(
-            configuration: configuration,
-            options: new WorkTreeOptions
-            {
-                HomeDirectory = workTreeHome,
-                VolumeMountRoot = volumeRoot,
-                Backend = WorkTreeBackendKind.ContainerVolume,
-                VerifyFormatting = false,
-            });
-        workTree.RegisterRepository(new RegisteredRepository(
-            Id: "os",
-            LocalPath: sourceRepo,
-            DefaultBaseBranch: "main",
-            RemoteCloneUrl: bareOrigin));
+                    return value < min ? min : (value > max ? max : value);
+                }
+                """)
+            .AddMember(1, CalculatorPath, "Calculator", "ClampNonNegative", "public static int ClampNonNegative(int value, int max) => Clamp(value, 0, max < 0 ? 0 : max);")
+            .Commit(1, "Clean refactor: checked Subtract, guarded Clamp and ClampNonNegative.")
+            .RequestApproval(1)
+            .Build(1).VerifyLive(1).SelfReview(1).RequestApproval(1)
+            .Done("w2: checked Subtract, guarded Clamp and ClampNonNegative.");
 
-        var observedPrompts = new List<(int InstanceIndex, string Prompt)>();
         var roslyn = new WorktreeRoslynAnalyzer();
-        var coder = new TwoStrategyTournamentRoslynCoder(roslyn, observedPrompts);
-        var planner = new TournamentPlanner();
-        using var liveVerifier = new EngineerLiveVerifier(
-            configuration,
-            sandboxes: new([FakeCandidateSandbox.Healthy()]));
-
-        var serviceCollection = new ServiceCollection();
-        serviceCollection.AddSingleton<IConfiguration>(configuration);
-        serviceCollection.AddSingleton<IWorkTree>(workTree);
-        serviceCollection.AddSingleton<ISliceWorker>(coder);
-        serviceCollection.AddSingleton<IEngineerPlanner>(planner);
-        serviceCollection.AddSingleton<IWorkspaceSandbox>(sp =>
-            new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
-        serviceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
-        serviceCollection.AddSingleton<IWorktreeRoslyn>(roslyn);
-        await using var services = serviceCollection.AddEngineering().BuildServiceProvider();
+        using var liveVerifier = new EngineerLiveVerifier(configuration, sandboxes: new([FakeCandidateSandbox.Healthy()]));
+        await using var services = Services(script, new ModelCalls(), s =>
+        {
+            s.AddSingleton(configuration);
+            s.AddSingleton<IWorkTree>(workTree);
+            s.AddSingleton<IEngineerPlanner>(new TournamentPlanner());
+            s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
+            s.AddSingleton<ILiveVerifier>(liveVerifier);
+            s.AddSingleton<IWorktreeRoslyn>(roslyn);
+        });
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"tournament-{Guid.NewGuid():N}");
         using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        os.RegisterEngineering(typeof(CreatorApp));
 
-        os.RegisterCatalog();
-        os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
-        os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
-        os.Register(typeof(UiModule).Assembly);
-        os.Register(typeof(CreatorApp).Assembly);
-
-        // 1. Launch an N = 2 parallel candidate tournament on ContainerVolume worktrees via IEngineerRuns.
+        // 1. Launch an N = 2 candidate tournament on ContainerVolume worktrees via IEngineerRuns.
         var runs = os.Get<IEngineerRuns>(IEngineerRuns.Key(brain.Value));
         var started = await runs.StartEngineerRun(new EngineerDelegationRequest(
             RepoSlug: "os",
             Goal: "Add Subtract and bounded Clamp helpers to Calculator",
             ParallelInstances: 2,
-            Backend: "ContainerVolume"), Ct);
+            Backend: "ContainerVolume",
+            RunId: RunId), Ct);
         Assert.True(started.Ok, started.SummaryText);
-        await os.Idle();
-
         var flowId = started.FlowId;
 
-        // 2. Drive flow.engineer through brainstorm -> 2 parallel worktrees -> parallel strategy coding -> Release build -> live-verify -> approval-gate.
-        EngineerRunSummary? waiting = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snapshot = await runs.InspectEngineerRun(flowId, Ct);
-            if (snapshot.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed)
-            {
-                waiting = snapshot;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.NotNull(waiting);
+        // 2. Both seats end with their candidate ready; the best-ranked one waits at approval-gate.
+        var waiting = await UntilApprovalGate(os, runs, flowId, Ct);
         Assert.True(
-            waiting!.Status == FlowStatus.Waiting,
-            $"Expected tournament flow.engineer run to park at approval-gate, got {waiting.Status}: {waiting.SummaryText}");
-        Assert.Equal("approval-gate", waiting.CurrentStage);
+            waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate",
+            $"Expected tournament flow.engineer run to park at approval-gate, got {waiting.Status} ({waiting.CurrentStage}): {waiting.SummaryText}");
+        script.Script.ShouldBeFinished();
         Assert.Equal(2, waiting.ParallelInstances);
         Assert.NotNull(waiting.Candidates);
         Assert.Equal(2, waiting.Candidates!.Length);
 
-        // Verify both candidate strategy lenses executed on isolated w1 and w2 leases.
-        Assert.Contains(observedPrompts, static p => p.InstanceIndex == 0 && p.Prompt.Contains("surgical-patch", StringComparison.Ordinal));
-        Assert.Contains(observedPrompts, static p => p.InstanceIndex == 1 && p.Prompt.Contains("clean-refactor", StringComparison.Ordinal));
+        // w2's approval before its build was refused by the build gate; its later request, after every gate passed, was accepted.
+        var approvals = script.Results(EngineerSpecialistScript.Workbench + "request_approval");
+        Assert.Equal(3, approvals.Count);
+        AssertAccepted(approvals[0]);
+        AssertRefused(approvals[1], Gate.BuildNotRun);
+        AssertAccepted(approvals[2]);
 
         var candidateW1 = waiting.Candidates.Single(static c => c.InstanceIndex == 0);
         var candidateW2 = waiting.Candidates.Single(static c => c.InstanceIndex == 1);
@@ -154,7 +133,7 @@ public sealed class EngineerTournamentJourneys
         Assert.DoesNotContain("ClampNonNegative", candidateW1.Score.UnifiedDiff, StringComparison.Ordinal);
         Assert.Contains("ClampNonNegative", candidateW2.Score.UnifiedDiff, StringComparison.Ordinal);
 
-        // Candidate w1 has the smaller surgical diff -> higher deterministic score -> selected by default (#0)!
+        // Candidate w1 has the smaller surgical diff -> higher deterministic score -> selected by default (#0).
         Assert.True(candidateW1.Score.ChangedLines < candidateW2.Score.ChangedLines);
         Assert.True(candidateW1.Score.TotalScore > candidateW2.Score.TotalScore);
         Assert.Equal(1, candidateW1.Rank);
@@ -163,21 +142,18 @@ public sealed class EngineerTournamentJourneys
         Assert.Equal(shaW1, waiting.WinningCommitSha);
 
         var initialPlanId = waiting.ConfirmationPlanId!;
-        Assert.EndsWith(":" + shaW1, initialPlanId, StringComparison.Ordinal);
+        Assert.Equal($"app:engineer:{RunId}:{shaW1}", initialPlanId);
         Assert.Equal(string.Empty, RunGit(bareOrigin, ["branch", "--list", "ino/*"]).Trim());
 
-        // 3. Promote Candidate w2 via IEngineerFlow.SelectCandidate(1) and verify SHA-locked confirmation plan re-binding!
-        var engineerFlow = os.Get<IEngineerFlow>(NeuronId.Parse(flowId));
-        await engineerFlow.SelectCandidate(1);
+        // 3. The person promotes candidate w2; the SHA-locked confirmation re-binds from shaW1 to shaW2 and the old one is withdrawn.
+        var afterPromotion = await runs.SelectEngineerCandidate(flowId, 1, Ct);
         await os.Idle();
-
-        // Verify flow.engineer re-bound its SHA-locked confirmation plan from shaW1 -> shaW2 and withdrew initialPlanId!
-        var afterPromotion = await runs.InspectEngineerRun(flowId, Ct);
+        afterPromotion = await runs.InspectEngineerRun(flowId, Ct);
         Assert.Equal(1, afterPromotion.SelectedCandidateIndex);
         Assert.Equal(shaW2, afterPromotion.WinningCommitSha);
+        Assert.Equal("approval-gate", afterPromotion.CurrentStage);
         var promotedPlanId = afterPromotion.ConfirmationPlanId!;
-        Assert.NotEqual(initialPlanId, promotedPlanId);
-        Assert.EndsWith(":" + shaW2, promotedPlanId, StringComparison.Ordinal);
+        Assert.Equal($"app:engineer:{RunId}:{shaW2}", promotedPlanId);
 
         var inbox = os.Get<IConfirmationInbox>(new NeuronId(brain, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey));
         var pendingAfterSwitch = (await inbox.Read()).Pending;
@@ -186,128 +162,39 @@ public sealed class EngineerTournamentJourneys
         Assert.Equal(EngineerFlow.ConfirmationKind, pendingW2.Plan.Kind);
         Assert.Equal(shaW2, pendingW2.Plan.Subject);
 
-        // 4. Approve the new SHA-bound confirmation gate as Person ('owner'), push to bare origin, and verify w2 landed & both worktrees cleaned!
+        // 4. Approve the re-bound confirmation as the owner; only w2's branch and commit reach origin and both worktrees are cleaned.
         await inbox.Resolve(promotedPlanId, approve: true);
-
-        EngineerRunSummary? completed = null;
-        for (var poll = 0; poll < 160; poll++)
-        {
-            await os.Idle();
-            var snapshot = await runs.InspectEngineerRun(flowId, Ct);
-            if (snapshot.Status is FlowStatus.Completed or FlowStatus.Failed)
-            {
-                completed = snapshot;
-                break;
-            }
-
-            await Task.Delay(50, Ct);
-        }
-
-        Assert.NotNull(completed);
+        var completed = await UntilEnded(os, runs, flowId, Ct);
         Assert.True(
-            completed!.Status == FlowStatus.Completed,
+            completed.Status == FlowStatus.Completed,
             $"Expected flow.engineer to complete after owner approval of promoted w2 plan, got {completed.Status}: {completed.SummaryText}");
         Assert.Equal(EngineerFlow.Names, completed.CompletedStages);
         Assert.Equal(1, completed.SelectedCandidateIndex);
         Assert.Equal(shaW2, completed.WinningCommitSha);
         Assert.Equal($"refs/heads/{candidateW2.BranchName}", completed.PushedRef);
 
-        // Verify ONLY Candidate w2's branch & exact commit SHA + refactored code landed on bare origin!
         var remoteBranches = RunGit(bareOrigin, ["branch", "--list", "ino/*"]).Trim();
         Assert.Contains(candidateW2.BranchName, remoteBranches, StringComparison.Ordinal);
         Assert.DoesNotContain(candidateW1.BranchName, remoteBranches, StringComparison.Ordinal);
 
         var remoteCommitSha = RunGit(bareOrigin, ["rev-parse", completed.PushedRef!]).Trim();
         Assert.Equal(shaW2, remoteCommitSha);
-
-        var remoteCalculatorSource = RunGit(bareOrigin, ["show", $"{remoteCommitSha}:modules/MathKit/Calculator.cs"]);
+        var remoteCalculatorSource = RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{CalculatorPath}"]);
         Assert.Contains("public static int Subtract(int a, int b) => checked(a - b);", remoteCalculatorSource, StringComparison.Ordinal);
         Assert.Contains("public static int ClampNonNegative(int value, int max)", remoteCalculatorSource, StringComparison.Ordinal);
 
-        // Verify both parallel ContainerVolume worktrees were cleaned up on disk.
-        var starter = os.Get<IFlowStarter>(NeuronId.Parse(flowId));
-        using (var finalDoc = JsonDocument.Parse((await starter.Head()).InnerJson))
+        foreach (var inst in await Instances(os, flowId))
         {
-            foreach (var inst in finalDoc.RootElement.GetProperty("instances").EnumerateArray())
-            {
-                var treePath = inst.GetProperty("lease").GetProperty("treePath").GetString()!;
-                Assert.False(Directory.Exists(treePath), $"Worktree '{treePath}' must be cleaned up after tournament publication.");
-            }
+            var treePath = inst.GetProperty("lease").GetProperty("treePath").GetString()!;
+            Assert.False(Directory.Exists(treePath), $"Worktree '{treePath}' must be cleaned up after tournament publication.");
         }
 
+        Assert.NotNull(completed.Receipt);
+        Assert.Equal(shaW2, completed.Receipt!.CommitSha);
         Assert.Empty((await inbox.Read()).Pending);
     }
 
-    // The props Engineer drew on its child `key` in a published view.
-    private static T EngineerChild<T>(DigitalBrain.Units.PublishedView view, string key)
-        => EngineerNodes(view.View).Single(n => n.TryGetProperty("kind", out var kind) && kind.GetString() == "neuronRef"
-                && n.GetProperty("refKind").GetString() == "child" && n.GetProperty("neuronUri").GetString()!.EndsWith("/" + key, StringComparison.Ordinal))
-            .GetProperty("props").Deserialize<T>(JsonSerializerOptions.Web)!;
-
-    // The text of the code block Engineer's Changes & Diff and PR tabs draw.
-    private static string EngineerCode(DigitalBrain.Units.PublishedView view)
-        => EngineerNodes(view.View).Single(n => n.TryGetProperty("surfaceKind", out var kind) && kind.GetString()!.StartsWith("code:", StringComparison.Ordinal))
-            .GetProperty("subtitle").GetString()!;
-
-    private static IEnumerable<JsonElement> EngineerNodes(JsonElement element) => element.ValueKind switch
-    {
-        JsonValueKind.Object => [element, .. element.EnumerateObject().SelectMany(property => EngineerNodes(property.Value))],
-        JsonValueKind.Array => element.EnumerateArray().SelectMany(EngineerNodes),
-        _ => [],
-    };
-
-    private static (string BareOrigin, string SourceRepo, string WorkTreeHome, string VolumeRoot) SeedCompilableGitRepository(string baseDir)
-    {
-        var bareOrigin = Path.Combine(baseDir, "origin.git");
-        var sourceRepo = Path.Combine(baseDir, "repo");
-        var wtHome = Path.Combine(baseDir, "wt-home");
-        var volRoot = Path.Combine(baseDir, "volumes");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(sourceRepo);
-        Directory.CreateDirectory(wtHome);
-        Directory.CreateDirectory(volRoot);
-
-        RunGit(bareOrigin, ["init", "--bare", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["init", "--initial-branch=main"]);
-        RunGit(sourceRepo, ["config", "user.name", "OS Owner"]);
-        RunGit(sourceRepo, ["config", "user.email", "owner@intochat.test"]);
-
-        var projDir = Path.Combine(sourceRepo, "modules", "MathKit");
-        Directory.CreateDirectory(projDir);
-        File.WriteAllText(
-            Path.Combine(sourceRepo, ".gitignore"),
-            "bin/\nobj/\nartifacts/\n");
-        File.WriteAllText(
-            Path.Combine(projDir, "MathKit.csproj"),
-            """
-            <Project Sdk="Microsoft.NET.Sdk">
-              <PropertyGroup>
-                <TargetFramework>net11.0</TargetFramework>
-                <ImplicitUsings>enable</ImplicitUsings>
-                <Nullable>enable</Nullable>
-                <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-              </PropertyGroup>
-            </Project>
-            """);
-        File.WriteAllText(
-            Path.Combine(projDir, "Calculator.cs"),
-            """
-            namespace MathKit;
-
-            public static class Calculator
-            {
-                public static int Add(int a, int b) => a + b;
-            }
-            """);
-
-        RunGit(sourceRepo, ["add", "."]);
-        RunGit(sourceRepo, ["commit", "-m", "Initial compilable MathKit library"]);
-        RunGit(sourceRepo, ["remote", "add", "origin", bareOrigin]);
-        RunGit(sourceRepo, ["push", "-u", "origin", "main"]);
-
-        return (bareOrigin, sourceRepo, wtHome, volRoot);
-    }
-
+    // The run drafts its plan here: one slice owning Calculator.cs for every candidate.
     private sealed class TournamentPlanner : IEngineerPlanner
     {
         public Task<EngineerTaskPlan> PlanAsync(
@@ -318,149 +205,9 @@ public sealed class EngineerTournamentJourneys
             CancellationToken ct = default)
             => Task.FromResult(new EngineerTaskPlan(
                 Goal: goal,
-                ArchitectureSummary: "Execute parallel candidate strategies on MathKit.Calculator across isolated ContainerVolume worktrees.",
+                ArchitectureSummary: "Candidate strategies on MathKit.Calculator across isolated ContainerVolume worktrees.",
                 CriticReview: "Score candidates deterministically on Release build, zero warnings, zero telemetry errors, and diff cleanliness.",
-                Transcript:
-                [
-                    new("User", "user", "Goal & Scope", goal),
-                    new("Architect", "architect", "Parallel Tournament", "Run w1 surgical patch and w2 alternative refactor concurrently."),
-                    new("Critic", "critic", "SHA-Bound Gate", "Rank candidates deterministically and re-mint ConfirmationPlan if human switches winner."),
-                ],
-                Tasks:
-                [
-                    new("t1-subtract", "Add Subtract helper via Roslyn AST", "csharp", ["modules/MathKit/Calculator.cs"], [], "Add Subtract"),
-                    new("t2-clamp", "Add bounded Clamp helper(s) via Roslyn AST", "csharp", ["modules/MathKit/Calculator.cs"], ["t1-subtract"], "Add Clamp"),
-                ]));
-    }
-
-    private sealed class TwoStrategyTournamentRoslynCoder(
-        IWorktreeRoslyn roslyn,
-        List<(int InstanceIndex, string Prompt)> observedPrompts) : ISliceWorker
-    {
-        public async Task<CoderEditResult> EditAsync(SliceWork work, CancellationToken ct)
-        {
-            var goal = work.Prompt;
-            lock (observedPrompts)
-            {
-                observedPrompts.Add((work.InstanceIndex, goal));
-            }
-
-            var isSubtract = goal.Contains("t1-subtract", StringComparison.Ordinal);
-            WorktreeCSharpEdit[] edits;
-
-            if (work.InstanceIndex == 0)
-            {
-                // Candidate w1 (surgical-patch): concise minimal patch (smaller diff -> higher default score)
-                edits = isSubtract
-                    ? [
-                        new(
-                            WorktreeCSharpEditKind.AddOrReplaceMember,
-                            "modules/MathKit/Calculator.cs",
-                            TypeName: "Calculator",
-                            MemberName: "Subtract",
-                            Source: "public static int Subtract(int a, int b) => a - b;"),
-                    ]
-                    : [
-                        new(
-                            WorktreeCSharpEditKind.AddOrReplaceMember,
-                            "modules/MathKit/Calculator.cs",
-                            TypeName: "Calculator",
-                            MemberName: "Clamp",
-                            Source: "public static int Clamp(int value, int min, int max) => value < min ? min : (value > max ? max : value);"),
-                    ];
-            }
-            else
-            {
-                // Candidate w2 (clean-refactor): checked arithmetic + explicit guard + extra ClampNonNegative helper
-                edits = isSubtract
-                    ? [
-                        new(
-                            WorktreeCSharpEditKind.AddOrReplaceMember,
-                            "modules/MathKit/Calculator.cs",
-                            TypeName: "Calculator",
-                            MemberName: "Subtract",
-                            Source: "public static int Subtract(int a, int b) => checked(a - b);"),
-                    ]
-                    : [
-                        new(
-                            WorktreeCSharpEditKind.AddOrReplaceMember,
-                            "modules/MathKit/Calculator.cs",
-                            TypeName: "Calculator",
-                            MemberName: "Clamp",
-                            Source: """
-                                public static int Clamp(int value, int min, int max)
-                                {
-                                    if (min > max)
-                                    {
-                                        throw new global::System.ArgumentOutOfRangeException(nameof(min), "min cannot exceed max.");
-                                    }
-
-                                    return value < min ? min : (value > max ? max : value);
-                                }
-                                """),
-                        new(
-                            WorktreeCSharpEditKind.AddOrReplaceMember,
-                            "modules/MathKit/Calculator.cs",
-                            TypeName: "Calculator",
-                            MemberName: "ClampNonNegative",
-                            Source: "public static int ClampNonNegative(int value, int max) => Clamp(value, 0, max < 0 ? 0 : max);"),
-                    ];
-            }
-
-            var result = await roslyn.ApplyEditsAsync(work.WorktreePath, edits, ct);
-            Assert.True(result.Succeeded, result.Detail);
-            Assert.DoesNotContain(result.Diagnostics, static d => d.Severity == "Error");
-
-            return new CoderEditResult(
-                $"Candidate w{work.InstanceIndex + 1} applied {edits.Length} Roslyn AST edit(s) on MathKit.Calculator.",
-                result.TouchedFiles,
-                $"roslyn-tournament-w{work.InstanceIndex + 1}");
-        }
-    }
-
-    private static void ClearReadOnlyAttributes(string directory)
-    {
-        if (!Directory.Exists(directory))
-        {
-            return;
-        }
-
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
-        {
-            try
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-            catch
-            {
-            }
-        }
-    }
-
-    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
-        }
-
-        return stdout;
+                Transcript: [new("User", "user", "Goal & Scope", goal)],
+                Tasks: [new("t1-calculator", "Add Subtract and bounded Clamp", "csharp", [CalculatorPath], [], "Add Subtract and Clamp")]));
     }
 }

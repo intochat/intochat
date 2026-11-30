@@ -172,7 +172,7 @@ internal sealed class WorktreeRoslynAnalyzer : IWorktreeRoslyn
         }
 
         // When external NuGet / multi-project references exist on disk, run exact C# syntax + duplicate-member checks
-        // without false-positive missing-assembly CS0246 errors (full MSBuild runs in the build-and-test stage).
+        // without false-positive missing-assembly CS0246 errors (full MSBuild runs in the build gate).
         foreach (var (rel, tree) in trees)
         {
             if (!targetRelSet.Contains(rel))

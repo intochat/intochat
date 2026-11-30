@@ -6,11 +6,11 @@ using IntoChat.OS.Host.Execution;
 namespace IntoChat.OS.Tests.Integration.Components.Aspire;
 
 // Spawns a real headless process that serves /health on a loopback socket, so it lives in the Integration tier.
-public sealed class ProcessCandidateHostProcessFacts : IDisposable
+public sealed class CandidateProcessesProcessFacts : IDisposable
 {
     private readonly string _workdir;
 
-    public ProcessCandidateHostProcessFacts()
+    public CandidateProcessesProcessFacts()
     {
         _workdir = Path.Combine(Path.GetTempPath(), "intochat-proc-cand-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workdir);
@@ -35,7 +35,7 @@ public sealed class ProcessCandidateHostProcessFacts : IDisposable
         int spawnedPid = -1;
         string? candidateHome = null;
 
-        var host = new ProcessCandidateHost(
+        var host = new CandidateProcesses(
             runner,
             _ => Task.FromResult(_workdir),
             secrets: null,
@@ -97,7 +97,12 @@ public sealed class ProcessCandidateHostProcessFacts : IDisposable
         var sha = "c3d4e5f";
         try
         {
-            var running = await host.Run(sha, Ct);
+            // A free loopback port stands in for the slot lease's port, as LocalSlotCandidateSandbox passes it.
+            using var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            probe.Start();
+            var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            var running = await host.Run(sha, port, Ct);
             Assert.True(spawnedPid > 0);
             Assert.NotNull(candidateHome);
             Assert.True(Directory.Exists(candidateHome));

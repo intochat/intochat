@@ -6,11 +6,11 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Components.Aspire;
 
-public sealed class ProcessCandidateHostFacts : IDisposable
+public sealed class CandidateProcessesFacts : IDisposable
 {
     private readonly string _workdir;
 
-    public ProcessCandidateHostFacts()
+    public CandidateProcessesFacts()
     {
         _workdir = Path.Combine(Path.GetTempPath(), "intochat-proc-cand-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(_workdir);
@@ -36,10 +36,9 @@ public sealed class ProcessCandidateHostFacts : IDisposable
     public async Task Run_UsesIsolatedHomeNotLiveHome_FreePortsNot5080Or5081_AndHeadlessNoWindow()
     {
         ProcessStartInfo? captured = null;
-        var portsOffered = new Queue<int>([5080, 5081, 49152]);
         using var http = new HttpClient(new StaticStatusHandler(HttpStatusCode.OK));
         var runner = new StubProcessRunner();
-        var host = new ProcessCandidateHost(
+        var host = new CandidateProcesses(
             runner,
             _ => Task.FromResult(_workdir),
             secrets: null,
@@ -48,10 +47,17 @@ public sealed class ProcessCandidateHostFacts : IDisposable
                 captured = psi;
                 return CreateFakeProcess(pid: 4242, hasExited: false);
             },
-            http: http,
-            portAllocator: () => portsOffered.Count > 0 ? portsOffered.Dequeue() : 49153);
+            http: http);
 
-        var running = await host.Run("a1b2c3d", Ct);
+        // A lease's port that is the live OS's own is refused before anything starts.
+        foreach (var live in new[] { 5080, 5081 })
+        {
+            var refused = await Assert.ThrowsAsync<CandidateHostException>(() => host.Run("a1b2c3d", live, Ct));
+            Assert.Equal("run", refused.Stage);
+            Assert.Null(captured);
+        }
+
+        var running = await host.Run("a1b2c3d", 49152, Ct);
 
         Assert.NotNull(captured);
         Assert.Equal("a1b2c3d", running.Sha);
@@ -77,7 +83,7 @@ public sealed class ProcessCandidateHostFacts : IDisposable
         var candidateHome = captured.Environment["IntoChatOS__Home"];
         Assert.False(string.IsNullOrWhiteSpace(candidateHome));
         Assert.True(Directory.Exists(candidateHome));
-        var liveHome = ProcessCandidateHost.LiveHome()!;
+        var liveHome = CandidateProcesses.LiveHome()!;
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         Assert.False(string.Equals(Path.GetFullPath(candidateHome), liveHome, comparison));
         Assert.False(Path.GetFullPath(candidateHome).StartsWith(liveHome + Path.DirectorySeparatorChar, comparison));
@@ -87,12 +93,12 @@ public sealed class ProcessCandidateHostFacts : IDisposable
         Assert.False(Directory.Exists(candidateHome));
 
         // Explicitly reject a workdir inside ~/.intochat
-        var forbiddenHost = new ProcessCandidateHost(
+        var forbiddenHost = new CandidateProcesses(
             runner,
             _ => Task.FromResult(Path.Combine(liveHome, "forbidden-workdir")),
             launcher: _ => CreateFakeProcess(pid: 9999, hasExited: false),
             http: http);
-        var ex = await Assert.ThrowsAsync<CandidateHostException>(() => forbiddenHost.Run("b2c3d4e", Ct));
+        var ex = await Assert.ThrowsAsync<CandidateHostException>(() => forbiddenHost.Run("b2c3d4e", 49160, Ct));
         Assert.Equal("run", ex.Stage);
         Assert.Contains(liveHome, ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -106,13 +112,13 @@ public sealed class ProcessCandidateHostFacts : IDisposable
             exitCode: 139,
             stderr: "Unhandled exception. System.InvalidOperationException: Boot config missing");
         using var http = new HttpClient(new StaticStatusHandler(HttpStatusCode.ServiceUnavailable));
-        var host = new ProcessCandidateHost(
+        var host = new CandidateProcesses(
             new StubProcessRunner(),
             _ => Task.FromResult(_workdir),
             launcher: _ => crashed,
             http: http);
 
-        await host.Run("d4e5f6a", Ct);
+        await host.Run("d4e5f6a", 49161, Ct);
 
         var sw = Stopwatch.StartNew();
         var ex = await Assert.ThrowsAsync<CandidateHostException>(

@@ -62,7 +62,15 @@ public sealed class DeviceWorkerFacts
         Assert.Equal(["he", "llo", null], chunks.Select(static c => c.Delta));
         Assert.True(chunks.Last().Done);
         Assert.Null(chunks.Last().Error);
+        Assert.Equal(4, chunks.Last().InputTokens);
+        Assert.Equal(7, chunks.Last().OutputTokens);
         Assert.Equal(parentTraceId.ToString(), harness.Runtime.LastTraceId);
+
+        // The envelope numbers every line and marks only the last one done.
+        var envelope = harness.Server.Tunnel.Chunks("j1");
+        Assert.Equal([0L, 1L, 2L], envelope.Select(static c => c.Seq));
+        Assert.Equal([false, false, true], envelope.Select(static c => c.Done));
+        Assert.All(envelope, static c => Assert.Null(c.Error));
     }
 
     [Fact]
@@ -121,13 +129,169 @@ public sealed class DeviceWorkerFacts
         Assert.Empty(harness.Server.RequestPaths);
     }
 
+    [Theory]
+    [InlineData(RemoteSynapseCapabilities.Chat, false)]
+    [InlineData(RemoteSynapseCapabilities.Chat, true)]
+    [InlineData(RemoteSynapseCapabilities.Sandbox, false)]
+    [InlineData(RemoteSynapseCapabilities.Sandbox, true)]
+    [InlineData(RemoteSynapseCapabilities.Engineering, false)]
+    [InlineData(RemoteSynapseCapabilities.Engineering, true)]
+    [InlineData(RemoteSynapseCapabilities.PcResource, false)]
+    public async Task EveryCapabilityRoundTripsThroughTheHandlerTable(string capability, bool streaming)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var consent = new ClientCodeSandboxConsentStore(initialAllow: true, initialAllowConnectedEngineering: true);
+        consent.SetAllowWindowsFolderGateway(true);
+        var sandbox = new FakeStreamingSandboxExecutor(
+            chunks:
+            [
+                new SandboxStreamChunk(Stdout: "sandbox out\n"),
+                new SandboxStreamChunk(Done: true, Result: new ConnectedSandboxResponse(true, "{\"streamed\":true}", null, null)),
+            ]);
+        var engineering = new FakeStreamingEngineeringExecutor();
+        await using var harness = await Open(
+            ready: ["qwen2.5-coder:14b"],
+            runtimeAnswers: ["a", "b"],
+            localSandbox: sandbox,
+            consentStore: consent,
+            resourceConsent: consent,
+            localResourceExecutor: new FakeLocalResourceExecutor(),
+            engineeringConsent: consent,
+            localEngineeringExecutor: engineering);
+        Assert.Equal(
+            [RemoteSynapseCapabilities.Chat, RemoteSynapseCapabilities.Engineering, RemoteSynapseCapabilities.PcResource, RemoteSynapseCapabilities.Sandbox],
+            harness.Worker.ServedCapabilities.Order(StringComparer.Ordinal));
+
+        var tunnel = harness.Server.Tunnel;
+        const string id = "rt-1";
+        switch (capability)
+        {
+            case RemoteSynapseCapabilities.Chat:
+                tunnel.EnqueueChat(NewChatJob(id), streaming);
+                break;
+            case RemoteSynapseCapabilities.Sandbox:
+                tunnel.EnqueueSandbox(NewSandboxJob(id), streaming);
+                break;
+            case RemoteSynapseCapabilities.Engineering:
+                tunnel.EnqueueEngineering(NewEngineeringJob(id), streaming);
+                break;
+            default:
+                tunnel.EnqueueResource(NewResourceJob(id), streaming);
+                break;
+        }
+
+        await harness.Worker.Tick(ct);
+
+        if (!streaming)
+        {
+            Assert.Empty(tunnel.Chunks(id));
+            var result = tunnel.Result(id);
+            Assert.NotNull(result);
+            Assert.True(result!.Ok);
+            Assert.Null(result.Error);
+            switch (capability)
+            {
+                case RemoteSynapseCapabilities.Chat:
+                    var chat = tunnel.ResultPayload(id, DeviceWireJson.Default.DeviceChunk)!;
+                    Assert.Equal("ab", chat.Delta);
+                    Assert.True(chat.Done);
+                    Assert.Equal(7, chat.OutputTokens);
+                    break;
+                case RemoteSynapseCapabilities.Sandbox:
+                    var sandboxed = tunnel.ResultPayload(id, DeviceWireJson.Default.ConnectedSandboxResponse)!;
+                    Assert.Equal("{\"fallback\":true}", sandboxed.ResultJson);
+                    Assert.Equal(harness.MachineId, sandboxed.ExecutedByMachineId);
+                    Assert.Equal(0, sandbox.StreamingCalls);
+                    break;
+                case RemoteSynapseCapabilities.Engineering:
+                    var engineered = tunnel.ResultPayload(id, DeviceWireJson.Default.ConnectedEngineeringResponse)!;
+                    Assert.True(engineered.Ok);
+                    Assert.Equal("run-" + id, engineered.RunId);
+                    Assert.Equal(harness.MachineId, engineered.ExecutedByMachineId);
+                    break;
+                default:
+                    var resource = tunnel.ResultPayload(id, DeviceWireJson.Default.PcResourceResponse)!;
+                    Assert.True(resource.Ok);
+                    Assert.Equal("{\"job\":\"" + id + "\"}", resource.ResultJson);
+                    Assert.Equal(harness.MachineId, resource.ExecutedByMachineId);
+                    break;
+            }
+
+            return;
+        }
+
+        Assert.Null(tunnel.Result(id));
+        var envelope = tunnel.Chunks(id);
+        Assert.True(envelope.Count >= 2);
+        Assert.Equal(Enumerable.Range(0, envelope.Count).Select(static i => (long)i), envelope.Select(static c => c.Seq));
+        Assert.True(envelope[^1].Done);
+        Assert.All(envelope.Take(envelope.Count - 1), static c => Assert.False(c.Done));
+        switch (capability)
+        {
+            case RemoteSynapseCapabilities.Chat:
+                Assert.Equal(["a", "b", null], tunnel.ChunkPayloads(id, DeviceWireJson.Default.DeviceChunk).Select(static c => c.Delta));
+                break;
+            case RemoteSynapseCapabilities.Sandbox:
+                var sandboxChunks = tunnel.ChunkPayloads(id, DeviceWireJson.Default.SandboxStreamChunk);
+                Assert.Equal("sandbox out\n", sandboxChunks[0].Stdout);
+                Assert.Equal("{\"streamed\":true}", sandboxChunks[^1].Result!.ResultJson);
+                Assert.Equal(harness.MachineId, sandboxChunks[^1].Result!.ExecutedByMachineId);
+                Assert.Equal(0, sandbox.UnaryExecuteCalls);
+                break;
+            default:
+                var engineeringChunks = tunnel.ChunkPayloads(id, DeviceWireJson.Default.EngineeringStreamChunk);
+                Assert.Equal("building", engineeringChunks[0].Stage);
+                Assert.True(engineeringChunks[^1].Result!.Ok);
+                Assert.Equal(harness.MachineId, engineeringChunks[^1].Result!.ExecutedByMachineId);
+                break;
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACapabilityThisPcDoesNotServeIsRefusedOnTheTunnel(bool streaming)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var harness = await Open(ready: ["qwen2.5-coder:14b"]);
+        harness.Server.Tunnel.EnqueueSandbox(NewSandboxJob("sb-unserved"), streaming);
+
+        await harness.Worker.Tick(ct);
+
+        var error = streaming
+            ? Assert.Single(harness.Server.Tunnel.Chunks("sb-unserved")) is { Done: true, PayloadJson: null } chunk ? chunk.Error : null
+            : harness.Server.Tunnel.Result("sb-unserved") is { Ok: false, PayloadJson: null } result ? result.Error : null;
+        Assert.Equal("unsupported-capability: 'sandbox' is not served by this PC.", error);
+    }
+
     [Fact]
-    public async Task BlockedSandboxLongPollDoesNotStarveChatOrResourceLanes()
+    public async Task AMalformedPayloadIsAnsweredAsAFailedCall()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var harness = await Open(ready: ["qwen2.5-coder:14b"]);
+        harness.Server.Tunnel.Enqueue(new RemoteSynapseCall("bad-1", RemoteSynapseCapabilities.Chat, "null", Streaming: false));
+        harness.Server.Tunnel.Enqueue(new RemoteSynapseCall("bad-2", RemoteSynapseCapabilities.Chat, "{not json", Streaming: true));
+
+        await harness.Worker.Tick(ct);
+        await harness.Worker.Tick(ct);
+
+        var unary = harness.Server.Tunnel.Result("bad-1");
+        Assert.False(unary!.Ok);
+        Assert.Null(unary.PayloadJson);
+        Assert.Contains("carried no request", unary.Error, StringComparison.Ordinal);
+        var streamed = Assert.Single(harness.Server.Tunnel.Chunks("bad-2"));
+        Assert.True(streamed.Done);
+        Assert.Null(streamed.PayloadJson);
+        Assert.False(string.IsNullOrWhiteSpace(streamed.Error));
+    }
+
+    [Fact]
+    public async Task ALongRunningCallDoesNotHoldUpTheNextPoll()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
         consent.SetAllowWindowsFolderGateway(true);
-        var sandbox = new FakeLocalSandboxExecutor();
+        var sandbox = new BlockingSandboxExecutor();
         var resource = new FakeLocalResourceExecutor();
 
         await using var harness = await Open(
@@ -138,29 +302,13 @@ public sealed class DeviceWorkerFacts
             resourceConsent: consent,
             localResourceExecutor: resource);
 
-        // Simulate a 25s long-poll hanging on /circle/v1/compute/sandbox/next.
-        var sandboxPollStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseSandboxPoll = new TaskCompletionSource<ConnectedSandboxRequest?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sandboxBlockedOnce = 0;
-        harness.Server.SandboxPollOverride = async token =>
-        {
-            if (Interlocked.Exchange(ref sandboxBlockedOnce, 1) == 0)
-            {
-                sandboxPollStarted.TrySetResult();
-                return await releaseSandboxPoll.Task.WaitAsync(token);
-            }
-
-            // Subsequent polls wait until cancelled so we don't spin tightly.
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
-            return null;
-        };
-
+        harness.Server.EnqueueSandbox(NewSandboxJob("sb-1"));
         await harness.Worker.StartAsync(ct);
         try
         {
-            await sandboxPollStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await sandbox.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
 
-            // While sandbox/next is blocked, enqueue multiple chat and resource jobs.
+            // While the sandbox call is still running, more chat and resource calls arrive on the same tunnel.
             harness.Server.Enqueue(NewChatJob("chat-1"));
             harness.Server.Enqueue(NewChatJob("chat-2"));
             harness.Server.EnqueueResource(NewResourceJob("res-1"));
@@ -174,15 +322,13 @@ public sealed class DeviceWorkerFacts
                 TimeSpan.FromSeconds(5),
                 ct);
 
-            // Sandbox poll is still blocked — chat and resource finished with zero starvation.
-            Assert.False(releaseSandboxPoll.Task.IsCompleted);
+            Assert.Null(harness.Server.SandboxResult("sb-1"));
             Assert.Equal(["pong", null], harness.Server.Stream("chat-1").Select(static c => c.Delta));
             Assert.Equal(["pong", null], harness.Server.Stream("chat-2").Select(static c => c.Delta));
             Assert.Equal(harness.MachineId, harness.Server.ResourceResult("res-1")!.ExecutedByMachineId);
             Assert.Equal(harness.MachineId, harness.Server.ResourceResult("res-2")!.ExecutedByMachineId);
 
-            // Release the blocked sandbox poll with a real job and confirm it executes too.
-            releaseSandboxPoll.TrySetResult(NewSandboxJob("sb-1"));
+            sandbox.Release.TrySetResult();
             await WaitUntilAsync(
                 () => harness.Server.SandboxResult("sb-1") is { Handled: true },
                 TimeSpan.FromSeconds(5),
@@ -197,13 +343,9 @@ public sealed class DeviceWorkerFacts
     }
 
     [Fact]
-    public async Task BlockedChatLongPollDoesNotStarveSandboxResourceOrHeartbeats()
+    public async Task ABlockedLongPollDoesNotStarveHeartbeatsAndStoppingCancelsIt()
     {
         var ct = TestContext.Current.CancellationToken;
-        var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
-        consent.SetAllowWindowsFolderGateway(true);
-        var sandbox = new FakeLocalSandboxExecutor();
-        var resource = new FakeLocalResourceExecutor();
         var options = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
         {
             Compute = new ComputeCapabilityOptions
@@ -214,19 +356,13 @@ public sealed class DeviceWorkerFacts
             },
         });
 
-        await using var harness = await Open(
-            ready: ["qwen2.5-coder:14b"],
-            options: options,
-            localSandbox: sandbox,
-            consentStore: consent,
-            resourceConsent: consent,
-            localResourceExecutor: resource);
+        await using var harness = await Open(ready: ["qwen2.5-coder:14b"], options: options);
 
-        var chatPollStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var chatPollCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Server.ChatPollOverride = async token =>
+        var pollStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pollCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Server.Tunnel.PollOverride = async token =>
         {
-            chatPollStarted.TrySetResult();
+            pollStarted.TrySetResult();
             try
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
@@ -234,7 +370,7 @@ public sealed class DeviceWorkerFacts
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                chatPollCancelled.TrySetResult();
+                pollCancelled.TrySetResult();
                 throw;
             }
         };
@@ -242,73 +378,64 @@ public sealed class DeviceWorkerFacts
         await harness.Worker.StartAsync(ct);
         try
         {
-            await chatPollStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await pollStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
             Assert.Equal(1, harness.Server.CapabilityReportsCount);
 
-            harness.Server.EnqueueSandbox(NewSandboxJob("sb-concurrent"));
-            harness.Server.EnqueueResource(NewResourceJob("res-concurrent"));
-
-            await WaitUntilAsync(
-                () => harness.Server.SandboxResult("sb-concurrent") is { Handled: true }
-                    && harness.Server.ResourceResult("res-concurrent") is { Ok: true },
-                TimeSpan.FromSeconds(5),
-                ct);
-
-            // Advance FakeTimeProvider by the heartbeat interval while chat is STILL blocked on long-poll.
+            // Advance FakeTimeProvider by the heartbeat interval while the tunnel is STILL blocked on long-poll.
+            await harness.Clock.WaitForTimerAsync(TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(5), ct);
             harness.Clock.Advance(TimeSpan.FromSeconds(15));
             await WaitUntilAsync(
                 () => harness.Server.CapabilityReportsCount >= 2,
                 TimeSpan.FromSeconds(5),
                 ct);
 
-            Assert.False(chatPollCancelled.Task.IsCompleted);
+            Assert.False(pollCancelled.Task.IsCompleted);
         }
         finally
         {
             await harness.Worker.StopAsync(ct);
         }
 
-        // Stopping the worker cleanly cancels the in-flight blocked chat long-poll.
-        await chatPollCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await pollCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
     }
 
     [Fact]
-    public async Task PerLaneErrorIsolationAndBoundedJitteredExponentialBackoff()
+    public async Task PollErrorsBackOffWithBoundedJitteredExponentialDelayWhileRunningCallsFinish()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
-        consent.SetAllowWindowsFolderGateway(true);
-        var sandbox = new FakeLocalSandboxExecutor();
-        var resource = new FakeLocalResourceExecutor();
+        var sandbox = new BlockingSandboxExecutor();
 
         // Deterministic jitter=0.5 => jitter factor = 0.75 + 0.5*0.5 = 1.0 (exact 500ms, 1000ms, 2000ms).
         await using var harness = await Open(
             ready: ["qwen2.5-coder:14b"],
-            runtimeAnswers: ["still-alive"],
             localSandbox: sandbox,
             consentStore: consent,
-            resourceConsent: consent,
-            localResourceExecutor: resource,
             jitterProvider: static () => 0.5);
 
-        var sandboxAttempts = 0;
+        var attempts = 0;
         var thirdFailureObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Server.SandboxPollOverride = async token =>
+        harness.Server.Tunnel.PollOverride = async token =>
         {
-            var attempt = Interlocked.Increment(ref sandboxAttempts);
-            if (attempt <= 3)
+            var attempt = Interlocked.Increment(ref attempts);
+            if (attempt == 1)
             {
-                if (attempt == 3)
+                return FakeTunnelRelay.Call("sb-running", RemoteSynapseCapabilities.Sandbox, NewSandboxJob("sb-running"), DeviceWireJson.Default.ConnectedSandboxRequest, streaming: false);
+            }
+
+            if (attempt <= 4)
+            {
+                if (attempt == 4)
                 {
                     thirdFailureObserved.TrySetResult();
                 }
 
-                throw new HttpRequestException($"Simulated sandbox relay 500 (attempt {attempt}).");
+                throw new HttpRequestException($"Simulated relay 500 (attempt {attempt}).");
             }
 
-            if (attempt == 4)
+            if (attempt == 5)
             {
-                return NewSandboxJob("sb-recovered");
+                return FakeTunnelRelay.Call("sb-recovered", RemoteSynapseCapabilities.Sandbox, NewSandboxJob("sb-recovered"), DeviceWireJson.Default.ConnectedSandboxRequest, streaming: false);
             }
 
             await Task.Delay(Timeout.InfiniteTimeSpan, token);
@@ -318,43 +445,37 @@ public sealed class DeviceWorkerFacts
         await harness.Worker.StartAsync(ct);
         try
         {
-            // Wait for attempt 1 to fail and register its 500ms backoff timer.
+            // The first failure registers its 500ms backoff timer while the first call is still running.
             await harness.Clock.WaitForTimerAsync(TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(5), ct);
+            await sandbox.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            Assert.Equal(2, Volatile.Read(ref attempts));
 
-            // While sandbox is failing/backing off, chat and resource lanes keep executing without delay.
-            harness.Server.Enqueue(NewChatJob("chat-during-sandbox-error"));
-            harness.Server.EnqueueResource(NewResourceJob("res-during-sandbox-error"));
+            // A poll failure does not touch the call already running.
+            sandbox.Release.TrySetResult();
+            await WaitUntilAsync(() => harness.Server.SandboxResult("sb-running") is { Handled: true }, TimeSpan.FromSeconds(5), ct);
 
-            await WaitUntilAsync(
-                () => harness.Server.Stream("chat-during-sandbox-error").Count > 0
-                    && harness.Server.ResourceResult("res-during-sandbox-error") is { Ok: true },
-                TimeSpan.FromSeconds(5),
-                ct);
-
-            // Sandbox should still be waiting in its 500ms backoff (not spinning).
-            Assert.Equal(1, Volatile.Read(ref sandboxAttempts));
-
-            // Advance 500ms -> attempt 2 fails and registers its 1000ms backoff timer.
+            // Advance 500ms -> attempt 3 fails and registers its 1000ms backoff timer.
             harness.Clock.Advance(TimeSpan.FromMilliseconds(500));
             await harness.Clock.WaitForTimerAsync(TimeSpan.FromMilliseconds(1000), TimeSpan.FromSeconds(5), ct);
-            Assert.Equal(2, Volatile.Read(ref sandboxAttempts));
+            Assert.Equal(3, Volatile.Read(ref attempts));
 
             // Advance 900ms (not yet 1000ms) -> still waiting.
             harness.Clock.Advance(TimeSpan.FromMilliseconds(900));
             await Task.Delay(25, ct);
-            Assert.Equal(2, Volatile.Read(ref sandboxAttempts));
+            Assert.Equal(3, Volatile.Read(ref attempts));
 
-            // Advance remaining 100ms -> attempt 3 fails and registers its 2000ms backoff timer.
+            // Advance remaining 100ms -> attempt 4 fails and registers its 2000ms backoff timer.
             harness.Clock.Advance(TimeSpan.FromMilliseconds(100));
             await thirdFailureObserved.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
             await harness.Clock.WaitForTimerAsync(TimeSpan.FromMilliseconds(2000), TimeSpan.FromSeconds(5), ct);
 
-            // Advance 2000ms -> attempt 4 succeeds and executes the sandbox job.
+            // Advance 2000ms -> attempt 5 succeeds and executes the next call.
             harness.Clock.Advance(TimeSpan.FromMilliseconds(2000));
             await WaitUntilAsync(
                 () => harness.Server.SandboxResult("sb-recovered") is { Handled: true },
                 TimeSpan.FromSeconds(5),
                 ct);
+            Assert.Contains(harness.Logs, static line => line.Contains("tunnel poll could not reach cloud (attempt 3)", StringComparison.Ordinal));
         }
         finally
         {
@@ -372,29 +493,28 @@ public sealed class DeviceWorkerFacts
     }
 
     [Fact]
-    public async Task RevocationOnOneLaneStopsAllBlockedLanesAndRevokesCredentials()
+    public async Task RevocationSeenByARunningCallCancelsTheBlockedPollAndRevokesCredentials()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
-        consent.SetAllowWindowsFolderGateway(true);
-        var sandbox = new FakeLocalSandboxExecutor();
-        var resource = new FakeLocalResourceExecutor();
+        var sandbox = new BlockingSandboxExecutor();
 
         await using var harness = await Open(
             ready: ["qwen2.5-coder:14b"],
             localSandbox: sandbox,
-            consentStore: consent,
-            resourceConsent: consent,
-            localResourceExecutor: resource);
+            consentStore: consent);
 
-        var sandboxBlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sandboxCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var resourceBlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var resourceCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        harness.Server.SandboxPollOverride = async token =>
+        var pollBlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pollCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var polls = 0;
+        harness.Server.Tunnel.PollOverride = async token =>
         {
-            sandboxBlocked.TrySetResult();
+            if (Interlocked.Increment(ref polls) == 1)
+            {
+                return FakeTunnelRelay.Call("sb-revoked", RemoteSynapseCapabilities.Sandbox, NewSandboxJob("sb-revoked"), DeviceWireJson.Default.ConnectedSandboxRequest, streaming: false);
+            }
+
+            pollBlocked.TrySetResult();
             try
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);
@@ -402,50 +522,26 @@ public sealed class DeviceWorkerFacts
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                sandboxCancelled.TrySetResult();
+                pollCancelled.TrySetResult();
                 throw;
             }
-        };
-
-        harness.Server.ResourcePollOverride = async token =>
-        {
-            resourceBlocked.TrySetResult();
-            try
-            {
-                await Task.Delay(Timeout.InfiniteTimeSpan, token);
-                return null;
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                resourceCancelled.TrySetResult();
-                throw;
-            }
-        };
-
-        var triggerRevoke = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Server.ChatPollOverride = async token =>
-        {
-            await triggerRevoke.Task.WaitAsync(token);
-            return null;
         };
 
         await harness.Worker.StartAsync(ct);
         try
         {
             await Task.WhenAll(
-                sandboxBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), ct),
-                resourceBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), ct));
+                sandbox.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct),
+                pollBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), ct));
 
-            // Now reject authenticated calls with 401 and release chat poll to observe revocation.
+            // The relay now rejects the credential; the running call meets it when it posts its result.
             harness.Server.RejectWith401 = true;
-            triggerRevoke.TrySetResult();
+            sandbox.Release.TrySetResult();
 
-            await Task.WhenAll(
-                sandboxCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct),
-                resourceCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct));
-
+            await pollCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
             await WaitUntilAsync(() => harness.Credentials.IsRevoked, TimeSpan.FromSeconds(5), ct);
             Assert.False(File.Exists(harness.Credentials.FilePath));
+            Assert.Null(harness.Server.SandboxResult("sb-revoked"));
         }
         finally
         {
@@ -454,7 +550,7 @@ public sealed class DeviceWorkerFacts
     }
 
     [Fact]
-    public async Task StreamingSandboxExecutorStreamsNdjsonChunksAndFallsBackOn404()
+    public async Task StreamingSandboxExecutorStreamsChunksAndAMidStreamFailureEndsWithOneTerminalChunk()
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
@@ -478,8 +574,8 @@ public sealed class DeviceWorkerFacts
             localSandbox: streamingExecutor,
             consentStore: consent);
 
-        // 1. Relay supports /circle/v1/compute/sandbox/{jobId}/stream -> streams all NDJSON chunks and stamps ExecutedByMachineId.
-        harness.Server.EnqueueSandbox(NewSandboxJob("sb-stream-ok"));
+        // 1. A streaming call streams every chunk and stamps ExecutedByMachineId.
+        harness.Server.EnqueueSandbox(NewSandboxJob("sb-stream-ok"), streaming: true);
         await harness.Worker.Tick(ct);
 
         var streamed = harness.Server.SandboxStream("sb-stream-ok");
@@ -494,9 +590,9 @@ public sealed class DeviceWorkerFacts
         Assert.Equal(harness.MachineId, streamed[3].Result!.ExecutedByMachineId);
         Assert.Null(harness.Server.SandboxResult("sb-stream-ok"));
 
-        // 2. Mid-stream exception still emits terminal Done=true error chunk on the NDJSON stream.
+        // 2. Mid-stream exception still emits one terminal Done=true error chunk on the stream.
         streamingExecutor.ThrowAfterFirstChunk = new InvalidOperationException("sandbox crashed");
-        harness.Server.EnqueueSandbox(NewSandboxJob("sb-stream-err"));
+        harness.Server.EnqueueSandbox(NewSandboxJob("sb-stream-err"), streaming: true);
         await harness.Worker.Tick(ct);
 
         var errStream = harness.Server.SandboxStream("sb-stream-err");
@@ -507,17 +603,9 @@ public sealed class DeviceWorkerFacts
         Assert.NotNull(errStream[1].Result);
         Assert.False(errStream[1].Result!.Handled);
         Assert.Equal(harness.MachineId, errStream[1].Result!.ExecutedByMachineId);
-
-        // 3. Older relay returning 404 on /stream seamlessly falls back to POST /sandbox/{jobId}/result.
-        streamingExecutor.ThrowAfterFirstChunk = null;
-        harness.Server.Return404ForSandboxStream = true;
-        harness.Server.EnqueueSandbox(NewSandboxJob("sb-stream-fallback"));
-        await harness.Worker.Tick(ct);
-
-        var fallbackResult = harness.Server.SandboxResult("sb-stream-fallback");
-        Assert.NotNull(fallbackResult);
-        Assert.True(fallbackResult!.Handled);
-        Assert.Equal(harness.MachineId, fallbackResult.ExecutedByMachineId);
+        Assert.True(harness.Server.Tunnel.Chunks("sb-stream-err")[^1].Done);
+        Assert.Equal(2, streamingExecutor.StreamingCalls);
+        Assert.Equal(0, streamingExecutor.UnaryExecuteCalls);
     }
 
     [Fact]
@@ -544,18 +632,11 @@ public sealed class DeviceWorkerFacts
             localSandbox: sandbox,
             consentStore: consent);
 
-        var sandboxBlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pollBlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var triggerRevoke = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        harness.Server.SandboxPollOverride = async token =>
+        harness.Server.Tunnel.PollOverride = async token =>
         {
-            sandboxBlocked.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, token);
-            return null;
-        };
-
-        harness.Server.ChatPollOverride = async token =>
-        {
+            pollBlocked.TrySetResult();
             await triggerRevoke.Task.WaitAsync(token);
             return null;
         };
@@ -564,10 +645,10 @@ public sealed class DeviceWorkerFacts
         try
         {
             // Ensure heartbeat loop is actively parked in DelayOrWakeQuietlyAsync (60s timer)
-            // and sandbox poll is active before triggering 401 SignalRevoked.
+            // and the tunnel poll is active before triggering 401 SignalRevoked.
             await Task.WhenAll(
                 harness.Clock.WaitForTimerAsync(TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(5), ct),
-                sandboxBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), ct));
+                pollBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5), ct));
 
             Assert.Equal(1, harness.Server.ModelsReportsCount);
             Assert.Equal(1, harness.Server.CapabilityReportsCount);
@@ -590,6 +671,7 @@ public sealed class DeviceWorkerFacts
             // Verify ResetAdvertisedAsync executed: re-write credentials WITHOUT calling NotifyLinkChanged()
             // and advance only ErrorDelay (5s << 60s HeartbeatIntervalSeconds). Models and capabilities
             // are only re-reported immediately if ResetAdvertisedAsync cleared _reportedOnce and _computeReportedOnce.
+            harness.Server.Tunnel.PollOverride = null;
             harness.Server.RejectWith401 = false;
             using (var key = ECDsa.Create(ECCurve.NamedCurves.nistP256))
             {
@@ -641,20 +723,20 @@ public sealed class DeviceWorkerFacts
             consentStore: consent);
 
         var failingStream = new FailingWriteStream(new IOException("Simulated transport write failure"));
-        harness.Server.SandboxStreamOverride = async (request, token) =>
+        harness.Server.Tunnel.StreamOverride = async (request, token) =>
         {
             await request.Content!.CopyToAsync(failingStream, token);
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         };
 
-        harness.Server.EnqueueSandbox(NewSandboxJob("sb-write-err"));
+        harness.Server.EnqueueSandbox(NewSandboxJob("sb-write-err"), streaming: true);
 
         var ex = await Assert.ThrowsAsync<HttpRequestException>(() => harness.Worker.Tick(ct));
         var inner = Assert.IsType<IOException>(ex.InnerException);
         Assert.Contains("Simulated transport write failure", inner.Message, StringComparison.Ordinal);
 
-        // Sandbox execution catch block must NOT have caught the transport error or emitted a synthetic terminal chunk.
-        Assert.DoesNotContain(harness.Logs, static line => line.Contains("Streaming local sandbox job", StringComparison.Ordinal));
+        // Neither the handler nor the pump caught the transport error or emitted a synthetic terminal chunk.
+        Assert.DoesNotContain(harness.Logs, static line => line.Contains("failed with", StringComparison.Ordinal));
         Assert.DoesNotContain(failingStream.ObservedPayloads, static payload => payload.Contains("\"done\":true", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(1, streamingExecutor.StreamingCalls);
         Assert.Equal(1, streamingExecutor.StreamingChunksYielded);
@@ -662,110 +744,49 @@ public sealed class DeviceWorkerFacts
         Assert.Null(harness.Server.SandboxResult("sb-write-err"));
     }
 
-    [Fact]
-    public async Task StreamingSandbox404And501FallbackDoesNotDoubleExecuteWhenProducerRan()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACallTheRelayNoLongerHoldsIsDroppedWithoutReExecution(bool streaming)
     {
         var ct = TestContext.Current.CancellationToken;
         var consent = new ClientCodeSandboxConsentStore(initialAllow: true);
-
-        // (a) 404 after request body was read (producerRan == true, capturedResult != null):
-        //     must report capturedResult without calling unary ExecuteAsync.
-        var executorWithResult = new FakeStreamingSandboxExecutor(
-            chunks:
-            [
-                new SandboxStreamChunk(Progress: "running"),
-                new SandboxStreamChunk(
-                    Done: true,
-                    Result: new ConnectedSandboxResponse(
-                        Handled: true,
-                        ResultJson: "{\"streamed\":true}",
-                        UpdatedStateJson: null,
-                        Error: null)),
-            ]);
-
-        await using (var harness = await Open(
-            ready: ["qwen2.5-coder:14b"],
-            localSandbox: executorWithResult,
-            consentStore: consent))
-        {
-            harness.Server.SandboxStreamOverride = async (request, token) =>
-            {
-                _ = await request.Content!.ReadAsStringAsync(token);
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            };
-
-            harness.Server.EnqueueSandbox(NewSandboxJob("sb-404-after-producer"));
-            await harness.Worker.Tick(ct);
-
-            Assert.Equal(1, executorWithResult.StreamingCalls);
-            Assert.Equal(0, executorWithResult.UnaryExecuteCalls);
-            var reported = harness.Server.SandboxResult("sb-404-after-producer");
-            Assert.NotNull(reported);
-            Assert.True(reported!.Handled);
-            Assert.Equal("{\"streamed\":true}", reported.ResultJson);
-            Assert.Equal(harness.MachineId, reported.ExecutedByMachineId);
-        }
-
-        // (b) 501 after request body was read (producerRan == true, Done=true with Result=null -> capturedResult == null):
-        //     must STILL NOT double-execute unary ExecuteAsync.
-        var executorWithoutResult = new FakeStreamingSandboxExecutor(
+        var executor = new FakeStreamingSandboxExecutor(
             chunks:
             [
                 new SandboxStreamChunk(Progress: "side-effect-ran"),
-                new SandboxStreamChunk(Done: true, Result: null),
+                new SandboxStreamChunk(Done: true, Result: new ConnectedSandboxResponse(true, "{\"streamed\":true}", null, null)),
             ]);
 
-        await using (var harness = await Open(
+        await using var harness = await Open(
             ready: ["qwen2.5-coder:14b"],
-            localSandbox: executorWithoutResult,
-            consentStore: consent))
+            localSandbox: executor,
+            consentStore: consent);
+        var answers = 0;
+        harness.Server.AnswerOverride = async (request, token) =>
         {
-            harness.Server.SandboxStreamOverride = async (request, token) =>
-            {
-                _ = await request.Content!.ReadAsStringAsync(token);
-                return new HttpResponseMessage(HttpStatusCode.NotImplemented);
-            };
+            Interlocked.Increment(ref answers);
+            _ = await request.Content!.ReadAsStringAsync(token);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        };
 
-            harness.Server.EnqueueSandbox(NewSandboxJob("sb-501-after-producer-no-result"));
-            await harness.Worker.Tick(ct);
+        harness.Server.EnqueueSandbox(NewSandboxJob("sb-expired"), streaming);
+        await harness.Worker.Tick(ct);
 
-            Assert.Equal(1, executorWithoutResult.StreamingCalls);
-            Assert.Equal(0, executorWithoutResult.UnaryExecuteCalls);
-            var reported = harness.Server.SandboxResult("sb-501-after-producer-no-result");
-            Assert.NotNull(reported);
-            Assert.False(reported!.Handled);
-            Assert.False(string.IsNullOrWhiteSpace(reported.Error));
-            Assert.Equal(harness.MachineId, reported.ExecutedByMachineId);
-        }
-
-        // (c) 501 before producer runs (server rejects without reading request body -> producerRan == false):
-        //     cleanly falls back to unary ExecuteAsync exactly once.
-        var executorBeforeProducer = new FakeStreamingSandboxExecutor(
-            chunks:
-            [
-                new SandboxStreamChunk(Progress: "should-not-run"),
-            ]);
-
-        await using (var harness = await Open(
-            ready: ["qwen2.5-coder:14b"],
-            localSandbox: executorBeforeProducer,
-            consentStore: consent))
-        {
-            harness.Server.SandboxStreamOverride = (_, _) =>
-                Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotImplemented));
-
-            harness.Server.EnqueueSandbox(NewSandboxJob("sb-501-before-producer"));
-            await harness.Worker.Tick(ct);
-
-            Assert.Equal(0, executorBeforeProducer.StreamingCalls);
-            Assert.Equal(1, executorBeforeProducer.UnaryExecuteCalls);
-            var reported = harness.Server.SandboxResult("sb-501-before-producer");
-            Assert.NotNull(reported);
-            Assert.True(reported!.Handled);
-            Assert.Equal("{\"fallback\":true}", reported.ResultJson);
-            Assert.Equal(harness.MachineId, reported.ExecutedByMachineId);
-        }
+        // The relay answered 404 (expired or not owned): one execution, one answer, no retry and no fallback run.
+        Assert.Equal(1, Volatile.Read(ref answers));
+        Assert.Equal(streaming ? 1 : 0, executor.StreamingCalls);
+        Assert.Equal(streaming ? 0 : 1, executor.UnaryExecuteCalls);
+        Assert.Contains(harness.Logs, static line => line.Contains("Relay no longer holds tunnel call sb-expired", StringComparison.Ordinal));
     }
+
+    private static ConnectedEngineeringRequest NewEngineeringJob(string jobId) => new(
+        JobId: jobId,
+        BrainId: "owner",
+        RunId: "run-" + jobId,
+        RepoSlug: "intochat/intochat",
+        Goal: "fix",
+        TimeoutSeconds: 60);
 
     private static DeviceChatJob NewChatJob(string jobId) => new(
         jobId,
@@ -821,7 +842,9 @@ public sealed class DeviceWorkerFacts
         IClientCodeSandboxConsent? consentStore = null,
         IClientResourceConsent? resourceConsent = null,
         ILocalPcResourceExecutor? localResourceExecutor = null,
-        Func<double>? jitterProvider = null)
+        Func<double>? jitterProvider = null,
+        IClientEngineeringConsent? engineeringConsent = null,
+        ILocalEngineeringExecutor? localEngineeringExecutor = null)
     {
         var tempRoot = new DigitalBrain.Testing.TempDirectory("intochat-device-worker-facts-");
         var root = tempRoot.Path;
@@ -862,7 +885,9 @@ public sealed class DeviceWorkerFacts
             consentStore: consentStore,
             resourceConsent: resourceConsent,
             localResourceExecutor: localResourceExecutor,
-            jitterProvider: jitterProvider);
+            jitterProvider: jitterProvider,
+            engineeringConsent: engineeringConsent,
+            localEngineeringExecutor: localEngineeringExecutor);
 
         return new Harness(worker, server, runtime, logs, http, tempRoot, clock, credentials, machine.Value);
     }
@@ -1064,46 +1089,62 @@ public sealed class DeviceWorkerFacts
             => Task.FromResult(new PcResourceResponse(Ok: true, ResultJson: "{\"job\":\"" + request.JobId + "\"}"));
     }
 
+    private sealed class BlockingSandboxExecutor : ILocalSandboxExecutor
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<ConnectedSandboxResponse> ExecuteAsync(ConnectedSandboxRequest request, CancellationToken ct = default)
+        {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(ct);
+            return new ConnectedSandboxResponse(Handled: true, ResultJson: "{\"job\":\"" + request.JobId + "\"}", UpdatedStateJson: null, Error: null);
+        }
+    }
+
+    private sealed class FakeStreamingEngineeringExecutor : IStreamingLocalEngineeringExecutor
+    {
+        public Task<ConnectedEngineeringResponse> ExecuteAsync(ConnectedEngineeringRequest request, CancellationToken ct = default)
+            => Task.FromResult(new ConnectedEngineeringResponse(Ok: true, RunId: request.RunId, SummaryText: "unary"));
+
+        public async IAsyncEnumerable<EngineeringStreamChunk> ExecuteStreamingAsync(
+            ConnectedEngineeringRequest request,
+            [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            await Task.Yield();
+            yield return new EngineeringStreamChunk(Stage: "building");
+            yield return new EngineeringStreamChunk(Done: true, Result: new ConnectedEngineeringResponse(Ok: true, RunId: request.RunId, SummaryText: "streamed"));
+        }
+    }
+
     private sealed class FakeRelayServer : HttpMessageHandler
     {
-        private readonly ConcurrentQueue<DeviceChatJob> _jobs = new();
-        private readonly ConcurrentQueue<ConnectedSandboxRequest> _sandboxJobs = new();
-        private readonly ConcurrentQueue<PcResourceRequest> _resourceJobs = new();
-        private readonly ConcurrentDictionary<string, List<DeviceChunk>> _streams = new(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, List<SandboxStreamChunk>> _sandboxStreams = new(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, ConnectedSandboxResponse> _sandboxResults = new(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, PcResourceResponse> _resourceResults = new(StringComparer.Ordinal);
         private readonly ConcurrentQueue<string> _requestPaths = new();
         private int _modelsReportsCount;
         private int _capabilityReportsCount;
 
+        public FakeTunnelRelay Tunnel { get; } = new();
         public IReadOnlyCollection<string> RequestPaths => _requestPaths;
         public ModelsReport? LastReport { get; private set; }
         public int ModelsReportsCount => Volatile.Read(ref _modelsReportsCount);
         public int CapabilityReportsCount => Volatile.Read(ref _capabilityReportsCount);
         public volatile bool RejectWith401;
-        public volatile bool Return404ForSandboxStream;
 
-        public Func<CancellationToken, Task<DeviceChatJob?>>? ChatPollOverride { get; set; }
-        public Func<CancellationToken, Task<ConnectedSandboxRequest?>>? SandboxPollOverride { get; set; }
-        public Func<CancellationToken, Task<PcResourceRequest?>>? ResourcePollOverride { get; set; }
-        public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? SandboxStreamOverride { get; set; }
+        // Replaces every answer the PC posts (result or stream).
+        public Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? AnswerOverride { get; set; }
 
-        public void Enqueue(DeviceChatJob job) => _jobs.Enqueue(job);
-        public void EnqueueSandbox(ConnectedSandboxRequest job) => _sandboxJobs.Enqueue(job);
-        public void EnqueueResource(PcResourceRequest job) => _resourceJobs.Enqueue(job);
+        public void Enqueue(DeviceChatJob job) => Tunnel.EnqueueChat(job);
+        public void EnqueueSandbox(ConnectedSandboxRequest job, bool streaming = false) => Tunnel.EnqueueSandbox(job, streaming);
+        public void EnqueueResource(PcResourceRequest job) => Tunnel.EnqueueResource(job);
 
-        public IReadOnlyList<DeviceChunk> Stream(string jobId)
-            => _streams.TryGetValue(jobId, out var chunks) ? chunks : [];
+        public IReadOnlyList<DeviceChunk> Stream(string jobId) => Tunnel.ChunkPayloads(jobId, DeviceWireJson.Default.DeviceChunk);
 
-        public IReadOnlyList<SandboxStreamChunk> SandboxStream(string jobId)
-            => _sandboxStreams.TryGetValue(jobId, out var chunks) ? chunks : [];
+        public IReadOnlyList<SandboxStreamChunk> SandboxStream(string jobId) => Tunnel.ChunkPayloads(jobId, DeviceWireJson.Default.SandboxStreamChunk);
 
-        public ConnectedSandboxResponse? SandboxResult(string jobId)
-            => _sandboxResults.TryGetValue(jobId, out var result) ? result : null;
+        public ConnectedSandboxResponse? SandboxResult(string jobId) => Tunnel.ResultPayload(jobId, DeviceWireJson.Default.ConnectedSandboxResponse);
 
-        public PcResourceResponse? ResourceResult(string jobId)
-            => _resourceResults.TryGetValue(jobId, out var result) ? result : null;
+        public PcResourceResponse? ResourceResult(string jobId) => Tunnel.ResultPayload(jobId, DeviceWireJson.Default.PcResourceResponse);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -1130,122 +1171,14 @@ public sealed class DeviceWorkerFacts
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
-            if (path == DeviceRoutes.Next && request.Method == HttpMethod.Get)
+            if (AnswerOverride is not null
+                && request.Method == HttpMethod.Post
+                && path.StartsWith(CircleRoutes.Prefix + "/tunnel/", StringComparison.Ordinal))
             {
-                var job = ChatPollOverride is not null
-                    ? await ChatPollOverride(cancellationToken)
-                    : (_jobs.TryDequeue(out var queued) ? queued : null);
-                if (job is null)
-                {
-                    return new HttpResponseMessage(HttpStatusCode.NoContent);
-                }
-
-                var json = JsonSerializer.Serialize(job, DeviceWireJson.Default.DeviceChatJob);
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json")),
-                };
+                return await AnswerOverride(request, cancellationToken);
             }
 
-            if (path == DeviceRoutes.SandboxNext && request.Method == HttpMethod.Get)
-            {
-                var job = SandboxPollOverride is not null
-                    ? await SandboxPollOverride(cancellationToken)
-                    : (_sandboxJobs.TryDequeue(out var queued) ? queued : null);
-                if (job is null)
-                {
-                    return new HttpResponseMessage(HttpStatusCode.NoContent);
-                }
-
-                var json = JsonSerializer.Serialize(job, DeviceWireJson.Default.ConnectedSandboxRequest);
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json")),
-                };
-            }
-
-            if (path == DeviceRoutes.ResourceNext && request.Method == HttpMethod.Get)
-            {
-                var job = ResourcePollOverride is not null
-                    ? await ResourcePollOverride(cancellationToken)
-                    : (_resourceJobs.TryDequeue(out var queued) ? queued : null);
-                if (job is null)
-                {
-                    return new HttpResponseMessage(HttpStatusCode.NoContent);
-                }
-
-                var json = JsonSerializer.Serialize(job, DeviceWireJson.Default.PcResourceRequest);
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json")),
-                };
-            }
-
-            if (path.StartsWith(CircleRoutes.Prefix + "/compute/sandbox/", StringComparison.Ordinal)
-                && path.EndsWith("/stream", StringComparison.Ordinal)
-                && request.Method == HttpMethod.Post)
-            {
-                if (SandboxStreamOverride is not null)
-                {
-                    return await SandboxStreamOverride(request, cancellationToken);
-                }
-
-                if (Return404ForSandboxStream)
-                {
-                    return new HttpResponseMessage(HttpStatusCode.NotFound);
-                }
-
-                var prefix = CircleRoutes.Prefix + "/compute/sandbox/";
-                var jobId = Uri.UnescapeDataString(path[prefix.Length..^"/stream".Length]);
-                var ndjson = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var list = new List<SandboxStreamChunk>();
-                foreach (var line in ndjson.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    list.Add(JsonSerializer.Deserialize(line, DeviceWireJson.Default.SandboxStreamChunk)!);
-                }
-                _sandboxStreams[jobId] = list;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (path.StartsWith(CircleRoutes.Prefix + "/compute/sandbox/", StringComparison.Ordinal)
-                && path.EndsWith("/result", StringComparison.Ordinal)
-                && request.Method == HttpMethod.Post)
-            {
-                var prefix = CircleRoutes.Prefix + "/compute/sandbox/";
-                var jobId = Uri.UnescapeDataString(path[prefix.Length..^"/result".Length]);
-                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                _sandboxResults[jobId] = JsonSerializer.Deserialize(body, DeviceWireJson.Default.ConnectedSandboxResponse)!;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (path.StartsWith(CircleRoutes.Prefix + "/compute/resource/", StringComparison.Ordinal)
-                && path.EndsWith("/result", StringComparison.Ordinal)
-                && request.Method == HttpMethod.Post)
-            {
-                var prefix = CircleRoutes.Prefix + "/compute/resource/";
-                var jobId = Uri.UnescapeDataString(path[prefix.Length..^"/result".Length]);
-                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                _resourceResults[jobId] = JsonSerializer.Deserialize(body, DeviceWireJson.Default.PcResourceResponse)!;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (path.StartsWith(CircleRoutes.Prefix + "/compute/", StringComparison.Ordinal)
-                && path.EndsWith("/stream", StringComparison.Ordinal)
-                && request.Method == HttpMethod.Post)
-            {
-                var prefix = CircleRoutes.Prefix + "/compute/";
-                var jobId = Uri.UnescapeDataString(path[prefix.Length..^"/stream".Length]);
-                var ndjson = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var list = new List<DeviceChunk>();
-                foreach (var line in ndjson.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    list.Add(JsonSerializer.Deserialize(line, DeviceWireJson.Default.DeviceChunk)!);
-                }
-                _streams[jobId] = list;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return await Tunnel.TryHandle(request, cancellationToken) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
         }
     }
 

@@ -1,399 +1,145 @@
-using System.Diagnostics;
 using System.Text.Json;
-using DigitalBrain;
+using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
-using DigitalBrain.Runtime.Orleans;
-using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps.Flows;
-using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Flows;
 
+// A red build is repaired by the Engineer specialist itself: it reads the failure, commits a fix and builds again. The run bounds
+// the repairs (EngineerFlow.MaxBuildRepairRounds) and never offers a red head commit for approval.
 public sealed class EngineerFlowRepairFacts : IDisposable
 {
-    private readonly string _root;
+    private const string Path = "code/Calculator.cs";
 
-    public EngineerFlowRepairFacts()
-    {
-        _root = Path.Combine(Path.GetTempPath(), "intochat-eng-repair-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(_root);
-    }
+    private readonly EngineerRunsKit _kit = new("eng-repair");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public void Dispose()
-    {
-        try
-        {
-            if (Directory.Exists(_root))
-            {
-                foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
-                {
-                    try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
-                }
+    public void Dispose() => _kit.Dispose();
 
-                Directory.Delete(_root, recursive: true);
-            }
-        }
-        catch
+    private static string Divide(string body, int attempt = 0) => $$"""
+        namespace Demo;
+
+        public static class Calculator
         {
+            public static int Add(int a, int b) => a + b;
+            // Attempt {{attempt}}
+            public static int Divide(int a, int b) => {{body}};
         }
+        """;
+
+    private static readonly string Buggy = Divide("a - b");
+
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task A_failing_build_is_fixed_by_a_new_commit_and_the_passing_head_reaches_approval(NeuronRuntimeKind kind)
+    {
+        var (_, _, workTree) = _kit.CreateRepository("repair-" + kind);
+        var build = new ContentInspectingBuildVerifier();
+        var specialist = new EngineerSpecialistScript("engrepair01")
+            .WriteFile(0, Path, Buggy).Commit(0, "Added Divide.").Build(0)
+            // Out of order: approval while the head commit's build is red is refused, and changes nothing.
+            .RequestApproval(0)
+            .ReplaceInFile(0, Path, "a - b", "b == 0 ? throw new System.DivideByZeroException() : a / b").Commit(0, "Divide throws on zero.")
+            .Build(0).VerifyLive(0).SelfReview(0).RequestApproval(0)
+            .Done("Added Divide.");
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, build, new EngineerRunsKit.ScriptedLiveVerifier(), specialist);
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var runs = runtime.Get<IEngineerRuns>(IEngineerRuns.Key(runtime.Brain.Value));
+        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
+
+        var started = await runs.StartEngineerRun(new EngineerDelegationRequest(RepoSlug: "os", Goal: "Add Divide method to Calculator", RunId: "engrepair01"), Ct);
+        Assert.True(started.Ok, started.SummaryText);
+        var waiting = await EngineerRunsKit.Settled(flows, started.FlowId);
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, EngineerRunsKit.Describe(waiting, specialist));
+        specialist.Script.ShouldBeFinished();
+
+        // The first build failed on the buggy commit; the model read the failing test and the gate that refused its approval.
+        var builds = specialist.Results(EngineerSpecialistScript.Workbench + "build");
+        Assert.Equal(2, builds.Count);
+        Assert.Contains("Divide_ByZero_Throws", builds[0], StringComparison.Ordinal);
+        var approvals = specialist.Results(EngineerSpecialistScript.Workbench + "request_approval");
+        Assert.Contains("build-and-test failed for the head commit", approvals[0], StringComparison.Ordinal);
+        Assert.Equal(2, build.VerificationCount);
+
+        // The head commit offered to the person is the fixed one, built green, after exactly one failed build.
+        var run = await EngineerRunsKit.Run(runtime, started.FlowId);
+        var winner = Assert.Single(run.Instances);
+        Assert.True(winner.Build?.Succeeded);
+        Assert.Equal(1, winner.FailedBuilds);
+        Assert.Contains("DivideByZeroException", winner.Commit!.HostRenderedDiff, StringComparison.Ordinal);
+        Assert.EndsWith(":" + winner.Commit.Commit.Value, waiting.ConfirmationPlanId, StringComparison.Ordinal);
+
+        await flows.Cancel(started.FlowId, "test cleanup", Ct);
     }
 
-    private sealed class EngineerRepairFixture(
-        IWorkTree workTree,
-        IEngineerPlanner planner,
-        IEngineeringHarness harness,
-        IWorkspaceSandbox buildVerifier,
-        ILiveVerifier liveVerifier) : BothRuntimesFixture
+    [Theory]
+    [InlineData(NeuronRuntimeKind.TestOS)]
+    [InlineData(NeuronRuntimeKind.Silo)]
+    public async Task After_the_repair_budget_no_build_runs_and_the_run_ends_without_an_approval(NeuronRuntimeKind kind)
     {
-        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
+        Assert.Equal(3, EngineerFlow.MaxBuildRepairRounds);
 
-        protected override void ConfigureSilo(IServiceCollection services)
+        var (_, _, workTree) = _kit.CreateRepository("exhausted-" + kind);
+        var build = new ContentInspectingBuildVerifier();
+        var specialist = new EngineerSpecialistScript("engrepair02");
+        for (var attempt = 1; attempt <= 1 + EngineerFlow.MaxBuildRepairRounds; attempt++)
         {
-            services.AddJournalPayloads(typeof(IFlows).Assembly);
-            services.AddJournalPayloads(typeof(AppsModule).Assembly);
-            services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.Context.Signals.ContextUpdated).Assembly);
-            services.AddJournalPayloads(typeof(FlowStarted).Assembly);
-            services.AddJournalPayloads(typeof(TestFlow).Assembly);
-            services.TryAddSingleton(TimeProvider.System);
-            services.AddSingleton(workTree);
-            services.AddSingleton(planner);
-            services.AddSingleton(harness);
-            services.AddSingleton(buildVerifier);
-            services.AddSingleton(liveVerifier);
-            services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
-            services.AddEngineering();
+            specialist.WriteFile(0, Path, Divide("a - b", attempt)).Commit(0, $"Attempt {attempt}.").Build(0);
         }
+
+        // One more build after the budget is spent is refused before it runs, and approval stays refused.
+        specialist.Build(0).RequestApproval(0).Done("I could not make the tests pass.");
+        await using var fixture = new EngineerRunsKit.Fixture(workTree, build, new EngineerRunsKit.ScriptedLiveVerifier(), specialist);
+        await using var runtime = await fixture.Start(kind, Ct);
+        using var person = runtime.As(Who.Person);
+        var runs = runtime.Get<IEngineerRuns>(IEngineerRuns.Key(runtime.Brain.Value));
+        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
+
+        var started = await runs.StartEngineerRun(new EngineerDelegationRequest(RepoSlug: "os", Goal: "Add Divide method to Calculator", RunId: "engrepair02"), Ct);
+        var failed = await EngineerRunsKit.Settled(flows, started.FlowId);
+        Assert.True(failed.Status == FlowStatus.Failed, EngineerRunsKit.Describe(failed, specialist));
+        specialist.Script.ShouldBeFinished();
+        Assert.DoesNotContain(EngineerFlow.ApprovalGate, failed.Done);
+        // The run says why: the last build's failure.
+        Assert.Contains("check #4", failed.Detail, StringComparison.Ordinal);
+
+        // 1 build plus MaxBuildRepairRounds repairs ran; the fifth was refused by the budget rule and never reached the sandbox.
+        Assert.Equal(1 + EngineerFlow.MaxBuildRepairRounds, build.VerificationCount);
+        var builds = specialist.Results(EngineerSpecialistScript.Workbench + "build");
+        Assert.Equal(2 + EngineerFlow.MaxBuildRepairRounds, builds.Count);
+        Assert.Contains("build repair budget is spent", builds[^1], StringComparison.Ordinal);
+        Assert.Contains("build-and-test failed for the head commit", Assert.Single(specialist.Results(EngineerSpecialistScript.Workbench + "request_approval")), StringComparison.Ordinal);
+
+        var run = await EngineerRunsKit.Run(runtime, started.FlowId);
+        Assert.Equal(1 + EngineerFlow.MaxBuildRepairRounds, Assert.Single(run.Instances).FailedBuilds);
+        Assert.Null(run.Approval);
+        Assert.Empty((await EngineerRunsKit.Inbox(runtime).Read()).Pending);
     }
 
-    private sealed class SingleTaskPlanner : IEngineerPlanner
-    {
-        public Task<EngineerTaskPlan> PlanAsync(
-            string repositoryId,
-            string goal,
-            IReadOnlyList<string> allowedExtensions,
-            int maxChangedFiles,
-            CancellationToken ct = default)
-        {
-            return Task.FromResult(new EngineerTaskPlan(
-                Goal: goal,
-                ArchitectureSummary: "Update Calculator.cs cleanly.",
-                CriticReview: "Approved.",
-                Transcript: [],
-                Tasks:
-                [
-                    new(
-                        Id: "t1",
-                        Title: "Implement Divide",
-                        Language: "csharp",
-                        TargetFiles: ["code/Calculator.cs"],
-                        DependsOn: [],
-                        Instructions: "Add Divide(int a, int b) to Calculator."),
-                ]));
-        }
-    }
-
-    private sealed class ScriptedRepairHarness(bool fixOnSecondRepairRound) : IEngineeringHarness
-    {
-        private readonly List<EngineeringHarnessRequest> _requests = [];
-        private int _calls;
-
-        public EngineeringHarnessKind Kind => EngineeringHarnessKind.InoNative;
-
-        public IReadOnlyList<EngineeringHarnessRequest> Requests => _requests;
-
-        public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
-
-        public async Task<EngineeringHarnessResult> ExecuteAsync(
-            EngineeringHarnessRequest request,
-            Func<OperationProgressed, Task>? onProgress = null,
-            CancellationToken ct = default)
-        {
-            var callNumber = Interlocked.Increment(ref _calls);
-            lock (_requests)
-            {
-                _requests.Add(request);
-            }
-
-            var target = Path.Combine(request.WorktreePath, "code", "Calculator.cs");
-            if (fixOnSecondRepairRound && callNumber >= 3)
-            {
-                // Call 1 = initial implement-tasks; Call 2 = repair round 1 (still buggy); Call 3 = repair round 2 (fixed!)
-                await File.WriteAllTextAsync(
-                    target,
-                    """
-                    namespace Demo;
-
-                    public static class Calculator
-                    {
-                        public static int Add(int a, int b) => a + b;
-                        public static int Divide(int a, int b) => b == 0 ? throw new System.DivideByZeroException() : a / b;
-                    }
-                    """,
-                    ct).ConfigureAwait(false);
-            }
-            else
-            {
-                await File.WriteAllTextAsync(
-                    target,
-                    $$"""
-                    namespace Demo;
-
-                    public static class Calculator
-                    {
-                        public static int Add(int a, int b) => a + b;
-                        // Attempt {{callNumber}}
-                        public static int Divide(int a, int b) => a - b;
-                    }
-                    """,
-                    ct).ConfigureAwait(false);
-            }
-
-            var slices = (request.RatifiedPlan?.Slices ?? [])
-                .Select(static s => s with { Status = "completed", Percent = 100 })
-                .ToArray();
-            return new EngineeringHarnessResult(
-                Succeeded: true,
-                Harness: EngineeringHarnessKind.InoNative,
-                Summary: $"Harness attempt #{callNumber}",
-                ModelId: "scripted-repair-model",
-                TouchedFiles: ["code/Calculator.cs"],
-                DeletedFiles: [],
-                CompletedSlices: slices,
-                ProgressEvents: []);
-        }
-    }
-
+    // Green only for the commit that throws on a zero divisor; every other commit fails the Divide_ByZero_Throws test.
     private sealed class ContentInspectingBuildVerifier : IWorkspaceSandbox
     {
-        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
-
         private int _verifications;
+
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
 
         public int VerificationCount => Volatile.Read(ref _verifications);
 
         public async Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
         {
             var attempt = Interlocked.Increment(ref _verifications);
-            var source = await File.ReadAllTextAsync(Path.Combine(worktreePath, "code", "Calculator.cs"), ct).ConfigureAwait(false);
-            if (source.Contains("DivideByZeroException", StringComparison.Ordinal))
-            {
-                return new EngineerBuildReport(
-                    Succeeded: true,
-                    DotnetBuildPassed: true,
-                    FlutterAnalyzePassed: true,
-                    DotnetTestPassed: true,
-                    PassedTests: 4,
-                    FailedTests: 0,
-                    WarningCount: 0,
-                    ErrorCount: 0,
-                    Diagnostics: [],
-                    DurationMs: 12,
-                    Summary: $"Build & tests passed on check #{attempt}.");
-            }
-
-            return new EngineerBuildReport(
-                Succeeded: false,
-                DotnetBuildPassed: true,
-                FlutterAnalyzePassed: true,
-                DotnetTestPassed: false,
-                PassedTests: 3,
-                FailedTests: 1,
-                WarningCount: 0,
-                ErrorCount: 1,
-                Diagnostics:
-                [
-                    "Failed test 'Demo.CalculatorFacts.Divide_ByZero_Throws': Expected DivideByZeroException on check #" + attempt,
-                ],
-                DurationMs: 15,
-                Summary: $"Test failure on check #{attempt}: Demo.CalculatorFacts.Divide_ByZero_Throws failed.");
+            var source = await File.ReadAllTextAsync(System.IO.Path.Combine(worktreePath, "code", "Calculator.cs"), ct).ConfigureAwait(false);
+            return source.Contains("DivideByZeroException", StringComparison.Ordinal)
+                ? new EngineerBuildReport(true, true, true, true, 4, 0, 0, 0, [], 12, $"Build & tests passed on check #{attempt}.")
+                : new EngineerBuildReport(false, true, true, false, 3, 1, 0, 1,
+                    ["Failed test 'Demo.CalculatorFacts.Divide_ByZero_Throws': Expected DivideByZeroException on check #" + attempt],
+                    15, $"Test failure on check #{attempt}: Demo.CalculatorFacts.Divide_ByZero_Throws failed.");
         }
-    }
-
-    private sealed class PassingLiveVerifier : ILiveVerifier
-    {
-        public Task<EngineerLiveReport> VerifyLiveAsync(
-            string worktreePath,
-            string goal,
-            IReadOnlyList<string> changedFiles,
-            CancellationToken ct = default)
-            => Task.FromResult(new EngineerLiveReport(
-                Succeeded: true,
-                HostHealthy: true,
-                McpProbesPassed: true,
-                PlaywrightPassed: true,
-                Http4xxCount: 0,
-                Http5xxCount: 0,
-                ErrorSpanCount: 0,
-                ErrorLogCount: 0,
-                Probes: [],
-                TraceSummaries: [],
-                Summary: "Live verify green."));
-    }
-
-    private WorkTreeService CreateWorkTreeService(string subName)
-    {
-        var subRoot = Path.Combine(_root, subName);
-        var bareOrigin = Path.Combine(subRoot, "origin.git");
-        var checkout = Path.Combine(subRoot, "source-repo");
-        var home = Path.Combine(subRoot, "home");
-        Directory.CreateDirectory(bareOrigin);
-        Directory.CreateDirectory(checkout);
-        Directory.CreateDirectory(home);
-
-        RunGit(bareOrigin, ["init", "--bare", "--initial-branch=main"]);
-        RunGit(checkout, ["init", "--initial-branch=main"]);
-        RunGit(checkout, ["config", "user.name", "Repo Owner"]);
-        RunGit(checkout, ["config", "user.email", "owner@example.test"]);
-
-        Directory.CreateDirectory(Path.Combine(checkout, "code"));
-        File.WriteAllText(Path.Combine(checkout, "code", "Calculator.cs"), """
-            namespace Demo;
-
-            public static class Calculator
-            {
-                public static int Add(int a, int b) => a + b;
-            }
-            """);
-
-        RunGit(checkout, ["add", "."]);
-        RunGit(checkout, ["commit", "-m", "Initial commit"]);
-        RunGit(checkout, ["remote", "add", "origin", bareOrigin]);
-        RunGit(checkout, ["push", "-u", "origin", "main"]);
-
-        var wt = new WorkTreeService(options: new WorkTreeOptions
-        {
-            HomeDirectory = home,
-            VerifyFormatting = false,
-        });
-        wt.RegisterRepository(new RegisteredRepository("os", checkout, DefaultBaseBranch: "main"));
-        return wt;
-    }
-
-    [Fact]
-    public async Task EngineerFlow_RepairsBuildFailureOnSecondRoundAndSucceeds()
-    {
-        var workTree = CreateWorkTreeService("repair-succeeds");
-        var harness = new ScriptedRepairHarness(fixOnSecondRepairRound: true);
-        var buildVerifier = new ContentInspectingBuildVerifier();
-
-        await using var fixture = new EngineerRepairFixture(
-            workTree,
-            new SingleTaskPlanner(),
-            harness,
-            buildVerifier,
-            new PassingLiveVerifier());
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = runtime.As(Who.Person);
-
-        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-        var startJson = JsonSerializer.Serialize(new
-        {
-            runId = "engrepair01",
-            repository = "os",
-            goal = "Add Divide method to Calculator",
-            instanceCount = 1,
-        }, EngineerFlow.Json);
-
-        var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Repair Build Failure", null, startJson, Ct, flowId: "engrepair01");
-        var waiting = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-
-        Assert.Equal(FlowStatus.Waiting, waiting.Status);
-        Assert.Equal("approval-gate", waiting.WaitingStep);
-
-        // Initial build (#1 fails) -> repair round 1 -> build #2 fails -> repair round 2 -> build #3 passes!
-        Assert.Equal(3, buildVerifier.VerificationCount);
-        Assert.Equal(3, harness.Requests.Count);
-        Assert.Contains("Divide_ByZero_Throws", harness.Requests[1].Goal, StringComparison.Ordinal);
-        Assert.Contains("Divide_ByZero_Throws", harness.Requests[2].Goal, StringComparison.Ordinal);
-
-        var starter = runtime.Get<IFlowStarter>(FlowTypeFacts.Id(flowId));
-        var run = JsonSerializer.Deserialize<EngineerRun>((await starter.Head()).InnerJson, EngineerFlow.Json)!;
-        var winner = Assert.Single(run.Instances);
-        Assert.True(winner.Build?.Succeeded);
-        Assert.NotNull(winner.Commit);
-        Assert.Contains("DivideByZeroException", winner.Commit!.HostRenderedDiff, StringComparison.Ordinal);
-
-        await flows.Cancel(flowId, "test cleanup", Ct);
-    }
-
-    [Fact]
-    public async Task EngineerFlow_FailsAfterMaxThreeBuildRepairRounds()
-    {
-        Assert.Equal(3, EngineerFlow.MaxBuildRepairRounds);
-
-        var workTree = CreateWorkTreeService("repair-exhausted");
-        var harness = new ScriptedRepairHarness(fixOnSecondRepairRound: false);
-        var buildVerifier = new ContentInspectingBuildVerifier();
-
-        await using var fixture = new EngineerRepairFixture(
-            workTree,
-            new SingleTaskPlanner(),
-            harness,
-            buildVerifier,
-            new PassingLiveVerifier());
-        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
-        using var person = runtime.As(Who.Person);
-
-        var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
-        var startJson = JsonSerializer.Serialize(new
-        {
-            runId = "engrepair02",
-            repository = "os",
-            goal = "Add Divide method to Calculator",
-            instanceCount = 1,
-        }, EngineerFlow.Json);
-
-        var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Exhaust Repair Rounds", null, startJson, Ct, flowId: "engrepair02");
-        var failed = await FlowTypeFacts.Eventually(
-            () => flows.Read(flowId, Ct),
-            v => v.Status is FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed);
-
-        Assert.Equal(FlowStatus.Failed, failed.Status);
-        Assert.Equal(["brainstorm-and-plan", "prepare-worktree", "implement-tasks"], failed.Done);
-        Assert.Contains("check #4", failed.Detail ?? string.Empty, StringComparison.OrdinalIgnoreCase);
-
-        // 1 initial build + 3 repair rounds = 4 total build verifications, and 1 initial implement + 3 repair harness calls = 4!
-        Assert.Equal(4, buildVerifier.VerificationCount);
-        Assert.Equal(4, harness.Requests.Count);
-        for (var i = 1; i <= 3; i++)
-        {
-            Assert.Contains("Divide_ByZero_Throws", harness.Requests[i].Goal, StringComparison.Ordinal);
-        }
-    }
-
-    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
-    {
-        var psi = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
-
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit();
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
-        }
-
-        return stdout;
     }
 }

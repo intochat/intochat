@@ -72,7 +72,7 @@ internal static class LoopLessons
         sb.AppendLine("[Prior Loop Lessons & Anti-Patterns to Avoid]");
         foreach (var brief in matched)
         {
-            sb.AppendLine($"- {brief.Key}: {InoNativeHarness.CollapseSingleLine(brief.Content, 320)}");
+            sb.AppendLine($"- {brief.Key}: {EngineerBrainContext.CollapseSingleLine(brief.Content, 320)}");
         }
 
         return new LoopLessonContext(matched[0].Key, sb.ToString().TrimEnd());
@@ -93,8 +93,8 @@ internal static class LoopLessons
         ct.ThrowIfCancellationRequested();
 
         var cleanKey = findingKey.Trim();
-        var cleanTried = InoNativeHarness.CollapseSingleLine(whatWasTried, 240);
-        var cleanReason = InoNativeHarness.CollapseSingleLine(whyItFailed, 240);
+        var cleanTried = EngineerBrainContext.CollapseSingleLine(whatWasTried, 240);
+        var cleanReason = EngineerBrainContext.CollapseSingleLine(whyItFailed, 240);
 
         var briefContent = $"Finding: {cleanKey}\nTried: {cleanTried}\nFailed: {cleanReason}";
         await memory.PutBrief(
@@ -103,7 +103,7 @@ internal static class LoopLessons
             Category,
             briefContent).ConfigureAwait(true);
 
-        var scratchpadNote = InoNativeHarness.CollapseSingleLine(
+        var scratchpadNote = EngineerBrainContext.CollapseSingleLine(
             $"Lesson [{cleanKey}]: tried {cleanTried}; failed because {cleanReason}",
             220);
         await memory.UpsertScratchpad(
@@ -125,7 +125,7 @@ internal static class LoopLessons
         ct.ThrowIfCancellationRequested();
 
         var cleanKey = findingKey.Trim();
-        var cleanWorked = InoNativeHarness.CollapseSingleLine(whatWorked, 240);
+        var cleanWorked = EngineerBrainContext.CollapseSingleLine(whatWorked, 240);
 
         var briefContent = $"Finding: {cleanKey}\nResolved: {cleanWorked}";
         await memory.PutBrief(
@@ -134,7 +134,7 @@ internal static class LoopLessons
             Category,
             briefContent).ConfigureAwait(true);
 
-        var scratchpadNote = InoNativeHarness.CollapseSingleLine(
+        var scratchpadNote = EngineerBrainContext.CollapseSingleLine(
             $"Resolved [{cleanKey}]: {cleanWorked}",
             220);
         await memory.UpsertScratchpad(

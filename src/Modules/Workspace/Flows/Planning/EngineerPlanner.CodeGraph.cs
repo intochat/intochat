@@ -167,7 +167,7 @@ internal sealed partial class EngineerPlanner
             }
         }
 
-        var compact = InoNativeHarness.TruncateUtf8(sb.ToString().Trim(), MaxCodeGraphDigestBytes);
+        var compact = EngineerBrainContext.TruncateUtf8(sb.ToString().Trim(), MaxCodeGraphDigestBytes);
         var byteCount = Encoding.UTF8.GetByteCount(compact);
 
         var digest = new RepositoryCodeGraphDigest(
