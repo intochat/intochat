@@ -450,9 +450,10 @@ public sealed class SettingsControlsFacts
         }
     }
 
-    // Settings > Connections shows the owner's webhooks-tunnel switch off, and turning it on flips the machine's TunnelSwitch.
+    // Settings > Connections shows the webhooks-tunnel switch on (the owner's default), and a person switching it off flips the
+    // machine's TunnelSwitch and keeps that choice.
     [Fact]
-    public async Task TheWebhooksTunnelSwitchStartsOffAndTheOwnerTurnsItOnInConnections()
+    public async Task TheWebhooksTunnelSwitchStartsOnAndAPersonTurnsItOffInConnections()
     {
         var folder = Directory.CreateTempSubdirectory("settings-tunnel-");
         var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"));
@@ -465,12 +466,12 @@ public sealed class SettingsControlsFacts
             var settings = await Settings(os, "connections");
             var wire = await settings.ReadChildJsonAsync("connections", Brain);
             Assert.Contains(SettingsControls.WebhooksTunnel, wire, StringComparison.Ordinal);
-            Assert.False(tunnel.IsOn);
-
-            await Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(true));
-
             Assert.True(tunnel.IsOn);
-            Assert.True(new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json")).IsOn);
+
+            await Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false));
+
+            Assert.False(tunnel.IsOn);
+            Assert.False(new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json")).IsOn);
         }
         finally
         {

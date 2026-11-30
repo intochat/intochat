@@ -2,13 +2,14 @@ using System.Text.Json;
 
 namespace IntoChat.OS.Host.Webhooks;
 
-// Whether this machine may open a public tunnel to its hooks listener. Opening one exposes a public URL, so it is the owner's
-// choice: off until they turn it on in Settings > Connections, or fixed (managed) by IntoChatOS:Webhooks:Tunnel. The owner's
-// choice is kept in a small file beside the tunnel binary, so it survives restarts and belongs to the machine, not a brain.
+// Whether this machine may open a public tunnel to its hooks listener (never its edge). The owner's decision for #848: a local
+// install opens it automatically once GitHub or Linear is connected, and a person can switch it off in Settings > Connections;
+// IntoChatOS:Webhooks:Tunnel fixes it instead (managed). The choice is kept in a small file beside the tunnel binary, so it
+// survives restarts and belongs to the machine, not a brain.
 public sealed class TunnelSwitch
 {
-    // The default when neither configuration nor the owner has chosen.
-    public const bool DefaultOn = false;
+    // The default when neither configuration nor a person has chosen: on, so connecting GitHub or Linear brings live updates.
+    public const bool DefaultOn = true;
 
     private readonly Lock _gate = new();
     private readonly string? _file;

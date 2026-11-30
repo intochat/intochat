@@ -12,8 +12,8 @@ namespace IntoChat.OS.Apps.Settings;
 /// </summary>
 internal static class SettingsConnectionsAndKeysView
 {
-    // Off until the owner turns it on: a public tunnel (cloudflared) to this machine's hooks listener, never its edge, so GitHub
-    // and Linear can deliver live updates. Without it connections still catch up after each start.
+    // On by default (the owner's decision): a public tunnel (cloudflared) to this machine's hooks listener, never its edge, so
+    // GitHub and Linear can deliver live updates. Switched off, connections still catch up after each start.
     private static Node WebhooksTunnelSwitch(SettingsChildren children, ConnectionsSettingsState state, bool isOn)
     {
         const string label = "Live GitHub and Linear updates through a public tunnel";

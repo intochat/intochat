@@ -109,9 +109,10 @@ public sealed class HooksListenerFacts
     public void AnUnknownTunnelSettingStopsTheKernelInsteadOfGuessing()
         => Assert.Throws<InvalidOperationException>(() => CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = "auto" }));
 
-    // A public tunnel is the owner's choice: off until turned on, remembered across restarts, and fixed when configuration says so.
+    // The owner's decision: the tunnel is on by default; a person's choice to switch it off is remembered across restarts, and
+    // configuration fixes it when it says so.
     [Fact]
-    public void TheTunnelSwitchIsOffUntilTheOwnerTurnsItOnAndRemembersTheirChoice()
+    public void TheTunnelSwitchIsOnByDefaultAndRemembersAPersonsChoice()
     {
         var folder = Directory.CreateTempSubdirectory("tunnel-switch-");
         try
@@ -120,18 +121,18 @@ public sealed class HooksListenerFacts
             var owners = new TunnelSwitch(managed: null, file);
             var seen = new List<bool>();
             owners.Changed += seen.Add;
-            Assert.False(TunnelSwitch.DefaultOn);
-            Assert.False(owners.IsOn);
+            Assert.True(TunnelSwitch.DefaultOn);
+            Assert.True(owners.IsOn);
             Assert.False(owners.IsManaged);
 
-            owners.Set(true);
-            owners.Set(true);
-            Assert.True(owners.IsOn);
-            Assert.Equal([true], seen);
-            Assert.True(new TunnelSwitch(managed: null, file).IsOn);
-
             owners.Set(false);
+            owners.Set(false);
+            Assert.False(owners.IsOn);
+            Assert.Equal([false], seen);
             Assert.False(new TunnelSwitch(managed: null, file).IsOn);
+
+            owners.Set(true);
+            Assert.True(new TunnelSwitch(managed: null, file).IsOn);
 
             var fixedOff = new TunnelSwitch(managed: false, file);
             Assert.True(fixedOff.IsManaged);
@@ -144,8 +145,8 @@ public sealed class HooksListenerFacts
         }
     }
 
-    // Connecting GitHub or Linear demands hooks, but with the switch off nothing is downloaded and no tunnel opens; turning it on
-    // is what fetches cloudflared, and only then.
+    // Connecting GitHub or Linear demands hooks. With the switch switched off nothing is downloaded and no tunnel opens; turning it
+    // back on is what fetches cloudflared, and only then.
     [Fact]
     public async Task ADemandWithTheSwitchOffDownloadsNothingAndOpensNoTunnel()
     {
@@ -158,6 +159,7 @@ public sealed class HooksListenerFacts
             await using var listener = new HooksListener(services, options, NullLogger<HooksListener>.Instance);
             var ingress = new PublicIngress();
             var tunnelSwitch = new TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"));
+            tunnelSwitch.Set(false);
             using var tunnel = new CloudflaredTunnel(options, listener, new CloudflaredBinary(downloads, folder.FullName), ingress, tunnelSwitch,
                 NullLogger<CloudflaredTunnel>.Instance);
             await tunnel.StartAsync(Ct);

@@ -13,7 +13,7 @@ public sealed class WebhookOptions
     // listener runs whenever a tunnel does, or when this is set above 0.
     public int ListenPort { get; set; }
 
-    // Unset (default): the owner decides with the switch in Settings > Connections (TunnelSwitch, off until turned on). "on",
+    // Unset (default): the switch in Settings > Connections decides (TunnelSwitch, on until a person turns it off). "on",
     // "named" or "quick" turn it on and "off" turns it off for good; any of them shows the switch as managed. A tunnel runs only on
     // a kernel whose IntoChatOS:Topology is set to local or local+cloud: named when TunnelToken is set (or "named"), else quick.
     // It only ever points at the hooks listener, never at the edge.
