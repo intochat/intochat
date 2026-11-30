@@ -388,7 +388,6 @@ class _VoiceModeViewState extends State<VoiceModeView> {
           style: UiType.textStyle(20, weight: FontWeight.w600, color: c.onInk),
         ),
         Row(
-          key: const ValueKey('voice-call-status'),
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
@@ -397,13 +396,17 @@ class _VoiceModeViewState extends State<VoiceModeView> {
               color: _error != null ? c.error : c.onInk.withValues(alpha: 0.7),
             ),
             const SizedBox(width: 6),
-            Text(
-              _error != null
-                  ? 'Call trouble: $_error'
-                  : 'On call · $_callDuration · $_phaseLabel',
-              style: UiType.textStyle(
-                13,
-                color: c.onInk.withValues(alpha: 0.7),
+            Flexible(
+              child: Text(
+                key: const ValueKey('voice-call-status'),
+                textAlign: TextAlign.center,
+                _error != null
+                    ? 'Call trouble: $_error'
+                    : 'On call · $_callDuration · $_phaseLabel',
+                style: UiType.textStyle(
+                  13,
+                  color: c.onInk.withValues(alpha: 0.7),
+                ),
               ),
             ),
           ],

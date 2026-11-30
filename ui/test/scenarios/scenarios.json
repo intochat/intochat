@@ -1561,7 +1561,7 @@
       },
       {
         "step": "expect",
-        "contains": "Muncly CRM",
+        "contains": "Notes",
         "target": "."
       }
     ]
@@ -1918,7 +1918,7 @@
       },
       {
         "step": "expect",
-        "contains": "Ino",
+        "contains": "Assistant",
         "target": "."
       }
     ]

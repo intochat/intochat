@@ -12,7 +12,7 @@ class SmartDesktop extends StatefulWidget {
   const SmartDesktop({
     super.key,
     this.hasOpenWindows = false,
-    this.stylePreset = IcStylePreset.fluentAcrylic,
+    this.stylePreset = IcStylePreset.warmPaper,
     this.barLayout = BarLayout.floatingGlass,
     this.tokensToday = 14800,
     this.apps = const [],

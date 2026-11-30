@@ -14,7 +14,7 @@ class OsBar extends StatelessWidget {
   const OsBar({
     super.key,
     this.barLayout = BarLayout.floatingGlass,
-    this.stylePreset = IcStylePreset.fluentAcrylic,
+    this.stylePreset = IcStylePreset.warmPaper,
     this.apps = const [],
     this.totalAppsCount,
     this.openAppIds = const {'ino'},

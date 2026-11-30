@@ -3272,24 +3272,24 @@
     "examples": [
       {
         "kind": "settingsPage",
-        "key": "apps-muncly",
-        "title": "Muncly CRM",
-        "line": "Contacts, deals and tasks.",
+        "key": "apps-notes",
+        "title": "Notes",
+        "line": "Pages and lists you keep.",
         "backLabel": "Apps",
-        "automationName": "Muncly CRM",
+        "automationName": "Notes",
         "sections": [
           {
             "kind": "settingsSection",
-            "key": "ino",
-            "label": "Ino access",
-            "automationName": "Ino access",
+            "key": "assistant",
+            "label": "Assistant access",
+            "automationName": "Assistant access",
             "children": [
               {
                 "kind": "settingRow",
-                "key": "ino-use",
-                "label": "Ino can use this app",
-                "help": "Ino reads records when you ask about them.",
-                "automationName": "Ino can use this app"
+                "key": "assistant-use",
+                "label": "The assistant can use this app",
+                "help": "It reads your notes when you ask about them.",
+                "automationName": "The assistant can use this app"
               }
             ]
           }
@@ -3351,7 +3351,7 @@
             "kind": "settingRow",
             "key": "url",
             "label": "URL",
-            "help": "https://mcpdemo-crm.munc.ly",
+            "help": "https://notes.example.com",
             "automationName": "URL"
           }
         ]
@@ -4021,13 +4021,13 @@
     "examples": [
       {
         "kind": "threadRow",
-        "key": "ino",
-        "title": "Ino",
+        "key": "assistant",
+        "title": "Assistant",
         "icon": "messages-square",
-        "preview": "Here are your 4 open leads.",
+        "preview": "Here are your three open tasks.",
         "active": true,
         "pinned": true,
-        "automationName": "Ino"
+        "automationName": "Assistant"
       }
     ]
   },

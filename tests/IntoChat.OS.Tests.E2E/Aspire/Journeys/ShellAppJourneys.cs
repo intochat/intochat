@@ -129,7 +129,7 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
 
         var diff = ViewComparison.Diff(driftedExpected, actualView);
         Assert.NotNull(diff);
-        Assert.Contains("/label", diff, StringComparison.Ordinal);
+        Assert.Contains("/root/sidebar/children/1/label", diff, StringComparison.Ordinal);
         Assert.Contains("DRIFTED_TEXT_NODE", diff, StringComparison.Ordinal);
     }
 
