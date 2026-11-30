@@ -89,6 +89,7 @@ public static class ShellHostingExtensions
         private string? _presenceTokenHash;
         private string? _presenceDefinesArg;
         private IResourceBuilder<ExecutableResource>? _flutterHost;
+        private IResourceBuilder<ExecutableResource>? _webClientTarget;
         private IResourceBuilder<ContainerResource>? _shellContainer;
         private string? _servedConfigPath;
         private string? _flutterWebDirectory;
@@ -220,7 +221,7 @@ public static class ShellHostingExtensions
 
             if (appHost.ExecutionContext.IsRunMode)
             {
-                FlutterClientTargets.AddExplicitClientTargets(
+                _webClientTarget = FlutterClientTargets.AddExplicitClientTargets(
                     appHost,
                     packageRoot,
                     flutterNode.Resource,
@@ -440,9 +441,14 @@ public static class ShellHostingExtensions
                 return;
             }
 
+            // The kernel admits one web origin: the web host's, or, beside a desktop host, the explicit-start web target's.
             if (_flutterKind == FlutterHostKind.Web)
             {
                 builder.WithEnvironment(corsOrigin, _flutterHost.GetEndpoint(ShellNames.HttpEndpointName));
+            }
+            else if (_webClientTarget is not null)
+            {
+                builder.WithEnvironment(corsOrigin, _webClientTarget.GetEndpoint(ShellNames.HttpEndpointName));
             }
             if (_firstKernel is not null) { return; }
             _firstKernel = builder.GetEndpoint(ShellNames.HttpEndpointName);

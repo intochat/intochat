@@ -8,6 +8,7 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.AppHost.Tests.Unit;
@@ -232,6 +233,69 @@ public sealed class ChildEnvironmentHostingFacts
         finally
         {
             DigitalBrain.Testing.TempDirectory.DeleteIfPresent(tempRoot.FullName);
+        }
+    }
+
+    // Beside the desktop host, the explicit-start flutter-web target once had no endpoint, no config.json and no CORS
+    // origin: the bundle probed its own origin for the kernel and showed "Unable to connect to your account".
+    [Fact]
+    public async Task DesktopHost_ExplicitWebTarget_ServesKernelUrlAndIsAdmittedByKernelCors()
+    {
+        var packageDir = Directory.CreateTempSubdirectory("intochat-web-target-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(packageDir.FullName, "lib"));
+            Directory.CreateDirectory(Path.Combine(packageDir.FullName, "windows"));
+            Directory.CreateDirectory(Path.Combine(packageDir.FullName, "linux"));
+            Directory.CreateDirectory(Path.Combine(packageDir.FullName, "macos"));
+            Directory.CreateDirectory(Path.Combine(packageDir.FullName, "web"));
+            File.WriteAllText(Path.Combine(packageDir.FullName, "pubspec.yaml"), "name: test_shell\n");
+            File.WriteAllText(Path.Combine(packageDir.FullName, "lib", "main.dart"), "void main() {}");
+            File.WriteAllText(Path.Combine(packageDir.FullName, "web", "index.html"), "<html></html>");
+            var ct = TestContext.Current.CancellationToken;
+
+            var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions { Args = [], DisableDashboard = true });
+            var brain = builder.AddIntoChatOSBrain("modules", new IntoChatOSHostingOptions())
+                .WithHosting<FlutterModuleHosting, FlutterModuleOptions>(o =>
+                {
+                    o.RunDesktopApp();
+                    o.Hosting = o.Hosting with { WorkingDirectory = packageDir.FullName };
+                });
+            var silo = builder.AddExecutable("OperatingSystem-a", "unused", ".")
+                .WithHttpEndpoint(name: ShellNames.HttpEndpointName, targetPort: 5080)
+                .WithReference(brain);
+
+            var web = Assert.Single(builder.Resources.OfType<ExecutableResource>(), r => r.Name == ShellNames.WebResourceName);
+            var webEndpoint = Assert.Single(web.Annotations.OfType<EndpointAnnotation>(), e => e.Name == ShellNames.HttpEndpointName);
+            Assert.False(webEndpoint.IsProxied);
+
+            var siloEnv = new Dictionary<string, object>();
+            var siloCtx = new EnvironmentCallbackContext(builder.ExecutionContext, silo.Resource, siloEnv, ct);
+            foreach (var cb in silo.Resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) { await cb.Callback(siloCtx); }
+            // The kernel admits the web target's origin: the one variable the silo receives that names its endpoint.
+            var origin = Assert.Single(siloEnv, e => e.Value is EndpointReference reference && ReferenceEquals(reference.Resource, web));
+            Assert.EndsWith(nameof(IntoChat.OS.Host.Http.KernelCorsOptions.AllowedOrigin), origin.Key, StringComparison.Ordinal);
+
+            var siloEndpoint = Assert.Single(silo.Resource.Annotations.OfType<EndpointAnnotation>(), e => e.Name == ShellNames.HttpEndpointName);
+            siloEndpoint.AllocatedEndpoint = new AllocatedEndpoint(siloEndpoint, "localhost", 5080);
+            webEndpoint.AllocatedEndpoint = new AllocatedEndpoint(webEndpoint, "127.0.0.1", 54999);
+
+            var args = new List<object>();
+            var argsCtx = new CommandLineArgsCallbackContext(args, web, ct);
+            foreach (var cb in web.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(argsCtx); }
+            // The served port is the endpoint's own target port, so the endpoint names the address flutter binds.
+            var rendered = args.Select(static a => a is IManifestExpressionProvider expression ? expression.ValueExpression : a as string).ToList();
+            Assert.Contains("--web-hostname=" + ShellNames.FlutterWebHostname, rendered);
+            Assert.Contains($"--web-port={{{ShellNames.WebResourceName}.bindings.{ShellNames.HttpEndpointName}.targetPort}}", rendered);
+
+            using var services = new ServiceCollection().BuildServiceProvider();
+            await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(web, services), ct);
+            using var config = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(packageDir.FullName, "web", "config.json")));
+            Assert.Equal("http://localhost:5080", config.RootElement.GetProperty(ShellNames.UIBaseEnvironmentVariable).GetString());
+        }
+        finally
+        {
+            DigitalBrain.Testing.TempDirectory.DeleteIfPresent(packageDir.FullName);
         }
     }
 
