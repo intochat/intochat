@@ -138,7 +138,7 @@ void main() {
     expect(type.title.color, UiColors.intochatLight.strong);
     expect(type.body.fontFamily, contains('Inter'));
     expect(type.meta.fontFamily, contains('Inter'));
-    expect(type.heading.fontWeight, FontWeight.w700);
+    expect(type.heading.fontWeight, FontWeight.w800);
   });
 
   test('intochat textTheme pins Inter and InterDisplay families', () {

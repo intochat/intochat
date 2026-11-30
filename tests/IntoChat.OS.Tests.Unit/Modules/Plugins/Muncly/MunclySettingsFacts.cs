@@ -109,6 +109,72 @@ public sealed class MunclySettingsFacts
         Assert.Equal(["list_records", "update_record"], RecordingMcpConnection.Last!.AllowedTools ?? []);
     }
 
+    [Fact]
+    public async Task TheToolSearchFiltersTheToolsAsThePersonTypes()
+    {
+        RecordingMcpConnection.Reset();
+        await using var testOs = MunclyOs();
+        using var person = testOs.Edge.Enter(testOs.Edge.Person("local", "local", Brain));
+        var os = await OpenMunclyPageAsync(testOs);
+
+        await os.SendChildCommandAsync("apps", new SettingsAppFilter("  update "));
+
+        var json = await os.ReadChildJsonAsync("apps");
+        Assert.Contains(AppsSettings.ToggleKey("tool:update_record"), json, StringComparison.Ordinal);
+        Assert.DoesNotContain(AppsSettings.ToggleKey("tool:list_records"), json, StringComparison.Ordinal);
+
+        await os.SendChildCommandAsync("apps", new SettingsAppFilter(""));
+        Assert.Contains(AppsSettings.ToggleKey("tool:list_records"), await os.ReadChildJsonAsync("apps"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OneToolSchemaIsOpenAtATimeAndASecondPressClosesIt()
+    {
+        RecordingMcpConnection.Reset();
+        await using var testOs = MunclyOs();
+        using var person = testOs.Edge.Enter(testOs.Edge.Person("local", "local", Brain));
+        var os = await OpenMunclyPageAsync(testOs);
+
+        await os.SendChildCommandAsync("apps", new SettingsAppToggleSchema("tool:list_records"));
+        Assert.Equal(1, HideInputCount(await os.ReadChildJsonAsync("apps")));
+
+        // Opening another closes the first.
+        await os.SendChildCommandAsync("apps", new SettingsAppToggleSchema("tool:update_record"));
+        var json = await os.ReadChildJsonAsync("apps");
+        Assert.Equal(1, HideInputCount(json));
+        Assert.Contains("apps:muncly:tool:update_record:schema", json, StringComparison.Ordinal);
+
+        // The same row again closes it.
+        await os.SendChildCommandAsync("apps", new SettingsAppToggleSchema("tool:update_record"));
+        Assert.Equal(0, HideInputCount(await os.ReadChildJsonAsync("apps")));
+
+        static int HideInputCount(string json) => json.Split("Hide input").Length - 1;
+    }
+
+    [Theory]
+    [InlineData("list_records", "Read the list", "Read the list")]
+    [InlineData("list_records", null, "List records")]
+    [InlineData("list_records", "list_records", "List records")]
+    [InlineData("delete-record", "  ", "Delete record")]
+    [InlineData("", null, "")]
+    public void AToolReadsAsItsTitleOrItsNameInWords(string name, string? title, string expected)
+        => Assert.Equal(expected, MunclySettings.ToolLabel(new ToolDescriptor(name, title ?? "", "", """{"type":"object"}""", true)));
+
+    // Settings, with Muncly's page over a connection that offers its three recorded tools.
+    private static TestOS MunclyOs() => TestOS.Local()
+        .RegisterCatalog()
+        .RegisterSettingsSubScreens()
+        .Register<UserSettingsNeuron>()
+        .Register<RecordingMcpConnection>()
+        .Register<MunclySettings>();
+
+    private static async Task<InstalledApp<SettingsApp>> OpenMunclyPageAsync(TestOS os)
+    {
+        var settings = await os.Install<SettingsApp>();
+        await settings.Request("open", new SettingsOpen("apps/muncly"));
+        return settings;
+    }
+
     [Theory]
     [InlineData("DENY", null, true)]
     [InlineData("sameorigin", null, true)]

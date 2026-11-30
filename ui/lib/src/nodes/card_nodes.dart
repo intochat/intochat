@@ -327,7 +327,7 @@ class _MetricTileViewState extends State<MetricTileView> {
               Text(
                 node.value,
                 style: UiType.textStyle(
-                  26,
+                  28,
                   weight: FontWeight.w700,
                   color: c.textStrong,
                   tnum: true,
@@ -998,7 +998,7 @@ class _DiffHunkBlock extends StatelessWidget {
             child: Text(
               row.oldNo?.toString() ?? '',
               textAlign: TextAlign.right,
-              style: codeBase.copyWith(fontSize: 11, color: c.textSubtle),
+              style: codeBase.copyWith(fontSize: 12, color: c.textSubtle),
             ),
           ),
           const SizedBox(width: 6),
@@ -1007,7 +1007,7 @@ class _DiffHunkBlock extends StatelessWidget {
             child: Text(
               row.newNo?.toString() ?? '',
               textAlign: TextAlign.right,
-              style: codeBase.copyWith(fontSize: 11, color: c.textSubtle),
+              style: codeBase.copyWith(fontSize: 12, color: c.textSubtle),
             ),
           ),
           const SizedBox(width: 10),

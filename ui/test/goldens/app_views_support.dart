@@ -1,8 +1,10 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+
+import '../application_fixture.dart' show RecordingLink;
 
 /// Serves a C# `ViewFixture` JSON map (`appId`, `scenario`, `side`, `main`) as
 /// the app's published view: the `DigitalBrain.UI.View` JSON goes to the client
@@ -26,7 +28,8 @@ surfaceClientFromFixture(Map<String, dynamic> fixture) {
     client: IntoChatOSUiClient(
       baseUri: Uri.parse('http://localhost:8080/'),
       httpClient: mockHttp,
-    ),
+      // Watches go to a link that never connects: a golden draws a still view.
+    )..link = RecordingLink(),
     surface: {'kind': 'view', 'name': viewName},
   );
 }

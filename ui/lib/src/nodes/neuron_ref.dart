@@ -219,6 +219,15 @@ class _EmbedSkeletonState extends State<EmbedSkeleton>
         ? const <double>[0.58, 0.36]
         : const <double>[0.45, 0.82, 0.64];
 
+    // In a row the skeleton has no width to take fractions of; it takes a fixed one.
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.hasBoundedWidth
+          ? _skeleton(c, tokens, barFactors)
+          : SizedBox(width: 280, child: _skeleton(c, tokens, barFactors)),
+    );
+  }
+
+  Widget _skeleton(UiColors c, UiTokens tokens, List<double> barFactors) {
     return Semantics(
       label: 'Loading view',
       child: AnimatedBuilder(

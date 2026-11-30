@@ -385,6 +385,24 @@
               "group": "Data nodes"
             },
             {
+              "id": "settingRow",
+              "title": "settingRow",
+              "subtitle": null,
+              "group": "Data nodes"
+            },
+            {
+              "id": "settingsPage",
+              "title": "settingsPage",
+              "subtitle": null,
+              "group": "Data nodes"
+            },
+            {
+              "id": "settingsSection",
+              "title": "settingsSection",
+              "subtitle": null,
+              "group": "Data nodes"
+            },
+            {
               "id": "slider",
               "title": "slider",
               "subtitle": null,
@@ -411,6 +429,12 @@
             {
               "id": "statCard",
               "title": "statCard",
+              "subtitle": null,
+              "group": "Data nodes"
+            },
+            {
+              "id": "statusWord",
+              "title": "statusWord",
               "subtitle": null,
               "group": "Data nodes"
             },
@@ -453,6 +477,12 @@
             {
               "id": "text",
               "title": "text",
+              "subtitle": null,
+              "group": "Data nodes"
+            },
+            {
+              "id": "threadRow",
+              "title": "threadRow",
               "subtitle": null,
               "group": "Data nodes"
             },

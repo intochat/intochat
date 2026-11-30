@@ -154,7 +154,7 @@ class _Step extends StatelessWidget {
                       : Text(
                           '${index + 1}',
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
                             color: onBadge,
                           ),
@@ -178,7 +178,7 @@ class _Step extends StatelessWidget {
                     if (description.isNotEmpty)
                       Text(
                         description,
-                        style: TextStyle(fontSize: 11, color: colors.textMuted),
+                        style: TextStyle(fontSize: 12, color: colors.textMuted),
                       ),
                   ],
                 ),

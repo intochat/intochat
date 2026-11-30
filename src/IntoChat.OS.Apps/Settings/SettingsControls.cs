@@ -131,8 +131,6 @@ internal static class SettingsControls
         return children.ComboBox(key, new ComboBoxProps(managed ? $"{header} (managed)" : header, options, IsEnabled: !managed, AutomationName: header, SelectedId: selectedId));
     }
 
-    public static Node SearchForm(Func<string, FormProps, Node> formChild, string searchQuery)
-        => formChild(Search, new FormProps([new FormInput("query", "Search settings", Value: searchQuery, Placeholder: "Search settings…", MaxLength: 80)], "Search", AutomationName: "Search settings"));
 
     // Chat's "+ Add Friend" lands here: a person types a friend's @handle or the 24h code the friend shared.
     public static Node FriendHandleForm(SettingsChildren children)

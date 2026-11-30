@@ -155,7 +155,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
           Text(
             d.title,
             style: UiType.textStyle(
-              16,
+              15,
               weight: FontWeight.w600,
               color: c.textStrong,
               height: 1.4,
@@ -426,7 +426,7 @@ class _RowState extends State<_Row> {
                   height: 26,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   decoration: BoxDecoration(
-                    color: lit ? c.surfaceSunk : const Color(0x00000000),
+                    color: lit ? c.surfaceSunk : UiColors.transparent,
                     borderRadius: BorderRadius.circular(
                       UiTokens.of(context).xs,
                     ),

@@ -188,12 +188,12 @@ public sealed class SettingsControlsFacts
     }
 
     [Fact]
-    public async Task Search_filters_only_on_submit()
+    public async Task Search_filters_as_the_person_types()
     {
         await using var os = TestOS.Local().RegisterCatalog();
         var settings = await Settings(os, "general");
 
-        await Send(settings, "search", new Submit(new Dictionary<string, string> { ["query"] = "Ollama" }));
+        await settings.Request("filter", new SettingsFilter("  Ollama "));
 
         Assert.Equal("Ollama", settings.App.State.SearchQuery);
     }

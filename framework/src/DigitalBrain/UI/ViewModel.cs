@@ -53,6 +53,11 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["metricTile"] = typeof(MetricTileNode),
         ["appTile"] = typeof(AppTileNode),
         ["diffCard"] = typeof(DiffCardNode),
+        ["settingsPage"] = typeof(SettingsPageNode),
+        ["settingsSection"] = typeof(SettingsSectionNode),
+        ["settingRow"] = typeof(SettingRowNode),
+        ["threadRow"] = typeof(ThreadRowNode),
+        ["statusWord"] = typeof(StatusWordNode),
         ["checkBoxView"] = typeof(Controls.CheckBoxView),
         ["toggleSwitchView"] = typeof(Controls.ToggleSwitchView),
         ["expanderView"] = typeof(Controls.ExpanderView),
@@ -145,4 +150,9 @@ public sealed record View(string Title, Node Root)
 [JsonDerivedType(typeof(Controls.StepperView), "stepperView")]
 [JsonDerivedType(typeof(Controls.TreeView), "treeView")]
 [JsonDerivedType(typeof(Controls.SliderView), "sliderView")]
+[JsonDerivedType(typeof(SettingsPageNode), "settingsPage")]
+[JsonDerivedType(typeof(SettingsSectionNode), "settingsSection")]
+[JsonDerivedType(typeof(SettingRowNode), "settingRow")]
+[JsonDerivedType(typeof(ThreadRowNode), "threadRow")]
+[JsonDerivedType(typeof(StatusWordNode), "statusWord")]
 public abstract record Node;

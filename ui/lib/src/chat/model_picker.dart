@@ -199,7 +199,7 @@ class _PickerChipTrigger extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: UiType.textStyle(
-                10.5,
+                12,
                 weight: FontWeight.w600,
                 color: c.textStrong,
                 height: 1.2,
@@ -421,7 +421,7 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: UiType.textStyle(
-          11,
+          12,
           weight: FontWeight.w600,
           color: c.textSubtle,
         ),
@@ -637,7 +637,7 @@ class _ModelChoiceRowState extends State<_ModelChoiceRow> {
                                     Text(
                                       'Install',
                                       style: UiType.textStyle(
-                                        11,
+                                        12,
                                         weight: FontWeight.w600,
                                         color: c.accent,
                                       ),

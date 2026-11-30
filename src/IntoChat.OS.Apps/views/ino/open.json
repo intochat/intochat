@@ -1,401 +1,208 @@
 {
   "appId": "ino",
   "scenario": "open",
-  "side": {
-    "title": "Chats",
-    "root": {
-      "kind": "column",
-      "children": [
-        {
-          "kind": "surface",
-          "children": [
-            {
-              "kind": "row",
-              "children": [
-                {
-                  "kind": "tagPill",
-                  "label": "Ino · Arc Sidebar",
-                  "tone": "accent",
-                  "icon": "sparkles"
-                },
-                {
-                  "kind": "tagPill",
-                  "label": "0 turn(s)",
-                  "tone": "neutral",
-                  "icon": null
-                }
-              ],
-              "gap": 6,
-              "padding": 0
-            },
-            {
-              "kind": "text",
-              "value": "Ready (qwen3.5:4b)",
-              "tone": "muted",
-              "tabular": true,
-              "mono": false
-            },
-            {
-              "kind": "button",
-              "key": null,
-              "label": "+ New Session",
-              "command": {
-                "target": ".",
-                "signal": "ino.new",
-                "args": {}
-              },
-              "intent": null,
-              "enabled": true,
-              "tone": "accent",
-              "tooltip": null,
-              "visible": false,
-              "automationName": null,
-              "style": "secondary",
-              "icon": "plus",
-              "small": true
-            }
-          ],
-          "surfaceKind": "acrylic",
-          "title": "New chat",
-          "subtitle": null,
-          "padding": 18
-        },
-        {
-          "kind": "divider",
-          "label": "PINNED SESSIONS"
-        },
-        {
-          "kind": "navItem",
-          "key": "arc-q4-renewal",
-          "label": "Nordlys Q4 Renewal",
-          "icon": "sparkles",
-          "action": "send:/scenario q4-renewal",
-          "selected": false,
-          "badge": "Needs you",
-          "command": null,
-          "automationName": "arc-q4-renewal"
-        },
-        {
-          "kind": "navItem",
-          "key": "arc-morning-brief",
-          "label": "Morning Brief",
-          "icon": "sun",
-          "action": "send:/scenario morning-brief",
-          "selected": false,
-          "badge": "3",
-          "command": null,
-          "automationName": "arc-morning-brief"
-        },
-        {
-          "kind": "divider",
-          "label": "TODAY"
-        },
-        {
-          "kind": "navItem",
-          "key": "arc-invoice-check",
-          "label": "Tripletex Invoice Check",
-          "icon": "key-round",
-          "action": "send:/scenario invoice-check",
-          "selected": false,
-          "badge": "Vault",
-          "command": null,
-          "automationName": "arc-invoice-check"
-        },
-        {
-          "kind": "navItem",
-          "key": "arc-first-run",
-          "label": "Ino Setup · First Run",
-          "icon": "compass",
-          "action": "send:/scenario first-run",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "arc-first-run"
-        },
-        {
-          "kind": "collection",
-          "entries": [
-            {
-              "id": "main",
-              "title": "New chat",
-              "subtitle": "0 turn(s)"
-            }
-          ]
-        }
-      ],
-      "gap": 8,
-      "padding": 0
-    }
-  },
   "main": {
     "title": "Chat",
     "root": {
       "kind": "splitPane",
       "leading": {
-        "kind": "surface",
-        "children": [
-          {
-            "kind": "column",
-            "children": [
-              {
-                "kind": "row",
-                "children": [
-                  {
-                    "kind": "button",
-                    "key": "ino:sidebar-toggle",
-                    "label": "Hide",
-                    "command": {
-                      "target": ".",
-                      "signal": "ino.toggle-sidebar",
-                      "args": {}
-                    },
-                    "intent": null,
-                    "enabled": true,
-                    "tone": "neutral",
-                    "tooltip": null,
-                    "visible": true,
-                    "automationName": "ino:sidebar-toggle",
-                    "style": {
-                      "tone": "ghost",
-                      "typography": "label",
-                      "motion": "snappy",
-                      "paddingX": 9,
-                      "paddingY": 5,
-                      "radius": 8,
-                      "hover": {
-                        "tone": "subtle"
-                      },
-                      "press": {
-                        "scale": 0.97
-                      }
-                    },
-                    "icon": "panel-left-close",
-                    "small": true
-                  },
-                  {
-                    "kind": "button",
-                    "key": "ino:new-split-menu",
-                    "label": "+ New",
-                    "command": {
-                      "target": ".",
-                      "signal": "ino.toggle-new-menu",
-                      "args": {}
-                    },
-                    "intent": null,
-                    "enabled": true,
-                    "tone": "accent",
-                    "tooltip": null,
-                    "visible": true,
-                    "automationName": "ino:new-split-menu",
-                    "style": {
-                      "tone": "accent",
-                      "typography": "label",
-                      "elevation": "subtle",
-                      "motion": "snappy",
-                      "paddingX": 10,
-                      "paddingY": 5,
-                      "radius": 8,
-                      "hover": {
-                        "tone": "accentStrong",
-                        "elevation": "raised"
-                      },
-                      "press": {
-                        "scale": 0.97
-                      },
-                      "focus": {
-                        "elevation": "raised"
-                      }
-                    },
-                    "icon": "plus",
-                    "small": true
-                  }
-                ],
-                "gap": 4,
-                "padding": 0
-              },
-              {
-                "kind": "navItem",
-                "key": "ino:pinned-ino",
-                "label": "@Ino",
-                "icon": "sparkles",
-                "action": "switch-conversation",
-                "selected": true,
-                "badge": "Pinned",
-                "command": {
-                  "target": ".",
-                  "signal": "ino.switch-conversation",
-                  "args": {
-                    "conversationId": "main"
-                  }
-                },
-                "automationName": "@Ino"
-              },
-              {
-                "kind": "row",
-                "children": [
-                  {
-                    "kind": "text",
-                    "value": "Friends & Rooms",
-                    "tone": "muted",
-                    "tabular": false,
-                    "mono": false
-                  },
-                  {
-                    "kind": "button",
-                    "key": "ino:add-friend",
-                    "label": "+ Add Friend",
-                    "command": null,
-                    "intent": {
-                      "intentKind": "OpenWindow",
-                      "arg": "os://window/open?app=settings&input=friends"
-                    },
-                    "enabled": true,
-                    "tone": "neutral",
-                    "tooltip": null,
-                    "visible": true,
-                    "automationName": "ino:add-friend",
-                    "style": {
-                      "tone": "ghost",
-                      "typography": "label",
-                      "motion": "snappy",
-                      "paddingX": 9,
-                      "paddingY": 5,
-                      "radius": 8,
-                      "hover": {
-                        "tone": "subtle"
-                      },
-                      "press": {
-                        "scale": 0.97
-                      }
-                    },
-                    "icon": "user-plus",
-                    "small": true
-                  }
-                ],
-                "gap": 4,
-                "padding": 0
-              },
-              {
-                "kind": "text",
-                "value": "No friends or rooms yet. Share your friend code or redeem one to start a DM.",
-                "tone": "muted",
-                "tabular": false,
-                "mono": false
-              },
-              {
-                "kind": "divider",
-                "label": null
-              },
-              {
-                "kind": "row",
-                "children": [
-                  {
-                    "kind": "text",
-                    "value": "Today",
-                    "tone": "muted",
-                    "tabular": false,
-                    "mono": false
-                  },
-                  {
-                    "kind": "button",
-                    "key": "ino:clear-today",
-                    "label": "Clear",
-                    "command": {
-                      "target": ".",
-                      "signal": "ino.clear-today",
-                      "args": {}
-                    },
-                    "intent": null,
-                    "enabled": true,
-                    "tone": "neutral",
-                    "tooltip": null,
-                    "visible": true,
-                    "automationName": "ino:clear-today",
-                    "style": {
-                      "tone": "ghost",
-                      "typography": "label",
-                      "motion": "snappy",
-                      "paddingX": 9,
-                      "paddingY": 5,
-                      "radius": 8,
-                      "hover": {
-                        "tone": "subtle"
-                      },
-                      "press": {
-                        "scale": 0.97
-                      }
-                    },
-                    "small": true
-                  }
-                ],
-                "gap": 4,
-                "padding": 0
-              },
-              {
-                "kind": "navItem",
-                "key": "session-today-main",
-                "label": "New chat",
-                "icon": "sparkles",
-                "action": "switch-conversation",
-                "selected": true,
-                "badge": "Current",
-                "command": {
-                  "target": ".",
-                  "signal": "ino.switch-conversation",
-                  "args": {
-                    "conversationId": "main"
-                  }
-                },
-                "automationName": "New chat"
-              },
-              {
-                "kind": "divider",
-                "label": null
-              },
-              {
-                "kind": "navItem",
-                "key": "ino:history-toggle",
-                "label": "History",
-                "icon": "archive",
-                "action": "toggle-history",
-                "selected": false,
-                "badge": null,
-                "command": {
-                  "target": ".",
-                  "signal": "ino.toggle-history",
-                  "args": {}
-                },
-                "automationName": "History"
-              }
-            ],
-            "gap": 4,
-            "padding": 0
-          }
-        ],
-        "surfaceKind": "acrylic",
-        "title": null,
-        "subtitle": null,
-        "padding": 18,
-        "style": {
-          "tone": "subtle",
-          "paddingX": 10,
-          "paddingY": 10,
-          "radius": 14
-        }
-      },
-      "trailing": {
         "kind": "column",
         "children": [
           {
             "kind": "row",
             "children": [
               {
-                "kind": "tagPill",
-                "label": "OwnerTrusted · Private",
-                "tone": "neutral",
-                "icon": null
+                "kind": "spacer",
+                "size": 0
+              },
+              {
+                "kind": "iconButton",
+                "key": "ino:sidebar-toggle",
+                "icon": "panel-left-close",
+                "tooltip": "Hide sidebar",
+                "command": {
+                  "target": ".",
+                  "signal": "ino.toggle-sidebar",
+                  "args": {}
+                },
+                "intent": null,
+                "enabled": true,
+                "visible": true,
+                "automationName": "ino:sidebar-toggle",
+                "style": {
+                  "tone": "ghost",
+                  "motion": "snappy",
+                  "paddingX": 6,
+                  "paddingY": 6,
+                  "radius": 8,
+                  "hover": {
+                    "tone": "subtle"
+                  },
+                  "press": {
+                    "scale": 0.94
+                  },
+                  "focus": {
+                    "elevation": "subtle"
+                  }
+                }
+              },
+              {
+                "kind": "iconButton",
+                "key": "ino:new-split-menu",
+                "icon": "square-pen",
+                "tooltip": "New",
+                "command": {
+                  "target": ".",
+                  "signal": "ino.toggle-new-menu",
+                  "args": {}
+                },
+                "intent": null,
+                "enabled": true,
+                "visible": true,
+                "automationName": "ino:new-split-menu",
+                "style": {
+                  "tone": "ghost",
+                  "motion": "snappy",
+                  "paddingX": 6,
+                  "paddingY": 6,
+                  "radius": 8,
+                  "hover": {
+                    "tone": "subtle"
+                  },
+                  "press": {
+                    "scale": 0.94
+                  },
+                  "focus": {
+                    "elevation": "subtle"
+                  }
+                }
               }
             ],
+            "gap": 4,
+            "padding": 0
+          },
+          {
+            "kind": "threadRow",
+            "key": "ino:pinned-ino",
+            "title": "Ino",
+            "icon": "messages-square",
+            "command": {
+              "target": ".",
+              "signal": "ino.switch-conversation",
+              "args": {
+                "conversationId": "main"
+              }
+            },
+            "preview": null,
+            "active": true,
+            "unread": 0,
+            "working": false,
+            "pinned": true,
+            "automationName": "Ino"
+          },
+          {
+            "kind": "settingsSection",
+            "key": "friends",
+            "label": "Friends & Rooms",
+            "children": [
+              {
+                "kind": "text",
+                "value": "Share your friend code to start a chat.",
+                "tone": "muted",
+                "tabular": false,
+                "mono": false
+              }
+            ],
+            "trailing": {
+              "kind": "iconButton",
+              "key": "ino:add-friend",
+              "icon": "user-plus",
+              "tooltip": "Add a friend",
+              "command": null,
+              "intent": {
+                "intentKind": "OpenWindow",
+                "arg": "os://window/open?app=settings&input=friends"
+              },
+              "enabled": true,
+              "visible": true,
+              "automationName": "ino:add-friend",
+              "style": {
+                "tone": "ghost",
+                "motion": "snappy",
+                "paddingX": 6,
+                "paddingY": 6,
+                "radius": 8,
+                "hover": {
+                  "tone": "subtle"
+                },
+                "press": {
+                  "scale": 0.94
+                },
+                "focus": {
+                  "elevation": "subtle"
+                }
+              }
+            },
+            "description": null,
+            "flat": true,
+            "automationName": "Friends & Rooms"
+          },
+          {
+            "kind": "settingsSection",
+            "key": "today",
+            "label": "Today",
+            "children": [
+              {
+                "kind": "text",
+                "value": "No other chats today.",
+                "tone": "muted",
+                "tabular": false,
+                "mono": false
+              }
+            ],
+            "trailing": null,
+            "description": null,
+            "flat": true,
+            "automationName": "Today"
+          },
+          {
+            "kind": "settingsSection",
+            "key": "history",
+            "label": "Earlier",
+            "children": [
+              {
+                "kind": "threadRow",
+                "key": "ino:history-toggle",
+                "title": "History",
+                "icon": "archive",
+                "command": {
+                  "target": ".",
+                  "signal": "ino.toggle-history",
+                  "args": {}
+                },
+                "preview": null,
+                "active": false,
+                "unread": 0,
+                "working": false,
+                "pinned": false,
+                "automationName": "History"
+              }
+            ],
+            "trailing": null,
+            "description": null,
+            "flat": true,
+            "automationName": "Earlier"
+          }
+        ],
+        "gap": 2,
+        "padding": 10
+      },
+      "trailing": {
+        "kind": "column",
+        "children": [
+          {
+            "kind": "row",
+            "children": [],
             "gap": 4,
             "padding": 0
           },

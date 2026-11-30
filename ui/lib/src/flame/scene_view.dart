@@ -897,7 +897,7 @@ class _HudButton extends StatelessWidget {
                       Text(
                         label,
                         style: UiType.textStyle(
-                          11,
+                          12,
                           weight: FontWeight.w600,
                           color: fg,
                         ),

@@ -451,7 +451,7 @@ class _WindowThumbState extends State<_WindowThumb> {
                             child: Text(
                               widget.window.title,
                               overflow: TextOverflow.ellipsis,
-                              style: UiType.textStyle(9.5, color: c.textMuted),
+                              style: UiType.textStyle(12, color: c.textMuted),
                             ),
                           ),
                         ],

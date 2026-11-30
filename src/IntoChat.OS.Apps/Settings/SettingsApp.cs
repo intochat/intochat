@@ -99,7 +99,6 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
     {
         AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.Search);
         await FollowSubScreen<GeneralAppearanceSettings>("general");
         await FollowSubScreen<DevicesSettings>("devices");
         await FollowSubScreen<ConnectionsSettings>("connections");
@@ -185,13 +184,12 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         return UpdateAsync(State.Filter(""));
     }
 
+    // The nav search filters as the person types.
     [On]
-    public Task OnSubmitted(Submitted submitted)
+    public Task Filter(SettingsFilter filter)
     {
-        ArgumentNullException.ThrowIfNull(submitted);
-        if (!string.Equals(SignalChild, SettingsControls.Search, StringComparison.Ordinal)) { return Task.CompletedTask; }
-        var query = submitted.Values.TryGetValue("query", out var v) ? v?.Trim() ?? "" : "";
-        return UpdateAsync(State.Filter(query));
+        ArgumentNullException.ThrowIfNull(filter);
+        return UpdateAsync(State.Filter(filter.Value?.Trim() ?? ""));
     }
 
     [On]
@@ -425,7 +423,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             _ => Child<WorkspacePrivacySettings>("workspace"),
         };
 
-        return SettingsViewRenderer.RenderRoot(state, Child<IFormControl, FormProps>, activeChild, state.LastRejection ?? base.LastRejection);
+        return SettingsViewRenderer.RenderRoot(state, activeChild, state.LastRejection ?? base.LastRejection);
     }
 
     // The child key of the sub-screen that draws a section; its neuron type is "settings.<key>".

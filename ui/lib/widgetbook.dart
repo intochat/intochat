@@ -1550,7 +1550,7 @@ class _AdaptiveNavBarPlaygroundState extends State<_AdaptiveNavBarPlayground> {
                 'Active destination: ${items[_selectedIndex].label}',
                 style: TextStyle(
                   color: c.strong,
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
               ),

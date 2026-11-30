@@ -408,7 +408,7 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
                   child: Text(
                     widget.language.toUpperCase(),
                     style: UiType.textStyle(
-                      10,
+                      12,
                       weight: FontWeight.w600,
                       color: c.muted,
                     ),
@@ -634,7 +634,7 @@ class _NavItemPillState extends State<_NavItemPill> {
                         child: Text(
                           badge,
                           style: UiType.tabularStyle(
-                            11,
+                            12,
                             weight: FontWeight.w600,
                             color: selected ? c.accent : c.muted,
                           ),
@@ -751,7 +751,7 @@ class _AppTileCardState extends State<_AppTileCard> {
                           category,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(11, color: c.muted),
+                          style: UiType.textStyle(12, color: c.muted),
                         ),
                     ],
                   ),

@@ -15,14 +15,12 @@ internal static class SettingsViewRenderer
 {
     public static Node RenderRoot(
         SettingsAppState state,
-        Func<string, FormProps, Node> formChild,
         Node activeSubScreen,
         Rejected? lastRejection = null)
     {
         var section = SettingsAppState.NormalizeSection(state.Section);
-        var sectionEntry = SettingsApp.SearchIndex.First(entry => entry.SectionId == section);
 
-        var sidebar = BuildSidebar(state, section, formChild);
+        var sidebar = BuildSidebar(state, section);
         var contentChildren = new List<Node?>
         {
             lastRejection is not null
@@ -34,28 +32,28 @@ internal static class SettingsViewRenderer
             activeSubScreen,
         };
 
+        // The page says where you are (its title and back link); the window says "Settings". No breadcrumb or status line on top.
         return AppShell(
             key: "settings-shell",
             sidebar: sidebar,
             body: VStack(Space.Md, contentChildren.ToArray()),
-            toolbar: RenderHeader(state, sectionEntry),
+            toolbar: null,
             transition: state.ActiveTransition);
     }
 
-    private static Node BuildSidebar(SettingsAppState state, string activeSection, Func<string, FormProps, Node> formChild)
+    private static Node BuildSidebar(SettingsAppState state, string activeSection)
     {
         var filtered = SettingsAppState.FilterSections(state.SearchQuery);
         var groups = new[] { "Preferences", "Capabilities & Data", "Organization & System" };
+        // Searching filters as you type: one field, no Search button.
         var nodes = new List<Node?>
         {
-            SettingsControls.SearchForm(formChild, state.SearchQuery),
-            !string.IsNullOrWhiteSpace(state.SearchQuery)
-                ? GhostButton("Clear search", "x")
-                    .Key("settings:clear-search")
-                    .Small()
-                    .Sends(new SettingsClearSearch())
-                    .ToNode()
-                : null,
+            SearchField("Search settings")
+                .Key(SettingsControls.Search)
+                .NoLabel()
+                .Value(state.SearchQuery)
+                .SendsOnChange(Sends(new SettingsFilter()))
+                .ToNode(),
         };
 
         if (filtered.Count == 0)
@@ -79,21 +77,23 @@ internal static class SettingsViewRenderer
                 continue;
             }
 
-            nodes.Add(Divider(group));
-            nodes.Add(VStack(
-                Space.Xxs,
-                entries.Select(entry => (Node)NavItem(
-                    $"nav-{entry.SectionId}",
-                    entry.Title,
-                    entry.Icon,
-                    $"navigate:{entry.SectionId}",
-                    selected: activeSection == entry.SectionId && string.IsNullOrEmpty(state.SubPage),
-                    command: Sends(new SettingsNavigate(entry.SectionId)))).ToArray()));
+            nodes.Add(SettingsSection(
+                $"nav-group-{group}",
+                group,
+                [
+                    .. entries.Select(entry => (Node)NavItem(
+                        $"nav-{entry.SectionId}",
+                        entry.Title,
+                        entry.Icon,
+                        $"navigate:{entry.SectionId}",
+                        selected: activeSection == entry.SectionId,
+                        command: Sends(new SettingsNavigate(entry.SectionId)))),
+                ],
+                flat: true));
         }
 
         if (filtered.FirstOrDefault(e => e.SectionId == "danger") is { } dangerEntry)
         {
-            nodes.Add(Divider());
             nodes.Add(NavItem(
                 "nav-danger",
                 dangerEntry.Title,
@@ -104,31 +104,6 @@ internal static class SettingsViewRenderer
         }
 
         return VStack(Space.Sm, nodes.ToArray());
-    }
-
-    private static Node RenderHeader(SettingsAppState state, SettingsSearchEntry sectionEntry)
-    {
-        var breadcrumb = string.IsNullOrEmpty(state.SubPage)
-            ? sectionEntry.Title
-            : $"{sectionEntry.Title} / {state.SubPage}";
-
-        var trailing = new List<Node?>
-        {
-            state.CanGoBack
-                ? GhostButton("Back", "arrow-left")
-                    .Key("settings:header-back")
-                    .Small()
-                    .Guard(state.CanReturnRule)
-                    .Sends(new SettingsGoBack())
-                    .ToNode()
-                : null,
-            StatusPill(StatusKind.Idle, sectionEntry.Group),
-        };
-
-        return VStack(Space.Xs)[
-            HeaderBar(breadcrumb, state.Status, trailing.ToArray()),
-            Divider()
-        ];
     }
 
     private static Node RenderModalSheet(SettingsAppState state, string sheet)

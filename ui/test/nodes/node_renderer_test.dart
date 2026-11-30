@@ -81,7 +81,7 @@ List<String> _generatedKinds() {
 void main() {
   test('there is a sample for every generated kind', () {
     final kinds = _generatedKinds();
-    expect(kinds, hasLength(57));
+    expect(kinds, hasLength(62));
     expect(nodeSamples.keys.toSet(), kinds.toSet());
     for (final MapEntry(:key, :value) in nodeSamples.entries) {
       expect(Node.fromJson(value).kind, key);
@@ -748,9 +748,9 @@ void main() {
             {'kind': 'heading', 'value': 'H$level', 'level': level},
         ],
       });
-      expect(tester.widget<Text>(find.text('H1')).style?.fontSize, 26);
+      expect(tester.widget<Text>(find.text('H1')).style?.fontSize, 28);
       expect(tester.widget<Text>(find.text('H2')).style?.fontSize, 20);
-      expect(tester.widget<Text>(find.text('H3')).style?.fontSize, 16);
+      expect(tester.widget<Text>(find.text('H3')).style?.fontSize, 15);
       expect(tester.widget<Text>(find.text('H4')).style?.fontSize, 14);
       expect(tester.widget<Text>(find.text('H5')).style?.fontSize, 13);
     });

@@ -19,7 +19,8 @@ public sealed record AppsSettingsState(
     string[]? DeployedUnits = null,
     AppSettingsPage? Page = null,
     string ToolQuery = "",
-    string? Error = null)
+    string? Error = null,
+    string? OpenSchema = null)
 {
     public AppsSettingsState() : this(Section: "apps") { }
 }
@@ -27,9 +28,7 @@ public sealed record AppsSettingsState(
 [Neuron("settings.apps")]
 public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
 {
-    public const string SearchKey = "app-search";
     public const string TogglePrefix = "app-toggle-";
-    public const string DetailPrefix = "app-detail-";
 
     [Slot(Key = IInstalledApps.DefaultKey, Required = false)] private partial IInstalledApps? InstalledApps { get; }
     [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
@@ -41,11 +40,6 @@ public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
 
     private ILogger Log => GetLogger();
 
-    protected override async Task OnActivate(CancellationToken cancellationToken)
-    {
-        await base.OnActivate(cancellationToken);
-        await FollowChild<IFormControl, Submitted>(SearchKey);
-    }
 
     public Task<AppsSettingsState> ReadState() => Task.FromResult(State);
 
@@ -94,15 +88,21 @@ public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
             : Task.CompletedTask;
     }
 
+    // The tool search filters as the person types: no submit button.
     [On]
-    public Task OnSubmitted(Submitted submitted)
+    public Task OnFilter(SettingsAppFilter filter)
     {
-        ArgumentNullException.ThrowIfNull(submitted);
-        if (!string.Equals(SignalChild, SearchKey, StringComparison.Ordinal)) { return Task.CompletedTask; }
-        var query = submitted.Values.TryGetValue("query", out var v) ? v?.Trim() ?? "" : "";
-        return Show(State with { ToolQuery = query });
+        ArgumentNullException.ThrowIfNull(filter);
+        return Show(State with { ToolQuery = filter.Value?.Trim() ?? "" });
     }
 
+    // A tool's input schema opens under its row from a small link, one at a time.
+    [On]
+    public Task OnToggleSchema(SettingsAppToggleSchema toggle)
+    {
+        ArgumentNullException.ThrowIfNull(toggle);
+        return Show(State with { OpenSchema = string.Equals(State.OpenSchema, toggle.RowId, StringComparison.Ordinal) ? null : toggle.RowId });
+    }
     private async Task ApplyAsync(string app, AppSettingChange change)
     {
         if (string.IsNullOrWhiteSpace(app)) { return; }
@@ -126,9 +126,7 @@ public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
 
     protected override Node Render(AppsSettingsState state) => AppsSettingsView.Render(
         state,
-        Child<IToggleSwitchControl, ToggleSwitchProps>,
-        Child<IExpanderControl, ExpanderProps>,
-        Child<IFormControl, FormProps>);
+        Child<IToggleSwitchControl, ToggleSwitchProps>);
 
     // Ino's memory page and Install from link are Settings' own pages, not apps.
     internal static bool IsBuiltInPage(string subPage) => string.Equals(subPage, "memory", StringComparison.OrdinalIgnoreCase);
@@ -138,7 +136,6 @@ public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
 
     internal static string ToggleKey(string rowId) => TogglePrefix + Uri.EscapeDataString(rowId);
 
-    internal static string DetailKey(string rowId) => DetailPrefix + Uri.EscapeDataString(rowId);
 
     private async Task FollowTogglesAsync(AppSettingsPage? page)
     {

@@ -393,9 +393,9 @@ abstract final class UiStyleMapper {
     final metaFg = isEnabled ? metaBaseFg : metaBaseFg.withValues(alpha: 0.5);
 
     return switch (style.typography.trim().toLowerCase()) {
-      'display' => UiType.displayStyle(24, weight: FontWeight.w700, color: fg),
+      'display' => UiType.displayStyle(20, weight: FontWeight.w700, color: fg),
       'heading' ||
-      'title' => UiType.displayStyle(17, weight: FontWeight.w700, color: fg),
+      'title' => UiType.displayStyle(15, weight: FontWeight.w700, color: fg),
       'label' => UiType.textStyle(13.5, weight: FontWeight.w600, color: fg),
       'body' => UiType.textStyle(
         14,
@@ -416,7 +416,7 @@ abstract final class UiStyleMapper {
         letterSpacing: 0.6,
       ),
       'metric' => UiType.textStyle(
-        16,
+        15,
         weight: FontWeight.w600,
         color: fg,
         tnum: true,

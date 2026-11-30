@@ -129,14 +129,14 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
 
         var diff = ViewComparison.Diff(driftedExpected, actualView);
         Assert.NotNull(diff);
-        Assert.Contains("/root/toolbar/children/0/children/0/value", diff, StringComparison.Ordinal);
+        Assert.Contains("/root/sidebar/children/1/label", diff, StringComparison.Ordinal);
         Assert.Contains("DRIFTED_TEXT_NODE", diff, StringComparison.Ordinal);
     }
 
     private static View MutateFirstTextNode(View source, string newText)
     {
         var (mutatedRoot, changed) = MutateNode(source.Root, newText);
-        Assert.True(changed, "Expected to find and mutate a Text or Heading node in the view.");
+        Assert.True(changed, "Expected to find and mutate a Text, Heading or settings section in the view.");
         return source with { Root = mutatedRoot };
     }
 
@@ -149,6 +149,10 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
 
             case Heading heading:
                 return (heading with { Value = newText }, true);
+
+            // A settings section's label is the first words a person reads in Settings' sidebar.
+            case SettingsSectionNode section:
+                return (section with { Label = newText }, true);
 
             case SplitPane split:
                 {

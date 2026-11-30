@@ -161,7 +161,7 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
                 .OrderBy(static t => t.Name, StringComparer.Ordinal)
                 .Select(t => new AppSettingRow(
                     ToolRowPrefix + t.Name,
-                    t.Name,
+                    ToolLabel(t),
                     AppSettingRowKind.Toggle,
                     Value: t.ReadOnly ? "reads" : "changes",
                     Detail: ToolDetail(t),
@@ -187,6 +187,15 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
             Status: server.Connected ? $"Connected · {server.Tools.Length} tools" : status,
             StatusTone: tone,
             Notice: notice);
+    }
+
+    // "list_records" reads as "List records"; a server's own title wins when it has one.
+    internal static string ToolLabel(ToolDescriptor tool)
+    {
+        var title = tool.Title?.Trim();
+        if (!string.IsNullOrEmpty(title) && !string.Equals(title, tool.Name, StringComparison.Ordinal)) { return title; }
+        var words = tool.Name.Replace('_', ' ').Replace('-', ' ').Trim();
+        return words.Length == 0 ? tool.Name : char.ToUpperInvariant(words[0]) + words[1..];
     }
 
     private static string ToolDetail(ToolDescriptor tool)

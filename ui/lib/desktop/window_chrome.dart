@@ -837,7 +837,7 @@ class AppTestingMenuPopover extends StatelessWidget {
                     Text(
                       window.neuronUri,
                       style: UiType.textStyle(
-                        11,
+                        12,
                         color: c.textMuted,
                         tnum: true,
                       ),
@@ -882,7 +882,7 @@ class AppTestingMenuPopover extends StatelessWidget {
           Text(
             'EXECUTION MODE',
             style: UiType.textStyle(
-              10.5,
+              12,
               weight: FontWeight.w700,
               color: c.textMuted,
             ),
@@ -952,7 +952,7 @@ class AppTestingMenuPopover extends StatelessWidget {
           Text(
             'TESTING & SANDBOX CONTROLS',
             style: UiType.textStyle(
-              10.5,
+              12,
               weight: FontWeight.w700,
               color: c.textMuted,
             ),
@@ -989,8 +989,8 @@ class AppTestingMenuPopover extends StatelessWidget {
   }
 }
 
-/// The title bar's status dot: green when the app is fine, amber while it
-/// works, red when it fails; hovering shows why.
+/// The title bar's status: an icon (connected, working, failing), never a
+/// coloured dot; hovering says why.
 class WindowStatusDot extends StatelessWidget {
   const WindowStatusDot({super.key, required this.window});
 
@@ -1000,21 +1000,22 @@ class WindowStatusDot extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final status = window.appStatus;
-    final color = switch (status.status) {
-      'ok' => c.done,
-      'error' => c.error,
-      _ => c.working,
+    final (icon, color) = switch (parseStatusWordKind(status.status)) {
+      UiStatusKind.ok => (LucideIcons.circleCheck, c.done),
+      UiStatusKind.error => (LucideIcons.circleAlert, c.error),
+      UiStatusKind.working => (LucideIcons.loaderCircle, c.working),
+      UiStatusKind.idle => (LucideIcons.circleDashed, c.textMuted),
     };
     return Tooltip(
       message: status.label,
       child: Semantics(
         identifier: 'window-status-${window.id}',
         label: status.label.isEmpty ? status.status : status.label,
-        child: Container(
+        child: Icon(
+          icon,
           key: ValueKey('window-status-dot-${window.id}'),
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          size: 14,
+          color: color,
         ),
       ),
     );
@@ -1058,7 +1059,11 @@ class _TrafficLight extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: showGlyph
-                ? Icon(glyph, size: 8, color: const Color(0xB317140F))
+                ? Icon(
+                    glyph,
+                    size: 8,
+                    color: UiColors.of(context).ink.withValues(alpha: 0.7),
+                  )
                 : null,
           ),
         ),

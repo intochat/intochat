@@ -1,0 +1,211 @@
+// Ported from the design prototype (E:\intochat\design, apps/os settings_widgets.dart). Copied, not depended on.
+import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../theme/ui_colors.dart';
+import '../../theme/ui_theme.dart';
+
+/// A settings page's header: an optional back link, the page title
+/// (30/800 Inter Display), one line under it, and an optional trailing action.
+class UiSectionHeader extends StatelessWidget {
+  const UiSectionHeader({
+    super.key,
+    required this.title,
+    this.line,
+    this.trailing,
+    this.onBack,
+    this.backLabel,
+    this.danger = false,
+    this.meta,
+  });
+
+  final String title;
+  final String? line;
+  final Widget? trailing;
+  final VoidCallback? onBack;
+  final String? backLabel;
+  final bool danger;
+
+  /// A line under [line] (status as icon + word, counts).
+  final Widget? meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (onBack != null)
+                  UiBackLink(label: backLabel ?? 'Back', onTap: onBack!),
+                Text(
+                  title,
+                  style: UiType.displayStyle(
+                    30,
+                    weight: FontWeight.w800,
+                    color: danger ? c.error : c.textStrong,
+                  ),
+                ),
+                if (line != null && line!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(line!, style: UiType.textStyle(15, color: c.textMuted)),
+                ],
+                if (meta != null) ...[const SizedBox(height: 10), meta!],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 16), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
+/// "‹ Apps": the link back to the page a sub-page sits under.
+class UiBackLink extends StatelessWidget {
+  const UiBackLink({super.key, required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Semantics(
+        button: true,
+        label: label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(LucideIcons.chevronLeft, size: 16, color: c.accent),
+                Text(
+                  label,
+                  style: UiType.textStyle(
+                    14,
+                    weight: FontWeight.w600,
+                    color: c.accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small UPPERCASE label above a group of rows (11.5/700).
+class UiGroupLabel extends StatelessWidget {
+  const UiGroupLabel(this.text, {super.key, this.trailing, this.first = false});
+
+  final String text;
+  final Widget? trailing;
+
+  /// The first group on a page sits right under the header.
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Padding(
+      padding: EdgeInsets.only(top: first ? 0 : 28, bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text.toUpperCase(),
+              style: UiType.textStyle(
+                11.5,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+                letterSpacing: 0.6,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Two-column row: label and one help line on the left, the control on the
+/// right, hairline above (none on the first row of a panel).
+class UiSettingRow extends StatelessWidget {
+  const UiSettingRow({
+    super.key,
+    required this.label,
+    this.help,
+    this.control,
+    this.below,
+    this.leading,
+    this.first = false,
+  });
+
+  final String label;
+  final String? help;
+  final Widget? control;
+
+  /// Full-width content under the label row (lists, details).
+  final Widget? below;
+  final Widget? leading;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 18),
+      decoration: BoxDecoration(
+        border: first ? null : Border(top: BorderSide(color: c.borderHairline)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 12)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: UiType.textStyle(
+                        14,
+                        weight: FontWeight.w500,
+                        color: c.textStrong,
+                      ),
+                    ),
+                    if (help != null && help!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        help!,
+                        style: UiType.textStyle(13.5, color: c.textMuted),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (control != null) ...[const SizedBox(width: 24), control!],
+            ],
+          ),
+          if (below != null) ...[const SizedBox(height: 14), below!],
+        ],
+      ),
+    );
+  }
+}

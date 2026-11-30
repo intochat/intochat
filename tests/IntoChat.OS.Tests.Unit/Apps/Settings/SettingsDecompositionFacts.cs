@@ -248,7 +248,7 @@ public sealed class SettingsDecompositionFacts
         AssertContainsMarker(AggregateExplorer<ConnectionsSettingsState>.PreviewNode<ConnectionsSettings>(new ConnectionsSettingsState(Section: "files")), "Mounted file roots");
         AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "variables")), "Variables and secrets");
         AssertContainsMarker(AggregateExplorer<AppsSettingsState>.PreviewNode<AppsSettings>(new AppsSettingsState(Apps: [new AppTile("muncly", "Muncly CRM", "muncly", "Business", null, AppLaunch.Maximized, "compiled")])), "apps:page-muncly");
-        AssertContainsMarker(AggregateExplorer<AppsSettingsState>.PreviewNode<AppsSettings>(new AppsSettingsState(SubPage: "memory")), "Ino Memory Store");
+        AssertContainsMarker(AggregateExplorer<AppsSettingsState>.PreviewNode<AppsSettings>(new AppsSettingsState(SubPage: "memory")), "apps-memory");
         AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "team")), "team:invite");
         AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "team", SubPage: "owner")), "PersonPage");
         AssertContainsMarker(AggregateExplorer<WorkspacePrivacySettingsState>.PreviewNode<WorkspacePrivacySettings>(new WorkspacePrivacySettingsState(Section: "notifications")), "No pending approvals");

@@ -17,7 +17,7 @@ public sealed record UserSettingsState(
     string Theme,
     string DefaultModel,
     UserVariableEntry[] Variables,
-    string StylePreset = "fluent-acrylic",
+    string StylePreset = "warm-paper",
     string BarLayout = "floating-glass",
     string ThemeMode = "auto",
     string DesktopTone = "cream",
@@ -29,7 +29,7 @@ public sealed record UserSettingsState(
     NotificationSetting[]? Notifications = null,
     string? NewTabApp = null)
 {
-    public UserSettingsState() : this("User", "dark", "", [], "fluent-acrylic", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null) { }
+    public UserSettingsState() : this("User", "dark", "", [], "warm-paper", "floating-glass", "auto", "cream", "English", "UTC", "17 Oct 2026", "wasm-ui", null, null, null) { }
 
     public ModelId? RoleOf(ModelRole role)
     {
@@ -59,7 +59,7 @@ public sealed record UserSettingsChanged(
     string DisplayName,
     string Theme,
     string DefaultModel,
-    string StylePreset = "fluent-acrylic",
+    string StylePreset = "warm-paper",
     string BarLayout = "floating-glass",
     string ThemeMode = "auto",
     string DesktopTone = "cream",

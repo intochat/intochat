@@ -1519,6 +1519,78 @@
     ]
   },
   {
+    "name": "settingRow",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "settingRow"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "settingRow",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "Ask before changes",
+        "target": "."
+      }
+    ]
+  },
+  {
+    "name": "settingsPage",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "settingsPage"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "settingsPage",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "Notes",
+        "target": "."
+      }
+    ]
+  },
+  {
+    "name": "settingsSection",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "settingsSection"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "settingsSection",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "Connection",
+        "target": "."
+      }
+    ]
+  },
+  {
     "name": "slider",
     "appId": "gallery",
     "steps": [
@@ -1633,6 +1705,30 @@
       {
         "step": "expect",
         "contains": "The statCard node has no [Showcase] example yet.",
+        "target": "."
+      }
+    ]
+  },
+  {
+    "name": "statusWord",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "statusWord"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "statusWord",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "Connected",
         "target": "."
       }
     ]
@@ -1799,6 +1895,30 @@
       {
         "step": "expect",
         "contains": "The text node has no [Showcase] example yet.",
+        "target": "."
+      }
+    ]
+  },
+  {
+    "name": "threadRow",
+    "appId": "gallery",
+    "steps": [
+      {
+        "step": "act",
+        "signal": "control.select",
+        "args": {
+          "id": "threadRow"
+        },
+        "target": "nav"
+      },
+      {
+        "step": "expect",
+        "contains": "threadRow",
+        "target": "."
+      },
+      {
+        "step": "expect",
+        "contains": "Assistant",
         "target": "."
       }
     ]
