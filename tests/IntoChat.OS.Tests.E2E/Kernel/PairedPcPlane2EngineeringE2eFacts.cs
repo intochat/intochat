@@ -59,21 +59,25 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         Assert.Equal(ComputeExecutionTarget.CloudSandbox, decision.Target);
         Assert.Null(decision.Node);
 
-        // 3. Direct POST /circle/v1/compute/engineering/dispatch to the real Kestrel relay MUST return 403 Forbidden!
-        var dispatchReq = new BrainEngineeringDispatchRequest(
-            OwnerBrain.Value,
-            env.DesktopMachineId,
-            new ConnectedEngineeringRequest(
-                JobId: "eng-unconsented-403",
-                BrainId: OwnerBrain.Value,
-                RunId: "run-unconsented-403",
-                RepoSlug: "os",
-                Goal: "Should be denied 403",
-                PauseAtApprovalGate: true));
+        // 3. Direct POST /circle/v1/tunnel/dispatch of an engineering call to the real Kestrel relay MUST return 403 Forbidden!
+        var dispatchReq = new RemoteSynapseCall(
+            CallId: "call-unconsented-403",
+            Capability: RemoteSynapseCapabilities.Engineering,
+            PayloadJson: JsonSerializer.Serialize(
+                new ConnectedEngineeringRequest(
+                    JobId: "eng-unconsented-403",
+                    BrainId: OwnerBrain.Value,
+                    RunId: "run-unconsented-403",
+                    RepoSlug: "os",
+                    Goal: "Should be denied 403",
+                    PauseAtApprovalGate: true),
+                DeviceWireJson.Default.ConnectedEngineeringRequest),
+            Streaming: true,
+            TargetMachineId: env.DesktopMachineId);
 
         using var rawHttp = new HttpClient();
-        var bodyBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dispatchReq, DeviceWireJson.Default.BrainEngineeringDispatchRequest));
-        using var httpReq = new HttpRequestMessage(HttpMethod.Post, relay.Origin + DeviceRoutes.EngineeringDispatch)
+        var bodyBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(dispatchReq, DeviceWireJson.Default.RemoteSynapseCall));
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, relay.Origin + DeviceRoutes.TunnelDispatch)
         {
             Content = new ByteArrayContent(bodyBytes),
         };
@@ -160,7 +164,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         Assert.Null(summary.Receipt.PushedRef);
         Assert.Null(summary.Receipt.PullRequestUrl);
 
-        // 4. Verify real NDJSON chunks were streamed over HTTP POST /circle/v1/compute/engineering/{jobId}/stream!
+        // 4. Verify real NDJSON chunks were streamed over HTTP POST /circle/v1/tunnel/{callId}/stream!
         Assert.Single(relay.CapturedEngineeringStreamChunks);
         var chunks = relay.CapturedEngineeringStreamChunks.Values.Single().ToArray();
         Assert.Contains(chunks, static c => c.Stage == "brainstorm-and-plan");
@@ -373,7 +377,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             await WriteLinkSecretsAsync(cloudCreds, relay.BaseUri, "owner", ct).ConfigureAwait(false);
             var cloudClient = new CloudClient(cloudHttp, cloudCreds, TimeProvider.System);
             var cloudRelayClient = new CloudBrainRelayClient(cloudHttp, cloudClient, cloudCreds, clock: TimeProvider.System);
-            var relayTransport = new RelayConnectedComputeTransport(cloudRelayClient);
+            var relayTransport = new RelayConnectedComputeTransport(cloudRelayClient, cloudRelayClient);
             var cloudRouter = new ConnectedComputeRouter(
                 relay: cloudRelayClient,
                 clock: TimeProvider.System,

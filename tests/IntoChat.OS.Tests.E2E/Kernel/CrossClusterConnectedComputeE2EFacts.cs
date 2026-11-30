@@ -249,7 +249,7 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
         Assert.Null(dispatch.Error);
         Assert.True(
             string.Equals("connected-client", dispatch.ExecutionTarget, StringComparison.Ordinal),
-            $"Expected connected-client, got '{dispatch.ExecutionTarget}' (relayDiag='{fixture.Relay.LastSandboxDispatchDiag}', sandboxPolls={fixture.Relay.SandboxPollCount}).");
+            $"Expected connected-client, got '{dispatch.ExecutionTarget}' (relayDiag='{fixture.Relay.LastSandboxDispatchDiag}', tunnelPolls={fixture.Relay.TunnelPollCount}).");
         Assert.Equal(fixture.LocalPc.MachineId, dispatch.ExecutedByMachineId);
         Assert.NotNull(dispatch.ResultJson);
 
@@ -805,14 +805,14 @@ public sealed class CrossClusterConnectedComputeFixture : IAsyncLifetime
 
         // Ensure DeviceWorker is actively polling (e.g. if a previous test revoked the link and DeviceWorker
         // was briefly in its 5s ErrorDelay backoff).
-        var pollsBefore = Relay.SandboxPollCount;
+        var pollsBefore = Relay.TunnelPollCount;
         var pollDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(10);
-        while (DateTimeOffset.UtcNow < pollDeadline && Relay.SandboxPollCount == pollsBefore)
+        while (DateTimeOffset.UtcNow < pollDeadline && Relay.TunnelPollCount == pollsBefore)
         {
             await Task.Delay(50, ct);
         }
 
-        Assert.True(Relay.SandboxPollCount > pollsBefore, "DeviceWorker did not resume polling sandbox/next after link.");
+        Assert.True(Relay.TunnelPollCount > pollsBefore, "DeviceWorker did not resume polling tunnel/next after link.");
     }
 
     internal async Task<ConnectedComputeNode?> WaitForHostedNodeAsync(
@@ -1091,16 +1091,14 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
     private readonly ConcurrentDictionary<string, EnrolledMachine> _machinesByAccessToken = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, EnrolledMachine> _machinesById = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ComputeCapabilityAdvertisement> _capabilitiesByMachineId = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, PendingJob<ConnectedSandboxRequest, ConnectedSandboxResponse>> _sandboxJobs = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, PendingJob<PcResourceRequest, PcResourceResponse>> _resourceJobs = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, ConcurrentQueue<PendingJob<ConnectedSandboxRequest, ConnectedSandboxResponse>>> _sandboxQueues = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, ConcurrentQueue<PendingJob<PcResourceRequest, PcResourceResponse>>> _resourceQueues = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PendingCall> _pendingCalls = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<PendingCall>> _tunnelQueues = new(StringComparer.Ordinal);
 
     private string _hostedOsOrigin = string.Empty;
     private int _capabilityReportsReceived;
     private int _serviceAssertionCallsVerified;
     private int _capturedConsoleRequestCount;
-    private int _sandboxPollCount;
+    private int _tunnelPollCount;
     private string _lastSandboxDispatchDiag = "none";
     private PcResourceRequest? _lastCapturedConsoleRequest;
 
@@ -1133,7 +1131,7 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
     public int CapabilityReportsReceived => Volatile.Read(ref _capabilityReportsReceived);
     public int ServiceAssertionCallsVerified => Volatile.Read(ref _serviceAssertionCallsVerified);
     public int CapturedConsoleRequestCount => Volatile.Read(ref _capturedConsoleRequestCount);
-    public int SandboxPollCount => Volatile.Read(ref _sandboxPollCount);
+    public int TunnelPollCount => Volatile.Read(ref _tunnelPollCount);
     public string LastSandboxDispatchDiag => Volatile.Read(ref _lastSandboxDispatchDiag);
     public PcResourceRequest? LastCapturedConsoleRequest => Volatile.Read(ref _lastCapturedConsoleRequest);
 
@@ -1153,8 +1151,7 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
         }
 
         _capabilitiesByMachineId.TryRemove(machineId, out _);
-        _sandboxQueues.TryRemove(machineId, out _);
-        _resourceQueues.TryRemove(machineId, out _);
+        _tunnelQueues.TryRemove(machineId, out _);
     }
 
     public static async Task<CircleRelayTestServer> StartAsync(
@@ -1184,16 +1181,12 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
         // Worker routes (strictly Bearer + X-Machine-Proof + /live; ServiceAssertion -> 401).
         app.MapPut(DeviceRoutes.Models, http => server!.HandleWorkerModelsAsync(http));
         app.MapPut(DeviceRoutes.ComputeCapability, http => server!.HandleWorkerCapabilityAsync(http));
-        app.MapGet(DeviceRoutes.SandboxNext, http => server!.HandleWorkerSandboxNextAsync(http));
-        app.MapPost(DeviceRoutes.SandboxResult, (HttpContext http, string jobId) => server!.HandleWorkerSandboxResultAsync(http, jobId));
-        app.MapGet(DeviceRoutes.ResourceNext, http => server!.HandleWorkerResourceNextAsync(http));
-        app.MapPost(DeviceRoutes.ResourceResult, (HttpContext http, string jobId) => server!.HandleWorkerResourceResultAsync(http, jobId));
-        app.MapGet(DeviceRoutes.Next, http => server!.HandleWorkerChatNextAsync(http));
+        app.MapGet(DeviceRoutes.TunnelNext, http => server!.HandleWorkerTunnelNextAsync(http));
+        app.MapPost(DeviceRoutes.TunnelResult, (HttpContext http, string callId) => server!.HandleWorkerTunnelResultAsync(http, callId));
 
         // Caller routes (strictly ES256 ServiceAssertion with purpose/op == "circle-compute-dispatch").
         app.MapGet(DeviceRoutes.ComputeNodes, http => server!.HandleCallerComputeNodesAsync(http));
-        app.MapPost(DeviceRoutes.SandboxDispatch, http => server!.HandleCallerSandboxDispatchAsync(http));
-        app.MapPost(DeviceRoutes.ResourceDispatch, http => server!.HandleCallerResourceDispatchAsync(http));
+        app.MapPost(DeviceRoutes.TunnelDispatch, http => server!.HandleCallerTunnelDispatchAsync(http));
 
         await app.StartAsync(ct);
         var origin = app.Urls.First().TrimEnd('/');
@@ -1400,7 +1393,7 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
-    private async Task HandleWorkerSandboxNextAsync(HttpContext http)
+    private async Task HandleWorkerTunnelNextAsync(HttpContext http)
     {
         var machine = await AuthenticateWorkerAsync(http, checkLive: true);
         if (machine is null)
@@ -1409,7 +1402,7 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
             return;
         }
 
-        Interlocked.Increment(ref _sandboxPollCount);
+        Interlocked.Increment(ref _tunnelPollCount);
 
         if (SimulateUnresponsiveWorker)
         {
@@ -1418,7 +1411,7 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
             return;
         }
 
-        var queue = _sandboxQueues.GetOrAdd(machine.MachineId, static _ => new ConcurrentQueue<PendingJob<ConnectedSandboxRequest, ConnectedSandboxResponse>>());
+        var queue = _tunnelQueues.GetOrAdd(machine.MachineId, static _ => new ConcurrentQueue<PendingCall>());
         var deadline = DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(30);
         while (DateTimeOffset.UtcNow < deadline && !http.RequestAborted.IsCancellationRequested)
         {
@@ -1427,11 +1420,21 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
                 break;
             }
 
-            if (queue.TryDequeue(out var job))
+            if (queue.TryDequeue(out var pending))
             {
-                job.Claimed.TrySetResult(true);
+                if (pending.Call.Capability == RemoteSynapseCapabilities.PcResource
+                    && JsonSerializer.Deserialize(pending.Call.PayloadJson, DeviceWireJson.Default.PcResourceRequest) is { } resource
+                    && string.Equals(resource.Capability, ClientComputeConsentPolicy.ConsoleCapability, StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref _capturedConsoleRequestCount);
+                    Volatile.Write(ref _lastCapturedConsoleRequest, resource);
+                }
+
+                // The claimant owns the call: only this machine may answer it.
+                pending.ClaimedBy = machine.MachineId;
+                pending.Claimed.TrySetResult(true);
                 http.Response.ContentType = "application/json; charset=utf-8";
-                await JsonSerializer.SerializeAsync(http.Response.Body, job.Request, DeviceWireJson.Default.ConnectedSandboxRequest, http.RequestAborted);
+                await JsonSerializer.SerializeAsync(http.Response.Body, pending.Call, DeviceWireJson.Default.RemoteSynapseCall, http.RequestAborted);
                 return;
             }
 
@@ -1441,30 +1444,7 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
-    private async Task HandleWorkerSandboxResultAsync(HttpContext http, string jobId)
-    {
-        if (await AuthenticateWorkerAsync(http, checkLive: true) is null)
-        {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        var result = await JsonSerializer.DeserializeAsync(http.Request.Body, DeviceWireJson.Default.ConnectedSandboxResponse, http.RequestAborted);
-        if (result is null)
-        {
-            http.Response.StatusCode = StatusCodes.Status400BadRequest;
-            return;
-        }
-
-        if (_sandboxJobs.TryRemove(jobId, out var pending))
-        {
-            pending.Result.TrySetResult(result);
-        }
-
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
-
-    private async Task HandleWorkerResourceNextAsync(HttpContext http)
+    private async Task HandleWorkerTunnelResultAsync(HttpContext http, string callId)
     {
         var machine = await AuthenticateWorkerAsync(http, checkLive: true);
         if (machine is null)
@@ -1473,67 +1453,22 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
             return;
         }
 
-        var queue = _resourceQueues.GetOrAdd(machine.MachineId, static _ => new ConcurrentQueue<PendingJob<PcResourceRequest, PcResourceResponse>>());
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(30);
-        while (DateTimeOffset.UtcNow < deadline && !http.RequestAborted.IsCancellationRequested)
-        {
-            if (SimulateUnresponsiveWorker)
-            {
-                break;
-            }
-
-            if (queue.TryDequeue(out var job))
-            {
-                if (string.Equals(job.Request.Capability, ClientComputeConsentPolicy.ConsoleCapability, StringComparison.Ordinal))
-                {
-                    Interlocked.Increment(ref _capturedConsoleRequestCount);
-                    Volatile.Write(ref _lastCapturedConsoleRequest, job.Request);
-                }
-
-                job.Claimed.TrySetResult(true);
-                http.Response.ContentType = "application/json; charset=utf-8";
-                await JsonSerializer.SerializeAsync(http.Response.Body, job.Request, DeviceWireJson.Default.PcResourceRequest, http.RequestAborted);
-                return;
-            }
-
-            await Task.Delay(5, http.RequestAborted);
-        }
-
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
-
-    private async Task HandleWorkerResourceResultAsync(HttpContext http, string jobId)
-    {
-        if (await AuthenticateWorkerAsync(http, checkLive: true) is null)
-        {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        var result = await JsonSerializer.DeserializeAsync(http.Request.Body, DeviceWireJson.Default.PcResourceResponse, http.RequestAborted);
-        if (result is null)
+        var result = await JsonSerializer.DeserializeAsync(http.Request.Body, DeviceWireJson.Default.RemoteSynapseResult, http.RequestAborted);
+        if (result is null || !string.Equals(result.CallId, callId, StringComparison.Ordinal))
         {
             http.Response.StatusCode = StatusCodes.Status400BadRequest;
             return;
         }
 
-        if (_resourceJobs.TryRemove(jobId, out var pending))
+        if (!_pendingCalls.TryGetValue(callId, out var pending)
+            || !string.Equals(pending.ClaimedBy, machine.MachineId, StringComparison.Ordinal)
+            || !_pendingCalls.TryRemove(callId, out _))
         {
-            pending.Result.TrySetResult(result);
-        }
-
-        http.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
-
-    private async Task HandleWorkerChatNextAsync(HttpContext http)
-    {
-        if (await AuthenticateWorkerAsync(http, checkLive: true) is null)
-        {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            http.Response.StatusCode = StatusCodes.Status404NotFound;
             return;
         }
 
-        await Task.Delay(15, http.RequestAborted);
+        pending.Result.TrySetResult(result);
         http.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 
@@ -1571,9 +1506,10 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
             http.RequestAborted);
     }
 
-    private async Task HandleCallerSandboxDispatchAsync(HttpContext http)
+    // One dispatch door for every capability this relay hosts (sandbox and pc-resource, unary). The brain is the
+    // assertion's subject; the payload's own brain must match it.
+    private async Task HandleCallerTunnelDispatchAsync(HttpContext http)
     {
-        Volatile.Write(ref _lastSandboxDispatchDiag, "entered");
         var auth = await AuthenticateCallerServiceAssertionAsync(http);
         if (auth is null)
         {
@@ -1582,16 +1518,29 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
             return;
         }
 
-        var dispatch = JsonSerializer.Deserialize(auth.Value.Body, DeviceWireJson.Default.BrainSandboxDispatchRequest);
-        if (dispatch is null || !string.Equals(dispatch.Brain, auth.Value.Claims.Subject, StringComparison.Ordinal))
+        var brain = auth.Value.Claims.Subject;
+        var call = JsonSerializer.Deserialize(auth.Value.Body, DeviceWireJson.Default.RemoteSynapseCall);
+        var payloadBrain = call?.Capability switch
+        {
+            RemoteSynapseCapabilities.Sandbox => JsonSerializer.Deserialize(call.PayloadJson, DeviceWireJson.Default.ConnectedSandboxRequest)?.BrainId,
+            RemoteSynapseCapabilities.PcResource => JsonSerializer.Deserialize(call.PayloadJson, DeviceWireJson.Default.PcResourceRequest)?.BrainId,
+            _ => null,
+        };
+        var isSandbox = call?.Capability == RemoteSynapseCapabilities.Sandbox;
+        if (isSandbox)
+        {
+            Volatile.Write(ref _lastSandboxDispatchDiag, "entered");
+        }
+
+        if (call is null || call.Streaming || string.IsNullOrWhiteSpace(call.TargetMachineId) || !string.Equals(payloadBrain, brain, StringComparison.Ordinal))
         {
             Volatile.Write(ref _lastSandboxDispatchDiag, "subject-mismatch");
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
         }
 
-        if (!_machinesById.TryGetValue(dispatch.MachineId, out var machine)
-            || !string.Equals(machine.BrainId, dispatch.Brain, StringComparison.Ordinal)
+        if (!_machinesById.TryGetValue(call.TargetMachineId, out var machine)
+            || !string.Equals(machine.BrainId, brain, StringComparison.Ordinal)
             || !await CheckHostedOsLiveAsync(machine, http.RequestAborted))
         {
             Volatile.Write(ref _lastSandboxDispatchDiag, "machine-not-live");
@@ -1599,79 +1548,49 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
             return;
         }
 
-        var pending = new PendingJob<ConnectedSandboxRequest, ConnectedSandboxResponse>(dispatch.Request);
-        _sandboxJobs[dispatch.Request.JobId] = pending;
-        _sandboxQueues.GetOrAdd(machine.MachineId, static _ => new ConcurrentQueue<PendingJob<ConnectedSandboxRequest, ConnectedSandboxResponse>>()).Enqueue(pending);
-        Volatile.Write(ref _lastSandboxDispatchDiag, "enqueued");
+        var pending = new PendingCall(call);
+        if (!_pendingCalls.TryAdd(call.CallId, pending))
+        {
+            http.Response.StatusCode = StatusCodes.Status409Conflict;
+            return;
+        }
+
+        _tunnelQueues.GetOrAdd(machine.MachineId, static _ => new ConcurrentQueue<PendingCall>()).Enqueue(pending);
+        if (isSandbox)
+        {
+            Volatile.Write(ref _lastSandboxDispatchDiag, "enqueued");
+        }
 
         try
         {
-            // Wait for the online worker to claim the job before flushing 200 OK headers;
+            // Wait for the online worker to claim the call before flushing 200 OK headers;
             // if the worker is unresponsive, Hosted OS's <400ms availabilityTimeout aborts the request here.
             await pending.Claimed.Task.WaitAsync(http.RequestAborted);
-            Volatile.Write(ref _lastSandboxDispatchDiag, "claimed");
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "application/json; charset=utf-8";
             await http.Response.StartAsync(http.RequestAborted);
             await http.Response.Body.WriteAsync(" "u8.ToArray(), http.RequestAborted);
             await http.Response.Body.FlushAsync(http.RequestAborted);
-            Volatile.Write(ref _lastSandboxDispatchDiag, "headers-flushed");
+            if (isSandbox)
+            {
+                Volatile.Write(ref _lastSandboxDispatchDiag, "headers-flushed");
+            }
 
             var result = await pending.Result.Task.WaitAsync(TimeSpan.FromSeconds(30), http.RequestAborted);
-            Volatile.Write(ref _lastSandboxDispatchDiag, "result-ready");
-            await JsonSerializer.SerializeAsync(http.Response.Body, result, DeviceWireJson.Default.ConnectedSandboxResponse, http.RequestAborted);
-            Volatile.Write(ref _lastSandboxDispatchDiag, "completed");
+            await JsonSerializer.SerializeAsync(http.Response.Body, result, DeviceWireJson.Default.RemoteSynapseResult, http.RequestAborted);
+            if (isSandbox)
+            {
+                Volatile.Write(ref _lastSandboxDispatchDiag, "completed");
+            }
         }
         catch (OperationCanceledException)
         {
-            Volatile.Write(ref _lastSandboxDispatchDiag, Volatile.Read(ref _lastSandboxDispatchDiag) + ":cancelled");
-            _sandboxJobs.TryRemove(dispatch.Request.JobId, out _);
-        }
-    }
+            if (isSandbox)
+            {
+                Volatile.Write(ref _lastSandboxDispatchDiag, Volatile.Read(ref _lastSandboxDispatchDiag) + ":cancelled");
+            }
 
-    private async Task HandleCallerResourceDispatchAsync(HttpContext http)
-    {
-        var auth = await AuthenticateCallerServiceAssertionAsync(http);
-        if (auth is null)
-        {
-            http.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        var dispatch = JsonSerializer.Deserialize(auth.Value.Body, DeviceWireJson.Default.BrainResourceDispatchRequest);
-        if (dispatch is null || !string.Equals(dispatch.Brain, auth.Value.Claims.Subject, StringComparison.Ordinal))
-        {
-            http.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return;
-        }
-
-        if (!_machinesById.TryGetValue(dispatch.MachineId, out var machine)
-            || !string.Equals(machine.BrainId, dispatch.Brain, StringComparison.Ordinal)
-            || !await CheckHostedOsLiveAsync(machine, http.RequestAborted))
-        {
-            http.Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
-        }
-
-        var pending = new PendingJob<PcResourceRequest, PcResourceResponse>(dispatch.Request);
-        _resourceJobs[dispatch.Request.JobId] = pending;
-        _resourceQueues.GetOrAdd(machine.MachineId, static _ => new ConcurrentQueue<PendingJob<PcResourceRequest, PcResourceResponse>>()).Enqueue(pending);
-
-        try
-        {
-            await pending.Claimed.Task.WaitAsync(http.RequestAborted);
-            http.Response.StatusCode = StatusCodes.Status200OK;
-            http.Response.ContentType = "application/json; charset=utf-8";
-            await http.Response.StartAsync(http.RequestAborted);
-            await http.Response.Body.WriteAsync(" "u8.ToArray(), http.RequestAborted);
-            await http.Response.Body.FlushAsync(http.RequestAborted);
-
-            var result = await pending.Result.Task.WaitAsync(TimeSpan.FromSeconds(30), http.RequestAborted);
-            await JsonSerializer.SerializeAsync(http.Response.Body, result, DeviceWireJson.Default.PcResourceResponse, http.RequestAborted);
-        }
-        catch (OperationCanceledException)
-        {
-            _resourceJobs.TryRemove(dispatch.Request.JobId, out _);
+            _pendingCalls.TryRemove(call.CallId, out _);
         }
     }
 
@@ -1817,11 +1736,12 @@ internal sealed class CircleRelayTestServer : IAsyncDisposable
         string AccessToken,
         string RefreshToken);
 
-    private sealed class PendingJob<TRequest, TResponse>(TRequest request)
+    private sealed class PendingCall(RemoteSynapseCall call)
     {
-        public TRequest Request { get; } = request;
+        public RemoteSynapseCall Call { get; } = call;
+        public string? ClaimedBy { get; set; }
         public TaskCompletionSource<bool> Claimed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource<TResponse> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<RemoteSynapseResult> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed class InMemoryNonceCache : INonceCache

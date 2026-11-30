@@ -100,7 +100,7 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetRequiredService<DeviceCredentials>(),
             sp.GetRequiredService<CloudClient>(),
             sp.GetRequiredService<TimeProvider>()));
-        services.TryAddSingleton<ICloudBrainRelayClient>(static sp => new CloudBrainRelayClient(
+        services.TryAddSingleton(static sp => new CloudBrainRelayClient(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient("devices.cloud"),
             sp.GetRequiredService<CloudClient>(),
             sp.GetRequiredService<DeviceCredentials>(),
@@ -113,9 +113,13 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
             sp.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
+        services.TryAddSingleton<IRemoteSynapseTunnel>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(
             sp.GetRequiredService<ICloudBrainRelayClient>(),
-            sp.GetService<IOptionsMonitor<DevicesOptions>>()));
+            sp.GetRequiredService<IRemoteSynapseTunnel>(),
+            sp.GetService<IOptionsMonitor<DevicesOptions>>(),
+            sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IConnectedComputeRouter>(static sp => new ConnectedComputeRouter(
             sp.GetRequiredService<ICloudBrainRelayClient>(),
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),

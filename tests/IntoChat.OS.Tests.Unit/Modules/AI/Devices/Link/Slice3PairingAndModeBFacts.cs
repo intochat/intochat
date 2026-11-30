@@ -572,16 +572,14 @@ public sealed class Slice3PairingAndModeBFacts
                     Ok: true,
                     ResultJson: """{"textContent":"hello-via-service-jwt"}""",
                     ExecutedByMachineId: "win-pc-1");
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(JsonSerializer.Serialize(ok, DeviceWireJson.Default.PcResourceResponse), Encoding.UTF8, "application/json"),
-                };
+                var call = JsonSerializer.Deserialize(capturedBody!, DeviceWireJson.Default.RemoteSynapseCall)!;
+                return FakeTunnelRelay.Answer(call, ok, DeviceWireJson.Default.PcResourceResponse);
             });
             using var serviceHttp = new HttpClient(serviceHandler);
             var emptyCreds = new DeviceCredentials(new PlaintextProtector(), Path.Combine(tempRoot, "missing-link.bin"));
             var cloudClient = new CloudClient(serviceHttp, emptyCreds, TimeProvider.System);
             var brainRelay = new CloudBrainRelayClient(serviceHttp, cloudClient, emptyCreds, signer);
-            var transport = new RelayConnectedComputeTransport(brainRelay);
+            var transport = new RelayConnectedComputeTransport(brainRelay, brainRelay);
 
             var node = new ConnectedComputeNode(
                 BrainId: "tenant-brain-42",
@@ -607,7 +605,9 @@ public sealed class Slice3PairingAndModeBFacts
             Assert.Equal("Service eyJ.service.assertion", capturedAuth);
             Assert.Equal("tenant-brain-42", capturedBrain);
             Assert.Equal(CloudBrainRelayClient.ComputeDispatchPurpose, capturedPurpose);
-            Assert.Contains("\"capability\":\"IWindowsFolderGateway\"", capturedBody!, StringComparison.Ordinal);
+            var dispatched = JsonSerializer.Deserialize(capturedBody!, DeviceWireJson.Default.RemoteSynapseCall)!;
+            Assert.Equal((RemoteSynapseCapabilities.PcResource, false, "win-pc-1"), (dispatched.Capability, dispatched.Streaming, dispatched.TargetMachineId));
+            Assert.Contains("\"capability\":\"IWindowsFolderGateway\"", dispatched.PayloadJson, StringComparison.Ordinal);
 
             // 2. Server revocation (401 on refresh/call) clears link.bin without touching custody/user state
             var linkPath = Path.Combine(tempRoot, "devices", "link.bin");
@@ -785,15 +785,14 @@ public sealed class Slice3PairingAndModeBFacts
 
     private sealed class InMemoryModeBRelay : HttpMessageHandler
     {
-        private readonly ConcurrentQueue<PcResourceRequest> _resourceJobs = new();
-        private readonly ConcurrentDictionary<string, PcResourceResponse> _resourceResults = new(StringComparer.Ordinal);
+        private readonly FakeTunnelRelay _tunnel = new();
 
         public ComputeCapabilityAdvertisement? LastAdvertisement { get; private set; }
 
-        public void EnqueueResourceJob(PcResourceRequest req) => _resourceJobs.Enqueue(req);
+        public void EnqueueResourceJob(PcResourceRequest req) => _tunnel.EnqueueResource(req);
 
         public PcResourceResponse? GetResourceResult(string jobId)
-            => _resourceResults.TryGetValue(jobId, out var res) ? res : null;
+            => _tunnel.ResultPayload(jobId, DeviceWireJson.Default.PcResourceResponse);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -810,35 +809,7 @@ public sealed class Slice3PairingAndModeBFacts
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
-            if (request.Method == HttpMethod.Get && path == DeviceRoutes.ResourceNext)
-            {
-                if (_resourceJobs.TryDequeue(out var next))
-                {
-                    var json = JsonSerializer.Serialize(next, DeviceWireJson.Default.PcResourceRequest);
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                    };
-                }
-
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (request.Method == HttpMethod.Post && path.StartsWith(CircleRoutes.Prefix + "/compute/resource/", StringComparison.Ordinal) && path.EndsWith("/result", StringComparison.Ordinal))
-            {
-                var trimmed = path[(CircleRoutes.Prefix + "/compute/resource/").Length..^"/result".Length];
-                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var result = JsonSerializer.Deserialize(body, DeviceWireJson.Default.PcResourceResponse)!;
-                _resourceResults[trimmed] = result;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (request.Method == HttpMethod.Get && path == DeviceRoutes.Next)
-            {
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return await _tunnel.TryHandle(request, cancellationToken) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
         }
     }
 }
