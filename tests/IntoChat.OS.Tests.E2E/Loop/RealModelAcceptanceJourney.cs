@@ -242,7 +242,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             using var liveVerifier = new EngineerLiveVerifier(
                 sandboxes: new([new FakeCandidateSandbox(async (req, ct) =>
                 {
-                    Assert.Equal("/health", req.HealthPath);
+                    Assert.NotNull(req.Probe);
                     using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
                     var baseUrl = $"http://127.0.0.1:{candidatePort}";
 
@@ -281,12 +281,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 })]));
 
             liveVerifier.ClearCapturedSpans();
-            var liveReport = await liveVerifier.VerifyLiveAsync(
-                lease.TreePath,
-                goal,
-                changedPaths,
-                new EngineerLiveContext(TraceId: "trace-real-accept-6-15"),
-                Ct);
+            var liveReport = await liveVerifier.VerifyLiveAsync(new LiveVerificationRequest(lease.TreePath, goal, changedPaths, TraceId: "trace-real-accept-6-15"), Ct);
             candidateSw.Stop();
 
             Assert.True(liveReport.Succeeded, liveReport.Summary);

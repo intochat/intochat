@@ -18,7 +18,6 @@ using IntoChat.OS.Modules.AI.Media;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Pricing;
-using IntoChat.OS.Modules.AI.Testing;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
@@ -89,7 +88,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
         services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
-        services.TryAddSingleton<ITestVerificationService, TestVerificationService>();
     }
 
     // The calling brain's model list for the shell's model picker; never endpoints or secrets. The

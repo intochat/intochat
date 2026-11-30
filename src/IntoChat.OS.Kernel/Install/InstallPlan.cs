@@ -316,7 +316,7 @@ public static class InstallPlan
                 }));
             }
             // Least-privilege RBAC for the OS Container App UAMI strictly scoped to this single ACA Job resource
-            // so AcaJobCandidateHost can start, poll, list, and stop executions.
+            // so AcaJobCandidateSandbox can start, poll, list, and stop executions.
             specs.Add(Grant("devslot-job-contributor", Contributor, devSlotJobScope));
             specs.Add(In(new ContainerAppsJobSpec
             {

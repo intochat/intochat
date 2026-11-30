@@ -222,9 +222,9 @@ internal sealed class LocalConnectedEngineeringExecutor(
             }
 
             // Fail closed when no live verifier is configured on this Paired PC.
-            if (sandboxes.CandidateHost is null && liveVerifier is null)
+            if (liveVerifier is null)
             {
-                const string unconfigured = "live-verify-unconfigured: No live verifier (CandidateLiveVerifier or ILiveVerifier) is configured on this Paired PC; fail-closed refusal.";
+                const string unconfigured = "live-verify-unconfigured: No live verifier (ILiveVerifier) is configured on this Paired PC; fail-closed refusal.";
                 diagnostics.Add(unconfigured);
                 yield return Fail(EngineerPipelineStages.LiveVerify, unconfigured);
                 yield break;
@@ -298,8 +298,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
         }
     }
 
-    // The candidate host verifier (MCP + Playwright + OTel against an isolated candidate) when one is configured, else the
-    // installation's live verifier.
+    // The installation's live verifier: a candidate the workspace sandbox boots when one boots candidates, else its live endpoint.
     private async Task<EngineerLiveReport> VerifyLiveAsync(
         string treePath,
         string goal,
@@ -308,22 +307,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
         string brainId,
         CancellationToken ct)
     {
-        var report = sandboxes.CandidateHost is not null
-            ? await sandboxes.Verify(
-                new CandidateLiveVerificationRequest(
-                    WorktreePath: treePath,
-                    Goal: goal,
-                    ChangedFiles: changedFiles,
-                    CommitSha: commitSha,
-                    TouchesUi: changedFiles.Any(static f =>
-                        f.EndsWith(".dart", StringComparison.OrdinalIgnoreCase)
-                        || f.EndsWith(".tsx", StringComparison.OrdinalIgnoreCase)
-                        || f.Contains("Apps/", StringComparison.OrdinalIgnoreCase)
-                        || f.Contains("UI/", StringComparison.OrdinalIgnoreCase)),
-                    BrainId: brainId,
-                    Plan: EngineerLiveVerifier.DeriveVerificationPlan(changedFiles, EngineerLiveVerifier.BrainOf(brainId))),
-                ct).ConfigureAwait(false)
-            : await liveVerifier!.VerifyLiveAsync(treePath, goal, changedFiles, ct).ConfigureAwait(false);
+        var report = await liveVerifier!.VerifyLiveAsync(new LiveVerificationRequest(treePath, goal, changedFiles, commitSha, brainId), ct).ConfigureAwait(false);
         return report ?? throw new InvalidOperationException("Live verification returned no report on Paired PC; fail-closed refusal.");
     }
 

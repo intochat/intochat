@@ -889,7 +889,7 @@ public sealed class InstallPlanFacts
         Assert.Equal(InstallPlan.Contributor, osJobGrant.RoleDefinitionId);
         Assert.Equal($"{enabledConfig.OsName}-devslot-job-contributor", osJobGrant.Name);
 
-        // OS ContainerApp projects all AcaJobCandidateHost options and binds cleanly to AspireOptions.
+        // OS ContainerApp projects all AcaJobCandidateSandbox options and binds cleanly to AspireOptions.
         var osApp = InstallPlan.OsApp(enabledConfig, new Dictionary<string, string>(), []);
         Assert.Equal("AcaJob", osApp.Variables[InstallPlan.CandidateHostModeVariable]);
         Assert.Equal("2a985480-6bb9-44ff-959d-edd5efe2cdb2", osApp.Variables[InstallPlan.AcaJobSubscriptionIdVariable]);

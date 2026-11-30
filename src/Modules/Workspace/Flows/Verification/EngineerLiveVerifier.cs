@@ -162,44 +162,40 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
             : new DigitalBrain.BrainId(brainId.Trim());
 
     public Task<EngineerLiveReport> VerifyLiveAsync(string worktreePath, string goal, IReadOnlyList<string> changedFiles, CancellationToken ct = default)
-        => VerifyLiveAsync(worktreePath, goal, changedFiles, liveContext: null, ct);
+        => VerifyLiveAsync(new LiveVerificationRequest(worktreePath, goal, changedFiles), ct);
 
-    public async Task<EngineerLiveReport> VerifyLiveAsync(
-        string worktreePath,
-        string goal,
-        IReadOnlyList<string> changedFiles,
-        EngineerLiveContext? liveContext,
-        CancellationToken ct = default)
+    // A booted candidate when a workspace sandbox boots candidates, else the configured live endpoint; both are probed here.
+    public async Task<EngineerLiveReport> VerifyLiveAsync(LiveVerificationRequest request, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(worktreePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(goal);
-        ArgumentNullException.ThrowIfNull(changedFiles);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.WorktreePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(request.Goal);
+        ArgumentNullException.ThrowIfNull(request.ChangedFiles);
 
-        var brain = BrainOf(liveContext?.BrainId);
+        var changedFiles = request.ChangedFiles;
+        var brain = BrainOf(request.BrainId);
         var plan = DeriveVerificationPlan(changedFiles, brain);
         var touchesUi = TouchesUiSurface(changedFiles);
         using (var liveActivity = EngineerTelemetry.Source.StartActivity("engineer.live-verify"))
         {
-            liveActivity?.SetTag("engineer.goal", goal);
+            liveActivity?.SetTag("engineer.goal", request.Goal);
             liveActivity?.SetTag("engineer.files", changedFiles.Count);
             liveActivity?.SetTag("engineer.touches_ui", touchesUi);
-            if (!string.IsNullOrWhiteSpace(liveContext?.TraceId)) { liveActivity?.SetTag("brain.trace_id", liveContext.TraceId); }
+            if (!string.IsNullOrWhiteSpace(request.TraceId)) { liveActivity?.SetTag("brain.trace_id", request.TraceId); }
             liveActivity?.SetStatus(ActivityStatusCode.Ok);
         }
 
         if (_sandboxes?.CandidateHost is not null)
         {
-            return await VerifyViaCandidateHostAsync(worktreePath, goal, changedFiles, liveContext, plan, touchesUi, ct).ConfigureAwait(false);
+            return await VerifyViaCandidateHostAsync(request, brain, plan, touchesUi, ct).ConfigureAwait(false);
         }
 
-        return await VerifyDirectEndpointAsync(liveContext, brain, plan, touchesUi, ct).ConfigureAwait(false);
+        return await VerifyDirectEndpointAsync(request, brain, plan, touchesUi, ct).ConfigureAwait(false);
     }
 
     private async Task<EngineerLiveReport> VerifyViaCandidateHostAsync(
-        string worktreePath,
-        string goal,
-        IReadOnlyList<string> changedFiles,
-        EngineerLiveContext? liveContext,
+        LiveVerificationRequest request,
+        DigitalBrain.BrainId brain,
         VerificationPlan plan,
         bool touchesUi,
         CancellationToken ct)
@@ -209,18 +205,13 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         {
             report = await _sandboxes!.Verify(
                 new CandidateLiveVerificationRequest(
-                    WorktreePath: worktreePath,
-                    Goal: goal,
-                    ChangedFiles: changedFiles,
-                    CommitSha: liveContext?.CommitSha,
-                    HealthPath: HealthPath,
-                    TouchesUi: touchesUi,
-                    TraceId: liveContext?.TraceId,
-                    BrainId: liveContext?.BrainId,
-                    Plan: plan,
-                    VerifyUiAsync: touchesUi
-                        ? (uiUrl, token) => _uiAuditor.VerifyPlaywrightUiAsync(uiUrl, token)
-                        : null),
+                    WorktreePath: request.WorktreePath,
+                    Goal: request.Goal,
+                    ChangedFiles: request.ChangedFiles,
+                    Probe: (target, token) => ProbeCandidateAsync(target, brain, plan, touchesUi, token),
+                    CommitSha: request.CommitSha,
+                    TraceId: request.TraceId,
+                    BrainId: request.BrainId),
                 ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -237,7 +228,7 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
 
         var probes = new List<EngineerLiveProbe>(report.Probes);
         var traces = new List<string>(report.TraceSummaries);
-        var localErrorSpans = AuditCapturedSpans(liveContext?.TraceId, probes, traces, addPassingProbe: false);
+        var localErrorSpans = AuditCapturedSpans(request.TraceId, probes, traces, addPassingProbe: false);
         var mergedErrorSpans = report.ErrorSpanCount + localErrorSpans;
         var succeeded = report.Succeeded && report.HostHealthy && report.McpProbesPassed && report.PlaywrightPassed
             && report.Http4xxCount == 0 && report.Http5xxCount == 0 && mergedErrorSpans == 0 && report.ErrorLogCount == 0;
@@ -249,8 +240,95 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
         return report with { Succeeded = succeeded, ErrorSpanCount = mergedErrorSpans, Probes = [.. probes], TraceSummaries = [.. traces], Summary = summary };
     }
 
+    // A candidate the sandbox booted and keeps running until this answers: its HTTP health, the plan's checks over its MCP
+    // server, its UI root and Playwright when the change touches UI, and its own OTel error spans.
+    private async Task<EngineerLiveReport> ProbeCandidateAsync(LiveTarget target, DigitalBrain.BrainId brain, VerificationPlan plan, bool touchesUi, CancellationToken ct)
+    {
+        var probes = new List<EngineerLiveProbe>();
+        var traces = new List<string>();
+        int count4xx = 0, count5xx = 0, errorSpans = 0, errorLogs = 0;
+
+        var uiBaseUrl = target.UiUrl.TrimEnd('/');
+        var healthProbe = await ProbeHttpAsync("candidate-http-health", "host", uiBaseUrl + HealthPath, probes, ct).ConfigureAwait(false);
+        Tally(healthProbe, $"span candidate.http_probe url={uiBaseUrl}{HealthPath}", traces, ref count4xx, ref count5xx, ref errorLogs);
+
+        // The plan's checks, the same ones a durable candidate runs; without a brain client they fail closed.
+        var report = _brains is null
+            ? new VerificationReport([new VerificationCheck("connect", false, "no brain client to reach the candidate's MCP server")], TimeSpan.Zero)
+            : await VerificationChecks.Run(
+                _brains.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, target.Name).FullKey()),
+                target.McpUrl, brain, $"candidate {target.Sha}", plan, reconcile: true, target.Spans, _logger, ct).ConfigureAwait(false);
+        foreach (var check in report.Checks)
+        {
+            var probe = new EngineerLiveProbe($"candidate-mcp-{check.Name}", "mcp", check.Passed, check.Passed ? 200 : 500, check.Detail);
+            probes.Add(probe);
+            Tally(probe, $"span candidate.check name={check.Name}", traces, ref count4xx, ref count5xx, ref errorLogs);
+        }
+
+        // The UI surface, checked against the live candidate before teardown.
+        var playwrightPassed = healthProbe.Passed;
+        if (touchesUi)
+        {
+            var uiRootUrl = uiBaseUrl + "/";
+            var uiRootProbe = await ProbeHttpAsync("candidate-ui-root", "playwright", uiRootUrl, probes, ct).ConfigureAwait(false);
+            Tally(uiRootProbe, $"span candidate.ui_root url={uiRootUrl}", traces, ref count4xx, ref count5xx, ref errorLogs);
+            if (!uiRootProbe.Passed) { playwrightPassed = false; }
+            try
+            {
+                var ui = await _uiAuditor.VerifyPlaywrightUiAsync(uiRootUrl, ct).ConfigureAwait(false);
+                probes.AddRange(ui.Probes);
+                traces.AddRange(ui.TraceSummaries);
+                count4xx += ui.Http4xxCount;
+                count5xx += ui.Http5xxCount;
+                errorLogs += ui.ErrorLogCount;
+                if (!ui.Succeeded) { playwrightPassed = false; }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogSwallowed(ex, $"Candidate UI verification failed for '{uiRootUrl}'.");
+                probes.Add(new EngineerLiveProbe("playwright-live-ui", "playwright", false, 500, $"Candidate UI verification failed for '{uiRootUrl}': {ex.Message}"));
+                traces.Add($"span candidate.ui_verify url={uiRootUrl} status=ERROR error={ex.GetType().Name}");
+                count5xx++;
+                errorLogs++;
+                playwrightPassed = false;
+            }
+        }
+
+        // The candidate's own error spans, when its location's telemetry can be read.
+        if (target.Spans is { } spans)
+        {
+            try
+            {
+                var hits = await spans("error", ct).ConfigureAwait(false);
+                errorSpans += hits;
+                probes.Add(new EngineerLiveProbe("candidate-otel-spans", "otel", hits == 0, hits == 0 ? 200 : 500,
+                    string.Create(CultureInfo.InvariantCulture, $"Candidate '{target.Name}' reported {hits} OTel error span(s).")));
+                traces.Add(string.Create(CultureInfo.InvariantCulture, $"span candidate.otel_audit errors={hits} passed={hits == 0}"));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogDebug(ex, "Optional OTel span query skipped for candidate '{Sha}'.", target.Sha);
+            }
+        }
+
+        var hostHealthy = healthProbe.Passed && count4xx == 0 && count5xx == 0;
+        var succeeded = hostHealthy && report.Passed && playwrightPassed && errorSpans == 0 && errorLogs == 0;
+        if (!succeeded && errorSpans == 0) { errorSpans = 1; }
+        var summary = string.Create(
+            CultureInfo.InvariantCulture,
+            $"LiveVerify={succeeded} · Host={target.Name}, MCP={report.Passed}, Playwright={playwrightPassed}, 4xx={count4xx}, 5xx={count5xx}, ErrorSpans={errorSpans}, ErrorLogs={errorLogs}.");
+        return new EngineerLiveReport(succeeded, hostHealthy, report.Passed, playwrightPassed, count4xx, count5xx, errorSpans, errorLogs, [.. probes], [.. traces], summary);
+    }
+
+    private static void Tally(EngineerLiveProbe probe, string tracePrefix, List<string> traces, ref int count4xx, ref int count5xx, ref int errorLogs)
+    {
+        LiveHttpProber.TallyStatus(probe.HttpStatus, ref count4xx, ref count5xx);
+        if (!probe.Passed) { errorLogs++; }
+        traces.Add($"{tracePrefix} status={probe.HttpStatus?.ToString(CultureInfo.InvariantCulture) ?? "err"} passed={probe.Passed}");
+    }
+
     private async Task<EngineerLiveReport> VerifyDirectEndpointAsync(
-        EngineerLiveContext? liveContext,
+        LiveVerificationRequest request,
         DigitalBrain.BrainId brain,
         VerificationPlan plan,
         bool touchesUi,
@@ -280,14 +358,14 @@ internal sealed class EngineerLiveVerifier : ILiveVerifier, ILiveEnvironment, ID
             traces.Add("span host.candidate status=unconfigured passed=False");
         }
 
-        var errorSpans = AuditCapturedSpans(liveContext?.TraceId, probes, traces, addPassingProbe: true);
+        var errorSpans = AuditCapturedSpans(request.TraceId, probes, traces, addPassingProbe: true);
 
-        if (liveContext?.TraceReader is { } traceReader && !string.IsNullOrWhiteSpace(liveContext.TraceId))
+        if (request.TraceReader is { } traceReader && !string.IsNullOrWhiteSpace(request.TraceId))
         {
-            errorLogs += await AuditBrainTraceAsync(traceReader, liveContext.TraceId, probes, traces).ConfigureAwait(false);
+            errorLogs += await AuditBrainTraceAsync(traceReader, request.TraceId, probes, traces).ConfigureAwait(false);
         }
 
-        var screens = _uiAuditor.ResolveScreens(liveContext);
+        var screens = _uiAuditor.ResolveScreens(request.Screens);
         var mcpPassed = !failedClosed;
         // The plan's checks against the configured OS (McpEndpoint is its MCP base, else LiveBaseUrl), through the same
         // runner a candidate's checks use; the live OS is not reconciled. Without a brain client they fail closed.

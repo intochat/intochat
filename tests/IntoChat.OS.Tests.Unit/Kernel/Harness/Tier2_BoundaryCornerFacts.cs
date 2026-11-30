@@ -16,7 +16,6 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Tests.Unit.Modules.AI;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.AI.Testing;
 using IntoChat.OS.Modules.Apps.Signals;
 using AppRequirements = IntoChat.OS.Modules.Apps.AppRequirements;
 using IntoChat.OS.Host.ServiceDefaults;
@@ -704,60 +703,6 @@ public sealed class Tier2_BoundaryCornerFacts
     {
         using var doc = JsonDocument.Parse("{}");
         Assert.False(doc.RootElement.TryGetProperty("Contracts", out _));
-    }
-
-    #endregion
-
-    #region F20: Reusable Testing Framework for Agent Verification Boundaries
-
-    [Fact]
-    [Trait("Category", "Tier2_BoundaryCorner")]
-    [Trait("Feature", "F20")]
-    public async Task F20_B01_RunTargetedAsync_EmptyFilter_ExecutesCleanly()
-    {
-        var svc = new InMemoryTestVerificationService();
-        var req = new TestExecutionRequest("Tier1", "");
-        var res = await svc.RunTargetedSuiteAsync(req);
-        Assert.True(res.Success);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier2_BoundaryCorner")]
-    [Trait("Feature", "F20")]
-    public async Task F20_B02_RunTargetedAsync_NullRequest_ThrowsArgumentNullException()
-    {
-        var svc = new InMemoryTestVerificationService();
-        await Assert.ThrowsAsync<ArgumentNullException>(() => svc.RunTargetedSuiteAsync(null!));
-    }
-
-    [Fact]
-    [Trait("Category", "Tier2_BoundaryCorner")]
-    [Trait("Feature", "F20")]
-    public async Task F20_B03_VerifyMilestoneAsync_ValidMilestone_ReturnsTrue()
-    {
-        var svc = new InMemoryTestVerificationService();
-        var res = await svc.GetHistoricalRunsAsync("M6");
-        Assert.NotNull(res);
-        Assert.NotEmpty(res);
-        Assert.True(res[0].Success);
-    }
-
-    [Fact]
-    [Trait("Category", "Tier2_BoundaryCorner")]
-    [Trait("Feature", "F20")]
-    public async Task F20_B04_VerifyMilestoneAsync_NullMilestone_ThrowsArgumentException()
-    {
-        var svc = new InMemoryTestVerificationService();
-        await Assert.ThrowsAsync<ArgumentNullException>(() => svc.GetHistoricalRunsAsync(null!));
-    }
-
-    [Fact]
-    [Trait("Category", "Tier2_BoundaryCorner")]
-    [Trait("Feature", "F20")]
-    public async Task F20_B05_VerifyMilestoneAsync_WhitespaceMilestone_ThrowsArgumentException()
-    {
-        var svc = new InMemoryTestVerificationService();
-        await Assert.ThrowsAsync<ArgumentException>(() => svc.GetHistoricalRunsAsync("   "));
     }
 
     #endregion

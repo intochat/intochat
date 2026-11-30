@@ -1,6 +1,7 @@
 using DigitalBrain.Brains;
 using DigitalBrain.Contracts;
-using IntoChat.Aspire.Verification;
+using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS;
@@ -11,7 +12,7 @@ namespace IntoChat.Aspire.Candidates;
 // A plain neuron since 06-06d. The index, the live cluster (still a grain) and the candidates are reached through the brain's
 // in-process client, as before.
 [DigitalBrain.Neurons.Neuron("aspire.candidate")]
-internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, ICandidateRuntime runtime, ICandidateVerifier verifier, ILogger<CandidateNeuron> log)
+internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, CandidateSandbox sandbox, ILogger<CandidateNeuron> log, IIntoChatOSBrains? brains = null)
     : DigitalBrain.Neurons.Neuron<CandidateState>, ICandidate
 {
     [DigitalBrain.Slot(Key = ICandidates.Relative)]
@@ -50,12 +51,12 @@ internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, ICan
         try
         {
             await Move(CandidateStage.Building, Snapshot, null);
-            await workspace.BuildGate(Sha, CancellationToken.None);
-            await runtime.Publish(Sha, CancellationToken.None);
-            await Move(CandidateStage.Starting, Snapshot, null);
-            var running = await runtime.Run(Sha, CancellationToken.None);
-            await Move(CandidateStage.Starting, Snapshot with { Endpoints = running.Endpoints }, new CandidateStarted(Sha, running.Endpoints));
-            await runtime.WaitHealthy(Sha, plan.Budget, CancellationToken.None);
+            await sandbox.Boot(Sha, plan.Budget, (step, running) => step switch
+            {
+                BootStep.Published => Move(CandidateStage.Starting, Snapshot, null),
+                BootStep.Started => Move(CandidateStage.Starting, Snapshot with { Endpoints = running!.Endpoints }, new CandidateStarted(Sha, running.Endpoints)),
+                _ => Task.CompletedTask,
+            }, CancellationToken.None);
             await Move(CandidateStage.Healthy, Snapshot, new CandidateHealthy(Sha));
         }
         catch (Exception error)
@@ -73,7 +74,7 @@ internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, ICan
         await Move(CandidateStage.Verifying, Snapshot, null);
         using var budget = new CancellationTokenSource(plan.Budget);
         VerificationReport report;
-        try { report = await verifier.Verify(BrainId, Sha, Snapshot.Endpoints!, plan, budget.Token); }
+        try { report = await Checks(Snapshot.Endpoints!, plan, budget.Token); }
         catch (OperationCanceledException) when (budget.IsCancellationRequested)
         {
             await Fail($"budget {plan.Budget} exceeded", removeContainer: true);
@@ -192,7 +193,7 @@ internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, ICan
 
     private async Task Removed()
     {
-        try { await runtime.Remove(Sha, CancellationToken.None); }
+        try { await sandbox.Remove(Sha, CancellationToken.None); }
         catch (Exception error) { log.LogWarning(error, "Candidate {Candidate} containers could not be removed; the cluster's orphan sweep retries.", Key); }
         try { await workspace.Remove(Sha, CancellationToken.None); }
         catch (Exception error) { log.LogWarning(error, "Candidate {Candidate} worktree could not be removed.", Key); }
@@ -204,6 +205,16 @@ internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, ICan
     {
         try { await workspace.Uncommit(Sha, previous, CancellationToken.None); }
         catch (Exception error) { log.LogWarning(error, "Candidate {Candidate} could not put the live ref back.", Key); }
+    }
+
+    // The plan's checks against the candidate's MCP server, through the brain's connection neuron candidate-{sha}.
+    private Task<VerificationReport> Checks(CandidateEndpoints endpoints, VerificationPlan plan, CancellationToken ct)
+    {
+        if (brains is null) { throw new InvalidOperationException("Verifying a candidate requires IIntoChatOSBrains to reach its MCP server."); }
+        var brain = BrainId is ['@', .. var sys] ? DigitalBrain.BrainId.System(sys) : new DigitalBrain.BrainId(BrainId);
+        var target = sandbox.TargetOf(new RunningCandidate(Sha, endpoints, ""));
+        var server = brains.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, target.Name).FullKey());
+        return VerificationChecks.Run(server, target.McpUrl, brain, $"candidate {Sha}", plan, reconcile: true, target.Spans, log, ct);
     }
 
     private Task Move(CandidateStage stage, CandidateState next, DigitalBrain.Signal? acted)

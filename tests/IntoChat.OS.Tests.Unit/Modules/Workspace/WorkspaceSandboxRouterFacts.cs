@@ -68,7 +68,7 @@ public sealed class WorkspaceSandboxRouterFacts
         var run = await Assert.ThrowsAsync<InvalidOperationException>(() => router.Run(Script(), Ct));
         Assert.Contains("runs scripts", run.Message, StringComparison.Ordinal);
         var verify = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => router.Verify(new CandidateLiveVerificationRequest("/tmp/w", "goal", []), Ct));
+            () => router.Verify(new CandidateLiveVerificationRequest("/tmp/w", "goal", [], NoProbe), Ct));
         Assert.Contains("boots candidates", verify.Message, StringComparison.Ordinal);
     }
 
@@ -83,7 +83,7 @@ public sealed class WorkspaceSandboxRouterFacts
         ]);
 
         Assert.Equal("slots", router.CandidateHost);
-        Assert.Equal("slots", (await router.Verify(new CandidateLiveVerificationRequest("/tmp/w", "goal", []), Ct)).Summary);
+        Assert.Equal("slots", (await router.Verify(new CandidateLiveVerificationRequest("/tmp/w", "goal", [], NoProbe), Ct)).Summary);
     }
 
     [Fact]
@@ -191,6 +191,8 @@ public sealed class WorkspaceSandboxRouterFacts
         Assert.Equal(["notifications"], sent.AllowedContracts);
         Assert.False(string.IsNullOrWhiteSpace(sent.AppToken));
     }
+
+    private static Task<EngineerLiveReport> NoProbe(LiveTarget target, CancellationToken ct) => throw new InvalidOperationException("Fakes answer without probing.");
 
     private static SandboxScript Script() => new(
         Owner,

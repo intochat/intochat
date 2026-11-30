@@ -11,13 +11,6 @@ internal static class EngineerTelemetry
     public static readonly ActivitySource Source = new(SourceName);
 }
 
-internal sealed record EngineerLiveContext(
-    string? TraceId = null,
-    ITraceReader? TraceReader = null,
-    IReadOnlyList<(string ScreenName, IScreen Screen)>? Screens = null,
-    string? CommitSha = null,
-    string? BrainId = null);
-
 internal sealed record EngineerPlannerMemorySnapshot(
     string? BriefKey,
     string? BriefContent,
