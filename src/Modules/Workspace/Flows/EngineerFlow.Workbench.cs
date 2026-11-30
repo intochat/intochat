@@ -1,0 +1,338 @@
+using DigitalBrain.Flows;
+using DigitalBrain.Rules;
+using IntoChat.OS.Modules.Apps.Flows.Rules;
+using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
+
+namespace IntoChat.OS.Modules.Apps.Flows;
+
+// The Engineer specialist's tools on this run. Each call checks the run's gates as rules on the run's own state and delegates to
+// exactly one port: the worktree (IWorkTree), the build sandbox (IWorkspaceSandbox), the live verifier (ILiveVerifier), the
+// self-review, an external harness, or the person's confirmation (IConfirmationRequests).
+internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
+{
+    private const int MaxListedFiles = 200;
+
+    public Task<WorkbenchView> Read(CancellationToken ct = default) => Task.FromResult(View(State.Inner));
+
+    public async Task<WorkbenchView> DraftPlan(string architectureSummary, EngineerTaskSlice[] slices, string[]? cleanupTargets = null, CancellationToken ct = default)
+    {
+        await CheckWorkbench("DraftPlan").ConfigureAwait(true);
+        var inner = State.Inner;
+        slices ??= [];
+        await Check("DraftPlan", new NoOverlappingFileSlices(slices)).ConfigureAwait(true);
+        var policy = ResolvePolicy(inner.Repository?.Value);
+        var plan = new EngineerTaskPlan(
+            Goal: inner.Goal,
+            ArchitectureSummary: architectureSummary ?? string.Empty,
+            CriticReview: string.Empty,
+            Transcript: [],
+            Tasks: [],
+            CleanupTargets: MergeCleanupTargets(inner.RequestedCleanupTargets, cleanupTargets, slices, policy.MaxChangedFiles),
+            Slices: inner.RequestedSlices is { Length: > 0 } requested ? requested : slices);
+        if (plan.Validate(policy.MaxChangedFiles) is { } invalid)
+        {
+            throw new ArgumentException(invalid, nameof(slices));
+        }
+
+        var ratified = new RatifiedPlan(
+            Goal: inner.Goal,
+            ArchitectureSummary: plan.ArchitectureSummary,
+            CleanupTargets: plan.CleanupTargets ?? [],
+            Slices: plan.Slices ?? [],
+            Ratified: !inner.RequirePlanRatification,
+            RatifiedBy: inner.RequirePlanRatification ? null : "auto",
+            RatifiedAt: inner.RequirePlanRatification ? null : Context.Time.GetUtcNow(),
+            Harness: inner.Harness);
+        var next = inner.RequirePlanRatification ? inner.WithPlan(plan).WithDraftPlan(ratified) : inner.WithPlan(plan).WithRatifiedPlan(ratified);
+        await Save(State with { Inner = next }, Step($"Drafted plan ({ratified.Slices.Length} slice(s)).")).ConfigureAwait(true);
+        return View(next, inner.RequirePlanRatification ? "the plan waits for a person to ratify it" : null);
+    }
+
+    public async Task<WorkbenchView> Commit(int candidate, string summary, CancellationToken ct = default)
+    {
+        var (inner, instance, lease) = await EditableCandidate("Commit", candidate).ConfigureAwait(true);
+        await Check("Commit", new WithinRepairBudget("self-review", instance.SelfReviewRepairAttempts, MaxSelfReviewRepairRounds + 1)).ConfigureAwait(true);
+        var touched = instance.Touched ?? [];
+        var gate = await EngineerRunPorts.GateEditAsync(EditGates(inner), lease.TreePath, touched, instance.DeletedFiles ?? [], ct).ConfigureAwait(true);
+        await Check("Commit", new EditPassesGates(gate.Refusal)).ConfigureAwait(true);
+
+        var message = ChangePolicy.BuildCommitMessage(inner.Goal, summary);
+        var committed = instance.Commit is { } head
+            ? await workTree.VerifyAndAmendAsync(lease, head.Commit, message, ct).ConfigureAwait(true)
+            : await workTree.VerifyAndCommitAsync(lease, message, ct).ConfigureAwait(true);
+        var refusal = inner.Repository is { } repository
+            ? EngineerRunPorts.CardRefusal(
+                metadata => Change.Start(EffectiveRunId(inner), repository, inner.Goal, inner.RequestedBaseBranch)
+                    .WithWorkTree(EffectiveRunId(inner), lease)
+                    .WithCoderEdit(new CoderEditResult(summary, touched, EngineerSpecialist.Handle))
+                    .WithCommit(metadata),
+                committed)
+            : null;
+        await Check("Commit", new ChangeCardAccepts(refusal)).ConfigureAwait(true);
+
+        // A new head commit voids every result a gate read for the old one.
+        var updated = (instance with
+        {
+            Edit = new CoderEdit(summary, EngineerSpecialist.Handle, gate.Touched),
+            RoslynDiagnostics = gate.Diagnostics ?? [],
+            Commit = committed,
+            Build = null,
+            Live = null,
+            SelfReview = null,
+            Status = "implemented",
+            FailureDetail = null,
+        }).WithComputedScore();
+        return await SaveCandidate(inner, updated, $"Committed {committed.Commit.Value} on candidate {candidate}.").ConfigureAwait(true);
+    }
+
+    public async Task<WorkbenchView> Build(int candidate, CancellationToken ct = default)
+    {
+        var (inner, instance, _) = await CommittedCandidate("Build", candidate).ConfigureAwait(true);
+        if (!inner.Verification.Runs(EngineerVerificationPolicy.BuildAndTestGate))
+        {
+            return View(inner, $"build-and-test was switched off by {inner.Verification.SkippedBy ?? "the starter"}; it does not run");
+        }
+
+        await Check("Build", new WithinRepairBudget("build", instance.FailedBuilds, MaxBuildRepairRounds + 1)).ConfigureAwait(true);
+        var report = await EngineerRunPorts.VerifyBuildAsync(sandboxes, instance, ct).ConfigureAwait(true);
+        var updated = (instance with
+        {
+            FailedBuilds = report.Succeeded ? instance.FailedBuilds : instance.FailedBuilds + 1,
+            Build = report,
+            Status = report.Succeeded ? "built" : "failed",
+            FailureDetail = report.Succeeded ? null : report.Summary,
+        }).WithComputedScore();
+        return await SaveCandidate(inner, updated, $"Build {(report.Succeeded ? "passed" : "failed")} on candidate {candidate}.").ConfigureAwait(true);
+    }
+
+    public async Task<WorkbenchView> VerifyLive(int candidate, CancellationToken ct = default)
+    {
+        var (inner, instance, lease) = await CommittedCandidate("VerifyLive", candidate).ConfigureAwait(true);
+        if (!inner.Verification.Runs(EngineerVerificationPolicy.LiveVerifyGate))
+        {
+            return View(inner, $"live-verify was switched off by {inner.Verification.SkippedBy ?? "the starter"}; it does not run");
+        }
+
+        if (liveVerifier is ILiveEnvironment { Configured: false })
+        {
+            var notAvailable = inner.WithLiveVerifyNotAvailable();
+            await Save(State with { Inner = notAvailable }, Step(LiveVerifyNotAvailableReason)).ConfigureAwait(true);
+            return View(notAvailable, LiveVerifyNotAvailableReason);
+        }
+
+        var changed = instance.Commit!.ChangedFiles.Select(static f => f.Value).ToArray();
+        var report = await liveVerifier.VerifyLiveAsync(LiveRequest(lease.TreePath, inner.Goal, changed, instance.Commit.Commit.Value), ct).ConfigureAwait(true);
+        if (EngineerLiveVerifier.EnvironmentMissing(report))
+        {
+            // Not checked is not failed: nothing is recorded, and the gate stays closed until there is something to check against.
+            return View(inner, "there is no live environment to check against right now; try again later");
+        }
+
+        var updated = (instance with
+        {
+            Live = report,
+            Status = report.Succeeded ? "verified" : "failed",
+            FailureDetail = report.Succeeded ? null : report.Summary,
+        }).WithComputedScore();
+        return await SaveCandidate(inner, updated, $"Live verification {(report.Succeeded ? "passed" : "failed")} on candidate {candidate}.").ConfigureAwait(true);
+    }
+
+    public async Task<WorkbenchView> SelfReview(int candidate, CancellationToken ct = default)
+    {
+        var (inner, instance, _) = await CommittedCandidate("SelfReview", candidate).ConfigureAwait(true);
+        var report = await LocalSelfReview.ReviewUnifiedDiffOrFallback(ResolveSyntaxReviewerOnGrainTurn(), instance.Commit!.HostRenderedDiff, ct).ConfigureAwait(true);
+        var updated = (instance with
+        {
+            SelfReview = report,
+            SelfReviewRepairAttempts = report.HasBlocking ? instance.SelfReviewRepairAttempts + 1 : instance.SelfReviewRepairAttempts,
+            FailureDetail = report.HasBlocking ? $"LocalSelfReview blocked ({report.BlockingCount} blocking finding(s)): {report.FormatForCard()}" : instance.FailureDetail,
+        }).WithComputedScore();
+        return await SaveCandidate(inner, updated, $"Self-review {report.Summary} on candidate {candidate}.").ConfigureAwait(true);
+    }
+
+    public async Task<WorkbenchView> RunExternalHarness(int candidate, string sliceId, CancellationToken ct = default)
+    {
+        var (inner, instance, lease) = await EditableCandidate("RunExternalHarness", candidate).ConfigureAwait(true);
+        var plan = RatifiedOrAuto(inner);
+        var slice = plan.Slices.FirstOrDefault(s => string.Equals(s.SliceId, sliceId, StringComparison.Ordinal))
+            ?? throw new ArgumentException($"Slice '{sliceId}' is not in the ratified plan.", nameof(sliceId));
+        var harness = harnesses.For(inner.Harness);
+        var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
+        var run = InstanceRun(inner, plan with { Slices = [slice] }, hydrated);
+        var result = await harness.ExecuteAsync(EngineerRunPorts.HarnessRequest(run, instance, lease, inner.Goal, run.Plan), PublishProgressLive(), ct).ConfigureAwait(true);
+        var updated = instance with
+        {
+            Touched = [.. (instance.Touched ?? []).Union(result.TouchedFiles, StringComparer.Ordinal).Order(StringComparer.Ordinal)],
+            DeletedFiles = [.. (instance.DeletedFiles ?? []).Union(result.DeletedFiles, StringComparer.Ordinal)],
+            FailureDetail = result.Succeeded ? null : result.FailureDetail ?? "The external harness failed.",
+        };
+        return await SaveCandidate(inner, updated, $"External harness {inner.Harness} ran slice '{sliceId}' on candidate {candidate}.").ConfigureAwait(true);
+    }
+
+    public async Task<WorkbenchView> RequestApproval(int candidate, CancellationToken ct = default)
+    {
+        var (inner, instance, _) = await CommittedCandidate("RequestApproval", candidate).ConfigureAwait(true);
+        await Check(
+            "RequestApproval",
+            new BuildPassedForHead(inner, instance),
+            new LiveVerifiedForHead(inner, instance),
+            new SelfReviewClean(instance)).ConfigureAwait(true);
+
+        // The candidate is offered to a person when the seats have ended: the approval gate asks for the best-ranked ready one.
+        var ready = (instance with { Status = EngineerSpecialist.Ready, FailureDetail = null }).WithComputedScore();
+        return await SaveCandidate(inner, ready, $"Candidate {candidate} is ready for approval at commit {instance.Commit!.Commit.Value}; a person is asked when the turn ends.").ConfigureAwait(true);
+    }
+
+    public async Task<string> ListFiles(int candidate, string? directory = null, string? filter = null, CancellationToken ct = default)
+    {
+        var (_, _, lease) = await ReadableCandidate("ListFiles", candidate).ConfigureAwait(true);
+        return Confined(State.Inner, State.Inner.Instances[candidate], lease).ListFiles(directory, filter, MaxListedFiles);
+    }
+
+    public async Task<string> ReadFile(int candidate, string path, CancellationToken ct = default)
+    {
+        var (inner, instance, lease) = await ReadableCandidate("ReadFile", candidate).ConfigureAwait(true);
+        return await Confined(inner, instance, lease).ReadFileAsync(path, ct).ConfigureAwait(true);
+    }
+
+    public Task<string> WriteFile(int candidate, string path, string content, CancellationToken ct = default)
+        => Edit("WriteFile", candidate, sandbox => sandbox.WriteFileAsync(path, content, ct));
+
+    public Task<string> ReplaceInFile(int candidate, string path, string oldText, string newText, CancellationToken ct = default)
+        => Edit("ReplaceInFile", candidate, sandbox => sandbox.ReplaceInFileAsync(path, oldText, newText, ct));
+
+    public async Task<string> RoslynSymbols(int candidate, string? filter = null, CancellationToken ct = default)
+    {
+        var (inner, instance, lease) = await ReadableCandidate("RoslynSymbols", candidate).ConfigureAwait(true);
+        return await Confined(inner, instance, lease).InspectRoslynSymbolsAsync(filter, ct).ConfigureAwait(true);
+    }
+
+    public async Task<string> RoslynDiagnostics(int candidate, string? path = null, CancellationToken ct = default)
+    {
+        var (inner, instance, lease) = await ReadableCandidate("RoslynDiagnostics", candidate).ConfigureAwait(true);
+        return await Confined(inner, instance, lease).InspectRoslynDiagnosticsAsync(path, ct).ConfigureAwait(true);
+    }
+
+    public Task<string> RoslynBatchEdit(int candidate, WorkbenchCSharpEdit[] edits, CancellationToken ct = default)
+        => Edit("RoslynBatchEdit", candidate, sandbox => sandbox.ApplyRoslynBatchEditAsync(
+            [.. (edits ?? []).Select(static e => new RoslynBatchEditArg(e.Kind, e.Path, e.TypeName, e.MemberName, e.NamespaceName, e.Source, e.TypeKind, e.BaseTypes))],
+            ct));
+
+    // The seats of this run: one conversation per candidate.
+    private string[] Seats(EngineerRun inner)
+        => [.. Enumerable.Range(0, Math.Max(1, Math.Max(inner.InstanceCount, inner.Instances.Length))).Select(i => EngineerSpecialist.SeatConversation(Id.Brain, Id.Key, i))];
+
+    private Task CheckWorkbench(string operation)
+        => Check(operation, new RunOwnConversationCalls(Context.Caller, Seats(State.Inner)), new RunNotOver(State.IsOver));
+
+    private async Task<(EngineerRun Inner, EngineerInstance Instance, WorkTreeLease Lease)> ReadableCandidate(string operation, int candidate)
+    {
+        await CheckWorkbench(operation).ConfigureAwait(true);
+        var inner = State.Inner;
+        await Check(operation, new CandidateHasWorktree(inner, candidate)).ConfigureAwait(true);
+        var instance = inner.Instances[candidate];
+        return (inner, instance, instance.Lease!);
+    }
+
+    private async Task<(EngineerRun Inner, EngineerInstance Instance, WorkTreeLease Lease)> EditableCandidate(string operation, int candidate)
+    {
+        var candidateState = await ReadableCandidate(operation, candidate).ConfigureAwait(true);
+        await Check(operation, new PlanRatified(candidateState.Inner)).ConfigureAwait(true);
+        return candidateState;
+    }
+
+    private async Task<(EngineerRun Inner, EngineerInstance Instance, WorkTreeLease Lease)> CommittedCandidate(string operation, int candidate)
+    {
+        var candidateState = await EditableCandidate(operation, candidate).ConfigureAwait(true);
+        await Check(operation, new CandidateCommitted(candidateState.Instance)).ConfigureAwait(true);
+        return candidateState;
+    }
+
+    private async Task<string> Edit(string operation, int candidate, Func<ConfinedWorkTreeSandbox, Task<string>> edit)
+    {
+        var (inner, instance, lease) = await EditableCandidate(operation, candidate).ConfigureAwait(true);
+        var sandbox = Confined(inner, instance, lease);
+        var result = await edit(sandbox).ConfigureAwait(true);
+        var touched = sandbox.TouchedFiles.ToArray();
+        if (!touched.SequenceEqual(instance.Touched ?? [], StringComparer.Ordinal))
+        {
+            await SaveCandidate(State.Inner, State.Inner.Instances[candidate] with { Touched = touched }, null).ConfigureAwait(true);
+        }
+
+        return result;
+    }
+
+    private ConfinedWorkTreeSandbox Confined(EngineerRun inner, EngineerInstance instance, WorkTreeLease lease)
+    {
+        var policy = ResolvePolicy(inner.Repository?.Value);
+        var plan = RatifiedOrAuto(inner);
+        string[] owned = [.. EngineerRunPorts.OwnedPaths(plan, plan.CleanupTargets ?? [])];
+        return new ConfinedWorkTreeSandbox(
+            lease.TreePath,
+            policy,
+            roslyn,
+            owned.Length > 0 ? owned : null,
+            new InoCodeOrchestrator(roslyn, policy),
+            instance.Touched);
+    }
+
+    // What the live verifier reads beyond the change: the commit, the brain, the run's trace and, where this host has them, the
+    // trace reader and the screens it audits.
+    private LiveVerificationRequest LiveRequest(string treePath, string goal, string[] changed, string commitSha)
+    {
+        IntoChat.OS.Modules.Apps.Trace.ITraceReader? traceReader = null;
+        IReadOnlyList<(string ScreenName, DigitalBrain.IScreen Screen)>? screens = null;
+        var traceReaderId = IntoChat.OS.Modules.Apps.Trace.ITraceReader.Key(Id.Brain.Value);
+        if (Implements<IntoChat.OS.Modules.Apps.Trace.ITraceReader>(traceReaderId))
+        {
+            traceReader = Context.Get<IntoChat.OS.Modules.Apps.Trace.ITraceReader>(traceReaderId);
+        }
+
+        var tasksScreen = new DigitalBrain.NeuronId(Id.Brain, "app.tasks", "default");
+        if (Implements<DigitalBrain.IScreen>(tasksScreen))
+        {
+            screens = [("app.tasks", Context.Get<DigitalBrain.IScreen>(tasksScreen))];
+        }
+
+        return new LiveVerificationRequest(treePath, goal, changed, commitSha, Id.Brain.Value, State.TraceId, traceReader, screens);
+    }
+
+    private EngineerEditGates EditGates(EngineerRun inner)
+        => new(roslyn, ResolveUiIntrospectorOnGrainTurn(), ResolvePolicy(inner.Repository?.Value));
+
+    private async Task<WorkbenchView> SaveCandidate(EngineerRun inner, EngineerInstance updated, string? note)
+    {
+        var instances = inner.Instances.Select(i => i.InstanceIndex == updated.InstanceIndex ? updated : i).ToArray();
+        var next = inner.WithUpdatedInstances(instances, inner.SelectedInstanceIndex);
+        await Save(State with { Inner = next }, Step(note ?? $"Edited worktree files on candidate {updated.InstanceIndex}.")).ConfigureAwait(true);
+
+        return View(next, note);
+    }
+
+    private FlowStep Step(string detail)
+        => new(Id.ToString(), State.Current ?? "work", StepOutcome.Started, detail);
+
+    private WorkbenchView View(EngineerRun inner, string? note = null)
+        => new(
+            RunId: EffectiveRunId(inner),
+            Goal: inner.Goal,
+            Stage: State.Current ?? State.Status.ToString(),
+            PlanRatified: inner.RatifiedPlan is { Ratified: true },
+            RequiresRatification: inner.RequirePlanRatification,
+            Slices: inner.RatifiedPlan?.Slices ?? inner.Plan?.Slices ?? [],
+            Candidates:
+            [
+                .. inner.Instances.Select(i => new WorkbenchCandidate(
+                    i.InstanceIndex,
+                    i.Lease?.BranchName,
+                    i.Commit?.Commit.Value,
+                    i.Commit?.ChangedFiles.Select(static f => f.Value).ToArray() ?? [],
+                    i.Build?.Succeeded,
+                    i.Live?.Succeeded,
+                    i.SelfReview is { } review ? !review.HasBlocking : null,
+                    i.FailureDetail)),
+            ],
+            SkippedGates: [.. inner.Verification.SkippedGates],
+            ApprovalPlanId: inner.Approval?.PlanId,
+            Note: note);
+}

@@ -4,22 +4,20 @@ using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
 
-// The engineering harnesses this installation can run, keyed by the EngineeringHarnessKind each one declares, so a harness
-// can never sit under a key that disagrees with its own kind. The built-in harnesses come first; a harness registered as
-// IEngineeringHarness replaces the built-in of its kind (a host or a fact supplying its own). Every engineering run, in a
-// flow or on a Paired PC, asks this registry for the kind it was started with.
+// The external engineering harnesses (claude and codex CLIs) this installation can run behind the workbench's RunExternalHarness, keyed by the EngineeringHarnessKind each one declares, so a harness
+// can never sit under a key that disagrees with its own kind. The built-in CLI harnesses come first; a harness registered as
+// IEngineeringHarness replaces the built-in of its kind (a host or a fact supplying its own). The InoNative kind is the @engineer specialist
+// itself, so it has no harness here unless a host registers one.
 internal sealed class EngineeringHarnesses
 {
     private readonly Dictionary<EngineeringHarnessKind, IEngineeringHarness> _byKind = [];
 
     public EngineeringHarnesses(
-        InoNativeHarness native,
         IWorktreeRoslyn roslyn,
         IEnumerable<IEngineeringHarness> registered,
         IConfinedProcessRunner? confinedRunner = null,
         IConfiguration? configuration = null)
         : this([
-            native,
             new ExternalCliHarness(EngineeringHarnessKind.ClaudeCli, confinedRunner, roslyn, configuration: configuration),
             new ExternalCliHarness(EngineeringHarnessKind.CodexCli, confinedRunner, roslyn, configuration: configuration),
             .. registered,

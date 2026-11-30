@@ -20,8 +20,18 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
 
-internal sealed partial class InoNativeHarness
+internal sealed record InoHydratedBrainSnapshot(
+    string CompactContext,
+    string? MatchedProjectBriefKey,
+    int ByteCount);
+
+// The brain context an engineering run reads before it seats @engineer (working memory, the matching project brief, the UI state
+// graph, knowledge) in under 3KB, and the session-journal milestone it writes at the approval gate and after publishing.
+internal static class EngineerBrainContext
 {
+    public const int MaxHydratedContextBytes = 2_900;
+    public const string KnowledgeStoreKey = "memory";
+
     internal static async Task<InoHydratedBrainSnapshot> HydrateBrainContextAsync(
         BrainId? brain,
         string repositoryId,
@@ -157,39 +167,6 @@ internal sealed partial class InoNativeHarness
     }
 
 
-    // Brain context comes from what the host injected, else from the brain's own neurons through the proxies.
-    private IWorkingMemory? ResolveWorkingMemory(BrainId? brain)
-        => workingMemory ?? FromBrain(brain, b => proxies!.Get<IWorkingMemory>(IWorkingMemory.NeuronIdOf(b)), "working memory is not hosted here");
-
-    private ISessionJournal? ResolveSessionJournal(BrainId? brain)
-        => sessionJournal ?? FromBrain(brain, b => proxies!.Get<ISessionJournal>(ISessionJournal.NeuronIdOf(b)), "session journal is not hosted here");
-
-    private IUiIntrospector? ResolveUiIntrospector(BrainId? brain)
-        => uiIntrospector ?? FromBrain(brain, b => proxies!.Get<IUiIntrospector>(IUiIntrospector.NeuronIdOf(b)), "optional ui introspector is not hosted here");
-
-    private IKnowledgeStore? ResolveKnowledgeStore(BrainId? brain)
-        => knowledgeStore ?? FromBrain(brain, b => proxies!.Get<IKnowledgeStore>(new NeuronId(b, "ai.knowledge-store", KnowledgeStoreKey)), "optional knowledge store is not hosted here");
-
-    // The introspector and knowledge store are optional brain context: a host that does not run their module
-    // (an in-process TestOS refuses an unregistered type at Get) leaves the harness without them.
-    private T? FromBrain<T>(BrainId? brain, Func<BrainId, T> get, string what) where T : class
-    {
-        if (brain is not { } b || proxies is null)
-        {
-            return null;
-        }
-
-        try
-        {
-            return get(b);
-        }
-        catch (InvalidOperationException error)
-        {
-            _logger.LogSwallowed(error, what);
-            return null;
-        }
-    }
-
     internal static ContextBriefSummary? SelectMatchingProjectBrief(
         IReadOnlyList<ContextBriefSummary>? briefs,
         string repositoryId,
@@ -234,14 +211,6 @@ internal sealed partial class InoNativeHarness
 
         return briefs.FirstOrDefault(static b => string.Equals(b.Category, "project", StringComparison.OrdinalIgnoreCase))
             ?? briefs[0];
-    }
-
-    private static OperationProgressed[] SnapshotProgress(List<OperationProgressed> events, Lock gate)
-    {
-        lock (gate)
-        {
-            return [.. events];
-        }
     }
 
     internal static string CollapseSingleLine(string text, int maxChars)

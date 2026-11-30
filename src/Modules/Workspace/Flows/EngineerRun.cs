@@ -26,7 +26,9 @@ internal sealed record EngineerInstance(
     EngineerTaskSlice[]? Slices = null,
     string[]? DeletedFiles = null,
     SelfReviewReport? SelfReview = null,
-    int SelfReviewRepairAttempts = 0)
+    int SelfReviewRepairAttempts = 0,
+    string[]? Touched = null,
+    int FailedBuilds = 0)
 {
     [JsonIgnore]
     public string EffectiveStrategy => string.IsNullOrWhiteSpace(Strategy)
@@ -96,7 +98,11 @@ internal sealed record EngineerRun
         EngineerTaskSlice[]? requestedSlices = null,
         string? circleBrainId = null,
         string? matchedProjectBriefKey = null,
-        EngineerVerificationPolicy? verification = null)
+        EngineerVerificationPolicy? verification = null,
+        string[]? seatRunIds = null,
+        int[]? escalatedCandidates = null,
+        string? workFailure = null,
+        bool pauseAtApprovalGate = false)
     {
         RunId = runId ?? string.Empty;
         Repository = repository;
@@ -118,6 +124,10 @@ internal sealed record EngineerRun
         CircleBrainId = string.IsNullOrWhiteSpace(circleBrainId) ? null : circleBrainId.Trim();
         MatchedProjectBriefKey = string.IsNullOrWhiteSpace(matchedProjectBriefKey) ? null : matchedProjectBriefKey.Trim();
         Verification = verification ?? EngineerVerificationPolicy.Full;
+        SeatRunIds = seatRunIds ?? [];
+        EscalatedCandidates = escalatedCandidates ?? [];
+        WorkFailure = workFailure;
+        PauseAtApprovalGate = pauseAtApprovalGate;
     }
 
     public string RunId { get; private init; } = string.Empty;
@@ -161,6 +171,18 @@ internal sealed record EngineerRun
     // The gates this run passes. A run stored before the policy existed has none recorded and passes every gate.
     public EngineerVerificationPolicy Verification { get; private init; } = EngineerVerificationPolicy.Full;
 
+    // The conversation run each candidate's @engineer seat was last said to, by candidate index; empty before the work step seats.
+    public string[] SeatRunIds { get; private init; } = [];
+
+    // The candidates already reseated once on the frontier model.
+    public int[] EscalatedCandidates { get; private init; } = [];
+
+    // Why the work ended with no candidate ready for approval; the approval gate fails the run with it.
+    public string? WorkFailure { get; private init; }
+
+    // A Paired-PC run stops at the approval gate: it raises no confirmation there, and Cloud publishes.
+    public bool PauseAtApprovalGate { get; private init; }
+
     [JsonIgnore]
     public int SelectedCandidateIndex => SelectedInstanceIndex;
 
@@ -184,7 +206,8 @@ internal sealed record EngineerRun
         string[]? cleanupTargets = null,
         EngineerTaskSlice[]? slices = null,
         string? circleBrainId = null,
-        EngineerVerificationPolicy? verification = null)
+        EngineerVerificationPolicy? verification = null,
+        bool pauseAtApprovalGate = false)
     {
         ArgumentNullException.ThrowIfNull(repository);
         ArgumentException.ThrowIfNullOrWhiteSpace(goal);
@@ -214,6 +237,7 @@ internal sealed record EngineerRun
             RequestedSlices = slices,
             CircleBrainId = string.IsNullOrWhiteSpace(circleBrainId) ? null : circleBrainId.Trim(),
             Verification = verification ?? EngineerVerificationPolicy.Full,
+            PauseAtApprovalGate = pauseAtApprovalGate,
         };
     }
 
@@ -247,7 +271,8 @@ internal sealed record EngineerRun
             // The payload chooses the gates; who switched one off is stamped by the flow from its caller.
             new EngineerVerificationPolicy(
                 untrusted.Verification?.BuildAndTest ?? true,
-                untrusted.Verification?.LiveVerify ?? true));
+                untrusted.Verification?.LiveVerify ?? true),
+            untrusted.PauseAtApprovalGate ?? false);
     }
 
     // Records who switched a gate off. A run with every gate on records nobody.
@@ -419,16 +444,23 @@ internal sealed record EngineerRun
         };
     }
 
+    public EngineerRun WithSeatRun(int candidate, string runId)
+    {
+        var runs = SeatRunIds.Length > candidate ? [.. SeatRunIds] : SeatRunIds.Concat(Enumerable.Repeat(string.Empty, candidate + 1 - SeatRunIds.Length)).ToArray();
+        runs[candidate] = runId;
+        return this with { SeatRunIds = runs };
+    }
+
+    public EngineerRun WithEscalated(int candidate)
+        => EscalatedCandidates.Contains(candidate) ? this : this with { EscalatedCandidates = [.. EscalatedCandidates, candidate] };
+
+    public EngineerRun WithWorkFailure(string failure) => this with { WorkFailure = failure };
+
     public EngineerRun WithMatchedProjectBrief(string? briefKey)
         => string.IsNullOrWhiteSpace(briefKey) ? this : this with { MatchedProjectBriefKey = briefKey.Trim() };
 
     public EngineerRun WithLeases(string runId, IReadOnlyList<WorkTreeLease> leases)
     {
-        if (Plan is null)
-        {
-            throw new InvalidOperationException("Cannot attach worktree leases before brainstorm-and-plan completes.");
-        }
-
         ArgumentException.ThrowIfNullOrWhiteSpace(runId);
         ArgumentNullException.ThrowIfNull(leases);
         if (leases.Count == 0)
@@ -663,7 +695,8 @@ internal sealed record EngineerRun
         string[]? CleanupTargets = null,
         EngineerTaskSlice[]? Slices = null,
         string? CircleBrainId = null,
-        VerificationPayload? Verification = null);
+        VerificationPayload? Verification = null,
+        bool? PauseAtApprovalGate = null);
 
     private sealed record VerificationPayload(bool? BuildAndTest = null, bool? LiveVerify = null);
 }

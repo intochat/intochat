@@ -341,3 +341,10 @@ internal sealed class EngineeringCommands(IConfinedProcessRunner runner, ILogger
     private static StringComparer PathComparer
         => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 }
+
+internal static class EngineerTelemetry
+{
+    public const string SourceName = "IntoChat.OS.Engineer";
+
+    public static readonly System.Diagnostics.ActivitySource Source = new(SourceName);
+}

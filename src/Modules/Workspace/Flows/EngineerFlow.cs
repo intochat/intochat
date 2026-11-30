@@ -4,29 +4,31 @@ using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
 using DigitalBrain.Log;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps.Flows.Rules;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Flows;
 
 /// <summary>
-/// Autonomous multi-stage engineering durable flow (<c>flow.engineer</c>) orchestrating 1..N isolated worktrees
-/// across brainstorm/plan, optional human plan ratification, worktree preparation, 2-level parallel InoNative
-/// (or optional CLI) slice execution, build/test, live verification, deterministic candidate scoring/ranking,
-/// human candidate promotion, SessionJournal writeback, and SHA-bound human approval before branch push, draft PR, and cleanup.
+/// One engineering run (<c>flow.engineer</c>) across 1..N isolated worktrees, worked by the Engineer specialist on the shared agent
+/// engine. <c>work</c> drafts the plan (a person may have to ratify it), prepares the worktrees and seats <c>@engineer</c> on one
+/// conversation per candidate, one after another; the seats work through the run's workbench, whose rules are the gates.
+/// <c>approval-gate</c> asks a person to approve the best-ranked ready candidate's commit, bound to its SHA; <c>publish</c> pushes,
+/// opens the draft PR and cleans the worktrees once that exact commit is approved.
 /// </summary>
 [DigitalBrain.Neurons.Neuron(Alias)]
 // The collaborators the host must provide come first. The optional ones are brain context a host may inject; without
 // them the flow asks the brain's own neurons on its turn.
-internal sealed class EngineerFlow(
+internal sealed partial class EngineerFlow(
     IWorkTree workTree,
     IEngineerPlanner planner,
     WorkspaceSandboxRouter sandboxes,
@@ -40,27 +42,34 @@ internal sealed class EngineerFlow(
     IUiIntrospector? uiIntrospector = null,
     IKnowledgeStore? knowledgeStore = null,
     ISessionJournal? sessionJournal = null,
-    IRoslyn? diffReviewer = null) : Flow<EngineerRun>, IFlowStarter, IEngineerFlow
+    IRoslyn? diffReviewer = null,
+    IModelRoleClients? modelRoles = null,
+    EngineerSpecialistOptions? specialistOptions = null,
+    AgentStepOptions? agentOptions = null) : Flow<EngineerRun>, IFlowStarter, IEngineerFlow
 {
     public const string Alias = IEngineerRuns.EngineerFlow;
     public const string ConfirmationKind = "engineer.publish";
     public const int MaxBuildRepairRounds = 3;
     public const int MaxSelfReviewRepairRounds = 3;
+    public const string Work = "work";
+    public const string ApprovalGate = "approval-gate";
+    public const string PublishStep = "publish";
+    public const string FrontierEscalationPhase = "frontier-escalation";
     private const string PlanPrefix = "app:engineer";
+    private const string SeatId = "engineer";
 
-    public static readonly TimeSpan ApprovalWindow = EngineerPipelineStages.DefaultApprovalWindow;
-
-    // How long a run waits at live-verify before it looks again for a live environment.
-    public static readonly TimeSpan LiveEnvironmentRecheck = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan ApprovalWindow = EngineerRunPorts.DefaultApprovalWindow;
 
     public const string LiveVerifyNotAvailableReason =
         "live-verify not available: no live environment is configured on this installation (no candidate verifier and no live endpoint), so the change was NOT live-verified; build-and-test still gated it and a person still approves it.";
 
-    public static readonly string[] Names = EngineerPipelineStages.Names;
+    public static readonly string[] Names = [Work, ApprovalGate, PublishStep];
 
-    internal static readonly JsonSerializerOptions Json = EngineerPipelineStages.Json;
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly ILogger ConsoleLogger = OsConsoleLog.For<EngineerFlow>();
+
+    private EngineerSpecialistOptions Options => specialistOptions ?? new EngineerSpecialistOptions();
 
     protected override IReadOnlyList<string> Steps => Names;
 
@@ -81,17 +90,34 @@ internal sealed class EngineerFlow(
         await Start(title, owner, parentFlowId, run).ConfigureAwait(true);
     }
 
-    public Task<FlowHead> Head() => Task.FromResult(EngineerPipelineStages.BuildHead(
-        Names,
+    public Task<FlowHead> Head() => Task.FromResult(new FlowHead(
+        [.. Names],
         State.Owner,
         State.TraceId,
         State.ParentFlowId,
         State.Started,
-        State.Inner,
+        JsonSerializer.Serialize(State.Inner, Json),
         State.Title,
         State.Status,
-        State.Done,
-        State.Ended));
+        [.. State.Done],
+        State.Ended,
+        null));
+
+    // A run stored under the nine-stage pipeline is mapped onto work/approval-gate/publish before anything else runs.
+    protected override async Task OnActivate(CancellationToken cancellationToken)
+    {
+        if (EngineerStepMapping.Map(State) is { } mapped)
+        {
+            await Save(mapped, new FlowStep(Id.ToString(), mapped.Current ?? mapped.Waiting?.Step ?? Work, StepOutcome.Started, EngineerStepMapping.Note)).ConfigureAwait(true);
+        }
+
+        for (var candidate = 0; candidate < Math.Max(1, State.Inner.InstanceCount); candidate++)
+        {
+            await Context.Wires.Ensure<ConversationChanged>(SeatNeuron(candidate)).ConfigureAwait(true);
+        }
+
+        await base.OnActivate(cancellationToken).ConfigureAwait(true);
+    }
 
     public async Task RatifyPlan(
         string[]? approvedCleanupTargets = null,
@@ -149,13 +175,21 @@ internal sealed class EngineerFlow(
             State with { Inner = nextInner },
             new FlowStep(
                 Id.ToString(),
-                "brainstorm-and-plan",
+                Work,
                 StepOutcome.Started,
                 string.Create(CultureInfo.InvariantCulture, $"Ratified plan ({effectiveSlices.Length} slice(s), {effectiveCleanup.Length} cleanup target(s))."))).ConfigureAwait(true);
 
-        if (State is { Status: FlowStatus.Waiting, Waiting: { Step: "brainstorm-and-plan", Reason: WaitReason.External } })
+        // A run waiting for the ratification now has its plan: the worktrees are prepared and the first seat is said the goal; a
+        // seat that already worked is told to continue.
+        if (State is { Status: FlowStatus.Waiting, Waiting: { Step: Work, Reason: WaitReason.External } waiting })
         {
-            await Resume("brainstorm-and-plan", WaitOutcome.Approved, ratified.RatifiedBy).ConfigureAwait(true);
+            var prepared = await PrepareWorktreesAsync(State.Inner, CancellationToken.None).ConfigureAwait(true);
+            var seated = prepared.SeatRunIds.Length == 0
+                ? await SayToSeat(prepared, 0, GoalPrompt(prepared, 0)).ConfigureAwait(true)
+                : await SayToSeat(prepared, prepared.SeatRunIds.Length - 1, "The plan was ratified by a person. Continue the work.").ConfigureAwait(true);
+            await Save(
+                State with { Inner = seated, Waiting = waiting with { ConfirmationPlanId = $"engineer:seats:{EffectiveRunId(seated)}" } },
+                new FlowSubject(Id.ToString(), SubjectOf(seated))).ConfigureAwait(true);
         }
     }
 
@@ -171,7 +205,7 @@ internal sealed class EngineerFlow(
         var winner = nextInner.SelectedInstance
             ?? throw new InvalidOperationException($"Candidate index {candidateIndex} is unavailable.");
 
-        if (State is { Status: FlowStatus.Waiting, Waiting: { Step: "approval-gate", Reason: WaitReason.Approval } waiting })
+        if (State is { Status: FlowStatus.Waiting, Waiting: { Step: ApprovalGate, Reason: WaitReason.Approval } waiting })
         {
             var verifiedCommit = winner.Commit
                 ?? throw new InvalidOperationException($"Candidate w{candidateIndex + 1} has no verified CommitSha.");
@@ -203,10 +237,10 @@ internal sealed class EngineerFlow(
                 return;
             }
 
-            EngineerPipelineStages.EnsureCardAcceptsDiff(
+            EngineerRunPorts.EnsureCardAcceptsDiff(
                 nextInner.ToSelectedChange,
                 verifiedCommit,
-                "approval-gate");
+                ApprovalGate);
 
             var now = Context.Time.GetUtcNow();
             var expires = waiting.Expires ?? now.Add(ApprovalWindow);
@@ -217,7 +251,7 @@ internal sealed class EngineerFlow(
 
             var newPlanId = existingOutcome is null && !string.Equals(basePlanId, previousPlanId, StringComparison.Ordinal)
                 ? basePlanId
-                : EngineerPipelineStages.BuildPlanId(
+                : EngineerRunPorts.BuildPlanId(
                     string.Create(CultureInfo.InvariantCulture, $"{PlanPrefix}:r{Math.Max(1, nextInner.ApprovalRevision)}"),
                     runId,
                     verifiedCommit.Commit.Value);
@@ -226,7 +260,7 @@ internal sealed class EngineerFlow(
             var nextWaiting = waiting with { ConfirmationPlanId = newPlanId, Expires = expires };
             var signals = new List<Signal>
             {
-                new FlowWaiting(Id.ToString(), "approval-gate", WaitReason.Approval, newPlanId),
+                new FlowWaiting(Id.ToString(), ApprovalGate, WaitReason.Approval, newPlanId),
             };
             if (winner.Lease is { } winnerLease)
             {
@@ -242,7 +276,7 @@ internal sealed class EngineerFlow(
             }
 
             var remainingWindow = expires > now ? expires - now : TimeSpan.FromSeconds(1);
-            var remintedPlan = PlanFor("approval-gate", nextInner) with
+            var remintedPlan = PlanFor(ApprovalGate, nextInner) with
             {
                 Id = newPlanId,
                 Expiry = remainingWindow,
@@ -258,49 +292,11 @@ internal sealed class EngineerFlow(
 
         Signal updateSignal = winner.Lease is { } selectedLease
             ? new FlowSubject(Id.ToString(), $"{selectedLease.RepositoryId}:{selectedLease.BranchName}")
-            : new FlowStep(Id.ToString(), State.Current ?? "implement-tasks", StepOutcome.Started, string.Create(CultureInfo.InvariantCulture, $"Selected candidate w{candidateIndex + 1}."));
+            : new FlowStep(Id.ToString(), State.Current ?? Work, StepOutcome.Started, string.Create(CultureInfo.InvariantCulture, $"Selected candidate w{candidateIndex + 1}."));
 
         await Save(State with { Inner = nextInner }, updateSignal).ConfigureAwait(true);
     }
 
-    protected override async Task<StepResult<EngineerRun>> Run(string step, EngineerRun inner, CancellationToken ct)
-    {
-        try
-        {
-            return step switch
-            {
-                "brainstorm-and-plan" => await BrainstormAndPlanStepAsync(inner, ct).ConfigureAwait(true),
-                "prepare-worktree" => await PrepareWorktreeStepAsync(inner, ct).ConfigureAwait(true),
-                "implement-tasks" => await ImplementTasksStepAsync(inner, ct).ConfigureAwait(true),
-                "build-and-test" => await BuildAndTestStepAsync(inner, ct).ConfigureAwait(true),
-                "live-verify" => await LiveVerifyStepAsync(inner, ct).ConfigureAwait(true),
-                "approval-gate" => await ApprovalGateStepAsync(step, inner, ct).ConfigureAwait(true),
-                "push" => await PushStepAsync(inner, ct).ConfigureAwait(true),
-                "pr" => await PullRequestStepAsync(inner, ct).ConfigureAwait(true),
-                "clean" => await CleanStepAsync(inner, ct).ConfigureAwait(true),
-                _ => throw new FlowFailed(step, $"Unknown EngineerFlow step '{step}'."),
-            };
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException && !Context.Interrupts(ex))
-        {
-            var activeLeases = inner.Instances
-                .Select(static i => i.Lease)
-                .OfType<WorkTreeLease>()
-                .ToArray();
-            await EngineerPipelineStages.CleanupFailedLeasesBestEffortAsync(
-                workTree,
-                activeLeases,
-                inner.Publication?.Cleaned == true,
-                ConsoleLogger).ConfigureAwait(true);
-
-            if (ex is FlowFailed)
-            {
-                throw;
-            }
-
-            throw new FlowFailed(step, ex.Message);
-        }
-    }
 
     protected override ConfirmationPlan PlanFor(string step, EngineerRun inner)
     {
@@ -312,7 +308,7 @@ internal sealed class EngineerFlow(
             ? existing
             : BuildPlanId(EffectiveRunId(inner), verifiedCommit.Value);
 
-        var plan = EngineerPipelineStages.BuildConfirmationPlan(
+        var plan = EngineerRunPorts.BuildConfirmationPlan(
             planId,
             ConfirmationKind,
             "Discard Worktrees",
@@ -325,210 +321,6 @@ internal sealed class EngineerFlow(
         return inner.Verification.LeavesUnchecked ? plan with { Body = inner.Verification.Describe() + "\n\n" + plan.Body } : plan;
     }
 
-    // A gate the run's policy switches off is done as a skipped step: journaled with the reason, never run.
-    private static StepResult<EngineerRun>? SkippedByPolicy(string gate, EngineerRun inner)
-        => inner.Verification.Runs(gate)
-            ? null
-            : new StepResult<EngineerRun>(
-                inner,
-                Disposition: StepDisposition.Skip,
-                Reason: $"{gate} switched off by {inner.Verification.SkippedBy ?? "the starter"} when the run was started; this gate did not run.");
-
-    public static string BuildPlanId(string runId, string commitSha)
-        => EngineerPipelineStages.BuildPlanId(PlanPrefix, runId, commitSha);
-
-    private async Task<StepResult<EngineerRun>> BrainstormAndPlanStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        if (inner.Repository is null)
-        {
-            throw new FlowFailed("brainstorm-and-plan", "Repository id is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(inner.Goal))
-        {
-            throw new FlowFailed("brainstorm-and-plan", "Goal description is required.");
-        }
-
-        var policy = ResolvePolicy(inner.Repository.Value);
-        if (inner.Plan is not null && inner.RatifiedPlan is { Ratified: true } && inner.Plan.Validate(policy.MaxChangedFiles) is null)
-        {
-            return inner.Advance();
-        }
-
-        EngineerTaskPlan plan;
-        if (inner.Plan is not null && inner.Plan.Validate(policy.MaxChangedFiles) is null)
-        {
-            plan = inner.Plan;
-        }
-        else
-        {
-            var activePlanner = planner;
-            var allowed = policy.AllowedExtensions.Order(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (activePlanner is EngineerPlanner stagePlanner)
-            {
-                var wm = ResolveWorkingMemoryOnGrainTurn();
-                var preHydratedMemory = await stagePlanner.HydrateMemoryBriefAsync(
-                    inner.Repository.Value,
-                    inner.Goal,
-                    Id.Brain,
-                    wm,
-                    ct).ConfigureAwait(true);
-                var brainId = Id.Brain;
-                plan = await Task.Run(
-                    () => stagePlanner.PlanWithContextAsync(
-                        inner.Repository.Value,
-                        inner.Goal,
-                        allowed,
-                        policy.MaxChangedFiles,
-                        brainId,
-                        workTree,
-                        roslyn,
-                        workingMemoryOverride: null,
-                        preHydratedMemory: preHydratedMemory,
-                        repositoryPathOverride: null,
-                        ct),
-                    ct).ConfigureAwait(true);
-            }
-            else
-            {
-                plan = await Task.Run(
-                    () => activePlanner.PlanAsync(inner.Repository.Value, inner.Goal, allowed, policy.MaxChangedFiles, ct),
-                    ct).ConfigureAwait(true);
-            }
-        }
-
-        var slices = inner.RequestedSlices is { Length: > 0 }
-            ? inner.RequestedSlices
-            : plan.Slices is { Length: > 0 }
-                ? plan.Slices
-                : EngineerTaskSlices.FromTaskPlan(plan);
-        var cleanupTargets = MergeCleanupTargets(inner.RequestedCleanupTargets, plan.CleanupTargets, slices, policy.MaxChangedFiles);
-
-        var disjointRule = new NoOverlappingFileSlices(slices);
-        if (disjointRule.Broken)
-        {
-            throw new FlowFailed("brainstorm-and-plan", $"{disjointRule.Name}: {disjointRule.Message}");
-        }
-
-        var enrichedPlan = plan with
-        {
-            CleanupTargets = cleanupTargets,
-            Slices = slices,
-        };
-        if (enrichedPlan.Validate(policy.MaxChangedFiles) is { } validationError)
-        {
-            throw new FlowFailed("brainstorm-and-plan", validationError);
-        }
-
-        if (inner.RequirePlanRatification && inner.RatifiedPlan is not { Ratified: true })
-        {
-            var draft = new RatifiedPlan(
-                Goal: inner.Goal,
-                ArchitectureSummary: enrichedPlan.ArchitectureSummary,
-                CleanupTargets: cleanupTargets,
-                Slices: slices,
-                Ratified: false,
-                RatifiedBy: null,
-                RatifiedAt: null,
-                Harness: inner.Harness,
-                CodeGraphDigest: enrichedPlan.CodeGraphDigest);
-            var waitingInner = inner.WithPlan(enrichedPlan).WithDraftPlan(draft);
-            var ratifyWaitId = $"plan:ratify:{EffectiveRunId(waitingInner)}";
-            return new StepResult<EngineerRun>(
-                waitingInner,
-                new Waiting("brainstorm-and-plan", WaitReason.External, null, ratifyWaitId),
-                Disposition: StepDisposition.Wait);
-        }
-
-        var autoRatified = new RatifiedPlan(
-            Goal: inner.Goal,
-            ArchitectureSummary: enrichedPlan.ArchitectureSummary,
-            CleanupTargets: cleanupTargets,
-            Slices: slices,
-            Ratified: true,
-            RatifiedBy: "auto",
-            RatifiedAt: Context.Time.GetUtcNow(),
-            Harness: inner.Harness,
-            CodeGraphDigest: enrichedPlan.CodeGraphDigest);
-
-        return inner.WithPlan(enrichedPlan).WithRatifiedPlan(autoRatified).Advance();
-    }
-
-    private async Task<StepResult<EngineerRun>> PrepareWorktreeStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        if (inner.Plan is null)
-        {
-            throw new FlowFailed("prepare-worktree", "EngineerTaskPlan is required before preparing worktrees.");
-        }
-
-        var runId = EffectiveRunId(inner);
-        var existingLeases = inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().ToArray();
-        var (leases, subject) = await EngineerPipelineStages.PrepareWorktreesAsync(
-            workTree,
-            inner.Repository,
-            inner.Goal,
-            runId,
-            inner.InstanceCount,
-            inner.RequestedBaseBranch,
-            existingLeases,
-            Id.ToString(),
-            "prepare-worktree",
-            ct,
-            inner.RequestedBackend).ConfigureAwait(true);
-
-        return inner.WithLeases(runId, leases).Advance(subject);
-    }
-
-    private async Task<StepResult<EngineerRun>> ImplementTasksStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        _ = inner.Plan ?? throw new FlowFailed("implement-tasks", "EngineerTaskPlan is missing.");
-        if (inner.Instances.Length == 0)
-        {
-            throw new FlowFailed("implement-tasks", "No prepared worktree instances available.");
-        }
-
-        var ratifiedPlan = RatifiedOrAuto(inner);
-        var disjointRule = new NoOverlappingFileSlices(ratifiedPlan.Slices);
-        if (disjointRule.Broken)
-        {
-            throw new FlowFailed("implement-tasks", $"{disjointRule.Name}: {disjointRule.Message}");
-        }
-
-        // Pre-Flight Brain Hydration ONCE per mission on the grain turn, shared across all worktrees & slices!
-        var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
-        var run = InstanceRun(inner, ratifiedPlan, hydratedSnapshot);
-        var instanceRuns = inner.Instances.Select(instance => Task.Run(
-            async () =>
-            {
-                var lease = instance.Lease ?? throw new InvalidOperationException($"WorkTreeLease missing on instance {instance.InstanceIndex}.");
-                await WorkTreeService.VerifyTripleGitLockAsync(lease, ct).ConfigureAwait(true);
-                return await EngineerPipelineStages.ImplementAsync(run, instance, ct).ConfigureAwait(true);
-            },
-            ct)).ToArray();
-
-        var completedInstances = await Task.WhenAll(instanceRuns).ConfigureAwait(true);
-        if (completedInstances.All(static i => i.Commit is null || string.Equals(i.Status, "failed", StringComparison.Ordinal)))
-        {
-            var reason = completedInstances.Select(static i => i.FailureDetail).FirstOrDefault(static d => !string.IsNullOrWhiteSpace(d))
-                ?? "All worktree instances failed during implement-tasks.";
-            throw new FlowFailed("implement-tasks", reason);
-        }
-
-        var nextSelected = EngineerRun.SelectDefaultWinnerIndex(completedInstances);
-        var updated = inner
-            .WithMatchedProjectBrief(hydratedSnapshot.MatchedProjectBriefKey)
-            .WithUpdatedInstances(completedInstances, nextSelected);
-
-        if (updated.SelectedInstance?.Commit is { } selectedCommit)
-        {
-            EngineerPipelineStages.EnsureCardAcceptsDiff(
-                updated.ToSelectedChange,
-                selectedCommit,
-                "implement-tasks");
-        }
-
-        return updated.Advance();
-    }
 
     private ChangePolicy ResolvePolicy(string? repositoryId)
         => changePolicy ?? ChangePolicy.ForRepository(repositoryId);
@@ -634,13 +426,13 @@ internal sealed class EngineerFlow(
         => Implements<T>(id) ? Context.Get<T>(id) : null;
 
     private Task<InoHydratedBrainSnapshot> HydrateMissionBrainSnapshotAsync(EngineerRun inner, CancellationToken ct)
-        => InoNativeHarness.HydrateBrainContextAsync(
+        => EngineerBrainContext.HydrateBrainContextAsync(
             Id.Brain,
             inner.Repository?.Value ?? "os",
             inner.Goal,
             ResolveWorkingMemoryOnGrainTurn(),
             ResolveUiIntrospectorOnGrainTurn(),
-            knowledgeStore ?? OwnNeuron<IKnowledgeStore>(new NeuronId(Id.Brain, "ai.knowledge-store", InoNativeHarness.KnowledgeStoreKey)),
+            knowledgeStore ?? OwnNeuron<IKnowledgeStore>(new NeuronId(Id.Brain, "ai.knowledge-store", EngineerBrainContext.KnowledgeStoreKey)),
             ConsoleLogger,
             ct);
 
@@ -657,7 +449,7 @@ internal sealed class EngineerFlow(
             return;
         }
 
-        await InoNativeHarness.RecordMilestoneBestEffortAsync(
+        await EngineerBrainContext.RecordMilestoneBestEffortAsync(
             journal,
             Id.ToString(),
             inner.Goal,
@@ -669,184 +461,6 @@ internal sealed class EngineerFlow(
             ConsoleLogger).ConfigureAwait(true);
     }
 
-    private async Task<StepResult<EngineerRun>> BuildAndTestStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        if (SkippedByPolicy(EngineerVerificationPolicy.BuildAndTestGate, inner) is { } skipped)
-        {
-            return skipped;
-        }
-
-        var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
-        var run = InstanceRun(inner, RatifiedOrAuto(inner), hydratedSnapshot);
-        var tasks = inner.Instances.Select(instance => Task.Run(
-            () => EngineerPipelineStages.BuildAndRepairAsync(run, instance, sandboxes, ct),
-            ct)).ToArray();
-
-        var results = await Task.WhenAll(tasks).ConfigureAwait(true);
-        var passing = results.Where(static i => i.Build is { Succeeded: true } && i.Commit is not null).ToArray();
-        if (passing.Length == 0)
-        {
-            var detail = results.Select(static i => i.FailureDetail).FirstOrDefault(static d => !string.IsNullOrWhiteSpace(d))
-                ?? "All worktree instances failed build-and-test verification.";
-            throw new FlowFailed("build-and-test", detail);
-        }
-
-        var nextWinner = EngineerRun.SelectDefaultWinnerIndex(results);
-        return inner.WithUpdatedInstances(results, nextWinner).Advance();
-    }
-
-    private async Task<StepResult<EngineerRun>> LiveVerifyStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        if (SkippedByPolicy(EngineerVerificationPolicy.LiveVerifyGate, inner) is { } skipped)
-        {
-            return skipped;
-        }
-
-        var verifier = liveVerifier;
-        if (verifier is ILiveEnvironment { Configured: false })
-        {
-            // Nothing is configured to check against on this installation. The run records that, which is neither a pass nor a
-            // person's skip, and goes on to the approval, where the person reads it first. The verifier is not called. A run
-            // that was parked here before this rule takes this path at its next recheck or resume.
-            return new StepResult<EngineerRun>(
-                inner.WithLiveVerifyNotAvailable(),
-                Disposition: StepDisposition.Skip,
-                Reason: LiveVerifyNotAvailableReason);
-        }
-
-        var liveContext = BuildLiveVerificationContext();
-        var unchecked_ = 0;
-        var liveTasks = inner.Instances.Select(async instance =>
-        {
-            if (!inner.BuildGatePassed(instance) || instance.Commit is null || instance.Lease is null)
-            {
-                return instance.WithComputedScore();
-            }
-
-            if (instance.Live is { Succeeded: true })
-            {
-                return instance.WithComputedScore();
-            }
-
-            var changedPaths = instance.Commit.ChangedFiles.Select(static f => f.Value).ToArray();
-            var instanceLiveContext = liveContext with { WorktreePath = instance.Lease.TreePath, Goal = inner.Goal, ChangedFiles = changedPaths, CommitSha = instance.Commit.Commit.Value, BrainId = Id.Brain.Value };
-            var report = await Task.Run(() => verifier.VerifyLiveAsync(instanceLiveContext, ct), ct).ConfigureAwait(true);
-            if (EngineerLiveVerifier.EnvironmentMissing(report))
-            {
-                // Not checked is not failed: the candidate keeps its state and is checked when there is something to check against.
-                Interlocked.Increment(ref unchecked_);
-                return instance.WithComputedScore();
-            }
-
-            return (instance with
-            {
-                Live = report,
-                Status = report.Succeeded ? "verified" : "failed",
-                FailureDetail = report.Succeeded ? null : report.Summary,
-            }).WithComputedScore();
-        }).ToArray();
-
-        var results = await Task.WhenAll(liveTasks).ConfigureAwait(true);
-        var verified = results
-            .Where(i => i.Live is { Succeeded: true } && inner.BuildGatePassed(i) && i.Commit is not null)
-            .ToArray();
-
-        if (verified.Length == 0 && unchecked_ > 0)
-        {
-            // No live environment: the gate is neither passed nor failed. The run keeps its worktrees and waits here; a resume
-            // of this step, or the end of the wait, runs the check again.
-            var reason = string.Create(
-                CultureInfo.InvariantCulture,
-                $"live-verify waits: there is no live environment to check the change against (the configured one answered that it has no candidate host and no live endpoint). The run checks again in {LiveEnvironmentRecheck.TotalMinutes:0} minutes or when this step is resumed; nothing was skipped.");
-            return new StepResult<EngineerRun>(
-                inner.WithUpdatedInstances(results, inner.SelectedInstanceIndex),
-                Emits: [new FlowStep(Id.ToString(), "live-verify", StepOutcome.Repeated, reason)],
-                Disposition: StepDisposition.Repeat,
-                Reason: reason,
-                Delay: LiveEnvironmentRecheck);
-        }
-
-        if (verified.Length == 0)
-        {
-            var detail = results.Select(static i => i.FailureDetail).FirstOrDefault(static d => !string.IsNullOrWhiteSpace(d))
-                ?? "All worktree instances failed live behavioral verification.";
-            throw new FlowFailed("live-verify", detail);
-        }
-
-        var winningCandidateIndex = EngineerRun.SelectDefaultWinnerIndex(results);
-        var updated = inner.WithUpdatedInstances(results, winningCandidateIndex);
-        if (updated.SelectedInstance?.Lease is { } winningLease)
-        {
-            return updated.Advance(new FlowSubject(Id.ToString(), $"{winningLease.RepositoryId}:{winningLease.BranchName}"));
-        }
-
-        return updated.Advance();
-    }
-
-    // What every live-verify of this run carries; each call adds its worktree, change and commit.
-    private LiveVerificationRequest BuildLiveVerificationContext()
-    {
-        IntoChat.OS.Modules.Apps.Trace.ITraceReader? traceReader = null;
-        try
-        {
-            traceReader = Context.Get<IntoChat.OS.Modules.Apps.Trace.ITraceReader>(
-                IntoChat.OS.Modules.Apps.Trace.ITraceReader.Key(Id.Brain.Value));
-        }
-        catch (InvalidOperationException ex)
-        {
-            ConsoleLogger.LogDebug(ex, "Live verification ITraceReader skipped in detached flow invocation.");
-        }
-
-        IReadOnlyList<(string ScreenName, IScreen Screen)>? screens = null;
-        try
-        {
-            screens =
-            [
-                ("app.tasks", Context.Get<IScreen>(new NeuronId(Id.Brain, "app.tasks", "default"))),
-            ];
-        }
-        catch (InvalidOperationException ex)
-        {
-            ConsoleLogger.LogDebug(ex, "Live verification IScreen skipped in headless test host.");
-        }
-
-        return new LiveVerificationRequest("", "", [], TraceId: State.TraceId, TraceReader: traceReader, Screens: screens);
-    }
-
-    private async Task<StepResult<EngineerRun>> ApprovalGateStepAsync(string step, EngineerRun inner, CancellationToken ct)
-    {
-        var reviewedInner = await SelfReviewAndRepairWinnerAsync(step, inner, ct).ConfigureAwait(true);
-        var winner = reviewedInner.SelectedInstance ?? throw new FlowFailed(step, "No verified candidate instance available.");
-        var (planId, expires) = EngineerPipelineStages.PrepareApprovalGate(
-            reviewedInner.ToSelectedChange(),
-            winner.Commit,
-            PlanPrefix,
-            EffectiveRunId(reviewedInner),
-            Context.Time.GetUtcNow(),
-            ApprovalWindow,
-            step);
-
-        var nextInner = reviewedInner.WithApprovalPending(planId, expires);
-        var changedFiles = winner.Commit?.ChangedFiles.Select(static f => f.Value).ToArray() ?? [];
-        var deletedFiles = winner.DeletedFiles ?? [];
-        await TryRecordSessionMilestoneOnGrainTurnAsync(
-            nextInner,
-            deliverables:
-            [
-                $"Verified commit {winner.Commit?.Commit.Value} on branch {winner.Lease?.BranchName} ({changedFiles.Length} changed file(s))",
-                .. (winner.Slices ?? []).Select(static s => $"Slice {s.SliceId} ({s.AssignedAgentKey}): {s.Title}"),
-                .. deletedFiles.Select(static d => $"Deleted dead target: {d}"),
-            ],
-            decisions:
-            [
-                string.Create(CultureInfo.InvariantCulture, $"Selected candidate w{winner.InstanceIndex + 1} ({winner.EffectiveStrategy}, score={winner.EffectiveScore.TotalScore}) using {reviewedInner.Harness}."),
-                $"LocalSelfReview: {winner.SelfReview?.Summary ?? "passed"} (repairs={winner.SelfReviewRepairAttempts}).",
-            ],
-            openThreads: [$"Human approval pending on confirmation plan {planId}"],
-            resolvedThreads: null).ConfigureAwait(true);
-
-        return nextInner.WaitApproval(step, expires);
-    }
 
     private IRoslyn? ResolveSyntaxReviewerOnGrainTurn()
     {
@@ -871,191 +485,6 @@ internal sealed class EngineerFlow(
         return null;
     }
 
-    private async Task<EngineerRun> SelfReviewAndRepairWinnerAsync(string step, EngineerRun inner, CancellationToken ct)
-    {
-        var winner = inner.SelectedInstance ?? throw new FlowFailed(step, "No verified candidate instance available.");
-        var currentCommit = winner.Commit ?? throw new FlowFailed(step, "Cannot run local self-review without a verified CommitSha.");
-
-        var syntaxReviewer = ResolveSyntaxReviewerOnGrainTurn();
-        var report = await LocalSelfReview.ReviewUnifiedDiffOrFallback(
-            syntaxReviewer,
-            currentCommit.HostRenderedDiff,
-            ct).ConfigureAwait(true);
-
-        var current = winner;
-        var repairRound = current.SelfReviewRepairAttempts;
-        var commitAmended = false;
-
-        if (report.HasBlocking && current.Lease is not null)
-        {
-            var hydratedSnapshot = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
-            var run = InstanceRun(inner, RatifiedOrAuto(inner), hydratedSnapshot);
-            var ownedPaths = EngineerPipelineStages.OwnedPaths(run.Plan, currentCommit.ChangedFiles.Select(static f => f.Value));
-            while (report.HasBlocking && repairRound < MaxSelfReviewRepairRounds)
-            {
-                ct.ThrowIfCancellationRequested();
-                repairRound++;
-
-                var repairGoal = BuildSelfReviewRepairGoalPrompt(inner.Goal, repairRound, report);
-                var repairSlice = EngineerPipelineStages.RepairSlice(
-                    string.Create(CultureInfo.InvariantCulture, $"self-review-repair-r{repairRound}"),
-                    string.Create(CultureInfo.InvariantCulture, $"Local self-review repair round {repairRound}/{MaxSelfReviewRepairRounds}"),
-                    string.Create(CultureInfo.InvariantCulture, $"ino.self-review-r{repairRound}"),
-                    ownedPaths,
-                    repairGoal);
-                var repairing = current;
-                var (repaired, amended) = await Task.Run(
-                    () => EngineerPipelineStages.RepairAsync(run, repairing, repairGoal, repairSlice, ct),
-                    ct).ConfigureAwait(true);
-                if (amended)
-                {
-                    commitAmended = true;
-                    currentCommit = repaired.Commit!;
-                    var updatedBuild = inner.Verification.Runs(EngineerVerificationPolicy.BuildAndTestGate)
-                        ? await Task.Run(() => EngineerPipelineStages.VerifyBuildAsync(sandboxes, repaired, ct), ct).ConfigureAwait(true)
-                        : repaired.Build;
-                    current = repaired with { Build = updatedBuild, Live = null };
-                }
-
-                report = await LocalSelfReview.ReviewUnifiedDiffOrFallback(
-                    syntaxReviewer,
-                    currentCommit.HostRenderedDiff,
-                    ct).ConfigureAwait(true);
-            }
-        }
-
-        if (report.HasBlocking)
-        {
-            throw new FlowFailed(
-                step,
-                string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"LocalSelfReview blocked before approval-gate after {repairRound} repair round(s) ({report.BlockingCount} blocking finding(s)):\n{report.FormatForCard()}"));
-        }
-
-        if (inner.Verification.Runs(EngineerVerificationPolicy.BuildAndTestGate)
-            && current.Build is { Succeeded: false } failedBuild)
-        {
-            throw new FlowFailed(
-                step,
-                $"LocalSelfReview auto-repair broke build-and-test before approval-gate: {failedBuild.Summary}");
-        }
-
-        if (commitAmended
-            && inner.Verification.Runs(EngineerVerificationPolicy.LiveVerifyGate)
-            && !inner.Verification.LiveVerifyNotAvailable
-            && current.Lease is { } repairedLease)
-        {
-            var liveVerifierInstance = liveVerifier;
-            if (liveVerifierInstance is ILiveEnvironment { Configured: false })
-            {
-                inner = inner.WithLiveVerifyNotAvailable();
-            }
-            else
-            {
-                var amendedChangedPaths = currentCommit.ChangedFiles.Select(static f => f.Value).ToArray();
-                var amendedLiveContext = BuildLiveVerificationContext() with
-                {
-                    WorktreePath = repairedLease.TreePath,
-                    Goal = inner.Goal,
-                    ChangedFiles = amendedChangedPaths,
-                    CommitSha = currentCommit.Commit.Value,
-                    BrainId = Id.Brain.Value,
-                };
-                var liveReport = await Task.Run(() => liveVerifierInstance.VerifyLiveAsync(amendedLiveContext, ct), ct).ConfigureAwait(true);
-
-                if (EngineerLiveVerifier.EnvironmentMissing(liveReport))
-                {
-                    throw new FlowFailed(
-                        step,
-                        "LocalSelfReview auto-repair amended the commit, but no live environment was available to re-verify the amended commit before approval-gate.");
-                }
-
-                if (!liveReport.Succeeded)
-                {
-                    throw new FlowFailed(
-                        step,
-                        $"LocalSelfReview auto-repair failed post-repair live-verify before approval-gate: {liveReport.Summary}");
-                }
-
-                current = current with { Live = liveReport };
-            }
-        }
-
-        var updatedWinner = (current with
-        {
-            SelfReview = report,
-            SelfReviewRepairAttempts = repairRound,
-        }).WithComputedScore();
-
-        var updatedInstances = inner.Instances
-            .Select(i => i.InstanceIndex == updatedWinner.InstanceIndex ? updatedWinner : i)
-            .ToArray();
-
-        return inner.WithUpdatedInstances(updatedInstances, inner.SelectedInstanceIndex);
-    }
-
-    private static string BuildSelfReviewRepairGoalPrompt(string originalGoal, int repairRound, SelfReviewReport report)
-    {
-        var blocking = report.Findings
-            .Where(static f => f.Severity == ReviewSeverity.Blocking)
-            .Take(25)
-            .Select(static f => string.Create(CultureInfo.InvariantCulture, $"- [{f.RuleId}] ({f.Path}:{f.Line}): {f.Message}"));
-        var findingsBlock = string.Join("\n", blocking);
-
-        return string.Create(
-            CultureInfo.InvariantCulture,
-            $"{originalGoal}\n\n[LocalSelfReview Auto-Repair — Round {repairRound}/{MaxSelfReviewRepairRounds}]\nLocalSelfReview found blocking violations in the unified diff before approval-gate:\n{findingsBlock}\nFix every blocking violation (no swallowed exceptions, no framework/host boundary violations, no hardcoded secrets/credentials) inside the worktree.");
-    }
-
-    private async Task<StepResult<EngineerRun>> PushStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        if (!string.IsNullOrWhiteSpace(inner.Publication?.PushedRef))
-        {
-            return inner.Advance();
-        }
-
-        var winner = inner.SelectedInstance ?? throw new FlowFailed("push", "Selected worktree instance is missing.");
-        var commit = winner.Commit ?? throw new FlowFailed("push", "Verified CommitSha is missing.");
-        var planId = inner.Approval?.PlanId ?? BuildPlanId(EffectiveRunId(inner), commit.Commit.Value);
-        var nativeRepository = await TryResolveRepositoryAsync(inner, winner.Lease).ConfigureAwait(true);
-        var (approvedBy, pushedCommit, pushedRef) = await EngineerPipelineStages.ExecutePushAsync(
-            workTree,
-            ConfirmationRequests,
-            winner.Lease,
-            commit,
-            planId,
-            inner.EnsureCanPublish,
-            ct,
-            repository: nativeRepository).ConfigureAwait(true);
-
-        return inner.WithPushed(approvedBy, pushedCommit, pushedRef).Advance();
-    }
-
-    private async Task<StepResult<EngineerRun>> PullRequestStepAsync(EngineerRun inner, CancellationToken ct)
-    {
-        if (inner.Publication?.PullRequestCompleted == true)
-        {
-            return inner.Advance();
-        }
-
-        var winner = inner.SelectedInstance ?? throw new FlowFailed("pr", "Selected worktree instance is missing.");
-        var nativeRepository = await TryResolveRepositoryAsync(inner, winner.Lease).ConfigureAwait(true);
-        var prUrl = await EngineerPipelineStages.ExecutePullRequestAsync(
-            workTree,
-            winner.Lease,
-            winner.Commit,
-            inner.Approval?.ApprovedBy,
-            inner.Approval?.PlanId,
-            inner.Goal,
-            winner.Edit?.Summary,
-            winner.Edit?.ModelId,
-            new EngineerPullRequestContext(inner.Plan, inner.Instances.Length, winner, inner.RankCandidates(), inner.Verification),
-            ct,
-            repository: nativeRepository).ConfigureAwait(true);
-
-        return inner.WithPullRequest(prUrl).Advance();
-    }
 
     // Resolves a connected native GitHub IRepository neuron (backed by short-lived GitHub App installation tokens
     // and REST API) so cloud/headless runs push branches and open Draft PRs without requiring a host `gh` CLI.
@@ -1130,31 +559,463 @@ internal sealed class EngineerFlow(
         return null;
     }
 
-    private async Task<StepResult<EngineerRun>> CleanStepAsync(EngineerRun inner, CancellationToken ct)
+    protected override async Task<StepResult<EngineerRun>> Run(string step, EngineerRun inner, CancellationToken ct)
     {
-        if (inner.Publication?.Cleaned == true)
+        try
         {
-            return inner.Advance();
+            return step switch
+            {
+                Work => await WorkStepAsync(inner, ct).ConfigureAwait(true),
+                ApprovalGate => await ApprovalGateStepAsync(inner).ConfigureAwait(true),
+                PublishStep => await PublishStepAsync(inner, ct).ConfigureAwait(true),
+                _ => throw new FlowFailed(step, $"Unknown EngineerFlow step '{step}'."),
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && !Context.Interrupts(ex))
+        {
+            var activeLeases = inner.Instances
+                .Select(static i => i.Lease)
+                .OfType<WorkTreeLease>()
+                .ToArray();
+            await EngineerRunPorts.CleanupFailedLeasesBestEffortAsync(
+                workTree,
+                activeLeases,
+                inner.Publication?.Cleaned == true,
+                ConsoleLogger).ConfigureAwait(true);
+
+            if (ex is FlowFailed)
+            {
+                throw;
+            }
+
+            throw new FlowFailed(step, ex.Message);
+        }
+    }
+
+    public static string BuildPlanId(string runId, string commitSha)
+        => EngineerRunPorts.BuildPlanId(PlanPrefix, runId, commitSha);
+
+    // work: the plan, a person's ratification when the run asks for one, the worktrees, then the first candidate's seat. The step
+    // waits until every seat's run has ended (OnConversationChanged); the seats do the work through the workbench.
+    private async Task<StepResult<EngineerRun>> WorkStepAsync(EngineerRun inner, CancellationToken ct)
+    {
+        if (inner.Repository is null)
+        {
+            throw new FlowFailed(Work, "Repository id is required.");
         }
 
-        var activeLeases = inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().ToArray();
-        await EngineerPipelineStages.ExecuteCleanupAsync(workTree, activeLeases, ct).ConfigureAwait(true);
-        var cleaned = inner.WithCleaned();
+        if (string.IsNullOrWhiteSpace(inner.Goal))
+        {
+            throw new FlowFailed(Work, "Goal description is required.");
+        }
 
-        var pushedRef = cleaned.Publication?.PushedRef ?? "origin";
-        var prPart = !string.IsNullOrWhiteSpace(cleaned.Publication?.PullRequestUrl)
-            ? $" · Draft PR {cleaned.Publication!.PullRequestUrl}"
-            : string.Empty;
+        var planned = await DraftPlanAsync(inner, ct).ConfigureAwait(true);
+        if (planned.RequirePlanRatification && planned.RatifiedPlan is not { Ratified: true })
+        {
+            return new StepResult<EngineerRun>(
+                planned,
+                new Waiting(Work, WaitReason.External, null, $"plan:ratify:{EffectiveRunId(planned)}"),
+                Disposition: StepDisposition.Wait);
+        }
+
+        var prepared = await PrepareWorktreesAsync(planned, ct).ConfigureAwait(true);
+        var candidate = NextUnseated(prepared) ?? Math.Max(0, prepared.SeatRunIds.Length - 1);
+        var prompt = prepared.SeatRunIds.Length > candidate && prepared.SeatRunIds[candidate].Length > 0
+            ? "Continue the work on this run where it stands."
+            : GoalPrompt(prepared, candidate);
+        var seated = await SayToSeat(prepared, candidate, prompt).ConfigureAwait(true);
+        return new StepResult<EngineerRun>(
+            seated,
+            new Waiting(Work, WaitReason.External, null, $"engineer:seats:{EffectiveRunId(seated)}"),
+            [new FlowSubject(Id.ToString(), SubjectOf(seated))],
+            Disposition: StepDisposition.Wait);
+    }
+
+    private async Task<EngineerRun> DraftPlanAsync(EngineerRun inner, CancellationToken ct)
+    {
+        var policy = ResolvePolicy(inner.Repository!.Value);
+        if (inner.Plan is not null && inner.RatifiedPlan is { Ratified: true } && inner.Plan.Validate(policy.MaxChangedFiles) is null)
+        {
+            return inner;
+        }
+
+        EngineerTaskPlan plan;
+        if (inner.Plan is not null && inner.Plan.Validate(policy.MaxChangedFiles) is null)
+        {
+            plan = inner.Plan;
+        }
+        else
+        {
+            var allowed = policy.AllowedExtensions.Order(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (planner is EngineerPlanner stagePlanner)
+            {
+                var preHydratedMemory = await stagePlanner.HydrateMemoryBriefAsync(
+                    inner.Repository.Value,
+                    inner.Goal,
+                    Id.Brain,
+                    ResolveWorkingMemoryOnGrainTurn(),
+                    ct).ConfigureAwait(true);
+                var brainId = Id.Brain;
+                plan = await Task.Run(
+                    () => stagePlanner.PlanWithContextAsync(
+                        inner.Repository.Value,
+                        inner.Goal,
+                        allowed,
+                        policy.MaxChangedFiles,
+                        brainId,
+                        workTree,
+                        roslyn,
+                        workingMemoryOverride: null,
+                        preHydratedMemory: preHydratedMemory,
+                        repositoryPathOverride: null,
+                        ct),
+                    ct).ConfigureAwait(true);
+            }
+            else
+            {
+                plan = await Task.Run(
+                    () => planner.PlanAsync(inner.Repository.Value, inner.Goal, allowed, policy.MaxChangedFiles, ct),
+                    ct).ConfigureAwait(true);
+            }
+        }
+
+        var slices = inner.RequestedSlices is { Length: > 0 }
+            ? inner.RequestedSlices
+            : plan.Slices is { Length: > 0 }
+                ? plan.Slices
+                : EngineerTaskSlices.FromTaskPlan(plan);
+        var cleanupTargets = MergeCleanupTargets(inner.RequestedCleanupTargets, plan.CleanupTargets, slices, policy.MaxChangedFiles);
+
+        var disjointRule = new NoOverlappingFileSlices(slices);
+        if (disjointRule.Broken)
+        {
+            throw new FlowFailed(Work, $"{disjointRule.Name}: {disjointRule.Message}");
+        }
+
+        var enrichedPlan = plan with
+        {
+            CleanupTargets = cleanupTargets,
+            Slices = slices,
+        };
+        if (enrichedPlan.Validate(policy.MaxChangedFiles) is { } validationError)
+        {
+            throw new FlowFailed(Work, validationError);
+        }
+
+        var waitsForPerson = inner.RequirePlanRatification && inner.RatifiedPlan is not { Ratified: true };
+        var drafted = new RatifiedPlan(
+            Goal: inner.Goal,
+            ArchitectureSummary: enrichedPlan.ArchitectureSummary,
+            CleanupTargets: cleanupTargets,
+            Slices: slices,
+            Ratified: !waitsForPerson,
+            RatifiedBy: waitsForPerson ? null : "auto",
+            RatifiedAt: waitsForPerson ? null : Context.Time.GetUtcNow(),
+            Harness: inner.Harness,
+            CodeGraphDigest: enrichedPlan.CodeGraphDigest);
+        return waitsForPerson
+            ? inner.WithPlan(enrichedPlan).WithDraftPlan(drafted)
+            : inner.WithPlan(enrichedPlan).WithRatifiedPlan(drafted);
+    }
+
+    private async Task<EngineerRun> PrepareWorktreesAsync(EngineerRun inner, CancellationToken ct)
+    {
+        var runId = EffectiveRunId(inner);
+        var existingLeases = inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().ToArray();
+        var (leases, _) = await EngineerRunPorts.PrepareWorktreesAsync(
+            workTree,
+            inner.Repository,
+            inner.Goal,
+            runId,
+            inner.InstanceCount,
+            inner.RequestedBaseBranch,
+            existingLeases,
+            Id.ToString(),
+            Work,
+            ct,
+            inner.RequestedBackend).ConfigureAwait(true);
+        var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
+        return inner.WithLeases(runId, leases).WithMatchedProjectBrief(hydrated.MatchedProjectBriefKey);
+    }
+
+    private static int? NextUnseated(EngineerRun inner)
+    {
+        for (var candidate = 0; candidate < inner.Instances.Length; candidate++)
+        {
+            if (inner.SeatRunIds.Length <= candidate || inner.SeatRunIds[candidate].Length == 0)
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private NeuronId SeatNeuron(int candidate)
+        => new(Id.Brain, agentOptions?.ConversationType ?? AgentStepOptions.DefaultConversationType, EngineerSpecialist.SeatKey(Id.Key, candidate));
+
+    // Seats @engineer on the candidate's conversation and says the prompt; the run the seat starts is recorded for the candidate.
+    private async Task<EngineerRun> SayToSeat(EngineerRun inner, int candidate, string prompt, ModelSelection? model = null)
+    {
+        var seat = SeatNeuron(candidate);
+        await Context.Wires.Ensure<ConversationChanged>(seat).ConfigureAwait(true);
+        var conversation = Context.Get<IConversation>(seat);
+        await conversation.Seat(SeatId, EngineerSpecialist.For(Id.Key, candidate, inner.Instances.Length, model)).ConfigureAwait(true);
+        var before = await conversation.Read().ConfigureAwait(true);
+        await conversation.Say(prompt).ConfigureAwait(true);
+        var after = await conversation.Read().ConfigureAwait(true);
+        var priorIds = before.Runs.Select(static r => r.RunId).ToHashSet(StringComparer.Ordinal);
+        var runId = after.Active?.RunId
+            ?? after.Runs.LastOrDefault(r => !priorIds.Contains(r.RunId))?.RunId
+            ?? after.Runs.LastOrDefault()?.RunId
+            ?? string.Empty;
+        return inner.WithSeatRun(candidate, runId);
+    }
+
+    private static string GoalPrompt(EngineerRun inner, int candidate)
+    {
+        var (_, label, lens) = EngineerCandidateStrategies.ForCandidate(candidate);
+        var slices = string.Join("\n", (inner.RatifiedPlan?.Slices ?? []).Select(static s => $"- {s.SliceId}: {s.Title} ({string.Join(", ", s.OwnedPaths ?? [])})"));
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Goal: {inner.Goal}\nStrategy for this candidate ({label}): {lens}\nRatified slices:\n{slices}\nCleanup targets: {string.Join(", ", inner.RatifiedPlan?.CleanupTargets ?? [])}");
+    }
+
+    private static string SubjectOf(EngineerRun inner)
+        => inner.SelectedInstance?.Lease is { } lease ? $"{lease.RepositoryId}:{lease.BranchName}" : inner.Repository?.Value ?? "os";
+
+    // Each change of a seat's conversation: when the seat said last has ended, the next candidate's seat is said the goal; when
+    // every candidate's seat has ended, the work step ends: with a ready candidate it goes on to the approval gate, otherwise a
+    // candidate left red is reseated once on the frontier model, and failing that the work ends with why.
+    [DigitalBrain.Neurons.On]
+    public async Task OnConversationChanged(ConversationChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (State is not { Status: FlowStatus.Waiting, Waiting: { Step: Work, Reason: WaitReason.External } } || State.Inner.SeatRunIds.Length == 0)
+        {
+            return;
+        }
+
+        var inner = State.Inner;
+        for (var candidate = 0; candidate < inner.SeatRunIds.Length; candidate++)
+        {
+            var runId = inner.SeatRunIds[candidate];
+            if (runId.Length == 0)
+            {
+                continue;
+            }
+
+            var view = await Context.Get<IConversation>(SeatNeuron(candidate)).Read().ConfigureAwait(true);
+            var run = view.Runs.LastOrDefault(r => string.Equals(r.RunId, runId, StringComparison.Ordinal));
+            if (view.Active is not null || run is null || run.Status == AgentRunStatus.Running)
+            {
+                return;
+            }
+        }
+
+        if (NextUnseated(inner) is { } next)
+        {
+            var seated = await SayToSeat(inner, next, GoalPrompt(inner, next)).ConfigureAwait(true);
+            await Save(State with { Inner = seated }, new FlowStep(Id.ToString(), Work, StepOutcome.Started, $"Seated @engineer for candidate {next}.")).ConfigureAwait(true);
+            return;
+        }
+
+        if (inner.Instances.Any(static i => i.Status == EngineerSpecialist.Ready))
+        {
+            await Resume(Work, WaitOutcome.Arrived, EngineerSpecialist.Handle).ConfigureAwait(true);
+            return;
+        }
+
+        if (await TryEscalateAsync(inner).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        var detail = inner.Instances.Select(static i => i.FailureDetail).FirstOrDefault(static d => !string.IsNullOrWhiteSpace(d))
+            ?? "No candidate was offered for approval: every seat ended before its candidate passed the gates.";
+        await Save(State with { Inner = inner.WithWorkFailure(detail) }, new FlowStep(Id.ToString(), Work, StepOutcome.Started, detail)).ConfigureAwait(true);
+        await Resume(Work, WaitOutcome.Arrived, EngineerSpecialist.Handle).ConfigureAwait(true);
+    }
+
+    // One reseat on a frontier model for the first candidate left red that was not escalated yet.
+    private async Task<bool> TryEscalateAsync(EngineerRun inner)
+    {
+        if (!Options.EscalateToFrontierOnRepeatedFailure || modelRoles is null)
+        {
+            return false;
+        }
+
+        var candidate = inner.Instances.FirstOrDefault(i =>
+            !inner.EscalatedCandidates.Contains(i.InstanceIndex)
+            && i.Lease is not null
+            && (i.Build is { Succeeded: false }
+                || i.Commit is null
+                || i.RoslynDiagnostics?.Any(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase)) == true));
+        if (candidate is null)
+        {
+            return false;
+        }
+
+        string? frontierModel = null;
+        try
+        {
+            using var frontier = await modelRoles.ResolveFrontierAsync(Id.Brain, ModelRole.Think, requiresTools: true).ConfigureAwait(true);
+            frontierModel = frontier?.Model.Model;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLogger.LogSwallowed(ex, "frontier model resolution failed; keeping the local outcome");
+        }
+
+        if (string.IsNullOrWhiteSpace(frontierModel))
+        {
+            return false;
+        }
+
+        var escalated = await SayToSeat(
+            inner.WithEscalated(candidate.InstanceIndex),
+            candidate.InstanceIndex,
+            $"Your earlier turns left this candidate red ({candidate.FailureDetail ?? candidate.Build?.Summary ?? "no passing commit"}). You now run on the frontier model; fix it and ask for approval.",
+            new ModelSelection(frontierModel)).ConfigureAwait(true);
+        await Save(
+            State with { Inner = escalated },
+            new FlowStep(Id.ToString(), Work, StepOutcome.Started, $"{FrontierEscalationPhase}: candidate {candidate.InstanceIndex} reseated on frontier model '{frontierModel}'.")).ConfigureAwait(true);
+        return true;
+    }
+
+    // approval-gate: the best-ranked ready candidate whose head commit passes every gate is offered to a person, bound to its SHA.
+    private async Task<StepResult<EngineerRun>> ApprovalGateStepAsync(EngineerRun inner)
+    {
+        if (inner.WorkFailure is { } failure)
+        {
+            throw new FlowFailed(Work, failure);
+        }
+
+        var ready = inner.Instances
+            .Where(i => i.Status == EngineerSpecialist.Ready && GateRefusal(inner, i) is null)
+            .ToArray();
+        if (ready.Length == 0)
+        {
+            var refusal = inner.Instances.Select(i => GateRefusal(inner, i)).FirstOrDefault(static r => r is not null);
+            throw new FlowFailed(ApprovalGate, refusal ?? "No candidate is ready for approval.");
+        }
+
+        var reviewedInner = inner.WithUpdatedInstances(inner.Instances, EngineerRun.SelectDefaultWinnerIndex(ready));
+        var winner = reviewedInner.SelectedInstance ?? throw new FlowFailed(ApprovalGate, "No verified candidate instance available.");
+        var (planId, expires) = EngineerRunPorts.PrepareApprovalGate(
+            reviewedInner.ToSelectedChange(),
+            winner.Commit,
+            PlanPrefix,
+            EffectiveRunId(reviewedInner),
+            Context.Time.GetUtcNow(),
+            ApprovalWindow,
+            ApprovalGate);
+
+        var nextInner = reviewedInner.WithApprovalPending(planId, expires);
+        var changedFiles = winner.Commit?.ChangedFiles.Select(static f => f.Value).ToArray() ?? [];
         await TryRecordSessionMilestoneOnGrainTurnAsync(
-            cleaned,
-            deliverables: [$"Published {pushedRef}{prPart} and cleaned {activeLeases.Length} worktree lease(s)."],
-            decisions: [$"Approved by human Person '{cleaned.Approval?.ApprovedBy ?? "owner"}'."],
-            openThreads: null,
-            resolvedThreads: cleaned.Approval?.PlanId is { Length: > 0 } pid ? [pid] : null).ConfigureAwait(true);
+            nextInner,
+            deliverables:
+            [
+                $"Verified commit {winner.Commit?.Commit.Value} on branch {winner.Lease?.BranchName} ({changedFiles.Length} changed file(s))",
+                .. (reviewedInner.RatifiedPlan?.Slices ?? []).Select(static s => $"Slice {s.SliceId} ({s.AssignedAgentKey}): {s.Title}"),
+                .. (winner.DeletedFiles ?? []).Select(static d => $"Deleted dead target: {d}"),
+            ],
+            decisions:
+            [
+                string.Create(CultureInfo.InvariantCulture, $"Selected candidate w{winner.InstanceIndex + 1} ({winner.EffectiveStrategy}, score={winner.EffectiveScore.TotalScore}) worked by {EngineerSpecialist.Handle}."),
+                $"LocalSelfReview: {winner.SelfReview?.Summary ?? "passed"}.",
+            ],
+            openThreads: [$"Human approval pending on confirmation plan {planId}"],
+            resolvedThreads: null).ConfigureAwait(true);
 
-        return cleaned.Advance();
+        var subject = new FlowSubject(Id.ToString(), SubjectOf(nextInner));
+        // A Paired-PC run stops here: Cloud asks the person and publishes.
+        return nextInner.PauseAtApprovalGate
+            ? nextInner.WaitExternal(ApprovalGate, planId, subject)
+            : nextInner.WaitApproval(ApprovalGate, expires, null, subject);
+    }
+
+    // The first gate the candidate's head commit does not pass, or null.
+    internal static string? GateRefusal(EngineerRun inner, EngineerInstance instance)
+        => DigitalBrain.Rules.Rules.Judge(
+            ApprovalGate,
+            new CandidateCommitted(instance),
+            new BuildPassedForHead(inner, instance),
+            new LiveVerifiedForHead(inner, instance),
+            new SelfReviewClean(instance)) is { } broken
+            ? string.Join("; ", broken.Messages)
+            : null;
+
+    // publish: only the commit a person approved, bound to its SHA, is pushed; then the draft PR and the cleanup. Each part is saved
+    // as it completes, so a resumed publish never pushes twice.
+    private async Task<StepResult<EngineerRun>> PublishStepAsync(EngineerRun inner, CancellationToken ct)
+    {
+        var winner = inner.SelectedInstance ?? throw new FlowFailed(PublishStep, "Selected worktree instance is missing.");
+        var commit = winner.Commit ?? throw new FlowFailed(PublishStep, "Verified CommitSha is missing.");
+        var planId = inner.Approval?.PlanId ?? BuildPlanId(EffectiveRunId(inner), commit.Commit.Value);
+        var current = inner;
+
+        if (string.IsNullOrWhiteSpace(current.Publication?.PushedRef))
+        {
+            var outcome = await ConfirmationRequests.Outcome(planId).ConfigureAwait(true);
+            if (DigitalBrain.Rules.Rules.Judge(PublishStep, new ApprovedForHeadSha(planId, outcome?.Approved == true, commit.Commit.Value)) is { } refused)
+            {
+                throw new FlowFailed(PublishStep, string.Join("; ", refused.Messages));
+            }
+
+            var nativeRepository = await TryResolveRepositoryAsync(current, winner.Lease).ConfigureAwait(true);
+            var (approvedBy, pushedCommit, pushedRef) = await EngineerRunPorts.ExecutePushAsync(
+                workTree,
+                ConfirmationRequests,
+                winner.Lease,
+                commit,
+                planId,
+                current.EnsureCanPublish,
+                ct,
+                repository: nativeRepository).ConfigureAwait(true);
+            current = current.WithPushed(approvedBy, pushedCommit, pushedRef);
+            await Save(State with { Inner = current }, new FlowStep(Id.ToString(), PublishStep, StepOutcome.Started, $"Pushed {pushedRef}.")).ConfigureAwait(true);
+        }
+
+        if (current.Publication?.PullRequestCompleted != true)
+        {
+            var nativeRepository = await TryResolveRepositoryAsync(current, winner.Lease).ConfigureAwait(true);
+            var prUrl = await EngineerRunPorts.ExecutePullRequestAsync(
+                workTree,
+                winner.Lease,
+                winner.Commit,
+                current.Approval?.ApprovedBy,
+                current.Approval?.PlanId,
+                current.Goal,
+                winner.Edit?.Summary,
+                winner.Edit?.ModelId,
+                new EngineerPullRequestContext(current.Plan, current.Instances.Length, winner, current.RankCandidates(), current.Verification),
+                ct,
+                repository: nativeRepository).ConfigureAwait(true);
+            current = current.WithPullRequest(prUrl);
+            await Save(State with { Inner = current }, new FlowStep(Id.ToString(), PublishStep, StepOutcome.Started, prUrl is null ? "No draft PR opened." : $"Draft PR {prUrl}.")).ConfigureAwait(true);
+        }
+
+        if (current.Publication?.Cleaned != true)
+        {
+            var activeLeases = current.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().ToArray();
+            await EngineerRunPorts.ExecuteCleanupAsync(workTree, activeLeases, ct).ConfigureAwait(true);
+            current = current.WithCleaned();
+            var prPart = !string.IsNullOrWhiteSpace(current.Publication?.PullRequestUrl)
+                ? $" · Draft PR {current.Publication!.PullRequestUrl}"
+                : string.Empty;
+            await TryRecordSessionMilestoneOnGrainTurnAsync(
+                current,
+                deliverables: [$"Published {current.Publication?.PushedRef ?? "origin"}{prPart} and cleaned {activeLeases.Length} worktree lease(s)."],
+                decisions: [$"Approved by human Person '{current.Approval?.ApprovedBy ?? "owner"}'."],
+                openThreads: null,
+                resolvedThreads: current.Approval?.PlanId is { Length: > 0 } pid ? [pid] : null).ConfigureAwait(true);
+        }
+
+        return current.Advance();
     }
 
     private string EffectiveRunId(EngineerRun inner)
-        => EngineerPipelineStages.ResolveEffectiveRunId(inner.RunId, () => Id.Key);
+        => EngineerRunPorts.ResolveEffectiveRunId(inner.RunId, () => Id.Key);
 }
