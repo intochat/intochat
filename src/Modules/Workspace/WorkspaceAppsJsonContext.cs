@@ -83,7 +83,6 @@ internal sealed record RuleViolationResponse(
     string[] Rules,
     string[] Messages);
 
-internal sealed record PolicyRetiredResponse(string Retired);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, MaxDepth = 128)]
 [JsonSerializable(typeof(WorkspaceErrorResponse))]
@@ -100,6 +99,5 @@ internal sealed record PolicyRetiredResponse(string Retired);
 [JsonSerializable(typeof(AppUpdateConsentResponse))]
 [JsonSerializable(typeof(AppInstallRefusedResponse))]
 [JsonSerializable(typeof(RuleViolationResponse))]
-[JsonSerializable(typeof(PolicyRetiredResponse))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 internal sealed partial class WorkspaceAppsJsonContext : JsonSerializerContext;

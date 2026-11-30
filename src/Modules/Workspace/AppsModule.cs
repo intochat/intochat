@@ -75,7 +75,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<AppOperationCatalog>();
         services.AddHostedService<AppMenuHost>();
         services.AddNeuronProxies();
-        services.TryAddSingleton<PolicyWriter>();
         StorageContentHosting.AddServices(services);
         services.TryAddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(
             DefaultAgentId: "ino",
@@ -91,7 +90,5 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(endpoints);
         AppsEndpoints.Map(endpoints);
         ArtCraftWebEndpoints.Map(endpoints);
-        PoliciesEndpoints.Map(endpoints);
-        MarketplaceEndpoints.Map(endpoints);
     }
 }

@@ -23,6 +23,7 @@ using ModelContextProtocol.Protocol;
 using EdgeKernelHarness = IntoChat.OS.Tests.Integration.Security.Gate20EdgeApprovalWallFacts.EdgeKernelHarness;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Flutter.Screens;
 
 namespace IntoChat.OS.Tests.Integration.Security;
 
@@ -232,12 +233,16 @@ public sealed class TasksCancelOnRealHostFacts
         return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
     }
 
-    // The Tasks screen as the person's shell reads it.
+    // The Tasks screen as the person reads it from the brain's screen directory.
     private static async Task<TasksScreenRead> ReadTasks(EdgeKernelHarness host)
     {
-        var response = await Get(host, "/screens/tasks");
-        Assert.True(response.Status == HttpStatusCode.OK, $"{response.Status}: {response.Body}");
-        return TasksScreenRead.Of(response.Body);
+        using (Edge(host).EnterInProcess())
+        using (Edge(host).Enter(Person(host)))
+        {
+            var snapshot = await Proxies(host).Get<IScreenDirectory>(IScreenDirectory.Key(host.Scope)).Read("tasks")
+                ?? throw new InvalidOperationException("The screen directory has no Tasks screen.");
+            return TasksScreenRead.Of(JsonSerializer.Serialize(snapshot, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        }
     }
 
     // The Tasks screen as an MCP client reads it.

@@ -10,8 +10,9 @@ using IntoChat.OS.Host.Configuration;
 namespace IntoChat.OS.Modules.Flutter.Settings;
 
 // The member-writable preferences of a brain: the notification switches and the app a new tab opens, kept in the brain's settings
-// (IUserSettings at {brain}/settings). The HTTP preference endpoints read and write through here. A brain that stored them before
-// they moved there (one text field per preference under {brain}/settings) has them adopted once, on the first read.
+// (IUserSettings at {brain}/settings). A brain that stored them before they moved there (one text field per preference under
+// {brain}/settings) has them adopted once, on the first read. No product surface reads through here since the preference routes
+// went (OWED.md).
 internal static class BrainPreferenceStore
 {
     public const string NewTabDefault = "ino";

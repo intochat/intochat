@@ -109,11 +109,6 @@ public sealed class AppsEndpointsRequestForwardingFacts
             WorkspaceAppsJsonContext.Default.AppRequestAcceptedResponse);
         Assert.Equal("""{"requestId":"req-1"}""", acceptedJson);
 
-        var retiredJson = JsonSerializer.Serialize(
-            new PolicyRetiredResponse("pol-1"),
-            WorkspaceAppsJsonContext.Default.PolicyRetiredResponse);
-        Assert.Equal("""{"retired":"pol-1"}""", retiredJson);
-
         var compileFailJson = JsonSerializer.Serialize(
             new PackageCompileResponse(false, ["missing slot"], null, null),
             WorkspaceAppsJsonContext.Default.PackageCompileResponse);

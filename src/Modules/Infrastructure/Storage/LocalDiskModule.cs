@@ -1,13 +1,11 @@
 using DigitalBrain.Modules;
-using DigitalBrain.Runtime.Http.Surface;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace IntoChat.OS.Modules.LocalDisk;
 
 [DigitalBrain.Modules.Module(ManifestName)]
-public sealed class LocalDiskModule : DigitalBrain.Modules.Module, IHttpModule
+public sealed class LocalDiskModule : DigitalBrain.Modules.Module
 {
     internal const string ManifestName = "local-disk";
 
@@ -17,8 +15,6 @@ public sealed class LocalDiskModule : DigitalBrain.Modules.Module, IHttpModule
         Needs: [],
         Settings: [],
         Secrets: []);
-
-    public void Configure(IEndpointRouteBuilder endpoints) => LocalDiskEndpoints.Map(endpoints);
 
     public static void ConfigureServices(IServiceCollection services)
     {

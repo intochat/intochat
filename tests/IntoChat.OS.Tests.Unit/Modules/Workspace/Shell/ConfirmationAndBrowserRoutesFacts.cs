@@ -24,20 +24,12 @@ public sealed class ConfirmationAndBrowserRoutesFacts
         Assert.Equal(["POST /brains/{brainId}/confirmations/{**planId}"], routes);
     }
 
-    // The screens surface lists, reads and acts; it answers no confirmation. The one answer is the confirmations route above, and the
-    // screen directory has no approve of its own.
+    // The screen directory lists, reads and acts; it answers no confirmation. The one answer is the confirmations route above.
     [Fact]
-    public void TheScreensRoutesAnswerNoConfirmation()
-    {
-        var routes = RouteTable.Of(IntoChat.OS.Modules.Flutter.Screens.ScreensEndpoints.Map, services => services.Known<INeuronProxies>());
-
-        Assert.Equal(
-            ["GET /brains/{brainId}/screens/", "GET /brains/{brainId}/screens/{appId}", "POST /brains/{brainId}/screens/{appId}/act"],
-            routes);
-        Assert.DoesNotContain(
+    public void TheScreenDirectoryAnswersNoConfirmation()
+        => Assert.DoesNotContain(
             typeof(IntoChat.OS.Modules.Flutter.Screens.IScreenDirectory).GetMethods(),
             method => method.Name.Contains("Approv", StringComparison.Ordinal));
-    }
 
     [Fact]
     public void TheBrowserRoutesAreConnectDisconnectAndUnavailable()

@@ -52,16 +52,16 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
         await Assert.ThrowsAsync<UnauthorizedAccessException>(inbox.Read);
 
         // Unproved loopback calls fail closed at the edge with 401 (no "local" fallback)
-        using (var unprovedRes = await host.Client.GetAsync($"/brains/{host.Scope}/marketplace", Ct))
+        using (var unprovedRes = await host.Client.GetAsync($"/brains/{host.Scope}/apps", Ct))
         {
             Assert.Equal(HttpStatusCode.Unauthorized, unprovedRes.StatusCode);
         }
 
-        // Internal SiloNeurons hops (e.g. MarketplaceView.List) remain healthy while UnstampedEdgeIsKernel is false
-        using var marketplaceReq = new HttpRequestMessage(HttpMethod.Get, $"/brains/{host.Scope}/marketplace");
-        marketplaceReq.Headers.Add(PresenceProof.HeaderName, host.PresenceToken);
-        using var marketplaceRes = await host.Client.SendAsync(marketplaceReq, Ct);
-        Assert.Equal(HttpStatusCode.OK, marketplaceRes.StatusCode);
+        // Internal SiloNeurons hops (GET /apps reads the installed apps and MarketplaceView) remain healthy while UnstampedEdgeIsKernel is false
+        using var appsReq = new HttpRequestMessage(HttpMethod.Get, $"/brains/{host.Scope}/apps");
+        appsReq.Headers.Add(PresenceProof.HeaderName, host.PresenceToken);
+        using var appsRes = await host.Client.SendAsync(appsReq, Ct);
+        Assert.Equal(HttpStatusCode.OK, appsRes.StatusCode);
 
         // B02: POST /identity/register and POST /identity/login succeed with 200 OK (never 500 PrivilegeDenied)
         using var aliceClient = new HttpClient { BaseAddress = host.BaseAddress };
@@ -78,7 +78,7 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
         Assert.Equal(HttpStatusCode.OK, loginRes.StatusCode);
 
         // Cross-brain isolation holds after alice signs in
-        using var crossBrainRes = await aliceClient.GetAsync($"/brains/{host.Scope}/marketplace", Ct);
+        using var crossBrainRes = await aliceClient.GetAsync($"/brains/{host.Scope}/apps", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, crossBrainRes.StatusCode);
     }
 

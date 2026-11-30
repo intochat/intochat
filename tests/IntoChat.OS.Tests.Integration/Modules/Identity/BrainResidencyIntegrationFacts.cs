@@ -309,7 +309,7 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         }
 
         // 2. Full Day-0 visitor journey: GET / -> /identity/session -> POST /apps/connect -> GET /apps/node -> POST /act
-        //    -> GET /chats -> GET/PUT /preferences/workspace -> GET /connectors -> GET /downloads -> 200 OK with zero 403s.
+        //    -> GET /connectors -> GET /downloads -> 200 OK with zero 403s.
         using var browserA = NewBrowser();
         using var rootReq = new HttpRequestMessage(HttpMethod.Get, "/");
         rootReq.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
@@ -348,15 +348,6 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         var actBody = await actResp.Content.ReadAsStringAsync(Ct);
         Assert.True(actResp.StatusCode == HttpStatusCode.OK, $"POST /brains/{tryA}/act failed: {(int)actResp.StatusCode} {actBody}");
 
-        using var chatsResp = await browserA.GetAsync($"/brains/{tryA}/chats", Ct);
-        Assert.Equal(HttpStatusCode.OK, chatsResp.StatusCode);
-
-        using var prefsResp = await browserA.GetAsync($"/brains/{tryA}/preferences/workspace", Ct);
-        Assert.Equal(HttpStatusCode.OK, prefsResp.StatusCode);
-
-        using var putPrefsResp = await browserA.PutAsJsonAsync($"/brains/{tryA}/preferences/workspace", new { newTabApp = "ino" }, Ct);
-        Assert.Equal(HttpStatusCode.OK, putPrefsResp.StatusCode);
-
         using var connectorsResp = await browserA.GetAsync("/connectors", Ct);
         Assert.Equal(HttpStatusCode.OK, connectorsResp.StatusCode);
 
@@ -389,10 +380,9 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
 
         using var crossConnect = await browserA.PostAsJsonAsync($"/brains/{tryB}/apps/connect", new { }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, crossConnect.StatusCode);
-        using var crossChats = await browserA.GetAsync($"/brains/{tryB}/chats", Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, crossChats.StatusCode);
-        using var crossPrefs = await browserA.GetAsync($"/brains/{tryB}/preferences/workspace", Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, crossPrefs.StatusCode);
+        using var crossNode = await browserA.GetAsync(
+            $"/brains/{tryB}/apps/node?kind=view&name={Uri.EscapeDataString(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(tryB), "desktop").ViewKey)}", Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, crossNode.StatusCode);
 
         // 6. External OAuth still returns 428 CLAIM_REQUIRED; a guest's secret is kept in its RAM vault.
         using var oauthResp = await browserA.PostAsJsonAsync(

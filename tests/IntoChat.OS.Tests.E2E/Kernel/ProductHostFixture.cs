@@ -43,10 +43,7 @@ public sealed class ProductHostFixture : IAsyncLifetime
 {
     private readonly FakeStorage _storage = new("Workspace Disk");
     private readonly SingleStorageConnections _connections;
-    private readonly QueuedPolicyModel _policyModel = new();
     private IInProcessHost? _host;
-    private WebApplication? _webApp;
-    private HttpClient? _httpClient;
     private int _counter;
 
     public ProductHostFixture()
@@ -59,18 +56,10 @@ public sealed class ProductHostFixture : IAsyncLifetime
 
     public DigitalBrain.Access.EdgeAuthority Edge => Services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>();
 
-    public HttpClient Http => _httpClient ?? throw new InvalidOperationException("HTTP host is not started.");
-
-    /// <summary>A request header naming the app key a test request should be stamped as, instead of the person.</summary>
-    public const string AppCallerHeader = "X-IntoChat-Test-App";
-
     public IReadOnlyList<(BrainId Brain, string ConnectionKey, string CallerApp)> BoundStorageCalls => _connections.BoundCalls;
 
     public string NewBrain(string prefix)
         => $"{prefix}{Interlocked.Increment(ref _counter)}";
-
-    public void EnqueuePolicyReply(params string[] replies)
-        => _policyModel.Enqueue(replies);
 
     public async ValueTask InitializeAsync()
     {
@@ -99,8 +88,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
                 services.AddSingleton<ICapabilityConnections>(_connections);
                 services.TryAddSingleton(TimeProvider.System);
                 services.AddNeuronProxies();
-                services.AddSingleton<IPolicyModel>(_policyModel);
-                services.TryAddSingleton<PolicyWriter>();
                 services.TryAddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder());
             });
 
@@ -124,59 +111,10 @@ public sealed class ProductHostFixture : IAsyncLifetime
                 ],
             },
             CancellationToken.None);
-
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            EnvironmentName = "Development",
-            ApplicationName = typeof(ProductHostFixture).Assembly.GetName().Name,
-            ContentRootPath = Path.GetTempPath(),
-        });
-        builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton<IBrainAccess>(new AllowAllBrainAccess());
-        builder.Services.AddSingleton(_host.Services.GetRequiredService<INeuronProxies>());
-        builder.Services.AddSingleton(_host.Services.GetRequiredService<PolicyWriter>());
-        builder.Services.AddSingleton<IPolicyModel>(_policyModel);
-        builder.Services.AddSingleton(Edge);
-        builder.Services.AddSingleton(_host.Services.GetRequiredService<DigitalBrain.Access.ICallerAmbient>());
-
-        var app = builder.Build();
-        app.UseRouting();
-        app.Use(async (http, next) =>
-        {
-            if (http.Request.RouteValues.TryGetValue("brainId", out var raw) && raw is string { Length: > 0 } brainId)
-            {
-                RequestContext.Set(KernelInvocationSink.CallerKey, "");
-                // The person by default; a request carrying the test app header arrives as that app through the app proxy.
-                var person = new DigitalBrain.Access.Actor.Person(brainId, brainId);
-                var caller = http.Request.Headers.TryGetValue(AppCallerHeader, out var app) && app.ToString() is { Length: > 0 } appKey
-                    ? Edge.App(appKey, person, new BrainId(brainId))
-                    : Edge.Person(brainId, brainId, new BrainId(brainId));
-                using (Edge.Enter(caller))
-                {
-                    await next(http);
-                }
-
-                return;
-            }
-
-            await next(http);
-        });
-        PoliciesEndpoints.Map(app);
-        await app.StartAsync();
-
-        _webApp = app;
-        _httpClient = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
     }
 
     public async ValueTask DisposeAsync()
     {
-        _httpClient?.Dispose();
-        if (_webApp is not null)
-        {
-            await _webApp.DisposeAsync();
-        }
-
         if (_host is not null)
         {
             await _host.DisposeAsync();
@@ -348,41 +286,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
             Needs: [],
             Settings: [],
             Secrets: []);
-    }
-
-    private sealed class AllowAllBrainAccess : IBrainAccess
-    {
-        public ValueTask<bool> CanAccessAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(string.Equals(accountId, brainId, StringComparison.Ordinal));
-    }
-
-    private sealed class QueuedPolicyModel : IPolicyModel
-    {
-        private readonly ConcurrentQueue<string> _replies = new();
-
-        public void Enqueue(params string[] replies)
-        {
-            ArgumentNullException.ThrowIfNull(replies);
-            foreach (var reply in replies)
-            {
-                _replies.Enqueue(reply);
-            }
-        }
-
-        public Task<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?> Describe(string brainId, CancellationToken ct)
-            => Task.FromResult<IntoChat.OS.Modules.AI.Inference.ModelDescriptor?>(null);
-
-        public Task<IntoChat.OS.Modules.AI.Inference.InferenceResult> Generate(string brainId, IntoChat.OS.Modules.AI.Inference.InferenceRequest request, CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (!_replies.TryDequeue(out var reply))
-            {
-                throw new InvalidOperationException("QueuedPolicyModel has no queued reply.");
-            }
-
-            return Task.FromResult(new IntoChat.OS.Modules.AI.Inference.InferenceResult(
-                [new IntoChat.OS.Modules.AI.Inference.AiMessage("assistant", [new IntoChat.OS.Modules.AI.Inference.AiText(reply)])], "stop", null, null, "queued"));
-        }
     }
 
     private sealed class SingleStorageConnections(string key, string label, IStorage storage) : ICapabilityConnections
