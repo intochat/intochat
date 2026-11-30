@@ -1,3 +1,4 @@
+using DigitalBrain.Modules.Configuration;
 #pragma warning disable MEAI001 // Integration test harness for MEAI voice endpoints.
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -96,6 +97,10 @@ internal sealed class VoiceHostHarness : IAsyncDisposable
                 [IntoChatOSNames.ShellEnabledKey] = "false",
                 [IntoChatOSNames.FrontEnabledKey] = "false",
                 [AuthKeys.Posture] = "Open",
+                // Turns run on the fact's scripted host model, never on a model this machine happens to have.
+                [ModuleConfiguration.ModuleSection("devices") + ":ReplaceOptions"] = "true",
+                [ModuleConfiguration.ModuleSection("devices") + ":Options:FoundryLocal:Enabled"] = "false",
+                [ModuleConfiguration.ModuleSection("devices") + ":Options:Ollama:Enabled"] = "false",
                 [TopologyContext.SiloPortKey] = ports.SiloPort.ToString(CultureInfo.InvariantCulture),
             });
 
