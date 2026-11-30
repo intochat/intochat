@@ -42,7 +42,7 @@ Ino lists nine contexts, each under the key `context/` plus a name:
 | `conversation.summary` | A summary of earlier conversation, written by the agent when the transcript is shortened. |
 | `conversation.inference`, `conversation.inference.tone` | What has been inferred about the conversation. `ToneObserverNeuron` writes the tone. |
 | `apps.capabilities` | What the apps in the brain can do. |
-| `security.posture` | The brain's security posture, written by `SecurityPostureNeuron`. |
+| `security.posture` | The brain's security posture. An interrupt entry written by you or the platform stops Ino from starting flows; tagged cancel-flows, it also cancels Ino's running flows. |
 | `ui.focus`, `ui.state` | What you are looking at. `IFocus` writes the focus when Ino points you at something. |
 | `memory.recall` | What memory recalled for this turn. |
 
