@@ -34,6 +34,29 @@ public sealed class AspireRedactionFacts
         Assert.DoesNotContain(Token, JsonSerializer.Serialize(mapped), StringComparison.Ordinal);
     }
 
+    // An agent is an API client: a dashboard-only command (the kernel's sign-in link commands) never reaches IAspire.
+    [Fact]
+    public void BridgeMappingOffersAgentsOnlyApiVisibleCommands()
+    {
+        var snapshot = new CustomResourceSnapshot
+        {
+            ResourceType = "Project",
+            Properties = [],
+            Commands =
+            [
+                new ResourceCommandSnapshot("restart", ResourceCommandState.Enabled, "Restart", null, null, null, null, null, false),
+                new ResourceCommandSnapshot("open-devui", ResourceCommandState.Enabled, "Open DevUI", null, null, null, null, null, false)
+                {
+                    Visibility = ResourceCommandVisibility.UI,
+                },
+            ],
+        };
+
+        var mapped = AspireBridgeMapping.From(new ResourceEvent(new ContainerResource("os"), "os-abc", snapshot));
+
+        Assert.Equal(["restart"], mapped.Commands.Select(static c => c.Name));
+    }
+
     [Fact]
     public void TextRedactsPresenceAssignmentsAndHeadersAndLeavesTheRestOfTheLine()
     {

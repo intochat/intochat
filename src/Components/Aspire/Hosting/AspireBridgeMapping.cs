@@ -21,7 +21,8 @@ internal static class AspireBridgeMapping
         var commands = snapshot.Commands
             .Where(static c =>
                 c.State != ResourceCommandState.Hidden
-                && c.Visibility != ResourceCommandVisibility.None
+                // An agent is an API client: a UI-only command (a sign-in link for the person at the dashboard) is not offered.
+                && c.Visibility.HasFlag(ResourceCommandVisibility.Api)
                 && (c.Arguments is null || c.Arguments.Count == 0))
             .Select(static c => new AspireCommand(
                 c.Name,

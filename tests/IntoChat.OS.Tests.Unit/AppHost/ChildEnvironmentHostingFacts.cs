@@ -236,21 +236,70 @@ public sealed class ChildEnvironmentHostingFacts
         }
     }
 
+    // #661 put the presence token into the kernel's DevUI and Orleans Dashboard links. Every URL annotation of every resource is
+    // credential-free; the sign-in runs through the kernel's dashboard-only commands, which mint a single-use ticket per click.
+    [Fact]
+    public async Task KernelPageLinksCarryNoCredentialAndSignInThroughDashboardOnlyCommands()
+    {
+        const string token = "Configured-Presence_Token-For-Facts-0123456789abcd";
+        var os = IntoChat.OS.Aspire.Hosting.Tests.Unit.AppHostChainFacts.Compose("local", (PresenceProof.ConfigurationKey, token));
+        var builder = os.ApplicationBuilder;
+        var ct = TestContext.Current.CancellationToken;
+
+        var urls = new List<string>();
+        foreach (var resource in builder.Resources)
+        {
+            var seeded = resource is IResourceWithEndpoints withEndpoints
+                ? resource.Annotations.OfType<EndpointAnnotation>()
+                    .Select(e => new ResourceUrlAnnotation { Url = "http://localhost:1/", Endpoint = new EndpointReference(withEndpoints, e) })
+                    .ToList()
+                : [];
+            var context = new ResourceUrlsCallbackContext(builder.ExecutionContext, resource, seeded, ct);
+            foreach (var cb in resource.Annotations.OfType<ResourceUrlsCallbackAnnotation>()) { await cb.Callback(context); }
+            urls.AddRange(context.Urls.Select(static u => u.Url));
+            urls.AddRange(resource.Annotations.OfType<ResourceUrlAnnotation>().Select(static u => u.Url));
+        }
+        Assert.Contains(urls, static u => u.EndsWith("/devui/", StringComparison.Ordinal));
+        Assert.Contains(urls, static u => u.EndsWith("/orleans/", StringComparison.Ordinal));
+        foreach (var url in urls)
+        {
+            Assert.DoesNotContain("presence=", url, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(token, url, StringComparison.Ordinal);
+        }
+
+        var kernels = builder.Resources.Where(static r => r.Annotations.OfType<ResourceCommandAnnotation>().Any(static c => c.Name == "open-devui")).ToArray();
+        Assert.NotEmpty(kernels);
+        foreach (var kernel in kernels)
+        {
+            foreach (var (name, _, _) in KernelPageCommands.Pages)
+            {
+                var command = Assert.Single(kernel.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == name);
+                Assert.Equal(ResourceCommandVisibility.UI, command.Visibility);
+            }
+        }
+        // Environment callbacks on the composed OS resolve services, so they run against the built application.
+        await using var app = builder.Build();
+        await AssertTokenStaysOutOfTheResourceModel(builder, token,
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DistributedApplicationExecutionContext>(app.Services));
+    }
+
     // What Aspire publishes about a resource (dashboard, resource snapshots, Aspire MCP, DCP's start line) comes from its
     // arguments, environment and URL annotations. None of them, on any resource, may carry the presence token. The only
     // annotation allowed to hold it is BrainBrowserAnnotation, which is ours and which Aspire never publishes.
-    private static async Task AssertTokenStaysOutOfTheResourceModel(IDistributedApplicationBuilder builder, string token)
+    private static async Task AssertTokenStaysOutOfTheResourceModel(IDistributedApplicationBuilder builder, string token,
+        DistributedApplicationExecutionContext? execution = null)
     {
+        execution ??= builder.ExecutionContext;
         var ct = TestContext.Current.CancellationToken;
         foreach (var resource in builder.Resources)
         {
             var args = new List<object>();
-            var argsCtx = new CommandLineArgsCallbackContext(args, resource, ct);
+            var argsCtx = new CommandLineArgsCallbackContext(args, resource, ct) { ExecutionContext = execution };
             foreach (var cb in resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(argsCtx); }
             if (resource is ExecutableResource executable) { args.Add(executable.Command); }
 
             var env = new Dictionary<string, object>();
-            var envCtx = new EnvironmentCallbackContext(builder.ExecutionContext, resource, env, ct);
+            var envCtx = new EnvironmentCallbackContext(execution, resource, env, ct);
             foreach (var cb in resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) { await cb.Callback(envCtx); }
 
             var published = args.Select(static a => a.ToString() ?? "")
