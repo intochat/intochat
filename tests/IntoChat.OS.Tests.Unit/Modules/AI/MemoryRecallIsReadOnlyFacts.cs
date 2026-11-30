@@ -32,7 +32,7 @@ public sealed class MemoryRecallIsReadOnlyFacts(AiFixture fixture) : IClassFixtu
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("ada", "ada", Brain));
         var id = new NeuronId(Brain, "ai.memory", "preference-stays");
         var memory = fixture.Runtime.Get<IMemory>(id);
-        var store = fixture.Runtime.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", KnowledgeGraphSource.StoreKey));
+        var store = fixture.Runtime.Get<IKnowledgeStore>(new NeuronId(Brain, "ai.knowledge-store", MemoryNeuron.BaselineStoreKey));
         await memory.RememberPreference("owner", "deploy", "Rollouts need a confirmation");
         var before = (await memory.Read()).Revision;
 

@@ -38,7 +38,7 @@ public sealed class GraphRecallFacts(AiFixture fixture) : IClassFixture<AiFixtur
         var ct = TestContext.Current.CancellationToken;
         var runtime = fixture.Runtime;
         var memory = runtime.Get<IMemory>(new NeuronId(FactsBrain, "ai.memory", "sync-testos"));
-        var store = runtime.Get<IKnowledgeStore>(new NeuronId(FactsBrain, "ai.knowledge-store", KnowledgeGraphSource.StoreKey));
+        var store = runtime.Get<IKnowledgeStore>(new NeuronId(FactsBrain, "ai.knowledge-store", MemoryNeuron.BaselineStoreKey));
 
         var fact = await memory.RememberFact("deploy", "Rollout needs a confirmation", 7);
         var copied = await store.GetAsync(fact.Id, ct);

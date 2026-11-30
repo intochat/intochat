@@ -463,7 +463,4 @@ internal static partial class FlowsLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The flows index could not cancel flow {FlowId} on a security interrupt; it goes on with the others")]
     public static partial void InterruptCancelFailed(ILogger logger, Exception exception, string flowId);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "The flows graph source could not list the flows of brain {Brain}")]
-    public static partial void GraphUnlisted(ILogger logger, Exception exception, string brain);
 }

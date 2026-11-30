@@ -1,8 +1,6 @@
-using DigitalBrain.Neurons;
-
 namespace DigitalBrain.Graph;
 
-/// <summary>What a node of the brain graph is.</summary>
+/// <summary>What a graph node is.</summary>
 public enum GraphNodeKind : byte
 {
     /// <summary>The brain itself.</summary>
@@ -35,7 +33,7 @@ public enum GraphNodeKind : byte
     Run,
 }
 
-/// <summary>What an edge of the brain graph means, from its source to its target.</summary>
+/// <summary>What a graph edge means, from its source to its target.</summary>
 public enum GraphEdgeKind : byte
 {
     /// <summary>Brain owns neuron; app owns operation or reaction.</summary>
@@ -66,42 +64,27 @@ public enum GraphEdgeKind : byte
     Produced,
 }
 
-/// <summary>How much of the graph a view shows.</summary>
-public enum GraphLevel : byte
-{
-    /// <summary>One node per group (module prefix, memory, external).</summary>
-    Brain,
-    /// <summary>The neurons of one group; each strongly connected set is one node.</summary>
-    Cluster,
-    /// <summary>One node, what it owns and its neighbours.</summary>
-    Neurons,
-}
-
 /// <summary>
 /// The graph in compressed sparse row form. Node <c>i</c> has the out-edges <c>Col[RowStart[i]..RowStart[i+1])</c>
 /// with kinds <c>EdgeKinds</c> and weights <c>Weights</c> at the same positions. Immutable once built.
 /// </summary>
-/// <param name="Revision">The projection revision this snapshot was built at.</param>
-/// <param name="Ids">Node ids, in the brain's key grammar.</param>
+/// <param name="Revision">The revision of the source state this snapshot was built from.</param>
+/// <param name="Ids">Node ids.</param>
 /// <param name="Kinds">Node kinds, by node index.</param>
 /// <param name="Labels">Short labels, by node index.</param>
-/// <param name="Group">The index into <paramref name="Groups"/> of each node, or -1.</param>
 /// <param name="RowStart">Edge offsets, one per node plus one.</param>
 /// <param name="Col">Edge targets, by edge index.</param>
 /// <param name="EdgeKinds">Edge kinds, by edge index.</param>
 /// <param name="Weights">Edge weights, by edge index.</param>
-/// <param name="Groups">The groups nodes belong to.</param>
 public sealed record GraphSnapshot(
     long Revision,
     string[] Ids,
     GraphNodeKind[] Kinds,
     string[] Labels,
-    int[] Group,
     int[] RowStart,
     int[] Col,
     GraphEdgeKind[] EdgeKinds,
-    float[] Weights,
-    GraphGroup[] Groups)
+    float[] Weights)
 {
     /// <summary>How many nodes the snapshot has.</summary>
     public int NodeCount => Ids.Length;
@@ -113,56 +96,7 @@ public sealed record GraphSnapshot(
     public int IndexOf(string id) => Array.IndexOf(Ids, id);
 }
 
-/// <summary>A group of nodes shown as one node at the brain level.</summary>
-/// <param name="Id">The group id.</param>
-/// <param name="Label">The group label.</param>
-/// <param name="Kind">The kind of the nodes it groups.</param>
-/// <param name="Size">How many nodes it holds.</param>
-/// <param name="Cycle">Whether the group is a condensed strongly connected set.</param>
-public sealed record GraphGroup(string Id, string Label, GraphNodeKind Kind, int Size, bool Cycle);
-
-/// <summary>What the algorithms say about a snapshot, by node index.</summary>
-/// <param name="Revision">The snapshot revision the analysis belongs to.</param>
-/// <param name="Component">Weakly connected component per node.</param>
-/// <param name="Scc">Strongly connected component per node.</param>
-/// <param name="Community">Label-propagation community per node.</param>
-/// <param name="PageRank">PageRank per node.</param>
-/// <param name="Hub">HITS hub score per node.</param>
-/// <param name="Authority">HITS authority score per node.</param>
-/// <param name="Findings">What the rules found.</param>
-public sealed record GraphAnalysis(
-    long Revision,
-    int[] Component,
-    int[] Scc,
-    int[] Community,
-    float[] PageRank,
-    float[] Hub,
-    float[] Authority,
-    GraphFinding[] Findings);
-
-/// <summary>One thing a rule found.</summary>
-/// <param name="Rule">The rule: <c>call-cycle</c>, <c>dead</c>, <c>orphan-subscription</c> or <c>hub</c>.</param>
-/// <param name="Nodes">The node ids involved.</param>
-/// <param name="Message">What is wrong, for a person.</param>
-public sealed record GraphFinding(string Rule, string[] Nodes, string Message);
-
 /// <summary>A path through the graph.</summary>
 /// <param name="Nodes">The node ids, from the start to the end.</param>
 /// <param name="Edges">The edge kinds between consecutive nodes.</param>
 public sealed record GraphPath(string[] Nodes, GraphEdgeKind[] Edges);
-
-/// <summary>The brain graph was rebuilt and differs from the previous revision.</summary>
-/// <param name="Revision">The new revision.</param>
-/// <param name="Nodes">How many nodes it has.</param>
-/// <param name="Edges">How many edges it has.</param>
-[Signal("brain.graph.changed")]
-public sealed record GraphChanged(long Revision, int Nodes, int Edges) : Signal;
-
-/// <summary>The persisted state of the <c>brain.graph</c> neuron: a revision and a content hash. The snapshot is rebuilt from the sources.</summary>
-/// <param name="Revision">The current revision, 0 before the first build.</param>
-/// <param name="Hash">A hash of the node and edge lists of the current revision.</param>
-public sealed record BrainGraphState(long Revision, long Hash)
-{
-    /// <summary>The empty state.</summary>
-    public BrainGraphState() : this(0, 0) { }
-}
