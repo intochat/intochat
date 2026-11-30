@@ -4,7 +4,7 @@ Ino is the agent that does work for you. It is a system app, `InoApp`, in `src/I
 
 ## The app and the conversation
 
-`InoApp` is the chat window, titled **Chat** on the dock. Its sidebar always shows **Friends & Rooms** with an **Add Friend** action (Settings > Team); a guest brain is asked to save itself first, since friends need a durable brain. It does not call a model and stores no copy of the transcript. Each conversation is a `ConversationNeuron`, addressed through the `IConversation` contract under the key `InoModel.ConversationKeyOf` (`conversations/{id}`), with `IThreadDirectory` (`ThreadDirectoryNeuron`) tracking the list of threads and the active conversation.
+`InoApp` is the chat window, titled **Chat** on the dock. Its sidebar always shows **Friends & Rooms** with an **Add a friend** button (Settings > Team); a guest brain is asked to save itself first, since friends need a durable brain. It does not call a model and stores no copy of the transcript. Each conversation is a `ConversationNeuron`, addressed through the `IConversation` contract under the key `InoModel.ConversationKeyOf` (`conversations/{id}`), with `IThreadDirectory` (`ThreadDirectoryNeuron`) tracking the list of threads and the active conversation.
 
 `InoAgentDefinition` builds the `AgentDefinition` that the app seats on the conversation (`IConversation.Seat`). It holds three things:
 
