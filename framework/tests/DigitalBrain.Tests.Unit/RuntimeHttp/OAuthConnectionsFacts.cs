@@ -46,6 +46,57 @@ public sealed class OAuthConnectionsFacts
         Assert.Contains("Return to Acme &amp; Co.", html, StringComparison.Ordinal);
     }
 
+    // A public PKCE client exchanges its code with only its public client id; a configured secret is still sent; and a confidential
+    // client without its secret is refused before any request.
+    [Theory]
+    [InlineData("public-partial", true, true, null)]
+    [InlineData("ready-no-secret", true, true, null)]
+    [InlineData("confidential", true, true, "s")]
+    [InlineData("ready-no-secret", false, false, null)]
+    [InlineData("public-partial", false, false, null)]
+    [InlineData("confidential", false, true, "s")]
+    public async Task PublicClientNeedsNoSecretButAConfidentialClientIsRefusedWithoutOne(string integration, bool publicClient, bool exchanges, string? sentSecret)
+    {
+        var method = new OAuthMethod("oauth", "https://auth.test/authorize", "https://auth.test/token", [], integration) { PublicClient = publicClient };
+        var connector = new ConnectorDefinition("forge", "Forge", ["oauth"], []) { OptionalIntegrations = [integration], OAuthMethods = [method] };
+        var handler = new ScriptedHandler();
+        handler.Enqueue(HttpStatusCode.OK, """{"access_token":"at","token_type":"bearer","expires_in":3600}""");
+        var carrier = new TestCallerCarrier();
+        var edge = EdgeAuthority.CreateInternal(carrier);
+        var exchange = new OAuthTokenExchange(
+            [connector],
+            new FakeIntegrationResolver(new Dictionary<string, FakeIntegrationHandle>(StringComparer.Ordinal)
+            {
+                ["public-partial"] = FakeIntegrationHandle.Partial("public-partial", "c"),
+                ["ready-no-secret"] = new("ready-no-secret", IntegrationStatus.Ready, new Dictionary<string, string>(StringComparer.Ordinal) { ["ClientId"] = "c" }),
+                ["confidential"] = FakeIntegrationHandle.Ready("confidential", "c", "s"),
+            }),
+            Options.Create(new OAuthConnectionsOptions()),
+            TimeProvider.System,
+            new StubHttpClientFactory(handler),
+            new ModulePriceListRegistry([]),
+            edge);
+
+        using (edge.Enter(edge.Person("ada", "acct-1", new BrainId("brain-1"))))
+        {
+            var exchange1 = exchange.ExchangeCodeAsync(ConnectionKeys.For("brain-1", "forge", "main"), "oauth", "code", "verifier", "https://acme.test/cb", null, Ct);
+            if (!exchanges)
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() => exchange1);
+                Assert.Empty(handler.Forms);
+                return;
+            }
+
+            Assert.Equal("at", (await exchange1).AccessToken);
+        }
+
+        var form = Assert.Single(handler.Forms);
+        Assert.Contains("client_id=c", form, StringComparison.Ordinal);
+        Assert.Contains("code_verifier=verifier", form, StringComparison.Ordinal);
+        if (sentSecret is null) { Assert.DoesNotContain("client_secret", form, StringComparison.Ordinal); }
+        else { Assert.Contains($"client_secret={sentSecret}", form, StringComparison.Ordinal); }
+    }
+
     [Fact]
     public void LoginFlowUsesParameterizedConfigHintWhenOriginMissingAndFallsBackToHttpRequest()
     {
@@ -600,12 +651,14 @@ public sealed class OAuthConnectionsFacts
     {
         private readonly Queue<(HttpStatusCode Status, string Body)> _responses = new();
         public List<Uri> RequestedUris { get; } = [];
+        public List<string> Forms { get; } = [];
 
         public void Enqueue(HttpStatusCode status, string body) => _responses.Enqueue((status, body));
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             RequestedUris.Add(request.RequestUri!);
+            if (request.Content is { } content) { Forms.Add(content.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult()); }
             var (status, body) = _responses.Dequeue();
             return Task.FromResult(new HttpResponseMessage(status)
             {
