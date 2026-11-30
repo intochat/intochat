@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -308,25 +310,56 @@ internal static class EngineerRunPorts
             ct).ConfigureAwait(true);
     }
 
-    internal static async Task ExecuteCleanupAsync(
+    // Each lease is cleaned exactly once per worktree port, whoever asks first: a run's publish or failure path, or the Paired-PC
+    // executor abandoning a run. Two owners racing (a run failing while the executor gives up on it) clean it once. A lease is the
+    // whole record, so a worktree prepared again for the same run is a new lease. A cleanup that throws releases its claim.
+    private static readonly ConditionalWeakTable<IWorkTree, ConcurrentDictionary<WorkTreeLease, byte>> Cleaned = new();
+
+    private static WorkTreeLease[] Claim(IWorkTree workTree, IEnumerable<WorkTreeLease> leases)
+    {
+        var claimed = Cleaned.GetValue(workTree, static _ => new ConcurrentDictionary<WorkTreeLease, byte>());
+        return [.. leases.Distinct().Where(lease => claimed.TryAdd(lease, 0))];
+    }
+
+    private static void Release(IWorkTree workTree, IEnumerable<WorkTreeLease> leases)
+    {
+        if (Cleaned.TryGetValue(workTree, out var claimed))
+        {
+            foreach (var lease in leases) { claimed.TryRemove(lease, out _); }
+        }
+    }
+
+    internal static async Task CleanupOnceAsync(IWorkTree workTree, IReadOnlyList<WorkTreeLease> leases, CancellationToken ct)
+    {
+        var mine = Claim(workTree, leases);
+        if (mine.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (mine.Length == 1)
+            {
+                await workTree.CleanupAsync(mine[0], ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await workTree.CleanupParallelAsync(mine, ct).ConfigureAwait(true);
+            }
+        }
+        catch
+        {
+            Release(workTree, mine);
+            throw;
+        }
+    }
+
+    internal static Task ExecuteCleanupAsync(
         IWorkTree workTree,
         IReadOnlyList<WorkTreeLease> activeLeases,
         CancellationToken ct)
-    {
-        if (activeLeases.Count == 0)
-        {
-            return;
-        }
-
-        if (activeLeases.Count == 1)
-        {
-            var single = activeLeases[0];
-            await Task.Run(() => workTree.CleanupAsync(single, ct), ct).ConfigureAwait(true);
-            return;
-        }
-
-        await Task.Run(() => workTree.CleanupParallelAsync(activeLeases, ct), ct).ConfigureAwait(true);
-    }
+        => activeLeases.Count == 0 ? Task.CompletedTask : Task.Run(() => CleanupOnceAsync(workTree, activeLeases, ct), ct);
 
     internal static async Task CleanupFailedLeasesBestEffortAsync(
         IWorkTree workTree,
@@ -341,14 +374,7 @@ internal static class EngineerRunPorts
 
         try
         {
-            if (activeLeases.Count == 1)
-            {
-                await workTree.CleanupAsync(activeLeases[0], CancellationToken.None).ConfigureAwait(true);
-            }
-            else
-            {
-                await workTree.CleanupParallelAsync(activeLeases, CancellationToken.None).ConfigureAwait(true);
-            }
+            await CleanupOnceAsync(workTree, activeLeases, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception cleanupEx) when (cleanupEx is not OperationCanceledException)
         {

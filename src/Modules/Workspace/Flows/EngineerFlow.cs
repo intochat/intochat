@@ -823,6 +823,13 @@ internal sealed partial class EngineerFlow(
     // Seats @engineer on the candidate's conversation and says the prompt; the run the seat starts is recorded for the candidate.
     private async Task<EngineerRun> SayToSeat(EngineerRun inner, int candidate, string prompt, ModelSelection? model = null)
     {
+        // The run the seat will work on is saved before it is said anything: the seat's read-only workbench calls interleave with
+        // this turn, and must see the worktrees and plan it is told about, not the state this turn started with.
+        if (!ReferenceEquals(State.Inner, inner) && State.Inner != inner)
+        {
+            await Save(State with { Inner = inner }, WorkNote($"Seating @engineer for candidate {candidate}.")).ConfigureAwait(true);
+        }
+
         var seat = SeatNeuron(candidate);
         await Context.Wires.Ensure<ConversationChanged>(seat).ConfigureAwait(true);
         // Every seat turn, whatever entered this neuron (a request, a resume, an activation, a reminder), runs for the run's own

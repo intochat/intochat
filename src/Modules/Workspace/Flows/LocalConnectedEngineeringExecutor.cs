@@ -324,8 +324,8 @@ internal sealed class LocalConnectedEngineeringExecutor(
         {
             var head = await AsPairedPcLane(brain, run.Head).ConfigureAwait(false);
             var inner = JsonSerializer.Deserialize<EngineerRun>(head.InnerJson, EngineerFlow.Json) ?? new EngineerRun();
-            // A run that failed cleaned its own worktrees on the way out; cleaning again would remove nothing.
-            leases = head.Status == FlowStatus.Failed ? [] : [.. inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().DistinctBy(static l => l.EffectiveLeaseId)];
+            // A run that failed may be cleaning its own worktrees right now; each lease is cleaned once, by whoever claims it first.
+            leases = [.. inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().DistinctBy(static l => l.EffectiveLeaseId)];
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -377,7 +377,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
         try
         {
             using var cleanupCts = new CancellationTokenSource(CleanupTimeout);
-            await workTree.CleanupAsync(lease, cleanupCts.Token).ConfigureAwait(false);
+            await EngineerRunPorts.CleanupOnceAsync(workTree, [lease], cleanupCts.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
