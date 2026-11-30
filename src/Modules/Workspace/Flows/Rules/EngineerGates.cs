@@ -7,8 +7,8 @@ namespace IntoChat.OS.Modules.Apps.Flows.Rules;
 // a call whose gate is broken is refused with the rule's message, so no gate can be skipped. A new commit clears a candidate's
 // build, live and self-review results, so every result a gate reads belongs to the candidate's current head commit.
 
-// Only the run's own seated conversations (one per candidate) call the workbench; another conversation, an app or a foreign brain
-// never does. A person or the kernel calling directly (the shell, a test) acts for the run's owner and is let through.
+// Only the run's own seated conversations (one per candidate) call the workbench, and a call on one candidate only from that
+// candidate's seat; another conversation, an app or a foreign brain never does. A person or the kernel calling directly (the shell, a test) acts for the run's owner and is let through.
 internal sealed record RunOwnConversationCalls(Caller? Caller, IReadOnlyCollection<string> Seats) : Rule("apps.engineer-run-own-conversation-calls")
 {
     public override bool Broken => Caller switch

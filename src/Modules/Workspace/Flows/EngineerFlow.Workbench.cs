@@ -232,16 +232,19 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             [.. (edits ?? []).Select(static e => new RoslynBatchEditArg(e.Kind, e.Path, e.TypeName, e.MemberName, e.NamespaceName, e.Source, e.TypeKind, e.BaseTypes))],
             ct));
 
-    // The seats of this run: one conversation per candidate.
-    private string[] Seats(EngineerRun inner)
-        => [.. Enumerable.Range(0, Math.Max(1, Math.Max(inner.InstanceCount, inner.Instances.Length))).Select(i => EngineerSpecialist.SeatConversation(Id.Brain, Id.Key, i))];
+    // The seats of this run: one conversation per candidate. A call on one candidate is that candidate's seat's alone, so no seat
+    // reaches another candidate's worktree or gates.
+    private string[] Seats(EngineerRun inner, int? candidate = null)
+        => candidate is { } own
+            ? [EngineerSpecialist.SeatConversation(Id.Brain, Id.Key, own)]
+            : [.. Enumerable.Range(0, Math.Max(1, Math.Max(inner.InstanceCount, inner.Instances.Length))).Select(i => EngineerSpecialist.SeatConversation(Id.Brain, Id.Key, i))];
 
-    private Task CheckWorkbench(string operation)
-        => Check(operation, new RunOwnConversationCalls(Context.Caller, Seats(State.Inner)), new RunNotOver(State.IsOver));
+    private Task CheckWorkbench(string operation, int? candidate = null)
+        => Check(operation, new RunOwnConversationCalls(Context.Caller, Seats(State.Inner, candidate)), new RunNotOver(State.IsOver));
 
     private async Task<(EngineerRun Inner, EngineerInstance Instance, WorkTreeLease Lease)> ReadableCandidate(string operation, int candidate)
     {
-        await CheckWorkbench(operation).ConfigureAwait(true);
+        await CheckWorkbench(operation, candidate).ConfigureAwait(true);
         var inner = State.Inner;
         await Check(operation, new CandidateHasWorktree(inner, candidate)).ConfigureAwait(true);
         var instance = inner.Instances[candidate];

@@ -180,6 +180,32 @@ public sealed class EngineerSpecialistRunFacts : IDisposable
         await host.Flows.Cancel(flowId, "test cleanup", Ct);
     }
 
+    // A seat works only its own candidate: w1 cannot write, commit or ask approval for w2's worktree, so no candidate of the
+    // tournament carries another seat's work.
+    [Fact]
+    public async Task ASeatCannotReachAnotherCandidatesWorktreeOrWorkbench()
+    {
+        var (_, _, workTree) = EngineerSpecialistHost.Repository(Path.Combine(_root, "crossseat"));
+        var script = new EngineerSpecialistScript("crossseat1")
+            .Implements(0, Calculator, Multiply(0))
+            .WriteFile(1, Calculator, Subtracting(1))
+            .Commit(1, "w1 commits on w2.")
+            .Done("w1 is done.")
+            .Implements(1, Calculator, Multiply(1)).Done();
+        await using var host = EngineerSpecialistHost.Start(script, new(workTree, new EngineerSpecialistHost.GreenBuild(), new EngineerSpecialistHost.GreenLive()));
+
+        var flowId = await host.Start("Add Multiply to Calculator", candidates: 2);
+        var waiting = await host.Settled(flowId);
+
+        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, host.Describe(waiting));
+        script.Script.ShouldBeFinished();
+        Assert.Contains("only this run's own Engineer conversation calls its workbench", host.Results(EngineerSpecialistScript.Worktree + "write_file")[1], StringComparison.Ordinal);
+        Assert.Contains("only this run's own Engineer conversation calls its workbench", host.Results(EngineerSpecialistScript.Workbench + "commit")[1], StringComparison.Ordinal);
+        var summary = await host.Runs.InspectEngineerRun(flowId, Ct);
+        Assert.All(summary.Instances, static i => Assert.False(string.IsNullOrWhiteSpace(i.CommitSha)));
+        await host.Flows.Cancel(flowId, "test cleanup", Ct);
+    }
+
     [Fact]
     public async Task APersonSwitchingCandidatesRebindsTheApprovalToEachHeadShaAndThePromotedCommitIsPublished()
     {
