@@ -60,15 +60,15 @@ public static class ContextKeys
 
 // The brain's security posture: its interrupt stops the agents, so only the brain's owner or the platform raises, overwrites
 // or clears it. The owner acts directly or through one of these shipped screens of the brain (Settings, whose Danger zone
-// lives in settings.general, and Ino); the same screens carry the owner's interrupt in every other agent context.
+// lives in settings.general, and the assistant's screen); the same screens carry the owner's interrupt in every other agent context.
 public static class SecurityPosture
 {
     public const string Key = "context/security.posture";
 
-    // The entry Settings' Stop Ino writes, and the tag that also cancels Ino's running flows (for good: Resume does not restart them).
+    // The entry Settings' stop writes, and the tag that also cancels the assistant's running flows (for good: Resume does not restart them).
     public const string StopEntry = "stop", CancelFlowsTag = "cancel-flows";
 
-    // The reason Settings' Stop Ino writes; a view that shows the stop says something more useful in its place.
+    // The reason Settings' stop writes; a view that shows the stop says something more useful in its place.
     public const string StopText = "Stopped from Settings.";
 
     // The owner's stop: the posture's stop entry, an interrupt the owner wrote (user trust; only the owner may, see #656).
