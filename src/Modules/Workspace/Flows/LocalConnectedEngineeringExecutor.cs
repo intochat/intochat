@@ -23,9 +23,14 @@ internal sealed class LocalConnectedEngineeringExecutor(
     INeuronProxies proxies,
     IWorkTree workTree,
     MachineId? thisMachine = null,
+    DigitalBrain.Access.EdgeAuthority? edge = null,
     ILogger<LocalConnectedEngineeringExecutor>? logger = null,
     TimeProvider? clock = null) : IStreamingLocalEngineeringExecutor
 {
+    // The Paired-PC lane's calls carry the devices module as their caller, as the device worker's own calls do: the run's start
+    // is stamped as coming from that lane, and a host without an edge authority makes uncalled calls the kernel refuses.
+    private const string PairedPcLane = "devices";
+
     private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
 
@@ -128,7 +133,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
         string? startError = null;
         try
         {
-            flowId = await flows.Start(IEngineerRuns.EngineerFlow, goal.Length <= 56 ? goal : goal[..56], null, payload, ct, flowId: runId).ConfigureAwait(false);
+            flowId = await AsPairedPcLane(brain, () => flows.Start(IEngineerRuns.EngineerFlow, goal.Length <= 56 ? goal : goal[..56], null, payload, ct, flowId: runId)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -151,7 +156,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
         while (true)
         {
             ct.ThrowIfCancellationRequested();
-            view = await flows.Read(flowId, ct).ConfigureAwait(false);
+            view = await AsPairedPcLane(brain, () => flows.Read(flowId, ct)).ConfigureAwait(false);
             if (view is not null)
             {
                 for (; reported < view.Done.Length; reported++)
@@ -174,7 +179,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
             await Task.Delay(PollInterval, _clock, ct).ConfigureAwait(false);
         }
 
-        var head = await run.Head().ConfigureAwait(false);
+        var head = await AsPairedPcLane(brain, run.Head).ConfigureAwait(false);
         var inner = JsonSerializer.Deserialize<EngineerRun>(head.InnerJson, EngineerFlow.Json) ?? new EngineerRun();
         var winner = inner.SelectedInstance;
         if (view.WaitingStep != EngineerFlow.ApprovalGate || winner is not { Commit: { } verified, Lease: { } lease })
@@ -239,6 +244,12 @@ internal sealed class LocalConnectedEngineeringExecutor(
             Progress: summaryText,
             Done: true,
             Result: response);
+    }
+
+    private async Task<T> AsPairedPcLane<T>(BrainId brain, Func<Task<T>> call)
+    {
+        using var scope = edge?.Enter(edge.Module(PairedPcLane, brain));
+        return await call().ConfigureAwait(false);
     }
 
     private static EngineerTaskSlice[]? TryDeserializeSlices(string? slicesJson)

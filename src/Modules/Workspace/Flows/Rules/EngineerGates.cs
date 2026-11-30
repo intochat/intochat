@@ -115,3 +115,11 @@ internal sealed record WithinRepairBudget(string What, int Used, int Max) : Rule
     public override bool Broken => Used >= Max;
     public override string Message => $"the {What} repair budget is spent ({Used} of {Max}); this candidate stays as it is";
 }
+
+// A worktree read or edit stays inside the candidate worktree, its change policy, its changed-file budget and its slice's owned
+// paths, and names a path that is there.
+internal sealed record EditStaysConfined(string? Refusal) : Rule("apps.engineer-edit-stays-confined")
+{
+    public override bool Broken => Refusal is not null;
+    public override string Message => $"the worktree refuses this: {Refusal}";
+}

@@ -178,11 +178,7 @@ internal sealed partial class EngineerFlow(
         var nextInner = currentInner.WithPlan(candidatePlan).WithRatifiedPlan(ratified);
         await Save(
             State with { Inner = nextInner },
-            new FlowStep(
-                Id.ToString(),
-                Work,
-                StepOutcome.Started,
-                string.Create(CultureInfo.InvariantCulture, $"Ratified plan ({effectiveSlices.Length} slice(s), {effectiveCleanup.Length} cleanup target(s))."))).ConfigureAwait(true);
+            WorkNote(string.Create(CultureInfo.InvariantCulture, $"Ratified plan ({effectiveSlices.Length} slice(s), {effectiveCleanup.Length} cleanup target(s))."))).ConfigureAwait(true);
 
         // A run waiting for the ratification now has its plan: the worktrees are prepared and the first seat is said the goal; a
         // seat that already worked is told to continue.
@@ -190,11 +186,12 @@ internal sealed partial class EngineerFlow(
         {
             var prepared = await PrepareWorktreesAsync(State.Inner, CancellationToken.None).ConfigureAwait(true);
             var seated = prepared.SeatRunIds.Length == 0
-                ? await SayToSeat(prepared, 0, GoalPrompt(prepared, 0)).ConfigureAwait(true)
+                ? await SayToSeat(prepared, 0, await GoalPromptAsync(prepared, 0, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true)
                 : await SayToSeat(prepared, prepared.SeatRunIds.Length - 1, "The plan was ratified by a person. Continue the work.").ConfigureAwait(true);
+            var seatsWait = waiting with { ConfirmationPlanId = $"engineer:seats:{EffectiveRunId(seated)}" };
             await Save(
-                State with { Inner = seated, Waiting = waiting with { ConfirmationPlanId = $"engineer:seats:{EffectiveRunId(seated)}" } },
-                new FlowSubject(Id.ToString(), SubjectOf(seated))).ConfigureAwait(true);
+                State with { Inner = seated, Waiting = seatsWait },
+                [new FlowSubject(Id.ToString(), SubjectOf(seated)), .. WorkNote("The plan is ratified; @engineer is working.", seatsWait)]).ConfigureAwait(true);
         }
     }
 
@@ -627,7 +624,7 @@ internal sealed partial class EngineerFlow(
         var candidate = NextUnseated(prepared) ?? Math.Max(0, prepared.SeatRunIds.Length - 1);
         var prompt = prepared.SeatRunIds.Length > candidate && prepared.SeatRunIds[candidate].Length > 0
             ? "Continue the work on this run where it stands."
-            : GoalPrompt(prepared, candidate);
+            : await GoalPromptAsync(prepared, candidate, ct).ConfigureAwait(true);
         var seated = await SayToSeat(prepared, candidate, prompt).ConfigureAwait(true);
         return new StepResult<EngineerRun>(
             seated,
@@ -740,7 +737,55 @@ internal sealed partial class EngineerFlow(
             ct,
             inner.RequestedBackend).ConfigureAwait(true);
         var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
-        return inner.WithLeases(runId, leases).WithMatchedProjectBrief(hydrated.MatchedProjectBriefKey);
+        var leased = inner.WithLeases(runId, leases).WithMatchedProjectBrief(hydrated.MatchedProjectBriefKey);
+        return await DeleteCleanupTargetsAsync(leased, ct).ConfigureAwait(true);
+    }
+
+    // Before any seat works, each candidate worktree drops the ratified cleanup targets, as the retired harness did before its
+    // slices: every path resolves inside the worktree under the change policy (outside it the run fails closed), the deleted and
+    // modified files are recorded on the candidate (DeletedFiles, Touched), so its first commit and build carry the deletion.
+    // A candidate that already ran its cleanup (DeletedFiles recorded) or committed is left as it is.
+    private async Task<EngineerRun> DeleteCleanupTargetsAsync(EngineerRun inner, CancellationToken ct)
+    {
+        var targets = inner.RatifiedPlan is { Ratified: true } plan ? plan.CleanupTargets ?? [] : [];
+        if (targets.Length == 0)
+        {
+            return inner;
+        }
+
+        var orchestrator = new InoCodeOrchestrator(roslyn, ResolvePolicy(inner.Repository?.Value));
+        var instances = inner.Instances.ToArray();
+        var changed = false;
+        for (var i = 0; i < instances.Length; i++)
+        {
+            var instance = instances[i];
+            if (instance.Lease is not { } lease || instance.Commit is not null || instance.DeletedFiles is not null)
+            {
+                continue;
+            }
+
+            var cleanup = await orchestrator.ExecuteCleanupTargetsAsync(lease.TreePath, targets, ct).ConfigureAwait(true);
+            instances[i] = instance with
+            {
+                DeletedFiles = cleanup.DeletedFiles,
+                Touched = [.. (instance.Touched ?? []).Union(cleanup.DeletedFiles).Union(cleanup.ModifiedFiles).Order(StringComparer.Ordinal)],
+            };
+            changed = true;
+            if (cleanup.DeletedFiles.Length > 0 || cleanup.ModifiedFiles.Length > 0)
+            {
+                await Publish(new OperationProgressed(
+                    FlowId: Id.ToString(),
+                    WorktreeId: lease.EffectiveLeaseId,
+                    NodeId: $"{lease.EffectiveLeaseId}:cleanup",
+                    SliceId: "cleanup",
+                    Harness: inner.Harness,
+                    Percent: 100,
+                    Phase: "cleanup",
+                    Detail: string.Join(" ", cleanup.Summaries))).ConfigureAwait(true);
+            }
+        }
+
+        return changed ? inner.WithUpdatedInstances(instances, inner.SelectedInstanceIndex) : inner;
     }
 
     private static int? NextUnseated(EngineerRun inner)
@@ -777,6 +822,15 @@ internal sealed partial class EngineerFlow(
         return inner.WithSeatRun(candidate, runId);
     }
 
+    // The goal as the seat first reads it, with the brain context hydrated for the mission (working memory, the matching project
+    // brief, UI state graph, knowledge), as the retired harness gave every slice.
+    private async Task<string> GoalPromptAsync(EngineerRun inner, int candidate, CancellationToken ct)
+    {
+        var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
+        var goal = GoalPrompt(inner, candidate);
+        return string.IsNullOrWhiteSpace(hydrated.CompactContext) ? goal : goal + "\nShared brain context (<3KB):\n" + hydrated.CompactContext;
+    }
+
     private static string GoalPrompt(EngineerRun inner, int candidate)
     {
         var (_, label, lens) = EngineerCandidateStrategies.ForCandidate(candidate);
@@ -809,8 +863,8 @@ internal sealed partial class EngineerFlow(
 
         if (NextUnseated(inner) is { } next)
         {
-            var seated = await SayToSeat(inner, next, GoalPrompt(inner, next)).ConfigureAwait(true);
-            await Save(State with { Inner = seated }, new FlowStep(Id.ToString(), Work, StepOutcome.Started, $"Seated @engineer for candidate {next}.")).ConfigureAwait(true);
+            var seated = await SayToSeat(inner, next, await GoalPromptAsync(inner, next, CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
+            await Save(State with { Inner = seated }, WorkNote($"Seated @engineer for candidate {next}.")).ConfigureAwait(true);
             return;
         }
 
@@ -830,6 +884,10 @@ internal sealed partial class EngineerFlow(
                 $"live-verify waits: there is no live environment to check the change against. The run checks again in {LiveEnvironmentRecheck.TotalMinutes:0} minutes; nothing was skipped.");
             await Context.Reminders.Start(LiveRecheckReminder, LiveEnvironmentRecheck, LiveEnvironmentRecheck).ConfigureAwait(true);
             await Publish(new FlowStep(Id.ToString(), Work, StepOutcome.Repeated, reason)).ConfigureAwait(true);
+            if (State.Waiting is { } recheckWait)
+            {
+                await Publish(new FlowWaiting(Id.ToString(), recheckWait.Step, recheckWait.Reason, recheckWait.ConfirmationPlanId)).ConfigureAwait(true);
+            }
             return;
         }
 
@@ -840,7 +898,7 @@ internal sealed partial class EngineerFlow(
 
         var detail = inner.Instances.Select(static i => i.FailureDetail).FirstOrDefault(static d => !string.IsNullOrWhiteSpace(d))
             ?? "No candidate was offered for approval: every seat ended before its candidate passed the gates.";
-        await Save(State with { Inner = inner.WithWorkFailure(detail) }, new FlowStep(Id.ToString(), Work, StepOutcome.Started, detail)).ConfigureAwait(true);
+        await Save(State with { Inner = inner.WithWorkFailure(detail) }, WorkNote(detail)).ConfigureAwait(true);
         await Resume(Work, WaitOutcome.Arrived, EngineerSpecialist.Handle).ConfigureAwait(true);
     }
 
@@ -874,7 +932,7 @@ internal sealed partial class EngineerFlow(
             $"Live recheck: candidate {candidate.InstanceIndex} found no live environment earlier. Call VerifyLive for candidate {candidate.InstanceIndex} again; when it passes, finish the gates and RequestApproval.").ConfigureAwait(true);
         await Save(
             State with { Inner = resumed },
-            new FlowStep(Id.ToString(), Work, StepOutcome.Started, $"Live recheck: said to the seat of candidate {candidate.InstanceIndex} again.")).ConfigureAwait(true);
+            WorkNote($"Live recheck: said to the seat of candidate {candidate.InstanceIndex} again.")).ConfigureAwait(true);
     }
 
     private async Task<bool> SeatsEndedAsync(EngineerRun inner)
@@ -940,7 +998,7 @@ internal sealed partial class EngineerFlow(
             new ModelSelection(frontierModel)).ConfigureAwait(true);
         await Save(
             State with { Inner = escalated },
-            new FlowStep(Id.ToString(), Work, StepOutcome.Started, $"{FrontierEscalationPhase}: candidate {candidate.InstanceIndex} reseated on frontier model '{frontierModel}'.")).ConfigureAwait(true);
+            WorkNote($"{FrontierEscalationPhase}: candidate {candidate.InstanceIndex} reseated on frontier model '{frontierModel}'.")).ConfigureAwait(true);
         return true;
     }
 
