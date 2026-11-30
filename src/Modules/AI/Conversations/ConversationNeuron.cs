@@ -1238,7 +1238,7 @@ internal sealed partial class ConversationNeuron(
                             }
 
                             storeCount++;
-                            // A turn that hands off does not end here: its hand-off run follows it on this conversation.
+                            // A turn that hands off keeps its scope until it returns; its hand-off run follows after that.
                             await CloseRun(state => state with
                             {
                                 Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
@@ -1285,7 +1285,15 @@ internal sealed partial class ConversationNeuron(
             {
                 TraceId = TraceContext.Current?.TraceId,
             };
-            await Write(state => state with { ActiveRun = handoffRun, Replacing = null });
+            // The turn's scope has ended, so a run can be admitted before this write. The hand-off follows only while this turn's run
+            // is still the latest: it never replaces a run that is active and never follows one that has already answered.
+            if (!await Write(state => state.ActiveRun is null && state.Runs is [.., var latest] && latest.RunId == runId
+                ? state with { ActiveRun = handoffRun, Replacing = null }
+                : null))
+            {
+                Logger.LogInformation("Run {RunId} did not hand off to {Agent}: another run started after it.", runId, handoffTarget);
+                return;
+            }
             try
             {
                 await Context.Get<IConversationDriver>(Id).Drive(nextRunId, model, null, handoffTarget, handoffDepth, nextQueue);

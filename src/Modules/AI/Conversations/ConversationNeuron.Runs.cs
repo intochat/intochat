@@ -19,7 +19,8 @@ internal sealed partial class ConversationNeuron
 
     private CancellationTokenSource? _active;
     // Completed when the active run's scope ends. A turn that hands off writes its closing state but keeps its scope until its
-    // hand-off run is dispatched, so an interleaved read can already show the conversation idle while the run is still finishing.
+    // turn returns, so an interleaved read can already show the conversation idle while the run is still finishing. The hand-off
+    // run is started only after that, and only while no other run has been admitted in between.
     private TaskCompletionSource? _closed;
     private string? _cancelBeforeDrive;
     private bool _mutating;
@@ -211,7 +212,7 @@ internal sealed partial class ConversationNeuron
 
     // A command that finds a run which has written its end (no active run in the state) but whose scope has not ended yet waits
     // for it, briefly, instead of being refused as busy. Only a turn that hands off leaves that gap: its closing write keeps the
-    // scope so the hand-off run follows it. A run still active in the state is not waited for.
+    // scope until the turn returns. A run still active in the state is not waited for.
     private async Task WhenFinishingRunEndedAsync()
     {
         if (_active is not null && _state.ActiveRun is null && _closed is { } closed)
