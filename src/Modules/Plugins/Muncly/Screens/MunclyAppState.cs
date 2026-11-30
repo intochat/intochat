@@ -17,8 +17,13 @@ public sealed record MunclyAppState(
     public const string DefaultBaseUrl = "https://mcpdemo-crm.munc.ly";
     public const string ConfiguredUrlKey = "IntoChatOS:Modules:muncly:Options:BaseUrl";
 
+    // The live connection as last read from IMcpToolConnection.ReadState (on activation, navigation, open and connect). Never
+    // persisted: the connection neuron owns it, and Settings > Apps > Muncly CRM and Settings > Connections manage it.
+    [JsonIgnore]
     public ConnectionStatus ConnectionStatus { get; init; } = ConnectionStatus.Disconnected;
-    public string[] DiscoveredTools { get; init; } = [];
+    [JsonIgnore]
+    public int ToolCount { get; init; }
+    [JsonIgnore]
     public string? ConnectionDetail { get; init; }
     // The CRM refuses to be framed (X-Frame-Options or CSP frame-ancestors), as last checked for EmbedCheckedFor.
     public bool EmbedBlocked { get; init; }

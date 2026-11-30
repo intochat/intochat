@@ -2,11 +2,11 @@
 # Muncly CRM
 Role: Operator
 Shipped: true
-Operations: open, connect, reload, probe, disconnect, ui.navigate-to, ui.navigate-from
+Operations: open, connect, reload, ui.navigate-to, ui.navigate-from
 
 Built-in Muncly CRM workspace app (`app.muncly`) bound directly to `{brain}/connection/mcp/muncly-crm`
-with server-side FormControl onboarding. Once connected the window is the embedded CRM alone; its connection, MCP tools
-and Ino access live in Settings > Apps > Muncly CRM (`MunclySettings`).
+with server-side FormControl onboarding. Once connected the window is the embedded CRM alone; its connection, MCP tools,
+re-probe, disconnect and Ino access live in Settings > Apps > Muncly CRM (`MunclySettings`) and Settings > Connections.
 */
 using System.Text.Json;
 using DigitalBrain;
@@ -76,8 +76,6 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             new("open", "Open Muncly CRM at the root or a specific object/record deep-link."),
             new("connect", "Connect to a Muncly CRM https endpoint."),
             new("reload", "Reload the active Muncly CRM frame."),
-            new("probe", "Probe the live Muncly CRM MCP connection."),
-            new("disconnect", "Disconnect Muncly CRM from this brain."),
             new(UiNavigateTo.SignalAlias, "Navigate into Muncly CRM with typed BrowserNavArgs."),
             new(UiNavigateFrom.SignalAlias, "Evaluate departure rules before leaving Muncly CRM."),
         ]);
@@ -166,73 +164,6 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
     public Task Reload(MunclyReload _)
         => ApplyDecisionAsync(State.Reload());
 
-    [On]
-    public async Task Probe(MunclyProbe _)
-    {
-        if (TryConnectionId() is { } connId)
-        {
-            try
-            {
-                var probed = await Connections[connId].Probe();
-                var hydrated = await HydrateFromConnectionAsync(State with
-                {
-                    ConnectionStatus = probed.Status,
-                    ConnectionDetail = probed.Detail,
-                    Status = $"Muncly CRM · {probed.Status}",
-                }, CancellationToken.None);
-                await Show(hydrated);
-                return;
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "IConnection.Probe failed for Muncly CRM.");
-                await Show(State with
-                {
-                    ConnectionStatus = ConnectionStatus.Failing,
-                    ConnectionDetail = error.Message,
-                    Status = $"Muncly CRM probe failed: {error.Message}",
-                });
-                return;
-            }
-        }
-
-        await Show(State with { Status = "Muncly CRM · Probe unavailable in detached preview." });
-    }
-
-    [On]
-    public async Task Disconnect(MunclyDisconnect _)
-    {
-        if (TryConnectionId() is { } connId)
-        {
-            try
-            {
-                await Connections[connId].Disconnect();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "IConnection.Disconnect failed for Muncly CRM.");
-            }
-
-            try
-            {
-                await McpServers[connId].DisconnectServer();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "IMcpToolConnection.DisconnectServer failed for Muncly CRM.");
-            }
-        }
-
-        await Show(State with
-        {
-            IsConfiguredEndpoint = false,
-            ConnectionStatus = ConnectionStatus.Disconnected,
-            DiscoveredTools = [],
-            ConnectionDetail = null,
-            Status = "Muncly CRM disconnected.",
-        });
-    }
-
     protected override Node Render(MunclyAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -276,7 +207,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
 
         var (windowStatus, windowStatusLabel) = state.ConnectionStatus switch
         {
-            ConnectionStatus.Connected => ("ok", $"Connected · {state.DiscoveredTools.Length} MCP tool(s)"),
+            ConnectionStatus.Connected => ("ok", $"Connected · {state.ToolCount} MCP tool(s)"),
             ConnectionStatus.Expired => ("error", "Sign-in expired · open App settings"),
             ConnectionStatus.Failing => ("error", string.IsNullOrWhiteSpace(state.ConnectionDetail) ? "Unreachable · open App settings" : $"Unreachable: {state.ConnectionDetail}"),
             _ => ("working", "Connecting…"),
@@ -321,7 +252,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         var next = decision.Next!;
         var mcpUrl = MunclyAppState.BuildMcpEndpointUrl(rawUrl!);
         var connStatus = ConnectionStatus.Connected;
-        string[] tools = next.DiscoveredTools;
+        var toolCount = next.ToolCount;
         string? detail = null;
 
         if (TryConnectionId() is { } connId)
@@ -408,7 +339,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
 
                 if (serverState is not null)
                 {
-                    tools = (serverState.Tools ?? []).Select(static t => t.Name).Where(static n => !string.IsNullOrWhiteSpace(n)).ToArray();
+                    toolCount = CountTools(serverState);
                     if (serverState.Connected)
                     {
                         connStatus = ConnectionStatus.Connected;
@@ -427,10 +358,10 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         await Show(next with
         {
             ConnectionStatus = connStatus,
-            DiscoveredTools = tools,
+            ToolCount = toolCount,
             ConnectionDetail = detail,
             Status = connStatus == ConnectionStatus.Connected
-                ? $"Muncly CRM · Connected ({tools.Length} tool(s))"
+                ? $"Muncly CRM · Connected ({toolCount} tool(s))"
                 : $"Muncly CRM · {connStatus}",
         });
     }
@@ -445,10 +376,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 if (!string.IsNullOrWhiteSpace(mcpState.Url) && MunclyAppState.IsValidEndpoint(mcpState.Url))
                 {
                     var normalizedOrigin = MunclyAppState.NormalizeBaseUrlOrFallback(mcpState.Url);
-                    var tools = (mcpState.Tools ?? [])
-                        .Select(static t => t.Name)
-                        .Where(static n => !string.IsNullOrWhiteSpace(n))
-                        .ToArray();
+                    var toolCount = CountTools(mcpState);
                     var status = mcpState.Connected
                         ? ConnectionStatus.Connected
                         : !string.IsNullOrWhiteSpace(mcpState.Error)
@@ -460,10 +388,10 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                         BaseUrl = normalizedOrigin,
                         IsConfiguredEndpoint = mcpState.Connected || state.IsConfiguredEndpoint,
                         ConnectionStatus = status,
-                        DiscoveredTools = tools,
+                        ToolCount = toolCount,
                         ConnectionDetail = mcpState.Error,
                         Status = mcpState.Connected
-                            ? $"Muncly CRM · Connected ({tools.Length} tool(s))"
+                            ? $"Muncly CRM · Connected ({toolCount} tool(s))"
                             : $"Muncly CRM · {new Uri(normalizedOrigin).Host}",
                     };
                 }
@@ -491,6 +419,9 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
 
         return state;
     }
+
+    private static int CountTools(McpServerState state)
+        => (state.Tools ?? []).Count(static t => !string.IsNullOrWhiteSpace(t.Name));
 
     private async Task<string?> TryResolveSecretRefAsync(string? secretRef, CancellationToken ct)
     {

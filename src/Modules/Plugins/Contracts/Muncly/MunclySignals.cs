@@ -18,9 +18,3 @@ public sealed record MunclyConnect(string? BaseUrl = null, string? Value = null)
 [Signal("muncly.reload")]
 public sealed record MunclyReload : Signal;
 
-[Signal("muncly.probe")]
-public sealed record MunclyProbe : Signal;
-
-[Signal("muncly.disconnect")]
-public sealed record MunclyDisconnect : Signal;
-
