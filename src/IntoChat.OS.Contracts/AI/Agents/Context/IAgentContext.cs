@@ -64,5 +64,12 @@ public static class SecurityPosture
     // The entry Settings' Stop Ino writes, and the tag that also cancels Ino's running flows (for good: Resume does not restart them).
     public const string StopEntry = "stop", CancelFlowsTag = "cancel-flows";
 
+    // The reason Settings' Stop Ino writes; a view that shows the stop says something more useful in its place.
+    public const string StopText = "Stopped from Settings.";
+
+    // The owner's stop: the posture's stop entry, an interrupt the owner wrote (user trust; only the owner may, see #656).
+    public static bool IsOwnerStop(ContextEntry? entry)
+        => entry is { Name: StopEntry } && entry.EffectiveTags.Contains(ContextTags.Interrupt) && entry.Provenance?.Trust == ContextTrust.User;
+
     public static readonly string[] OwnerSurfaces = ["app.settings", "settings.general", "app.ino"];
 }

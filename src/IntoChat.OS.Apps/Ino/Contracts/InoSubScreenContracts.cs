@@ -98,4 +98,6 @@ public interface IInoWorkspaceTools
 {
     Task<InoQueryDbOutcome> QueryDbAsync(string sql);
     Task<string> MakeAsync(string sentence, string defaultTarget);
+    // True when the security posture holds the owner's stop (Settings' Stop Ino), which only the owner can resume.
+    Task<bool> IsStoppedByOwnerAsync();
 }

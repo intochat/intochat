@@ -741,6 +741,8 @@ public sealed class SettingsAppFacts
         var confirming = await settings.ReadChildJsonAsync("general", Brain);
         Assert.Contains("danger:stop-ino-confirm", confirming, StringComparison.Ordinal);
         Assert.Contains("Resume does not restart them", confirming, StringComparison.Ordinal);
+        // The irreversible line is an error-tone pill, not the neutral or accent one.
+        Assert.Contains("Resume does not restart them.\",\"tone\":\"error\"", confirming, StringComparison.Ordinal);
 
         await settings.SendChildCommandAsync("general", new SettingsStopIno(CancelFlows: true, Confirmed: true), Brain);
         Assert.Null(settings.App.LastRejection);

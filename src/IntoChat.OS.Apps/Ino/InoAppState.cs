@@ -276,6 +276,9 @@ public sealed record InoAppState(
     string? BlockedReason = null,
     string[]? SeenProgress = null)
 {
+    // Set with Blocked: the interrupt that holds Ino is the owner's stop from Settings, so the header can say "by you" and offer Resume.
+    public bool StoppedByOwner { get; init; }
+
     public const int MaxRecentConversations = 64;
     public const int MaxPendingApprovals = 16;
     public const int MinProviderCredentialLength = 4;

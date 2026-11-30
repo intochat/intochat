@@ -946,6 +946,11 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await WaitForSemanticsTextContainsAsync(page, "Ino is stopped by you", ct);
             await WaitForSemanticsTextContainsAsync(page, "Resume in Settings", ct);
+            await WaitForSemanticsTextContainsAsync(page, "Ino starts no flows and takes no turns until you resume it.", ct);
+            // One message while stopped: the header banner, never a second composer card, and never "paused".
+            var stoppedText = await ReadAllSemanticsTextAsync(page, ct);
+            Assert.DoesNotContain("Ino is stopped.", stoppedText, StringComparison.Ordinal);
+            Assert.DoesNotContain("paused", stoppedText, StringComparison.OrdinalIgnoreCase);
             await ScreenshotAsync(page, "stop-ino-4-ino-banner", ct);
             Assert.Equal(before, await AssistantReplies(brainId));
 

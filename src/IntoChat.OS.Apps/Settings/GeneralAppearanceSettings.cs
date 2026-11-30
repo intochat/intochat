@@ -124,7 +124,7 @@ public sealed record GeneralAppearanceState(
 /// <summary>The owner's stop on Ino, as the security posture holds it: since when, why, and whether it also cancelled Ino's flows.</summary>
 public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool CancelledFlows)
 {
-    public const string Text = "Stopped from Settings.";
+    public const string Text = SecurityPosture.StopText;
 
     // The posture's stop entry when it is a trusted interrupt (the owner's or the platform's); null otherwise.
     public static InoStopStatus? Of(ContextSnapshot? posture)

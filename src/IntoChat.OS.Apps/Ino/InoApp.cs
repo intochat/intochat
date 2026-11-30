@@ -894,7 +894,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         }
         catch (InvalidOperationException error) when (error.Message.StartsWith(InoModel.BlockedPrefix, StringComparison.Ordinal))
         {
-            await Commit(InoModel.StartFailed(State, new InoError("paused", error.Message[InoModel.BlockedPrefix.Length..])));
+            await Commit(await WithStopOwnerAsync(InoModel.StartFailed(State, new InoError("paused", error.Message[InoModel.BlockedPrefix.Length..]))));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -932,7 +932,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         }
         catch (InvalidOperationException error) when (error.Message.StartsWith(InoModel.BlockedPrefix, StringComparison.Ordinal))
         {
-            await Commit(InoModel.StartFailed(State, new InoError("paused", error.Message[InoModel.BlockedPrefix.Length..])));
+            await Commit(await WithStopOwnerAsync(InoModel.StartFailed(State, new InoError("paused", error.Message[InoModel.BlockedPrefix.Length..]))));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -1014,6 +1014,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         {
             ActiveThreadHeader = InoConversationHeader.FromView(incoming),
         };
+        next = await WithStopOwnerAsync(next);
         if (next.Error?.Code == "provider-unavailable" && await ModelRuntime.IsMissingLocalOllamaAsync())
         {
             next = next with { Error = new InoError("no-provider") };
@@ -1187,6 +1188,10 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     private DateTimeOffset NowUtc() { if (Clock is not null) { return Clock.GetUtcNow(); } try { return Context.Time.GetUtcNow(); } catch (InvalidOperationException error) { LogOptional(error, "clock"); return TimeProvider.System.GetUtcNow(); } }
     private BrainId CurrentBrain { get { try { return Id.Brain; } catch (InvalidOperationException error) { LogOptional(error, "brain-id"); return default; } } }
     private async Task TryOptionalAsync(string target, Func<Task> action) { try { await action(); } catch (Exception error) when (error is not OperationCanceledException) { LogOptional(error, target); } }
+    // Whether a block is the owner's stop is read from the posture each time Ino is blocked; unblocked, it is never set.
+    private async Task<InoAppState> WithStopOwnerAsync(InoAppState next)
+        => next with { StoppedByOwner = next.Blocked && await ReadOptionalAsync("security-posture", false, WorkspaceTools.IsStoppedByOwnerAsync) };
+
     private async Task<T> ReadOptionalAsync<T>(string target, T fallback, Func<Task<T>> action) { try { return await action(); } catch (Exception error) when (error is not OperationCanceledException) { LogOptional(error, target); return fallback; } }
     private void LogOptional(Exception error, string target) { if (Logger is { } log) { InoLog.LogOptionalUnavailable(log, error, target); } }
 }

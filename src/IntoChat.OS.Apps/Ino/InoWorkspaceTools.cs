@@ -2,6 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Apps.Ino.Contracts;
+using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ internal sealed partial class InoWorkspaceTools : Neuron, IInoWorkspaceTools
     [Slot(Key = DataKey)] private partial IData Data { get; }
     [Slot(Key = "memory", Required = false)] private partial IMemory? Memory { get; }
     [Slot(Key = "main", Required = false)] private partial IAppStudio? AppStudio { get; }
+    [Slot(Key = SecurityPosture.Key, Required = false)] private partial IAgentContext? Posture { get; }
 
     private ILogger<InoWorkspaceTools>? Logger { get; }
 
@@ -52,6 +54,9 @@ internal sealed partial class InoWorkspaceTools : Neuron, IInoWorkspaceTools
 
         return new InoQueryDbOutcome(true, table);
     }
+
+    public async Task<bool> IsStoppedByOwnerAsync()
+        => Posture is { } posture && (await posture.Read()).Entries.Any(SecurityPosture.IsOwnerStop);
 
     public async Task<string> MakeAsync(string sentence, string defaultTarget)
     {

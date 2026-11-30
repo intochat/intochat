@@ -395,9 +395,9 @@ internal static class SettingsWorkspaceAndSystemView
                 .Style(OsMixStyles.Card(elevated: true))[
                 VStack(Space.Sm)[
                     CancelFlowsCheckBox(state, checkBox),
-                    StatusPill(StatusKind.NeedsYou, state.CancelInoFlows
-                        ? "Ino's running flows will be cancelled. This cannot be undone: Resume does not restart them."
-                        : "Running flows are kept and pause at their next step."),
+                    state.CancelInoFlows
+                        ? StatusPill(StatusKind.Error, "Ino's running flows will be cancelled. This cannot be undone: Resume does not restart them.")
+                        : StatusPill(StatusKind.Idle, "Running flows are kept and wait at their next step."),
                     HStack(Space.Sm)[
                         DangerButton(state.CancelInoFlows ? "Stop Ino and cancel flows" : "Stop Ino now", "power-off")
                             .Key("danger:stop-ino-confirm")

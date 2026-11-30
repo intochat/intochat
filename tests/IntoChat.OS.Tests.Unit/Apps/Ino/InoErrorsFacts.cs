@@ -26,7 +26,7 @@ public sealed class InoErrorsFacts
     public void APauseShowsItsReason()
     {
         var line = InoErrors.Of(new InoError("paused", "An interrupt holds the agent."));
-        Assert.Equal("Ino is paused.", line.What);
+        Assert.Equal("Ino is stopped.", line.What);
         Assert.Equal("An interrupt holds the agent.", line.Detail);
         Assert.Null(line.ActionLabel);
     }
