@@ -119,7 +119,10 @@ public sealed class McpToolConnectionFacts
         var crm = os.Get<IMcpToolConnection>(crmId);
         var crmState = await crm.ReadState(Ct);
         Assert.True(crmState.Connected);
-        Assert.Equal(["a"], crmState.Tools.Select(t => t.Name).ToArray());
+        // The connection knows every tool the server offers; the allow list decides what agents see and run.
+        Assert.Equal(["a", "b"], crmState.Tools.Select(t => t.Name).ToArray());
+        Assert.Equal(["a"], crmState.AllowedTools ?? []);
+        Assert.Equal(["a"], (await crm.Tools(Ct)).Tools.Select(t => t.Name).ToArray());
 
         // Sealed token is sent only to crm and never leaked into state or JSON.
         var crmRequests = handler.Requests.Where(r => r.Uri.Host == "crm.example.test").ToArray();
@@ -228,6 +231,56 @@ public sealed class McpToolConnectionFacts
             Assert.True(fifth.IsError);
             Assert.Contains("Confirmation required", fifth.Text, StringComparison.Ordinal);
             Assert.Equal(3, handler.ToolCalls.Count);
+        }
+    }
+
+    [Fact]
+    public async Task ChangesModeAsksBeforeEveryChangingCallAndLetsReadOnlyToolsRun()
+    {
+        var handler = new FakeMcpHttpHandler(["list_records", "update_record"]);
+        await using var os = CreateHost(handler, withConfirmations: true);
+
+        var brain = new BrainId("facts");
+        var id = IMcpToolConnection.NeuronIdOf(brain, "changes");
+        var personCaller = IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain);
+        var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
+        {
+            await os.Get<IMcpToolConnection>(id).ConnectServer(
+                new McpConnectionConfig("https://changes.example.test/mcp", "Changes", ConfirmationMode: McpConfirmationMode.Changes),
+                Ct);
+        }
+
+        var agentCaller = IntoChat.OS.Tests.TestEdge.Authority.Agent(new Actor.Person("facts", "facts"), brain, conversation: "facts/conversations/c1");
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var read = await os.Get<IMcpToolConnection>(id).Run("list_records", "{}", Ct);
+            Assert.False(read.IsError);
+            Assert.Single(handler.ToolCalls);
+
+            var change = await os.Get<IMcpToolConnection>(id).Run("update_record", "{}", Ct);
+            Assert.True(change.IsError);
+            Assert.Contains("Confirmation required", change.Text, StringComparison.Ordinal);
+            Assert.Single(handler.ToolCalls);
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
+        {
+            var plan = Assert.Single((await inbox.Read()).Pending);
+            await inbox.Resolve(plan.PlanId, approve: true);
+        }
+
+        using (IntoChat.OS.Tests.TestEdge.Authority.Enter(agentCaller))
+        {
+            var approved = await os.Get<IMcpToolConnection>(id).Run("update_record", "{}", Ct);
+            Assert.False(approved.IsError);
+            Assert.Equal(2, handler.ToolCalls.Count);
+
+            // The approval covered that one call: the next change asks again.
+            var again = await os.Get<IMcpToolConnection>(id).Run("update_record", "{}", Ct);
+            Assert.True(again.IsError);
+            Assert.Equal(2, handler.ToolCalls.Count);
         }
     }
 
@@ -364,6 +417,8 @@ public sealed class McpToolConnectionFacts
                         name,
                         description = $"Tool {name}",
                         inputSchema = new { type = "object" },
+                        // A list_* tool says it only reads, the way a real server marks its read-only tools.
+                        annotations = new { readOnlyHint = name.StartsWith("list_", StringComparison.Ordinal) },
                     }).ToArray(),
                 },
                 "tools/call" => HandleToolCall(root),

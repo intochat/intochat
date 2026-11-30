@@ -12,8 +12,11 @@ public static class Ui
         Node? inspector = null,
         string automationName = "",
         string transition = "",
-        bool edgeToEdge = false) =>
-        new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge);
+        bool edgeToEdge = false,
+        string windowStatus = "",
+        string windowStatusLabel = "",
+        string externalUrl = "") =>
+        new(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl);
 
     /// <summary>Creates a sidebar navigation item with a Lucide icon key, operation name, selection state, and optional badge.</summary>
     public static NavItemNode NavItem(
@@ -46,8 +49,9 @@ public static class Ui
         double height = 520,
         string executionMode = "wasm-ui",
         string automationName = "",
-        string chrome = "full") =>
-        new(key, url, title, height, executionMode, automationName, chrome);
+        string chrome = "full",
+        bool embedBlocked = false) =>
+        new(key, url, title, height, executionMode, automationName, chrome, embedBlocked);
 
     /// <summary>Creates a micro-app telemetry tile with optional sparkline, threshold, and quick actions.</summary>
     public static MetricTileNode MetricTile(

@@ -131,6 +131,9 @@ public sealed record Spacer(double Size = 12) : Node;
 /// <summary>A list of entries.</summary>
 
 /// <summary>Studio-grade desktop application shell with optional Acrylic sidebar, top toolbar, main body, and right-hand inspector.</summary>
+/// <param name="WindowStatus">The status dot the hosting window shows in its title bar: <c>ok</c>, <c>working</c>, <c>error</c>, or empty for none.</param>
+/// <param name="WindowStatusLabel">What the status dot says on hover.</param>
+/// <param name="ExternalUrl">An address the hosting window's menu offers as "Open in browser"; empty for none.</param>
 [ViewNode("appShell")]
 public sealed record AppShellNode(
     string Key,
@@ -140,7 +143,10 @@ public sealed record AppShellNode(
     Node? Inspector = null,
     string AutomationName = "",
     string Transition = "",
-    bool EdgeToEdge = false) : Node
+    bool EdgeToEdge = false,
+    string WindowStatus = "",
+    string WindowStatusLabel = "",
+    string ExternalUrl = "") : Node
 {
     /// <summary>The accessible name: the given one, or <see cref="Key"/> when none was given.</summary>
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Key ?? "";

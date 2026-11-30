@@ -13,6 +13,8 @@ public enum McpConfirmationMode
     None = 0,
     OncePerSession = 1,
     EveryCall = 2,
+    // Every call to a tool that is not read-only (the server's readOnlyHint) asks first; read-only tools run freely.
+    Changes = 3,
 }
 
 public sealed record McpConnectionConfig(
