@@ -7,8 +7,6 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 // activation from the posture context and the contexts the current conversation agent lists.
 internal sealed class SecurityInterrupts
 {
-    public const string CancelFlowsTag = "cancel-flows";
-
     private readonly Dictionary<(string Context, string Name), string> _active = [];
 
     // Deterministic when several are active: the first by context, then by name.
@@ -29,6 +27,6 @@ internal sealed class SecurityInterrupts
             return false;
         }
         _active[at] = entry.Text;
-        return entry.EffectiveTags.Contains(CancelFlowsTag);
+        return entry.EffectiveTags.Contains(SecurityPosture.CancelFlowsTag);
     }
 }

@@ -86,7 +86,8 @@ public static partial class InoView
                 ? (string.IsNullOrWhiteSpace(s.ActiveSpecialistDescription) ? $"Start chatting with {s.Title}." : s.ActiveSpecialistDescription)
                 : "What do you need?";
         ChatThreadError? explicitError = null;
-        if (s.Error is { } error)
+        // While stopped, the header banner is the one message: the composer draws no second "stopped" card.
+        if (s.Error is { } error && !(s.Blocked && error.Code == "paused"))
         {
             var line = InoErrors.Of(error);
             explicitError = new ChatThreadError(line.What, line.Detail, line.ActionLabel, line.Open, line.Retry);
@@ -395,6 +396,10 @@ public static partial class InoView
         {
             InoArcSidebar.RenderTrustHeader(s, effectiveHeader),
         };
+        if (RenderStoppedBanner(s) is { } stopped)
+        {
+            navAboveList.Add(stopped);
+        }
         if (effectiveShelf is null && string.Equals(s.ActiveSection, "chats", StringComparison.Ordinal) && effectiveSessions is not null)
         {
             navAboveList.Add(Sessions(effectiveSessions, s.ConversationId));
@@ -469,6 +474,36 @@ public static partial class InoView
         }
 
         return mainPane;
+    }
+
+    // While an interrupt holds Ino, the header says so for as long as it lasts. For the owner's Stop Ino, Resume opens the Danger
+    // zone: it never runs from here, so clearing the stop stays on the one owner-checked path.
+    internal const string StoppedBannerKey = "ino-stopped";
+
+    internal static Node? RenderStoppedBanner(InoAppState s)
+    {
+        if (!s.Blocked) { return null; }
+        var reason = string.IsNullOrWhiteSpace(s.BlockedReason) || string.Equals(s.BlockedReason.Trim(), IntoChat.OS.Modules.AI.Agents.Context.SecurityPosture.StopText, StringComparison.Ordinal)
+            ? null
+            : s.BlockedReason.Trim();
+
+        // "By you" and Resume only for the owner's stop from Settings; any other interrupt is not Settings' to resume.
+        return s.StoppedByOwner
+            ? Banner(
+                "Ino is stopped by you",
+                reason ?? "Ino starts no flows and takes no turns until you resume it.",
+                tone: "warning",
+                action: Button("Resume in Settings", Icons.Play)
+                    .Small()
+                    .Key(StoppedBannerKey + ":resume")
+                    .WithIntent(IntentKind.OpenWindow, "os://window/settings?section=danger")
+                    .ToButton(),
+                key: StoppedBannerKey)
+            : Banner(
+                "Ino is stopped",
+                reason ?? "Ino starts no flows and takes no turns while an interrupt holds it.",
+                tone: "warning",
+                key: StoppedBannerKey);
     }
 
     private static Node RenderSpecialistBanner(InoAppState s, InoConversationHeader? header)
@@ -1005,6 +1040,11 @@ public static partial class InoView
 
     private static Node[] RenderNavigationSeedNodes(InoAppState s, Rejected? departureRejection)
     {
+        // A prompt refused because Ino is stopped is already said by the stopped banner; it is not a provider setup to finish.
+        if (s.Blocked && departureRejection is { Rules: var rules } && rules.Contains("not_blocked", StringComparer.Ordinal))
+        {
+            departureRejection = null;
+        }
         var hasDraft = !string.IsNullOrWhiteSpace(s.DraftPrompt);
         var hasFocus = !string.IsNullOrWhiteSpace(s.ActiveFocusTarget);
         if (departureRejection is null && !hasDraft && !hasFocus)

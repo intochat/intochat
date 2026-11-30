@@ -83,11 +83,11 @@ public sealed record InoSession(
         ?? Decision.Accept(this with { PendingPrompt = null, ActiveRunId = null, ErrorCode = string.IsNullOrWhiteSpace(code) ? "unknown" : code, Status = InoModel.Failed });
 
     public Decision<InoSession> Pause([Sample("Approval required")] string reason) =>
-        Decision.Check("pause", Decision.Rule("already_blocked", this, static s => s.Blocked, "Session is already paused."))
+        Decision.Check("pause", Decision.Rule("already_blocked", this, static s => s.Blocked, "Ino is already stopped."))
         ?? Decision.Accept(this with { Blocked = true, BlockedReason = InoModel.NormalizeBlockReason(reason), PendingPrompt = null, ActiveRunId = null, ErrorCode = "paused", Status = InoModel.Paused });
 
     public Decision<InoSession> Resume() =>
-        Decision.Check("resume", Decision.Rule("not_paused", this, static s => !s.Blocked, "Session is not paused."))
+        Decision.Check("resume", Decision.Rule("not_paused", this, static s => !s.Blocked, "Ino is not stopped."))
         ?? Decision.Accept(this with { Blocked = false, BlockedReason = null, ErrorCode = ErrorCode == "paused" ? null : ErrorCode, Status = InoModel.Ready });
 
     public Decision<InoSession> Retry() =>
@@ -199,10 +199,10 @@ public static class InoModel
         => Decision.Rule("not_busy", state, static s => s.Pending is not null || s.ActiveRunId is not null, "Wait for the current reply to finish or stop it first.");
 
     public static Rule NotBlockedRule(InoSession session)
-        => Decision.Rule("not_blocked", session, static s => s.Blocked, "Ino is paused until the pending interrupt is resolved.");
+        => Decision.Rule("not_blocked", session, static s => s.Blocked, "Ino is stopped until the interrupt is cleared.");
 
     public static Rule NotBlockedRule(InoAppState state)
-        => Decision.Rule("not_blocked", state, static s => s.Blocked, "Ino is paused until the pending interrupt is resolved.");
+        => Decision.Rule("not_blocked", state, static s => s.Blocked, "Ino is stopped until the interrupt is cleared.");
 
     public static Rule NonEmptyPromptRule(string? text)
         => Decision.Rule("non_empty_prompt", text, static t => string.IsNullOrWhiteSpace(t), "Enter a message to send.");

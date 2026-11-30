@@ -325,9 +325,9 @@ public sealed class InoAppFacts
         Assert.Contains("Auto-Arranged", desktopInstalled.App.State.Status, StringComparison.Ordinal);
     }
 
-    private static TestOS ConversationOs()
+    private static TestOS ConversationOs(IServiceProvider? services = null)
     {
-        var os = TestOS.Local(options => options.Services = WithRedactor());
+        var os = TestOS.Local(options => options.Services = WithRedactor(services));
         os.RegisterCatalog();
         os.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
         os.Register(typeof(FlutterModule).Assembly);
@@ -949,7 +949,73 @@ public sealed class InoAppFacts
 
         Assert.True(ino.App.State.Blocked);
         Assert.Equal(InoModel.Paused, ino.App.State.Status);
-        Assert.Contains("Ino is paused.", Texts(InoDrawing.Screen(ino.App)));
+        var texts = Texts(InoDrawing.Screen(ino.App));
+        Assert.Contains("Ino is stopped", texts);
+        Assert.DoesNotContain("Ino is stopped.", texts);
+        Assert.DoesNotContain(texts, text => text.Contains("paused", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // An interrupt that is not the owner's stop from Settings: the header says Ino is stopped, neither "by you" nor with Resume,
+    // since Settings cannot clear it; the composer shows no second message, and a refused prompt never reads as a provider setup.
+    [Fact]
+    public async Task AnInterruptThatIsNotTheOwnersStopShowsANeutralBanner()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
+        await using var os = BackgroundOs();
+        var ino = await os.Install<InoApp>();
+        Assert.Null(InoView.RenderStoppedBanner(ino.App.State));
+
+        BackgroundConversation.Block("main");
+        await Deliver(ino, new ConversationChanged(ConversationId.Parse("main"), BackgroundConversation.Revision));
+
+        Assert.False(ino.App.State.StoppedByOwner);
+        var banner = Assert.IsType<InfoBar>(InoView.RenderStoppedBanner(ino.App.State));
+        Assert.Equal("Ino is stopped", banner.Title);
+        Assert.Equal("warning", banner.Tone);
+        Assert.Null(banner.Action);
+        Assert.DoesNotContain("Ino is stopped by you", Texts(InoDrawing.Screen(ino.App)));
+
+        await Record.ExceptionAsync(() => ino.Request("send", new InoSend("are you there?")));
+        var texts = Texts(InoDrawing.Screen(ino.App));
+        Assert.DoesNotContain("Provider setup unsaved", texts);
+        Assert.DoesNotContain("Ino is stopped.", texts);
+    }
+
+    // The owner's Stop Ino from Settings: "Ino is stopped by you", the generic Settings reason replaced by what it means, Resume
+    // in Settings, no composer card, and the composer cannot send.
+    [Fact]
+    public async Task TheOwnersStopShowsStoppedByYouWithResumeInSettings()
+    {
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
+        var owners = new ServiceCollection().AddSingleton<IntoChat.OS.Modules.Apps.IBrainOwners>(new LocalOwns()).BuildServiceProvider();
+        await using var os = ConversationOs(owners);
+        var ino = await os.Install<InoApp>();
+        await os.Get<IAgentContext>(new NeuronId(Brain, "agent-context", SecurityPosture.Key))
+            .Set(new(SecurityPosture.StopEntry, SecurityPosture.StopText, [], [ContextTags.Interrupt]));
+        await os.Idle();
+
+        await ino.Request("send", new InoSend("hello"));
+
+        Assert.True(ino.App.State.Blocked);
+        Assert.True(ino.App.State.StoppedByOwner);
+        var banner = Assert.IsType<InfoBar>(InoView.RenderStoppedBanner(ino.App.State));
+        Assert.Equal("Ino is stopped by you", banner.Title);
+        Assert.Equal("Ino starts no flows and takes no turns until you resume it.", banner.Message);
+        Assert.Equal("Resume in Settings", banner.Action?.Label);
+        Assert.Contains("os://window/settings?section=danger", JsonSerializer.Serialize(banner), StringComparison.Ordinal);
+
+        var c = InoDrawing.Conversation(ino.App.State);
+        Assert.Null(c.Error);
+        Assert.False(InoView.ThreadProps(ino.App.State).CanSend);
+        var texts = Texts(InoDrawing.Screen(ino.App));
+        Assert.Contains("Ino is stopped by you", texts);
+        Assert.DoesNotContain("Ino is stopped.", texts);
+        Assert.DoesNotContain("Provider setup unsaved", texts);
+    }
+
+    private sealed class LocalOwns : IntoChat.OS.Modules.Apps.IBrainOwners
+    {
+        public Task<string?> OwnerAccount(BrainId brain, CancellationToken cancellationToken = default) => Task.FromResult<string?>("local");
     }
 
     [Fact]
@@ -1091,7 +1157,7 @@ public sealed class InoAppFacts
     }
 
     [Fact]
-    public async Task ABlockedConversationShowsPaused()
+    public async Task ABlockedConversationShowsTheStoppedBannerOnly()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
         await using var os = ConversationOs();
@@ -1107,11 +1173,15 @@ public sealed class InoAppFacts
         await ino.Request("send", new InoSend("hello"));
 
         Assert.True(ino.App.State.Blocked);
+        Assert.False(ino.App.State.StoppedByOwner);
         Assert.Equal(InoModel.Paused, ino.App.State.Status);
         var c = InoDrawing.Conversation(ino.App.State);
-        Assert.NotNull(c.Error);
-        Assert.Equal("Ino is paused.", c.Error!.What);
-        Assert.Contains("maintenance window", c.Error.Detail ?? string.Empty, StringComparison.Ordinal);
+        Assert.Null(c.Error);
+        Assert.False(InoView.ThreadProps(ino.App.State).CanSend);
+        var banner = Assert.IsType<InfoBar>(InoView.RenderStoppedBanner(ino.App.State));
+        Assert.Equal("Ino is stopped", banner.Title);
+        Assert.Equal("maintenance window", banner.Message);
+        Assert.Null(banner.Action);
     }
 
     [Fact]

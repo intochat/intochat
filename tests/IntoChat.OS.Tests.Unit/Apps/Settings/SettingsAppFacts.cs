@@ -698,6 +698,111 @@ public sealed class SettingsAppFacts
         }
     }
 
+    private sealed class OwnedBy(string account) : IBrainOwners
+    {
+        public Task<string?> OwnerAccount(BrainId brain, CancellationToken cancellationToken = default) => Task.FromResult<string?>(account);
+    }
+
+    // Settings with the real security posture neuron and a brain whose owner is the given account.
+    private static TestOS StopInoHost(string owner, out ServiceProvider services)
+    {
+        services = new ServiceCollection().AddSingleton<IBrainOwners>(new OwnedBy(owner)).BuildServiceProvider();
+        var provider = services;
+        var os = TestOS.Local(options => options.Services = provider)
+            .RegisterSettingsSubScreens()
+            .Register<UserSettingsNeuron>();
+        os.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
+        return os;
+    }
+
+    private static Task<ContextSnapshot> PostureOf(TestOS os)
+    {
+        using var kernel = os.Edge.Enter(os.Edge.Kernel(Brain));
+        return os.Get<IAgentContext>(new NeuronId(Brain, "agent-context", SecurityPosture.Key)).Read();
+    }
+
+    // Danger zone · Stop Ino: two steps, the cancel-flows choice, the owner's interrupt in the posture, then Resume.
+    [Fact]
+    public async Task TheOwnerStopsInoFromTheDangerZoneAndResumesIt()
+    {
+        await using var os = StopInoHost("local", out var services);
+        await using var _ = services;
+        var settings = await os.Install<SettingsApp>();
+        await settings.Request("navigate", new SettingsNavigate("danger"));
+
+        var running = await settings.ReadChildJsonAsync("general", Brain);
+        Assert.Contains("danger:stop-ino", running, StringComparison.Ordinal);
+        Assert.Contains(SettingsWorkspaceAndSystemView.CancelInoFlowsKey, running, StringComparison.Ordinal);
+        Assert.DoesNotContain("danger:resume-ino", running, StringComparison.Ordinal);
+
+        // Step one only asks: nothing is written until the confirmation.
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(CancelFlows: true), Brain);
+        Assert.Empty((await PostureOf(os)).Entries);
+        var confirming = await settings.ReadChildJsonAsync("general", Brain);
+        Assert.Contains("danger:stop-ino-confirm", confirming, StringComparison.Ordinal);
+        Assert.Contains("Resume does not restart them", confirming, StringComparison.Ordinal);
+        // The irreversible line is an error-tone pill, not the neutral or accent one.
+        Assert.Contains("Resume does not restart them.\",\"tone\":\"error\"", confirming, StringComparison.Ordinal);
+
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(CancelFlows: true, Confirmed: true), Brain);
+        Assert.Null(settings.App.LastRejection);
+        var stop = Assert.Single((await PostureOf(os)).Entries);
+        Assert.Equal(SecurityPosture.StopEntry, stop.Name);
+        Assert.Equal([ContextTags.Interrupt, SecurityPosture.CancelFlowsTag], stop.EffectiveTags);
+        Assert.Equal(ContextTrust.User, stop.Provenance?.Trust);
+
+        var stopped = await settings.ReadChildJsonAsync("general", Brain);
+        Assert.Contains("Stopped since", stopped, StringComparison.Ordinal);
+        Assert.Contains("danger:resume-ino", stopped, StringComparison.Ordinal);
+        Assert.Contains("stay cancelled", stopped, StringComparison.Ordinal);
+
+        await settings.SendChildCommandAsync("general", new SettingsResumeIno(), Brain);
+        Assert.Null(settings.App.LastRejection);
+        Assert.Empty((await PostureOf(os)).Entries);
+        Assert.Contains("stay cancelled", settings.App.State.Status, StringComparison.Ordinal);
+        Assert.Contains("danger:stop-ino", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
+    }
+
+    // A stop without the cancel-flows choice writes a plain interrupt; dismissing the confirmation writes nothing.
+    [Fact]
+    public async Task StopInoWithoutCancellingFlowsAndDismissingTheConfirmation()
+    {
+        await using var os = StopInoHost("local", out var services);
+        await using var _ = services;
+        var settings = await os.Install<SettingsApp>();
+        await settings.Request("navigate", new SettingsNavigate("danger"));
+
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(), Brain);
+        await settings.SendChildCommandAsync("general", new SettingsDismissStopIno(), Brain);
+        Assert.Empty((await PostureOf(os)).Entries);
+        Assert.DoesNotContain("danger:stop-ino-confirm", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
+
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(), Brain);
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(Confirmed: true), Brain);
+        Assert.Equal([ContextTags.Interrupt], Assert.Single((await PostureOf(os)).Entries).EffectiveTags);
+        Assert.DoesNotContain("Running flows cancelled", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
+    }
+
+    // A person who does not own the brain is refused by the posture: the rejection banner shows it, and Ino keeps running.
+    [Fact]
+    public async Task ANonOwnersStopIsRefusedAndShownAsTheRejectionBanner()
+    {
+        await using var os = StopInoHost("someone-else", out var services);
+        await using var _ = services;
+        var settings = await os.Install<SettingsApp>();
+        await settings.Request("navigate", new SettingsNavigate("danger"));
+
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(), Brain);
+        await settings.SendChildCommandAsync("general", new SettingsStopIno(Confirmed: true), Brain);
+
+        Assert.NotNull(settings.App.LastRejection);
+        Assert.Contains("only the brain's owner or the platform", string.Join(" ", settings.App.LastRejection!.Messages), StringComparison.Ordinal);
+        Assert.Empty((await PostureOf(os)).Entries);
+        // The rejection banner over the page carries the posture's refusal.
+        Assert.Contains("or the platform sets or clears the security posture interrupt", JsonSerializer.Serialize(settings.App.Render()), StringComparison.Ordinal);
+        Assert.Contains("danger:stop-ino", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ASubScreenFailureReachesTheOperationCallerInsteadOfAFalseSuccess()
     {

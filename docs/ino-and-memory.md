@@ -42,7 +42,7 @@ Ino lists ten contexts, each under the key `context/` plus a name. Besides `work
 | `conversation.summary` | A summary of earlier conversation, written by the agent when the transcript is shortened. |
 | `conversation.inference` | What has been inferred about the conversation, such as your model and temperature settings. |
 | `apps.capabilities` | What the apps in the brain can do. |
-| `security.posture` | The brain's security posture. An interrupt entry stops Ino from starting flows; tagged cancel-flows, it also cancels Ino's running flows. Only the brain's owner or the platform may raise, overwrite or clear it; anyone else, including a person who shares a room with you, is refused. |
+| `security.posture` | The brain's security posture. An interrupt entry stops Ino from starting flows; tagged cancel-flows, it also cancels Ino's running flows. Only the brain's owner or the platform may raise, overwrite or clear it; anyone else, including a person who shares a room with you, is refused. **Stop Ino** in Settings, Danger zone, writes it and **Resume Ino** clears it; flows a cancel-flows stop cancelled stay cancelled. |
 | `ui.focus`, `ui.state` | What you are looking at. `IFocus` writes the focus when Ino points you at something. |
 | `memory.recall` | What memory recalled for this turn. |
 

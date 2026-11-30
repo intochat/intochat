@@ -93,6 +93,26 @@ public sealed class PostureOwnerFacts(PostureOwnerFixture fixture) : IClassFixtu
         Assert.Empty(await Entries(runtime));
     }
 
+    // Every screen SecurityPosture.OwnerSurfaces lists carries the owner's stop and resume; a screen of another brain does not.
+    [Theory]
+    [InlineData("app.settings")]
+    [InlineData("settings.general")]
+    [InlineData("app.ino")]
+    public async Task TheOwnerActsThroughEachOwnerSurface(string surface)
+    {
+        await using var runtime = await fixture.Start(NeuronRuntimeKind.TestOS, Ct);
+        Assert.Contains(surface, SecurityPosture.OwnerSurfaces);
+        var through = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(runtime.Brain, surface, "default"));
+
+        await As(runtime, through, () => Posture(runtime).Set(Stop()));
+        Assert.Single(await Entries(runtime));
+        await As(runtime, through, () => Posture(runtime).Remove("stop"));
+        Assert.Empty(await Entries(runtime));
+
+        var foreign = runtime.Edge.RelayedPerson(Owner, Owner, runtime.Brain, new NeuronId(new BrainId("elsewhere"), surface, "default"));
+        await AssertRefused(Refused.ForeignVia, () => As(runtime, foreign, () => Posture(runtime).Set(Stop())));
+    }
+
     [Theory]
     [MemberData(nameof(Kinds))]
     public async Task ThePlatformStopsAndResumes(NeuronRuntimeKind kind)

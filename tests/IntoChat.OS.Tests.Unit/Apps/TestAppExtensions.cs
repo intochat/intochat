@@ -116,7 +116,8 @@ public static class TestOsAppExtensions
         // An app's views slot the shipped control neurons (the product registers them with the app assembly).
         os.Register<IntoChat.OS.Modules.UI.Controls.ToggleSwitchNeuron>().Register<IntoChat.OS.Modules.UI.Controls.ComboBoxNeuron>().Register<IntoChat.OS.Modules.UI.Controls.FormNeuron>()
             .Register<IntoChat.OS.Modules.UI.Controls.ChatThreadNeuron>().Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>()
-            .Register<IntoChat.OS.Modules.UI.Controls.SliderNeuron>().Register<IntoChat.OS.Modules.UI.Controls.QueryTableNeuron>();
+            .Register<IntoChat.OS.Modules.UI.Controls.SliderNeuron>().Register<IntoChat.OS.Modules.UI.Controls.QueryTableNeuron>()
+            .Register<IntoChat.OS.Modules.UI.Controls.CheckBoxNeuron>();
         var alias = PlainNeuronContracts.TypeOf(typeof(TApp))
             ?? typeof(TApp).GetCustomAttribute<NeuronAttribute>()?.Type
             ?? typeof(TApp).Name;

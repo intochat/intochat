@@ -53,7 +53,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         new("team", "Team and permissions", "teammates roster owner member guest invite person capability grants lfp circles", "os://window/settings?section=team", "users", "Organization & System"),
         new("notifications", "Notifications", "alerts approvals failed jobs mentions quiet hours schedule", "os://window/settings?section=notifications", "bell", "Organization & System"),
         new("keyboard", "Keyboard", "shortcuts hotkeys desktop conversation editor command palette", "os://window/settings?section=keyboard", "keyboard", "Organization & System"),
-        new("danger", "Danger zone", "export archive zip delete account reset brain", "os://window/settings?section=danger", "triangle-alert", "Organization & System"),
+        new("danger", "Danger zone", "export archive zip delete account reset brain stop ino resume ino kill switch", "os://window/settings?section=danger", "triangle-alert", "Organization & System"),
     ];
 
     public const string AppName = ShippedApps.Settings;
@@ -257,6 +257,11 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
     // The archive lives with the General sub-screen, which draws the Danger zone; a restore without JSON uses the last export there.
     [On] public Task ExportBrain(SettingsExportBrain req) => ForwardAsync("general", req);
     [On] public Task ImportBrain(SettingsImportBrain req) => ForwardAsync("general", req);
+
+    // Stop and Resume Ino live in the Danger zone too; the General sub-screen writes the posture as the person, through its own proxy.
+    [On] public Task StopIno(SettingsStopIno req) => ForwardAsync("general", req);
+    [On] public Task DismissStopIno(SettingsDismissStopIno req) => ForwardAsync("general", req);
+    [On] public Task ResumeIno(SettingsResumeIno req) => ForwardAsync("general", req);
 
     [On] public Task LaunchBrowserPairing(SettingsLaunchBrowserPairing req) => ForwardAsync("devices", req);
     [On] public Task ToggleManualPairing(SettingsToggleManualPairing req) => ForwardAsync("devices", req);
