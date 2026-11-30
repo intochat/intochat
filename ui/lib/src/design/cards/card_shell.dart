@@ -41,6 +41,14 @@ class CardShell extends StatelessWidget {
   final double width;
   final bool showSourceHeader;
 
+  /// The box around a value being edited in place: accent edge and ring.
+  static BoxDecoration editingDecoration(UiColors c, {double radius = UiRadius.xs}) => BoxDecoration(
+    color: c.surfaceCard,
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: c.accent),
+    boxShadow: [BoxShadow(color: c.ring, spreadRadius: 2)],
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);

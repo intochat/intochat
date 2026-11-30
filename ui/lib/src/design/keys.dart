@@ -19,9 +19,13 @@ class PromptKeys extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.defaultSelection = true,
+    this.onEscape,
   });
 
   final Widget child;
+
+  /// Runs on Escape instead of the default (leaving for the chat), when set.
+  final VoidCallback? onEscape;
 
   /// The host's node for this group, so it can move focus between groups.
   final FocusNode? focusNode;
@@ -223,6 +227,10 @@ class PromptKeysState extends State<PromptKeys> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.escape) {
+      if (widget.onEscape != null) {
+        widget.onEscape!();
+        return KeyEventResult.handled;
+      }
       for (final s in _stops) {
         if (s.mounted && s.widget.chat && s.enabled) {
           s.run();
