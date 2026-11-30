@@ -299,6 +299,21 @@ internal sealed class EngineerRunsKit : IDisposable
         return script;
     }
 
+    // Plans as OneTaskPlanner once released: a fact whose run key is chosen by the code under test (Ino's ProposeChange) scripts
+    // the seat after it learns the key, and only then lets the run plan and seat @engineer.
+    internal sealed class GatedPlanner : IEngineerPlanner
+    {
+        private readonly TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _released.TrySetResult();
+
+        public async Task<EngineerTaskPlan> PlanAsync(string repositoryId, string goal, IReadOnlyList<string> allowedExtensions, int maxChangedFiles, CancellationToken ct = default)
+        {
+            await _released.Task.WaitAsync(ct).ConfigureAwait(false);
+            return await new OneTaskPlanner().PlanAsync(repositoryId, goal, allowedExtensions, maxChangedFiles, ct).ConfigureAwait(false);
+        }
+    }
+
     internal sealed class OneTaskPlanner : IEngineerPlanner
     {
         public Task<EngineerTaskPlan> PlanAsync(
