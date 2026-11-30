@@ -19,7 +19,7 @@ namespace DigitalBrain.UI;
 /// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Title"/>.</param>
 [ViewNode("settingsPage")]
 public sealed record SettingsPageNode(
-    [Showcase("""{"kind":"settingsPage","key":"apps-muncly","title":"Muncly CRM","line":"Contacts, deals and tasks.","backLabel":"Apps","sections":[{"kind":"settingsSection","key":"ino","label":"Ino access","children":[{"kind":"settingRow","key":"ino-use","label":"Ino can use this app","help":"Ino reads records when you ask about them."}]}]}""")]
+    [Showcase("""{"kind":"settingsPage","key":"apps-muncly","title":"Muncly CRM","line":"Contacts, deals and tasks.","backLabel":"Apps","automationName":"Muncly CRM","sections":[{"kind":"settingsSection","key":"ino","label":"Ino access","automationName":"Ino access","children":[{"kind":"settingRow","key":"ino-use","label":"Ino can use this app","help":"Ino reads records when you ask about them.","automationName":"Ino can use this app"}]}]}""")]
     string Key,
     string Title,
     IReadOnlyList<Node> Sections,
@@ -53,7 +53,7 @@ public sealed record SettingsPageNode(
 /// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Label"/>.</param>
 [ViewNode("settingsSection")]
 public sealed record SettingsSectionNode(
-    [Showcase("""{"kind":"settingsSection","key":"connection","label":"Connection","children":[{"kind":"settingRow","key":"url","label":"URL","help":"https://mcpdemo-crm.munc.ly"}]}""")]
+    [Showcase("""{"kind":"settingsSection","key":"connection","label":"Connection","automationName":"Connection","children":[{"kind":"settingRow","key":"url","label":"URL","help":"https://mcpdemo-crm.munc.ly","automationName":"URL"}]}""")]
     string Key,
     string Label,
     IReadOnlyList<Node> Children,
@@ -85,7 +85,7 @@ public sealed record SettingsSectionNode(
 /// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Label"/>.</param>
 [ViewNode("settingRow")]
 public sealed record SettingRowNode(
-    [Showcase("""{"kind":"settingRow","key":"ask","label":"Ask before changes","help":"Creating, updating or deleting waits for your OK."}""")]
+    [Showcase("""{"kind":"settingRow","key":"ask","label":"Ask before changes","help":"Creating, updating or deleting waits for your OK.","automationName":"Ask before changes"}""")]
     string Key,
     string Label,
     string? Help = null,
@@ -112,7 +112,7 @@ public sealed record SettingRowNode(
 /// <param name="AutomationName">The accessible name; empty falls back to <paramref name="Title"/>.</param>
 [ViewNode("threadRow")]
 public sealed record ThreadRowNode(
-    [Showcase("""{"kind":"threadRow","key":"ino","title":"Ino","icon":"messages-square","preview":"Here are your 4 open leads.","active":true,"pinned":true}""")]
+    [Showcase("""{"kind":"threadRow","key":"ino","title":"Ino","icon":"messages-square","preview":"Here are your 4 open leads.","active":true,"pinned":true,"automationName":"Ino"}""")]
     string Key,
     string Title,
     string Icon,

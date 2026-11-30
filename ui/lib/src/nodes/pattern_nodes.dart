@@ -20,6 +20,7 @@ Widget renderSettingsPage(SettingsPageNode node, NodeContext ctx) {
   final inner = ctx.deeper();
   return Semantics(
     container: true,
+    explicitChildNodes: true,
     label: node.automationName,
     child: Builder(
       builder: (context) => Padding(
