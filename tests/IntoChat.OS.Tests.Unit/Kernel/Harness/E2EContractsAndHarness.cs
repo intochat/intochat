@@ -7,7 +7,6 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Routing;
 using IntoChat.OS.Modules.AI.SystemOne;
-using IntoChat.OS.Modules.AI.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry;
@@ -17,94 +16,6 @@ using IntoChat.OS.Host.ServiceDefaults;
 
 namespace IntoChat.OS.Kernel.Tests.Unit.Harness;
 
-
-#region F20: Reusable Testing Framework for Agent Verification (Delegates to Production TestVerificationService)
-
-public sealed class InMemoryTestVerificationService : ITestVerificationService
-{
-    private readonly TestVerificationService _inner = new(new E2ETestVerificationNeuron());
-
-    public Task<TestExecutionResult> RunTargetedSuiteAsync(TestExecutionRequest request, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        cancellationToken.ThrowIfCancellationRequested();
-        return _inner.RunTargetedSuiteAsync(request, cancellationToken);
-    }
-
-    public Task<IReadOnlyList<TestResultSummary>> GetHistoricalRunsAsync(string testSuiteId, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(testSuiteId);
-        if (string.IsNullOrWhiteSpace(testSuiteId))
-        {
-            throw new ArgumentException("TestSuiteId cannot be empty or whitespace.", nameof(testSuiteId));
-        }
-        cancellationToken.ThrowIfCancellationRequested();
-        return _inner.GetHistoricalRunsAsync(testSuiteId, cancellationToken);
-    }
-
-    private sealed class E2ETestVerificationNeuron : ITestVerificationNeuron
-    {
-        private readonly ConcurrentDictionary<string, List<TestResultSummary>> _history = new(StringComparer.OrdinalIgnoreCase);
-
-        public Task<TestExecutionResult> RunTargetedSuiteAsync(TestExecutionRequest request, CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(request);
-            cancellationToken.ThrowIfCancellationRequested();
-            var result = new TestExecutionResult(
-                Success: true,
-                Total: 10,
-                Passed: 10,
-                Failed: 0,
-                Skipped: 0,
-                DurationMs: 42,
-                Summary: "All tests executed successfully.",
-                Failures: []);
-
-            var list = _history.GetOrAdd(request.SuiteName, static _ => []);
-            lock (list)
-            {
-                list.Add(new TestResultSummary(
-                    RunId: $"run_{list.Count + 1}",
-                    SuiteName: request.SuiteName,
-                    ExecutedAt: DateTimeOffset.UtcNow,
-                    Success: true,
-                    Total: 10,
-                    Passed: 10,
-                    Failed: 0,
-                    DurationMs: 42));
-            }
-            return Task.FromResult(result);
-        }
-
-        public Task<IReadOnlyList<TestResultSummary>> GetHistoricalRunsAsync(string testSuiteId, CancellationToken cancellationToken = default)
-        {
-            ArgumentNullException.ThrowIfNull(testSuiteId);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_history.TryGetValue(testSuiteId, out var existing) && existing.Count > 0)
-            {
-                lock (existing)
-                {
-                    return Task.FromResult<IReadOnlyList<TestResultSummary>>(existing.ToList());
-                }
-            }
-
-            return Task.FromResult<IReadOnlyList<TestResultSummary>>(
-            [
-                new TestResultSummary(
-                    RunId: "run_1",
-                    SuiteName: testSuiteId,
-                    ExecutedAt: DateTimeOffset.UtcNow,
-                    Success: true,
-                    Total: 10,
-                    Passed: 10,
-                    Failed: 0,
-                    DurationMs: 42)
-            ]);
-        }
-    }
-}
-
-#endregion
 
 #region F21: Aspire Telemetry Verification & Flush Barrier (Exercises TelemetryExportBarrier OpenTelemetry Pipeline)
 
