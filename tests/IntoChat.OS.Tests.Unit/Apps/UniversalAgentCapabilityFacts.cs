@@ -52,6 +52,20 @@ public sealed class UniversalAgentCapabilityFacts
         static bool ino_context(string key) => key is "context/memory.recall" or "context/working.memory" or "context/conversation.summary";
     }
 
+    // The owner's interrupt kill switch is an Interrupt entry on context/security.posture; an agent that does not read that
+    // context never sees it. FlowsSecurityFacts proves the interrupt; this pins that every agent still reads the context.
+    [Fact]
+    public void EveryAgentReadsTheSecurityPostureContextSoTheKillSwitchStaysArmed()
+    {
+        const string disarmed = "removing security.posture disarms the owner's interrupt kill switch";
+        var ino = InoAgentDefinition.For(new UserSettingsState { DisplayName = "Ada" });
+
+        Assert.True(UniversalAgentCapabilities.SharedContextNames.Contains("security.posture"), $"{disarmed}: SharedContextNames");
+        Assert.True(UniversalAgentCapabilities.InoContexts.Contains("context/security.posture"), $"{disarmed}: InoContexts");
+        Assert.True(ino.Contexts.Contains("context/security.posture"), $"{disarmed}: Ino's agent definition");
+        Assert.True(UniversalAgentCapabilities.SpecialistContexts("analyst").Contains("context/security.posture"), $"{disarmed}: SpecialistContexts");
+    }
+
     [Theory]
     [InlineData("IntoChat.OS.Modules.Apps.IUserSettings")]
     [InlineData("IntoChat.OS.Modules.Devices.IRemotePcResource")]
