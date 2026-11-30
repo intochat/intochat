@@ -352,12 +352,23 @@ internal static class BrainCall
     }
 
     // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm), from this
-    // machine (a loopback connection), and proven by a live session or the presence token: a Basic credential never counts.
+    // machine, and proven by the presence token or the cli's saved session cookie (owner decision N5: an accepted risk). This machine
+    // means the socket's own address is loopback (an IPv4-mapped one too) and no proxy forwarded the request: a forwarded address is
+    // never trusted, even from a known network. Any Authorization header (Basic, a Bearer token) is not presence.
     internal static bool IsPresentEdgeApp(Caller caller, string? asApp, HttpContext http)
         => asApp is not null && string.Equals(asApp, ShippedGrants.CliApp, StringComparison.Ordinal)
             && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside
-            && http.Connection.RemoteIpAddress is { } remote && System.Net.IPAddress.IsLoopback(remote)
-            && !http.Request.Headers.Authorization.Any(value => value?.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase) == true);
+            && IsLocalSocket(http)
+            && http.Request.Headers.Authorization.Count == 0;
+
+    private static readonly string[] ForwardingHeaders = ["X-Forwarded-For", "Forwarded", "X-Original-For"];
+
+    private static bool IsLocalSocket(HttpContext http)
+    {
+        if (ForwardingHeaders.Any(http.Request.Headers.ContainsKey)) { return false; }
+        if (http.Connection.RemoteIpAddress is not { } remote) { return false; }
+        return System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);
+    }
 
     // The edge app a proven person asked to act as (ActingApp), or null. A header naming anything else is refused rather than
     // ignored, so a caller never runs with more authority than it asked for.

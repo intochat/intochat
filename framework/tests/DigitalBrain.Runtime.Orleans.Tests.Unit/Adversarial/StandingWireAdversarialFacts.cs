@@ -111,6 +111,33 @@ public sealed class StandingWireAdversarialFacts
         Assert.False(seen.IsOwnerPresent);
     }
 
+    [Theory]
+    [InlineData("victim-brain/app.settings/default", true)]
+    [InlineData("victim-brain/notes.store/default", false)]
+    public async Task AnOwnerSurfaceHoldsOnlyOnTheHopFromTheSurfaceItNames(string sender, bool present)
+    {
+        // Review R1: the owner went app.settings -> X with a kernel hop (Via app.settings, OwnerSurface); X then sends the call on
+        // without a hop (a resolver proxy, a grain factory call). The callee must not see the owner present at the surface.
+        var wire = new CallerWire
+        {
+            Actor = CallerWire.ActorPerson,
+            Principal = "alice",
+            Account = "alice",
+            Brain = "victim-brain",
+            Via = "victim-brain/app.settings/default",
+            Inside = true,
+            Standing = (byte)Standing.Owner,
+            Agency = CallerWire.AgencyOwnerSurface,
+            AgencyName = "app.settings",
+        };
+
+        using var sent = SiloOrigin.Enter();
+        var seen = await ThroughFilter(wire, GrainId.Create("neuron", sender));
+
+        Assert.Equal(present, seen.IsOwnerPresent);
+        if (!present) { Assert.Equal(Agency.Delegated.Undeclared("notes.store"), seen.Agency); }
+    }
+
     [Fact]
     public void StandingAndAgencyRoundTripTheClusterWire()
     {

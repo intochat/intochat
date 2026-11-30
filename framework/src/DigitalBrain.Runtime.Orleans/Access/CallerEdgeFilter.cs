@@ -59,9 +59,27 @@ internal sealed class CallerEdgeFilter : IIncomingGrainCallFilter
                 {
                     wire.Inside = true;
                 }
+
+                // A present agency (Direct, OwnerSurface) holds only on the kernel hop from the neuron it names: a grain that sends
+                // the call on without that hop (a resolver proxy, a grain factory call) is not the surface the person acted through.
+                if (isInternalGrain && context.SourceId is { } sender && !SentByVia(wire, sender))
+                {
+                    OrleansCallerAmbient.DelegateTo(wire, NeuronTypeOf(sender));
+                }
             }
         }
 
         await context.Invoke();
+    }
+
+    private static bool SentByVia(CallerWire wire, GrainId sender)
+        => wire.Agency is not (CallerWire.AgencyDirect or CallerWire.AgencyOwnerSurface)
+            || (wire.Via is { Length: > 0 } via && string.Equals(sender.Key.ToString(), via, StringComparison.Ordinal));
+
+    // The neuron type of a neuron host grain's key (brain/type/key), or "inside" for any other grain.
+    private static string NeuronTypeOf(GrainId sender)
+    {
+        var parts = sender.Key.ToString()?.Split('/') ?? [];
+        return parts.Length >= 3 && parts[1].Length > 0 ? parts[1] : "inside";
     }
 }

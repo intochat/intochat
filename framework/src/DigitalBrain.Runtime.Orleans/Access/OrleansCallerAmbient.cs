@@ -84,6 +84,16 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
         wire.AgencyActs = null;
     }
 
+    // A present agency downgraded to a delegation by the neuron that sent the call on, with no owner-present origin.
+    internal static void DelegateTo(CallerWire wire, string @delegate)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        wire.Agency = CallerWire.AgencyDelegated;
+        wire.AgencyName = @delegate;
+        wire.AgencyOwnerPresentOrigin = false;
+        wire.AgencyActs = null;
+    }
+
     internal static CallerWire Write(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);

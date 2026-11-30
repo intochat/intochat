@@ -70,7 +70,7 @@ public sealed class AuthorityShadowFacts
     private const string StandingOnlyFromDecide =
         "standing is proven only by the edge's membership decision: a person minted without it (an edge outside the brain route groups, a relayed or bootstrap person) stands at None";
     private const string InsideWithoutSender =
-        "a call that reached the check inside the cluster with no sending neuron (a resolver proxy, a direct grain call) is not the person in person; the old checks read a missing Via as direct";
+        "a call that reached the check inside the cluster without a kernel hop from the neuron it names (a resolver proxy, a direct grain call) is not the person in person; the old checks read a missing or earlier Via as direct";
     private const string RemoteRelayUnproven =
         "the cross-cloud relay edge does not prove standing yet (VerifiedRemotePerson stands at None); the old check trusts the verified handshake";
 
@@ -109,6 +109,9 @@ public sealed class AuthorityShadowFacts
             // The shape of the host mints of the owner: OAuthCallback, SecretRedactor, McpServersBootstrap, LocalWindowsDeviceBootstrap.
             ["owner relayed inside without a neuron"] = edge.RelayedPerson(Ada.Principal, Ada.Account, Brain, via: null, inside: true),
             ["owner direct, sent on inside without a hop"] = TestCallers.Hop(owner, from: null, fromClass: null, inside: true),
+            // Review R1: app.settings -> X by a kernel hop, then X sends on without one; the edge filter delegates it to X.
+            ["owner via app.settings, then sent on by another neuron without a hop"] = TestCallers.With(
+                TestCallers.Hop(owner, At("app.settings"), typeof(SettingsApp)), Standing.Owner, Agency.Delegated.Undeclared("notes.store")),
             ["guest on its own brain"] = Stood(edge.Guest("try-1", "try-1", new BrainId("try-1")), Membership(new Actor.Person("try-1", "try-1"), MemberRole.Owner)),
             ["member via app.settings"] = TestCallers.Hop(Stood(edge.Person(Bob.Principal, Bob.Account, Brain), Membership(Bob, MemberRole.Member)), At("app.settings"), typeof(SettingsApp)),
             ["owner of another brain, in it"] = Stood(edge.Person(Eve.Principal, Eve.Account, Other), Membership(Eve, MemberRole.Owner)),
@@ -144,6 +147,7 @@ public sealed class AuthorityShadowFacts
         new("person-acts", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
         new("person-acts", "owner relayed inside without a neuron", true, false, StandingOnlyFromDecide),
         new("person-acts", "owner direct, sent on inside without a hop", true, false, InsideWithoutSender),
+        new("person-acts", "owner via app.settings, then sent on by another neuron without a hop", true, false, InsideWithoutSender),
         new("person-acts", "guest on its own brain", false, false, null),
         new("person-acts", "member via app.settings", false, false, null),
         new("person-acts", "owner of another brain, in it", true, true, null),
@@ -169,6 +173,7 @@ public sealed class AuthorityShadowFacts
         new("posture-interrupt", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
         new("posture-interrupt", "owner relayed inside without a neuron", true, false, StandingOnlyFromDecide),
         new("posture-interrupt", "owner direct, sent on inside without a hop", true, false, InsideWithoutSender),
+        new("posture-interrupt", "owner via app.settings, then sent on by another neuron without a hop", true, false, InsideWithoutSender),
         new("posture-interrupt", "guest on its own brain", false, false, null),
         new("posture-interrupt", "member via app.settings", false, false, null),
         new("posture-interrupt", "owner of another brain, in it", false, false, null),
@@ -186,6 +191,7 @@ public sealed class AuthorityShadowFacts
         new("friend-relay", "remote verified owner through the relay", true, false, RemoteRelayUnproven),
         new("friend-relay", "owner via app.files then another brain's relay", false, false, null),
         new("friend-relay", "owner direct, sent on inside without a hop", false, false, null),
+        new("friend-relay", "owner via app.settings, then sent on by another neuron without a hop", false, false, null),
         new("friend-relay", "cli, owner's live session", false, false, null),
         new("friend-relay", "unattended run (scheduler)", false, false, null),
 
@@ -207,6 +213,7 @@ public sealed class AuthorityShadowFacts
         new("directory", "unattended run (scheduler)", false, false, null),
         new("directory", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
         new("directory", "owner direct, sent on inside without a hop", false, false, null),
+        new("directory", "owner via app.settings, then sent on by another neuron without a hop", false, false, null),
         new("directory", "guest on its own brain", false, false, null),
         new("directory", "member via app.settings", false, false, null),
         new("directory", "owner of another brain, in it", false, false, null),
@@ -293,13 +300,24 @@ public sealed class AuthorityShadowFacts
         Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Parse("203.0.113.7"))));
         Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(remote: null)));
         Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback, basic: true)));
+        Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback, authorization: "Bearer cli-token")));
+        // IPv4-mapped loopback is this machine too.
+        Assert.True(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, Request(System.Net.IPAddress.Loopback.MapToIPv6())));
+        // Only the socket's own address counts: a forwarded request is never this machine, even from a known network.
+        foreach (var header in new[] { "X-Forwarded-For", "Forwarded", "X-Original-For" })
+        {
+            var forwarded = Request(System.Net.IPAddress.Loopback);
+            forwarded.Request.Headers[header] = "127.0.0.1";
+            Assert.False(BrainCall.IsPresentEdgeApp(cli, ShippedGrants.CliApp, forwarded), header);
+        }
     }
 
-    private static Microsoft.AspNetCore.Http.DefaultHttpContext Request(System.Net.IPAddress? remote, bool basic = false)
+    private static Microsoft.AspNetCore.Http.DefaultHttpContext Request(System.Net.IPAddress? remote, bool basic = false, string? authorization = null)
     {
         var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
         http.Connection.RemoteIpAddress = remote;
         if (basic) { http.Request.Headers.Authorization = "Basic b3duZXI6c2VjcmV0"; }
+        if (authorization is not null) { http.Request.Headers.Authorization = authorization; }
         return http;
     }
 
