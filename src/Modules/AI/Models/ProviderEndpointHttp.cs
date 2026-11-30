@@ -1,5 +1,6 @@
 using System.ClientModel.Primitives;
 using DigitalBrain.Capabilities.Http;
+using DigitalBrain.Log;
 using OpenAI;
 
 namespace IntoChat.OS.Modules.AI.Models;
@@ -63,9 +64,10 @@ internal static class ProviderEndpointHttp
         {
             throw new ArgumentException($"The provider endpoint '{endpoint.IdnHost}' resolves to an address this kernel may not call.", nameof(endpoint), error);
         }
-        catch (System.Net.Sockets.SocketException)
+        catch (System.Net.Sockets.SocketException error)
         {
             // A host that does not resolve now cannot be dialled either: the SDK's own dial fails, so nothing is refused here.
+            IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(ProviderEndpointHttp)).LogSwallowed(error, $"resolving realtime endpoint '{endpoint.IdnHost}'; left to the SDK's own dial");
         }
 
         return endpoint;
