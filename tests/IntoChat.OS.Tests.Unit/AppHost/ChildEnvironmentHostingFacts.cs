@@ -137,7 +137,6 @@ public sealed class ChildEnvironmentHostingFacts
                     Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
 
                     await AssertTokenStaysOutOfTheResourceModel(builder, shellToken);
-                    Assert.Equal(AspireRedaction.Redacted, IntoChat.Aspire.Hosting.AspireBridgeSecrets.Of(builder.Services).Mask(shellToken));
                 }
                 if (!OperatingSystem.IsWindows())
                 {
@@ -281,6 +280,43 @@ public sealed class ChildEnvironmentHostingFacts
         await using var app = builder.Build();
         await AssertTokenStaysOutOfTheResourceModel(builder, token,
             Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DistributedApplicationExecutionContext>(app.Services));
+    }
+
+    // Every presence token the AppHost can reach is masked by the Aspire bridge: the shell's minted token, the configured one,
+    // the token file and the environment variable. (This class runs alone: the fact sets the variable process-wide.)
+    [Fact]
+    public async Task TheAspireBridgeMasksEveryPresenceTokenSource()
+    {
+        const string configured = "Configured-Presence_Token-For-Facts-0123456789abcd";
+        const string fromFile = "File-Presence_Token-For-Facts-0123456789abcdefghij";
+        const string fromEnv = "Env-Presence_Token-For-Facts-0123456789abcdefghijk";
+        var tokenFile = Path.Combine(Directory.CreateTempSubdirectory("intochat-presence-file-").FullName, "presence");
+        File.WriteAllText(tokenFile, fromFile);
+        var previous = Environment.GetEnvironmentVariable(PresenceTokenEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(PresenceTokenEnvVar, fromEnv);
+            var os = IntoChat.OS.Aspire.Hosting.Tests.Unit.AppHostChainFacts.Compose("local",
+                ("IntoChatOS:Shell:Enabled", "true"),
+                (PresenceProof.ConfigurationKey, configured),
+                (PresenceProof.TokenFileConfigurationKey, tokenFile));
+            var shellToken = ShellHostingExtensions.TryGetPresenceToken(os);
+            Assert.False(string.IsNullOrEmpty(shellToken));
+
+            await using var app = os.ApplicationBuilder.Build();
+            var secrets = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<IntoChat.Aspire.Hosting.AspireBridgeSecrets>(app.Services);
+            secrets.Resolve();
+            foreach (var token in new[] { shellToken!, configured, fromFile, fromEnv })
+            {
+                Assert.Equal($"token {AspireRedaction.Redacted} end", secrets.Mask($"token {token} end"));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(PresenceTokenEnvVar, previous);
+            DigitalBrain.Testing.TempDirectory.DeleteIfPresent(Path.GetDirectoryName(tokenFile)!);
+        }
     }
 
     // What Aspire publishes about a resource (dashboard, resource snapshots, Aspire MCP, DCP's start line) comes from its

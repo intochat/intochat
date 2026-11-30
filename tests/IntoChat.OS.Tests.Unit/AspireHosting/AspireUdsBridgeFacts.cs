@@ -34,7 +34,7 @@ public sealed class AspireUdsBridgeFacts
         var commands = app.Services.GetRequiredService<ResourceCommandService>();
         var loggers = app.Services.GetRequiredService<ResourceLoggerService>();
 
-        var server = new AspireBridgeServer(endpoint, notifications, commands, loggers);
+        var server = new AspireBridgeServer(endpoint, notifications, commands, loggers, app.Services.GetRequiredService<AspireBridgeSecrets>());
         var store = new AspireHostStore();
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [AspireBridgeProtocol.SocketPathKey] = endpoint.SocketPath })
@@ -117,7 +117,7 @@ public sealed class AspireUdsBridgeFacts
         var endpoint = app.Services.GetRequiredService<AspireBridgeEndpoint>();
         var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
         var server = new AspireBridgeServer(endpoint, notifications, app.Services.GetRequiredService<ResourceCommandService>(),
-            app.Services.GetRequiredService<ResourceLoggerService>(), secrets: secrets);
+            app.Services.GetRequiredService<ResourceLoggerService>(), secrets);
         var store = new AspireHostStore();
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { [AspireBridgeProtocol.SocketPathKey] = endpoint.SocketPath })
@@ -148,6 +148,31 @@ public sealed class AspireUdsBridgeFacts
 
         await server.StopAsync(CancellationToken.None);
         await client.StopAsync(CancellationToken.None);
+    }
+
+    // Fails closed: the bridge cannot be built without the AppHost's secrets, the composed AppHost provides them, and a secret
+    // source that cannot be read stops the bridge before it binds its socket.
+    [Fact]
+    public async Task UdsBridgeFailsClosedWithoutItsSecrets()
+    {
+        var os = AppHostChainFacts.Compose("local");
+        await using var app = os.ApplicationBuilder.Build();
+        var endpoint = app.Services.GetRequiredService<AspireBridgeEndpoint>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var commands = app.Services.GetRequiredService<ResourceCommandService>();
+        var loggers = app.Services.GetRequiredService<ResourceLoggerService>();
+
+        Assert.Throws<ArgumentNullException>(() => new AspireBridgeServer(endpoint, notifications, commands, loggers, null!));
+        Assert.Contains(os.ApplicationBuilder.Services, static d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(AspireBridgeServer));
+        Assert.NotNull(ActivatorUtilities.CreateInstance<AspireBridgeServer>(app.Services));
+
+        var unreadable = new AspireBridgeSecrets();
+        unreadable.AddSource(static () => throw new IOException("token file is locked"));
+        var server = new AspireBridgeServer(endpoint, notifications, commands, loggers, unreadable);
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<IOException>(() => server.ExecuteTask!);
+        Assert.False(File.Exists(endpoint.SocketPath));
+        await server.StopAsync(CancellationToken.None);
     }
 
     [Fact]

@@ -19,8 +19,8 @@ internal sealed class AspireBridgeServer(
     ResourceNotificationService notifications,
     ResourceCommandService commands,
     ResourceLoggerService loggers,
-    ILogger<AspireBridgeServer>? logger = null,
-    AspireBridgeSecrets? secrets = null)
+    AspireBridgeSecrets secrets,
+    ILogger<AspireBridgeServer>? logger = null)
     : BackgroundService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -28,8 +28,13 @@ internal sealed class AspireBridgeServer(
     private readonly ConcurrentDictionary<string, BridgeSnapshot> _latest = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, Channel<BridgeSnapshot>> _subscribers = new();
 
+    // Fails closed: without the AppHost's secrets the bridge is never constructed, and if a secret source cannot be read it does
+    // not start (or drops that kernel's session) rather than send an unmasked line.
+    private readonly AspireBridgeSecrets _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _secrets.Resolve();
         TryDeleteSocket(endpoint.SocketPath);
 
         using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -100,6 +105,8 @@ internal sealed class AspireBridgeServer(
         {
             try
             {
+                // A token may appear after the bridge started (a token file written later): read the sources again.
+                _secrets.Resolve();
                 await using var stream = new NetworkStream(client, ownsSocket: false);
                 using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
                 await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
@@ -173,7 +180,7 @@ internal sealed class AspireBridgeServer(
     private Task SendAsync<T>(StreamWriter writer, T reply, CancellationToken ct)
     {
         var json = JsonSerializer.Serialize(reply, JsonOptions);
-        return writer.WriteLineAsync((secrets?.Mask(json) ?? json).AsMemory(), ct);
+        return writer.WriteLineAsync(_secrets.Mask(json).AsMemory(), ct);
     }
 
     private async Task<BridgeCommandReply> RunCommandAsync(string instanceId, string commandName, CancellationToken ct)

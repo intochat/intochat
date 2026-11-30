@@ -7,7 +7,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
-using IntoChat.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -126,8 +125,6 @@ public static class ShellHostingExtensions
             }
 
             var appHost = brain.ApplicationBuilder;
-            // The Aspire bridge masks this literal value in everything it sends a kernel, whatever shape it is printed in.
-            AspireBridgeSecrets.Of(appHost.Services).Add(_presenceToken);
             var packageRoot = ResolveFlutterWorkingDirectory(appHost.AppHostDirectory, options.WorkingDirectory);
             if (!Directory.Exists(packageRoot)
                 || !File.Exists(Path.Combine(packageRoot, "pubspec.yaml")))

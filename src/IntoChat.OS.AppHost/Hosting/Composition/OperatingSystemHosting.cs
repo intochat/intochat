@@ -61,6 +61,9 @@ public static class OperatingSystemHosting
             ?? throw new InvalidOperationException("AddKernel needs the deployment from builder.AddIntoChatOS(name).");
 
         var builder = os.ApplicationBuilder;
+        // The Aspire bridge masks every presence token this AppHost can reach (shell, config, token file, environment) in
+        // everything it sends a kernel, whatever shape it is printed in.
+        AspireBridgeSecrets.Of(builder.Services).AddSource(() => DevicesHostingExtensions.PresenceTokens(os));
         // Cookie keys persist in the Azurite blob container on cloud; a local run keeps them in the default key ring.
         var cookieProtection = profile.Cloud ? os.AddBlobContainer(os.Identity!.ProtectionContainerName) : null;
         var kernelBinary = builder.ExecutionContext.IsRunMode ? ResolvePrebuiltKernelBinary(builder) : null;
