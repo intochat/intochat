@@ -145,8 +145,10 @@ jobs:
           fi
 
       # #642: a contract file moved inside IntoChat.OS.Contracts or into a context's Contracts folder keeps its content byte for byte (namespaces and attributes are
-      # wire identity). Every commit is checked on its own, so a move and an edit go in separate commits.
+      # wire identity). Every commit is checked on its own, so a move and an edit go in separate commits. It runs on pull requests
+      # only: a squash merge folds a PR's move commits and edit commits into one commit on master, which this check would refuse.
       - name: Moved contract files have zero content edits
+        if: github.event_name == 'pull_request'
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
