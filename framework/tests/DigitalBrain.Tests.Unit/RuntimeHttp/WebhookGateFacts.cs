@@ -66,7 +66,7 @@ public sealed class WebhookGateFacts
 
         var decision = AdmitForwarded(forwarded.Headers, Encoding.UTF8.GetBytes(forwarded.Body), url.PathAndQuery, forwarded.Brain, forwarded.Clock);
 
-        Assert.Equal(new WebhookDecision(WebhookAdmission.Forwarded, forwarded.AssertionId), decision);
+        Assert.Equal(new WebhookDecision(WebhookAdmission.Forwarded, forwarded.AssertionId, forwarded.Issuer, forwarded.Clock.AddSeconds(30)), decision);
         Assert.Equal(forwarded.Audience, WebhookRoutes.AudienceOf(url));
         Assert.False(forwarded.Headers.ContainsKey("X-Hub-Signature-256"));
     }

@@ -117,8 +117,11 @@ public enum WebhookAdmission
     Forwarded = 2,
 }
 
-/// <summary>The gate's decision: how the delivery was let in, and for a forwarded one the assertion id the caller records against replay.</summary>
-public readonly record struct WebhookDecision(WebhookAdmission Admission, string? AssertionId = null)
+/// <summary>
+/// The gate's decision: how the delivery was let in, and for a forwarded one the assertion's id, issuer and expiry, which the caller
+/// records against replay until the assertion expires.
+/// </summary>
+public readonly record struct WebhookDecision(WebhookAdmission Admission, string? AssertionId = null, string? Issuer = null, DateTimeOffset? ExpiresAt = null)
 {
     /// <summary>Whether the delivery was let in.</summary>
     public bool Admitted => Admission != WebhookAdmission.Refused;
@@ -159,7 +162,7 @@ public static class WebhookGate
                 && string.Equals(claims.Operation, WebhookRoutes.ForwardOperation, StringComparison.Ordinal)
                 && string.Equals(claims.Subject, brain, StringComparison.Ordinal)
                 && string.Equals(claims.Request, ServiceAssertion.Request("POST", path, body), StringComparison.Ordinal)
-                ? new WebhookDecision(WebhookAdmission.Forwarded, claims.Jti)
+                ? new WebhookDecision(WebhookAdmission.Forwarded, claims.Jti, claims.Issuer, claims.ExpiresAt)
                 : new WebhookDecision(WebhookAdmission.Refused);
         }
 
