@@ -38,7 +38,11 @@ public sealed partial class BoundedContextContractsFacts
     // The folders of IntoChat.OS.Contracts and the context each one holds.
     internal static readonly Dictionary<string, string> Folders = new(StringComparer.Ordinal)
     {
-        ["AI"] = AI, ["Workspace"] = Workspace, ["Roslyn"] = Roslyn, ["Plugins"] = Plugins, ["Sandbox"] = SandboxWire,
+        ["AI"] = AI,
+        ["Workspace"] = Workspace,
+        ["Roslyn"] = Roslyn,
+        ["Plugins"] = Plugins,
+        ["Sandbox"] = SandboxWire,
     };
 
     // Types whose home is a context other than their namespace's: they moved (M9, M10) but keep their namespace, which is their
