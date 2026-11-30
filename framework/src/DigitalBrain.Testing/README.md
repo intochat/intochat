@@ -113,6 +113,8 @@ storage plus a `Calls` record; bind it with `os.WithStorage("drive", new FakeSto
 `secrets@1` and `identity@1` take no caller parameter; the implementation reads the caller the runtime stamped. Both kits
 switch that caller through a `CallerScope` the subclass supplies (`As(Caller)` stamps a caller until disposed);
 `AmbientCallerScope` is the scope the in-memory subjects read, and `EdgeCallerScope` stamps through a TestOS or silo `EdgeAuthority`.
+`TestCallers.Hop` gives a caller as the kernel stamps it after a hop through a neuron class (its `Agency` downgraded or kept
+by `[OwnerSurface]`), for facts about owner checks; `TestCallers.With` sets the `Standing` and `Agency` the cluster would carry.
 
 - `SecretsConformance<TSecrets>`: `Connect(ct)` returns a `SecretsSubject`. Override `Owner` and `Stranger` if your callers
   need provisioned ids.

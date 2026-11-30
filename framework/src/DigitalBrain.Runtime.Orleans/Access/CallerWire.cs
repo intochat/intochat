@@ -22,4 +22,18 @@ internal sealed class CallerWire
     [Id(6)] public string? Via;
     [Id(7)] public bool Inside;
     [Id(8)] public string? Component;
+
+    // Cluster-internal only: the standing and agency the edge proved, carried between grains like Actor. CallerEdgeFilter resets
+    // them on a call no edge of this process verified, so a cluster client can never supply them.
+    public const byte AgencyDirect = 0;
+    public const byte AgencyOwnerSurface = 1;
+    public const byte AgencyDelegated = 2;
+    public const byte AgencyApp = 3;
+    public const byte AgencyPlatform = 4;
+
+    [Id(9)] public byte Standing;           // DigitalBrain.Access.Standing
+    [Id(10)] public byte? Agency;           // null: derive from the actor (a wire written before agency was carried)
+    [Id(11)] public string? AgencyName;     // owner surface, delegate or app key
+    [Id(12)] public bool AgencyOwnerPresentOrigin;
+    [Id(13)] public string[]? AgencyActs;
 }

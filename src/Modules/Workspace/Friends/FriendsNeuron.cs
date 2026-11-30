@@ -301,7 +301,8 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             FriendsDefaults.TypeName,
             Owners,
             ResolveFriendAccountAsync,
-            allowVerifiedRemoteHandshake: true);
+            allowVerifiedRemoteHandshake: true,
+            logger: GetLogger());
         if (brain == Id.Brain) { throw PersonActs.Refused(); }
 
         if (publicKeys is not null)
@@ -370,7 +371,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
     public async Task Unfriended()
     {
         await EnsureImported();
-        var (account, brain) = await FriendRelay.Require(Context.Caller, FriendsDefaults.TypeName, Owners, ResolveFriendAccountAsync);
+        var (account, brain) = await FriendRelay.Require(Context.Caller, FriendsDefaults.TypeName, Owners, ResolveFriendAccountAsync, logger: GetLogger());
         if (brain == Id.Brain) { throw PersonActs.Refused(); }
 
         var target = new AccountId(account);
@@ -394,7 +395,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
     {
         ArgumentNullException.ThrowIfNull(group);
         await EnsureImported();
-        var (account, brain) = await FriendRelay.Require(Context.Caller, IConversation.Type, Owners, ResolveFriendAccountAsync);
+        var (account, brain) = await FriendRelay.Require(Context.Caller, IConversation.Type, Owners, ResolveFriendAccountAsync, logger: GetLogger());
         if (brain == Id.Brain || group.Brain != brain || !string.Equals(group.By.Value, account, StringComparison.Ordinal))
         {
             throw FriendRelay.Refused();
@@ -543,7 +544,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
 
     private async Task<string> Owner()
     {
-        var (account, brain) = await PersonActs.Require(Context.Caller, Owners);
+        var (account, brain) = await PersonActs.Require(Context.Caller, Owners, GetLogger());
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
 

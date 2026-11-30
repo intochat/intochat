@@ -436,6 +436,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         ArgumentNullException.ThrowIfNull(member);
 
         var brain = State.Brain(member.BrainId);
+        _ = Owns(brain, caller);
         var outcome = brain.AddMember(caller, member, _clock.GetUtcNow());
         var nextBrain = outcome.OrThrow(caller, member.BrainId);
 
@@ -452,6 +453,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     {
         var caller = Stamped();
         var brain = State.Brain(brainScopeId);
+        _ = Owns(brain, caller);
         var outcome = brain.RemoveMember(caller, accountId);
         var nextBrain = outcome.OrThrow(caller, brainScopeId);
 
@@ -466,6 +468,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     {
         var caller = Stamped();
         var brain = State.Brain(brainScopeId);
+        _ = Owns(brain, caller);
         var outcome = brain.RemovePrincipal(caller, principalId);
         var nextBrain = outcome.OrThrow(caller, brainScopeId);
 
@@ -512,7 +515,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         var now = _clock.GetUtcNow();
         if (grant.IsCanonical)
         {
-            if (!brain.OwnedBy(caller))
+            if (!Owns(brain, caller))
             {
                 return null;
             }
@@ -538,6 +541,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
             return stored;
         }
 
+        _ = Owns(brain, caller);
         var outcome = brain.RecordGrant(caller, grant, now);
         if (outcome.Refused == Refusal.NotOwner)
         {
@@ -559,6 +563,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         var caller = Stamped();
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         var brain = State.Brain(brainId);
+        _ = Owns(brain, caller);
         var outcome = brain.RevokeGrant(caller, appId, semanticTypeId, mode);
         if (outcome.Refused == Refusal.NotOwner)
         {
@@ -582,7 +587,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         ArgumentException.ThrowIfNullOrWhiteSpace(grantId);
 
         var brain = State.Brain(brainId);
-        if (!brain.OwnedBy(caller))
+        if (!Owns(brain, caller))
         {
             return false;
         }
@@ -780,6 +785,12 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
         await Save(next, facts).ConfigureAwait(true);
         return new BrainProvision(member, true);
     }
+
+    // Shadow mode (item 857, step 1a): the stamped predicate beside OwnedBy, which still decides. Standing is proven for the
+    // caller's own brain only, so a directory call about another brain is never an owner-present one.
+    private bool Owns(BrainDirectory brain, Caller caller)
+        => AuthorityShadow.Compare("identity.directory.owned-by", brain.OwnedBy(caller),
+            string.Equals(caller.Brain.Value, brain.BrainId, StringComparison.Ordinal) && caller.IsOwnerPresent, caller, GetLogger());
 
     private Caller Stamped() => Context.Caller ?? throw new UnauthorizedAccessException("The directory acts only on a stamped caller.");
 }

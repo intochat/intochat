@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Settings;
 
 [Neuron("app.settings")]
+[DigitalBrain.Access.OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
 public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {

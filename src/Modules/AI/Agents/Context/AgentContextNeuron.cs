@@ -88,7 +88,7 @@ internal sealed class AgentContextNeuron(IServiceProvider services)
         var guarded = touchesInterrupt && (Id.Key == SecurityPosture.Key || trust == ContextTrust.User);
         var owner = guarded && trust is not ContextTrust.Platform
             // GetService, not GetRequiredService: IBrainOwners is optional, and without it the rule fails closed (no person owns).
-            && await InterruptByOwner.IsOwner(caller, Id.Brain, services.GetService<IntoChat.OS.Modules.Apps.IBrainOwners>());
+            && await InterruptByOwner.IsOwner(caller, Id.Brain, services.GetService<IntoChat.OS.Modules.Apps.IBrainOwners>(), GetLogger());
         return new(guarded, trust, owner);
     }
 

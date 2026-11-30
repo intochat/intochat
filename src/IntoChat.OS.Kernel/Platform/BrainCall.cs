@@ -16,6 +16,7 @@ using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Grants;
 using IntoChat.OS.Modules.Identity.Contracts.Integrations;
 
 namespace IntoChat.OS.Kernel.Platform;
@@ -162,7 +163,10 @@ internal static class BrainCall
             var code = denied is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized } ? StatusCode.Unauthenticated : StatusCode.PermissionDenied;
             throw new RpcException(new Status(code, "This brain is not yours."));
         }
-        return caller;
+        // Standing is proven here, from the membership Decide just read, never from the message. Only the shipped cli, on this machine,
+        // acting for a person whose live session this request proved, is an edge app the owner is present on (owner decision (b),
+        // 30 Nov 2026; Security & QA: loopback and never Basic).
+        return BrainRouteGroups.Stood(http, caller, brainId, presentEdgeApp: IsPresentEdgeApp(caller, asApp, http)) ?? caller;
     }
 
     // Enforces IBrainCapabilityPolicy on gRPC neuron calls so unauthenticated Day-0 ephemeral sessions cannot bypass
@@ -345,6 +349,25 @@ internal static class BrainCall
             if (string.Equals(part, segment, StringComparison.OrdinalIgnoreCase)) { return true; }
         }
         return false;
+    }
+
+    // Only the exact shipped cli key, minted from the person's own session on this request (BrainCall.Enter's first arm), from this
+    // machine, and proven by the presence token or the cli's saved session cookie (owner decision N5: an accepted risk). This machine
+    // means the socket's own address is loopback (an IPv4-mapped one too) and no proxy forwarded the request: a forwarded address is
+    // never trusted, even from a known network. Any Authorization header (Basic, a Bearer token) is not presence.
+    internal static bool IsPresentEdgeApp(Caller caller, string? asApp, HttpContext http)
+        => asApp is not null && string.Equals(asApp, ShippedGrants.CliApp, StringComparison.Ordinal)
+            && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside
+            && IsLocalSocket(http)
+            && http.Request.Headers.Authorization.Count == 0;
+
+    private static readonly string[] ForwardingHeaders = ["X-Forwarded-For", "Forwarded", "X-Original-For"];
+
+    private static bool IsLocalSocket(HttpContext http)
+    {
+        if (ForwardingHeaders.Any(http.Request.Headers.ContainsKey)) { return false; }
+        if (http.Connection.RemoteIpAddress is not { } remote) { return false; }
+        return System.Net.IPAddress.IsLoopback(remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote);
     }
 
     // The edge app a proven person asked to act as (ActingApp), or null. A header naming anything else is refused rather than

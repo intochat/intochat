@@ -1,4 +1,3 @@
-using System.Reflection;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
@@ -120,7 +119,7 @@ public sealed class MemoryGrantReachesOwnStoreFacts
 
     // The caller as the runtime stamps a hop: the same agent, with the sending neuron as Via and Inside set by the kernel.
     private static Caller Hop(Caller caller, NeuronId? via, bool inside)
-        => (Caller)typeof(Caller).GetMethod("Hop", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(caller, [via, inside, null])!;
+        => TestCallers.Hop(caller, via, fromClass: null, inside);
 
     private static bool Admits(string target, string operation, NeuronId? via, bool inside = true)
     {

@@ -89,7 +89,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services) : Neuron<Sha
     // The owner of this brain, as a person.
     private async Task Person()
     {
-        var (_, brain) = await PersonActs.Require(Context.Caller, Owners);
+        var (_, brain) = await PersonActs.Require(Context.Caller, Owners, GetLogger());
         if (brain != Id.Brain) { throw PersonActs.Refused(); }
     }
 

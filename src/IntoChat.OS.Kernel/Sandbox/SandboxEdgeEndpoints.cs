@@ -27,6 +27,14 @@ namespace IntoChat.OS.Kernel.Sandbox;
 /// Kernel HTTP edge gateway handling capability RPCs, signals, and logs originating from
 /// sandboxed apps running inside the hardened <c>IntoChat.OS.Sandbox</c> worker.
 /// </summary>
+// The approved code block's run, acting for the owner who approved its needs (owner decision (a), 30 Nov 2026): a declared delegate
+// with the narrowest act list, none. The kernel already holds each of its calls to the needs the owner approved (HoldToNeedsAsync).
+[DigitalBrain.Access.OwnerDelegate(Name, Acts = [])]
+internal sealed class CodeBlockDelegate
+{
+    public const string Name = "flow.code-orchestration.block";
+}
+
 internal static class SandboxEdgeEndpoints
 {
     internal sealed record EdgeSignalAck(bool Forwarded, string Signal);
@@ -155,7 +163,7 @@ internal static class SandboxEdgeEndpoints
             }
             var brainId = new BrainId(identity.BrainId);
             var caller = blockRun is not null && owner is not null
-                ? edge?.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brainId, via: new NeuronId(brainId, "flow.code-orchestration", blockRun))
+                ? edge?.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brainId, typeof(CodeBlockDelegate), via: new NeuronId(brainId, "flow.code-orchestration", blockRun))
                 : edge?.App(identity.AppKey, new DigitalBrain.Access.Actor.Person(appPrincipal, resolvedAccount), new BrainId(identity.BrainId));
             using (edge is not null && caller is not null ? edge.Enter(caller) : null)
             {

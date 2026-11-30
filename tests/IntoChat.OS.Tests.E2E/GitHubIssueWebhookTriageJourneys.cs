@@ -905,8 +905,8 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
     private sealed class AllowAllBrainAccess : IBrainAccess
     {
-        public ValueTask<bool> CanAccessAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(string.Equals(accountId, brainId, StringComparison.Ordinal));
+        public ValueTask<DigitalBrain.Capabilities.Identity.Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<DigitalBrain.Capabilities.Identity.Member?>(string.Equals(accountId, brainId, StringComparison.Ordinal) ? new DigitalBrain.Capabilities.Identity.Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner, DisplayName = principalId } : null);
     }
 
     private sealed class GitHubTriageCapabilityConnections(Func<IServiceProvider> servicesAccessor) : ICapabilityConnections
