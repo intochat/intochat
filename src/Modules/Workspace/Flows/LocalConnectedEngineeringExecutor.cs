@@ -24,6 +24,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
     IWorkTree workTree,
     MachineId? thisMachine = null,
     DigitalBrain.Access.EdgeAuthority? edge = null,
+    IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient? identity = null,
     ILogger<LocalConnectedEngineeringExecutor>? logger = null,
     TimeProvider? clock = null) : IStreamingLocalEngineeringExecutor
 {
@@ -133,7 +134,11 @@ internal sealed class LocalConnectedEngineeringExecutor(
         string? startError = null;
         try
         {
-            flowId = await AsPairedPcLane(brain, () => flows.Start(IEngineerRuns.EngineerFlow, goal.Length <= 56 ? goal : goal[..56], null, payload, ct, flowId: runId)).ConfigureAwait(false);
+            var onBehalf = await LinkedOwnerCallerAsync(brain, ct).ConfigureAwait(false);
+            using (edge?.Enter(onBehalf))
+            {
+                flowId = await flows.Start(IEngineerRuns.EngineerFlow, goal.Length <= 56 ? goal : goal[..56], null, payload, ct, flowId: runId).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -244,6 +249,27 @@ internal sealed class LocalConnectedEngineeringExecutor(
             Progress: summaryText,
             Done: true,
             Result: response);
+    }
+
+    // The run starts for the person who owns the brain this PC's device link serves, via that device link: its stamped Owner is
+    // that person and its seats act for them. The brain must be the one the link serves, connected and consenting to connected
+    // engineering; the owner is read from the directory, never from the job.
+    private async Task<DigitalBrain.Access.Caller> LinkedOwnerCallerAsync(BrainId brain, CancellationToken ct)
+    {
+        var authority = edge ?? throw new UnauthorizedAccessException("No edge authority is hosted on this Paired PC.");
+        var link = new NeuronId(brain, "devices.link", "device-link");
+        var status = await AsPairedPcLane(brain, () => proxies.Get<IntoChat.OS.Modules.Devices.Link.IDeviceLink>(link).Status()).ConfigureAwait(false);
+        if (status is not { State: IntoChat.OS.Modules.Devices.Link.LinkState.Connected, AllowConnectedEngineering: true })
+        {
+            throw new UnauthorizedAccessException($"Brain '{brain.Value}' is not served by a connected device link that allows connected engineering on this PC.");
+        }
+
+        var owner = identity is null
+            ? null
+            : await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners.VerifiedOwnerAsync(identity, brain.Value, ct).ConfigureAwait(false);
+        return owner is null
+            ? throw new UnauthorizedAccessException($"Brain '{brain.Value}' has no verified owner on this PC to run engineering for.")
+            : authority.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brain, via: link);
     }
 
     private async Task<T> AsPairedPcLane<T>(BrainId brain, Func<Task<T>> call)
