@@ -31,6 +31,34 @@ public sealed class SettingsControlsFacts
     private static async Task Send(InstalledApp<SettingsApp> settings, string targetPath, Signal command)
         => await settings.SendChildCommandAsync(targetPath, command, Brain);
 
+    // The directory as Settings reads it for the install's owner: the home brain is owned by this principal, whose Owner
+    // membership agrees. Every other identity call is outside these facts.
+    private class InstallOwner : System.Reflection.DispatchProxy
+    {
+        private string _principal = "";
+
+        public static IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient Is(string principal)
+        {
+            var proxy = Create<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient, InstallOwner>();
+            ((InstallOwner)(object)proxy)._principal = principal;
+            return proxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => method?.Name switch
+        {
+            "OwnerOfBrain" => Task.FromResult<DigitalBrain.Capabilities.Identity.Account?>(new DigitalBrain.Capabilities.Identity.Account
+            {
+                AccountId = _principal, OwnerPrincipalId = _principal, Name = _principal, CreatedAt = DateTimeOffset.UnixEpoch,
+            }),
+            "Membership" => Task.FromResult<DigitalBrain.Capabilities.Identity.Member?>(new DigitalBrain.Capabilities.Identity.Member
+            {
+                PrincipalId = _principal, AccountId = _principal, BrainId = (string)args![0]!, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
+                DisplayName = _principal, JoinedAt = DateTimeOffset.UnixEpoch,
+            }),
+            _ => throw new NotSupportedException(method?.Name),
+        };
+    }
+
     private static async Task<UserSettingsState> ReadUserSettingsAsync(TestOS os)
     {
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
@@ -459,6 +487,7 @@ public sealed class SettingsControlsFacts
         var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"));
         var services = new ServiceCollection();
         services.AddSingleton(tunnel);
+        services.AddSingleton(InstallOwner.Is("local"));
         await using var provider = services.BuildServiceProvider();
         try
         {
@@ -477,6 +506,25 @@ public sealed class SettingsControlsFacts
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    // The switch is machine-wide, so only the install's owner (the verified owner of its home brain) may change it; anyone else
+    // sees it read-only and the control refuses the change.
+    [Fact]
+    public async Task OnlyTheInstallOwnerMayChangeTheWebhooksTunnel()
+    {
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null);
+        var services = new ServiceCollection();
+        services.AddSingleton(tunnel);
+        services.AddSingleton(InstallOwner.Is("someone-else"));
+        await using var provider = services.BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
+        var settings = await Settings(os, "connections");
+        Assert.Contains("owner only)", await settings.ReadChildJsonAsync("connections", Brain), StringComparison.Ordinal);
+
+        await Assert.ThrowsAsync<DigitalBrain.Units.ActivationRefusedException>(() => Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false)));
+
+        Assert.True(tunnel.IsOn);
     }
 
     // When configuration fixes the tunnel, Settings shows it as managed and refuses to change it.

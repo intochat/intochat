@@ -18,9 +18,10 @@ internal static class SettingsConnectionsAndKeysView
     {
         const string label = "Live GitHub and Linear updates through a public tunnel";
         var managed = state.WebhooksTunnelManaged || state.IsManaged(SettingsControls.WebhooksTunnel);
+        var shown = managed ? $"{label} (managed)" : state.WebhooksTunnelOwner ? label : $"{label} (this PC's owner only)";
         return VStack(Space.Xs)[
             children.ToggleSwitch(SettingsControls.WebhooksTunnel,
-                new ToggleSwitchProps(managed ? $"{label} (managed)" : label, IsEnabled: !managed, AutomationName: label, IsOn: isOn)),
+                new ToggleSwitchProps(shown, IsEnabled: !managed && state.WebhooksTunnelOwner, AutomationName: label, IsOn: isOn)),
             MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
         ];
     }

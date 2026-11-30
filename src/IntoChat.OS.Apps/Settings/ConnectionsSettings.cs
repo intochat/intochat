@@ -1,3 +1,5 @@
+using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Host.Webhooks;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -32,7 +34,8 @@ public sealed record ConnectionsSettingsState(
     IReadOnlyList<string>? FriendGrants = null,
     string[]? ManagedControls = null,
     bool? WebhooksTunnelOn = null,
-    bool WebhooksTunnelManaged = false)
+    bool WebhooksTunnelManaged = false,
+    bool WebhooksTunnelOwner = false)
 {
     // A control the brain admin listed in SETTINGS_MANAGED is drawn disabled and refused here.
     public bool IsManaged(string control) => (ManagedControls ?? []).Contains(control, StringComparer.Ordinal);
@@ -70,8 +73,9 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public IOptions<McpModuleOptions>? McpOptions { get; }
     public IConfiguration? Configuration { get; }
     public TunnelSwitch? TunnelSwitch { get; }
+    public IIdentityClient? Identity { get; }
 
-    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null) { }
+    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public ConnectionsSettings(
@@ -82,7 +86,8 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         IBrainObserver? observer = null,
         IOptions<McpModuleOptions>? mcpOptions = null,
         IConfiguration? configuration = null,
-        TunnelSwitch? tunnelSwitch = null)
+        TunnelSwitch? tunnelSwitch = null,
+        IIdentityClient? identity = null)
     {
         SecretVaultPort = secretVaultPort;
         OAuthDeviceFlow = oauthDeviceFlow;
@@ -92,6 +97,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         McpOptions = mcpOptions;
         Configuration = configuration;
         TunnelSwitch = tunnelSwitch;
+        Identity = identity;
     }
 
     private static readonly SettingsConnectorOffer[] DefaultConnectorOffers =
@@ -122,20 +128,37 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         await FollowChild<IToggleSwitchControl, Toggled>(SettingsControls.WebhooksTunnel);
     }
 
-    // The webhooks tunnel switch: only on a machine that can run one, and refused when configuration or the brain admin fixes it.
+    // The webhooks tunnel switch is machine-wide: only on a machine that can run one, only for the install's owner (the verified
+    // owner of its home brain, read from the directory), and refused when configuration or the brain admin fixes it.
     [On]
     public async Task OnToggled(Toggled toggled)
     {
         ArgumentNullException.ThrowIfNull(toggled);
         if (SignalChild != SettingsControls.WebhooksTunnel || TunnelSwitch is not { } tunnel || tunnel.IsOn == toggled.IsOn) { return; }
-        if (tunnel.IsManaged || State.IsManaged(SettingsControls.WebhooksTunnel))
+        var owner = await CallerOwnsMachineAsync();
+        if (tunnel.IsManaged || State.IsManaged(SettingsControls.WebhooksTunnel) || !owner)
         {
-            await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelManaged = true });
+            await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelManaged = tunnel.IsManaged, WebhooksTunnelOwner = owner });
             return;
         }
 
         tunnel.Set(toggled.IsOn);
-        await Show(State with { WebhooksTunnelOn = tunnel.IsOn });
+        await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelOwner = true });
+    }
+
+    private async Task<bool> CallerOwnsMachineAsync()
+    {
+        if (Identity is not { } identity || Context.Caller?.For is not { } person) { return false; }
+        try
+        {
+            var owner = await BrainOwners.VerifiedOwnerAsync(identity, IntoChatOSNames.DefaultOwnerBrainId);
+            return owner is not null && owner.OwnerPrincipalId == person.Principal && owner.AccountId == person.Account;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log.LogDebug(error, "The install owner could not be read; the tunnel switch stays read-only.");
+            return false;
+        }
     }
 
     public Task<ConnectionsSettingsState> ReadState() => Task.FromResult(State);
@@ -143,7 +166,12 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public async Task<SettingsActionResult> Sync(string section, string? subPage, string[]? managedControls = null)
     {
         var next = await RefreshProjectionAsync(State with { Section = section, SubPage = subPage, ManagedControls = managedControls ?? [] });
-        next = next with { WebhooksTunnelOn = TunnelSwitch?.IsOn, WebhooksTunnelManaged = TunnelSwitch?.IsManaged ?? false };
+        next = next with
+        {
+            WebhooksTunnelOn = TunnelSwitch?.IsOn,
+            WebhooksTunnelManaged = TunnelSwitch?.IsManaged ?? false,
+            WebhooksTunnelOwner = TunnelSwitch is not null && await CallerOwnsMachineAsync(),
+        };
         await Show(next);
         return new SettingsActionResult($"Settings · {section}");
     }

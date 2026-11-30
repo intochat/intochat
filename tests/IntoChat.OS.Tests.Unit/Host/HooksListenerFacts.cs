@@ -92,6 +92,11 @@ public sealed class HooksListenerFacts
     [InlineData(null, true, TunnelMode.Quick)]
     [InlineData("on", false, TunnelMode.Off)]
     [InlineData(null, false, TunnelMode.Off)]
+    // An explicit quick or named tunnel is honoured on any kernel: whoever configured it asked for it.
+    [InlineData("quick", false, TunnelMode.Quick)]
+    [InlineData("named", false, TunnelMode.Named)]
+    // The retired "auto" reads as unset.
+    [InlineData("auto", true, TunnelMode.Quick)]
     public void TheTunnelModeFollowsTheOptionsAndWhereTheKernelRuns(string? tunnel, bool local, TunnelMode mode)
         => Assert.Equal(mode, CloudflaredTunnel.ModeOf(new WebhookOptions { Tunnel = tunnel }, local));
 
@@ -105,9 +110,40 @@ public sealed class HooksListenerFacts
     public void ConfigurationFixesTheSwitchOnlyWhenItNamesAChoice(string? tunnel, bool? managed)
         => Assert.Equal(managed, CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = tunnel }));
 
+    // An unknown value (such as the retired "auto") never stops the kernel: it is reported and the default applies.
     [Fact]
-    public void AnUnknownTunnelSettingStopsTheKernelInsteadOfGuessing()
-        => Assert.Throws<InvalidOperationException>(() => CloudflaredTunnel.ManagedSwitch(new WebhookOptions { Tunnel = "auto" }));
+    public void AnUnknownTunnelSettingIsReportedAndTheDefaultApplies()
+    {
+        var legacy = new WebhookOptions { Tunnel = "auto" };
+
+        Assert.Null(CloudflaredTunnel.ManagedSwitch(legacy));
+        Assert.Equal("auto", CloudflaredTunnel.UnknownSetting(legacy));
+        Assert.Null(CloudflaredTunnel.UnknownSetting(new WebhookOptions { Tunnel = "Named" }));
+        Assert.Null(CloudflaredTunnel.UnknownSetting(new WebhookOptions()));
+    }
+
+    // The choice is written before the switch flips: a failed write leaves it as it was.
+    [Fact]
+    public void AChoiceThatCannotBeWrittenLeavesTheSwitchAsItWas()
+    {
+        var folder = Directory.CreateTempSubdirectory("tunnel-unwritable-");
+        try
+        {
+            // The switch's file path is a folder, so writing it fails.
+            var blocked = new TunnelSwitch(managed: null, folder.FullName);
+            var seen = new List<bool>();
+            blocked.Changed += seen.Add;
+
+            Assert.ThrowsAny<Exception>(() => blocked.Set(false));
+
+            Assert.True(blocked.IsOn);
+            Assert.Empty(seen);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
 
     // The owner's decision: the tunnel is on by default; a person's choice to switch it off is remembered across restarts, and
     // configuration fixes it when it says so.

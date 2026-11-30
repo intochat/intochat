@@ -24,26 +24,36 @@ public sealed partial class CloudflaredTunnel(
     public static TimeSpan PauseAfter(int failures)
         => TimeSpan.FromTicks(Math.Min(LongestPause.Ticks, FirstPause.Ticks << Math.Min(failures, 16)));
 
-    // The tunnel this kernel would run when its switch is on, from the options and whether it is a local kernel.
+    // The tunnel this kernel would run when its switch is on. An explicit "quick" or "named" is honoured on any kernel (whoever
+    // configured it asked for it); otherwise only a local kernel runs one, named when a token is set.
     public static TunnelMode ModeOf(WebhookOptions options, bool local)
-        => options.Tunnel?.Trim().ToLowerInvariant() switch
+        => Setting(options) switch
         {
-            _ when !local => TunnelMode.Off,
             "off" => TunnelMode.Off,
             "quick" => TunnelMode.Quick,
             "named" => TunnelMode.Named,
+            _ when !local => TunnelMode.Off,
             _ => string.IsNullOrWhiteSpace(options.TunnelToken) ? TunnelMode.Quick : TunnelMode.Named,
         };
 
-    // What configuration fixes the switch to, or null when the owner decides.
+    // What configuration fixes the switch to, or null when the person decides (unset, or a value this kernel does not know).
     public static bool? ManagedSwitch(WebhookOptions options)
-        => options.Tunnel?.Trim().ToLowerInvariant() switch
+        => Setting(options) switch
         {
-            null or "" => null,
             "off" => false,
             "on" or "named" or "quick" => true,
-            var other => throw new InvalidOperationException($"{WebhookOptions.Section}:Tunnel must be on, named, quick or off, not '{other}'."),
+            _ => null,
         };
+
+    // A value other than on, named, quick or off (such as the retired "auto") is reported and read as unset: the default applies.
+    public static string? UnknownSetting(WebhookOptions options)
+        => options.Tunnel is { } raw && !string.IsNullOrWhiteSpace(raw) && Setting(options) is null ? raw.Trim() : null;
+
+    private static string? Setting(WebhookOptions options)
+    {
+        var value = options.Tunnel?.Trim().ToLowerInvariant();
+        return value is "on" or "named" or "quick" or "off" ? value : null;
+    }
 
     // The arguments for one run; the token is passed separately as TUNNEL_TOKEN.
     public static IReadOnlyList<string> ArgumentsFor(TunnelMode mode, int port)

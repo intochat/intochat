@@ -30,6 +30,11 @@ public static class WebhookHosting
         var local = !string.IsNullOrWhiteSpace(configuration[BindPolicy.TopologyKey]) && BindPolicy.IsLocal(configuration);
         var mode = CloudflaredTunnel.ModeOf(options, local);
         var managed = CloudflaredTunnel.ManagedSwitch(options);
+        if (CloudflaredTunnel.UnknownSetting(options) is { } unknown)
+        {
+            // Logged once the host's logging exists; the default applies meanwhile, so an old setting never stops the kernel.
+            services.AddHostedService(sp => new UnknownTunnelSettingWarning(unknown, sp.GetRequiredService<ILogger<UnknownTunnelSettingWarning>>()));
+        }
         // A quick tunnel's URL is learned when it starts; otherwise the configured base URL is the ingress.
         services.AddSingleton(new PublicIngress(mode == TunnelMode.Quick ? null : PublicIngress.Parse(options.PublicBaseUrl)));
         services.AddSingleton<IPublicIngress>(static sp => sp.GetRequiredService<PublicIngress>());
@@ -57,6 +62,19 @@ public static class WebhookHosting
 
         return services;
     }
+}
+
+// Warns once at start about an IntoChatOS:Webhooks:Tunnel value this kernel does not know (such as the retired "auto").
+internal sealed class UnknownTunnelSettingWarning(string value, ILogger<UnknownTunnelSettingWarning> logger) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        logger.LogWarning("{Section}:Tunnel is '{Value}', which is not on, named, quick or off; the default applies (the tunnel switch decides).",
+            WebhookOptions.Section, value);
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 // Starts the hooks listener with the host when something outside this process tunnels to its fixed port.

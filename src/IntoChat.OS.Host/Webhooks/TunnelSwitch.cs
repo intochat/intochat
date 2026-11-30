@@ -35,8 +35,9 @@ public sealed class TunnelSwitch
         lock (_gate)
         {
             if (_on == on) { return; }
-            _on = on;
+            // The choice is written first: a write that fails leaves the switch as it was, never on without a record.
             Write(_file, on);
+            _on = on;
         }
 
         Changed?.Invoke(on);
