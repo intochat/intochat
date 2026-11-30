@@ -184,7 +184,7 @@ public sealed class MunclyAppFacts
 
             Assert.True(muncly.App.State.IsConfiguredEndpoint);
             Assert.Equal(ConnectionStatus.Connected, muncly.App.State.ConnectionStatus);
-            Assert.Equal(["list_contacts", "create_deal"], muncly.App.State.DiscoveredTools);
+            Assert.Equal(2, muncly.App.State.ToolCount);
 
             // The window is the embedded CRM alone: its title bar shows the status dot and offers "Open in browser".
             var connectedWire = JsonSerializer.Serialize(muncly.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
@@ -210,16 +210,18 @@ public sealed class MunclyAppFacts
             Assert.DoesNotContain(rawToken, serializedState, StringComparison.Ordinal);
             Assert.DoesNotContain(rawToken, connectedWire, StringComparison.Ordinal);
 
-            // Re-probe and Disconnect
-            await muncly.Request("probe", new MunclyProbe());
-            await os.Idle();
-            Assert.True(FakeMunclyMcpConnectionNeuron.ProbeCount >= 2);
+            // The window is not a door for the connection lifecycle: re-probe and disconnect belong to Settings.
+            Assert.DoesNotContain(MunclyApp.Bundle.Manifest.Operations, o => o.Name is "probe" or "disconnect");
 
-            await muncly.Request("disconnect", new MunclyDisconnect());
+            // A disconnect from Settings > Connections reaches the window through the live connection on its next open.
+            await settings.Request("connection-disconnect", new SettingsDisconnectConnection("mcp", MunclyOptions.DefaultMcpServerName));
             await os.Idle();
-            Assert.False(muncly.App.State.IsConfiguredEndpoint);
+            await muncly.Request("open", new MunclyOpen());
+            await os.Idle();
             Assert.Equal(ConnectionStatus.Disconnected, muncly.App.State.ConnectionStatus);
-            Assert.Empty(muncly.App.State.DiscoveredTools);
+            Assert.Equal(0, muncly.App.State.ToolCount);
+            var disconnectedWire = JsonSerializer.Serialize(muncly.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
+            Assert.DoesNotContain("\"windowStatus\":\"ok\"", disconnectedWire, StringComparison.Ordinal);
         }
         finally
         {

@@ -34,7 +34,7 @@ public sealed class MunclyModule : Module
     public static ConnectorDefinition Connector => new(ManifestName, "Muncly CRM", ["bearer-token"], [])
     {
         Neurons = [],
-        Signals = [typeof(MunclyOpen), typeof(MunclyConnect), typeof(MunclyReload), typeof(MunclyProbe), typeof(MunclyDisconnect)],
+        Signals = [typeof(MunclyOpen), typeof(MunclyConnect), typeof(MunclyReload)],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
