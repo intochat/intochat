@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -783,6 +784,7 @@ class AppTestingMenuPopover extends StatelessWidget {
     this.onOpenAppSettings,
     this.onOpenInBrowser,
     this.onRunTests,
+    this.showDeveloperSections = kDebugMode,
   });
 
   final DesktopWindowState window;
@@ -794,6 +796,10 @@ class AppTestingMenuPopover extends StatelessWidget {
   final VoidCallback? onOpenAppSettings;
   final VoidCallback? onOpenInBrowser;
   final VoidCallback? onRunTests;
+
+  /// The execution-mode switcher and the testing and sandbox controls are developer tools: shown in debug builds only.
+  /// Everyone gets the app's own items (open in browser, app settings).
+  final bool showDeveloperSections;
 
   static const _modes = [
     ('wasm-ui', 'WASM Web UI', LucideIcons.globe),
@@ -875,114 +881,116 @@ class AppTestingMenuPopover extends StatelessWidget {
             ),
             const SizedBox(height: 6),
           ],
-          Divider(height: 1, color: c.borderHairline),
-          const SizedBox(height: 8),
+          if (showDeveloperSections) ...[
+            Divider(height: 1, color: c.borderHairline),
+            const SizedBox(height: 8),
 
-          // Execution Mode Switcher
-          Text(
-            'EXECUTION MODE',
-            style: UiType.textStyle(
-              12,
-              weight: FontWeight.w700,
-              color: c.textMuted,
+            // Execution Mode Switcher
+            Text(
+              'EXECUTION MODE',
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          for (final (id, label, icon) in _modes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: GestureDetector(
-                key: ValueKey('exec-mode-$id'),
-                onTap: () => onSelectMode(id),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: executionMode == id
-                          ? c.accentTint
-                          : c.surfaceSunk.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(
-                        UiTokens.of(context).xs,
+            const SizedBox(height: 6),
+            for (final (id, label, icon) in _modes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: GestureDetector(
+                  key: ValueKey('exec-mode-$id'),
+                  onTap: () => onSelectMode(id),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
                       ),
-                      border: Border.all(
+                      decoration: BoxDecoration(
                         color: executionMode == id
-                            ? c.accent
-                            : c.borderHairline,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          icon,
-                          size: 13,
-                          color: executionMode == id ? c.accent : c.textMuted,
+                            ? c.accentTint
+                            : c.surfaceSunk.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(
+                          UiTokens.of(context).xs,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: UiType.textStyle(
-                              12,
-                              weight: executionMode == id
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: executionMode == id
-                                  ? c.textStrong
-                                  : c.textBody,
+                        border: Border.all(
+                          color: executionMode == id
+                              ? c.accent
+                              : c.borderHairline,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            icon,
+                            size: 13,
+                            color: executionMode == id ? c.accent : c.textMuted,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: UiType.textStyle(
+                                12,
+                                weight: executionMode == id
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: executionMode == id
+                                    ? c.textStrong
+                                    : c.textBody,
+                              ),
                             ),
                           ),
-                        ),
-                        if (executionMode == id)
-                          Icon(LucideIcons.check, size: 13, color: c.accent),
-                      ],
+                          if (executionMode == id)
+                            Icon(LucideIcons.check, size: 13, color: c.accent),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          const SizedBox(height: 8),
-          Divider(height: 1, color: c.borderHairline),
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
+            Divider(height: 1, color: c.borderHairline),
+            const SizedBox(height: 8),
 
-          // Testing & Sandbox Actions
-          Text(
-            'TESTING & SANDBOX CONTROLS',
-            style: UiType.textStyle(
-              12,
-              weight: FontWeight.w700,
-              color: c.textMuted,
+            // Testing & Sandbox Actions
+            Text(
+              'TESTING & SANDBOX CONTROLS',
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: UiMixButton.preset(
-                  key: const ValueKey('window-sandbox-reset-btn'),
-                  label: 'Reset Sandbox',
-                  style: UiMixButtonStyle.secondary,
-                  compact: true,
-                  iconData: LucideIcons.rotateCcw,
-                  onPressed: onResetSandbox,
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: UiMixButton.preset(
+                    key: const ValueKey('window-sandbox-reset-btn'),
+                    label: 'Reset Sandbox',
+                    style: UiMixButtonStyle.secondary,
+                    compact: true,
+                    iconData: LucideIcons.rotateCcw,
+                    onPressed: onResetSandbox,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: UiMixButton.preset(
-                  key: const ValueKey('window-sandbox-inspect-btn'),
-                  label: '3D Creator',
-                  style: UiMixButtonStyle.primary,
-                  compact: true,
-                  iconData: LucideIcons.brainCircuit,
-                  onPressed: onInspectSandbox,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: UiMixButton.preset(
+                    key: const ValueKey('window-sandbox-inspect-btn'),
+                    label: '3D Creator',
+                    style: UiMixButtonStyle.primary,
+                    compact: true,
+                    iconData: LucideIcons.brainCircuit,
+                    onPressed: onInspectSandbox,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
