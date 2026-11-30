@@ -14,9 +14,12 @@ internal static class AuthPosture
     private const string Key = AuthKeys.Posture;
     private const string PasswordParameterName = "intochat-os-bootstrap-password";
 
+    public static string? Declared(IDistributedApplicationBuilder builder)
+        => builder.Configuration[Key] ?? (builder.ExecutionContext.IsRunMode ? "Open" : null);
+
     public static IntoChatOSModuleProjection? Provision(IDistributedApplicationBuilder builder)
     {
-        var posture = builder.Configuration[Key] ?? (builder.ExecutionContext.IsRunMode ? "Open" : null);
+        var posture = Declared(builder);
         var username = builder.Configuration[AuthKeys.Username];
         var password = builder.Configuration[AuthKeys.Password];
         if (string.IsNullOrEmpty(username) != string.IsNullOrEmpty(password))

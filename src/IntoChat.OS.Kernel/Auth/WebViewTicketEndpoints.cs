@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Modules.Identity.Accounts;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -56,7 +57,7 @@ public static class WebViewTicketEndpoints
                 return Results.BadRequest(new { error = "Invalid JSON body." });
             }
 
-            if (!IsSafeRelativeTarget(target))
+            if (!LocalTarget.IsSafe(target))
             {
                 return Results.BadRequest(new { error = "Invalid target path. Must be a safe relative path starting with '/'." });
             }
@@ -101,39 +102,6 @@ public static class WebViewTicketEndpoints
         }).AllowAnonymous();
     }
 
-    /// <summary>
-    /// Validates that <paramref name="target"/> is a safe local relative path
-    /// (starts with <c>/</c>, not <c>//</c> or <c>/\</c>, no control characters).
-    /// </summary>
-    public static bool IsSafeRelativeTarget(string? target)
-    {
-        if (string.IsNullOrWhiteSpace(target))
-        {
-            return false;
-        }
-
-        if (target[0] != '/')
-        {
-            return false;
-        }
-
-        if (target.Length > 1 && (target[1] == '/' || target[1] == '\\'))
-        {
-            return false;
-        }
-
-        for (var i = 0; i < target.Length; i++)
-        {
-            var c = target[i];
-            if (c < 0x20 || c == 0x7F)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private static ClaimsPrincipal? ResolveCookiePrincipal(HttpContext http, AuthOptions options)
     {
         if (http.User.Identity?.IsAuthenticated == true)
@@ -175,7 +143,7 @@ public sealed class WebViewTickets
     public string Issue(ClaimsPrincipal principal, string relativePath)
     {
         ArgumentNullException.ThrowIfNull(principal);
-        if (!WebViewTicketEndpoints.IsSafeRelativeTarget(relativePath))
+        if (!LocalTarget.IsSafe(relativePath))
         {
             throw new ArgumentException("Invalid target path. Must be a safe relative path starting with '/'.", nameof(relativePath));
         }
@@ -200,7 +168,7 @@ public sealed class WebViewTickets
             return false;
         }
 
-        if (entry.ExpiresAt <= now || !WebViewTicketEndpoints.IsSafeRelativeTarget(entry.Target))
+        if (entry.ExpiresAt <= now || !LocalTarget.IsSafe(entry.Target))
         {
             entry = null;
             return false;

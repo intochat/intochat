@@ -2,13 +2,14 @@ using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Dotnet;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.Aspire;
+using IntoChat.Aspire.Hosting;
 using IntoChat.OS.Host.Cluster;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Devices.Aspire.Hosting;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
-using IntoChat.Aspire;
-using IntoChat.Aspire.Hosting;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Microsoft.Orleans;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -85,10 +86,12 @@ public static class OperatingSystemHosting
 #pragma warning disable ASPIRECERTIFICATES001
             silo.WithHttpsDeveloperCertificate();
 #pragma warning restore ASPIRECERTIFICATES001
-            // One click from the dashboard to DevUI, Widgetbook, and Orleans Dashboard on the kernel's loopback endpoint.
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
+            // One click from the dashboard to DevUI, Widgetbook, and Orleans Dashboard on the kernel's loopback endpoint. DevUI and
+            // the Orleans Dashboard admit a proven caller only, and a dashboard click carries no session: on an Open-posture run
+            // their links enter through the presence exchange with this run's token (DevicesHostingExtensions.ResolvePresenceToken).
+            silo.WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = SignedInUrl(os, "/devui/"), DisplayText = "DevUI" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/widgetbook/", DisplayText = "Widgetbook" });
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
+            silo.WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = SignedInUrl(os, "/orleans/"), DisplayText = "Orleans Dashboard" });
             // A local kernel may inspect this checkout as the "os" repository; a cloud one never learns where it is.
             if (!profile.Cloud)
             {
@@ -113,6 +116,17 @@ public static class OperatingSystemHosting
             silo.WithAllocatedOrleansPorts();
             return builder.CreateResourceBuilder<IResourceWithEndpoints>(silo.Resource);
         }
+    }
+
+    // A kernel path behind the presence exchange page when this run is Open posture and has a presence token; else the path.
+    internal static string SignedInUrl(IntoChatOSBuilder os, string target)
+    {
+        if (!string.Equals(AuthPosture.Declared(os.ApplicationBuilder), "Open", StringComparison.OrdinalIgnoreCase)
+            || DevicesHostingExtensions.ResolvePresenceToken(os) is not { Length: > 0 } token)
+        {
+            return target;
+        }
+        return $"{PresenceProof.EnterPath}?{PresenceProof.TargetQueryKey}={Uri.EscapeDataString(target)}#{PresenceProof.FragmentKey}={Uri.EscapeDataString(token)}";
     }
 
     private static IResourceBuilder<ExecutableResource> AddKernelExecutable(

@@ -259,6 +259,37 @@ public sealed class PresenceProofAndEdgeAuthFacts
         Assert.Equal(CallDenial.UntrustedCaller, vaultDecision.Denial);
     }
 
+    [Fact]
+    public async Task LocalPresenceEnter_ServesExchangePageForLocalTargets_AndRefusesOffHostTargetsAndSecuredPosture()
+    {
+        var proof = new PresenceProofValidator(RandomNumberGenerator.GetBytes(32));
+        await using (var app = await StartEdgeTestAppAsync(IdentityPosture.Open, proof))
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+
+            // Anonymous on purpose: a dashboard click carries no session, the page's exchange makes one.
+            using var page = await client.GetAsync($"{PresenceProof.EnterPath}?target=%2Fdevui%2F", Ct);
+            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+            var html = await page.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("devui", html, StringComparison.Ordinal);
+            Assert.Contains(PresenceProof.ExchangePath, html, StringComparison.Ordinal);
+            Assert.Contains("script-src 'nonce-", page.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+
+            foreach (var offHost in new[] { "%2F%2Fevil.example%2F", "%2F%5Cevil.example", "https%3A%2F%2Fevil.example%2F", "" })
+            {
+                using var refused = await client.GetAsync($"{PresenceProof.EnterPath}?target={offHost}", Ct);
+                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            }
+        }
+
+        await using (var secured = await StartEdgeTestAppAsync(IdentityPosture.Secured, proof))
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(secured.Urls.First()) };
+            using var absent = await client.GetAsync($"{PresenceProof.EnterPath}?target=%2Fdevui%2F", Ct);
+            Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
+        }
+    }
+
     private static async Task<WebApplication> StartEdgeTestAppAsync(IdentityPosture posture, IPresenceProof proof)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
