@@ -5,67 +5,48 @@ using System.Text.RegularExpressions;
 
 namespace IntoChat.OS.Modules.Apps;
 
-public static partial class DataAnalyticsEngine
+internal static partial class DataAnalyticsEngine
 {
     private sealed record DatasetRecord(string[] Columns, List<string[]> Rows, string Title, string CurrencyPrefix, string EntityLabel);
 
-    public static DataQueryResult ExecuteInMemory(
-        string queryOrPrompt,
-        string database,
-        string? fileDatasetText = null,
-        string? fileDatasetPath = null,
-        DigitalBrain.BrainId brain = default)
-    {
-        var chartKind = InferChartKind(queryOrPrompt);
-        var resolvedBrain = ResolveBrain(brain);
-
-        if (!string.IsNullOrWhiteSpace(fileDatasetText))
-        {
-            var vfsPath = fileDatasetPath ?? "/work/dataset.csv";
-            var parsedDataset = ParseFileDataset(vfsPath, fileDatasetText);
-            if (parsedDataset.Rows.Count > 0)
-            {
-                return RunRelationalPipeline(parsedDataset, queryOrPrompt, chartKind, vfsPath, BuildDatasetUri(resolvedBrain, vfsPath));
-            }
-        }
-
-        if (!queryOrPrompt.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase)
-            && TryParseInlinePromptDataset(queryOrPrompt) is { } inlineDataset)
-        {
-            return RunRelationalPipeline(inlineDataset, queryOrPrompt, chartKind, "inline prompt data", BuildInlineChartUri(resolvedBrain));
-        }
-
-        return CreateEmptyResult(resolvedBrain, database, chartKind);
-    }
-
-    // Inline data and relational tables only; a screen reads a workspace dataset through its IWorkspaceFiles slot and runs
-    // ExecuteInMemory on its text.
-    public static Task<DataQueryResult> ExecuteAsync(string queryOrPrompt, string database, DigitalBrain.BrainId brain = default)
-        => ExecuteOnWorkspaceAsync(queryOrPrompt, database, workspace: null, brain);
-
+    // The one way a query reaches a dataset: the workspace file the query names ("sales.csv", "reports/q4.csv" or the stored
+    // form "/work/q4.csv"; a name without an extension is tried as a .csv file at the same path), read through the broker.
+    // IData is the door; nothing else calls this.
     internal static async Task<DataQueryResult> ExecuteOnWorkspaceAsync(
         string queryOrPrompt,
         string database,
         BrainWorkspaceFiles? workspace,
         DigitalBrain.BrainId brain = default)
     {
-        var chartKind = InferChartKind(queryOrPrompt);
-        var resolvedBrain = ResolveBrain(brain);
-
-        // A dataset is a file of the workspace at the path the query names ("sales.csv", "reports/q4.csv", or the stored
-        // form "/work/q4.csv"); a name without an extension is tried as a .csv file at the same path.
         if (workspace is not null && TryExtractDatasetFileToken(queryOrPrompt) is { } fileToken)
         {
             var located = await workspace.Located(fileToken)
                 ?? (!Path.HasExtension(fileToken) ? await workspace.Located(fileToken + ".csv") : null);
-            var bytes = located is null ? null : await workspace.Read(located);
-            if (located is not null && bytes is { Length: > 0 })
+            if (located is not null && await workspace.Read(located) is { Length: > 0 } bytes)
             {
-                var parsedDataset = ParseFileDataset(located, System.Text.Encoding.UTF8.GetString(bytes));
-                if (parsedDataset.Rows.Count > 0)
-                {
-                    return RunRelationalPipeline(parsedDataset, queryOrPrompt, chartKind, located, BuildDatasetUri(resolvedBrain, located));
-                }
+                return Execute(queryOrPrompt, database, (located, Encoding.UTF8.GetString(bytes)), brain);
+            }
+        }
+
+        return Execute(queryOrPrompt, database, dataset: null, brain);
+    }
+
+    // The query over the dataset's text, else over data written inline in the prompt.
+    internal static DataQueryResult Execute(
+        string queryOrPrompt,
+        string database,
+        (string Path, string Text)? dataset,
+        DigitalBrain.BrainId brain = default)
+    {
+        var chartKind = InferChartKind(queryOrPrompt);
+        var resolvedBrain = ResolveBrain(brain);
+
+        if (dataset is { } file && !string.IsNullOrWhiteSpace(file.Text))
+        {
+            var parsedDataset = ParseFileDataset(file.Path, file.Text);
+            if (parsedDataset.Rows.Count > 0)
+            {
+                return RunRelationalPipeline(parsedDataset, queryOrPrompt, chartKind, file.Path, BuildDatasetUri(resolvedBrain, file.Path));
             }
         }
 
@@ -125,7 +106,7 @@ public static partial class DataAnalyticsEngine
             : null;
     }
 
-    public static string? TryExtractDatasetFileToken(string text)
+    private static string? TryExtractDatasetFileToken(string text)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
@@ -140,17 +121,6 @@ public static partial class DataAnalyticsEngine
 
         var fromMatch = FromTableRegex().Match(text);
         return fromMatch.Success ? fromMatch.Groups["table"].Value.Trim('"', '\'', '`', ',', ';', ')') : null;
-    }
-
-    public static string SerializeToCsv(IReadOnlyList<string> columns, IReadOnlyList<string[]> rows)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine(string.Join(",", columns.Select(EscapeCsvCell)));
-        foreach (var row in rows)
-        {
-            sb.AppendLine(string.Join(",", row.Select(EscapeCsvCell)));
-        }
-        return sb.ToString().TrimEnd();
     }
 
     private static DatasetRecord ParseFileDataset(string vfsPath, string rawText)
@@ -427,7 +397,7 @@ public static partial class DataAnalyticsEngine
     private static bool HasNumericValue(string cell)
         => !string.IsNullOrWhiteSpace(cell) && double.TryParse(CleanNumericString(cell), NumberStyles.Any, CultureInfo.InvariantCulture, out _);
 
-    public static double ParseNumber(string? cell)
+    private static double ParseNumber(string? cell)
         => !string.IsNullOrWhiteSpace(cell) && double.TryParse(CleanNumericString(cell), NumberStyles.Any, CultureInfo.InvariantCulture, out var val) ? val : 0;
 
     private static string CleanNumericString(string raw)
@@ -469,11 +439,6 @@ public static partial class DataAnalyticsEngine
         result.Add(current.ToString().Trim());
         return [.. result];
     }
-
-    private static string EscapeCsvCell(string value)
-        => value.Contains(',', StringComparison.Ordinal) || value.Contains('"', StringComparison.Ordinal)
-            ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
-            : value;
 
     [GeneratedRegex(@"(?<file>(?:/work/)?(?:[a-zA-Z0-9_\-\.]+/)*[a-zA-Z0-9_\-\.]+\.(?:csv|tsv|json))\b", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex DatasetFileRegex();

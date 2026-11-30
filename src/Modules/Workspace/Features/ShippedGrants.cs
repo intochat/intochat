@@ -20,12 +20,16 @@ internal static class ShippedGrants
             brain,
             ArtCraftCatalog.NormalizeAppId(craft),
             [$"apps.artcraft-engine/{brain}/*", $"artcraft/{brain}/*", $"mcp/{brain}/*", WorkspaceFiles(brain)]),
-        // The studios that open, save and export documents as workspace files (IWorkspaceFiles).
-        "data" or "markdraw" or ShippedApps.Ino => Tuples(brain, app, [WorkspaceFiles(brain)]),
+        // The studios that open, save and export documents as workspace files (IWorkspaceFiles); Data Studio and Ino query
+        // datasets through the data door (IData).
+        "data" or ShippedApps.Ino => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain)]),
+        "markdraw" => Tuples(brain, app, [WorkspaceFiles(brain)]),
         _ => [],
     };
 
     private static string WorkspaceFiles(string brain) => $"{WorkspaceFilesDefaults.TypeName}/{brain}/*";
+
+    private static string Data(string brain) => $"ino.data/{brain}/{IData.DefaultKey}";
 
     private static string Workspace(string brain) => $"ui.workspace/{brain}/main";
     private static string Apps(string brain) => IntoChat.OS.Host.Primitives.AppRef.WildcardTarget(new DigitalBrain.BrainId(brain));

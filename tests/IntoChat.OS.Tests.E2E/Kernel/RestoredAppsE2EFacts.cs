@@ -217,11 +217,6 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
             updatedSettings.BarLayout));
         Assert.Contains("Synced settings: ElonWatcher (qwen3.5:4b)", ino.State.Status, StringComparison.Ordinal);
 
-        // 3. Database connection (unconfigured postgres refuses honestly). A workspace CSV is read by Ino's data neuron, not the screen.
-        await ino.ConnectDb(new InoConnectDb("Host=db.nordlys.internal;Database=nordlys_crm;Username=readonly", "main"));
-        Assert.Null(ino.State.ConnectedDatabase);
-        Assert.Contains("not configured", ino.State.Status, StringComparison.OrdinalIgnoreCase);
-
         var renderedView = ino.Render();
         await fixture.PublishAppViewToSiloAsync(brain, "ino", null, renderedView);
         var inoSiloView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/ino/view").Read();

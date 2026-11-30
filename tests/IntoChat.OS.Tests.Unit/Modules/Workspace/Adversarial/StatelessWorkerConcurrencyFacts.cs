@@ -35,7 +35,7 @@ public sealed class StatelessWorkerConcurrencyFacts
                 """;
 
             var result = await Task.Run(
-                () => DataAnalyticsEngine.ExecuteInMemory(prompt, $"tenant-db-{i}", fileDatasetText: csvData, fileDatasetPath: $"/work/pipeline-{i}.csv"),
+                () => DataAnalyticsEngine.Execute(prompt, $"tenant-db-{i}", ($"/work/pipeline-{i}.csv", csvData)),
                 TestContext.Current.CancellationToken);
 
             Assert.NotNull(result);
@@ -114,7 +114,7 @@ public sealed class StatelessWorkerConcurrencyFacts
             tasks.Add(Task.Run(() =>
             {
                 var query = $"Dataset {idx}: A: {10 + idx}, B: 20, C: 30";
-                var res = DataAnalyticsEngine.ExecuteInMemory(query, $"db-{idx}");
+                var res = DataAnalyticsEngine.Execute(query, $"db-{idx}", dataset: null);
                 Assert.NotNull(res.Summary);
             }, ct));
 

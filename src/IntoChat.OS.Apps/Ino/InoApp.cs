@@ -2,7 +2,7 @@
 # Ino
 Role: Shell
 Shipped: true
-Operations: open, send, retry, stop, smart, use-local, choose-model, save-provider, connect-db, query-db, new, new-conversation, switch-conversation, chats, toggle-devui, make, link, open-drawer, close-drawer, drawer-tab, pin-artifact, approve-engineer-pr, clear-context, answer-task-ask, new-specialist, import-skill, open-specialist, specialist-panel, new-squad, open-squad-plan, squad-add-task, squad-move-task, squad-toggle-task, chat-about-choice, toggle-sidebar, toggle-new-menu, toggle-history, toggle-favourite, toggle-pin, set-folder, archive-thread, restore-thread, clear-today, create-room, open-pinned-apps
+Operations: open, send, retry, stop, smart, use-local, choose-model, save-provider, query-db, new, new-conversation, switch-conversation, chats, toggle-devui, make, link, open-drawer, close-drawer, drawer-tab, pin-artifact, approve-engineer-pr, clear-context, answer-task-ask, new-specialist, import-skill, open-specialist, specialist-panel, new-squad, open-squad-plan, squad-add-task, squad-move-task, squad-toggle-task, chat-about-choice, toggle-sidebar, toggle-new-menu, toggle-history, toggle-favourite, toggle-pin, set-folder, archive-thread, restore-thread, clear-today, create-room, open-pinned-apps
 Note: approve-engineer-pr is a [PersonOnly] UI-only drawer command and is intentionally omitted from InoModelSetup.BuildBundle.
 */
 using DigitalBrain;
@@ -831,24 +831,12 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     }
 
     [On]
-    public async Task ConnectDb(InoConnectDb request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var outcome = await WorkspaceTools.ConnectDbAsync(request.ConnectionString ?? string.Empty);
-        await Commit(outcome.Succeeded
-            ? InoModel.DecideConnectDb(State, outcome.ConnectedDatabase, outcome.ResultText ?? string.Empty, outcome.Card)
-            : State with { Status = $"Could not connect: {outcome.ErrorMessage}" });
-    }
-
-    [On]
     public async Task QueryDb(InoQueryDb request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var sql = string.IsNullOrWhiteSpace(request.Sql) ? InoDataCards.DefaultSql : request.Sql.Trim();
-        var database = string.IsNullOrWhiteSpace(State.ConnectedDatabase) ? InoDataCards.DefaultDatabase : State.ConnectedDatabase;
-        var outcome = await WorkspaceTools.QueryDbAsync(sql, database);
-        await Commit(outcome.Succeeded && outcome.Result is not null
-            ? InoModel.DecideQueryDbSuccess(State, outcome.Result, database)
+        var outcome = await WorkspaceTools.QueryDbAsync(request.Sql?.Trim() ?? string.Empty);
+        await Commit(outcome.Succeeded && outcome.Table is not null
+            ? InoModel.DecideQueryDbSuccess(State, outcome.Table)
             : State with { Status = $"Could not run the query: {outcome.ErrorMessage}" });
     }
 

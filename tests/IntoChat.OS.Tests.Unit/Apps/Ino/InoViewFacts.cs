@@ -296,6 +296,15 @@ public sealed class InoViewFacts
         Assert.Null(InoApp.Bundle.Manifest.Toolbar);
     }
 
+    // connect-db always refused (no Postgres path); query-db reads workspace datasets through IData.
+    [Fact]
+    public void ManifestHasNoConnectDbOperation()
+    {
+        Assert.DoesNotContain(InoApp.Bundle.Manifest.Operations, static op => op.Name == "connect-db");
+        Assert.Contains(InoApp.Bundle.Manifest.Operations, static op => op.Name == "query-db");
+        Assert.DoesNotContain(typeof(IData).GetMethods(), static method => method.Name == "Connect");
+    }
+
     [Fact]
     public void ConversationFormatsActivityTitlesAndModelBadgesUsingVisualCatalog()
     {

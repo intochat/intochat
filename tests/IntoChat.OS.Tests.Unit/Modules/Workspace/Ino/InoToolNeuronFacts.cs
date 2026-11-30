@@ -196,21 +196,42 @@ Subsea cabling condition,Trondheim Subsea,Won,95000
         return storage;
     }
 
+    // A state stored while connect-db existed keeps its ConnectedDatabase: the query ignores it (the dataset is a workspace
+    // file) and the save after the query leaves it as it was.
     [Fact]
-    public async Task ConnectRefusesFakePostgresPretense()
+    public async Task AStoredConnectedDatabaseIsIgnoredAndNotWiped()
     {
         using var agent = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Agent(new Actor.Person("owner", "owner"), new BrainId("owner")));
         var storage = CreateOpportunitiesStorage();
         await using var os = NewOs().With<DigitalBrain.Capabilities.Storage.IStorage>(BrainWorkspaceFiles.ConnectionKey(Brain), storage);
+        var id = new NeuronId(Brain, "ino.data", IData.DefaultKey);
+        os.SeedStoredState(id, System.Text.Json.JsonSerializer.Serialize(new InoDataState("postgres:warehouse", []), DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(InoDataState))));
 
-        var connected = await Data(os).Connect("Host=db.example;Database=sales");
+        var queried = await Data(os).Query("SELECT opportunity, amount FROM opportunities.csv");
 
-        Assert.False(connected.Ok);
-        Assert.Null(connected.Card);
-        Assert.DoesNotContain("PostgreSQL Connected", connected.Text, StringComparison.OrdinalIgnoreCase);
-
+        Assert.True(queried.Ok, queried.Text);
+        Assert.Contains("/files/work/opportunities.csv#dataset", queried.Card!.SourceNeuronUri, StringComparison.Ordinal);
+        Assert.DoesNotContain("warehouse", queried.Card.Title + queried.Card.Summary, StringComparison.Ordinal);
         var state = await Data(os).Read();
-        Assert.Null(state.ConnectedDatabase);
+        Assert.Equal("postgres:warehouse", state.ConnectedDatabase);
+        Assert.Single(state.Charts);
+    }
+
+    // The table card carries the result's chart, so a caller of Query has the whole result in one card.
+    [Fact]
+    public async Task QueryAnswersTheTableWithItsChart()
+    {
+        using var agent = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Agent(new Actor.Person("owner", "owner"), new BrainId("owner")));
+        await using var os = NewOs().With<DigitalBrain.Capabilities.Storage.IStorage>(BrainWorkspaceFiles.ConnectionKey(Brain), CreateOpportunitiesStorage());
+
+        var queried = await Data(os).Query("SELECT Stage, SUM(Amount) FROM opportunities.csv GROUP BY Stage");
+
+        Assert.True(queried.Ok, queried.Text);
+        var chart = Assert.Single((await Data(os).Read()).Charts);
+        Assert.Equal(chart.ChartKind, queried.Card!.ChartKind);
+        Assert.Equal(chart.ChartPoints, queried.Card.ChartPoints);
+        Assert.Equal(chart.Title, queried.Card.Title);
+        Assert.Contains(queried.Card.ChartPoints!, point => point.Label == "Won" && point.Value == 215000);
     }
 
     [Fact]

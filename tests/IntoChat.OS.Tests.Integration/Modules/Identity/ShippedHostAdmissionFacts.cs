@@ -86,6 +86,38 @@ public sealed class ShippedHostAdmissionFacts
         }
     }
 
+    // Data Studio queries through the data door (IData, ino/data) on its shipped grant, not through its workspace-files slot.
+    [Theory]
+    [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
+    public async Task DataStudioReachesTheDataDoorOnlyByItsShippedGrant(NeuronRuntimeKind kind)
+    {
+        await using var os = await Journey.Start(kind, f => f.Grants(), Ct);
+        var ada = os.Person("ada");
+        var door = new NeuronId(ada.Brain, "ino.data", IData.DefaultKey);
+        const string inline = "Pipeline: North: 100, South: 250";
+
+        using (ada.EnterAsApp("data"))
+        {
+            var denied = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Get<IData>(door).Query(inline));
+            Assert.Contains("requires a valid grant", denied.Message, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var store = os.Fake<InMemoryGrantStore>();
+        foreach (var grant in ShippedGrants.For(ada.Brain.Value, "data")) { store.Add(grant); }
+
+        using (ada.EnterAsApp("markdraw"))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ada.Get<IData>(door).Query(inline));
+        }
+
+        using (ada.EnterAsApp("data"))
+        {
+            var answered = await ada.Get<IData>(door).Query(inline);
+            Assert.True(answered.Ok, answered.Text);
+            Assert.Equal(2, answered.Card!.ChartPoints!.Length);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(NeuronRuntimeKinds.Both), MemberType = typeof(NeuronRuntimeKinds))]
     public async Task AStudioOfAnotherBrainIsRefusedTheEngine(NeuronRuntimeKind kind)
