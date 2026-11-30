@@ -116,7 +116,8 @@ internal sealed class RelayConnectedComputeTransport(
         }
     }
 }
-// <summary>
+
+/// <summary>
 /// Tracks per-brain connected compute capability advertisements and heartbeats, and routes
 /// Plane 1 code-orchestration sandbox execution to an owner's consented connected client advertising
 /// <see cref="IntoChat.OS.Modules.Apps.IWorkspaceSandbox.CapabilityId"/> with fast (&lt;500 ms) unavailability/disconnect detection and transparent fallback.

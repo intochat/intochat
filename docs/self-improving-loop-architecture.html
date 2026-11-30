@@ -624,7 +624,7 @@
       <br/><br/>
       <strong>Plane 1 &mdash; "Code Mode" (Programmable Neuron &amp; Client Orchestration):</strong> When Ino or a user needs to orchestrate multiple cluster Neurons, aggregate data across apps, or automate local client files/tools, an LLM step-by-step tool loop is slow and wasteful. Instead, an agent writes and runs a standalone typed C# script (as pioneered in IAW's <code>CodeOrchestratorAgent.cs</code>) running directly in <strong>IntoChat Native Sandbox</strong> (on a connected Windows/Linux/Android client or cloud worker) calling cluster Neurons over the closed edge bridge. <em>Orchestrating neurons via compiled C# code is one of IntoChat's most powerful superpowers.</em>
       <br/><br/>
-      <strong>Plane 2 &mdash; "Dev Mode" (Full-Stack Repo Engineering &amp; Aspire Self-Improving Loop):</strong> When Ino needs to clone a repo, branch worktrees, compile heavy .NET SDK/Flutter solutions, run multi-slice parallel coding (<code>InoNativeHarness</code>), and spin up live candidate Aspire hosts (Postgres, ClickHouse, Redis, Orleans silos), it leases an isolated slot from <strong><code>hanzhad/agent-dev-slots</code></strong> with dynamic port mapping, ephemeral home (no <code>~/.ssh</code> leaks), and UID 1000 security.
+      <strong>Plane 2 &mdash; "Dev Mode" (Full-Stack Repo Engineering &amp; Aspire Self-Improving Loop):</strong> When Ino needs to clone a repo, branch worktrees, compile heavy .NET SDK/Flutter solutions, run multi-slice parallel coding (the <code>@engineer</code> specialist), and spin up live candidate Aspire hosts (Postgres, ClickHouse, Redis, Orleans silos), it leases an isolated slot from <strong><code>hanzhad/agent-dev-slots</code></strong> with dynamic port mapping, ephemeral home (no <code>~/.ssh</code> leaks), and UID 1000 security.
     </p>
   </div>
 
@@ -689,7 +689,8 @@
               <code>src/Modules/Workspace/Flows/CodeOrchestrationSynapse.cs</code><br/>
               <code>src/Modules/Workspace/Flows/EngineerFlow.cs</code><br/>
               <code>src/Modules/Workspace/Flows/SelfImprovementLoop.cs</code><br/>
-              <code>src/Modules/Workspace/Flows/Harness/InoNativeHarness.cs</code><br/>
+              <code>src/Modules/Workspace/Flows/EngineerSpecialist.cs</code><br/>
+              <code>src/Modules/Workspace/Flows/Rules/EngineerGates.cs</code><br/>
               <code>src/Modules/Workspace/Flows/ExternalCliHarness.cs</code><br/>
               <span class="status-pill status-live">&#10003; Implemented on master</span>
             </td>
@@ -697,7 +698,7 @@
               <code>CodeOrchestrationSynapse</code> compiles &amp; sanitizes typed C# scripts with Roslyn, powers Ino's <code>ICodeOrchestration</code> + <code>CrystallizeAsync</code> ("Pin as App") and right-hand <code>SplitPaneNode</code> Inline Live App Drawer (<code>#527</code>, <code>#535</code>).
             </td>
             <td>
-              <code>EngineerFlow</code> + unified <code>InoNativeHarness</code> / <code>ExternalCliHarness</code> (duplicate coding harnesses collapsed in <code>INT-2596</code> <code>#558</code>) + active <code>SelfImprovementLoop</code> (<code>INT-2603</code> <code>#567</code>) + native <code>IRepository</code> Draft PRs (<code>INT-2600</code> <code>#564</code>).
+              <code>EngineerFlow</code> seating the <code>@engineer</code> specialist (<code>EngineerSpecialist</code>) on the shared agent engine, its <code>IEngineerWorkbench</code> / <code>IWorktreeEdits</code> tools gated by rules, plus <code>ExternalCliHarness</code> + active <code>SelfImprovementLoop</code> (<code>INT-2603</code> <code>#567</code>) + native <code>IRepository</code> Draft PRs (<code>INT-2600</code> <code>#564</code>).
             </td>
           </tr>
 
@@ -744,17 +745,17 @@
             </td>
             <td>
               <code>src/Components/Aspire/Neurons/Candidates/CandidateWorkspace.cs</code> (prepare, build gate, commit),<br/>
-              <code>src/Components/Aspire/Neurons/Candidates/ICandidateRuntime.cs</code>:<br/>
-              <code>AgentDevSlotsCandidateHost.cs</code> + <code>.devcontainer/</code> (default),<br/>
-              <code>AcaJobCandidateHost.cs</code> (ACA Job),<br/>
-              <code>ProcessCandidateHost.cs</code>, <code>CandidateSlotLeasePool.cs</code><br/>
+              <code>src/Components/Aspire/Neurons/Candidates/CandidateSandbox.cs</code> (each location an <code>IWorkspaceSandbox</code>):<br/>
+              <code>LocalSlotCandidateSandbox.cs</code> + <code>.devcontainer/</code> (default),<br/>
+              <code>AcaJobCandidateSandbox.cs</code> (ACA Job),<br/>
+              <code>CandidateProcesses.cs</code>, <code>CandidateSlotLeasePool.cs</code><br/>
               <span class="status-pill status-live">&#10003; Implemented on master</span>
             </td>
             <td>
               <em>Not used</em> (Plane 1 executes scripts, not whole OS instances).
             </td>
             <td>
-              <strong>3-Tier Verification Spine:</strong> Tier 1 Paired PC (<code>$0</code>) &rarr; Tier 2 default <code>AgentDevSlotsCandidateHost</code> + universal <code>.devcontainer/</code> (auto-fallback to <code>ProcessCandidateHost</code>) &rarr; Tier 3 Policy Rule B–compliant ACA Consumption Job (<code>Microsoft.App/jobs</code>, <code>INT-2600</code> <code>#564</code>). Policy-banned <code>AcaDynamicSessions*</code> &amp; root <code>DockerCandidateHost</code> deleted (<code>INT-2595</code> <code>#556</code>).
+              <strong>3-Tier Verification Spine:</strong> Tier 1 Paired PC (<code>$0</code>) &rarr; Tier 2 default <code>LocalSlotCandidateSandbox</code> + universal <code>.devcontainer/</code> (auto-fallback to <code>CandidateProcesses</code>) &rarr; Tier 3 Policy Rule B–compliant ACA Consumption Job (<code>Microsoft.App/jobs</code>, <code>INT-2600</code> <code>#564</code>). Policy-banned ACA Dynamic Sessions &amp; the root Docker candidate host deleted (<code>INT-2595</code> <code>#556</code>).
             </td>
           </tr>
 
@@ -860,13 +861,13 @@
         <!-- ================= PLANE 2: DEV MODE (BOTTOM) ================= -->
         <rect x="250" y="240" width="840" height="190" rx="12" fill="url(#plane2-grad)" stroke="#c084fc" stroke-width="1.5" />
         <text x="270" y="268" fill="#c084fc" font-family="var(--sans)" font-size="14" font-weight="800">PLANE 2 &mdash; DEV MODE (Full-Stack Repo Engineering &amp; Aspire Self-Improving Loop)</text>
-        <text x="270" y="288" fill="#a69d94" font-family="var(--sans)" font-size="11">Heavy Git worktrees &bull; Full .NET SDK &bull; InoNativeHarness 2x2 &bull; Leased devcontainer slots &bull; Live Aspire tests</text>
+        <text x="270" y="288" fill="#a69d94" font-family="var(--sans)" font-size="11">Heavy Git worktrees &bull; Full .NET SDK &bull; @engineer specialist 2x2 &bull; Leased devcontainer slots &bull; Live Aspire tests</text>
 
         <!-- Step 2.1: EngineerFlow Orchestrator -->
         <rect x="270" y="305" width="230" height="105" rx="8" fill="#1a1816" stroke="#332e2a" />
         <text x="282" y="328" fill="#c084fc" font-family="var(--mono)" font-size="11" font-weight="700">EngineerFlow (9 Stages)</text>
         <text x="282" y="346" fill="#f3efe9" font-family="var(--sans)" font-size="12">1. Brainstorm &amp; IssueSpec</text>
-        <text x="282" y="364" fill="#f3efe9" font-family="var(--sans)" font-size="12">2. InoNativeHarness (2x2)</text>
+        <text x="282" y="364" fill="#f3efe9" font-family="var(--sans)" font-size="12">2. @engineer specialist (2x2)</text>
         <text x="282" y="382" fill="#a69d94" font-family="var(--sans)" font-size="11">Local Ollama &rarr; Frontier escalation</text>
 
         <!-- Arrow 2.1 -> 2.2 -->
@@ -912,9 +913,9 @@
         <br/>
         1. <strong>Plane 1 Invocation:</strong> Ino triggers a <code>CodeOrchestrationSynapse</code>. In &lt;1 second, a generated C# script calls <code>os.Get&lt;IGitHub&gt;(key)</code> and <code>os.Get&lt;ILoggerStream&gt;(key)</code> over the closed edge bridge, aggregates 50 build logs, discovers the exact port clash, and outputs a formatted table into chat.
         <br/>
-        2. <strong>Handshake to Plane 2:</strong> Ino asks: <em>"Would you like me to fix this in <code>ProcessCandidateHost.cs</code> and verify live?"</em> The user approves.
+        2. <strong>Handshake to Plane 2:</strong> Ino asks: <em>"Would you like me to fix this in <code>CandidateProcesses.cs</code> and verify live?"</em> The user approves.
         <br/>
-        3. <strong>Plane 2 Invocation:</strong> Ino launches <code>EngineerFlow</code>. It leases a pre-warmed slot from <code>agent-dev-slots</code>, runs <code>InoNativeHarness</code> (implementing the fix via local Ollama coder), boots candidate Aspire on a dynamic leased port, and verifies <code>/health</code> and MCP probes.
+        3. <strong>Plane 2 Invocation:</strong> Ino launches <code>EngineerFlow</code>. It leases a pre-warmed slot from <code>agent-dev-slots</code>, runs the <code>@engineer</code> specialist (implementing the fix via local Ollama coder), boots candidate Aspire on a dynamic leased port, and verifies <code>/health</code> and MCP probes.
         <br/>
         4. <strong>Completion:</strong> Plane 2 opens a clean PR, while Plane 1 posts the interactive <code>ChangeCard</code> with diff and verification metrics back into chat.
       </p>
@@ -1009,7 +1010,7 @@
           <span class="status-pill status-live">&#10003; Waves 1&ndash;2 (A1, A3, A4)</span>
         </div>
         <p>
-          Plane 2 candidate execution follows a strict 3-tier hierarchy: <strong>Tier 1</strong> prefers an online Paired PC with <code>AllowConnectedEngineering == true</code> (<code>$0</code> Azure compute: the engineering compute lane routes the whole run to it, <code>LocalConnectedEngineeringExecutor</code> + <code>DeviceWorker</code> concurrent lanes &amp; NDJSON streaming, <code>INT-2599</code>); <strong>Tier 2</strong> defaults to unprivileged leased devcontainer slots (<code>AgentDevSlotsCandidateHost</code> + <code>.devcontainer/</code>, auto-fallback to <code>ProcessCandidateHost</code>, <code>INT-2595</code>); <strong>Tier 3</strong> runs policy-compliant ACA Consumption Jobs (<code>AcaJobCandidateHost</code>, <code>Microsoft.App/jobs</code>, <code>INT-2600</code>) enforcing <strong>Policy Rule B</strong> ceilings (<code>Consumption</code>, <code>Manual</code>, <code>parallelism &le; 2</code>, <code>replicaTimeout &le; 900s</code>, <code>replicaRetryLimit == 0</code>, <code>cpu &le; 2.0</code>, <code>memory &le; 4Gi</code>) and backed by the <code>Stop-IntoChatCostBreaker</code> runbook/webhook. <code>Microsoft.App/sessionPools</code> is permanently banned by Azure Policy Rule A.
+          Plane 2 candidate execution follows a strict 3-tier hierarchy: <strong>Tier 1</strong> prefers an online Paired PC with <code>AllowConnectedEngineering == true</code> (<code>$0</code> Azure compute: the engineering compute lane routes the whole run to it, <code>LocalConnectedEngineeringExecutor</code> + <code>DeviceWorker</code> concurrent lanes &amp; NDJSON streaming, <code>INT-2599</code>); <strong>Tier 2</strong> defaults to unprivileged leased devcontainer slots (<code>LocalSlotCandidateSandbox</code> + <code>.devcontainer/</code>, auto-fallback to <code>CandidateProcesses</code>, <code>INT-2595</code>); <strong>Tier 3</strong> runs policy-compliant ACA Consumption Jobs (<code>AcaJobCandidateSandbox</code>, <code>Microsoft.App/jobs</code>, <code>INT-2600</code>) enforcing <strong>Policy Rule B</strong> ceilings (<code>Consumption</code>, <code>Manual</code>, <code>parallelism &le; 2</code>, <code>replicaTimeout &le; 900s</code>, <code>replicaRetryLimit == 0</code>, <code>cpu &le; 2.0</code>, <code>memory &le; 4Gi</code>) and backed by the <code>Stop-IntoChatCostBreaker</code> runbook/webhook. <code>Microsoft.App/sessionPools</code> is permanently banned by Azure Policy Rule A.
         </p>
       </div>
     </div>
@@ -1156,17 +1157,17 @@ await os.Notifications.NotifyAsync(
           <span class="status-pill status-live">&#10003; Implemented on master</span>
         </div>
         <p>
-          Implemented <code>AgentDevSlotsCandidateHost</code> and <code>CandidateSlotLeasePool</code> in <code>src/Components/Aspire/Neurons/Candidates/</code> implementing <code>ICandidateRuntime</code>, reached through <code>CandidateLiveVerifier</code> as the <code>IWorkspaceSandbox</code> candidate adapter. Leases Docker Compose slots with dynamic port allocation, unprivileged UID 1000, warm sidecar reuse, and ephemeral homes for full Aspire verification.
+          Implemented <code>LocalSlotCandidateSandbox</code> and <code>CandidateSlotLeasePool</code> in <code>src/Components/Aspire/Neurons/Candidates/</code> each an <code>IWorkspaceSandbox</code> on the one <code>CandidateSandbox</code> base that <code>EngineerLiveVerifier</code> probes through. Leases Docker Compose slots with dynamic port allocation, unprivileged UID 1000, warm sidecar reuse, and ephemeral homes for full Aspire verification.
         </p>
       </div>
 
       <div class="card" style="border-color: rgba(74, 222, 128, 0.35);">
         <div class="card-header">
-          <span class="card-title">Wave 1 Slice A1: Universal .devcontainer &amp; Unified AgentDevSlotsCandidateHost</span>
+          <span class="card-title">Wave 1 Slice A1: Universal .devcontainer &amp; Unified LocalSlotCandidateSandbox</span>
           <span class="status-pill status-live">&#10003; Implemented</span>
         </div>
         <p>
-          Removed policy-banned ACA Dynamic Sessions (<code>Microsoft.App/sessionPools</code>) and legacy root-user Docker candidate host; extracted shared <code>CandidateGitWorkspace</code>; shipped universal <code>.devcontainer/</code>; and switched default <code>CandidateHostMode</code> to <code>AgentDevSlots</code> with automatic <code>ProcessCandidateHost</code> fallback when Docker is unavailable.
+          Removed policy-banned ACA Dynamic Sessions (<code>Microsoft.App/sessionPools</code>) and legacy root-user Docker candidate host; extracted the shared <code>CandidateWorkspace</code>; shipped universal <code>.devcontainer/</code>; and switched default <code>CandidateHostMode</code> to <code>AgentDevSlots</code> with automatic <code>CandidateProcesses</code> fallback when Docker is unavailable.
         </p>
       </div>
     </div>
@@ -1175,13 +1176,13 @@ await os.Notifications.NotifyAsync(
     <div class="grid-2" style="margin-bottom:28px;">
       <div class="card" style="border-color: rgba(74, 222, 128, 0.35);">
         <div class="card-header">
-          <span class="card-title" style="color:var(--green);">Wave 1 Slice A2 (INT-2596): Unified CandidateLiveVerifier &amp; Harness Collapse</span>
+          <span class="card-title" style="color:var(--green);">Wave 1 Slice A2 (INT-2596): Unified EngineerLiveVerifier &amp; Harness Collapse</span>
           <span class="status-pill status-live">&#10003; Merged (#558, #560)</span>
         </div>
         <ul class="check-list">
-          <li><strong>Unified <code>CandidateLiveVerifier</code>:</strong> Replaced duplicate verifiers (<code>CandidateHostLiveVerifier</code>) with <code>src/Components/Aspire/Neurons/Verification/CandidateLiveVerifier.cs</code> implementing both <code>ICandidateVerifier</code> and <code>IEngineerCandidateHostVerifier</code>.</li>
+          <li><strong>One live verifier:</strong> Duplicate verifiers are gone; the one <code>EngineerLiveVerifier</code> (<code>src/Modules/Workspace/Flows/Verification/EngineerLiveVerifier.cs</code>) probes every candidate a <code>CandidateSandbox</code> boots.</li>
           <li><strong>Real Live Probes:</strong> Boots candidates from committed <code>WorkTreeLease</code> SHAs and executes real <code>/brains/{brainId}/mcp</code> JSON-RPC checks (<code>neurons_context</code>, <code>neurons_list</code>, <code>neurons_call</code>), Playwright UI verification before teardown when <code>TouchesUi</code> (<code>#560</code>), and OTel error-span verification.</li>
-          <li><strong>Collapsed Coding Harnesses:</strong> Consolidated duplicate coding harnesses onto <code>InoNativeHarness</code> and <code>ExternalCliHarness</code>.</li>
+          <li><strong>Collapsed Coding Harnesses:</strong> The native coding loop is the <code>@engineer</code> specialist (<code>EngineerSpecialist</code>) on the shared agent engine; <code>ExternalCliHarness</code> stays for the external CLIs.</li>
         </ul>
       </div>
 
@@ -1202,7 +1203,7 @@ await os.Notifications.NotifyAsync(
           <span class="status-pill status-live">&#10003; Merged (#564, cloud#53)</span>
         </div>
         <ul class="check-list">
-          <li><strong>Tier 3 <code>AcaJobCandidateHost</code> (<code>Microsoft.App/jobs</code>):</strong> Policy-compliant cloud candidate host with Managed Identity auth, strict ARM host/ID validation (SSRF prevention), and secret-scrubbed <code>CandidateGitWorkspace</code>.</li>
+          <li><strong>Tier 3 <code>AcaJobCandidateSandbox</code> (<code>Microsoft.App/jobs</code>):</strong> Policy-compliant cloud candidate host with Managed Identity auth, strict ARM host/ID validation (SSRF prevention), and secret-scrubbed <code>CandidateWorkspace</code>.</li>
           <li><strong>Azure Policy Rule B &amp; Cost-Breaker:</strong> <code>PulumiStackSynthesizer.CostGuardrails.cs</code> enforces <code>Consumption</code>, <code>Manual</code>, <code>parallelism &le; 2</code>, <code>replicaTimeout &le; 900</code>, <code>replicaRetryLimit == 0</code>, <code>cpu &le; 2.0</code>, <code>memory &le; 4Gi</code>, plus the <code>Stop-IntoChatCostBreaker</code> Automation Runbook &amp; webhook.</li>
           <li><strong>Native <code>IRepository</code> Draft PRs:</strong> <code>CreateDraftPullRequestAsync</code> opens native Draft PRs directly through the GitHub module (<code>IRepository</code> / <code>IWorkTree</code>).</li>
         </ul>
@@ -1262,7 +1263,7 @@ await os.Notifications.NotifyAsync(
           </label>
           <label class="option-label">
             <input type="radio" name="d2" value="process-only" />
-            <strong>Keep ProcessCandidateHost only</strong> &mdash; Faster unit tests, but risks port collisions and lack of container isolation.
+            <strong>Keep CandidateProcesses only</strong> &mdash; Faster unit tests, but risks port collisions and lack of container isolation.
           </label>
         </div>
       </div>
@@ -1294,7 +1295,7 @@ await os.Notifications.NotifyAsync(
         <div class="decision-options">
           <label class="option-label recommended">
             <input type="radio" name="d4" value="aca-job" checked />
-            <strong>(Implemented) Paired PC Plane 2 Relay ($0) &rarr; Policy Rule B ACA Consumption Jobs (<code>Microsoft.App/jobs</code>, <code>AcaJobCandidateHost</code>)</strong> &mdash; Scale-to-zero, Cost-Breaker guarded; <code>Microsoft.App/sessionPools</code> permanently banned by Policy Rule A.
+            <strong>(Implemented) Paired PC Plane 2 Relay ($0) &rarr; Policy Rule B ACA Consumption Jobs (<code>Microsoft.App/jobs</code>, <code>AcaJobCandidateSandbox</code>)</strong> &mdash; Scale-to-zero, Cost-Breaker guarded; <code>Microsoft.App/sessionPools</code> permanently banned by Policy Rule A.
           </label>
           <label class="option-label">
             <input type="radio" name="d4" value="codespaces" />
@@ -1330,7 +1331,7 @@ await os.Notifications.NotifyAsync(
       status: "IMPLEMENTED_ON_MASTER",
       two_plane_design: {
         plane_1_code_mode: "CodeOrchestrationSynapse + Client/Cloud Native Sandbox (/edge/sandbox/invoke)",
-        plane_2_dev_mode: "3-Tier Candidate Hosts: Paired PC Relay ($0) -> AgentDevSlotsCandidateHost (.devcontainer) -> AcaJobCandidateHost (Microsoft.App/jobs, Policy Rule B)",
+        plane_2_dev_mode: "3-Tier Candidate Hosts: Paired PC Relay ($0) -> LocalSlotCandidateSandbox (.devcontainer) -> AcaJobCandidateSandbox (Microsoft.App/jobs, Policy Rule B)",
         desktop_hardening: "Microsoft.Mxc.Sdk (optional OS-level process containment)",
         cloud_fallback: "Azure Container Apps Consumption Jobs (Microsoft.App/jobs, CostBreaker guarded; sessionPools banned by Policy Rule A)"
       },
@@ -1340,7 +1341,7 @@ await os.Notifications.NotifyAsync(
         client_compute_consent: d3,
         cloud_fallback_provider: d4
       },
-      delivered: "Slices RFC-1..RFC-4 + Item #350 Wave 2A/2B + Next Wave Track A Waves 1-3 (INT-2595..INT-2603): .devcontainer + AgentDevSlotsCandidateHost, unified CandidateLiveVerifier (MCP + Playwright + OTel), Paired PC Plane 2 relay ($0) + concurrent DeviceWorker lanes, AcaJobCandidateHost + Policy Rule B + CostBreaker + native IRepository Draft PRs, LocalSelfReview, active SelfImprovementLoop, and Ino Engineer PR Drawer (Tournament | Diff | Logs & SHA-locked approval)"
+      delivered: "Slices RFC-1..RFC-4 + Item #350 Wave 2A/2B + Next Wave Track A Waves 1-3 (INT-2595..INT-2603): .devcontainer + LocalSlotCandidateSandbox, unified EngineerLiveVerifier (MCP + Playwright + OTel), Paired PC Plane 2 relay ($0) + concurrent DeviceWorker lanes, AcaJobCandidateSandbox + Policy Rule B + CostBreaker + native IRepository Draft PRs, LocalSelfReview, active SelfImprovementLoop, and Ino Engineer PR Drawer (Tournament | Diff | Logs & SHA-locked approval)"
     };
 
     const text = JSON.stringify(payload, null, 2);
