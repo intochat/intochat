@@ -132,9 +132,10 @@ internal sealed class LocalConnectedEngineeringExecutor(
 
         string? flowId = null;
         string? startError = null;
+        DigitalBrain.Access.Caller? onBehalf = null;
         try
         {
-            var onBehalf = await LinkedOwnerCallerAsync(brain, ct).ConfigureAwait(false);
+            onBehalf = await LinkedOwnerCallerAsync(brain, ct).ConfigureAwait(false);
             using (edge?.Enter(onBehalf))
             {
                 flowId = await flows.Start(IEngineerRuns.EngineerFlow, goal.Length <= 56 ? goal : goal[..56], null, payload, ct, flowId: runId).ConfigureAwait(false);
@@ -154,101 +155,115 @@ internal sealed class LocalConnectedEngineeringExecutor(
 
         yield return new EngineeringStreamChunk(Stage: EngineerFlow.Work, Progress: $"@engineer is working on '{goal}' on Paired PC for repository '{repository.Value}'...");
 
-        var run = proxies.Get<IFlowStarter>(new NeuronId(brain, IEngineerRuns.EngineerFlow, flowId));
-        var deadline = _clock.GetUtcNow().AddSeconds(timeoutSeconds);
-        var reported = 0;
-        FlowView? view = null;
-        while (true)
+        // flows.Start answers the run's full flow id ({brain}/flow.engineer/{run}).
+        var run = proxies.Get<IFlowStarter>(NeuronId.Parse(flowId));
+        var handedOff = false;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            view = await AsPairedPcLane(brain, () => flows.Read(flowId, ct)).ConfigureAwait(false);
-            if (view is not null)
+            var deadline = _clock.GetUtcNow().AddSeconds(timeoutSeconds);
+            var reported = 0;
+            FlowView? view = null;
+            while (true)
             {
-                for (; reported < view.Done.Length; reported++)
+                ct.ThrowIfCancellationRequested();
+                view = await AsPairedPcLane(brain, () => flows.Read(flowId, ct)).ConfigureAwait(false);
+                if (view is not null)
                 {
-                    yield return new EngineeringStreamChunk(Stage: view.Done[reported], Progress: $"Completed {view.Done[reported]} on Paired PC.");
+                    for (; reported < view.Done.Length; reported++)
+                    {
+                        yield return new EngineeringStreamChunk(Stage: view.Done[reported], Progress: $"Completed {view.Done[reported]} on Paired PC.");
+                    }
+
+                    if (view.Status is FlowStatus.Failed or FlowStatus.Cancelled or FlowStatus.Completed || view.WaitingStep == EngineerFlow.ApprovalGate)
+                    {
+                        break;
+                    }
                 }
 
-                if (view.Status is FlowStatus.Failed or FlowStatus.Cancelled or FlowStatus.Completed || view.WaitingStep == EngineerFlow.ApprovalGate)
+                if (_clock.GetUtcNow() >= deadline)
                 {
-                    break;
+                    yield return Fail(view?.Current ?? EngineerFlow.Work, string.Create(CultureInfo.InvariantCulture, $"timeout: the engineering run exceeded {timeoutSeconds}s execution cap on Paired PC."));
+                    yield break;
                 }
+
+                await Task.Delay(PollInterval, _clock, ct).ConfigureAwait(false);
             }
 
-            if (_clock.GetUtcNow() >= deadline)
+            var head = await AsPairedPcLane(brain, run.Head).ConfigureAwait(false);
+            var inner = JsonSerializer.Deserialize<EngineerRun>(head.InnerJson, EngineerFlow.Json) ?? new EngineerRun();
+            var winner = inner.SelectedInstance;
+            if (view.WaitingStep != EngineerFlow.ApprovalGate || winner is not { Commit: { } verified, Lease: { } lease })
             {
-                yield return Fail(view?.Current ?? EngineerFlow.Work, string.Create(CultureInfo.InvariantCulture, $"timeout: the engineering run exceeded {timeoutSeconds}s execution cap on Paired PC."));
+                yield return Fail(view.Current ?? EngineerFlow.Work, view.Detail ?? inner.WorkFailure ?? "No verified commit produced on Paired PC.");
                 yield break;
             }
 
-            await Task.Delay(PollInterval, _clock, ct).ConfigureAwait(false);
-        }
+            diagnostics.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"commit.sha-locked · {verified.Commit.Value} ({verified.ChangedFiles.Length} file(s), +{verified.Additions}/-{verified.Deletions})"));
+            if (winner.Build?.Summary is { Length: > 0 } buildSummary) { diagnostics.Add(buildSummary); }
+            if (winner.Live is { } live) { diagnostics.AddRange(live.TraceSummaries.Prepend(live.Summary).Where(static line => !string.IsNullOrWhiteSpace(line))); }
 
-        var head = await AsPairedPcLane(brain, run.Head).ConfigureAwait(false);
-        var inner = JsonSerializer.Deserialize<EngineerRun>(head.InnerJson, EngineerFlow.Json) ?? new EngineerRun();
-        var winner = inner.SelectedInstance;
-        if (view.WaitingStep != EngineerFlow.ApprovalGate || winner is not { Commit: { } verified, Lease: { } lease })
+            // Fail closed: the Paired PC hands Cloud only a commit that built and was verified live here.
+            if (winner.Build is not { Succeeded: true } || winner.Live is not { Succeeded: true })
+            {
+                yield return Fail(
+                    EngineerFlow.Work,
+                    winner.Build is not { Succeeded: true }
+                        ? winner.Build?.Summary ?? "Build verification did not pass on Paired PC."
+                        : "live-verify-unconfigured: the commit was not verified live on this Paired PC; fail-closed refusal.");
+                yield break;
+            }
+
+            var commitSha = verified.Commit.Value;
+            var changedFiles = verified.ChangedFiles.Select(static f => f.Value).ToArray();
+            var summaryText = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Paired PC verified commit `{commitSha}` ({changedFiles.Length} file(s), +{verified.Additions}/-{verified.Deletions}) ($0 Azure compute) and paused at `approval-gate` for human Draft PR approval.");
+            var response = new ConnectedEngineeringResponse(
+                Ok: true,
+                RunId: runId,
+                FlowId: flowId,
+                Stage: EngineerFlow.ApprovalGate,
+                PausedAtApprovalGate: true,
+                ChangeSet: new ConnectedEngineeringChangeSet(
+                    CommitSha: commitSha,
+                    BaseSha: lease.BaseCommitSha,
+                    BranchName: lease.BranchName,
+                    Repository: repository.Value,
+                    ChangedFiles: changedFiles,
+                    Additions: verified.Additions,
+                    Deletions: verified.Deletions,
+                    UnifiedDiff: verified.HostRenderedDiff),
+                Receipt: new EngineerVerificationReceipt(
+                    CommitSha: commitSha,
+                    PullRequestUrl: null,
+                    PushedRef: null,
+                    BuildVerified: true,
+                    LiveVerified: true,
+                    CandidateHostKind: "ConnectedPC/EngineerFlow",
+                    VerificationSummary: winner.Live.Summary ?? winner.Build.Summary),
+                DiagnosticsAndTraces: [.. diagnostics],
+                SummaryText: summaryText,
+                Error: null,
+                ExecutedByMachineId: thisMachine?.Value);
+
+            handedOff = true;
+            yield return new EngineeringStreamChunk(
+                Stage: EngineerFlow.ApprovalGate,
+                Progress: summaryText,
+                Done: true,
+                Result: response);
+        }
+        finally
         {
-            yield return Fail(view.Current ?? EngineerFlow.Work, view.Detail ?? inner.WorkFailure ?? "No verified commit produced on Paired PC.");
-            yield break;
+            // Anything but the hand-off at approval-gate (a failure, a fail-closed refusal, the timeout, a cancellation) cancels the
+            // local run and cleans its worktrees once.
+            if (!handedOff)
+            {
+                await AbandonRunAsync(brain, flowId, run, onBehalf).ConfigureAwait(false);
+            }
         }
-
-        diagnostics.Add(string.Create(
-            CultureInfo.InvariantCulture,
-            $"commit.sha-locked · {verified.Commit.Value} ({verified.ChangedFiles.Length} file(s), +{verified.Additions}/-{verified.Deletions})"));
-        if (winner.Build?.Summary is { Length: > 0 } buildSummary) { diagnostics.Add(buildSummary); }
-        if (winner.Live is { } live) { diagnostics.AddRange(live.TraceSummaries.Prepend(live.Summary).Where(static line => !string.IsNullOrWhiteSpace(line))); }
-
-        // Fail closed: the Paired PC hands Cloud only a commit that built and was verified live here.
-        if (winner.Build is not { Succeeded: true } || winner.Live is not { Succeeded: true })
-        {
-            await CleanupBestEffortAsync(lease).ConfigureAwait(false);
-            yield return Fail(
-                EngineerFlow.Work,
-                winner.Build is not { Succeeded: true }
-                    ? winner.Build?.Summary ?? "Build verification did not pass on Paired PC."
-                    : "live-verify-unconfigured: the commit was not verified live on this Paired PC; fail-closed refusal.");
-            yield break;
-        }
-
-        var commitSha = verified.Commit.Value;
-        var changedFiles = verified.ChangedFiles.Select(static f => f.Value).ToArray();
-        var summaryText = string.Create(
-            CultureInfo.InvariantCulture,
-            $"Paired PC verified commit `{commitSha}` ({changedFiles.Length} file(s), +{verified.Additions}/-{verified.Deletions}) ($0 Azure compute) and paused at `approval-gate` for human Draft PR approval.");
-        var response = new ConnectedEngineeringResponse(
-            Ok: true,
-            RunId: runId,
-            FlowId: flowId,
-            Stage: EngineerFlow.ApprovalGate,
-            PausedAtApprovalGate: true,
-            ChangeSet: new ConnectedEngineeringChangeSet(
-                CommitSha: commitSha,
-                BaseSha: lease.BaseCommitSha,
-                BranchName: lease.BranchName,
-                Repository: repository.Value,
-                ChangedFiles: changedFiles,
-                Additions: verified.Additions,
-                Deletions: verified.Deletions,
-                UnifiedDiff: verified.HostRenderedDiff),
-            Receipt: new EngineerVerificationReceipt(
-                CommitSha: commitSha,
-                PullRequestUrl: null,
-                PushedRef: null,
-                BuildVerified: true,
-                LiveVerified: true,
-                CandidateHostKind: "ConnectedPC/EngineerFlow",
-                VerificationSummary: winner.Live.Summary ?? winner.Build.Summary),
-            DiagnosticsAndTraces: [.. diagnostics],
-            SummaryText: summaryText,
-            Error: null,
-            ExecutedByMachineId: thisMachine?.Value);
-
-        yield return new EngineeringStreamChunk(
-            Stage: EngineerFlow.ApprovalGate,
-            Progress: summaryText,
-            Done: true,
-            Result: response);
     }
 
     // The run starts for the person who owns the brain this PC's device link serves, via that device link: its stamped Owner is
@@ -270,6 +285,42 @@ internal sealed class LocalConnectedEngineeringExecutor(
         return owner is null
             ? throw new UnauthorizedAccessException($"Brain '{brain.Value}' has no verified owner on this PC to run engineering for.")
             : authority.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brain, via: link);
+    }
+
+    // Best effort and bounded: the run is cancelled for its person (it stops at the next step), then every worktree lease it holds
+    // is cleaned. A failure here is logged; it never replaces the failure the relay reports.
+    private async Task AbandonRunAsync(BrainId brain, string flowId, IFlowStarter run, DigitalBrain.Access.Caller? onBehalf)
+    {
+        using var abandonCts = new CancellationTokenSource(CleanupTimeout);
+        try
+        {
+            using (onBehalf is not null ? edge?.Enter(onBehalf) : null)
+            {
+                await proxies.Get<IFlows>(IFlows.Key(brain.Value)).Cancel(flowId, "The Paired-PC engineering job ended without a hand-off.", abandonCts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogDebug(ex, "Could not cancel the local engineering run '{FlowId}' on Paired PC.", flowId);
+        }
+
+        WorkTreeLease[] leases = [];
+        try
+        {
+            var head = await AsPairedPcLane(brain, run.Head).ConfigureAwait(false);
+            var inner = JsonSerializer.Deserialize<EngineerRun>(head.InnerJson, EngineerFlow.Json) ?? new EngineerRun();
+            // A run that failed cleaned its own worktrees on the way out; cleaning again would remove nothing.
+            leases = head.Status == FlowStatus.Failed ? [] : [.. inner.Instances.Select(static i => i.Lease).OfType<WorkTreeLease>().DistinctBy(static l => l.EffectiveLeaseId)];
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogDebug(ex, "Could not read the local engineering run '{FlowId}' to clean its worktrees on Paired PC.", flowId);
+        }
+
+        foreach (var lease in leases)
+        {
+            await CleanupBestEffortAsync(lease).ConfigureAwait(false);
+        }
     }
 
     private async Task<T> AsPairedPcLane<T>(BrainId brain, Func<Task<T>> call)
