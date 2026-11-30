@@ -8,6 +8,7 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Flows;
 using DigitalBrain.Identity.Local.Machine;
+using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using IntoChat.Aspire;
@@ -20,6 +21,9 @@ using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using IntoChat.OS.Tests.Support.Fakes.Devices;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -154,22 +158,25 @@ public sealed class ConnectedEngineeringPlane2Facts
         var consent = new ClientCodeSandboxConsentStore(initialAllow: false, initialAllowConnectedEngineering: true);
         const string expectedSha = "0123456789abcdef0123456789abcdef01234567";
         var workTree = new FakeWorkTree(expectedSha);
-        var planner = new FakeEngineerPlanner();
         var harnessImpl = new FakeEngineeringHarness();
-        var buildVerifier = new FakeBuildVerifier(succeeded: true);
         var fakeCandidateHost = new ScriptedCandidateSandbox(Workspace(), port: 52100);
         using var okHttp = new HttpClient(new StubLiveHttpHandler());
         using var liveVerifier = LiveVerifier(fakeCandidateHost, okHttp);
 
-        var localExecutor = new LocalConnectedEngineeringExecutor(
-            workTree,
-            planner,
-            new([buildVerifier, fakeCandidateHost]),
-            new EngineeringHarnesses([harnessImpl]),
-            UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: liveVerifier);
+        // The local run's @engineer seat drives the same workbench rules as any run: the external harness edits its ratified slice,
+        // an approval before the build is refused, then commit, build, live, self-review and request_approval.
+        var script = new EngineerSpecialistScript("run-ok")
+            .RunExternalHarness(0, "t1")
+            .Commit(0, "Applied fix")
+            .RequestApproval(0)
+            .Build(0)
+            .VerifyLive(0)
+            .SelfReview(0)
+            .RequestApproval(0)
+            .Done("Fixed on the Paired PC.");
+        await using var desktop = await Desktop.StartAsync(workTree, script, harnessImpl, liveVerifier);
 
-        await using var workerHarness = await OpenWorkerAsync(consent, localExecutor);
+        await using var workerHarness = await OpenWorkerAsync(consent, desktop.Executor());
         workerHarness.Server.EnqueueEngineering(NewEngineeringRequest("eng-ok", "run-ok"));
 
         await workerHarness.Worker.Tick(Ct);
@@ -180,15 +187,11 @@ public sealed class ConnectedEngineeringPlane2Facts
         Assert.True(workerHarness.Server.LastCapability.AllowConnectedEngineering);
         Assert.Contains(ClientComputeConsentPolicy.ConnectedEngineeringCapability, workerHarness.Server.LastCapability.AdvertisedCapabilities ?? []);
 
-        // NDJSON chunks streamed for every pipeline stage and paused at approval-gate.
+        // NDJSON chunks streamed for each step of the local run, ending paused at approval-gate.
         var chunks = workerHarness.Server.EngineeringStream("eng-ok");
-        Assert.NotEmpty(chunks);
-        Assert.Contains(chunks, static c => c.Stage == "brainstorm-and-plan");
-        Assert.Contains(chunks, static c => c.Stage == "prepare-worktree");
-        Assert.Contains(chunks, static c => c.Stage == "implement-tasks");
-        Assert.Contains(chunks, static c => c.Stage == "build-and-test");
-        Assert.Contains(chunks, static c => c.Stage == "live-verify");
-        Assert.Equal(EngineerFlow.Names[..6], chunks.Select(static c => c.Stage).Distinct().ToArray());
+        Assert.True(
+            chunks.Select(static c => c.Stage).Distinct().SequenceEqual([EngineerFlow.Work, EngineerFlow.ApprovalGate]),
+            string.Join(" | ", chunks.Select(static c => $"{c.Stage}: {c.Progress} {c.Error}")));
 
         var terminal = chunks.Last();
         Assert.True(terminal.Done);
@@ -208,9 +211,19 @@ public sealed class ConnectedEngineeringPlane2Facts
         Assert.Null(response.Receipt.PushedRef);
         Assert.Null(response.Receipt.PullRequestUrl);
 
-        // Paired PC NEVER pushes or opens PR directly — human approval stays in Cloud Ino.
+        // The seat ran under the workbench gates: the early approval was refused by the build gate and changed nothing.
+        script.Script.ShouldBeFinished();
+        Assert.Equal(1, harnessImpl.ExecuteCount);
+        var approvals = script.Results(EngineerSpecialistScript.Workbench + "request_approval");
+        Assert.Equal(2, approvals.Count);
+        Assert.Contains("\"isError\":true", approvals[0], StringComparison.Ordinal);
+        Assert.Contains("build-and-test has not run for the head commit", approvals[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"isError\":true", approvals[1], StringComparison.Ordinal);
+
+        // Paired PC NEVER pushes or opens PR directly, and raises no local confirmation — human approval stays in Cloud Ino.
         Assert.Equal(0, workTree.PushCalls);
         Assert.Equal(0, workTree.PrCalls);
+        Assert.Empty(await desktop.PendingConfirmations());
         Assert.Contains($"publish:{expectedSha[..12]}", fakeCandidateHost.Calls);
         Assert.Contains($"remove:{expectedSha[..12]}", fakeCandidateHost.Calls);
     }
@@ -451,93 +464,137 @@ public sealed class ConnectedEngineeringPlane2Facts
     }
 
     [Fact]
-    public async Task LocalConnectedEngineeringExecutorEnforcesCleanupTimeoutHardcodedGateAndFailClosedLiveVerify()
+    public async Task LocalConnectedEngineeringExecutorFailsClosedOnLiveVerifyHardcodesTheGateAndCleansUpOnCancelAndTimeout()
     {
         const string validSha = "0123456789abcdef0123456789abcdef01234567";
+        static EngineerSpecialistScript Ships(string runId) => new EngineerSpecialistScript(runId)
+            .RunExternalHarness(0, "t1")
+            .Commit(0, "Applied fix")
+            .Build(0)
+            .VerifyLive(0)
+            .SelfReview(0)
+            .RequestApproval(0)
+            .Done("Fixed on the Paired PC.");
 
-        // 1. Fails closed when no ILiveVerifier is configured, and cleans up worktree.
+        // 1. No live environment on this PC: the run records live-verify as not available, which a Cloud run would show the approver;
+        //    the Paired PC refuses to hand such a commit to Cloud and cleans its worktree.
         var unconfiguredWorkTree = new FakeWorkTree(validSha);
-        var unconfiguredExecutor = new LocalConnectedEngineeringExecutor(
-            unconfiguredWorkTree,
-            new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true)]),
-            new EngineeringHarnesses([new FakeEngineeringHarness()]),
-            UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: null);
+        var noLiveScript = Ships("run-nolive");
+        await using (var desktop = await Desktop.StartAsync(unconfiguredWorkTree, noLiveScript, new FakeEngineeringHarness(), live: null))
+        {
+            var unconfiguredResponse = await desktop.Executor().ExecuteAsync(NewEngineeringRequest("eng-nolive", "run-nolive"), Ct);
+            Assert.False(unconfiguredResponse.Ok);
+            Assert.True(
+                unconfiguredResponse.Error?.StartsWith("live-verify-unconfigured", StringComparison.Ordinal) == true,
+                unconfiguredResponse.Error + "\n" + await desktop.Inspect("run-nolive") + "\n" + Transcript(noLiveScript));
+            Assert.Null(unconfiguredResponse.ChangeSet);
+            Assert.Null(unconfiguredResponse.Receipt);
+            Assert.Equal(1, unconfiguredWorkTree.CleanupCalls);
+        }
 
-        var unconfiguredResponse = await unconfiguredExecutor.ExecuteAsync(
-            NewEngineeringRequest("eng-nolive", "run-nolive"),
-            Ct);
+        // 2. A failing live check: the live gate refuses request_approval, nothing is ready, and the Paired PC returns no ChangeSet.
+        var redWorkTree = new FakeWorkTree(validSha);
+        using var redHttp = new HttpClient(new StubLiveHttpHandler());
+        using var redLive = LiveVerifier(new ScriptedCandidateSandbox(Workspace(), healthy: false, port: 52101), redHttp);
+        var redScript = Ships("run-redlive");
+        await using (var desktop = await Desktop.StartAsync(redWorkTree, redScript, new FakeEngineeringHarness(), redLive))
+        {
+            var redResponse = await desktop.Executor().ExecuteAsync(NewEngineeringRequest("eng-redlive", "run-redlive"), Ct);
+            Assert.False(redResponse.Ok);
+            Assert.False(string.IsNullOrWhiteSpace(redResponse.Error));
+            Assert.Null(redResponse.ChangeSet);
+            Assert.Null(redResponse.Receipt);
+            Assert.Contains("live verification failed for the head commit", Assert.Single(redScript.Results(EngineerSpecialistScript.Workbench + "request_approval")), StringComparison.Ordinal);
+            Assert.Equal(1, redWorkTree.CleanupCalls);
+        }
 
-        Assert.False(unconfiguredResponse.Ok);
-        Assert.StartsWith("live-verify-unconfigured", unconfiguredResponse.Error, StringComparison.Ordinal);
-        Assert.Equal(1, unconfiguredWorkTree.CleanupCalls);
-
-        // 2. Hardcodes PausedAtApprovalGate == true even when request sets PauseAtApprovalGate == false.
+        // 3. Hardcodes PausedAtApprovalGate == true even when the request sets PauseAtApprovalGate == false; nothing is confirmed
+        //    or pushed locally and the worktree stays for Cloud.
         var okWorkTree = new FakeWorkTree(validSha);
         var fakeCandidateHost = new ScriptedCandidateSandbox(Workspace(), port: 52100);
         using var okHttp = new HttpClient(new StubLiveHttpHandler());
         using var liveVerifier = LiveVerifier(fakeCandidateHost, okHttp);
-        var okExecutor = new LocalConnectedEngineeringExecutor(
-            okWorkTree,
-            new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true), fakeCandidateHost]),
-            new EngineeringHarnesses([new FakeEngineeringHarness()]),
-            UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: liveVerifier);
+        await using (var desktop = await Desktop.StartAsync(okWorkTree, Ships("run-gate"), new FakeEngineeringHarness(), liveVerifier))
+        {
+            var okResponse = await desktop.Executor().ExecuteAsync(NewEngineeringRequest("eng-gate", "run-gate") with { PauseAtApprovalGate = false }, Ct);
+            Assert.True(okResponse.Ok, okResponse.Error);
+            Assert.True(okResponse.PausedAtApprovalGate);
+            Assert.Equal("approval-gate", okResponse.Stage);
+            Assert.Empty(await desktop.PendingConfirmations());
+            Assert.Equal(0, okWorkTree.PushCalls);
+            Assert.Equal(0, okWorkTree.CleanupCalls);
+        }
 
-        var okResponse = await okExecutor.ExecuteAsync(
-            NewEngineeringRequest("eng-gate", "run-gate") with { PauseAtApprovalGate = false },
-            Ct);
-
-        Assert.True(okResponse.Ok, okResponse.Error);
-        Assert.True(okResponse.PausedAtApprovalGate);
-        Assert.Equal(0, okWorkTree.CleanupCalls);
-
-        // 3. Cleans up WorkTreeLease in finally when caller cancels mid-execution.
+        // 4. Cleans up the worktree when the caller cancels mid-execution.
         var cancelWorkTree = new FakeWorkTree(validSha);
         var cancelHarnessEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var blockingHarness = new BlockingEngineeringHarness(cancelHarnessEntered);
-        var cancelExecutor = new LocalConnectedEngineeringExecutor(
-            cancelWorkTree,
-            new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true), fakeCandidateHost]),
-            new EngineeringHarnesses([blockingHarness]),
-            UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: liveVerifier);
+        var cancelHarness = new BlockingEngineeringHarness(cancelHarnessEntered);
+        await using (var desktop = await Desktop.StartAsync(cancelWorkTree, Ships("run-cancel"), cancelHarness, liveVerifier))
+        using (cancelHarness)
+        {
+            using var callerCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+            var cancelTask = desktop.Executor().ExecuteAsync(NewEngineeringRequest("eng-cancel", "run-cancel"), callerCts.Token);
+            await cancelHarnessEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            await callerCts.CancelAsync();
 
-        using var callerCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        var cancelTask = cancelExecutor.ExecuteAsync(NewEngineeringRequest("eng-cancel", "run-cancel"), callerCts.Token);
-        await cancelHarnessEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-        await callerCts.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelTask);
+            Assert.Equal(1, cancelWorkTree.CleanupCalls);
+        }
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelTask);
-        Assert.Equal(1, cancelWorkTree.CleanupCalls);
-
-        // 4. Enforces TimeoutSeconds execution cap via TimeProvider and cleans up WorkTreeLease on timeout.
+        // 5. Enforces the TimeoutSeconds execution cap via TimeProvider and cleans up the worktree on timeout.
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 27, 12, 0, 0, TimeSpan.Zero));
         var timeoutWorkTree = new FakeWorkTree(validSha);
         var timeoutHarnessEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeoutExecutor = new LocalConnectedEngineeringExecutor(
-            timeoutWorkTree,
-            new FakeEngineerPlanner(),
-            new([new FakeBuildVerifier(succeeded: true), fakeCandidateHost]),
-            new EngineeringHarnesses([new BlockingEngineeringHarness(timeoutHarnessEntered)]),
-            UnavailableWorktreeRoslyn.Instance,
-            liveVerifier: liveVerifier,
-            clock: clock);
+        var timeoutHarness = new BlockingEngineeringHarness(timeoutHarnessEntered);
+        await using (var desktop = await Desktop.StartAsync(timeoutWorkTree, Ships("run-timeout"), timeoutHarness, liveVerifier))
+        using (timeoutHarness)
+        {
+            var timeoutTask = desktop.Executor(clock: clock).ExecuteAsync(NewEngineeringRequest("eng-timeout", "run-timeout") with { TimeoutSeconds = 15 }, Ct);
 
-        var timeoutTask = timeoutExecutor.ExecuteAsync(
-            NewEngineeringRequest("eng-timeout", "run-timeout") with { TimeoutSeconds = 15 },
-            Ct);
+            await timeoutHarnessEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            clock.Advance(TimeSpan.FromSeconds(16));
+            var timeoutResponse = await timeoutTask.WaitAsync(TimeSpan.FromSeconds(5), Ct);
 
-        await timeoutHarnessEntered.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
-        clock.Advance(TimeSpan.FromSeconds(16));
-        var timeoutResponse = await timeoutTask.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+            Assert.False(timeoutResponse.Ok);
+            Assert.StartsWith("timeout:", timeoutResponse.Error, StringComparison.Ordinal);
+            Assert.Equal(1, timeoutWorkTree.CleanupCalls);
+        }
+    }
 
-        Assert.False(timeoutResponse.Ok);
-        Assert.StartsWith("timeout:", timeoutResponse.Error, StringComparison.Ordinal);
-        Assert.Equal(1, timeoutWorkTree.CleanupCalls);
+    // The Paired PC runs engineering only for a brain it is linked to, with connected engineering allowed by the person, and only
+    // on behalf of that brain's verified owner. Otherwise it refuses before a run starts: no seat is said anything, no worktree is
+    // prepared, and nothing is handed to Cloud.
+    [Theory]
+    [InlineData("not-linked")]
+    [InlineData("not-allowed")]
+    [InlineData("no-verified-owner")]
+    public async Task LocalConnectedEngineeringExecutorRefusesWithoutAConnectedLinkThatAllowsEngineeringAndAVerifiedOwner(string refusal)
+    {
+        var workTree = new FakeWorkTree("0123456789abcdef0123456789abcdef01234567");
+        var link = refusal switch
+        {
+            "not-linked" => PairedLink.NotJoined,
+            "not-allowed" => PairedLink.ConnectedWithoutEngineering,
+            _ => PairedLink.ConnectedWithEngineering,
+        };
+        IIdentityClient identity = refusal == "no-verified-owner"
+            ? new BrainOwnerIdentity("someone-elses-brain", "someone-else")
+            : new BrainOwnerIdentity(OwnerBrain.Value, OwnerBrain.Value);
+        var script = new EngineerSpecialistScript($"run-{refusal}").Read().Done("Should never be seated.");
+        await using var desktop = await Desktop.StartAsync(workTree, script, new FakeEngineeringHarness(), live: null, link, identity);
+
+        var response = await desktop.Executor().ExecuteAsync(NewEngineeringRequest($"eng-{refusal}", $"run-{refusal}"), Ct);
+
+        Assert.False(response.Ok);
+        Assert.Null(response.ChangeSet);
+        Assert.Null(response.Receipt);
+        Assert.Contains(
+            refusal == "no-verified-owner" ? "has no verified owner on this PC" : "is not served by a connected device link that allows connected engineering",
+            response.Error,
+            StringComparison.Ordinal);
+        Assert.Empty(script.Script.Calls);
+        Assert.Equal(0, workTree.PrepareCalls);
+        Assert.Empty(await desktop.PendingConfirmations());
     }
 
     [Theory]
@@ -680,6 +737,147 @@ public sealed class ConnectedEngineeringPlane2Facts
         return new WorkerTestHarness(tempDir, machine.Value, server, http, worker);
     }
 
+    // How the person linked the Desktop PC to the owner's brain.
+    private enum PairedLink
+    {
+        ConnectedWithEngineering,
+        ConnectedWithoutEngineering,
+        NotJoined,
+    }
+
+    // Cloud's answer to the device link's status check: the link is live and not revoked.
+    private sealed class CircleStatusHandler(string machineId) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(request.RequestUri?.AbsolutePath == CircleRoutes.Status
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new CircleStatusResponse("circle-owner", "Owner", "owner", false, false, machineId), DeviceWireJson.Default.CircleStatusResponse),
+                        Encoding.UTF8,
+                        "application/json"),
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+    }
+
+    // The Desktop PC's own runtime: flow.engineer with its collaborators in DI, the scripted @engineer seat on the shared agent engine,
+    // and the executor that starts the local run on it.
+    private sealed class Desktop : IAsyncDisposable
+    {
+        private readonly ServiceProvider _services;
+        private readonly TestOS _os;
+        private readonly IWorkTree _workTree;
+
+        private Desktop(ServiceProvider services, TestOS os, IWorkTree workTree, string root)
+        {
+            _services = services;
+            _os = os;
+            _workTree = workTree;
+            Root = root;
+        }
+
+        public string Root { get; }
+
+        // The PC is linked to the owner's brain with connected engineering allowed unless `link` says otherwise, and its directory
+        // verifies the owner of that brain unless `identity` says otherwise.
+        public static async Task<Desktop> StartAsync(
+            IWorkTree workTree,
+            EngineerSpecialistScript script,
+            IEngineeringHarness harness,
+            ILiveVerifier? live,
+            PairedLink link = PairedLink.ConnectedWithEngineering,
+            IIdentityClient? identity = null)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "intochat-plane2-desktop-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(root);
+            TestOS? bound = null;
+            var services = new ServiceCollection();
+            services.AddSingleton<INeuronProxies>(_ => bound!.Proxies);
+            services.AddSingleton(_ => bound!.Edge);
+            services.AddSingleton<DigitalBrain.Access.ICallerAmbient>(_ => bound!.Callers);
+            // The PC's own device link: the real link neuron over this PC's credentials, answered by Cloud's link status.
+            var machine = new MachineId(Path.Combine(root, "machine-id"));
+            var credentials = new DeviceCredentials(new TestXorProtector(), Path.Combine(root, "link.bin"));
+            if (link != PairedLink.NotJoined)
+            {
+                using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+                await credentials.Write(new LinkSecrets(
+                    new Uri("https://cloud.test"),
+                    "cred-desktop",
+                    "cred-desktop.access",
+                    DateTimeOffset.UtcNow.AddHours(1),
+                    "cred-desktop.refresh",
+                    DateTimeOffset.UtcNow.AddDays(30),
+                    key.ExportPkcs8PrivateKey()), Ct);
+            }
+
+            services.AddSingleton(machine);
+            services.AddSingleton(credentials);
+            services.AddSingleton(new CloudClient(new HttpClient(new CircleStatusHandler(machine.Value)), credentials, TimeProvider.System));
+            services.AddSingleton(identity ?? new BrainOwnerIdentity(OwnerBrain.Value, OwnerBrain.Value));
+            services.AddSingleton(workTree);
+            services.AddSingleton<IEngineerPlanner>(new FakeEngineerPlanner());
+            services.AddSingleton(harness);
+            services.AddSingleton<IWorkspaceSandbox>(new FakeBuildVerifier(succeeded: true));
+            if (live is not null)
+            {
+                services.AddSingleton(live);
+            }
+
+            services.AddEngineering();
+            new FakeSet().Llm(script.Script).Apply(services);
+            var provider = services.BuildServiceProvider();
+            var os = TestOS.Local(o => o.Services = provider);
+            bound = os;
+            os.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
+            os.RegisterCatalog();
+            if (link != PairedLink.NotJoined)
+            {
+                os.SeedStoredState(
+                    new NeuronId(OwnerBrain, "devices.link", "device-link"),
+                    JsonSerializer.Serialize(
+                        new DeviceLinkRecord
+                        {
+                            State = LinkState.Connected,
+                            Server = "https://cloud.test/",
+                            DeviceName = "Test Desktop",
+                            AllowConnectedEngineering = link == PairedLink.ConnectedWithEngineering,
+                        },
+                        JsonSerializerOptions.Web));
+            }
+
+            return new Desktop(provider, os, workTree, root);
+        }
+
+        public LocalConnectedEngineeringExecutor Executor(MachineId? machine = null, TimeProvider? clock = null)
+            => new(_os.Proxies, _workTree, machine, edge: _os.Edge, identity: _os.Services.GetRequiredService<IIdentityClient>(), clock: clock);
+
+        // What the brain's owner sees of the local run on this PC.
+        public async Task<string> Inspect(string runId)
+        {
+            using var owner = _os.Edge.Enter(_os.Edge.Person(OwnerBrain.Value, OwnerBrain.Value, OwnerBrain));
+            var run = await _os.Get<IEngineerRuns>(IEngineerRuns.Key(OwnerBrain.Value)).InspectEngineerRun($"{OwnerBrain.Value}/{IEngineerRuns.EngineerFlow}/{runId}", Ct);
+            var head = await _os.Get<IntoChat.OS.Modules.Apps.Flows.IFlowStarter>(NeuronId.Parse(run.FlowId)).Head();
+            return $"{run.Status} {run.CurrentStage} sel={run.SelectedCandidateIndex} sha={run.WinningCommitSha} {run.SummaryText}\n{head.InnerJson}";
+        }
+
+        public async Task<IReadOnlyList<DigitalBrain.Confirmation.ConfirmationRequested>> PendingConfirmations()
+        {
+            using var owner = _os.Edge.Enter(_os.Edge.Person(OwnerBrain.Value, OwnerBrain.Value, OwnerBrain));
+            return (await _os.Get<DigitalBrain.Confirmation.IConfirmationInbox>(new NeuronId(OwnerBrain, "runtime.confirmations", DigitalBrain.Confirmation.IConfirmations.ConfirmationsNeuronKey)).Read()).Pending;
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _os.DisposeAsync();
+            await _services.DisposeAsync();
+            if (Directory.Exists(Root))
+            {
+                Directory.Delete(Root, recursive: true);
+            }
+        }
+    }
+
     private sealed class WorkerTestHarness(
         string tempDir,
         string machineId,
@@ -812,13 +1010,14 @@ public sealed class ConnectedEngineeringPlane2Facts
         public int PushCalls { get; private set; }
         public int PrCalls { get; private set; }
         public int CleanupCalls { get; private set; }
+        public int PrepareCalls { get; private set; }
 
         public IReadOnlyList<RegisteredRepository> ListRepositories() => [new RegisteredRepository("os", Path.GetTempPath())];
         public void RegisterRepository(RegisteredRepository repository) { }
         public RegisteredRepository ResolveRepository(RepositoryId repositoryId) => new(repositoryId.Value, Path.GetTempPath());
 
         public Task<WorkTreeLease> PrepareAsync(RepositoryId repositoryId, string runId, string goal, BranchName? baseBranch = null, CancellationToken ct = default)
-            => Task.FromResult(new WorkTreeLease(
+            => Task.FromResult(Prepared(new WorkTreeLease(
                 RunId: runId,
                 RepositoryId: repositoryId.Value,
                 SourceRepoPath: Path.GetTempPath(),
@@ -827,7 +1026,13 @@ public sealed class ConnectedEngineeringPlane2Facts
                 GitPointerSha256Hex: "deadbeef",
                 BaseBranch: baseBranch?.Value ?? "master",
                 BaseCommitSha: "1111111111111111111111111111111111111111",
-                BranchName: $"ino/pc-{runId}"));
+                BranchName: $"ino/pc-{runId}")));
+
+        private WorkTreeLease Prepared(WorkTreeLease lease)
+        {
+            PrepareCalls++;
+            return lease;
+        }
 
         public Task<ChangeSet> VerifyAndCommitAsync(WorkTreeLease lease, string commitMessage, CancellationToken ct = default)
             => Task.FromResult(ChangeSet.Create(
@@ -859,16 +1064,26 @@ public sealed class ConnectedEngineeringPlane2Facts
         }
     }
 
-    private sealed class BlockingEngineeringHarness(TaskCompletionSource entered) : IEngineeringHarness
+    // Blocks inside the external harness until the fact is done with it; disposing it lets the desktop runtime stop.
+    private sealed class BlockingEngineeringHarness(TaskCompletionSource entered) : IEngineeringHarness, IDisposable
     {
+        private readonly CancellationTokenSource _release = new();
+
         public EngineeringHarnessKind Kind => EngineeringHarnessKind.InoNative;
         public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
 
         public async Task<EngineeringHarnessResult> ExecuteAsync(EngineeringHarnessRequest request, Func<OperationProgressed, Task>? onProgress = null, CancellationToken ct = default)
         {
             entered.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _release.Token);
+            await Task.Delay(Timeout.InfiniteTimeSpan, linked.Token);
             throw new UnreachableException();
+        }
+
+        public void Dispose()
+        {
+            _release.Cancel();
+            _release.Dispose();
         }
     }
 
@@ -960,6 +1175,10 @@ public sealed class ConnectedEngineeringPlane2Facts
         }
     }
 
+    // Every call the scripted seat made and what it read back, for a failure message.
+    private static string Transcript(EngineerSpecialistScript script)
+        => string.Join("\n", script.Script.Calls.Select(static c => $"{c.Name} -> {c.ResultText}"));
+
     private sealed class FakeEngineerPlanner : IEngineerPlanner
     {
         public Task<EngineerTaskPlan> PlanAsync(string repositoryId, string goal, IReadOnlyList<string> allowedExtensions, int maxChangedFiles, CancellationToken ct = default)
@@ -968,16 +1187,19 @@ public sealed class ConnectedEngineeringPlane2Facts
                 "Minimal surgical fix",
                 "Approved",
                 [],
-                [new EngineerTaskItem("t1", "Apply fix", "Update Flows/Demo.cs", ["Flows/Demo.cs"], [], "Tests pass")]));
+                [new EngineerTaskItem("t1", "Apply fix", "csharp", ["Flows/Demo.cs"], [], "Update Flows/Demo.cs")]));
     }
 
     private sealed class FakeEngineeringHarness : IEngineeringHarness
     {
+        private int _executeCount;
+
+        public int ExecuteCount => Volatile.Read(ref _executeCount);
         public EngineeringHarnessKind Kind => EngineeringHarnessKind.InoNative;
         public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
 
         public Task<EngineeringHarnessResult> ExecuteAsync(EngineeringHarnessRequest request, Func<OperationProgressed, Task>? onProgress = null, CancellationToken ct = default)
-            => Task.FromResult(new EngineeringHarnessResult(
+            => Task.FromResult(Record(new EngineeringHarnessResult(
                 Succeeded: true,
                 Harness: Kind,
                 Summary: "Applied fix",
@@ -985,7 +1207,13 @@ public sealed class ConnectedEngineeringPlane2Facts
                 TouchedFiles: ["Flows/Demo.cs"],
                 DeletedFiles: [],
                 CompletedSlices: request.RatifiedPlan.Slices,
-                ProgressEvents: []));
+                ProgressEvents: [])));
+
+        private EngineeringHarnessResult Record(EngineeringHarnessResult result)
+        {
+            Interlocked.Increment(ref _executeCount);
+            return result;
+        }
     }
 
     private sealed class FakeBuildVerifier(bool succeeded) : IWorkspaceSandbox

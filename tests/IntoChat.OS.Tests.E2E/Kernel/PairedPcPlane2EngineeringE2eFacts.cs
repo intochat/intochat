@@ -17,6 +17,8 @@ using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Devices.Link;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
+using IntoChat.OS.Tests.Support.Fakes.Devices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -28,9 +30,10 @@ namespace IntoChat.OS.Kernel.Tests.E2E;
 /// True Two-Cluster Paired PC Plane 2 Self-Improving Relay E2E suite (INT-2606 / AB-QA Part 1).
 /// Connects <c>OS-Cloud</c> (<see cref="EngineerRunsNeuron"/>, <see cref="ConnectedComputeRouter"/>,
 /// <see cref="RelayConnectedComputeTransport"/>, <see cref="CloudBrainRelayClient"/>) and <c>OS-Desktop</c>
-/// (<see cref="DeviceWorker"/>, <see cref="ClientCodeSandboxConsentStore"/>, <see cref="LocalConnectedEngineeringExecutor"/>,
-/// real temp git repo + real <see cref="WorkTreeService"/>, deterministic <see cref="IEngineeringHarness"/>,
-/// <see cref="IWorkspaceSandbox"/> build and candidate adapters) over the real loopback Kestrel
+/// (<see cref="DeviceWorker"/>, <see cref="ClientCodeSandboxConsentStore"/>, <see cref="LocalConnectedEngineeringExecutor"/>
+/// starting a local <see cref="EngineerFlow"/> run whose scripted <c>@engineer</c> seat drives the same workbench gates up to
+/// <c>request_approval</c>, real temp git repo + real <see cref="WorkTreeService"/>, a deterministic external
+/// <see cref="IEngineeringHarness"/>, <see cref="IWorkspaceSandbox"/> build and candidate adapters) over the real loopback Kestrel
 /// <c>/circle/v1/compute/*</c> HTTP + NDJSON stream relay.
 /// </summary>
 public sealed class PairedPcPlane2EngineeringE2eFacts
@@ -48,6 +51,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             allowClientCodeSandbox: true,
             consentMode: ComputeConsentMode.AutoAll,
             allowConnectedEngineering: false,
+            "run-unconsented-403",
             Ct);
 
         // 1. OS-Desktop DeviceWorker advertises capability (AllowClientCodeSandbox = true, AutoAll, AllowConnectedEngineering = false).
@@ -85,8 +89,9 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         using var httpRes = await rawHttp.SendAsync(httpReq, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, httpRes.StatusCode);
 
-        // 4. DeviceWorker never executed Plane 2 engineering.
+        // 4. DeviceWorker never executed Plane 2 engineering: no seat was said anything and no harness ran.
         Assert.Equal(0, env.Harness.ExecuteCount);
+        Assert.Empty(env.Script.Script.Calls);
     }
 
     [Fact]
@@ -99,6 +104,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             allowClientCodeSandbox: false,
             consentMode: ComputeConsentMode.ExplicitToggle,
             allowConnectedEngineering: true,
+            "run-plane2-e2e-ok",
             Ct);
 
         // 1. OS-Desktop DeviceWorker advertises AllowConnectedEngineering == true + "IEngineerRuns" over real HTTP PUT /circle/v1/compute/capability.
@@ -148,7 +154,9 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         }
 
         // 3. Assert OS-Cloud EngineerRunsNeuron returned exact SHA-locked, approval-gated ConnectedPC result.
-        Assert.True(summary.Ok, summary.SummaryText);
+        using var desktopOwner = env.DesktopOs.Edge.Enter(env.DesktopOs.Edge.Person("owner", "owner", OwnerBrain));
+        var localRun = await env.DesktopOs.Get<IEngineerRuns>(IEngineerRuns.Key(OwnerBrain.Value)).InspectEngineerRun($"{OwnerBrain.Value}/{IEngineerRuns.EngineerFlow}/run-plane2-e2e-ok", Ct);
+        Assert.True(summary.Ok, $"{summary.SummaryText}\nlocal: {localRun.Status} {localRun.CurrentStage} sel={localRun.SelectedCandidateIndex} sha={localRun.WinningCommitSha} {localRun.SummaryText}\n{IntoChat.OS.Tests.E2E.EngineerJourneyKit.Transcript(env.Script)}");
         Assert.Equal("ConnectedPC", summary.Backend);
         Assert.Equal(FlowStatus.Waiting, summary.Status);
         Assert.Equal("approval-gate", summary.CurrentStage);
@@ -163,19 +171,32 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         Assert.Null(summary.Receipt.PushedRef);
         Assert.Null(summary.Receipt.PullRequestUrl);
 
-        // 4. Verify real NDJSON chunks were streamed over HTTP POST /circle/v1/tunnel/{callId}/stream!
+        // 4. Verify real NDJSON chunks were streamed over HTTP POST /circle/v1/tunnel/{callId}/stream: one per step or head change
+        //    of the local run, from 'work' to the terminal 'approval-gate'.
         Assert.Single(relay.CapturedEngineeringStreamChunks);
         var chunks = relay.CapturedEngineeringStreamChunks.Values.Single().ToArray();
-        Assert.Contains(chunks, static c => c.Stage == "brainstorm-and-plan");
-        Assert.Contains(chunks, static c => c.Stage == "prepare-worktree");
-        Assert.Contains(chunks, static c => c.Stage == "implement-tasks");
-        Assert.Contains(chunks, static c => c.Stage == "build-and-test");
-        Assert.Contains(chunks, static c => c.Stage == "live-verify");
+        Assert.Contains(chunks, static c => c.Stage == "work");
         var terminal = chunks.Last();
         Assert.True(terminal.Done);
         Assert.Equal("approval-gate", terminal.Stage);
         Assert.NotNull(terminal.Result);
         Assert.True(terminal.Result!.PausedAtApprovalGate);
+        Assert.Equal(summary.WinningCommitSha, terminal.Result.ChangeSet!.CommitSha);
+        Assert.Contains("Flows/Demo.cs", terminal.Result.ChangeSet.ChangedFiles);
+        Assert.Equal(summary.WinningCommitSha, terminal.Result.Receipt!.CommitSha);
+
+        // The desktop seat drove the workbench up to request_approval: approval before a build was refused by the build gate, the
+        // external harness ran its ratified slice, and the local run waits at approval-gate without a local confirmation.
+        env.Script.Script.ShouldBeFinished();
+        var approvals = env.Script.Results(EngineerSpecialistScript.Workbench + "request_approval");
+        Assert.Equal(2, approvals.Count);
+        IntoChat.OS.Tests.E2E.EngineerJourneyKit.AssertRefused(approvals[0], IntoChat.OS.Tests.E2E.EngineerJourneyKit.Gate.BuildNotRun);
+        IntoChat.OS.Tests.E2E.EngineerJourneyKit.AssertAccepted(approvals[1]);
+        var desktopRuns = env.DesktopOs.Get<IEngineerRuns>(IEngineerRuns.Key(OwnerBrain.Value));
+        var local = await desktopRuns.InspectEngineerRun($"{OwnerBrain.Value}/{IEngineerRuns.EngineerFlow}/run-plane2-e2e-ok", Ct);
+        Assert.Equal("approval-gate", local.CurrentStage);
+        Assert.Null(local.PushedRef);
+        Assert.Null(local.PullRequestUrl);
 
         // 5. Verify real git commit exists in the temp repository and zero remote push occurred.
         var gitShowExit = await RunGitAsync(env.SourceRepoPath, $"cat-file -t {summary.WinningCommitSha}", Ct);
@@ -213,6 +234,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             allowClientCodeSandbox: false,
             consentMode: ComputeConsentMode.ExplicitToggle,
             allowConnectedEngineering: true,
+            $"run-tamper-{tamperMode}",
             Ct);
 
         await env.DesktopWorker.Tick(Ct);
@@ -264,12 +286,15 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         private readonly HttpClient _desktopHttp;
         private readonly HttpClient _liveVerifyHttp;
         private readonly ServiceProvider _cloudServices;
+        private readonly ServiceProvider _desktopServices;
 
         public required TestOS CloudOs { get; init; }
         public required ConnectedComputeRouter CloudRouter { get; init; }
         public required DeviceWorker DesktopWorker { get; init; }
         public required string DesktopMachineId { get; init; }
         public required string SourceRepoPath { get; init; }
+        public required TestOS DesktopOs { get; init; }
+        public required EngineerSpecialistScript Script { get; init; }
         public required RealWorkTreeModifyingHarness Harness { get; init; }
         public required FakeCandidateHost CandidateHost { get; init; }
 
@@ -278,8 +303,10 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             HttpClient cloudHttp,
             HttpClient desktopHttp,
             HttpClient liveVerifyHttp,
-            ServiceProvider cloudServices)
+            ServiceProvider cloudServices,
+            ServiceProvider desktopServices)
         {
+            _desktopServices = desktopServices;
             _tempRoot = tempRoot;
             _cloudHttp = cloudHttp;
             _desktopHttp = desktopHttp;
@@ -292,6 +319,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             bool allowClientCodeSandbox,
             ComputeConsentMode consentMode,
             bool allowConnectedEngineering,
+            string runId,
             CancellationToken ct)
         {
             var tempRoot = Path.Combine(Path.GetTempPath(), $"intochat-plane2-e2e-{Guid.NewGuid():N}");
@@ -336,13 +364,46 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 .AddSingleton<IWorkspaceSandbox>(candidateHost).AddSingleton<WorkspaceSandboxRouter>()
                 .AddSingleton(liveVerifyHttp).AddSingleton<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(new FakeCandidateMcp())
                 .BuildServiceProvider());
-            var localExecutor = new LocalConnectedEngineeringExecutor(
-                workTree,
-                new DeterministicPlanner(),
-                new([new PassingBuildVerifier(), candidateHost]),
-                new EngineeringHarnesses([harness]),
-                UnavailableWorktreeRoslyn.Instance,
-                liveVerifier: liveVerifier);
+            // The desktop runs flow.engineer itself: its seat hands the ratified slice to the external harness, asks for approval too
+            // early once, then commits, builds, verifies live on the candidate host, self-reviews and asks again.
+            var script = new EngineerSpecialistScript(runId)
+                .RunExternalHarness(0, "t1")
+                .Commit(0, "Bumped Demo.Version.")
+                .RequestApproval(0)
+                .Build(0)
+                .VerifyLive(0)
+                .SelfReview(0)
+                .RequestApproval(0)
+                .Done("Demo.Version bumped on the Paired PC.");
+            var desktopServiceCollection = new ServiceCollection();
+            IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.AddTo(desktopServiceCollection);
+            // The PC's own device link: the real link neuron over this PC's credentials, answered by Cloud's link status.
+            desktopServiceCollection.AddSingleton(desktopMachine);
+            desktopServiceCollection.AddSingleton(desktopCreds);
+            desktopServiceCollection.AddSingleton(new CloudClient(new HttpClient(new CircleStatusHandler(desktopMachine.Value)), desktopCreds, TimeProvider.System));
+            var desktopIdentity = new BrainOwnerIdentity(OwnerBrain.Value, OwnerBrain.Value);
+            desktopServiceCollection.AddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(desktopIdentity);
+            desktopServiceCollection.AddSingleton<IWorkTree>(workTree);
+            desktopServiceCollection.AddSingleton<IEngineerPlanner>(new DeterministicPlanner());
+            desktopServiceCollection.AddSingleton<IWorkspaceSandbox>(new PassingBuildVerifier());
+            desktopServiceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
+            desktopServiceCollection.AddSingleton<IEngineeringHarness>(harness);
+            desktopServiceCollection.AddEngineering();
+            new FakeSet().Llm(script.Script).Apply(desktopServiceCollection);
+            var desktopServices = desktopServiceCollection.BuildServiceProvider();
+            var desktopOs = TestOS.Local(o => o.Services = desktopServices);
+            IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.Bind(desktopOs);
+            desktopOs.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
+            desktopOs.RegisterCatalog();
+
+            // The person joined this PC to the brain and allowed connected engineering on it (whatever this test's worker consent says,
+            // the link is what the executor checks before it runs anything for the brain's verified owner).
+            desktopOs.SeedStoredState(
+                new NeuronId(OwnerBrain, "devices.link", "device-link"),
+                JsonSerializer.Serialize(
+                    new DeviceLinkRecord { State = LinkState.Connected, Server = relay.BaseUri.ToString(), DeviceName = "Paired E2E Workstation", AllowConnectedEngineering = allowConnectedEngineering },
+                    JsonSerializerOptions.Web));
+            var localExecutor = new LocalConnectedEngineeringExecutor(desktopOs.Proxies, workTree, desktopMachine, edge: desktopOs.Edge, identity: desktopIdentity);
 
             var desktopOptions = new StaticOptionsMonitor<DevicesOptions>(new DevicesOptions
             {
@@ -386,8 +447,10 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
 
             var cloudOs = TestOS.Local(o => o.Services = cloudServices).Register<EngineerRunsNeuron>();
 
-            return new Plane2E2eClusterPair(tempRoot, cloudHttp, desktopHttp, liveVerifyHttp, cloudServices)
+            return new Plane2E2eClusterPair(tempRoot, cloudHttp, desktopHttp, liveVerifyHttp, cloudServices, desktopServices)
             {
+                DesktopOs = desktopOs,
+                Script = script,
                 CloudOs = cloudOs,
                 CloudRouter = cloudRouter,
                 DesktopWorker = desktopWorker,
@@ -402,6 +465,8 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         {
             DesktopWorker.Dispose();
             await CloudOs.DisposeAsync().ConfigureAwait(false);
+            await DesktopOs.DisposeAsync().ConfigureAwait(false);
+            await _desktopServices.DisposeAsync().ConfigureAwait(false);
             await _cloudServices.DisposeAsync().ConfigureAwait(false);
             _cloudHttp.Dispose();
             _desktopHttp.Dispose();
@@ -504,7 +569,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 "Minimal deterministic Plane 2 edit",
                 "Approved",
                 [],
-                [new EngineerTaskItem("t1", "Update Demo.cs", "Bump version in Flows/Demo.cs", ["Flows/Demo.cs"], [], "Build and live verify pass")]));
+                [new EngineerTaskItem("t1", "Update Demo.cs", "csharp", ["Flows/Demo.cs"], [], "Bump version in Flows/Demo.cs")]));
     }
 
     private sealed class RealWorkTreeModifyingHarness : IEngineeringHarness
@@ -537,6 +602,21 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 CompletedSlices: request.RatifiedPlan.Slices,
                 ProgressEvents: []);
         }
+    }
+
+    // Cloud's answer to the device link's status check: the link is live and not revoked.
+    private sealed class CircleStatusHandler(string machineId) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(request.RequestUri?.AbsolutePath == CircleRoutes.Status
+                ? new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new CircleStatusResponse("circle-owner", "Owner", "owner", false, false, machineId), DeviceWireJson.Default.CircleStatusResponse),
+                        Encoding.UTF8,
+                        "application/json"),
+                }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
     private sealed class PassingBuildVerifier : IWorkspaceSandbox
