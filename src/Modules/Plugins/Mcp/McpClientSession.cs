@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -38,22 +37,8 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
         return endpoint;
     }
 
-    public static bool IsAllowedEndpoint(Uri endpoint)
-    {
-        if (endpoint.Scheme is not ("http" or "https")
-            || !string.IsNullOrEmpty(endpoint.UserInfo)
-            || string.IsNullOrWhiteSpace(endpoint.Host))
-        {
-            return false;
-        }
-
-        if (IPAddress.TryParse(endpoint.DnsSafeHost, out var ip) && !HttpHosts.IsPublicOrLoopback(ip))
-        {
-            return false;
-        }
-
-        return true;
-    }
+    // The shared outbound-endpoint rule; MCP servers may still be plain http on a public host.
+    public static bool IsAllowedEndpoint(Uri endpoint) => HttpHosts.IsAllowedEndpoint(endpoint, requireHttps: false);
 
     public static Dictionary<string, string>? BuildHeaders(string? headerName, string? headerPrefix, string? token)
     {
