@@ -10,57 +10,58 @@ void main() {
     send: (_) async => null,
   );
 
-  testWidgets('an app shell tells its window the status dot and the address to open', (
-    tester,
-  ) async {
-    final reported = <WindowAppStatus>[];
-    const shell = AppShellNode(
-      key: 'muncly-shell',
-      sidebar: null,
-      toolbar: null,
-      inspector: null,
-      transition: '',
-      edgeToEdge: true,
-      windowStatus: 'ok',
-      windowStatusLabel: 'Connected · 14 MCP tool(s)',
-      externalUrl: 'https://mcpdemo-crm.munc.ly',
-      body: TextNode(
-        value: 'crm',
-        tone: 'neutral',
-        tabular: false,
-        mono: false,
-        size: 14,
-      ),
-      automationName: 'Muncly CRM',
-    );
+  testWidgets(
+    'an app shell tells its window the status dot and the address to open',
+    (tester) async {
+      final reported = <WindowAppStatus>[];
+      const shell = AppShellNode(
+        key: 'muncly-shell',
+        sidebar: null,
+        toolbar: null,
+        inspector: null,
+        transition: '',
+        edgeToEdge: true,
+        windowStatus: 'ok',
+        windowStatusLabel: 'Connected · 14 MCP tool(s)',
+        externalUrl: 'https://mcpdemo-crm.munc.ly',
+        body: TextNode(
+          value: 'crm',
+          tone: 'neutral',
+          tabular: false,
+          mono: false,
+          size: 14,
+        ),
+        automationName: 'Muncly CRM',
+      );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: UiTheme.light(null),
-        home: Scaffold(
-          body: WindowStatusScope(
-            onStatus: reported.add,
-            child: NodeRenderer.render(shell, ctx()),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.light(null),
+          home: Scaffold(
+            body: WindowStatusScope(
+              onStatus: reported.add,
+              child: NodeRenderer.render(shell, ctx()),
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(
-      reported.last,
-      const WindowAppStatus(
-        status: 'ok',
-        label: 'Connected · 14 MCP tool(s)',
-        externalUrl: 'https://mcpdemo-crm.munc.ly',
-      ),
-    );
+      expect(
+        reported.last,
+        const WindowAppStatus(
+          status: 'ok',
+          label: 'Connected · 14 MCP tool(s)',
+          externalUrl: 'https://mcpdemo-crm.munc.ly',
+        ),
+      );
 
-    // A view that leaves its window clears what it asked for.
-    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
-    await tester.pump();
-    expect(reported.last, WindowAppStatus.none);
-  });
+      // A view that leaves its window clears what it asked for.
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pump();
+      expect(reported.last, WindowAppStatus.none);
+    },
+  );
 
   testWidgets('a site that refuses framing is one card with Open in browser', (
     tester,

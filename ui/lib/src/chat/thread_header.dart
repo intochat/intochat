@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
+import '../theme/wire_node_values.dart';
 
 /// A messenger thread's header: avatar, name and presence, then a call button
 /// (only where the thread can be called) and the thread's "…" menu.
@@ -30,7 +31,7 @@ class ThreadHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final presenceText = presence?.trim();
-    final online = presenceText == 'online';
+    final online = isOnlinePresence(presenceText);
     return Container(
       key: const ValueKey('thread-header'),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
@@ -155,13 +156,20 @@ class ThreadAvatar extends StatelessWidget {
   final double size;
   final bool online;
 
+  // The first letters of the first and last words (one letter for one word).
   static String initialsOf(String name) {
-    final words = name
-        .replaceAll('@', '')
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
+    final words = <String>[];
+    final current = StringBuffer();
+    for (final rune in name.runes) {
+      final ch = String.fromCharCode(rune);
+      if (ch.trim().isEmpty || rune == 0x40 /* @ */ ) {
+        if (current.isNotEmpty) words.add(current.toString());
+        current.clear();
+      } else {
+        current.write(ch);
+      }
+    }
+    if (current.isNotEmpty) words.add(current.toString());
     if (words.isEmpty) return '?';
     if (words.length == 1) return words.first.substring(0, 1).toUpperCase();
     return (words.first.substring(0, 1) + words.last.substring(0, 1))
@@ -171,8 +179,10 @@ class ThreadAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final isAgent = kind == null || kind == 'agent';
-    final isRoom = kind == 'room' || kind == 'squad';
+    final avatar = parseAvatarKind(kind);
+    final isAgent = avatar == WireAvatarKind.agent;
+    final isRoom =
+        avatar == WireAvatarKind.room || avatar == WireAvatarKind.squad;
     final label = isRoom ? '#' : initialsOf(title);
     final palette = <Color>[
       const Color(0xFF0D9488),

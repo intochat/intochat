@@ -14,6 +14,21 @@ enum UiNodeTone { neutral, accent, done, working, error }
 
 enum WireMessageRole { user, assistant, other }
 
+/// How a thread header draws its avatar (`ChatThreadProps.AvatarKind`).
+enum WireAvatarKind { agent, person, room, squad }
+
+WireAvatarKind parseAvatarKind(String? raw) =>
+    switch (raw?.trim().toLowerCase()) {
+      'person' => WireAvatarKind.person,
+      'room' => WireAvatarKind.room,
+      'squad' => WireAvatarKind.squad,
+      _ => WireAvatarKind.agent,
+    };
+
+/// Whether a thread header's presence line (`ChatThreadProps.Presence`) says
+/// the other side is there now.
+bool isOnlinePresence(String? raw) => raw?.trim().toLowerCase() == 'online';
+
 enum WireAttachmentKind { image, file, voiceNote }
 
 WireAttachmentKind parseAttachmentKind(String? raw) =>
