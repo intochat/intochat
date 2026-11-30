@@ -99,6 +99,68 @@ public sealed class AspireUdsBridgeFacts
         await client.StopAsync(CancellationToken.None);
     }
 
+    // A secret this AppHost holds is masked in whatever shape it is printed: here the bare token, which no pattern matches, in a
+    // command's display name (snapshot stream) and a command failure (request reply), read back through the socket. Console
+    // replies leave through the same AspireBridgeServer.SendAsync; a probe resource has no DCP console backlog to read.
+    [Fact]
+    public async Task UdsBridgeMasksTheLiteralSecretsTheAppHostHoldsInEverythingItSends()
+    {
+        const string token = "Bare-Presence_Token-For-Facts-0123456789abcdefghij";
+        var os = AppHostChainFacts.Compose("local");
+        var probe = new ProbeResource("secret-probe");
+        os.ApplicationBuilder.AddResource(probe)
+            .WithCommand("fail-me", "Fail Me", _ => Task.FromResult(CommandResults.Failure("refused " + token)));
+
+        await using var app = os.ApplicationBuilder.Build();
+        var secrets = app.Services.GetRequiredService<AspireBridgeSecrets>();
+        secrets.Add(token);
+        var endpoint = app.Services.GetRequiredService<AspireBridgeEndpoint>();
+        var notifications = app.Services.GetRequiredService<ResourceNotificationService>();
+        var server = new AspireBridgeServer(endpoint, notifications, app.Services.GetRequiredService<ResourceCommandService>(),
+            app.Services.GetRequiredService<ResourceLoggerService>(), secrets: secrets);
+        var store = new AspireHostStore();
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [AspireBridgeProtocol.SocketPathKey] = endpoint.SocketPath })
+            .Build();
+        var client = new AspireBridgeClient(store, config, new ServiceCollection().BuildServiceProvider());
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await server.StartAsync(cts.Token);
+        await client.StartAsync(cts.Token);
+
+        await notifications.PublishUpdateAsync(probe, state => state with
+        {
+            ResourceType = "Probe",
+            State = new ResourceStateSnapshot(KnownResourceStates.Running, KnownResourceStateStyles.Success),
+            Commands = [new ResourceCommandSnapshot("fail-me", ResourceCommandState.Enabled, "Open " + token, null, null, null, null, null, false)],
+        });
+
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+        while (DateTimeOffset.UtcNow < deadline && !store.Read().Items.Any(i => i.Name == "secret-probe"))
+        {
+            await Task.Delay(50, cts.Token);
+        }
+        var instance = Assert.Single(Assert.Single(store.Read().Items, i => i.Name == "secret-probe").Instances);
+        Assert.Equal("Open " + AspireRedaction.Redacted, Assert.Single(instance.Commands).DisplayName);
+
+        var failed = await client.ExecuteAsync(instance.Id, "fail-me", TimeSpan.FromSeconds(5), cts.Token);
+        Assert.Equal("refused " + AspireRedaction.Redacted, failed.Message);
+
+        await server.StopAsync(CancellationToken.None);
+        await client.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public void BridgeSecretsIgnoreShortValuesAndAreOnePerAppHost()
+    {
+        var services = new ServiceCollection();
+        var secrets = AspireBridgeSecrets.Of(services);
+        Assert.Same(secrets, AspireBridgeSecrets.Of(services));
+        secrets.Add("short");
+        secrets.Add(null);
+        Assert.Equal("a short word", secrets.Mask("a short word"));
+    }
+
     [Fact]
     public void NothingIsRegisteredInPublishMode()
     {

@@ -12,6 +12,12 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.AppHost.Tests.Unit;
 
+// One fact sets INTOCHAT_PRESENCE_TOKEN process-wide, which DevicesHostingExtensions.ResolvePresenceToken falls back to, so
+// this class runs alone rather than beside the hosting facts that resolve a token.
+[CollectionDefinition(nameof(ChildEnvironmentHostingFacts), DisableParallelization = true)]
+public sealed class ChildEnvironmentHostingCollection;
+
+[Collection(nameof(ChildEnvironmentHostingFacts))]
 public sealed class ChildEnvironmentHostingFacts
 {
     private const string PresenceTokenEnvVar = "INTOCHAT_PRESENCE_TOKEN";
@@ -131,6 +137,7 @@ public sealed class ChildEnvironmentHostingFacts
                     Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
 
                     await AssertTokenStaysOutOfTheResourceModel(builder, shellToken);
+                    Assert.Equal(AspireRedaction.Redacted, IntoChat.Aspire.Hosting.AspireBridgeSecrets.Of(builder.Services).Mask(shellToken));
                 }
                 if (!OperatingSystem.IsWindows())
                 {

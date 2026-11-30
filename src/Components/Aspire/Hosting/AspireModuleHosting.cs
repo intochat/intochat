@@ -36,6 +36,7 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
             var socketPath = CreateBridgeSocketPath();
             var endpoint = new AspireBridgeEndpoint(socketPath);
             brain.ApplicationBuilder.Services.TryAddSingleton(endpoint);
+            AspireBridgeSecrets.Of(brain.ApplicationBuilder.Services);
             brain.ApplicationBuilder.Services.AddHostedService<AspireBridgeServer>();
             brain.AddProjection(new BridgeSocket(socketPath));
         }

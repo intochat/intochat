@@ -19,7 +19,8 @@ internal sealed class AspireBridgeServer(
     ResourceNotificationService notifications,
     ResourceCommandService commands,
     ResourceLoggerService loggers,
-    ILogger<AspireBridgeServer>? logger = null)
+    ILogger<AspireBridgeServer>? logger = null,
+    AspireBridgeSecrets? secrets = null)
     : BackgroundService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -123,12 +124,12 @@ internal sealed class AspireBridgeServer(
 
                     case "command":
                         var cmdReply = await RunCommandAsync(call.InstanceId ?? "", call.Command ?? "", ct).ConfigureAwait(false);
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(cmdReply, JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                        await SendAsync(writer, cmdReply, ct).ConfigureAwait(false);
                         break;
 
                     case "console":
                         var lines = await ReadConsoleTailAsync(call.InstanceId ?? "", call.Tail, ct).ConfigureAwait(false);
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(new BridgeConsoleReply(lines), JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                        await SendAsync(writer, new BridgeConsoleReply(lines), ct).ConfigureAwait(false);
                         break;
                 }
             }
@@ -153,12 +154,12 @@ internal sealed class AspireBridgeServer(
         {
             foreach (var snapshot in _latest.Values)
             {
-                await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                await SendAsync(writer, snapshot, ct).ConfigureAwait(false);
             }
 
             await foreach (var snapshot in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                await SendAsync(writer, snapshot, ct).ConfigureAwait(false);
             }
         }
         finally
@@ -166,6 +167,13 @@ internal sealed class AspireBridgeServer(
             _subscribers.TryRemove(id, out _);
             channel.Writer.TryComplete();
         }
+    }
+
+    // The only write to the socket: every reply leaves as JSON with each literal secret this AppHost holds replaced.
+    private Task SendAsync<T>(StreamWriter writer, T reply, CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(reply, JsonOptions);
+        return writer.WriteLineAsync((secrets?.Mask(json) ?? json).AsMemory(), ct);
     }
 
     private async Task<BridgeCommandReply> RunCommandAsync(string instanceId, string commandName, CancellationToken ct)

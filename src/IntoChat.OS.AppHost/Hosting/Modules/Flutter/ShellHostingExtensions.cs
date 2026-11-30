@@ -7,6 +7,7 @@ using DigitalBrain.Log;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
+using IntoChat.Aspire.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -125,6 +126,8 @@ public static class ShellHostingExtensions
             }
 
             var appHost = brain.ApplicationBuilder;
+            // The Aspire bridge masks this literal value in everything it sends a kernel, whatever shape it is printed in.
+            AspireBridgeSecrets.Of(appHost.Services).Add(_presenceToken);
             var packageRoot = ResolveFlutterWorkingDirectory(appHost.AppHostDirectory, options.WorkingDirectory);
             if (!Directory.Exists(packageRoot)
                 || !File.Exists(Path.Combine(packageRoot, "pubspec.yaml")))
@@ -233,8 +236,10 @@ public static class ShellHostingExtensions
             _flutterHost = host;
         }
 
-        // One JSON file per run holding {"INTOCHAT_PRESENCE_TOKEN": token}, in a fresh directory under the user's temp folder
-        // (0700 directory and 0600 file on Unix) removed when the AppHost stops. Run mode only: a manifest carries no token.
+        // One JSON file per run holding {"INTOCHAT_PRESENCE_TOKEN": token}, in a fresh directory under the user's temp folder,
+        // removed when the AppHost stops. Run mode only: a manifest carries no token. On Unix the directory is 0700 and the
+        // file 0600. On Windows nothing is set here: the file relies on the per-user %TEMP% ACL (the user, SYSTEM and
+        // Administrators only), which the new directory and file inherit.
         private string? PresenceDefinesArg(IDistributedApplicationBuilder appHost)
         {
             if (!appHost.ExecutionContext.IsRunMode) { return null; }
