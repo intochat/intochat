@@ -152,33 +152,33 @@ public sealed class AuthorityShadowFacts
         new("person-acts", "member via app.settings", false, false, null),
         new("person-acts", "owner of another brain, in it", true, true, null),
 
-        // PostureInterruptByOwner.IsOwner (Stop Ino and Resume): old surfaces app.settings, settings.general and app.ino.
-        new("posture-interrupt", "owner direct", true, true, null),
-        new("posture-interrupt", "owner via app.settings", true, true, null),
-        new("posture-interrupt", "owner via settings.general", true, true, null),
-        new("posture-interrupt", "owner via app.ino", true, true, null),
-        new("posture-interrupt", "owner via app.files", false, true, UnionOfSurfaces),
-        new("posture-interrupt", "owner via a plain neuron", false, false, null),
-        new("posture-interrupt", "member direct", false, false, null),
-        new("posture-interrupt", "agent for the owner", false, false, null),
-        new("posture-interrupt", "agent for the owner via app.ino", false, false, null),
-        new("posture-interrupt", "app for the owner", false, false, null),
-        new("posture-interrupt", "foreign person", false, false, null),
-        new("posture-interrupt", "delegated engineer flow", false, false, null),
-        new("posture-interrupt", "delegated connected engineering", false, false, null),
-        new("posture-interrupt", "delegated code block", false, false, null),
-        new("posture-interrupt", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
-        new("posture-interrupt", "cli, member's session", false, false, null),
-        new("posture-interrupt", "script app, owner's session", false, false, null),
-        new("posture-interrupt", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
-        new("posture-interrupt", "owner relayed inside without a neuron", true, false, StandingOnlyFromDecide),
-        new("posture-interrupt", "owner direct, sent on inside without a hop", true, false, InsideWithoutSender),
-        new("posture-interrupt", "owner via app.settings, then sent on by another neuron without a hop", true, false, InsideWithoutSender),
-        new("posture-interrupt", "guest on its own brain", false, false, null),
-        new("posture-interrupt", "member via app.settings", false, false, null),
-        new("posture-interrupt", "owner of another brain, in it", false, false, null),
-        new("posture-interrupt", "unattended run (scheduler)", false, false, null),
-        new("posture-interrupt", "module", false, false, null),
+        // InterruptByOwner.IsOwner (Stop Ino and Resume): old surfaces app.settings, settings.general and app.ino.
+        new("interrupt", "owner direct", true, true, null),
+        new("interrupt", "owner via app.settings", true, true, null),
+        new("interrupt", "owner via settings.general", true, true, null),
+        new("interrupt", "owner via app.ino", true, true, null),
+        new("interrupt", "owner via app.files", false, true, UnionOfSurfaces),
+        new("interrupt", "owner via a plain neuron", false, false, null),
+        new("interrupt", "member direct", false, false, null),
+        new("interrupt", "agent for the owner", false, false, null),
+        new("interrupt", "agent for the owner via app.ino", false, false, null),
+        new("interrupt", "app for the owner", false, false, null),
+        new("interrupt", "foreign person", false, false, null),
+        new("interrupt", "delegated engineer flow", false, false, null),
+        new("interrupt", "delegated connected engineering", false, false, null),
+        new("interrupt", "delegated code block", false, false, null),
+        new("interrupt", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
+        new("interrupt", "cli, member's session", false, false, null),
+        new("interrupt", "script app, owner's session", false, false, null),
+        new("interrupt", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
+        new("interrupt", "owner relayed inside without a neuron", true, false, StandingOnlyFromDecide),
+        new("interrupt", "owner direct, sent on inside without a hop", true, false, InsideWithoutSender),
+        new("interrupt", "owner via app.settings, then sent on by another neuron without a hop", true, false, InsideWithoutSender),
+        new("interrupt", "guest on its own brain", false, false, null),
+        new("interrupt", "member via app.settings", false, false, null),
+        new("interrupt", "owner of another brain, in it", false, false, null),
+        new("interrupt", "unattended run (scheduler)", false, false, null),
+        new("interrupt", "module", false, false, null),
 
         // FriendRelay.Require, owner part (a person's relay neuron calling another brain's door for its owner).
         new("friend-relay", "owner via app.files then the shared-with-me relay", true, true, null),
@@ -251,8 +251,8 @@ public sealed class AuthorityShadowFacts
         {
             case "person-acts":
                 return (await PersonActs.Admits(caller, owners) is not null, caller.IsOwnerAct(OwnerActs.Share));
-            case "posture-interrupt":
-                return (await PostureInterruptByOwner.IsOwner(caller, Brain, owners), PostureInterruptByOwner.Shadow(caller, Brain));
+            case "interrupt":
+                return (await InterruptByOwner.IsOwner(caller, Brain, owners), InterruptByOwner.Shadow(caller, Brain));
             case "friend-relay":
                 bool admitted;
                 try
@@ -327,12 +327,12 @@ public sealed class AuthorityShadowFacts
         var edge = EdgeAuthority_Of();
         var scheduler = edge.Scheduler(Brain);
         Assert.IsType<Agency.Platform>(scheduler.Agency);
-        Assert.False(scheduler.IsOwnerAct(OwnerActs.PostureInterrupt));
+        Assert.False(scheduler.IsOwnerAct(OwnerActs.Interrupt));
         // The cli's own run, resumed later, is not the cli the owner was present on: it reaches a neuron as a hop, delegated.
         var cli = Stood(edge.App(ShippedGrants.CliApp, Ada, Brain), Membership(Ada, MemberRole.Owner), presentEdgeApp: true);
         var resumed = TestCallers.Hop(cli, At("flow.code-orchestration", "run-1"), typeof(PlainNeuron));
         Assert.False(resumed.IsOwnerPresent);
-        Assert.False(resumed.IsOwnerAct(OwnerActs.PostureInterrupt));
+        Assert.False(resumed.IsOwnerAct(OwnerActs.Interrupt));
     }
 
     // ---- Standing never comes from outside: sandbox and relay ----

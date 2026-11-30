@@ -31,11 +31,11 @@ internal sealed record InterruptByOwner(bool Guarded, string CallerTrust, bool C
         return AuthorityShadow.Compare(ShadowSite, owner, Shadow(caller, brain), caller, logger);
     }
 
-    public const string ShadowSite = "ai.context-posture-interrupt";
+    public const string ShadowSite = "ai.context-interrupt";
 
-    // The stamped predicate this check will become: the owner's act, in the brain whose posture it is.
+    // The stamped predicate this check will become: the owner's act, in the brain whose context it is.
     public static bool Shadow(Caller? caller, DigitalBrain.BrainId brain)
-        => caller is not null && caller.Brain == brain && caller.IsOwnerAct(OwnerActs.PostureInterrupt);
+        => caller is not null && caller.Brain == brain && caller.IsOwnerAct(OwnerActs.Interrupt);
 
     private static async Task<bool> Owns(Caller? caller, DigitalBrain.BrainId brain, IBrainOwners? owners)
     {

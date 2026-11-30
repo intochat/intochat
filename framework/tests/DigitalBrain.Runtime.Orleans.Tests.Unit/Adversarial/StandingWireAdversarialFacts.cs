@@ -54,14 +54,14 @@ public sealed class StandingWireAdversarialFacts
             Agency = CallerWire.AgencyDelegated,
             AgencyName = "flow.engineer",
             AgencyOwnerPresentOrigin = true,
-            AgencyActs = ["ai.posture-interrupt"],
+            AgencyActs = ["ai.context-interrupt"],
         };
 
         var seen = await ThroughFilter(wire, sourceGrainId: null);
 
         Assert.Equal(Standing.None, seen.Standing);
         Assert.IsType<Agency.Direct>(seen.Agency);
-        Assert.False(seen.IsOwnerAct("ai.posture-interrupt"));
+        Assert.False(seen.IsOwnerAct("ai.context-interrupt"));
     }
 
     [Fact]
