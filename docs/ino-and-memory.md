@@ -48,7 +48,7 @@ Ino lists ten contexts, each under the key `context/` plus a name. Besides `work
 
 Before each turn the agent reads every listed context. A context that is missing or fails is skipped; the turn still runs. Untagged entries reach the model as knowledge.
 
-An entry tagged as an interrupt stops the turn before it starts, but only when you or the platform wrote it. An interrupt written by an app or by the model is stored and not acted on; in `security.posture` it is refused.
+An entry tagged as an interrupt stops the turn before it starts, but only when the brain's owner or the platform wrote it. In every context, a person who does not own the brain (someone who shares a room with you, or your own account from another brain) is refused when they raise, overwrite or clear one. An interrupt written by an app or by the model is stored and not acted on; in `security.posture` it is refused.
 
 ## Specialists and squads
 
