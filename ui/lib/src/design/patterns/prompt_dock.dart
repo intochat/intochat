@@ -1,12 +1,13 @@
 // Ported from the design prototype (E:\intochat\design, packages/ui). Copied, not depended on.
 import 'package:flutter/widgets.dart';
+
+import '../../primitives/display_primitives.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
 import '../../theme/ui_shadows.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
-import 'controls.dart';
 import '../keys.dart';
 
 

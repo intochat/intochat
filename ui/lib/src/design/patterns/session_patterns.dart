@@ -6,7 +6,7 @@ import '../../theme/ui_colors.dart';
 import '../../theme/ui_shadows.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
-import 'controls.dart';
+import '../../primitives/display_primitives.dart';
 
 /// One thread in the chat sidebar: a 32 px row (44 with a preview line), the
 /// active one raised as a card. Status is an icon, never a dot.

@@ -8,6 +8,7 @@ import '../../theme/ui_colors.dart';
 import '../../theme/ui_shadows.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
+import '../../primitives/display_primitives.dart';
 import '../keys.dart';
 class UiBtn extends StatefulWidget {
   const UiBtn({
@@ -151,40 +152,6 @@ class UiPatternField extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-/// "Working": a loader that spins while a session or app is busy.
-
-class WorkingSpinner extends StatefulWidget {
-  const WorkingSpinner({super.key, this.size = 14, this.color});
-
-  final double size;
-  final Color? color;
-
-  @override
-  State<WorkingSpinner> createState() => _WorkingSpinnerState();
-}
-
-class _WorkingSpinnerState extends State<WorkingSpinner> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-    ..repeat();
-
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final icon = Icon(
-      LucideIcons.loaderCircle,
-      size: widget.size,
-      color: widget.color ?? UiColors.of(context).textMuted,
-    );
-    if (MediaQuery.disableAnimationsOf(context)) return icon;
-    return RotationTransition(turns: _a, child: icon);
   }
 }
 
