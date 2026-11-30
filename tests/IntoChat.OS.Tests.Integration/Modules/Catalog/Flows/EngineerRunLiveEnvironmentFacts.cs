@@ -20,13 +20,6 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
 
     public void Dispose() => _kit.Dispose();
 
-    // The product's own verifier with nothing configured: no candidate host and no live endpoint. Its answer is the real one.
-    private static EngineerLiveReport NoEnvironment()
-    {
-        using var verifier = new EngineerLiveVerifier();
-        return verifier.VerifyLiveAsync(Path.GetTempPath(), "goal", ["code/Calculator.cs"], Ct).GetAwaiter().GetResult();
-    }
-
     // The seat's first turn: it implements, finds no live environment, is refused approval and ends.
     private static EngineerSpecialistScript FindsNoEnvironment(string runKey)
         => new EngineerSpecialistScript(runKey)
@@ -41,7 +34,7 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
     {
         var (_, _, workTree) = _kit.CreateRepository("wait-" + kind);
         var build = new EngineerRunsKit.CountingBuildVerifier();
-        var live = new EngineerRunsKit.ScriptedLiveVerifier { Answer = NoEnvironment };
+        var live = new EngineerRunsKit.ScriptedLiveVerifier { Answer = EngineerRunsKit.NoEnvironment };
         var specialist = FindsNoEnvironment("live01");
         await using var fixture = new EngineerRunsKit.Fixture(workTree, build, live, specialist);
         await using var runtime = await fixture.Start(kind, Ct);
@@ -51,12 +44,11 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
 
         var started = await runs.StartEngineerRun(new EngineerDelegationRequest(RepoSlug: "os", Goal: "Add Multiply to Calculator", RunId: "live01"), Ct);
         Assert.True(started.Ok, started.SummaryText);
-        var waiting = await LiveWait(runtime, flows, started.FlowId, specialist);
+        var waiting = await EngineerRunsKit.LiveWait(runtime, flows, started.FlowId, specialist);
 
         // The seat read that live-verify waits, and its approval was refused by the live gate. Nothing was skipped, nobody was asked.
         Assert.StartsWith("live-verify waits on candidate 0", Note(Assert.Single(specialist.Results(VerifyLive))), StringComparison.Ordinal);
         Assert.Contains("live verification has not run for the head commit", Assert.Single(specialist.Results(RequestApproval)), StringComparison.Ordinal);
-        Assert.True(waiting is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, WaitingFor: WaitReason.External }, EngineerRunsKit.Describe(waiting, specialist));
         Assert.Equal($"engineer:seats:live01", waiting.ConfirmationPlanId);
         Assert.DoesNotContain(EngineerFlow.Work, waiting.Done);
         Assert.Equal(1, live.Calls);
@@ -90,7 +82,7 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
     {
         var (_, _, workTree) = _kit.CreateRepository("recheck");
         var build = new EngineerRunsKit.CountingBuildVerifier();
-        var live = new EngineerRunsKit.ScriptedLiveVerifier { Answer = NoEnvironment };
+        var live = new EngineerRunsKit.ScriptedLiveVerifier { Answer = EngineerRunsKit.NoEnvironment };
         var specialist = FindsNoEnvironment("live02")
             // First recheck: still nothing to check against.
             .VerifyLive(0).RequestApproval(0).Done("Still no live environment.")
@@ -103,13 +95,13 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
         var flows = runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value));
 
         var started = await runs.StartEngineerRun(new EngineerDelegationRequest(RepoSlug: "os", Goal: "Add Multiply to Calculator", RunId: "live02"), Ct);
-        await LiveWait(runtime, flows, started.FlowId, specialist);
+        await EngineerRunsKit.LiveWait(runtime, flows, started.FlowId, specialist);
         var firstSeatRun = (await EngineerRunsKit.Run(runtime, started.FlowId)).SeatRunIds[0];
 
         // The wait runs out: the seat is said to again, still finds nothing, and the run waits again with the gate closed.
-        await Recheck(runtime);
+        await EngineerRunsKit.Recheck(runtime);
         await FlowTypeFacts.Eventually(() => flows.Read(started.FlowId, Ct), _ => specialist.Results(RequestApproval).Count >= 2);
-        await LiveWait(runtime, flows, started.FlowId, specialist, waits: 2);
+        await EngineerRunsKit.LiveWait(runtime, flows, started.FlowId, specialist, waits: 2);
         Assert.Equal(2, live.Calls);
         var rechecked = await EngineerRunsKit.Run(runtime, started.FlowId);
         Assert.NotEqual(firstSeatRun, rechecked.SeatRunIds[0]);
@@ -119,7 +111,7 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
 
         // The environment answers at the next recheck: the same commit is live-verified and offered, without building again.
         live.Answer = EngineerRunsKit.ScriptedLiveVerifier.Green;
-        await Recheck(runtime);
+        await EngineerRunsKit.Recheck(runtime);
         var atGate = await EngineerRunsKit.Settled(flows, started.FlowId);
         Assert.True(atGate is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate }, EngineerRunsKit.Describe(atGate, specialist));
         specialist.Script.ShouldBeFinished();
@@ -160,27 +152,6 @@ public sealed class EngineerRunLiveEnvironmentFacts : IDisposable
         Assert.Contains("live verification failed for the head commit", Assert.Single(specialist.Results(RequestApproval)), StringComparison.Ordinal);
         Assert.Equal(1, live.Calls);
         Assert.Empty((await EngineerRunsKit.Inbox(runtime).Read()).Pending);
-    }
-
-    // The run waits on work for a live environment once the seats ended: the flow says so with a repeated step, the waits-th time.
-    private static async Task<FlowView> LiveWait(INeuronRuntime runtime, IFlows flows, string flowId, EngineerSpecialistScript specialist, int waits = 1)
-    {
-        await FlowTypeFacts.Eventually(() => flows.Read(flowId, Ct), _ => LiveWaitSteps(runtime, flowId).GetAwaiter().GetResult() >= waits);
-        var view = await flows.Read(flowId, Ct);
-        Assert.True(view is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work }, EngineerRunsKit.Describe(view!, specialist));
-        return view!;
-    }
-
-    private static async Task<int> LiveWaitSteps(INeuronRuntime runtime, string flowId)
-        => (await runtime.Signals<FlowStep>(FlowTypeFacts.Id(flowId), Ct))
-            .Count(static step => step is { Step: EngineerFlow.Work, Outcome: StepOutcome.Repeated } && (step.Detail ?? "").StartsWith("live-verify waits:", StringComparison.Ordinal) && (step.Detail ?? "").Contains("nothing was skipped", StringComparison.Ordinal));
-
-    // The index shows the wait before the flow's turn has finished its own calls; the clock jumps past the TestOS call timeout, so
-    // let that turn end first or its in-flight call times out and fails the run.
-    private static async Task Recheck(INeuronRuntime runtime)
-    {
-        await runtime.Idle();
-        await runtime.Elapse(EngineerFlow.LiveEnvironmentRecheck + TimeSpan.FromMinutes(1), Ct);
     }
 
     // The workbench view's note, as the model read it.

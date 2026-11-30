@@ -199,7 +199,7 @@ public sealed class EngineerFlowSelfReviewFacts : IDisposable
     }
 
     private EngineerRunsKit.Fixture Fixture(NeuronRuntimeKind kind, string name, EngineerSpecialistScript specialist, ILiveVerifier live, IWorkspaceSandbox? build = null)
-        => new(CreateWorkTree(name + "-" + kind), build ?? new CountingBuildVerifier(), live, specialist);
+        => new(CreateWorkTree(name + "-" + kind), build ?? new CountingBuildVerifier(), live, specialist, new WorkerPlanner());
 
     private static async Task<StartedRun> Begin(INeuronRuntime runtime, EngineerSpecialistScript specialist)
     {
@@ -240,6 +240,14 @@ public sealed class EngineerFlowSelfReviewFacts : IDisposable
         var workTree = new WorkTreeService(options: new WorkTreeOptions { HomeDirectory = home, VerifyFormatting = false });
         workTree.RegisterRepository(new RegisteredRepository("os", checkout, DefaultBaseBranch: "main"));
         return workTree;
+    }
+
+    // One slice that owns code/Worker.cs: the specialist's writes are confined to it.
+    private sealed class WorkerPlanner : IEngineerPlanner
+    {
+        public Task<EngineerTaskPlan> PlanAsync(string repositoryId, string goal, IReadOnlyList<string> allowedExtensions, int maxChangedFiles, CancellationToken ct = default)
+            => Task.FromResult(new EngineerTaskPlan(goal, "Update Worker.cs cleanly.", "Approved.", [],
+                [new("t1", "Update Worker", "csharp", [Path], [], "Add Execute method to Worker.")]));
     }
 
     private sealed class CountingBuildVerifier : IWorkspaceSandbox

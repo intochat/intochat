@@ -176,6 +176,52 @@ internal sealed class EngineerRunsKit : IDisposable
                 || v is { Status: FlowStatus.Waiting, WaitingStep: not null and not EngineerFlow.Work }
                 || v is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, ConfirmationPlanId: { } plan } && plan.StartsWith("plan:ratify:", StringComparison.Ordinal));
 
+    // The product's own verifier asked with nothing to check against: no candidate host and no live endpoint. Its answer is the real one.
+    public static EngineerLiveReport NoEnvironment()
+    {
+        using var verifier = new EngineerLiveVerifier();
+        return verifier.VerifyLiveAsync(Path.GetTempPath(), "goal", ["code/Calculator.cs"], TestContext.Current.CancellationToken).GetAwaiter().GetResult();
+    }
+
+    // The run waits on work for a live environment once its seats ended: the flow says so with a repeated step, the waits-th time.
+    public static async Task<FlowView> LiveWait(INeuronRuntime runtime, IFlows flows, string flowId, EngineerSpecialistScript specialist, int waits = 1)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await FlowTypeFacts.Eventually(() => flows.Read(flowId, ct), _ => LiveWaitSteps(runtime, flowId).GetAwaiter().GetResult() >= waits);
+        var view = (await flows.Read(flowId, ct))!;
+        Assert.True(view is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.Work, WaitingFor: WaitReason.External }, Describe(view, specialist));
+        return view;
+    }
+
+    private static async Task<int> LiveWaitSteps(INeuronRuntime runtime, string flowId)
+        => (await runtime.Signals<FlowStep>(FlowTypeFacts.Id(flowId), TestContext.Current.CancellationToken))
+            .Count(static step => step is { Step: EngineerFlow.Work, Outcome: StepOutcome.Repeated }
+                && (step.Detail ?? "").StartsWith("live-verify waits:", StringComparison.Ordinal)
+                && (step.Detail ?? "").Contains("nothing was skipped", StringComparison.Ordinal));
+
+    // The live recheck is a reminder of the flow; only the in-memory runtime's clock can be moved past it in a test. The index shows
+    // the wait before the flow's turn has finished its own calls, so let that turn end first or its in-flight call times out.
+    public static async Task Recheck(INeuronRuntime runtime)
+    {
+        await runtime.Idle();
+        await runtime.Elapse(EngineerFlow.LiveEnvironmentRecheck + TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+    }
+
+    // The happy path for one candidate of another run, on the same script: seats of runs started one after another take their
+    // turns in order.
+    public static EngineerSpecialistScript ThenImplementsMultiply(EngineerSpecialistScript script, string runKey)
+    {
+        const string path = "code/Calculator.cs";
+        return script
+            .Call(EngineerSpecialistScript.Worktree + "write_file", new { key = runKey, candidate = 0, path, content = Multiply(0) })
+            .Call(EngineerSpecialistScript.Workbench + "commit", new { key = runKey, candidate = 0, summary = "Added Multiply." })
+            .Call(EngineerSpecialistScript.Workbench + "build", new { key = runKey, candidate = 0 })
+            .Call(EngineerSpecialistScript.Workbench + "verify_live", new { key = runKey, candidate = 0 })
+            .Call(EngineerSpecialistScript.Workbench + "self_review", new { key = runKey, candidate = 0 })
+            .Call(EngineerSpecialistScript.Workbench + "request_approval", new { key = runKey, candidate = 0 })
+            .Done("Added Multiply.");
+    }
+
     // The run's persisted state, as the flow saved it.
     public static async Task<EngineerRun> Run(INeuronRuntime runtime, string flowId)
         => JsonSerializer.Deserialize<EngineerRun>((await runtime.Get<IFlowStarter>(FlowTypeFacts.Id(flowId)).Head()).InnerJson, EngineerFlow.Json)!;
@@ -185,6 +231,12 @@ internal sealed class EngineerRunsKit : IDisposable
 
     public static async Task<ConfirmationPlan> Plan(INeuronRuntime runtime, string planId)
         => Assert.Single((await Inbox(runtime).Read()).Pending, pending => pending.PlanId == planId).Plan;
+
+    // A run that ended: completed, cancelled, or failed with its reason.
+    public static Task<FlowView> Ended(IFlows flows, string flowId)
+        => FlowTypeFacts.Eventually(
+            () => flows.Read(flowId, TestContext.Current.CancellationToken),
+            static v => v is { Status: FlowStatus.Failed, Detail.Length: > 0 } or { Status: FlowStatus.Completed or FlowStatus.Cancelled });
 
     // What a failed assertion says about the run: where the flow stands and what each scripted call answered.
     public static string Describe(FlowView view, EngineerSpecialistScript? specialist = null)
