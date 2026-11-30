@@ -97,13 +97,14 @@ public sealed class McpServersBootstrapFacts
     public async Task ConfiguredServersConnectAtStart()
     {
         await using var endpoint = await LoopbackMcpEndpoint.StartAsync(Ct);
-        await using var os = TestOS.Local().Register(typeof(McpModule).Assembly);
-        using var lifetime = new ManualLifetime();
-
+        // The endpoint is on loopback, so the kernel is one on the person's own machine.
         var services = new ServiceCollection()
             .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
+            .AddSingleton(McpTransport.Vetted(allowLoopback: true))
             .BuildServiceProvider();
         await using var _ = services;
+        await using var os = TestOS.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);
+        using var lifetime = new ManualLifetime();
 
         var options = Options.Create(new McpModuleOptions
         {
@@ -259,6 +260,8 @@ public sealed class McpServersBootstrapFacts
             .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
             .AddSingleton<DigitalBrain.Capabilities.Connections.Sealing.ISecretSealer>(sealer)
             .AddSingleton<IReadOnlyList<DigitalBrain.Capabilities.Connections.Connectors.ConnectorDefinition>>([McpModule.Connector])
+            // The endpoint is on loopback, so the kernel is one on the person's own machine.
+            .AddSingleton(McpTransport.Vetted(allowLoopback: true))
             .BuildServiceProvider();
         await using var _ = services;
 

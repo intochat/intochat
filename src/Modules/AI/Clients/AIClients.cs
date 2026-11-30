@@ -100,7 +100,11 @@ internal static class AIClients
         {
             var configuration = services.GetService<IConfiguration>();
             ModelCatalog.ApplyTopologyDefaults(options, configuration);
-            options.LoopbackReachable = configuration is not null && BindPolicy.IsLocal(configuration);
+            // Without a configuration the flag keeps its value: false unless the host set it.
+            if (configuration is not null)
+            {
+                options.LoopbackReachable = BindPolicy.IsLocal(configuration);
+            }
         }
     }
 
