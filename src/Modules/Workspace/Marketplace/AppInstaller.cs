@@ -284,15 +284,6 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         return AppInstallOutcome.Installed(name);
     }
 
-    public async Task<MarketplaceEntry> Entry(MarketplaceListing listing, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(listing);
-        var scope = BrainScope.CurrentId();
-        if (listing.Source.Scope() == scope) { return new(listing, true, false); }
-        var local = await AppIn(scope, listing.Name).Read().WaitAsync(ct);
-        return CatalogEntry.FromListing(listing, local, scope).ToMarketplaceEntry();
-    }
-
     // The published bundle a source holds: a person's brain or the shipped catalog.
     public async Task<AppBundle> Bundle(AppSource source, string publisher, string name, CancellationToken ct)
     {

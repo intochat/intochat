@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Http.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Confirmation;
@@ -9,7 +7,6 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
-using IntoChat.OS.Modules.Apps;
 using Orleans.Runtime;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Policies;
@@ -17,29 +14,19 @@ namespace IntoChat.OS.Kernel.Tests.E2E.Policies;
 [Collection(nameof(ProductHostCollection))]
 public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
 {
-    private const string WeeklyThreeHundredRow =
-        """{"action":"charges.charge","measure":"Sum","window":"Week","limit":300,"condition":null}""";
-
     private const string ExpectedRuleText =
         "Allow at most 300 USD of charges per week";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task TheWeeklyCapPromiseHoldsFromSentenceToRefusedCharge()
+    public async Task TheWeeklyCapPromiseHoldsFromProposalToRefusedCharge()
     {
         var brain = fixture.NewBrain("weeklycap");
         using var stamp = StampPerson(brain);
-        fixture.EnqueuePolicyReply(WeeklyThreeHundredRow);
 
-        // 1. POST /policies "do not spend more than $300 this week" -> 200 Pending with Text "Allow at most 300 USD of charges per week"
-        using var postResponse = await fixture.Http.PostAsJsonAsync(
-            $"/brains/{brain}/policies",
-            new PoliciesEndpoints.TextRequest("do not spend more than $300 this week"),
-            Ct);
-        Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
-        var outcome = await postResponse.Content.ReadFromJsonAsync<ProposalOutcome>(Ct);
-        Assert.NotNull(outcome);
+        // 1. The person proposes the weekly cap -> Pending with Text "Allow at most 300 USD of charges per week"
+        var outcome = await ProposeWeeklyCapAsync(brain);
         Assert.Equal(ProposalStatus.Pending, outcome.Status);
         Assert.Equal(ExpectedRuleText, outcome.Text);
         Assert.NotNull(outcome.RuleId);
@@ -55,7 +42,7 @@ public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
         RequestContext.Set(KernelInvocationSink.CallerKey, "");
         await inbox.Resolve(pending.PlanId, approve: true);
 
-        // 3. GET /policies shows the rule
+        // 3. The policies neuron lists the adopted rule
         await Until(async () => (await GetPoliciesAsync(brain)).Count == 1, Ct);
         var adopted = Assert.Single(await GetPoliciesAsync(brain));
         Assert.Equal(outcome.RuleId, adopted.Id);
@@ -70,9 +57,8 @@ public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
         var violation = await Assert.ThrowsAsync<RuleViolationException>(() => charges.Charge(20m, Ct));
         Assert.Contains(ExpectedRuleText, violation.Message, StringComparison.Ordinal);
 
-        // 5. DELETE /policies/{id} -> Charge(20) succeeds
-        using var deleteResponse = await fixture.Http.DeleteAsync($"/brains/{brain}/policies/{outcome.RuleId}", Ct);
-        Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
+        // 5. Retiring the rule -> Charge(20) succeeds
+        await Policies(brain).Retire(outcome.RuleId, Ct);
         Assert.Empty(await GetPoliciesAsync(brain));
 
         Assert.Equal(4, await charges.Charge(20m, Ct));
@@ -83,15 +69,8 @@ public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
     {
         var brain = fixture.NewBrain("deniedcap");
         using var stamp = StampPerson(brain);
-        fixture.EnqueuePolicyReply(WeeklyThreeHundredRow);
 
-        using var postResponse = await fixture.Http.PostAsJsonAsync(
-            $"/brains/{brain}/policies",
-            new PoliciesEndpoints.TextRequest("do not spend more than $300 this week"),
-            Ct);
-        Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
-        var outcome = await postResponse.Content.ReadFromJsonAsync<ProposalOutcome>(Ct);
-        Assert.NotNull(outcome);
+        var outcome = await ProposeWeeklyCapAsync(brain);
         Assert.Equal(ProposalStatus.Pending, outcome.Status);
         Assert.NotNull(outcome.PlanId);
 
@@ -111,47 +90,36 @@ public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
     }
 
     [Fact]
-    public async Task AnAppCanNeitherProposeNorRetireAPromise()
+    public async Task AnAppCanNeitherAdoptNorRetireAPromise()
     {
         var brain = fixture.NewBrain("appcap");
-        using var stamp = StampPerson(brain);
-        fixture.EnqueuePolicyReply(WeeklyThreeHundredRow);
-
-        using var postResponse = await fixture.Http.PostAsJsonAsync(
-            $"/brains/{brain}/policies",
-            new PoliciesEndpoints.TextRequest("do not spend more than $300 this week"),
-            Ct);
-        Assert.Equal(HttpStatusCode.OK, postResponse.StatusCode);
-        var outcome = await postResponse.Content.ReadFromJsonAsync<ProposalOutcome>(Ct);
-        Assert.NotNull(outcome);
-
-        var inbox = ConfirmationInbox(brain);
-        await Until(async () => (await inbox.Read()).Pending.Length == 1, Ct);
-        RequestContext.Set(KernelInvocationSink.CallerKey, "");
-        await inbox.Resolve(outcome.PlanId!, approve: true);
-        await Until(async () => (await GetPoliciesAsync(brain)).Count == 1, Ct);
-
-        // An app through the app proxy cannot retire the person's cap...
-        using var appDelete = new HttpRequestMessage(HttpMethod.Delete, $"/brains/{brain}/policies/{outcome.RuleId}");
-        appDelete.Headers.Add(ProductHostFixture.AppCallerHeader, IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), "spender").Key);
-        using var deleteResponse = await fixture.Http.SendAsync(appDelete, Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, deleteResponse.StatusCode);
-        Assert.Single(await GetPoliciesAsync(brain));
-
-        // ...nor propose one in the person's name.
-        using var appPost = new HttpRequestMessage(HttpMethod.Post, $"/brains/{brain}/policies")
+        using (StampPerson(brain))
         {
-            Content = JsonContent.Create(new PoliciesEndpoints.TextRequest("allow unlimited spending")),
-        };
-        appPost.Headers.Add(ProductHostFixture.AppCallerHeader, IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), "spender").Key);
-        using var appPostResponse = await fixture.Http.SendAsync(appPost, Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, appPostResponse.StatusCode);
-        await Until(async () => (await inbox.Read()).Pending.Length == 0, Ct);
+            var outcome = await ProposeWeeklyCapAsync(brain);
+            var inbox = ConfirmationInbox(brain);
+            await Until(async () => (await inbox.Read()).Pending.Length == 1, Ct);
+            RequestContext.Set(KernelInvocationSink.CallerKey, "");
+            await inbox.Resolve(outcome.PlanId!, approve: true);
+            await Until(async () => (await GetPoliciesAsync(brain)).Count == 1, Ct);
+
+            // An app acting for the person can neither retire the person's cap nor propose one in the person's name.
+            var adopted = Assert.Single(await GetPoliciesAsync(brain));
+            using (StampApp(brain, "spender"))
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Policies(brain).Retire(adopted.Id, Ct));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ProposeWeeklyCapAsync(brain));
+            }
+            Assert.Single(await GetPoliciesAsync(brain));
+            Assert.Empty((await inbox.Read()).Pending);
+        }
 
         // The cap still holds for the brain's own charges.
-        var charges = Charges(brain);
-        Assert.Equal(1, await charges.Charge(300m, Ct));
-        await Assert.ThrowsAsync<RuleViolationException>(() => charges.Charge(1m, Ct));
+        using (StampPerson(brain))
+        {
+            var charges = Charges(brain);
+            Assert.Equal(1, await charges.Charge(300m, Ct));
+            await Assert.ThrowsAsync<RuleViolationException>(() => charges.Charge(1m, Ct));
+        }
     }
 
     private async Task<int> PoliciesPendingCountAsync(string brain)
@@ -177,17 +145,30 @@ public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
             fixture.Services,
             NeuronId.Parse(ICharges.Key(brain)));
 
-    private async Task<IReadOnlyList<PolicyRule>> GetPoliciesAsync(string brain)
+    private IPolicies Policies(string brain)
+        => SiloNeurons.Get<IPolicies>(fixture.Services, NeuronId.Parse(IPolicies.Key(brain)));
+
+    private Task<IReadOnlyList<PolicyRule>> GetPoliciesAsync(string brain) => Policies(brain).List(Ct);
+
+    // The weekly 300 USD cap on the declared charges action, as the person proposes it to the brain's policies neuron.
+    private async Task<ProposalOutcome> ProposeWeeklyCapAsync(string brain)
     {
-        using var response = await fixture.Http.GetAsync($"/brains/{brain}/policies", Ct);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return await response.Content.ReadFromJsonAsync<PolicyRule[]>(Ct) ?? [];
+        var policies = Policies(brain);
+        var declared = (await policies.Actions(Ct)).Single(action => action.Name == ChargesTestModule.Charges.Name);
+        var rule = PolicyGrammar.Parse(Guid.NewGuid().ToString("N")[..12], declared.Name, "Sum", "Week", 300m, null, null, null, declared, TimeProvider.System);
+        return await policies.Propose(rule, Ct);
     }
 
     private IDisposable StampPerson(string brain)
     {
         RequestContext.Set(KernelInvocationSink.CallerKey, "");
         return fixture.Edge.Enter(fixture.Edge.Person(brain, brain, new BrainId(brain)));
+    }
+
+    private IDisposable StampApp(string brain, string app)
+    {
+        RequestContext.Set(KernelInvocationSink.CallerKey, "");
+        return fixture.Edge.Enter(fixture.Edge.App(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), app).Key, new DigitalBrain.Access.Actor.Person(brain, brain), new BrainId(brain)));
     }
 
     private static async Task Until(Func<Task<bool>> predicate, CancellationToken ct)

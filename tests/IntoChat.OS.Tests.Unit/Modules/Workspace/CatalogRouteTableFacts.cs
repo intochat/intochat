@@ -12,7 +12,6 @@ public sealed class CatalogRouteTableFacts
     private static readonly string[] Expected =
     [
         "DELETE /brains/{brainId}/apps/{name}",
-        "DELETE /brains/{brainId}/policies/{id}",
         "GET /artcraft/catalog.json anonymous order=-100",
         "GET /artcraft/{appId} anonymous order=-100",
         "GET /artcraft/{appId}/index.html anonymous order=-100",
@@ -25,11 +24,6 @@ public sealed class CatalogRouteTableFacts
         "GET /brains/{brainId}/apps/{name}/export",
         "GET /brains/{brainId}/apps/{name}/icon",
         "GET /brains/{brainId}/apps/{name}/view",
-        "GET /brains/{brainId}/marketplace/",
-        "GET /brains/{brainId}/marketplace/{publisher}/{name}",
-        "GET /brains/{brainId}/marketplace/{publisher}/{name}/icon",
-        "GET /brains/{brainId}/policies/",
-        "GET /brains/{brainId}/policies/actions",
         "POST /artcraft/{appId}/install anonymous order=-100",
         "POST /brains/{brainId}/apps/",
         "POST /brains/{brainId}/apps/import",
@@ -44,8 +38,6 @@ public sealed class CatalogRouteTableFacts
         "POST /brains/{brainId}/apps/{name}/rollback",
         "POST /brains/{brainId}/apps/{name}/signal",
         "POST /brains/{brainId}/apps/{name}/update",
-        "POST /brains/{brainId}/marketplace/{publisher}/{name}/install",
-        "POST /brains/{brainId}/policies/",
         "PUT /brains/{brainId}/apps/{name}/settings",
     ];
 

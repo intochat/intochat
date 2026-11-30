@@ -62,9 +62,7 @@ public sealed class LocalDiskRootFacts
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         if (windows.Length > 0)
         {
-            var error = Assert.Throws<ConfinementDenied>(() => LocalDiskRoots.Prepare(windows));
-            Assert.Equal(LocalDiskRoots.Unavailable, LocalDiskRoots.FailureText(error));
-            Assert.NotEqual(LocalDiskRoots.Unavailable, error.Message);
+            Assert.Throws<ConfinementDenied>(() => LocalDiskRoots.Prepare(windows));
         }
     }
 

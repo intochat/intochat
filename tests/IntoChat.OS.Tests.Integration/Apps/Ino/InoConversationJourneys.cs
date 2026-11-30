@@ -54,7 +54,7 @@ public sealed class InoProductHostFixture : IAsyncLifetime
     }
 }
 
-public sealed class InoConversationJourneys(InoProductHostFixture host) : IClassFixture<InoProductHostFixture>
+public sealed class InoConversationJourneys(InoProductHostFixture host) : IClassFixture<InoProductHostFixture>, IAsyncDisposable
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -73,8 +73,8 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
 
         using var forged = host.Host.CreateClient(withPresence: false);
         forged.DefaultRequestHeaders.Add(PresenceProof.HeaderName, "forged-presence-proof");
-        using var screenDenied = await forged.GetAsync($"/brains/{host.Scope}/screens/ino", Ct);
-        Assert.Equal(HttpStatusCode.Unauthorized, screenDenied.StatusCode);
+        using var appDenied = await forged.GetAsync($"/brains/{host.Scope}/apps/ino", Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, appDenied.StatusCode);
 
         using var mcpDeniedReq = new HttpRequestMessage(HttpMethod.Post, $"/brains/{host.Scope}/mcp")
         {
@@ -267,9 +267,7 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct);
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("approve", StringComparison.OrdinalIgnoreCase));
 
-        using var stillPending = await host.Http.GetAsync($"/brains/{host.Scope}/screens/ino", Ct);
-        stillPending.EnsureSuccessStatusCode();
-        Assert.Contains($"approval-{planId}", await stillPending.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Contains($"approval-{planId}", (await ReadInoScreenAsync()).RawJson, StringComparison.Ordinal);
 
         using var personApprove = await host.Http.PostAsJsonAsync(
             $"/brains/{host.Scope}/confirmations/{Uri.EscapeDataString(planId)}",
@@ -359,17 +357,22 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
             "Ino did not settle after new-conversation");
     }
 
-    private async Task<InoScreenSnapshot?> TryReadInoScreenAsync()
-    {
-        using var response = await host.Http.GetAsync($"/brains/{host.Scope}/screens/ino", Ct);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            return null;
-        }
+    // The person's screen reads and acts go through the kernel's MCP screen door, the one way to the screen directory from outside.
+    private async Task<KernelScreens> ScreensAsync()
+        => _screens ??= await KernelScreens.ConnectAsync(host.Host, Ct);
 
-        var raw = await response.Content.ReadAsStringAsync(Ct);
-        return ParseScreenSnapshot(raw);
+    private KernelScreens? _screens;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_screens is not null)
+        {
+            await _screens.DisposeAsync();
+        }
     }
+
+    private async Task<InoScreenSnapshot?> TryReadInoScreenAsync()
+        => await (await ScreensAsync()).TryReadAsync("ino", Ct) is { } raw ? ParseScreenSnapshot(raw) : null;
 
     private static InoScreenSnapshot ParseScreenSnapshot(string raw)
     {
@@ -427,8 +430,8 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
     private async Task ActOnInoAsync(string key, string? value, long? initialGeneration = null)
     {
         const int maxAttempts = 5;
-        HttpStatusCode lastStatus = default;
         string lastBody = string.Empty;
+        var screens = await ScreensAsync();
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -436,23 +439,17 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
                 ? seen
                 : (await ReadInoScreenAsync()).Generation;
 
-            using var actResponse = await host.Http.PostAsJsonAsync(
-                $"/brains/{host.Scope}/screens/ino/act",
-                new { key, value, generation },
-                Ct);
-
-            if (actResponse.IsSuccessStatusCode)
+            var (accepted, message) = await screens.ActAsync("ino", key, value, generation, Ct);
+            if (accepted)
             {
                 return;
             }
 
-            lastStatus = actResponse.StatusCode;
-            lastBody = await actResponse.Content.ReadAsStringAsync(Ct);
+            lastBody = message;
 
             // Background signals (e.g., StartConversationAsync's post-commit RefreshConversationAsync) can bump Ino's
-            // screen generation between GET /screens/ino and POST /screens/ino/act. Retry only transient Stale refusals.
-            if (lastStatus == HttpStatusCode.BadRequest
-                && lastBody.Contains("Action refused: Stale", StringComparison.Ordinal)
+            // screen generation between screen_read and screen_act. Retry only transient Stale refusals.
+            if (lastBody.Contains("Action refused: Stale", StringComparison.Ordinal)
                 && attempt < maxAttempts)
             {
                 await Task.Delay(50, Ct);
@@ -462,16 +459,11 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
             break;
         }
 
-        Assert.Fail($"POST /screens/ino/act ({key}) failed with {(int)lastStatus}: {lastBody}");
+        Assert.Fail($"screen_act ({key}) was refused: {lastBody}");
     }
 
     private async Task<InoScreenSnapshot> ReadInoScreenAsync()
-    {
-        using var response = await host.Http.GetAsync($"/brains/{host.Scope}/screens/ino", Ct);
-        response.EnsureSuccessStatusCode();
-        var raw = await response.Content.ReadAsStringAsync(Ct);
-        return ParseScreenSnapshot(raw);
-    }
+        => ParseScreenSnapshot(await (await ScreensAsync()).ReadAsync("ino", Ct));
 
     private async Task<InoScreenSnapshot> WaitForScreenAsync(Func<InoScreenSnapshot, bool> predicate, string failureMessage)
     {

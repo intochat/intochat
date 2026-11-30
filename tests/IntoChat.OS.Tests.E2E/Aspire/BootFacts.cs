@@ -180,10 +180,13 @@ public sealed class BootFacts(OsAppHostFixture host)
 
             await AssertSecretEntryAsync(kernel1.Client, kernel1.Scope, "provider:openai", "9876", "sk-live-survive-9876", ct);
 
-            await OpenInoAsync(kernel1.Client, kernel1.Scope, ct);
-            await SendInoPromptAsync(kernel1.Client, kernel1.Scope, "Remember our launch code ORBIT-7.", ct);
-            await WaitForInoScreenTextAsync(kernel1.Client, kernel1.Scope, "Remember our launch code ORBIT-7.", ct);
-            await WaitForInoScreenTextAsync(kernel1.Client, kernel1.Scope, "First kernel turn survived.", ct);
+            await using (var screens1 = await KernelScreens.ConnectAsync(kernel1, ct))
+            {
+                await OpenInoAsync(kernel1.Client, kernel1.Scope, screens1, ct);
+                await SendInoPromptAsync(screens1, "Remember our launch code ORBIT-7.", ct);
+                await WaitForInoScreenTextAsync(screens1, "Remember our launch code ORBIT-7.", ct);
+                await WaitForInoScreenTextAsync(screens1, "First kernel turn survived.", ct);
+            }
 
             var brainKeys = Directory.EnumerateFiles(home.StateDirectory, "brain.key", SearchOption.AllDirectories).ToArray();
             Assert.NotEmpty(brainKeys);
@@ -213,12 +216,13 @@ public sealed class BootFacts(OsAppHostFixture host)
 
         await AssertSecretEntryAsync(kernel2.Client, kernel2.Scope, "provider:openai", "9876", "sk-live-survive-9876", ct);
 
-        await OpenInoAsync(kernel2.Client, kernel2.Scope, ct);
-        await WaitForInoScreenTextAsync(kernel2.Client, kernel2.Scope, "Remember our launch code ORBIT-7.", ct);
-        await WaitForInoScreenTextAsync(kernel2.Client, kernel2.Scope, "First kernel turn survived.", ct);
+        await using var screens2 = await KernelScreens.ConnectAsync(kernel2, ct);
+        await OpenInoAsync(kernel2.Client, kernel2.Scope, screens2, ct);
+        await WaitForInoScreenTextAsync(screens2, "Remember our launch code ORBIT-7.", ct);
+        await WaitForInoScreenTextAsync(screens2, "First kernel turn survived.", ct);
 
-        await SendInoPromptAsync(kernel2.Client, kernel2.Scope, "What launch code did I give you before the crash?", ct);
-        await WaitForInoScreenTextAsync(kernel2.Client, kernel2.Scope, "Second turn after kernel kill!", ct);
+        await SendInoPromptAsync(screens2, "What launch code did I give you before the crash?", ct);
+        await WaitForInoScreenTextAsync(screens2, "Second turn after kernel kill!", ct);
 
         Assert.True(ollama.ChatRequests.Count >= 2, $"Expected at least 2 Ollama chat turns, observed {ollama.ChatRequests.Count}.");
         var followUpRequest = ollama.ChatRequests.Last(static r => r.HasMessageContaining("user", "before the crash"));
@@ -250,7 +254,7 @@ public sealed class BootFacts(OsAppHostFixture host)
         Assert.Equal(expectedTail, entry.GetProperty("tail").GetString());
     }
 
-    private static async Task OpenInoAsync(HttpClient client, string scope, CancellationToken ct)
+    private static async Task OpenInoAsync(HttpClient client, string scope, KernelScreens screens, CancellationToken ct)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
@@ -264,19 +268,9 @@ public sealed class BootFacts(OsAppHostFixture host)
             await Task.Delay(100, ct);
         }
 
-        var composerSlotKey = $"{InoView.ConversationKey}/{InoView.ComposerKey}";
-        using (var existingScreen = await client.GetAsync($"/brains/{scope}/screens/ino", ct))
+        if (HasComposer(await screens.TryReadAsync("ino", ct)))
         {
-            if (existingScreen.StatusCode == HttpStatusCode.OK)
-            {
-                var existingJson = await existingScreen.Content.ReadAsStringAsync(ct);
-                using var existingDoc = JsonDocument.Parse(existingJson);
-                if (existingDoc.RootElement.TryGetProperty("controls", out var existingControls)
-                    && existingControls.EnumerateArray().Any(c => string.Equals(c.GetProperty("key").GetString(), composerSlotKey, StringComparison.Ordinal)))
-                {
-                    return;
-                }
-            }
+            return;
         }
 
         using var openResponse = await client.PostAsJsonAsync(
@@ -289,16 +283,9 @@ public sealed class BootFacts(OsAppHostFixture host)
 
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var screenResponse = await client.GetAsync($"/brains/{scope}/screens/ino", ct);
-            if (screenResponse.StatusCode == HttpStatusCode.OK)
+            if (HasComposer(await screens.TryReadAsync("ino", ct)))
             {
-                var json = await screenResponse.Content.ReadAsStringAsync(ct);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("controls", out var controls)
-                    && controls.EnumerateArray().Any(c => string.Equals(c.GetProperty("key").GetString(), composerSlotKey, StringComparison.Ordinal)))
-                {
-                    return;
-                }
+                return;
             }
 
             await Task.Delay(100, ct);
@@ -307,35 +294,40 @@ public sealed class BootFacts(OsAppHostFixture host)
         throw new TimeoutException("Ino screen did not expose composer control within 30s.");
     }
 
-    private static async Task SendInoPromptAsync(HttpClient client, string scope, string prompt, CancellationToken ct)
+    private static string ComposerSlotKey => $"{InoView.ConversationKey}/{InoView.ComposerKey}";
+
+    private static bool HasComposer(string? snapshot)
     {
-        var composerSlotKey = $"{InoView.ConversationKey}/{InoView.ComposerKey}";
-        using var screenResponse = await client.GetAsync($"/brains/{scope}/screens/ino", ct);
-        screenResponse.EnsureSuccessStatusCode();
-        using var snapshot = JsonDocument.Parse(await screenResponse.Content.ReadAsStringAsync(ct));
+        if (snapshot is null)
+        {
+            return false;
+        }
+
+        using var doc = JsonDocument.Parse(snapshot);
+        return doc.RootElement.TryGetProperty("controls", out var controls)
+            && controls.EnumerateArray().Any(c => string.Equals(c.GetProperty("key").GetString(), ComposerSlotKey, StringComparison.Ordinal));
+    }
+
+    private static async Task SendInoPromptAsync(KernelScreens screens, string prompt, CancellationToken ct)
+    {
+        using var snapshot = JsonDocument.Parse(await screens.ReadAsync("ino", ct));
         long? generation = snapshot.RootElement.TryGetProperty("generation", out var genProp) && genProp.TryGetInt64(out var g)
             ? g
             : null;
 
-        using var actResponse = await client.PostAsJsonAsync(
-            $"/brains/{scope}/screens/ino/act",
-            new { key = composerSlotKey, value = prompt, generation },
-            ct);
-        Assert.True(
-            actResponse.IsSuccessStatusCode,
-            $"POST /screens/ino/act failed with {(int)actResponse.StatusCode}: {await actResponse.Content.ReadAsStringAsync(ct)}");
+        var (accepted, message) = await screens.ActAsync("ino", ComposerSlotKey, prompt, generation, ct);
+        Assert.True(accepted, $"screen_act on the Ino composer was refused: {message}");
     }
 
-    private static async Task WaitForInoScreenTextAsync(HttpClient client, string scope, string expectedText, CancellationToken ct)
+    private static async Task WaitForInoScreenTextAsync(KernelScreens screens, string expectedText, CancellationToken ct)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
         string lastSnapshot = string.Empty;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var response = await client.GetAsync($"/brains/{scope}/screens/ino", ct);
-            if (response.StatusCode == HttpStatusCode.OK)
+            if (await screens.TryReadAsync("ino", ct) is { } snapshot)
             {
-                lastSnapshot = await response.Content.ReadAsStringAsync(ct);
+                lastSnapshot = snapshot;
                 if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal))
                 {
                     return;
