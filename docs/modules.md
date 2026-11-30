@@ -16,7 +16,7 @@ The module class is the same: it derives from `DigitalBrain.Modules.Module`, car
 
 ## The modules
 
-Shared module contracts live in `IntoChat.OS.Contracts` (`src/IntoChat.OS.Contracts`), except Identity's contracts which remain in `IntoChat.OS.Modules.Identity.Contracts` (`src/Modules/Identity/Contracts`).
+Module contracts fold into five bounded contexts: AI, Workspace, Roslyn, Plugins and Identity. Shared module contracts live in `IntoChat.OS.Contracts` (`src/IntoChat.OS.Contracts`), one folder per context (`AI`, `Workspace`, `Roslyn`, `Plugins`, plus `Sandbox` for the sandbox process wire, which is not a context); Identity's contracts remain in `IntoChat.OS.Modules.Identity.Contracts` (`src/Modules/Identity/Contracts`). A context names only the contexts below it (Workspace may name AI, Plugins, Roslyn and Identity; Plugins may name AI and Identity; AI may name Identity), which `BoundedContextContractsFacts` holds, with the crossings that remain pinned by name.
 
 | Folder | Module id(s) | What it does |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Shared module contracts live in `IntoChat.OS.Contracts` (`src/IntoChat.OS.Contra
 | `Plugins` | `artcraft`, `github`, `google-auth`, `google-drive`, `gmail`, `mcp`, `tools`, `muncly`, `playwright`, `salesforce`, `treg`, `webtools` | External connectors and tool integrations: ArtCraft (17 studios the kernel serves under `/artcraft` through `ArtCraftWebEndpoints`; each studio with an upstream release also runs as an MCP container, PhotoCraft and FilmCraft at start and the rest on demand), GitHub, Google Auth/Drive/Gmail, Streamable-HTTP MCP servers and tool registry, Playwright browser sessions, Salesforce, and web search/reading. |
 | `Roslyn` | `roslyn` | A Roslyn workspace over a solution: symbols, references, diagnostics and checked edits. |
 | `UI` | `ui` | Shared UI control neurons (`src/Modules/UI/Controls`) and control contracts (`src/Modules/UI/Contracts`). |
-| `Workspace` | `apps`, `authoring`, `diagnostics`, `flutter`, `runs` | App manifests, install, versions, approvals, flows, unit authoring (`BuildFlow`, `ISynapseStudio`, `IUnitVerifier`), read-side diagnostics (`IDebuggerReads`, `ITraceReader`), runs read model (`IRuns`, `ISynapseDefinitions`), and the kernel side of the Flutter shell (views, screens, chat, workspace and settings neurons). Contracts live in `IntoChat.OS.Contracts` (`src/IntoChat.OS.Contracts/Catalog`, `src/IntoChat.OS.Contracts/Shell`). |
+| `Workspace` | `apps`, `authoring`, `diagnostics`, `flutter`, `runs` | App manifests, install, versions, approvals, flows, unit authoring (`BuildFlow`, `ISynapseStudio`, `IUnitVerifier`), read-side diagnostics (`IDebuggerReads`, `ITraceReader`), runs read model (`IRuns`, `ISynapseDefinitions`), and the kernel side of the Flutter shell (views, screens, chat, workspace and settings neurons). Contracts live in `IntoChat.OS.Contracts` (`src/IntoChat.OS.Contracts/Workspace`). |
 
 The kernel also carries modules of its own: `OrleansModule` and `HttpModule` (id `web`) in `src/IntoChat.OS.Kernel`.
 
