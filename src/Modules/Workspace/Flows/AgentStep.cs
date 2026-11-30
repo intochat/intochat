@@ -70,57 +70,39 @@ public abstract class AgentFlow<T>(AgentStepOptions? options = null) : Flow<T> w
     {
         var conversation = Conversation;
         await conversation.Seat(SeatId, BuildAgentDefinition(step, inner));
-        var before = await conversation.Read();
 
+        // The message id names this ask by the run before it, so a replayed step (its wait not saved yet) gets back the run it
+        // already started instead of starting a second one, and a new ask after that run starts a new one.
+        var messageId = $"{step}/after/{inner.RunId ?? "none"}";
         inner.AgentStep = step;
         inner.Reply = null;
         inner.AgentError = null;
+        inner.RunId = await conversation.Say(prompt, messageId: messageId)
+            ?? throw new FlowFailed(step, "the flow's conversation started no run");
 
-        if (before.Active is { } running && string.Equals(running.UserText, prompt, StringComparison.Ordinal))
+        if (Ended(await conversation.Read(), inner.RunId) is not { } finished)
         {
-            inner.RunId = running.RunId;
             return inner.WaitExternal(step);
         }
 
-        await conversation.Say(prompt);
-        var after = await conversation.Read();
-        if (after.Active is { } active)
+        if (finished.Status == AgentRunStatus.Completed)
         {
-            inner.RunId = active.RunId;
-            return inner.WaitExternal(step);
+            inner.Reply = finished.Reply ?? "";
+            return inner.Advance();
         }
 
-        var priorIds = before.Runs.Select(static r => r.RunId).ToHashSet(StringComparer.Ordinal);
-        var finished = after.Runs.LastOrDefault(r => !priorIds.Contains(r.RunId)) ?? after.Runs.LastOrDefault();
-        if (finished is not null)
-        {
-            inner.RunId = finished.RunId;
-            if (finished.Status == AgentRunStatus.Completed)
-            {
-                inner.Reply = finished.Reply ?? "";
-                return inner.Advance();
-            }
-
-            inner.AgentError = FailureMessageOf(finished);
-            throw new FlowFailed(step, inner.AgentError);
-        }
-
-        inner.RunId = null;
-        return inner.WaitExternal(step);
+        inner.AgentError = FailureMessageOf(finished);
+        throw new FlowFailed(step, inner.AgentError);
     }
 
+    // Only the run this step's Ask started ends the wait: another run on the conversation ending (an earlier ask's) is ignored.
     [On]
     public async Task OnConversationChanged(ConversationChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        if (WaitingStep() is not { } step) { return; }
-        var view = await Conversation.Read();
-        var run = State.Inner.RunId is { } runId
-            ? view.Runs.LastOrDefault(item => string.Equals(item.RunId, runId, StringComparison.Ordinal))
-            : (view.Active is null ? view.Runs.LastOrDefault() : null);
-        if (run is null) { return; }
+        if (WaitingStep() is not { } step || State.Inner.RunId is not { } runId) { return; }
+        if (Ended(await Conversation.Read(), runId) is not { } run) { return; }
 
-        State.Inner.RunId = run.RunId;
         if (run.Status == AgentRunStatus.Completed)
         {
             State.Inner.Reply = run.Reply ?? "";
@@ -132,6 +114,11 @@ public abstract class AgentFlow<T>(AgentStepOptions? options = null) : Flow<T> w
 
         await Resume(step, WaitOutcome.Arrived, ConversationNeuronId.ToString());
     }
+
+    private static AgentRun? Ended(ConversationView view, string runId)
+        => view.Active?.RunId == runId
+            ? null
+            : view.Runs.LastOrDefault(run => string.Equals(run.RunId, runId, StringComparison.Ordinal) && run.Status != AgentRunStatus.Running);
 
     private string? WaitingStep()
         => State is { Status: FlowStatus.Waiting, Waiting: { Reason: WaitReason.External } waiting } && waiting.Step == State.Inner.AgentStep

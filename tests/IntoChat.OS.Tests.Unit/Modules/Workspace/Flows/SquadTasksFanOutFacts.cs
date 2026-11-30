@@ -55,10 +55,13 @@ public sealed class SquadTasksFanOutFacts
 
         public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
-        public Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
-            => Save(State, new ConversationChanged(ConvId, 1));
+        public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+        {
+            await Save(State, new ConversationChanged(ConvId, 1));
+            return "run-1";
+        }
         public Task Stop() => Task.CompletedTask;
-        public Task Regenerate(EntryId reply) => Task.CompletedTask;
+        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;

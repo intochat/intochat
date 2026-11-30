@@ -426,7 +426,7 @@ public sealed class SkillImportFacts
 
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
 
-        public async Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+        public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
         {
             SaidTexts.Add(text);
             var runId = $"r{_runs.Count + 1}";
@@ -438,10 +438,11 @@ public sealed class SkillImportFacts
             _runs.Add(new AgentRun(runId, AgentRunStatus.Completed, text, now, now.AddMilliseconds(5), $"Teardown: {text}"));
             _revision++;
             await Publish(new ConversationChanged(ConversationId.Parse(Id.Key["conversations/".Length..]), _revision));
+            return runId;
         }
 
         public Task Stop() => Task.CompletedTask;
-        public Task Regenerate(EntryId reply) => Task.CompletedTask;
+        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
         public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();

@@ -219,9 +219,9 @@ public sealed class ConversationDecouplingFacts
             => Publish(new ConversationChanged(id, revision) { ActivityText = activityText });
 
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
-        public Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) => Task.CompletedTask;
+        public Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) => Task.FromResult<string?>(null);
         public Task Stop() => Task.CompletedTask;
-        public Task Regenerate(EntryId reply) => Task.CompletedTask;
+        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
         public Task<ConversationView> Read(long? sinceRevision = null) => throw new NotSupportedException();
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;

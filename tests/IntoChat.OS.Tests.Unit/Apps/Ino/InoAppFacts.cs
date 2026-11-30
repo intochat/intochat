@@ -1608,9 +1608,9 @@ public sealed class InoAppFacts
 
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
         public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
-        public Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) { Says++; throw new NotSupportedException(); }
+        public Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) { Says++; throw new NotSupportedException(); }
         public Task Stop() => Task.CompletedTask;
-        public Task Regenerate(EntryId reply) => throw new NotSupportedException();
+        public Task<string> Regenerate(EntryId reply) => throw new NotSupportedException();
 
         public Task Post(string text, string id, Visibility visibility = Visibility.Everyone)
         {
@@ -1726,7 +1726,7 @@ public sealed class InoAppFacts
 
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
 
-        public Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+        public Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
         {
             OnSay?.Invoke();
             Says++;
@@ -1744,12 +1744,12 @@ public sealed class InoAppFacts
                 Active = new AgentRun(runId, AgentRunStatus.Running, text, now),
                 Replacing = null,
             };
-            return Task.CompletedTask;
+            return Task.FromResult<string?>(runId);
         }
 
         public Task Stop() { Stops++; return Task.CompletedTask; }
 
-        public Task Regenerate(EntryId reply)
+        public Task<string> Regenerate(EntryId reply)
         {
             Regenerates++;
             LastRegeneratedReply = reply;
@@ -1764,7 +1764,7 @@ public sealed class InoAppFacts
                 Active = new AgentRun(runId, AgentRunStatus.Running, current.Runs.LastOrDefault()?.UserText ?? "", now),
                 Replacing = reply,
             };
-            return Task.CompletedTask;
+            return Task.FromResult(runId);
         }
 
         public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
