@@ -222,7 +222,7 @@ public sealed partial class ModelPolicyFacts
             Path.Combine(appsDir, "Settings"),
             Path.Combine(workspaceDir, "Ino"),
             authoringDir,
-            Path.Combine(contractsDir, "Catalog", "System"),
+            Path.Combine(contractsDir, "Workspace", "Catalog", "System"),
             Path.Combine(workspaceDir, "System"),
             Path.Combine(appHostDir, "AppHost.cs"),
             Path.Combine(appHostDir, "Hosting", "Composition", "AIDeployment.cs"),
