@@ -121,10 +121,11 @@ internal static class AppsSettingsView
         if (section.Searchable)
         {
             var count = section.Rows.Count(static r => r.Kind == AppSettingRowKind.Toggle);
+            // The field takes the row's full width; a label beside it would leave the field no room.
             rows.Add(SettingRow(
                 $"{section.Id}:search",
-                "Search",
-                control: SearchField($"Search {count} tools…")
+                "Find a tool",
+                below: SearchField($"Search {count} tools…")
                     .Key($"apps:{appId}:search")
                     .NoLabel()
                     .Value(state.ToolQuery)
@@ -176,12 +177,12 @@ internal static class AppsSettingsView
                     control: HStack(Space.Sm)[
                         schema is null
                             ? null
-                            : GhostButton(open ? "Hide input" : "Input")
+                            : GhostButton(open ? "Hide input" : "Show input", "braces")
                                 .Key($"apps:{appId}:{row.Id}:schema")
                                 .Small()
                                 .Sends(new SettingsAppToggleSchema(row.Id))
                                 .ToNode(),
-                        toggle(AppsSettings.ToggleKey(row.Id), new ToggleSwitchProps(row.Label, IsEnabled: row.Enabled, AutomationName: row.Label, IsOn: row.On))
+                        toggle(AppsSettings.ToggleKey(row.Id), new ToggleSwitchProps("", IsEnabled: row.Enabled, AutomationName: row.Label, IsOn: row.On))
                     ],
                     below: open ? Text(schema!).Mono().ToNode() : null,
                     tag: tag);

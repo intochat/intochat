@@ -36,9 +36,12 @@ Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
   // A controlled switch draws the parent's value; otherwise the neuron's.
   final isOn = props.isOn ?? node.isOn;
   final content = isOn ? props.onContent : props.offContent;
+  // Without a label (a setting row names it) the switch takes only its own width.
+  final labelled = props.label.isNotEmpty;
   return Row(
+    mainAxisSize: labelled ? MainAxisSize.max : MainAxisSize.min,
     children: [
-      Expanded(child: Text(props.label)),
+      if (labelled) Expanded(child: Text(props.label)),
       if (content != null && content.isNotEmpty)
         Padding(padding: const EdgeInsets.only(right: 8), child: Text(content)),
       UiMixToggle(

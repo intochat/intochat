@@ -152,7 +152,10 @@ Widget renderSettingRow(SettingRowNode node, NodeContext ctx) {
   return Builder(
     builder: (context) {
       final c = UiColors.of(context);
-      final icon = node.icon == null ? null : uiIcon(node.icon!);
+      // A row that names an icon keeps its place in the column even when the kit does not know the name.
+      final icon = node.icon == null
+          ? null
+          : uiIcon(node.icon!) ?? LucideIcons.appWindow;
       final tag = node.tag?.trim();
       return Semantics(
         container: true,
