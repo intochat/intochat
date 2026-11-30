@@ -18,7 +18,7 @@ Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `Mod
 
 1. You send a message. `InoApp` receives it as an `InoSend` signal.
 2. A message that starts with `/` is handled as a command. If the compute budget is exceeded, the turn stops there.
-3. `InoApp` ensures Ino is seated on the conversation and calls `IConversation.Say`. The conversation appends the person's `Said` entry and starts a run at once.
+3. `InoApp` ensures Ino is seated on the conversation and calls `IConversation.Say`. The conversation appends the person's `Said` entry, starts a run at once and returns that run's id (the same id when a `messageId` repeats, none in a shared thread). Callers that wait for a turn, such as `ConversationChatClient` for voice and DevUI and `AgentFlow` steps, follow exactly that run.
 4. `ConversationNeuron` runs the turn through `TurnRunner` and `AgentTurnLoop`, appending `Called`, `Returned`, optional `Summarized`, and the reply `Said` entry to the conversation's own log.
 5. `ConversationNeuron` publishes `ConversationChanged`. `InoApp` reads `ConversationView` and projects the person view through `InoThread`, and the shell draws the updated view.
 

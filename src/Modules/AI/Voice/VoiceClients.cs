@@ -6,6 +6,7 @@ using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Models.AzureFoundry;
 using IntoChat.OS.Modules.Devices;

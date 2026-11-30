@@ -35,8 +35,9 @@ public interface IConversation
 
     Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null);
 
+    /// <summary>Returns the owner run this call started, the same run on a <paramref name="messageId"/> repeat, or null when no owner run starts (a shared thread).</summary>
     [Shared, Interleaves]
-    Task Say(
+    Task<string?> Say(
         string text,
         ModelId? model = null,
         AttachmentRef[]? attachments = null,
@@ -45,7 +46,7 @@ public interface IConversation
 
     [Interleaves] Task Stop();
 
-    [Interleaves] Task Regenerate(EntryId reply);
+    [Interleaves] Task<string> Regenerate(EntryId reply);
 
     [Shared, ReadOnlyCall, Interleaves] Task<ConversationView> Read(long? sinceRevision = null);
 

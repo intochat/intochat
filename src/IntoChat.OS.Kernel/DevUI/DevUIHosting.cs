@@ -1,3 +1,10 @@
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Runtime.Orleans.Hosting;
+using DigitalBrain.Signals.Watch;
+using IntoChat.OS.Host.Brains;
+using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Agents.AI;
 using Microsoft.Agents.AI.DevUI;
 using Microsoft.Agents.AI.Hosting.AGUI.AspNetCore;
@@ -6,6 +13,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.DevUI;
 
@@ -30,7 +38,7 @@ public static class DevUIHosting
     public static void AddDevUIForIno(this IHostApplicationBuilder builder)
     {
         // The ino agent and its AG-UI endpoint serve every client (the Flutter shell among them), behind the kernel's sign-in.
-        builder.AddAIAgent(InoAgent, (services, name) => new ChatClientAgent(new NeuronAgentChatClient(services), name: name,
+        builder.AddAIAgent(InoAgent, (services, name) => new ChatClientAgent(ConversationChatClient.PerTurn(_ => CurrentConversation(services)), name: name,
             description: "Your current Ino conversation (the same one the shell shows)."));
         builder.Services.AddAGUIServer();
         if (!IsEnabled(builder)) { return; }
@@ -40,6 +48,25 @@ public static class DevUIHosting
         builder.AddOpenAIResponses();
         builder.AddOpenAIConversations();
         builder.AddDevUI();
+    }
+
+    // The caller's current Ino conversation and a watch on the caller's brain, resolved for each turn.
+    internal static async Task<(IConversation Conversation, ISignalWatch Watch)> CurrentConversation(IServiceProvider services)
+    {
+        var caller = services.GetService<ICallerAmbient>()?.Current ?? throw new UnauthorizedAccessException("The request carries no caller.");
+        var key = await ConversationKey(caller.Brain, SiloNeurons.Get<IThreadDirectory>(services, new NeuronId(caller.Brain, Threads.Type, IThreadDirectory.DefaultKey)));
+        services.GetService<ILoggerFactory>()?.CreateLogger(typeof(DevUIHosting)).LogInformation("DevUI turn for conversation {Conversation} (caller brain {Brain}).", key, caller.Brain.Value);
+        return (SiloNeurons.Get<IConversation>(services, key), services.GetRequiredService<IIntoChatOSBrains>().Open(caller.Brain.Value));
+    }
+
+    // The newest conversation Ino uses for this brain; "main" when the session list has none yet.
+    internal static async Task<NeuronId> ConversationKey(BrainId brain, IThreadDirectory threads)
+    {
+        var current = await threads.Current();
+        var id = !string.IsNullOrWhiteSpace(current) && ConversationId.TryParse(current, out var parsed)
+            ? parsed
+            : ConversationId.Parse("main");
+        return new NeuronId(brain, IConversation.Type, IConversation.KeyOf(id));
     }
 
     public static void MapDevUIForIno(this WebApplication app)

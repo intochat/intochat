@@ -13,14 +13,14 @@ using IntoChat.OS.Host.Kernel;
 using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Models;
-using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Tests;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace IntoChat.OS.Modules.AI.Tests.Integration.Voice;
+namespace IntoChat.OS.Modules.AI.Tests.Integration.Conversations;
 
 public sealed class ConversationChatClientFacts(AiFixture fixture) : IClassFixture<AiFixture>
 {

@@ -343,6 +343,8 @@ public sealed class InoSiloFixture : IAsyncLifetime
                 services.AddSingleton<ILocalRuntime>(LocalRuntime);
                 services.AddIntoChatOSConnections();
                 services.AddNeuronProxies();
+                // The brain client the kernel hosts: DevUI's conversation turns watch the caller's brain through it.
+                IntoChat.OS.Host.Client.BrainClientHosting.AddIntoChatOSClient(services);
                 services.RemoveAll<IBrainObserver>();
                 services.AddSingleton<IBrainObserver>(_observer);
                 services.RemoveAll<IContractAssemblySource>();

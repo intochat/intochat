@@ -415,7 +415,7 @@ internal sealed class ConversationNeuron(
         });
     }
 
-    public async Task Say(
+    public async Task<string?> Say(
         string text,
         ModelId? model = null,
         AttachmentRef[]? attachments = null,
@@ -426,8 +426,9 @@ internal sealed class ConversationNeuron(
 
         if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared)
         {
+            // No owner run starts in a shared thread, so a friend never learns an owner run id.
             await SayInSharedThreadAsync(text, attachments, messageId, replyTo);
-            return;
+            return null;
         }
 
         // OwnerTrusted thread: strictly owner-only.
@@ -453,9 +454,9 @@ internal sealed class ConversationNeuron(
         var callerAccount = CallerAccount();
         var speaker = new Participant.Human(callerAccount);
         var cleanMessageId = string.IsNullOrWhiteSpace(messageId) ? null : messageId.Trim();
-        if (cleanMessageId is not null && ConversationLog.HasMessageId(State.Log, cleanMessageId, speaker))
+        if (cleanMessageId is not null && ConversationLog.SaidWithMessageId(State.Log, cleanMessageId, speaker) is { } repeated)
         {
-            return;
+            return EntryIds.RunOf(repeated.Id);
         }
 
         EnsureUnblocked();
@@ -511,6 +512,8 @@ internal sealed class ConversationNeuron(
             await UndoHandOffAsync(State with { ActiveRun = null, Replacing = null }, runId);
             throw;
         }
+
+        return runId;
     }
 
     private async Task SayInSharedThreadAsync(
@@ -539,7 +542,7 @@ internal sealed class ConversationNeuron(
 
         var speaker = new Participant.Human(new AccountId(author));
         var cleanMessageId = string.IsNullOrWhiteSpace(messageId) ? null : messageId.Trim();
-        if (cleanMessageId is not null && ConversationLog.HasMessageId(State.Log, cleanMessageId, speaker))
+        if (cleanMessageId is not null && ConversationLog.SaidWithMessageId(State.Log, cleanMessageId, speaker) is not null)
         {
             return;
         }
@@ -555,7 +558,7 @@ internal sealed class ConversationNeuron(
 
         var written = await WriteAsModule(state =>
         {
-            if (cleanMessageId is not null && ConversationLog.HasMessageId(state.Log, cleanMessageId, speaker))
+            if (cleanMessageId is not null && ConversationLog.SaidWithMessageId(state.Log, cleanMessageId, speaker) is not null)
             {
                 return null;
             }
@@ -805,7 +808,7 @@ internal sealed class ConversationNeuron(
         return Task.CompletedTask;
     }
 
-    public async Task Regenerate(EntryId reply)
+    public async Task<string> Regenerate(EntryId reply)
     {
         AuthorizeOwnerOnly();
         await Fresh();
@@ -854,6 +857,8 @@ internal sealed class ConversationNeuron(
             await UndoHandOffAsync(State with { ActiveRun = null, Replacing = null }, newRunId);
             throw;
         }
+
+        return newRunId;
     }
 
     public async Task<ConversationView> Read(long? sinceRevision = null)

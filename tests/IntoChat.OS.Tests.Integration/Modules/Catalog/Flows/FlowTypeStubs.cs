@@ -47,7 +47,7 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
 
     public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
 
-    public async Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+    public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var flowKey = Id.Key.StartsWith("flow-conv/", StringComparison.Ordinal) ? Id.Key["flow-conv/".Length..] : Id.Key;
@@ -62,6 +62,7 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
         var revision = State.Revision + 1;
         await Save(State with { Revision = revision, Active = active }, new ConversationChanged(ConvId, revision));
         Context.Defer(() => Context.Get<IScriptedConversationDriver>(Id).Finish(runId, text, reply));
+        return runId;
     }
 
     public async Task Finish(string runId, string text, string reply)
@@ -79,7 +80,7 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
 
     public Task Stop() => Task.CompletedTask;
 
-    public Task Regenerate(EntryId reply) => Task.CompletedTask;
+    public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
 
     public Task<ConversationView> Read(long? sinceRevision = null)
     {

@@ -43,21 +43,22 @@ public sealed class TaskWorkerFlowFacts
 
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
 
-        public Task Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+        public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
         {
             var run = new AgentRun("run-1", AgentRunStatus.Completed, text, Context.Time.GetUtcNow())
             {
                 Reply = NextReply,
             };
             var view = new ConversationView(ConvId, 1, [], [], null, [run], false, []);
-            return Save(State with { View = view }, new ConversationChanged(ConvId, 1));
+            await Save(State with { View = view }, new ConversationChanged(ConvId, 1));
+            return run.RunId;
         }
 
         public Task<ConversationView> Read(long? sinceRevision = null)
             => Task.FromResult(State.View ?? new ConversationView(ConvId, 0, [], [], null, [], false, []));
 
         public Task Stop() => Task.CompletedTask;
-        public Task Regenerate(EntryId reply) => Task.CompletedTask;
+        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
         public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
@@ -242,6 +243,104 @@ public sealed class TaskWorkerFlowFacts
             Assert.Equal(1, finalTask?.LastAnswer?.SelectedOptionIndex);
             Assert.Equal("eu-west", finalTask?.LastAnswer?.SelectedOption);
             Assert.Contains("eu-west", finalTask?.Summary ?? "", StringComparison.Ordinal);
+        }
+    }
+
+    public sealed record TwoRunConvState(AgentRun[] Runs)
+    {
+        public TwoRunConvState() : this([]) { }
+    }
+
+    public interface ITwoRunConversation : IConversation
+    {
+        Task FinishRunB();
+    }
+
+    // Say starts run B, while the run an earlier ask started (A) ends on the same conversation before B shows in any read.
+    [DigitalBrain.Neurons.Neuron(IConversation.Type)]
+    public sealed class TwoRunConversation : DigitalBrain.Neurons.Neuron<TwoRunConvState>, ITwoRunConversation
+    {
+        private static ConversationId ConvId => ConversationId.Parse("main");
+
+        public async Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null)
+        {
+            var earlier = new AgentRun("run-a", AgentRunStatus.Completed, "an earlier ask", Context.Time.GetUtcNow()) { Reply = """{"summary":"Stale reply from run A"}""" };
+            await Save(State with { Runs = [earlier] }, new ConversationChanged(ConvId, 1));
+            return "run-b";
+        }
+
+        public async Task FinishRunB()
+        {
+            var finished = new AgentRun("run-b", AgentRunStatus.Completed, "this ask", Context.Time.GetUtcNow()) { Reply = """{"summary":"Done by run B"}""" };
+            await Save(State with { Runs = [.. State.Runs, finished] }, new ConversationChanged(ConvId, 2));
+        }
+
+        public Task<ConversationView> Read(long? sinceRevision = null)
+            => Task.FromResult(new ConversationView(ConvId, State.Runs.Length, [], [], null, [.. State.Runs], false, []));
+
+        public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
+        public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
+        public Task Stop() => Task.CompletedTask;
+        public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
+        public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
+        public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
+        public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
+        public Task<DigitalBrain.Units.PublishedView> Act(string screenType, string screenKey, DigitalBrain.UI.Command command) => throw new NotSupportedException();
+        public Task Here() => Task.CompletedTask;
+        public Task Leave() => Task.CompletedTask;
+        public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
+        public Task Edit(EntryId target, string text) => Task.CompletedTask;
+        public Task Delete(EntryId target) => Task.CompletedTask;
+    }
+
+    // The step waits on the run its Say returned (B): run A ending first is not taken for B, so the step neither takes A's reply
+    // nor resumes until B itself ends.
+    [Fact]
+    public async Task AStepWaitingOnRunBIgnoresRunAEnding()
+    {
+        await using var os = TestOS.Local();
+        os.Register<TasksNeuron>()
+            .Register<TaskWorkerFlow>()
+            .Register<TwoRunConversation>();
+
+        var tasks = os.Get<ITasks>(ITasks.Key(Brain));
+        TaskRecord task;
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        {
+            task = await tasks.Create("Reseat", "Two runs on one conversation");
+        }
+
+        var flowKey = "worker-two-runs";
+        var starter = os.Get<IFlowStarter>(new NeuronId(Brain, TaskWorkerFlow.Alias, flowKey));
+        var innerJson = JsonSerializer.Serialize(new TaskWorkerInner { TaskId = task.TaskId, Goal = "Finish on run B" }, TaskWorkerFlow.Json);
+        using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), Brain)))
+        {
+            await starter.StartFromJson("Reseat", "owner", null, innerJson);
+        }
+
+        await os.Idle();
+
+        var conversation = os.Get<ITwoRunConversation>(new NeuronId(Brain, IConversation.Type, "flow-conv/" + flowKey));
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        {
+            var waiting = await starter.Head();
+            Assert.Equal(FlowStatus.Waiting, waiting.Status);
+            var inner = JsonSerializer.Deserialize<TaskWorkerInner>(waiting.InnerJson, TaskWorkerFlow.Json)!;
+            Assert.Equal("run-b", inner.RunId);
+            Assert.Null(inner.Reply);
+
+            await conversation.FinishRunB();
+        }
+
+        await os.Idle();
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        {
+            Assert.Equal(FlowStatus.Completed, (await starter.Head()).Status);
+            var finalTask = await tasks.Read(task.TaskId);
+            Assert.Equal(TaskStatus.Completed, finalTask?.Status);
+            Assert.Equal("Done by run B", finalTask?.Summary);
         }
     }
 }

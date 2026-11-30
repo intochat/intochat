@@ -1150,6 +1150,8 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Devices.OllamaRuntime",
             // A host registers the workflows it offers; it carries an Agent Framework factory, so it is not a contract.
             "IntoChat.OS.Modules.AI.Workflows.WorkflowDefinition",
+            // The one IChatClient over a conversation; the kernel's DevUI builds it per turn (PerTurn), voice builds it in the module.
+            "IntoChat.OS.Modules.AI.Conversations.ConversationChatClient",
             "IntoChat.OS.Modules.Microsoft.Azure.ArmAzure",
             "IntoChat.Aspire.CandidateEnvironment",
             "IntoChat.OS.Modules.Apps.OperationReceipt",

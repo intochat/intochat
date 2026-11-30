@@ -91,7 +91,7 @@ internal static class ConversationLog
         return false;
     }
 
-    public static bool HasMessageId(LoggedEntry[] log, string messageId, Participant sender)
+    public static Said? SaidWithMessageId(LoggedEntry[] log, string messageId, Participant sender)
     {
         ArgumentNullException.ThrowIfNull(log);
         for (var i = log.Length - 1; i >= 0; i--)
@@ -100,10 +100,10 @@ internal static class ConversationLog
                 && string.Equals(said.MessageId, messageId, StringComparison.Ordinal)
                 && said.By == sender)
             {
-                return true;
+                return said;
             }
         }
-        return false;
+        return null;
     }
 
     public static LoggedEntry[] Replace(LoggedEntry[] log, EntryId target, long revision, Func<Said, Said> transform)

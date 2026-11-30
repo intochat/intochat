@@ -3,6 +3,7 @@ using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
