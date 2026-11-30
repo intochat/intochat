@@ -244,7 +244,7 @@ public static class AccountSession
 
         // The login, session, and residency endpoints exist to establish or inspect the session the gate would require.
         var requested = request.Path.Value?.ToLowerInvariant();
-        if (requested is "/identity/session" or "/identity/residency" or "/identity/logout" or PresenceProof.ExchangePath)
+        if (requested is "/identity/session" or "/identity/residency" or "/identity/logout" or PresenceProof.ExchangePath or PresenceProof.EnterPath)
         {
             return true;
         }

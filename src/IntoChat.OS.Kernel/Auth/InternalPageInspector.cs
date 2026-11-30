@@ -31,7 +31,7 @@ public sealed class InternalPageInspector(
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        if (!WebViewTicketEndpoints.IsSafeRelativeTarget(relativePath))
+        if (!IntoChat.OS.Host.Http.LocalTarget.IsSafe(relativePath))
         {
             throw new ArgumentException("Invalid target path. Must be a safe relative path starting with '/'.", nameof(relativePath));
         }

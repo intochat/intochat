@@ -12,6 +12,10 @@ public static class PresenceProof
     public const string LegacyHeaderName = "X-Presence-Token";
     public const string CookieName = "IntoChatPresence";
     public const string ExchangePath = "/auth/local-presence";
+    // A browser page that exchanges a token carried in its #presence= fragment, then opens ?target= on the same host.
+    public const string EnterPath = "/auth/local-presence/enter";
+    public const string TargetQueryKey = "target";
+    public const string FragmentKey = "presence";
     public const string ConfigurationKey = "IntoChatOS:Authority:PresenceToken";
     public const string TokenHashConfigurationKey = "IntoChatOS:Security:PresenceTokenHash";
     public const string TokenHashEnvironmentVariable = "IntoChatOS__Security__PresenceTokenHash";
