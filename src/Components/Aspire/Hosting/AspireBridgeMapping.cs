@@ -31,7 +31,8 @@ internal static class AspireBridgeMapping
                 string.IsNullOrWhiteSpace(c.ConfirmationMessage) ? null : c.ConfirmationMessage))
             .ToArray();
 
-        return new BridgeSnapshot(
+        // Redacted here, before the snapshot reaches the socket: a resource URL may carry a browser secret in its fragment.
+        return AspireRedaction.Snapshot(new BridgeSnapshot(
             Name: e.Resource.Name,
             InstanceId: e.ResourceId,
             Type: snapshot.ResourceType ?? "",
@@ -41,6 +42,6 @@ internal static class AspireBridgeMapping
             Urls: urls,
             StartedAt: snapshot.StartTimeStamp.HasValue ? new DateTimeOffset(snapshot.StartTimeStamp.Value, TimeSpan.Zero) : null,
             StoppedAt: snapshot.StopTimeStamp.HasValue ? new DateTimeOffset(snapshot.StopTimeStamp.Value, TimeSpan.Zero) : null,
-            Commands: commands);
+            Commands: commands));
     }
 }

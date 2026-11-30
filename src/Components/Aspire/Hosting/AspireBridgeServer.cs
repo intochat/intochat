@@ -180,17 +180,18 @@ internal sealed class AspireBridgeServer(
             var result = await commands.ExecuteCommandAsync(instanceId, commandName, ct).ConfigureAwait(false);
             return result.Success
                 ? new BridgeCommandReply(true)
-                : new BridgeCommandReply(false, result.Message ?? "Command failed.");
+                : AspireRedaction.Reply(new BridgeCommandReply(false, result.Message ?? "Command failed."));
         }
 #pragma warning disable CA1031
         catch (Exception error)
 #pragma warning restore CA1031
         {
             logger?.LogWarning(error, "Aspire bridge command '{Command}' failed for '{InstanceId}'.", commandName, instanceId);
-            return new BridgeCommandReply(false, error.Message);
+            return AspireRedaction.Reply(new BridgeCommandReply(false, error.Message));
         }
     }
 
+    // A console line is redacted before it leaves the AppHost: DCP's "Starting process" line echoes a resource's arguments.
     private async Task<string[]> ReadConsoleTailAsync(string instanceId, int tail, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(instanceId))
@@ -206,7 +207,7 @@ internal sealed class AspireBridgeServer(
             {
                 foreach (var entry in batch)
                 {
-                    queue.Enqueue(entry.Content);
+                    queue.Enqueue(AspireRedaction.Text(entry.Content) ?? string.Empty);
                     if (queue.Count > count)
                     {
                         queue.Dequeue();

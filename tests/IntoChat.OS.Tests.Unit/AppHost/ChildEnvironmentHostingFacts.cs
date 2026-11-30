@@ -121,10 +121,31 @@ public sealed class ChildEnvironmentHostingFacts
                 var argsCtx = new CommandLineArgsCallbackContext(shellArgs, shellResource, TestContext.Current.CancellationToken);
                 foreach (var cb in shellResource.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(argsCtx); }
 
-                var definePrefix = ShellHostingExtensions.PresenceDartDefinePrefix;
-                var defineArg = Assert.Single(shellArgs.OfType<string>(), a => a.StartsWith(definePrefix, StringComparison.Ordinal));
-                var shellToken = defineArg[definePrefix.Length..];
-                Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
+                // The token reaches flutter through a defines file; the arguments (which DCP echoes into the console log)
+                // name only the file.
+                var definesArg = Assert.Single(shellArgs.OfType<string>(), a => a.StartsWith(ShellHostingExtensions.PresenceDefinesArgPrefix, StringComparison.Ordinal));
+                var definesPath = definesArg[ShellHostingExtensions.PresenceDefinesArgPrefix.Length..];
+                using (var defines = System.Text.Json.JsonDocument.Parse(File.ReadAllText(definesPath)))
+                {
+                    var shellToken = defines.RootElement.GetProperty(ShellHostingExtensions.PresenceDefineName).GetString()!;
+                    Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
+
+                    foreach (var shell in builder.Resources.OfType<ExecutableResource>())
+                    {
+                        var args = new List<object>();
+                        var ctx = new CommandLineArgsCallbackContext(args, shell, TestContext.Current.CancellationToken);
+                        foreach (var cb in shell.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(ctx); }
+                        foreach (var arg in args.Select(static a => a.ToString() ?? ""))
+                        {
+                            Assert.DoesNotContain(shellToken, arg, StringComparison.Ordinal);
+                            Assert.DoesNotContain(ShellHostingExtensions.PresenceDefineName + "=", arg, StringComparison.Ordinal);
+                        }
+                    }
+                }
+                if (!OperatingSystem.IsWindows())
+                {
+                    Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(definesPath));
+                }
 
                 var shellEnv = new Dictionary<string, object> { [IntoChatOSNames.MasterKeyEnvironmentVariable] = "ambient-mk", [PresenceTokenEnvVar] = "ambient-pt" };
                 var shellCtx = new EnvironmentCallbackContext(builder.ExecutionContext, shellResource, shellEnv, TestContext.Current.CancellationToken);

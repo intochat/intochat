@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
@@ -33,7 +32,7 @@ internal sealed record AspireTelemetryState(
     public AspirePendingCommand[]? PendingCommands { get; init; }
 }
 
-internal static partial class AspireLiveTelemetry
+internal static class AspireLiveTelemetry
 {
     private const int MaxLiveSpans = 200;
     private static readonly ConcurrentQueue<AspireTraceSpan> LiveSpans = new();
@@ -57,17 +56,17 @@ internal static partial class AspireLiveTelemetry
             {
                 var status = activity.Status == ActivityStatusCode.Error ? "Error" : "Ok";
                 var error = activity.Status == ActivityStatusCode.Error
-                    ? Sanitize(activity.StatusDescription ?? activity.GetTagItem("error.type")?.ToString())
+                    ? (activity.StatusDescription ?? activity.GetTagItem("error.type")?.ToString())
                     : null;
                 var resource = string.IsNullOrWhiteSpace(activity.Source.Name) ? KernelNames.Os : activity.Source.Name;
-                LiveSpans.Enqueue(new AspireTraceSpan(
+                LiveSpans.Enqueue(AspireRedaction.Span(new AspireTraceSpan(
                     activity.TraceId.ToString(),
                     activity.SpanId.ToString(),
                     resource,
                     activity.DisplayName ?? activity.OperationName,
                     status,
                     (long)Math.Round(activity.Duration.TotalMilliseconds),
-                    error));
+                    error)));
 
                 while (LiveSpans.Count > MaxLiveSpans && LiveSpans.TryDequeue(out _))
                 {
@@ -78,26 +77,6 @@ internal static partial class AspireLiveTelemetry
     }
 
     public static AspireTraceSpan[] SnapshotSpans() => [.. LiveSpans];
-
-    public static string? Sanitize(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return value;
-        }
-        var step1 = UrlCredsRegex().Replace(value, "$1[REDACTED]@");
-        var step2 = TokenRegex().Replace(step1, "[REDACTED]");
-        return KvSecretRegex().Replace(step2, "$1$2[REDACTED]");
-    }
-
-    [GeneratedRegex(@"(https?://)[^/\s:@""']+:[^/\s@""']+@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex UrlCredsRegex();
-
-    [GeneratedRegex(@"(?:Bearer\s+[A-Za-z0-9._\-/+]+=*|sk-(?:proj-|ant-(?:api\d{2}-)?)?[A-Za-z0-9_\-]{8,}|github_pat_[A-Za-z0-9_]{12,}|gh[pousr]_[A-Za-z0-9_]{8,}|AIza[0-9A-Za-z_\-]{20,}|xox[baprs]-[0-9A-Za-z\-]{10,}|vault://[A-Za-z0-9._\-/:]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex TokenRegex();
-
-    [GeneratedRegex(@"(?i)\b(password|pwd|client_secret|access_token|refresh_token|api_key|apikey)\s*([=:])\s*([^\s;,""'\}]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex KvSecretRegex();
 }
 
 [Neuron("aspire", State = "aspire")]
@@ -140,8 +119,9 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         return Task.CompletedTask;
     }
 
+    // Every IAspire output leaves through AspireRedaction (AspireRedactionFacts enumerates them).
     public Task<AspireResources> Resources()
-        => Task.FromResult(_store?.Read() ?? new AspireResources(false, []));
+        => Task.FromResult(AspireRedaction.Resources(_store?.Read() ?? new AspireResources(false, [])));
 
     public async Task<string[]> ConsoleLog(string resource, int tail = 50)
     {
@@ -156,7 +136,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
             return [];
         }
 
-        return await _bridge.ConsoleLogAsync(resolved.Instance.Id, tail, ConsoleLogTimeout, CancellationToken.None);
+        return AspireRedaction.Lines(await _bridge.ConsoleLogAsync(resolved.Instance.Id, tail, ConsoleLogTimeout, CancellationToken.None));
     }
 
     public async Task Changed(AspireResourceChanged[] changes)
@@ -174,6 +154,9 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     }
 
     public async Task<AspireCommandResult> Execute(string resource, string command)
+        => AspireRedaction.Result(await Decide(resource, command));
+
+    private async Task<AspireCommandResult> Decide(string resource, string command)
     {
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
         var decision = CommandPolicy.Evaluate(
@@ -234,7 +217,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             IntoChat.OS.Host.Logging.OsConsoleLog.For<AspireNeuron>().LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
-            var message = AspireLiveTelemetry.Sanitize(error.Message);
+            var message = AspireRedaction.Text(error.Message);
             await Save(State, new AspireCommandRefused(approval.Instance.Id, approval.Command.Name, RefusalReasons.Declined, message));
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
         }
@@ -296,11 +279,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     public async Task RecordLogAsync(AspireLogEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var sanitized = entry with
-        {
-            Message = AspireLiveTelemetry.Sanitize(entry.Message) ?? string.Empty,
-            Exception = AspireLiveTelemetry.Sanitize(entry.Exception),
-        };
+        var sanitized = AspireRedaction.Log(entry);
         var nextLogs = State.StructuredLogs.Append(sanitized).TakeLast(200).ToArray();
         var next = State with { StructuredLogs = nextLogs };
         await Save(next, new AspireTelemetryChanged(next.StructuredLogs.Length, next.Traces.Length));
@@ -309,7 +288,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     public async Task RecordTraceAsync(AspireTraceSpan span)
     {
         ArgumentNullException.ThrowIfNull(span);
-        var sanitized = span with { Error = AspireLiveTelemetry.Sanitize(span.Error) };
+        var sanitized = AspireRedaction.Span(span);
         var nextTraces = State.Traces.Append(sanitized).TakeLast(200).ToArray();
         var next = State with { Traces = nextTraces };
         await Save(next, new AspireTelemetryChanged(next.StructuredLogs.Length, next.Traces.Length));
@@ -333,7 +312,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             IntoChat.OS.Host.Logging.OsConsoleLog.For<AspireNeuron>().LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
-            var message = AspireLiveTelemetry.Sanitize(error.Message);
+            var message = AspireRedaction.Text(error.Message);
             await Save(nextState, new AspireCommandRefused(instanceId, commandName, RefusalReasons.Failed, message));
             return new AspireCommandResult(instanceId, commandName, false, RefusalReasons.Failed, Message: message, Confirmation: planId);
         }
@@ -342,7 +321,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         if (!reply.Succeeded)
         {
             var reason = _store.Connected ? RefusalReasons.Failed : RefusalReasons.Unavailable;
-            var message = AspireLiveTelemetry.Sanitize(reply.Message);
+            var message = AspireRedaction.Text(reply.Message);
             await Save(nextState, new AspireCommandRefused(instanceId, commandName, reason, message));
             return new AspireCommandResult(instanceId, commandName, false, reason, Message: message, Confirmation: planId);
         }
