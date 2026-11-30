@@ -298,12 +298,6 @@ internal static class EngineerJourneyKit
         public IReadOnlyList<RecordedChatCall> All => [.. _calls];
 
         public void Add(RecordedChatCall call) => _calls.Enqueue(call);
-
-        // The instructions, system and user text every model turn read.
-        public string Context() => string.Join(
-            "\n",
-            _calls.SelectMany(static c => new[] { c.Instructions ?? string.Empty }
-                .Concat(c.Messages.Where(static m => m.Role == ChatRole.System || m.Role == ChatRole.User).Select(static m => m.Text))));
     }
 
     private sealed class RecordingScriptedClient(ScriptedChatClient inner, ModelCalls calls) : IChatClient
