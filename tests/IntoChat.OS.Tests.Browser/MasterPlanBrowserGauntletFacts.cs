@@ -72,7 +72,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
-            await WaitForSemanticsTextContainsAsync(page, "Favourites", ct);
+            await WaitForSemanticsTextContainsAsync(page, "@Ino", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned Architecture", ct);
             await WaitForSemanticsTextContainsAsync(page, "Today", ct);

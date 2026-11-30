@@ -112,7 +112,8 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         {
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         });
-        Assert.Contains("Favourites", json, StringComparison.Ordinal);
+        Assert.Contains(InoArcSidebar.InoRowKey, json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Favourites", json, StringComparison.Ordinal);
         Assert.Contains("Pinned", json, StringComparison.Ordinal);
         Assert.Contains("Squads & Projects", json, StringComparison.Ordinal);
         Assert.Contains("Friends & Rooms", json, StringComparison.Ordinal);
