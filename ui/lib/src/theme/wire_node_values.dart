@@ -15,6 +15,17 @@ enum UiNodeTone { neutral, accent, done, working, error }
 
 enum WireMessageRole { user, assistant, other }
 
+/// The model's name as a person reads it under a reply; null for an internal id
+/// such as the host's `default`, which says nothing to a person.
+String? displayModelName(String? label) {
+  final name = label?.trim();
+  if (name == null || name.isEmpty) return null;
+  return switch (name.toLowerCase()) {
+    'default' || 'host' || 'host/default' => null,
+    _ => name,
+  };
+}
+
 /// A status word's kind (`StatusWordNode.Kind`): ok, working, error or idle.
 UiStatusKind parseStatusWordKind(String? raw) =>
     switch (raw?.trim().toLowerCase()) {

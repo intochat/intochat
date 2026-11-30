@@ -13,7 +13,6 @@ import '../design/keys.dart';
 import '../primitives/button.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
-import '../theme/ui_shadows.dart';
 import '../theme/ui_tokens.dart';
 import '../nodes/action_nodes.dart';
 import '../nodes/feedback_nodes.dart';
@@ -29,6 +28,7 @@ import 'conversation_controller.dart';
 import 'model_label.dart';
 import 'model_picker.dart';
 import 'thread_header.dart';
+import '../design/patterns/patterns.dart';
 import 'ui_copyable_message.dart';
 import 'voice_clip_card.dart';
 
@@ -573,35 +573,43 @@ class _ConversationViewState extends State<ConversationView> {
     final composer = widget.node.composer;
     final models = widget.models ?? const <ModelChoice>[];
     final talk = _talkConversation;
-    return ThreadHeaderBar(
+    final inCall = _conversation.voiceSession != null;
+    final avatar = parseAvatarKind(widget.avatarKind);
+    return UiThreadHeader(
       title: _title,
-      presence: widget.presence,
-      avatarKind: widget.avatarKind,
-      inCall: _conversation.voiceSession != null,
-      onCall: talk == null || !widget.ctx.enabled
-          ? null
-          : () => _conversation.toggleVoiceMode(talk),
-      menu: models.isEmpty
-          ? null
-          : ModelPickerButton(
-              key: const ValueKey('thread-header-menu'),
-              models: models,
-              activeModelId: widget.activeModelId,
-              activeModelLabel: composer.activeModelLabel,
-              activeProviderIcon: composer.activeProviderIcon,
-              enabled: widget.ctx.interactive,
-              trigger: (context, open) => ThreadHeaderIconButton(
-                icon: LucideIcons.ellipsis,
-                tooltip: 'More: model',
-                active: open,
-              ),
-              onSelect: widget.selectModel == null
-                  ? null
-                  : (id) => unawaited(_selectModel(widget.selectModel!, id)),
-              onPin: widget.pinModel == null
-                  ? null
-                  : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+      leading: threadLeading(avatar, _title),
+      status: widget.presence,
+      statusIcon: presenceIcon(widget.presence),
+      actions: [
+        if (talk != null && widget.ctx.enabled)
+          UiIconBtn(
+            key: const ValueKey('thread-header-call'),
+            icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
+            hint: inCall ? 'End call' : 'Call $_title',
+            onTap: () => _conversation.toggleVoiceMode(talk),
+          ),
+        if (models.isNotEmpty)
+          ModelPickerButton(
+            key: const ValueKey('thread-header-menu'),
+            models: models,
+            activeModelId: widget.activeModelId,
+            activeModelLabel: composer.activeModelLabel,
+            activeProviderIcon: composer.activeProviderIcon,
+            enabled: widget.ctx.interactive,
+            trigger: (context, open) => UiIconBtn(
+              icon: LucideIcons.ellipsis,
+              hint: 'More',
+              active: open,
+              onTap: null,
             ),
+            onSelect: widget.selectModel == null
+                ? null
+                : (id) => unawaited(_selectModel(widget.selectModel!, id)),
+            onPin: widget.pinModel == null
+                ? null
+                : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+          ),
+      ],
     );
   }
 
@@ -895,23 +903,9 @@ class _ConversationViewState extends State<ConversationView> {
                           ],
                         ),
                       ),
-                    AnimatedContainer(
-                      duration: UiTokens.of(context).fast,
+                    UiComposerFrame(
+                      focused: focused,
                       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                      decoration: BoxDecoration(
-                        color: c.surfaceCard,
-                        borderRadius: BorderRadius.circular(
-                          UiTokens.of(context).panel,
-                        ),
-                        border: Border.all(
-                          color: focused ? c.accent : c.borderInput,
-                        ),
-                        boxShadow: [
-                          if (focused)
-                            BoxShadow(color: c.ring, spreadRadius: 3),
-                          ...UiShadows.sm(c),
-                        ],
-                      ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
@@ -1015,11 +1009,8 @@ class _UserMessageItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
     final sending =
         parseMessageStatus(message.status) == WireMessageStatus.sending;
-    final bubbleBg = c.bubbleMine;
-    final bubbleFg = c.onBubbleMine;
     final cards = message.cards ?? const <Node>[];
     final attachments = message.attachments ?? const <AttachmentNode>[];
 
@@ -1054,35 +1045,9 @@ class _UserMessageItem extends StatelessWidget {
                   if (message.text.isNotEmpty) const SizedBox(height: 8),
                 ],
                 if (message.text.isNotEmpty)
-                  UiCopyableMessage(
-                    copyText: (_) => message.text,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: bubbleBg,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(UiTokens.of(context).bubble),
-                          topRight: Radius.circular(
-                            UiTokens.of(context).bubble,
-                          ),
-                          bottomLeft: Radius.circular(
-                            UiTokens.of(context).bubble,
-                          ),
-                          bottomRight: const Radius.circular(6),
-                        ),
-                      ),
-                      child: Text(
-                        message.text,
-                        style: UiType.textStyle(
-                          14,
-                          color: bubbleFg,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
+                  UiUserBubble(
+                    key: ValueKey('msg-user-bubble:${message.id}'),
+                    child: Text(message.text),
                   ),
                 if (cards.isNotEmpty) ...[
                   if (message.text.isNotEmpty) const SizedBox(height: 8),
@@ -1257,11 +1222,6 @@ class _AssistantMessageItem extends StatelessWidget {
         parseMessageStatus(message.status) == WireMessageStatus.running;
     final model = message.model;
     final explicitModelLabel = message.modelLabel;
-    final providerIcon = message.providerIcon;
-    final hasModelInfo =
-        (model != null && model.trim().isNotEmpty) ||
-        (explicitModelLabel != null && explicitModelLabel.trim().isNotEmpty) ||
-        (providerIcon != null && providerIcon.trim().isNotEmpty);
     final rawChipModel =
         (explicitModelLabel != null && explicitModelLabel.trim().isNotEmpty)
         ? explicitModelLabel
@@ -1282,207 +1242,105 @@ class _AssistantMessageItem extends StatelessWidget {
         ? sender.displayName.trim()
         : '@Ino · Room only';
 
+    final modelName = displayModelName(formattedChipLabel);
+    final copyText = text.trim();
     return Align(
       alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      child: UiAssistantMessage(
+        keepActionsVisible: reading,
+        model: modelName,
+        actions: [
+          if (copyText.isNotEmpty && !isRunning)
+            UiMessageAction(
+              key: const Key('ui_copy_message'),
+              icon: LucideIcons.copy,
+              hint: 'Copy',
+              onTap: () =>
+                  unawaited(Clipboard.setData(ClipboardData(text: copyText))),
+            ),
+          if (regenerate != null && regenerate.enabled && ctx.interactive)
+            UiMessageAction(
+              key: ValueKey(regenerate.key),
+              icon: LucideIcons.rotateCcw,
+              hint: regenerate.label,
+              onTap: () => unawaited(
+                pressCommand(regenerate.key, regenerate.command, ctx, context),
+              ),
+            ),
+          if (readAloud &&
+              ctx.speak != null &&
+              !isRunning &&
+              copyText.isNotEmpty)
+            UiMessageAction(
+              key: ValueKey('message-read-aloud:${message.id}'),
+              icon: reading ? LucideIcons.square : LucideIcons.volume2,
+              hint: reading ? 'Stop reading' : 'Read aloud',
+              onTap: () => onReadAloud?.call(text),
+            ),
+        ],
+        above: [
+          if (showRoomAgentBadge)
+            UiTag(
+              agentBadgeLabel,
+              key: ValueKey('msg-agent-badge:${message.id}'),
+              tone: UiTagTone.accent,
+              icon: LucideIcons.sparkles,
+            ),
+          if (activities.isNotEmpty)
+            _ToolsSummary(
+              key: ValueKey('msg-tools:${message.id}'),
+              activities: activities,
+            ),
+        ],
+        body: Column(
+          key: ValueKey('msg-text:${message.id}'),
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (showRoomAgentBadge) ...[
-              Container(
-                key: ValueKey('msg-agent-badge:${message.id}'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.accentTint,
-                  borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
-                  border: Border.all(color: c.accentBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(LucideIcons.sparkles, size: 12, color: c.accent),
-                    const SizedBox(width: 5),
-                    Text(
-                      agentBadgeLabel,
-                      style: UiType.textStyle(
-                        12.0,
-                        weight: FontWeight.w600,
-                        color: c.accent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (activities.isNotEmpty) ...[
-              _ToolsSummary(
-                key: ValueKey('msg-tools:${message.id}'),
-                activities: activities,
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (text.isNotEmpty || isRunning)
-              UiCopyableMessage(
-                copyText: (_) => text,
-                keepActionsVisible: reading,
-                actions: [
-                  // Regenerate lives in the hover bar; a failed reply keeps its retry below.
-                  if (regenerate != null)
-                    keyedControl(
-                      regenerate.key,
-                      Material(
-                        color: c.surfaceSunk,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: regenerate.enabled && ctx.interactive
-                              ? () => pressCommand(
-                                  regenerate.key,
-                                  regenerate.command,
-                                  ctx,
-                                  context,
-                                )
-                              : null,
-                          child: Tooltip(
-                            message: regenerate.label,
-                            child: Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: Icon(
-                                LucideIcons.refreshCw,
-                                size: 14,
-                                color: c.textMuted,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (readAloud &&
-                      ctx.speak != null &&
-                      !isRunning &&
-                      text.trim().isNotEmpty)
-                    _ReadAloudActionButton(
-                      key: ValueKey('message-read-aloud:${message.id}'),
-                      playing: reading,
-                      onTap: () => onReadAloud?.call(text),
-                    ),
-                ],
-                child: Container(
-                  key: ValueKey('msg-bubble:${message.id}'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.surfaceCard,
-                    border: Border.all(color: c.borderHairline),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(UiTokens.of(context).bubble),
-                      topRight: Radius.circular(UiTokens.of(context).bubble),
-                      bottomRight: Radius.circular(UiTokens.of(context).bubble),
-                      bottomLeft: const Radius.circular(5),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      if (text.isNotEmpty)
-                        Flexible(
-                          child: GptMarkdown(
-                            text,
-                            style: UiType.textStyle(
-                              14,
-                              color: c.textBody,
-                              height: 1.6,
-                            ),
-                          ),
-                        ),
-                      if (isRunning) ...[
-                        if (text.isNotEmpty) const SizedBox(width: 8),
-                        WorkingSpinner(size: 14, color: c.working),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            if (attachments.isNotEmpty) ...[
-              if (text.isNotEmpty || isRunning) const SizedBox(height: 10),
-              for (var i = 0; i < attachments.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
-                parseAttachmentKind(attachments[i].kind) ==
-                        WireAttachmentKind.voiceNote
-                    ? VoiceClipCard(attachment: attachments[i], ctx: ctx)
-                    : AttachmentPreviewCard(
-                        attachment: attachments[i],
-                        ctx: ctx,
-                      ),
-              ],
-            ],
-            if (cards.isNotEmpty) ...[
-              if (text.isNotEmpty || isRunning) const SizedBox(height: 10),
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
-                NodeRenderer.render(cards[i], ctx),
-              ],
-            ],
-            if (message.error case final error?) ...[
-              if (text.isNotEmpty || cards.isNotEmpty)
-                const SizedBox(height: 8),
-              // Why the reply failed; the retry below asks for this turn again.
-              ErrorLineView(
-                key: ValueKey('msg-error:${message.id}'),
-                node: ErrorLineNode(
-                  what: error.what,
-                  detail: error.detail,
-                  action: null,
-                ),
-                ctx: ctx,
-              ),
-            ],
-            if (hasModelInfo || failedRetry != null) ...[
-              const SizedBox(height: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (hasModelInfo)
-                    Flexible(
-                      child: IcBrandChip(
-                        key: ValueKey('msg-model:${message.id}'),
-                        spec: BrandVisuals.fromNode(
-                          label: formattedChipLabel,
-                          iconKey: providerIcon,
-                        ),
-                      ),
-                    ),
-                  if (failedRetry != null) ...[
-                    if (hasModelInfo) const SizedBox(width: 10),
-                    keyedControl(
-                      failedRetry.key,
-                      UiMixButton.preset(
-                        label: failedRetry.label,
-                        style: UiMixButtonStyle.secondary,
-                        iconData: LucideIcons.rotateCcw,
-                        compact: true,
-                        onPressed: failedRetry.enabled && ctx.interactive
-                            ? () => pressCommand(
-                                failedRetry.key,
-                                failedRetry.command,
-                                ctx,
-                                context,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+            if (text.isNotEmpty)
+              GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
+            if (isRunning) ...[
+              if (text.isNotEmpty) const SizedBox(height: 6),
+              WorkingSpinner(size: 14, color: c.working),
             ],
           ],
         ),
+        below: [
+          for (final a in attachments)
+            parseAttachmentKind(a.kind) == WireAttachmentKind.voiceNote
+                ? VoiceClipCard(attachment: a, ctx: ctx)
+                : AttachmentPreviewCard(attachment: a, ctx: ctx),
+          for (final card in cards) NodeRenderer.render(card, ctx),
+          if (message.error case final error?)
+            // Why the reply failed; the retry below asks for this turn again.
+            ErrorLineView(
+              key: ValueKey('msg-error:${message.id}'),
+              node: ErrorLineNode(
+                what: error.what,
+                detail: error.detail,
+                action: null,
+              ),
+              ctx: ctx,
+            ),
+          if (failedRetry != null)
+            keyedControl(
+              failedRetry.key,
+              UiMixButton.preset(
+                label: failedRetry.label,
+                style: UiMixButtonStyle.secondary,
+                iconData: LucideIcons.rotateCcw,
+                compact: true,
+                onPressed: failedRetry.enabled && ctx.interactive
+                    ? () => pressCommand(
+                        failedRetry.key,
+                        failedRetry.command,
+                        ctx,
+                        context,
+                      )
+                    : null,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1788,46 +1646,6 @@ class _StopHintBar extends StatelessWidget {
   }
 }
 
-class _ReadAloudActionButton extends StatelessWidget {
-  const _ReadAloudActionButton({
-    super.key,
-    required this.playing,
-    required this.onTap,
-  });
-
-  final bool playing;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      container: true,
-      button: true,
-      label: playing ? 'Stop reading aloud' : 'Read aloud',
-      child: Material(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.92),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Tooltip(
-            message: playing ? 'Stop reading' : 'Read aloud',
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(
-                playing ? LucideIcons.square : LucideIcons.volume2,
-                size: 14,
-                color: playing ? colors.primary : colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _SendIconButton extends StatelessWidget {
   const _SendIconButton({
     super.key,
@@ -1856,8 +1674,8 @@ class _SendIconButton extends StatelessWidget {
           onTap: enabled ? onTap : null,
           child: AnimatedContainer(
             duration: UiTokens.of(context).fast,
-            width: 34,
-            height: 34,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
               color: enabled ? c.accent : c.surfaceSunk,
               borderRadius: BorderRadius.circular(UiTokens.of(context).button),

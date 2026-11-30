@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../design/patterns/patterns.dart' show UiInoTile;
 import '../../theme/ui_colors.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
@@ -323,12 +324,8 @@ class _VoiceModeViewState extends State<VoiceModeView> {
     bool danger = false,
   }) {
     final c = UiColors.of(context);
-    final bg = danger
-        ? c.error
-        : on
-        ? c.onInk
-        : c.onInk.withValues(alpha: 0.10);
-    final fg = on && !danger ? c.ink : c.onInk;
+    final bg = danger ? c.error : c.onInk.withValues(alpha: on ? 0.18 : 0.10);
+    final fg = c.onInk;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -354,7 +351,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
         const SizedBox(height: 5),
         Text(
           label,
-          style: UiType.textStyle(11, color: c.onInk.withValues(alpha: 0.7)),
+          style: UiType.textStyle(12, color: c.onInk.withValues(alpha: 0.7)),
         ),
       ],
     );
@@ -373,40 +370,43 @@ class _VoiceModeViewState extends State<VoiceModeView> {
     final stage = Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Container(
-          width: 120,
-          height: 120,
-          alignment: Alignment.center,
+        DecoratedBox(
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: c.accent,
+            borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
                 color: c.accent.withValues(alpha: 0.18),
-                spreadRadius: 10 + level * 14,
+                spreadRadius: 6 + level * 12,
               ),
             ],
           ),
-          child: Text(
-            title.isEmpty ? '?' : title.substring(0, 1).toUpperCase(),
-            style: UiType.textStyle(
-              42,
-              weight: FontWeight.w700,
-              color: c.onInk,
-            ),
-          ),
+          child: const UiInoTile(size: 96),
         ),
         const SizedBox(height: 14),
         Text(
           title,
           style: UiType.textStyle(20, weight: FontWeight.w600, color: c.onInk),
         ),
-        Text(
-          _error != null
-              ? 'Call trouble: $_error'
-              : 'On call · $_callDuration · $_phaseLabel',
+        Row(
           key: const ValueKey('voice-call-status'),
-          style: UiType.textStyle(13, color: c.onInk.withValues(alpha: 0.7)),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _error != null ? LucideIcons.circleAlert : LucideIcons.phone,
+              size: 14,
+              color: _error != null ? c.error : c.onInk.withValues(alpha: 0.7),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _error != null
+                  ? 'Call trouble: $_error'
+                  : 'On call · $_callDuration · $_phaseLabel',
+              style: UiType.textStyle(
+                13,
+                color: c.onInk.withValues(alpha: 0.7),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -418,7 +418,18 @@ class _VoiceModeViewState extends State<VoiceModeView> {
                 Container(
                   width: 4,
                   margin: const EdgeInsets.symmetric(horizontal: 2),
-                  height: 6 + 40 * level * (0.35 + 0.65 * ((i * 7) % 5) / 4),
+                  // Each bar moves on its own phase, so the line breathes with the voice.
+                  height:
+                      6 +
+                      40 *
+                          (0.12 + level) *
+                          (0.5 +
+                                  0.5 *
+                                      math.sin(
+                                        _callClock.elapsedMilliseconds / 140 +
+                                            i * 0.9,
+                                      ))
+                              .abs(),
                   decoration: BoxDecoration(
                     color: c.accent,
                     borderRadius: BorderRadius.circular(2),
@@ -439,7 +450,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
               color: c.onInk.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(UiRadius.card),
             ),
             child: Column(
               children: [
@@ -524,27 +535,30 @@ class _VoiceModeViewState extends State<VoiceModeView> {
           const SizedBox(height: 8),
           for (final (speaker, line) in _transcript)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: speaker,
-                      style: UiType.textStyle(
-                        13,
-                        weight: FontWeight.w600,
-                        color: c.accent,
-                      ),
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    speaker,
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w600,
+                      color: speaker == widget.callTitle
+                          ? c.accent
+                          : c.onInk.withValues(alpha: 0.7),
                     ),
-                    TextSpan(
-                      text: ' · $line',
-                      style: UiType.textStyle(
-                        13,
-                        color: c.onInk.withValues(alpha: 0.85),
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    line,
+                    style: UiType.textStyle(
+                      14,
+                      color: c.onInk.withValues(alpha: 0.92),
+                      height: 1.5,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
         ],

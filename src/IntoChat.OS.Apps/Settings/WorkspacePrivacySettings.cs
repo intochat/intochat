@@ -22,7 +22,7 @@ public sealed record WorkspacePrivacySettingsState(
     string? SubPage = null,
     string DisplayName = "User",
     string DefaultModel = "",
-    string StylePreset = "fluent-acrylic",
+    string StylePreset = "warm-paper",
     string TimeZone = "UTC",
     IReadOnlyList<UserVariableEntry>? Variables = null,
     IReadOnlyList<Approval>? PendingApprovals = null,

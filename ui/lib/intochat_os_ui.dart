@@ -7,6 +7,7 @@ export 'src/chat/ui_copyable_message.dart';
 export 'src/components/browser/ui_web_browser.dart';
 export 'src/nodes/window_status_scope.dart';
 export 'src/design/patterns/patterns.dart';
+export 'src/theme/wire_node_values.dart' show parseStatusWordKind;
 export 'src/components/browser/open_in_browser.dart';
 export 'src/theme/ui_icon.dart'
     show uiIcon, uiIconSize, UiIconEntry, uiIconCatalog, uiIconCategories;

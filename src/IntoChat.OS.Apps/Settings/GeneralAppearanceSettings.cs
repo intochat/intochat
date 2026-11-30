@@ -19,7 +19,7 @@ public sealed record GeneralAppearanceState(
     string DisplayName = "User",
     string Theme = "dark",
     string DefaultModel = "",
-    string StylePreset = "fluent-acrylic",
+    string StylePreset = "warm-paper",
     string BarLayout = "floating-glass",
     string ThemeMode = "auto",
     string DesktopTone = "cream",

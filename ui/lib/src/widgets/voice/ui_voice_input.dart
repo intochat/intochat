@@ -246,7 +246,7 @@ class _UiVoiceInputState extends State<UiVoiceInput>
           color: _recording
               ? Colors.red
               : Theme.of(context).colorScheme.primary,
-          shape: BoxShape.circle,
+          borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
           child: _busy
