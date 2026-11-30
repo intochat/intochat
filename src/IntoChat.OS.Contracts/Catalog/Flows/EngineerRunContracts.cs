@@ -18,7 +18,8 @@ public sealed record EngineerStartRequest(
     [property: Id(8)] string[]? CleanupTargets = null,
     [property: Id(9)] EngineerTaskSlice[]? Slices = null,
     [property: Id(10)] string? CircleBrainId = null,
-    [property: Id(11)] EngineerVerificationPolicy? Verification = null)
+    [property: Id(11)] EngineerVerificationPolicy? Verification = null,
+    [property: Id(12)] bool PauseAtApprovalGate = false)
 {
     public EngineerStartRequest() : this("", "os", "", 1, null, null) { }
 
