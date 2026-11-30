@@ -228,6 +228,53 @@ public sealed class MunclyAppFacts
     }
 
     [Fact]
+    public async Task AReconnectAfterDisconnectKeepsInoOffAndAskBeforeChangesAsThePersonLeftThem()
+    {
+        FakeMunclyMcpConnectionNeuron.Reset();
+        try
+        {
+            var brain = new BrainId("local");
+            await using var os = TestOS.Local()
+                .RegisterCatalog()
+                .Register<FakeMunclyMcpConnectionNeuron>()
+                .Register<MunclySettings>();
+            os.Register<MunclyApp>();
+
+            using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+            var muncly = await os.Install<MunclyApp>();
+            await muncly.Screen.Open();
+            var connection = os.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, MunclyOptions.DefaultMcpServerName));
+            var page = os.Get<IAppSettings>(IAppSettings.NeuronIdOf(brain, "muncly"));
+
+            await muncly.Request("connect", new MunclyConnect("https://mcpdemo-crm.munc.ly"));
+            await os.Idle();
+            Assert.Equal(McpConfirmationMode.Changes, (await connection.ReadState(Ct)).ConfirmationMode);
+            Assert.NotEmpty((await connection.Tools(Ct)).Tools);
+
+            await page.Apply(new AppSettingChange(MunclySettings.AskChangesRow, false), Ct);
+            await page.Apply(new AppSettingChange(MunclySettings.InoUseRow, false), Ct);
+            await page.Apply(new AppSettingChange(MunclySettings.DisconnectRow), Ct);
+
+            await muncly.Request("connect", new MunclyConnect("https://mcpdemo-crm.munc.ly"));
+            await os.Idle();
+
+            var reconnected = await connection.ReadState(Ct);
+            Assert.True(reconnected.Connected);
+            Assert.Empty((await connection.Tools(Ct)).Tools);
+            Assert.Equal(McpConfirmationMode.None, reconnected.ConfirmationMode);
+            var ino = (await page.Read(Ct)).Sections.Single(s => s.Id == "ino").Rows;
+            Assert.Contains(ino, r => r.Id == MunclySettings.InoUseRow && !r.On);
+            Assert.Contains(ino, r => r.Id == MunclySettings.AskChangesRow && !r.On);
+        }
+        finally
+        {
+            FakeMunclyMcpConnectionNeuron.Reset();
+        }
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
     public async Task MunclyAppWithConnectionSecretBinder_UsesCanonicalConnectionKeyWithoutEagerUnseal()
     {
         var binder = new RecordingMunclySecretBinder();
@@ -340,6 +387,8 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
     public static int ProbeCount { get; private set; }
     public static bool IsConnected { get; private set; }
     public static string CurrentUrl { get; private set; } = string.Empty;
+    public static string[]? AllowedTools { get; private set; }
+    public static McpConfirmationMode ConfirmationMode { get; private set; }
 
     public static void Reset()
     {
@@ -349,6 +398,8 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
         ProbeCount = 0;
         IsConnected = false;
         CurrentUrl = string.Empty;
+        AllowedTools = null;
+        ConfirmationMode = McpConfirmationMode.None;
     }
 
     Task<ConnectionView> IConnection.Read()
@@ -402,6 +453,8 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
     {
         LastConnectedKey = Id.Key;
         CurrentUrl = config.Url;
+        AllowedTools = config.AllowedTools;
+        ConfirmationMode = config.ConfirmationMode;
         IsConnected = true;
         return ReadState(ct);
     }
@@ -426,10 +479,16 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
                   ]
                 : [],
             null,
-            DateTimeOffset.UtcNow));
+            DateTimeOffset.UtcNow,
+            AllowedTools: AllowedTools,
+            ConfirmationMode: ConfirmationMode));
 
     public Task<IReadOnlyList<string>> List() => Task.FromResult<IReadOnlyList<string>>([]);
-    public Task<ToolSet> Tools(CancellationToken ct = default) => Task.FromResult(new ToolSet("Muncly CRM", []));
+    public async Task<ToolSet> Tools(CancellationToken ct = default)
+    {
+        var tools = (await ReadState(ct)).Tools;
+        return new("Muncly CRM", AllowedTools is null ? tools : [.. tools.Where(t => AllowedTools.Contains(t.Name, StringComparer.Ordinal))]);
+    }
     public Task<IReadOnlyList<ToolDescriptor>> Search(string query, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ToolDescriptor>>([]);
     public Task<bool> Validate(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(true);
     public Task<JsonElement> Run(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(JsonDocument.Parse("{}").RootElement.Clone());

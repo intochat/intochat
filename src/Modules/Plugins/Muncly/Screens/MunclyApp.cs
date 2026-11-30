@@ -328,6 +328,9 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         {
             try
             {
+                // A reconnect keeps what the person chose in Settings > Apps > Muncly CRM: the tool selection (none while Ino is
+                // off) and "Ask before changes". Disconnect leaves both on the connection; only a first connection gets defaults.
+                var prior = await ReadPriorConfigurationAsync(connId, ct);
                 McpServerState? serverState = null;
                 if (ConnectionSecretBinder is { } binder && !string.IsNullOrWhiteSpace(tokenRef))
                 {
@@ -384,13 +387,19 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 }
                 else
                 {
-                    serverState = await McpServers[connId].ConnectServer(new McpConnectionConfig(mcpUrl, "Muncly CRM", ConfirmationMode: McpConfirmationMode.Changes), ct);
+                    serverState = await McpServers[connId].ConnectServer(
+                        new McpConnectionConfig(
+                            mcpUrl,
+                            "Muncly CRM",
+                            AllowedTools: prior?.AllowedTools,
+                            ConfirmationMode: prior?.ConfirmationMode ?? McpConfirmationMode.Changes),
+                        ct);
                     connStatus = serverState.Connected ? ConnectionStatus.Connected : ConnectionStatus.Failing;
                     detail = serverState.Error;
                 }
 
                 // A new connection starts with "Ask before changes" on: Ino asks before every call that creates, updates or deletes.
-                if (serverState is { Connected: true, ConfirmationMode: McpConfirmationMode.None })
+                if (prior is null && serverState is { Connected: true, ConfirmationMode: McpConfirmationMode.None })
                 {
                     serverState = await McpServers[connId].Configure(
                         new McpConnectionConfig(serverState.Url, serverState.Title, serverState.HeaderName, serverState.HeaderPrefix, serverState.AllowedTools, McpConfirmationMode.Changes),
@@ -527,6 +536,14 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         var blocked = await EmbedPolicy.CheckAsync(HttpClients.CreateClient(EmbedPolicy.HttpClientName), state.BaseUrl, Log, ct);
         Log.LogDebug("Muncly CRM at {Url} {Verdict} framing.", state.BaseUrl, blocked ? "refuses" : "allows");
         return state with { EmbedBlocked = blocked, EmbedCheckedFor = state.BaseUrl };
+    }
+
+    // The connection's configuration from before this connect, or null when Muncly CRM was never connected in this brain. A
+    // failed read fails the connect rather than falling back to defaults that would hand Ino every tool.
+    private async Task<McpServerState?> ReadPriorConfigurationAsync(NeuronId connId, CancellationToken ct)
+    {
+        var state = await McpServers[connId].ReadState(ct);
+        return string.IsNullOrWhiteSpace(state.Url) ? null : state;
     }
 
     private NeuronId? TryConnectionId()
