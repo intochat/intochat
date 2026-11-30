@@ -161,7 +161,7 @@ jobs:
           fi
           status=0
           for commit in $(git rev-list --no-merges "$range"); do
-            edited=$(git diff-tree -r -M --no-commit-id --name-status --diff-filter=R "$commit" -- src/IntoChat.OS.Contracts 'src/Modules/*/Contracts' | awk '$1 != "R100"')
+            edited=$(git diff-tree -r -M --no-commit-id --name-status --diff-filter=R "$commit" -- src/IntoChat.OS.Contracts 'src/Modules/*/Contracts/**' | awk '$1 != "R100"')
             if [ -n "$edited" ]; then
               echo "::error::$commit moves contract files and edits them in the same commit:"
               echo "$edited"
