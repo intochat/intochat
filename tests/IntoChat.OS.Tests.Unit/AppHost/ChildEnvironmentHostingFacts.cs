@@ -130,17 +130,7 @@ public sealed class ChildEnvironmentHostingFacts
                     var shellToken = defines.RootElement.GetProperty(ShellHostingExtensions.PresenceDefineName).GetString()!;
                     Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
 
-                    foreach (var shell in builder.Resources.OfType<ExecutableResource>())
-                    {
-                        var args = new List<object>();
-                        var ctx = new CommandLineArgsCallbackContext(args, shell, TestContext.Current.CancellationToken);
-                        foreach (var cb in shell.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(ctx); }
-                        foreach (var arg in args.Select(static a => a.ToString() ?? ""))
-                        {
-                            Assert.DoesNotContain(shellToken, arg, StringComparison.Ordinal);
-                            Assert.DoesNotContain(ShellHostingExtensions.PresenceDefineName + "=", arg, StringComparison.Ordinal);
-                        }
-                    }
+                    await AssertTokenStaysOutOfTheResourceModel(builder, shellToken);
                 }
                 if (!OperatingSystem.IsWindows())
                 {
@@ -181,6 +171,7 @@ public sealed class ChildEnvironmentHostingFacts
                 Assert.True(fragmentIndex > 0, $"Expected #presence= fragment in browser path '{browser.Path}'.");
                 var fragmentToken = browser.Path[(fragmentIndex + "#presence=".Length)..];
                 Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(fragmentToken));
+                await AssertTokenStaysOutOfTheResourceModel(builder, fragmentToken);
             }
 
             // WebContainer mode check
@@ -212,6 +203,7 @@ public sealed class ChildEnvironmentHostingFacts
                     Assert.True(fragmentIndex > 0, $"Expected #presence= fragment in container browser path '{browser.Path}'.");
                     var fragmentToken = browser.Path[(fragmentIndex + "#presence=".Length)..];
                     Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(fragmentToken));
+                    await AssertTokenStaysOutOfTheResourceModel(builder, fragmentToken);
 
                     var containerEnv = new Dictionary<string, object> { [IntoChatOSNames.MasterKeyEnvironmentVariable] = "ambient-mk", [PresenceTokenEnvVar] = "ambient-pt" };
                     var containerCtx = new EnvironmentCallbackContext(builder.ExecutionContext, shellContainer, containerEnv, TestContext.Current.CancellationToken);
@@ -234,6 +226,44 @@ public sealed class ChildEnvironmentHostingFacts
         finally
         {
             DigitalBrain.Testing.TempDirectory.DeleteIfPresent(tempRoot.FullName);
+        }
+    }
+
+    // What Aspire publishes about a resource (dashboard, resource snapshots, Aspire MCP, DCP's start line) comes from its
+    // arguments, environment and URL annotations. None of them, on any resource, may carry the presence token. The only
+    // annotation allowed to hold it is BrainBrowserAnnotation, which is ours and which Aspire never publishes.
+    private static async Task AssertTokenStaysOutOfTheResourceModel(IDistributedApplicationBuilder builder, string token)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var resource in builder.Resources)
+        {
+            var args = new List<object>();
+            var argsCtx = new CommandLineArgsCallbackContext(args, resource, ct);
+            foreach (var cb in resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(argsCtx); }
+            if (resource is ExecutableResource executable) { args.Add(executable.Command); }
+
+            var env = new Dictionary<string, object>();
+            var envCtx = new EnvironmentCallbackContext(builder.ExecutionContext, resource, env, ct);
+            foreach (var cb in resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) { await cb.Callback(envCtx); }
+
+            var published = args.Select(static a => a.ToString() ?? "")
+                .Concat(env.Select(static e => $"{e.Key}={e.Value}"))
+                .Concat(resource.Annotations.OfType<ResourceUrlAnnotation>().Select(static u => u.Url));
+            foreach (var value in published)
+            {
+                Assert.False(value.Contains(token, StringComparison.Ordinal), $"Resource '{resource.Name}' publishes the presence token in '{value}'.");
+                Assert.DoesNotContain(ShellHostingExtensions.PresenceDefineName + "=", value, StringComparison.Ordinal);
+            }
+
+            foreach (var annotation in resource.Annotations.Where(static a => a is not BrainBrowserAnnotation))
+            {
+                foreach (var property in annotation.GetType().GetProperties().Where(static p => p.PropertyType == typeof(string) && p.GetIndexParameters().Length == 0))
+                {
+                    var value = property.GetValue(annotation) as string ?? "";
+                    Assert.False(value.Contains(token, StringComparison.Ordinal),
+                        $"Resource '{resource.Name}' carries the presence token in {annotation.GetType().Name}.{property.Name}.");
+                }
+            }
         }
     }
 
