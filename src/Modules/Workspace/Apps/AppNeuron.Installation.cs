@@ -265,7 +265,9 @@ internal sealed partial class AppNeuron
         var bridge = ServiceProvider?.GetService<ISandboxRuntimeBridge>();
         if (compiler is null || bridge is null) { return; }
 
-        var compiled = compiler.Compile(package);
+        // Roslyn with the shipped analyzers is CPU-bound for seconds (25s on a cold CI runner): off the neuron's scheduler, so
+        // its interleaving reads (the app menu, the import's own view read) are not starved behind it (#805).
+        var compiled = await Task.Run(() => compiler.Compile(package), cancellationToken).ConfigureAwait(true);
         if (!compiled.Succeeded)
         {
             throw new InvalidOperationException($"Failed to compile app '{Name()}': {string.Join("; ", compiled.Errors)}");
