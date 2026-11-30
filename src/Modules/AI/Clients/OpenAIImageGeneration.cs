@@ -33,8 +33,9 @@ internal sealed class OpenAIImageGeneration(ModelCard card, IAiCredentials crede
         {
             var material = await credentials.MaterializeAsync(AiIntegrations.IdOf(card.Provider), cancellationToken).ConfigureAwait(false);
             var apiKey = material.Values[AiIntegrations.ApiKeyField];
-            var clientOptions = new OpenAIClientOptions();
-            if (material.Snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField) is { Length: > 0 } endpoint) { clientOptions.Endpoint = new Uri(endpoint); }
+            // The person's endpoint setting goes through the vetted transport, like every provider call (#839).
+            var endpoint = material.Snapshot.Settings.GetValueOrDefault(AiIntegrations.EndpointField) is { Length: > 0 } named ? new Uri(named) : null;
+            var clientOptions = ProviderEndpointHttp.OpenAI(_options, endpoint);
             openAiClient = new OpenAIClient(new ApiKeyCredential(apiKey), clientOptions);
             deploymentModel = card.Id.Value;
         }

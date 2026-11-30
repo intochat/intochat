@@ -35,7 +35,9 @@ public sealed class ProviderClientBuilderFacts
             credentials,
             config,
             new LocalRuntimeInventory([]),
-            foundryFactory: new AzureFoundryProviderFactory(static () => new StubTokenProvider()));
+            foundryFactory: new AzureFoundryProviderFactory(static () => new StubTokenProvider()),
+            // The Foundry host is checked before its realtime socket is handed to the SDK; here it resolves to a public address.
+            realtimeResolve: static (_, _) => Task.FromResult(new[] { System.Net.IPAddress.Parse("93.184.216.34") }));
 
         var openAiHear = await builder.CreateSpeechToTextClientAsync("local", KnownModels.Gpt4oTranscribe, Ct);
         Assert.Null(openAiHear.Unavailable);

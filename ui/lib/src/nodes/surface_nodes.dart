@@ -460,12 +460,12 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
                     for (var i = 0; i < lines.length; i++)
                       '${'${i + 1}'.padLeft(3)}  ${lines[i]}',
                   ].join('\n'),
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontFamilyFallback: const ['monospace'],
-                    fontSize: 12,
-                    height: 1.45,
+                  // DESIGN 3.1: no monospace, not even for code; tabular figures keep the line numbers aligned.
+                  style: UiType.textStyle(
+                    12,
                     color: c.textBody,
+                    height: 1.45,
+                    tnum: true,
                   ),
                 ),
               ),

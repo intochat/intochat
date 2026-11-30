@@ -4,14 +4,15 @@ using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.AI.Agents.Context.Rules;
 
-// The security posture's interrupt stops the agents, so it is the brain owner's or the platform's to raise, overwrite or clear. Any
-// other person (a shared-room member, a person of another brain), an agent, an app, the guest app and a call with no caller
-// are refused. Guarded is true when the call raises an interrupt there or displaces a held trusted one.
-internal sealed record PostureInterruptByOwner(bool Guarded, string CallerTrust, bool CallerIsOwner) : Rule("ai.context-posture-interrupt-by-owner")
+// An interrupt in any agent context stops the agents that list it, so it is the brain owner's or the platform's to raise,
+// overwrite or clear (#809; the security posture first, #656). Any other person (a shared-room member, a person of another
+// brain), an agent, an app, the guest app and a call with no caller are refused. Guarded is true when the call raises an
+// interrupt or displaces a held trusted one.
+internal sealed record InterruptByOwner(bool Guarded, string CallerTrust, bool CallerIsOwner) : Rule("ai.context-interrupt-by-owner")
 {
     public override bool Broken => Guarded && CallerTrust is not ContextTrust.Platform && !CallerIsOwner;
 
-    public override string Message => "only the brain's owner or the platform sets or clears the security posture interrupt";
+    public override string Message => "only the brain's owner or the platform sets or clears an agent context interrupt";
 
     public static bool Raises(ContextEntry entry) => entry.EffectiveTags.Contains(ContextTags.Interrupt);
 

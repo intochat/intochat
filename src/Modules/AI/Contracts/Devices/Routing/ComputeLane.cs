@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices.Link;
 
 namespace IntoChat.OS.Modules.Devices;
@@ -47,7 +46,7 @@ public sealed record ComputeLaneStream<TRequest, TResponse>(
 public readonly record struct ComputeLaneFrame<TResponse>(TResponse? Result, string? Error)
     where TResponse : class;
 
-/// <summary>The connected-compute lanes the kernel dispatches to a Paired PC.</summary>
+/// <summary>The connected-compute lanes the kernel dispatches to a Paired PC. The engineering lane is the Workspace context's (<c>EngineeringComputeLanes</c>).</summary>
 public static class ComputeLanes
 {
     public static readonly ComputeLane<ConnectedSandboxRequest, ConnectedSandboxResponse> Sandbox = new(
@@ -60,7 +59,7 @@ public static class ComputeLanes
         StampExecutedBy: static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
             ? response with { ExecutedByMachineId = machine }
             : response,
-        Target: $"sovereign Plane 1 compute ({IWorkspaceSandbox.CapabilityId})",
+        Target: $"sovereign Plane 1 compute ({ClientComputeConsentPolicy.CodeSandboxCapability})",
         Fallback: "cloud or local sandbox");
 
     public static readonly ComputeLane<PcResourceRequest, PcResourceResponse> Folders = Resource(
@@ -72,25 +71,6 @@ public static class ComputeLanes
         "console",
         static node => node.IsEligibleForConsole,
         "Mode B [PersonOnly] console (IConsole)");
-
-    public static readonly ComputeLane<ConnectedEngineeringRequest, ConnectedEngineeringResponse> Engineering = new(
-        Name: "engineering",
-        Capability: RemoteSynapseCapabilities.Engineering,
-        IsEligible: static node => node.IsEligibleForConnectedEngineering,
-        RequestJson: DeviceWireJson.Default.ConnectedEngineeringRequest,
-        ResponseJson: DeviceWireJson.Default.ConnectedEngineeringResponse,
-        Timeout: static (request, _) => TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 15, 900)),
-        StampExecutedBy: static (response, machine) => string.IsNullOrWhiteSpace(response.ExecutedByMachineId)
-            ? response with { ExecutedByMachineId = machine }
-            : response,
-        Target: "Plane 2 self-improving engineering (IEngineerRuns) [$0 Azure compute]",
-        Fallback: "local AgentDevSlots or Cloud ACA Job",
-        Stream: EngineeringStream(onProgress: null));
-
-    /// <summary>The engineering lane, reporting each NDJSON progress frame to <paramref name="onProgress"/>.</summary>
-    public static ComputeLane<ConnectedEngineeringRequest, ConnectedEngineeringResponse> EngineeringReportingTo(
-        Func<EngineeringStreamChunk, Task>? onProgress)
-        => onProgress is null ? Engineering : Engineering with { Stream = EngineeringStream(onProgress) };
 
     private static ComputeLane<PcResourceRequest, PcResourceResponse> Resource(
         string name,
@@ -108,28 +88,4 @@ public static class ComputeLanes
                 : response,
             Target: target,
             Fallback: "no PC resource access");
-
-    private static ComputeLaneStream<ConnectedEngineeringRequest, ConnectedEngineeringResponse> EngineeringStream(
-        Func<EngineeringStreamChunk, Task>? onProgress)
-        => new(
-            Decode: async payloadJson =>
-            {
-                var chunk = JsonSerializer.Deserialize(payloadJson, DeviceWireJson.Default.EngineeringStreamChunk);
-                if (chunk is null)
-                {
-                    return default;
-                }
-
-                if (onProgress is not null)
-                {
-                    await onProgress(chunk).ConfigureAwait(false);
-                }
-
-                return new ComputeLaneFrame<ConnectedEngineeringResponse>(chunk.Result, chunk.Error);
-            },
-            Failure: static (request, machine, error) => new ConnectedEngineeringResponse(
-                Ok: false,
-                RunId: request.RunId,
-                Error: error,
-                ExecutedByMachineId: machine));
 }

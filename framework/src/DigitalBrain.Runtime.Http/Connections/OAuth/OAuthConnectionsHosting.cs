@@ -12,7 +12,8 @@ public static class OAuthConnectionsHosting
 {
     public static IServiceCollection AddDigitalBrainOAuthConnections(
         this IServiceCollection services,
-        Action<OAuthConnectionsOptions>? configure = null)
+        Action<OAuthConnectionsOptions>? configure = null,
+        bool allowLoopback = false)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -37,12 +38,16 @@ public static class OAuthConnectionsHosting
         services.TryAddSingleton<OAuthDeviceFlow>();
         services.TryAddSingleton<IOAuthDeviceFlow>(sp => sp.GetRequiredService<OAuthDeviceFlow>());
 
+        // Token and device endpoints come from connector definitions and integration settings: every OAuth client follows no
+        // redirect, uses no proxy and connects only to a public address (loopback too when the host says the process runs on
+        // the person's own machine), checked at connect time.
         services.AddHttpClient(resolved.ResolvedHttpClientName, client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
         services.AddMeteredHttpClient(resolved.ResolvedMeteredHttpClientName)
-            .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout);
+            .ConfigureHttpClient(client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
         services.AddHttpClient(resolved.ResolvedDeviceHttpClientName, client => client.Timeout = OAuthHttpProtocol.DefaultRequestTimeout)
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(allowLoopback));
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHttpSurface, OAuthCallback>());
         // "Request starting" lines carry the callback's query (code and state); never log them, whatever the host's level.

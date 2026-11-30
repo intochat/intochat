@@ -16,7 +16,7 @@ public sealed class McpToolConformanceFacts : ToolConformance<IMcpToolConnection
     {
         var handler = new ConformanceMcpHttpHandler();
         var services = new ServiceCollection()
-            .AddSingleton<HttpMessageHandler>(handler)
+            .AddSingleton(new McpTransport(handler))
             .BuildServiceProvider();
 
         var os = TestOS.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);

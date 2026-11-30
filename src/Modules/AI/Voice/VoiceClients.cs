@@ -53,7 +53,8 @@ internal sealed class VoiceClients : IVoiceClients
         ProviderPublicEndpoints? publicEndpoints = null,
         Func<string, ConversationId, CancellationToken, Task<IChatClient?>>? chatFactory = null,
         ILoggerFactory? loggerFactory = null,
-        AzureFoundryProviderFactory? foundryFactory = null)
+        AzureFoundryProviderFactory? foundryFactory = null,
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
         : this(
             neurons,
             runtimes,
@@ -63,7 +64,8 @@ internal sealed class VoiceClients : IVoiceClients
             publicEndpoints,
             chatFactory is null ? null : (brain, conversation, _, ct) => chatFactory(brain, conversation, ct),
             loggerFactory,
-            foundryFactory)
+            foundryFactory,
+            realtimeResolve)
     {
     }
 
@@ -76,7 +78,8 @@ internal sealed class VoiceClients : IVoiceClients
         ProviderPublicEndpoints? publicEndpoints,
         Func<string, ConversationId, Func<TalkTool, CancellationToken, Task>?, CancellationToken, Task<IChatClient?>>? chatFactory,
         ILoggerFactory? loggerFactory = null,
-        AzureFoundryProviderFactory? foundryFactory = null)
+        AzureFoundryProviderFactory? foundryFactory = null,
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
     {
         ArgumentNullException.ThrowIfNull(neurons);
         ArgumentNullException.ThrowIfNull(runtimes);
@@ -96,7 +99,8 @@ internal sealed class VoiceClients : IVoiceClients
             inventory,
             publicEndpoints,
             loggerFactory,
-            foundryFactory);
+            foundryFactory,
+            realtimeResolve);
     }
 
     private string? Topology => _configuration[IntoChatOSNames.TopologyKey];

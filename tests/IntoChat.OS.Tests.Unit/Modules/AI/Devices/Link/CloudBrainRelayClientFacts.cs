@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Apps.Flows;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -129,7 +130,7 @@ public sealed class CloudBrainRelayClientFacts
             new PcResourceRequest("job-2", "ada", ClientComputeConsentPolicy.WindowsFolderGatewayCapability, "list", "{}"),
             Ct);
         var engineering = await transport.ExecuteAsync(
-            ComputeLanes.Engineering,
+            EngineeringComputeLanes.Engineering,
             brain,
             Node("pc-1"),
             new ConnectedEngineeringRequest("job-3", "ada", "run-3", "os", "goal"),
@@ -180,10 +181,10 @@ public sealed class CloudBrainRelayClientFacts
                 };
             }
 
-            var progress = JsonSerializer.Serialize(new EngineeringStreamChunk(Stage: "build"), DeviceWireJson.Default.EngineeringStreamChunk);
+            var progress = JsonSerializer.Serialize(new EngineeringStreamChunk(Stage: "build"), EngineeringWireJson.Default.EngineeringStreamChunk);
             var done = JsonSerializer.Serialize(
                 new EngineeringStreamChunk(Done: true, Result: new ConnectedEngineeringResponse(true, "run-3", SummaryText: "ok")),
-                DeviceWireJson.Default.EngineeringStreamChunk);
+                EngineeringWireJson.Default.EngineeringStreamChunk);
             var ndjson = string.Join('\n',
                 JsonSerializer.Serialize(new RemoteSynapseChunk(call.CallId, 0, progress, false, null), DeviceWireJson.Default.RemoteSynapseChunk),
                 JsonSerializer.Serialize(new RemoteSynapseChunk(call.CallId, 1, done, true, null), DeviceWireJson.Default.RemoteSynapseChunk)) + "\n";
@@ -204,7 +205,7 @@ public sealed class CloudBrainRelayClientFacts
         var sandbox = await transport.ExecuteAsync(ComputeLanes.Sandbox, brain, Node("pc-1"), sandboxRequest, Ct);
         var resource = await transport.ExecuteAsync(ComputeLanes.Folders, brain, Node("pc-2"), resourceRequest, Ct);
         var engineering = await transport.ExecuteAsync(
-            ComputeLanes.EngineeringReportingTo(chunk =>
+            EngineeringComputeLanes.EngineeringReportingTo(chunk =>
             {
                 progressSeen.Add(chunk.Stage);
                 return Task.CompletedTask;
@@ -224,7 +225,7 @@ public sealed class CloudBrainRelayClientFacts
             calls.Select(static c => (c.Capability, c.Streaming, c.TargetMachineId!)));
         Assert.Equal(JsonSerializer.Serialize(sandboxRequest, DeviceWireJson.Default.ConnectedSandboxRequest), calls[0].PayloadJson);
         Assert.Equal(JsonSerializer.Serialize(resourceRequest, DeviceWireJson.Default.PcResourceRequest), calls[1].PayloadJson);
-        Assert.Equal(JsonSerializer.Serialize(engineeringRequest, DeviceWireJson.Default.ConnectedEngineeringRequest), calls[2].PayloadJson);
+        Assert.Equal(JsonSerializer.Serialize(engineeringRequest, EngineeringWireJson.Default.ConnectedEngineeringRequest), calls[2].PayloadJson);
         Assert.Equal(3, calls.Select(static c => c.CallId).Distinct(StringComparer.Ordinal).Count());
 
         Assert.All(handler.Requests, request =>
@@ -270,7 +271,7 @@ public sealed class CloudBrainRelayClientFacts
         Assert.Null(terminal.PayloadJson);
 
         var engineering = await new RelayConnectedComputeTransport(client, client).ExecuteAsync(
-            ComputeLanes.Engineering,
+            EngineeringComputeLanes.Engineering,
             new BrainId("ada"),
             Node("pc-1"),
             new ConnectedEngineeringRequest("job-9", "ada", "run-9", "os", "goal"),

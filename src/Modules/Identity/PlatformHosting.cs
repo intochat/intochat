@@ -77,7 +77,7 @@ public static class PlatformHosting
             options.HttpClientName = "IntoChat.OS.Connections.OAuth";
             options.MeteredHttpClientName = "IntoChat.OS.Connections.OAuth.Metered";
             options.DeviceHttpClientName = "IntoChat.OS.Connections.OAuthDevice";
-        });
+        }, allowLoopback: IntoChat.OS.Host.ServiceDefaults.BindPolicy.IsLocal(silo.Configuration));
         services.PostConfigure<OAuthConnectionsOptions>(options =>
         {
             if (options.PublicOrigin is { Host: "localhost" } origin

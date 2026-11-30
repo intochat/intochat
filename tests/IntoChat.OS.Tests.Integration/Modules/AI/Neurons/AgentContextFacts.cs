@@ -1,13 +1,29 @@
 using DigitalBrain.Rules;
+using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Agents.Context;
 
 using IntoChat.OS.Tests;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 
+public sealed class AgentContextFixture : BothRuntimesFixture
+{
+    protected override IReadOnlyList<Type> Modules { get; } = [typeof(AIModule)];
+
+    // The person these facts stamp owns the brain: only the owner or the platform raises a person's interrupt (#809).
+    protected override void ConfigureTestOS(IServiceCollection services) => services.OwnedBy("acc");
+
+    protected override void ConfigureSilo(IServiceCollection services)
+    {
+        services.AddJournalPayloads(typeof(IntoChat.OS.Modules.AI.Agents.ILegacyAgent).Assembly);
+        services.OwnedBy("acc");
+    }
+}
+
 // An interrupt entry a user or the platform wrote is cleared by their trust level only.
-public sealed class AgentContextFacts(AiFixture fixture) : IClassFixture<AiFixture>
+public sealed class AgentContextFacts(AgentContextFixture fixture) : IClassFixture<AgentContextFixture>
 {
     private static async Task<IAgentContext> Held(INeuronRuntime runtime, string name, CancellationToken ct)
     {

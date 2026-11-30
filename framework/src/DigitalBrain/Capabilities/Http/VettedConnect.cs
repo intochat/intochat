@@ -14,6 +14,25 @@ public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoop
 
     public static readonly Resolver Dns = static (host, ct) => System.Net.Dns.GetHostAddressesAsync(host, ct);
 
+    // The one handler for a request to an address a person or a model named: no redirect followed (a hop could lead inward),
+    // no proxy (the vetted address is the one connected to), and every connection vetted.
+    public static SocketsHttpHandler Handler(bool allowLoopback = false, Resolver? resolve = null)
+        => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = new VettedConnect(resolve ?? Dns, allowLoopback).Connect };
+
+    // For a client that opens its own connection (a websocket the SDK dials): every address the host resolves to now must be
+    // allowed, so none it might pick is inward. The connection itself is not vetted, so a host that rebinds between this
+    // check and the dial is not caught; a client with a connect hook uses Handler instead.
+    public static async Task RequireResolvesAllowed(Uri url, bool allowLoopback, Resolver? resolve = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        var host = url.IdnHost.Trim('[', ']');
+        var addresses = IPAddress.TryParse(host, out var literal) ? [literal] : await (resolve ?? Dns)(host, ct).ConfigureAwait(false);
+        if (addresses.Length == 0 || Allowed(host, addresses, allowLoopback).Length != addresses.Length)
+        {
+            throw new HostNotAllowedException(host, url.Scheme);
+        }
+    }
+
     public async ValueTask<Stream> Connect(SocketsHttpConnectionContext context, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(context);

@@ -287,6 +287,9 @@ public sealed class ChildEnvironmentHostingFacts
             var rendered = args.Select(static a => a is IManifestExpressionProvider expression ? expression.ValueExpression : a as string).ToList();
             Assert.Contains("--web-hostname=" + ShellNames.FlutterWebHostname, rendered);
             Assert.Contains($"--web-port={{{ShellNames.WebResourceName}.bindings.{ShellNames.HttpEndpointName}.targetPort}}", rendered);
+            // #834: a web build compiles its defines into main.dart.js, served to any local reader of the port, so the
+            // presence token never goes into it. The person signs in through the kernel, as on any browser.
+            Assert.DoesNotContain(rendered, a => a?.StartsWith(ShellHostingExtensions.PresenceDefinesArgPrefix, StringComparison.Ordinal) == true);
 
             using var services = new ServiceCollection().BuildServiceProvider();
             await builder.Eventing.PublishAsync(new BeforeResourceStartedEvent(web, services), ct);

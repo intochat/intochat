@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Mcp;
 
 // Owns one cached MCP HTTP streaming session: SSRF endpoint validation, header assembly, retry-once recovery,
 // tool descriptor mapping, AllowedTools enforcement, 128 KB result truncation, and client disposal.
-internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) : IAsyncDisposable
+internal sealed class McpClientSession(McpTransport? transport = null) : IAsyncDisposable
 {
     internal const int MaxText = 128 * 1024;
     private static readonly TimeSpan CallBudget = TimeSpan.FromMinutes(5);
@@ -100,11 +100,10 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
             AdditionalHeaders = headers,
         };
 
-        var transport = httpHandler is not null
-            ? new HttpClientTransport(transportOptions, new HttpClient(httpHandler, disposeHandler: false), ownsHttpClient: true)
-            : new HttpClientTransport(transportOptions);
-
-        return await McpClient.CreateAsync(transport, cancellationToken: ct).ConfigureAwait(false);
+        // Never the SDK's default handler: that one follows redirects and connects to whatever the host name resolves to.
+        var handler = (transport ?? McpTransport.NoLoopback).Handler;
+        var client = new HttpClientTransport(transportOptions, new HttpClient(handler, disposeHandler: false), ownsHttpClient: true);
+        return await McpClient.CreateAsync(client, cancellationToken: ct).ConfigureAwait(false);
     }
 
     public async Task<ToolDescriptor[]> ListToolsAsync(

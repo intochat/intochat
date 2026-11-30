@@ -799,7 +799,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("only the brain's owner or the platform", string.Join(" ", settings.App.LastRejection!.Messages), StringComparison.Ordinal);
         Assert.Empty((await PostureOf(os)).Entries);
         // The rejection banner over the page carries the posture's refusal.
-        Assert.Contains("or the platform sets or clears the security posture interrupt", JsonSerializer.Serialize(settings.App.Render()), StringComparison.Ordinal);
+        Assert.Contains("or the platform sets or clears an agent context interrupt", JsonSerializer.Serialize(settings.App.Render()), StringComparison.Ordinal);
         Assert.Contains("danger:stop-ino", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
     }
 

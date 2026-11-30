@@ -12,7 +12,7 @@ public sealed record SquadTaskStarted(string TaskId, string FlowId, string Title
 public sealed record SquadFanOut(string ConversationId, SquadTaskStarted[] Started);
 
 /// <summary>
-/// Parallel squad work: a lead (or Ino) starts several background task workers at once, each on the calling conversation's
+/// Parallel squad work: a lead (or the assistant) starts several background task workers at once, each on the calling conversation's
 /// <c>ITasks</c> board, and each worker posts its result back into that conversation when it ends. The conversation is the
 /// kernel-stamped one of the calling turn, never an argument, and must be an owner-trusted thread of the caller's brain.
 /// </summary>

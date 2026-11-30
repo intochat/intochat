@@ -18,6 +18,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Modules.Plugins.Contracts` (`IArtCraftStudio`, `IBrowserPageSession`, `IBrowserSessionProvider`, `IGmail`, `IPageTools`, `IPlaywright`, `IRepository`, `ISalesforce`, `IWebRead`, `IWebSearch`, `IWorkTree`).
+Contracts: assembly `IntoChat.OS.Modules.Plugins.Contracts` (`IArtCraftStudio`, `IBrainToolsConnection`, `IBrowserPageSession`, `IBrowserSessionProvider`, `IGmail`, `IMcpConnectionSeedProvider`, `IMcpToolConnection`, `IPageTools`, `IPlaywright`, `IRepository`, `ISalesforce`, `IToolSource`, `IWebRead`, `IWebSearch`, `IWorkTree`).
 Hosting: needs a container.
 <!-- END GENERATED -->

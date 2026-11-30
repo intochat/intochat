@@ -552,7 +552,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         services.AddSingleton(userAccess);
         services.AddSingleton(verifier);
         services.AddSingleton(source);
-        services.AddSingleton<HttpMessageHandler>(mcpHandler);
+        services.AddSingleton(new McpTransport(mcpHandler));
         services.AddSingleton<IModuleIntegrations<GitHubModule>>(new UnconfiguredGitHubIntegrations());
         services.AddSingleton<IOptions<GitHubModuleOptions>>(Options.Create(new GitHubModuleOptions { PollInterval = pollInterval }));
         services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([GitHubModule.Connector, McpModule.Connector, MunclyModule.Connector]);

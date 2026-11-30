@@ -31,6 +31,7 @@ using Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.AI;
@@ -71,6 +72,10 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IPriceList, ModelPriceList>();
         AIClients.Add(services);
         services.AddHttpClient();
+        // The System One endpoint is the person's integration setting: guarded like every other provider endpoint.
+        var loopbackReachable = BindPolicy.IsLocal(configuration);
+        services.AddHttpClient(HttpSystemOne.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(loopbackReachable));
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();

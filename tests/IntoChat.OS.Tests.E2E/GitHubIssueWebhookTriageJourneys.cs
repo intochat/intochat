@@ -507,7 +507,9 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
             var flows = SiloNeurons.Get<IFlows>(host.Services, new NeuronId(brainId, "flows", "flows/index"));
             var activeFlows = await flows.List(new FlowQuery(), Ct);
-            Assert.Contains(activeFlows, f => f.Title.Contains("Fix #302", StringComparison.Ordinal));
+            // The engineer run's flow ("Fix GitHub issue #302 ...") when it is still running, or the Tasks fallback flow
+            // ("Fix #302: ...") when the run already failed; either is listed as soon as Start returns (#840).
+            Assert.Contains(activeFlows, f => f.Title.Contains("#302", StringComparison.Ordinal));
 
             var viewAfterEscalate = await tasksScreen.Read();
             Assert.NotNull(viewAfterEscalate);

@@ -105,7 +105,12 @@ internal sealed class AzureFoundryProviderFactory : ILlmProviderFactory
         CancellationToken cancellationToken = default)
     {
         var (endpoint, apiKey, policy) = await ResolveAuthAsync(configuration, credentials, pinnedEndpoint, brainId: null, cancellationToken).ConfigureAwait(false);
-        var options = new OpenAIClientOptions { NetworkTimeout = RequestTimeout, Endpoint = endpoint };
+        var options = new OpenAIClientOptions
+        {
+            NetworkTimeout = RequestTimeout,
+            Endpoint = ProviderEndpointHttp.Require(endpoint, configuration),
+            Transport = ProviderEndpointHttp.Transport(configuration),
+        };
 #pragma warning disable OPENAI001 // OpenAIClient(AuthenticationPolicy, OpenAIClientOptions) for Entra ID BearerTokenPolicy.
         return apiKey is not null
             ? new OpenAIClient(new ApiKeyCredential(apiKey), options)

@@ -9,6 +9,10 @@ namespace IntoChat.OS.Modules.AI.Agents.Context;
 [NeuronAlias("agent-context"), DefaultNeuronType("agent-context")]
 public interface IAgentContext
 {
+    // A person's entry tagged interrupt (one that stops the turn) is refused, on Set and on Remove of a held one, unless the
+    // person owns the brain, acting directly or through a screen SecurityPosture.OwnerSurfaces lists (#809). The platform
+    // always may; a model's or an app's interrupt is stored but never stops a turn, except in the security posture, which
+    // refuses every caller but the owner and the platform.
     Task Set(ContextEntry entry);
     Task Remove(string name);
     // An entry a producer owns (an app's capabilities): set, or removed, unless a user's or the platform's interrupt holds
@@ -56,15 +60,15 @@ public static class ContextKeys
 
 // The brain's security posture: its interrupt stops the agents, so only the brain's owner or the platform raises, overwrites
 // or clears it. The owner acts directly or through one of these shipped screens of the brain (Settings, whose Danger zone
-// lives in settings.general, and Ino).
+// lives in settings.general, and the assistant's screen); the same screens carry the owner's interrupt in every other agent context.
 public static class SecurityPosture
 {
     public const string Key = "context/security.posture";
 
-    // The entry Settings' Stop Ino writes, and the tag that also cancels Ino's running flows (for good: Resume does not restart them).
+    // The entry Settings' stop writes, and the tag that also cancels the assistant's running flows (for good: Resume does not restart them).
     public const string StopEntry = "stop", CancelFlowsTag = "cancel-flows";
 
-    // The reason Settings' Stop Ino writes; a view that shows the stop says something more useful in its place.
+    // The reason Settings' stop writes; a view that shows the stop says something more useful in its place.
     public const string StopText = "Stopped from Settings.";
 
     // The owner's stop: the posture's stop entry, an interrupt the owner wrote (user trust; only the owner may, see #656).

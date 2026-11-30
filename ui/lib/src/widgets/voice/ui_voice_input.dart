@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+
+import '../../theme/ui_colors.dart';
 
 import 'voice_file_io.dart'
     if (dart.library.js_interop) 'voice_file_web.dart'
@@ -244,8 +247,8 @@ class _UiVoiceInputState extends State<UiVoiceInput>
         height: 38,
         decoration: BoxDecoration(
           color: _recording
-              ? Colors.red
-              : Theme.of(context).colorScheme.primary,
+              ? UiColors.of(context).error
+              : UiColors.of(context).accent,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
@@ -254,13 +257,13 @@ class _UiVoiceInputState extends State<UiVoiceInput>
                   dimension: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Theme.of(context).colorScheme.onPrimary,
+                    color: UiColors.of(context).onAccent,
                   ),
                 )
               : Icon(
-                  _recording ? Icons.graphic_eq : Icons.mic_rounded,
+                  _recording ? LucideIcons.audioLines : LucideIcons.mic,
                   size: 20,
-                  color: Theme.of(context).colorScheme.onPrimary,
+                  color: UiColors.of(context).onAccent,
                 ),
         ),
       ),
@@ -288,7 +291,7 @@ class _UiVoiceInputState extends State<UiVoiceInput>
           IconButton(
             tooltip: 'Cancel recording',
             onPressed: _cancel,
-            icon: const Icon(Icons.close, size: 18),
+            icon: const Icon(LucideIcons.x, size: 18),
           ),
         ],
         IconButton(
@@ -304,17 +307,13 @@ class _UiVoiceInputState extends State<UiVoiceInput>
                   !_busy
               ? _toggle
               : null,
-          color: _recording ? Colors.red : null,
+          color: _recording ? UiColors.of(context).error : null,
           icon: _busy
               ? const SizedBox.square(
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Icon(
-                  _recording
-                      ? Icons.stop_circle_outlined
-                      : Icons.mic_none_rounded,
-                ),
+              : Icon(_recording ? LucideIcons.circleStop : LucideIcons.mic),
         ),
       ],
     ],

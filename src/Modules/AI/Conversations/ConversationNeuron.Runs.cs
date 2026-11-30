@@ -100,10 +100,12 @@ internal sealed partial class ConversationNeuron
         _blocked = blocked;
         _interrupt = interrupt?.Text;
         if (changed && blocked) { CancelActiveRun(); }
-        // A write in flight or a run's own writes store the flag; only an idle conversation writes it here.
+        // A write in flight or a run's own writes store the flag; only an idle conversation writes it here. The flag is a cache,
+        // so it goes through the write barrier, not Mutate: a command that reads the new flag and then interleaves waits for this
+        // write instead of being refused as busy (#822: Read said unblocked while Say still met the mutation).
         if (_state.Blocked != blocked && _active is null && !_mutating && _write is null && _state.ActiveRun is null)
         {
-            await Mutate(() => Persist(_state));
+            await Write(state => state.Blocked != _blocked ? state : null);
         }
     }
 

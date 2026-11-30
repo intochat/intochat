@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
@@ -365,5 +366,110 @@ void main() {
         );
       },
     );
+  });
+
+  // Item 836 (option A): the "..." menu keeps the app's own items for everyone; the execution-mode switcher and the testing and
+  // sandbox controls are developer tools, shown only in debug builds (showDeveloperSections defaults to kDebugMode).
+  group('AppTestingMenuPopover developer sections', () {
+    Widget popover(DesktopWindowState window, {required bool developer}) =>
+        _wrap(
+          Center(
+            child: SizedBox(
+              width: 320,
+              child: AppTestingMenuPopover(
+                window: window,
+                executionMode: 'wasm-ui',
+                onSelectMode: (_) {},
+                onReload: () {},
+                onResetSandbox: () {},
+                onInspectSandbox: () {},
+                onOpenAppSettings: () {},
+                onOpenInBrowser: () {},
+                showDeveloperSections: developer,
+              ),
+            ),
+          ),
+        );
+
+    testWidgets('a release build shows only the app items', (tester) async {
+      final window = _makeWindow();
+      addTearDown(window.dispose);
+      await tester.pumpWidget(popover(window, developer: false));
+
+      expect(
+        find.byKey(const ValueKey('window-open-in-browser-btn')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('window-open-app-settings-btn')),
+        findsOneWidget,
+      );
+      expect(find.text('EXECUTION MODE'), findsNothing);
+      expect(find.text('TESTING & SANDBOX CONTROLS'), findsNothing);
+      expect(find.byKey(const ValueKey('exec-mode-mcp')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('window-sandbox-reset-btn')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('window-sandbox-inspect-btn')),
+        findsNothing,
+      );
+    });
+
+    testWidgets(
+      'a debug build also shows the execution mode and the testing and sandbox controls',
+      (tester) async {
+        final window = _makeWindow();
+        addTearDown(window.dispose);
+        await tester.pumpWidget(popover(window, developer: true));
+
+        expect(
+          find.byKey(const ValueKey('window-open-in-browser-btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('window-open-app-settings-btn')),
+          findsOneWidget,
+        );
+        expect(find.text('EXECUTION MODE'), findsOneWidget);
+        expect(find.text('TESTING & SANDBOX CONTROLS'), findsOneWidget);
+        expect(find.byKey(const ValueKey('exec-mode-mcp')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('window-sandbox-reset-btn')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('window-sandbox-inspect-btn')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('the default follows the build: debug under flutter test', (
+      tester,
+    ) async {
+      final window = _makeWindow();
+      addTearDown(window.dispose);
+      await tester.pumpWidget(
+        _wrap(
+          AppTestingMenuPopover(
+            window: window,
+            executionMode: 'wasm-ui',
+            onSelectMode: (_) {},
+            onReload: () {},
+            onResetSandbox: () {},
+            onInspectSandbox: () {},
+          ),
+        ),
+      );
+
+      expect(
+        tester
+            .widget<AppTestingMenuPopover>(find.byType(AppTestingMenuPopover))
+            .showDeveloperSections,
+        kDebugMode,
+      );
+    });
   });
 }

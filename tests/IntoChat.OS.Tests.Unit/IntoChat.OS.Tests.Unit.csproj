@@ -25,6 +25,7 @@
     <None Include="Components/Aspire/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="AspireGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Friends/Golden/*" CopyToOutputDirectory="PreserveNewest" Link="FriendsGolden/%(Filename)%(Extension)" />
     <None Include="Modules/Workspace/Authoring/StoredBuild/*" CopyToOutputDirectory="PreserveNewest" Link="StoredBuild/%(Filename)%(Extension)" />
+    <None Include="Contracts/PreSplit/*" CopyToOutputDirectory="PreserveNewest" Link="PreSplit/%(Filename)%(Extension)" />
     <None Include="Modules/AI/Conversations/Legacy/*.json" CopyToOutputDirectory="PreserveNewest" Link="AI/Conversations/Legacy/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

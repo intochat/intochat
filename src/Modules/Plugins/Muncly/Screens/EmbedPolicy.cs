@@ -21,7 +21,7 @@ internal static class EmbedPolicy
     // redirect itself and never goes through a proxy, and every connection is vetted at connect time (VettedConnect), which
     // also defeats DNS rebinding. Loopback only when the kernel runs on the person's own machine.
     public static SocketsHttpHandler Handler(VettedConnect.Resolver resolve, bool allowLoopback)
-        => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = new VettedConnect(resolve, allowLoopback).Connect };
+        => VettedConnect.Handler(allowLoopback, resolve);
 
     public static bool RefusesFraming(HttpResponseHeaders headers)
     {

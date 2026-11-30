@@ -25,8 +25,9 @@ public sealed record SandboxScript(
 // the Workspace module's WorkspaceSandboxRouter asks the next location.
 public interface IWorkspaceSandbox
 {
-    // Advertised by consented paired devices over their P-256 link and stored with their advertisement.
-    const string CapabilityId = "ICodeSandbox";
+    // Advertised by consented paired devices over their P-256 link and stored with their advertisement. The AI context owns
+    // the literal: the device advertisement is an AI contract and may not name a Workspace one.
+    const string CapabilityId = IntoChat.OS.Modules.Devices.ClientComputeConsentPolicy.CodeSandboxCapability;
 
     WorkspaceSandboxKind Kind { get; }
 

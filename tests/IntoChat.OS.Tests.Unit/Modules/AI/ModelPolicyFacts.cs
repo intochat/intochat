@@ -208,7 +208,6 @@ public sealed partial class ModelPolicyFacts
         var appsDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.Apps", StringComparison.OrdinalIgnoreCase));
         var workspaceDir = Assert.Single(projectDirs, d => d.EndsWith("Modules\\Workspace", StringComparison.OrdinalIgnoreCase) || d.EndsWith("Modules/Workspace", StringComparison.OrdinalIgnoreCase));
         var authoringDir = Path.Combine(workspaceDir, "Authoring");
-        var contractsDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.Contracts", StringComparison.OrdinalIgnoreCase));
         var appHostDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.AppHost", StringComparison.OrdinalIgnoreCase));
         var localSetupDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.LocalSetup", StringComparison.OrdinalIgnoreCase));
         var hostDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.Host", StringComparison.OrdinalIgnoreCase));
@@ -216,13 +215,13 @@ public sealed partial class ModelPolicyFacts
         string[] ownedDirectories =
         [
             Path.Combine(aiDir, "Models"),
-            Path.Combine(contractsDir, "AI", "Models"),
+            Path.Combine(aiDir, "Contracts", "Models"),
             Path.Combine(aiDir, "Clients"),
             Path.Combine(appsDir, "Ino"),
             Path.Combine(appsDir, "Settings"),
             Path.Combine(workspaceDir, "Ino"),
             authoringDir,
-            Path.Combine(contractsDir, "Catalog", "System"),
+            Path.Combine(workspaceDir, "Contracts", "Catalog", "System"),
             Path.Combine(workspaceDir, "System"),
             Path.Combine(appHostDir, "AppHost.cs"),
             Path.Combine(appHostDir, "Hosting", "Composition", "AIDeployment.cs"),
