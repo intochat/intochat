@@ -2,7 +2,7 @@ using DigitalBrain.Modules;
 
 namespace DigitalBrain.Graph;
 
-/// <summary>The module that hosts the <c>brain.graph</c> neuron. It provides and requires no capability.</summary>
+/// <summary>An empty module that hosts no neuron. It stays only while a host still names it, and is removed once none does.</summary>
 [Module("brain-graph")]
 public sealed class GraphModule : Module
 {

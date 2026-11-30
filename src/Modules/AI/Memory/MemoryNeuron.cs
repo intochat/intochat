@@ -28,6 +28,8 @@ internal sealed record MemoryState(
 [Neuron("ai.memory", State = "memory")]
 internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
 {
+    // The key of the knowledge store a brain-system or unscoped memory uses.
+    internal const string BaselineStoreKey = "memory";
     internal const int MaxEpisodes = 1024;
     internal const int MaxNotes = 2048;
     private const double MinSemanticThreshold = 0.22;
@@ -573,14 +575,14 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         NoteCount = next.Notes.Length,
     });
 
-    // Each scope has its own knowledge store keyed like the scope, so a specialist, squad or app graph is never the host graph
-    // (only the baseline store, keyed "memory", feeds the brain graph). A malformed scoped key gets no store at all.
+    // Each scope has its own knowledge store keyed like the scope, so a specialist, squad or app graph is never the host graph;
+    // the brain-system scope and an unscoped memory share the baseline store. A malformed scoped key gets no store at all.
     private IKnowledgeStore? TryGetStore()
     {
         string storeKey;
         if (MemoryScopes.TryParse(Id.Key, out var kind, out _))
         {
-            storeKey = kind == MemoryScopeKind.BrainSystem ? KnowledgeGraphSource.StoreKey : Id.Key;
+            storeKey = kind == MemoryScopeKind.BrainSystem ? BaselineStoreKey : Id.Key;
         }
         else if (Id.Key.StartsWith("memory/", StringComparison.Ordinal))
         {
@@ -588,7 +590,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         }
         else
         {
-            storeKey = KnowledgeGraphSource.StoreKey;
+            storeKey = BaselineStoreKey;
         }
 
         try

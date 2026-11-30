@@ -101,7 +101,7 @@ Trimmed from [`examples/Calculator.Tests.Unit/CalculatorFacts.cs`](examples/Calc
 | `DigitalBrain.Runtime.Http` | The HTTP edge for modules on ASP.NET Core. No Orleans. |
 | `DigitalBrain.Runtime.Synapses` | Compiles synapse source to assemblies and loads them. No Orleans. |
 | `DigitalBrain.Identity.Local` | Local single-owner identity, secrets vault and connections. No Orleans. |
-| `DigitalBrain.Graph` | The brain as one graph, derived from existing state. |
+| `DigitalBrain.Graph` | PageRank and walks over a small graph a host builds itself (`GraphCompute`). |
 | `DigitalBrain.Capabilities.Storage` | The `storage@1` contract. |
 | `DigitalBrain.Capabilities.Secrets` | The `secrets@1` contract. |
 | `DigitalBrain.Capabilities.Identity` | The `identity@1` contract. |

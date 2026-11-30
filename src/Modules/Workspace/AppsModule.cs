@@ -84,8 +84,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         // FeatureBoot runs once the silo is active, as an Orleans startup task did.
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FeatureBootLifecycle>();
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FilesLifecycle>();
-        services.AddSingleton<DigitalBrain.Graph.IGraphSource, AppGraphSource>();
-        services.AddSingleton<DigitalBrain.Graph.IGraphSource, Flows.FlowGraphSource>();
     }
 
     public void Configure(IEndpointRouteBuilder endpoints)

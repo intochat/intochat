@@ -8,7 +8,7 @@ internal static class Csr
     private static readonly ConditionalWeakTable<GraphSnapshot, Tuple<int[], int[], int[]>> Reversed = new();
 
     /// <summary>Builds a snapshot from a sink. Duplicate edges (same from, to and kind) collapse into one with summed weight.</summary>
-    public static GraphSnapshot Build(long revision, GraphSink sink, GraphGroup[] groups, int[] group)
+    public static GraphSnapshot Build(long revision, GraphSink sink)
     {
         var n = sink.Nodes.Count;
         var merged = new Dictionary<(int, int, GraphEdgeKind), float>();
@@ -34,12 +34,10 @@ internal static class Csr
             [.. sink.Nodes.Select(node => node.Id)],
             [.. sink.Nodes.Select(node => node.Kind)],
             [.. sink.Nodes.Select(node => node.Label)],
-            group,
             rowStart,
             col,
             kinds,
-            weights,
-            groups);
+            weights);
     }
 
     /// <summary>In-edges as row starts and sources, so walks can go against the arrows.</summary>
@@ -70,24 +68,4 @@ internal static class Csr
         }
         return Tuple.Create(rowStart, source, edge);
     }
-
-    /// <summary>A stable hash of the node ids and edges, so an unchanged rebuild does not bump the revision.</summary>
-    public static long Hash(GraphSnapshot g)
-    {
-        var hash = new HashCode();
-        foreach (var id in g.Ids) { hash.Add(id, StringComparer.Ordinal); }
-        foreach (var kind in g.Kinds) { hash.Add(kind); }
-        for (var e = 0; e < g.Col.Length; e++)
-        {
-            hash.Add(g.Col[e]);
-            hash.Add(g.EdgeKinds[e]);
-            hash.Add(g.Weights[e]);
-        }
-        foreach (var start in g.RowStart) { hash.Add(start); }
-        return hash.ToHashCode();
-    }
-
-    /// <summary>Whether edge <paramref name="e"/> is of one of <paramref name="kinds"/>, or any edge when null.</summary>
-    public static bool Allowed(GraphSnapshot g, int e, GraphEdgeKind[]? kinds)
-        => kinds is null || Array.IndexOf(kinds, g.EdgeKinds[e]) >= 0;
 }

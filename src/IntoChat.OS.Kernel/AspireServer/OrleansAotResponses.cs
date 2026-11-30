@@ -21,9 +21,6 @@ internal static class OrleansAotResponses
 {
     public static void Register(IServiceCollection services)
     {
-        AddEnum<DigitalBrain.Graph.GraphNodeKind>(services);
-        AddEnum<DigitalBrain.Graph.GraphEdgeKind>(services);
-        AddEnum<DigitalBrain.Graph.GraphLevel>(services);
         AddEnum<IntoChat.Sdk.FolderAccess>(services);
         AddEnum<IntoChat.Sdk.NotificationPriority>(services);
         AddEnum<EntryKind>(services);
