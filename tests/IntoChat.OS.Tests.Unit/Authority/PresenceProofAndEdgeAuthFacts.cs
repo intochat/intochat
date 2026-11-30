@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -259,38 +260,47 @@ public sealed class PresenceProofAndEdgeAuthFacts
         Assert.Equal(CallDenial.UntrustedCaller, vaultDecision.Denial);
     }
 
+    // The Aspire dashboard's "Open DevUI" command (KernelPageCommands) mints a ticket with the AppHost's presence header; the
+    // link it shows signs in once, bound to its target.
     [Fact]
-    public async Task LocalPresenceEnter_ServesExchangePageForLocalTargets_AndRefusesOffHostTargetsAndSecuredPosture()
+    public async Task WebViewTicket_MintedWithThePresenceHeader_SignsInOnceAndOnlyForALocalTarget()
     {
         var proof = new PresenceProofValidator(RandomNumberGenerator.GetBytes(32));
-        await using (var app = await StartEdgeTestAppAsync(IdentityPosture.Open, proof))
+        await using var app = await StartEdgeTestAppAsync(IdentityPosture.Open, proof, tickets: true);
+        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
+
+        Assert.Equal(IntoChat.OS.Kernel.Auth.WebViewTicketEndpoints.MintPath, IntoChat.OS.Aspire.Hosting.KernelPageCommands.TicketMintPath);
+
+        async Task<HttpResponseMessage> Mint(string target, bool proved)
         {
-            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
-
-            // Anonymous on purpose: a dashboard click carries no session, the page's exchange makes one.
-            using var page = await client.GetAsync($"{PresenceProof.EnterPath}?target=%2Fdevui%2F", Ct);
-            Assert.Equal(HttpStatusCode.OK, page.StatusCode);
-            var html = await page.Content.ReadAsStringAsync(Ct);
-            Assert.Contains("devui", html, StringComparison.Ordinal);
-            Assert.Contains(PresenceProof.ExchangePath, html, StringComparison.Ordinal);
-            Assert.Contains("script-src 'nonce-", page.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
-
-            foreach (var offHost in new[] { "%2F%2Fevil.example%2F", "%2F%5Cevil.example", "https%3A%2F%2Fevil.example%2F", "" })
+            using var request = new HttpRequestMessage(HttpMethod.Post, IntoChat.OS.Kernel.Auth.WebViewTicketEndpoints.MintPath)
             {
-                using var refused = await client.GetAsync($"{PresenceProof.EnterPath}?target={offHost}", Ct);
-                Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-            }
+                Content = JsonContent.Create(new { target }),
+            };
+            if (proved) { request.Headers.Add(PresenceProof.HeaderName, proof.Token); }
+            return await client.SendAsync(request, Ct);
         }
 
-        await using (var secured = await StartEdgeTestAppAsync(IdentityPosture.Secured, proof))
+        using (var unproved = await Mint("/devui/", proved: false)) { Assert.Equal(HttpStatusCode.Unauthorized, unproved.StatusCode); }
+        using (var offHost = await Mint("//evil.example/", proved: true)) { Assert.Equal(HttpStatusCode.BadRequest, offHost.StatusCode); }
+
+        using var minted = await Mint("/devui/", proved: true);
+        Assert.Equal(HttpStatusCode.OK, minted.StatusCode);
+        var enterUrl = (await minted.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("enterUrl").GetString()!;
+        Assert.StartsWith(IntoChat.OS.Kernel.Auth.WebViewTicketEndpoints.EnterPath + "?ticket=", enterUrl, StringComparison.Ordinal);
+        Assert.DoesNotContain(proof.Token, enterUrl, StringComparison.Ordinal);
+
+        using (var entered = await client.GetAsync(enterUrl, Ct))
         {
-            using var client = new HttpClient { BaseAddress = new Uri(secured.Urls.First()) };
-            using var absent = await client.GetAsync($"{PresenceProof.EnterPath}?target=%2Fdevui%2F", Ct);
-            Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, entered.StatusCode);
+            Assert.Equal("/devui/", entered.Headers.Location?.OriginalString);
+            Assert.True(entered.Headers.Contains("Set-Cookie"));
         }
+        using var reused = await client.GetAsync(enterUrl, Ct);
+        Assert.Equal(HttpStatusCode.Unauthorized, reused.StatusCode);
     }
 
-    private static async Task<WebApplication> StartEdgeTestAppAsync(IdentityPosture posture, IPresenceProof proof)
+    private static async Task<WebApplication> StartEdgeTestAppAsync(IdentityPosture posture, IPresenceProof proof, bool tickets = false)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -310,10 +320,13 @@ public sealed class PresenceProofAndEdgeAuthFacts
         builder.Services.AddSingleton(IntoChat.OS.Tests.TestEdge.Authority);
         builder.Services.AddSingleton(Host.Callers);
 
+        if (tickets) { builder.Services.AddSingleton<IntoChat.OS.Kernel.Auth.WebViewTickets>(); }
+
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAccountSession();
         IdentityEndpoints.Map(app);
+        if (tickets) { IntoChat.OS.Kernel.Auth.WebViewTicketEndpoints.Map(app); }
         app.MapGet("/probe/caller", (ICallerAmbient callers) =>
         {
             var caller = callers.Current ?? throw new UnauthorizedAccessException("no caller");

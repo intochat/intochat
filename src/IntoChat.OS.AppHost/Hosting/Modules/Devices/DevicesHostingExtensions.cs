@@ -194,35 +194,35 @@ public static class DevicesHostingExtensions
     }
 
     internal static string? ResolvePresenceToken(IntoChatOSBuilder? brain)
+        => PresenceTokens(brain).FirstOrDefault();
+
+    // Every presence token this AppHost can reach, in the order ResolvePresenceToken prefers them: the shell's minted token,
+    // IntoChatOS:Authority:PresenceToken, the token file, then INTOCHAT_PRESENCE_TOKEN. The Aspire bridge masks all of them.
+    internal static IEnumerable<string> PresenceTokens(IntoChatOSBuilder? brain)
     {
         if (ShellHostingExtensions.TryGetPresenceToken(brain) is { Length: > 0 } shellToken)
         {
-            return shellToken;
+            yield return shellToken;
         }
 
         var config = brain?.ApplicationBuilder.Configuration;
         if (config?[PresenceProof.ConfigurationKey] is { Length: > 0 } configuredToken)
         {
-            return configuredToken.Trim();
+            yield return configuredToken.Trim();
         }
 
         var tokenFile = config?[PresenceProof.TokenFileConfigurationKey]
             ?? (config is not null ? Path.Combine(IntoChatOSHome.Resolve(config), "run", "presence") : null);
-        if (!string.IsNullOrWhiteSpace(tokenFile) && File.Exists(tokenFile))
+        if (!string.IsNullOrWhiteSpace(tokenFile) && File.Exists(tokenFile)
+            && DecodePresenceFileMaterial(File.ReadAllBytes(tokenFile)) is { } fileToken)
         {
-            var token = DecodePresenceFileMaterial(File.ReadAllBytes(tokenFile));
-            if (token is not null)
-            {
-                return token;
-            }
+            yield return fileToken;
         }
 
         if (Environment.GetEnvironmentVariable("INTOCHAT_PRESENCE_TOKEN") is { Length: > 0 } envToken)
         {
-            return envToken.Trim();
+            yield return envToken.Trim();
         }
-
-        return null;
     }
 
     internal static string? DecodePresenceFileMaterial(ReadOnlySpan<byte> rawBytes)

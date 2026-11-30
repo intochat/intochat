@@ -12,6 +12,12 @@ using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.AppHost.Tests.Unit;
 
+// One fact sets INTOCHAT_PRESENCE_TOKEN process-wide, which DevicesHostingExtensions.ResolvePresenceToken falls back to, so
+// this class runs alone rather than beside the hosting facts that resolve a token.
+[CollectionDefinition(nameof(ChildEnvironmentHostingFacts), DisableParallelization = true)]
+public sealed class ChildEnvironmentHostingCollection;
+
+[Collection(nameof(ChildEnvironmentHostingFacts))]
 public sealed class ChildEnvironmentHostingFacts
 {
     private const string PresenceTokenEnvVar = "INTOCHAT_PRESENCE_TOKEN";
@@ -121,10 +127,21 @@ public sealed class ChildEnvironmentHostingFacts
                 var argsCtx = new CommandLineArgsCallbackContext(shellArgs, shellResource, TestContext.Current.CancellationToken);
                 foreach (var cb in shellResource.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(argsCtx); }
 
-                var definePrefix = ShellHostingExtensions.PresenceDartDefinePrefix;
-                var defineArg = Assert.Single(shellArgs.OfType<string>(), a => a.StartsWith(definePrefix, StringComparison.Ordinal));
-                var shellToken = defineArg[definePrefix.Length..];
-                Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
+                // The token reaches flutter through a defines file; the arguments (which DCP echoes into the console log)
+                // name only the file.
+                var definesArg = Assert.Single(shellArgs.OfType<string>(), a => a.StartsWith(ShellHostingExtensions.PresenceDefinesArgPrefix, StringComparison.Ordinal));
+                var definesPath = definesArg[ShellHostingExtensions.PresenceDefinesArgPrefix.Length..];
+                using (var defines = System.Text.Json.JsonDocument.Parse(File.ReadAllText(definesPath)))
+                {
+                    var shellToken = defines.RootElement.GetProperty(ShellHostingExtensions.PresenceDefineName).GetString()!;
+                    Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(shellToken));
+
+                    await AssertTokenStaysOutOfTheResourceModel(builder, shellToken);
+                }
+                if (!OperatingSystem.IsWindows())
+                {
+                    Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(definesPath));
+                }
 
                 var shellEnv = new Dictionary<string, object> { [IntoChatOSNames.MasterKeyEnvironmentVariable] = "ambient-mk", [PresenceTokenEnvVar] = "ambient-pt" };
                 var shellCtx = new EnvironmentCallbackContext(builder.ExecutionContext, shellResource, shellEnv, TestContext.Current.CancellationToken);
@@ -160,6 +177,7 @@ public sealed class ChildEnvironmentHostingFacts
                 Assert.True(fragmentIndex > 0, $"Expected #presence= fragment in browser path '{browser.Path}'.");
                 var fragmentToken = browser.Path[(fragmentIndex + "#presence=".Length)..];
                 Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(fragmentToken));
+                await AssertTokenStaysOutOfTheResourceModel(builder, fragmentToken);
             }
 
             // WebContainer mode check
@@ -191,6 +209,7 @@ public sealed class ChildEnvironmentHostingFacts
                     Assert.True(fragmentIndex > 0, $"Expected #presence= fragment in container browser path '{browser.Path}'.");
                     var fragmentToken = browser.Path[(fragmentIndex + "#presence=".Length)..];
                     Assert.Equal(expectedHash, PresenceProof.ComputeTokenHash(fragmentToken));
+                    await AssertTokenStaysOutOfTheResourceModel(builder, fragmentToken);
 
                     var containerEnv = new Dictionary<string, object> { [IntoChatOSNames.MasterKeyEnvironmentVariable] = "ambient-mk", [PresenceTokenEnvVar] = "ambient-pt" };
                     var containerCtx = new EnvironmentCallbackContext(builder.ExecutionContext, shellContainer, containerEnv, TestContext.Current.CancellationToken);
@@ -213,6 +232,130 @@ public sealed class ChildEnvironmentHostingFacts
         finally
         {
             DigitalBrain.Testing.TempDirectory.DeleteIfPresent(tempRoot.FullName);
+        }
+    }
+
+    // #661 put the presence token into the kernel's DevUI and Orleans Dashboard links. Every URL annotation of every resource is
+    // credential-free; the sign-in runs through the kernel's dashboard-only commands, which mint a single-use ticket per click.
+    [Fact]
+    public async Task KernelPageLinksCarryNoCredentialAndSignInThroughDashboardOnlyCommands()
+    {
+        const string token = "Configured-Presence_Token-For-Facts-0123456789abcd";
+        var os = IntoChat.OS.Aspire.Hosting.Tests.Unit.AppHostChainFacts.Compose("local", (PresenceProof.ConfigurationKey, token));
+        var builder = os.ApplicationBuilder;
+        var ct = TestContext.Current.CancellationToken;
+
+        var urls = new List<string>();
+        foreach (var resource in builder.Resources)
+        {
+            var seeded = resource is IResourceWithEndpoints withEndpoints
+                ? resource.Annotations.OfType<EndpointAnnotation>()
+                    .Select(e => new ResourceUrlAnnotation { Url = "http://localhost:1/", Endpoint = new EndpointReference(withEndpoints, e) })
+                    .ToList()
+                : [];
+            var context = new ResourceUrlsCallbackContext(builder.ExecutionContext, resource, seeded, ct);
+            foreach (var cb in resource.Annotations.OfType<ResourceUrlsCallbackAnnotation>()) { await cb.Callback(context); }
+            urls.AddRange(context.Urls.Select(static u => u.Url));
+            urls.AddRange(resource.Annotations.OfType<ResourceUrlAnnotation>().Select(static u => u.Url));
+        }
+        Assert.Contains(urls, static u => u.EndsWith("/devui/", StringComparison.Ordinal));
+        Assert.Contains(urls, static u => u.EndsWith("/orleans/", StringComparison.Ordinal));
+        foreach (var url in urls)
+        {
+            Assert.DoesNotContain("presence=", url, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(token, url, StringComparison.Ordinal);
+        }
+
+        var kernels = builder.Resources.Where(static r => r.Annotations.OfType<ResourceCommandAnnotation>().Any(static c => c.Name == "open-devui")).ToArray();
+        Assert.NotEmpty(kernels);
+        foreach (var kernel in kernels)
+        {
+            foreach (var (name, _, _) in KernelPageCommands.Pages)
+            {
+                var command = Assert.Single(kernel.Annotations.OfType<ResourceCommandAnnotation>(), c => c.Name == name);
+                Assert.Equal(ResourceCommandVisibility.UI, command.Visibility);
+            }
+        }
+        // Environment callbacks on the composed OS resolve services, so they run against the built application.
+        await using var app = builder.Build();
+        await AssertTokenStaysOutOfTheResourceModel(builder, token,
+            Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DistributedApplicationExecutionContext>(app.Services));
+    }
+
+    // Every presence token the AppHost can reach is masked by the Aspire bridge: the shell's minted token, the configured one,
+    // the token file and the environment variable. (This class runs alone: the fact sets the variable process-wide.)
+    [Fact]
+    public async Task TheAspireBridgeMasksEveryPresenceTokenSource()
+    {
+        const string configured = "Configured-Presence_Token-For-Facts-0123456789abcd";
+        const string fromFile = "File-Presence_Token-For-Facts-0123456789abcdefghij";
+        const string fromEnv = "Env-Presence_Token-For-Facts-0123456789abcdefghijk";
+        var tokenFile = Path.Combine(Directory.CreateTempSubdirectory("intochat-presence-file-").FullName, "presence");
+        File.WriteAllText(tokenFile, fromFile);
+        var previous = Environment.GetEnvironmentVariable(PresenceTokenEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(PresenceTokenEnvVar, fromEnv);
+            var os = IntoChat.OS.Aspire.Hosting.Tests.Unit.AppHostChainFacts.Compose("local",
+                ("IntoChatOS:Shell:Enabled", "true"),
+                (PresenceProof.ConfigurationKey, configured),
+                (PresenceProof.TokenFileConfigurationKey, tokenFile));
+            var shellToken = ShellHostingExtensions.TryGetPresenceToken(os);
+            Assert.False(string.IsNullOrEmpty(shellToken));
+
+            await using var app = os.ApplicationBuilder.Build();
+            var secrets = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<IntoChat.Aspire.Hosting.AspireBridgeSecrets>(app.Services);
+            secrets.Resolve();
+            foreach (var token in new[] { shellToken!, configured, fromFile, fromEnv })
+            {
+                Assert.Equal($"token {AspireRedaction.Redacted} end", secrets.Mask($"token {token} end"));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(PresenceTokenEnvVar, previous);
+            DigitalBrain.Testing.TempDirectory.DeleteIfPresent(Path.GetDirectoryName(tokenFile)!);
+        }
+    }
+
+    // What Aspire publishes about a resource (dashboard, resource snapshots, Aspire MCP, DCP's start line) comes from its
+    // arguments, environment and URL annotations. None of them, on any resource, may carry the presence token. The only
+    // annotation allowed to hold it is BrainBrowserAnnotation, which is ours and which Aspire never publishes.
+    private static async Task AssertTokenStaysOutOfTheResourceModel(IDistributedApplicationBuilder builder, string token,
+        DistributedApplicationExecutionContext? execution = null)
+    {
+        execution ??= builder.ExecutionContext;
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var resource in builder.Resources)
+        {
+            var args = new List<object>();
+            var argsCtx = new CommandLineArgsCallbackContext(args, resource, ct) { ExecutionContext = execution };
+            foreach (var cb in resource.Annotations.OfType<CommandLineArgsCallbackAnnotation>()) { await cb.Callback(argsCtx); }
+            if (resource is ExecutableResource executable) { args.Add(executable.Command); }
+
+            var env = new Dictionary<string, object>();
+            var envCtx = new EnvironmentCallbackContext(execution, resource, env, ct);
+            foreach (var cb in resource.Annotations.OfType<EnvironmentCallbackAnnotation>()) { await cb.Callback(envCtx); }
+
+            var published = args.Select(static a => a.ToString() ?? "")
+                .Concat(env.Select(static e => $"{e.Key}={e.Value}"))
+                .Concat(resource.Annotations.OfType<ResourceUrlAnnotation>().Select(static u => u.Url));
+            foreach (var value in published)
+            {
+                Assert.False(value.Contains(token, StringComparison.Ordinal), $"Resource '{resource.Name}' publishes the presence token in '{value}'.");
+                Assert.DoesNotContain(ShellHostingExtensions.PresenceDefineName + "=", value, StringComparison.Ordinal);
+            }
+
+            foreach (var annotation in resource.Annotations.Where(static a => a is not BrainBrowserAnnotation))
+            {
+                foreach (var property in annotation.GetType().GetProperties().Where(static p => p.PropertyType == typeof(string) && p.GetIndexParameters().Length == 0))
+                {
+                    var value = property.GetValue(annotation) as string ?? "";
+                    Assert.False(value.Contains(token, StringComparison.Ordinal),
+                        $"Resource '{resource.Name}' carries the presence token in {annotation.GetType().Name}.{property.Name}.");
+                }
+            }
         }
     }
 
