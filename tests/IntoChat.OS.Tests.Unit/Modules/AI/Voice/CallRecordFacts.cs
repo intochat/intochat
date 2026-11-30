@@ -17,7 +17,7 @@ public sealed class CallRecordFacts
         call.UsedTools(["muncly.list_records", "muncly.list_records", " "]);
         call.Replied("You have four open leads.");
 
-        var summary = call.Summary(TimeSpan.FromSeconds(124));
+        var summary = call.Summary(TimeSpan.FromSeconds(124), "Ino");
 
         Assert.NotNull(summary);
         Assert.StartsWith("📞 Voice call · 2 min 04 s", summary, StringComparison.Ordinal);

@@ -297,12 +297,31 @@ internal sealed class DelegatingVoiceClients : IVoiceClients
     public void Reset() => Current = Default;
 }
 
+// The host's chat model for brain turns a call delegates: a fact scripts it; without a script a turn fails as with no model.
+internal sealed class DelegatingChatClient : IChatClient
+{
+    public IChatClient? Current { get; set; }
+
+    private IChatClient Inner => Current ?? throw new InvalidOperationException("No scripted model for this fact.");
+
+    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        => Inner.GetResponseAsync(messages, options, cancellationToken);
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        => Inner.GetStreamingResponseAsync(messages, options, cancellationToken);
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => Current?.GetService(serviceType, serviceKey);
+
+    public void Dispose() { }
+}
+
 [CollectionDefinition("VoiceHost")]
 public sealed class VoiceHostCollection : ICollectionFixture<VoiceHostFixture>;
 
 public sealed class VoiceHostFixture : IAsyncLifetime
 {
     private readonly DelegatingVoiceClients _clients = new();
+    private readonly DelegatingChatClient _chat = new();
     private OverrideCallerAmbient? _callerOverride;
 
     internal VoiceHostHarness Host { get; private set; } = null!;
@@ -312,6 +331,7 @@ public sealed class VoiceHostFixture : IAsyncLifetime
         Host = await VoiceHostHarness.StartAsync(CancellationToken.None, builder =>
         {
             builder.Services.Replace(ServiceDescriptor.Singleton<IVoiceClients>(_clients));
+            builder.Services.Replace(ServiceDescriptor.Singleton<IChatClient>(_chat));
             var existing = builder.Services.LastOrDefault(d => d.ServiceType == typeof(ICallerAmbient));
             if (existing is not null)
             {
@@ -332,6 +352,12 @@ public sealed class VoiceHostFixture : IAsyncLifetime
     {
         _clients.Current = clients;
         return new ActionDisposable(_clients.Reset);
+    }
+
+    internal IDisposable UseChat(IChatClient chat)
+    {
+        _chat.Current = chat;
+        return new ActionDisposable(() => _chat.Current = null);
     }
 
     internal IDisposable OverrideCaller(Caller caller)

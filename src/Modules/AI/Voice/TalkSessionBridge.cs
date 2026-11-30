@@ -55,13 +55,17 @@ internal sealed class TalkSessionBridge(
         await PostSummaryAsync().ConfigureAwait(false);
     }
 
-    // One Ino line in the thread when a call ends: how long it lasted, the tools it used, and what was said.
+    // One assistant line in the thread when a call ends: how long it lasted, the tools it used, and what was said, under the
+    // name the thread's assistant speaks with.
     private async Task PostSummaryAsync()
     {
-        var summary = _call.Summary(clock.GetElapsedTime(_call.Started));
-        if (summary is null) { return; }
+        var elapsed = clock.GetElapsedTime(_call.Started);
         try
         {
+            var view = await conversation.Read().ConfigureAwait(false);
+            var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is Participant.Assistant)?.Sender?.DisplayName;
+            var summary = _call.Summary(elapsed, string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent);
+            if (summary is null) { return; }
             await conversation.Post(summary, $"voice-call-{_call.Started}").ConfigureAwait(false);
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -369,7 +373,7 @@ internal sealed class CallRecord
 
     public void Heard(string text) => Add("You", text);
 
-    public void Replied(string? text) => Add("Ino", text);
+    public void Replied(string? text) => Add(Assistant, text);
 
     public void UsedTools(IEnumerable<string> names)
     {
@@ -382,7 +386,10 @@ internal sealed class CallRecord
         }
     }
 
-    public string? Summary(TimeSpan duration)
+    // The assistant's lines are kept under this mark until the summary names the agent that spoke them.
+    private const string Assistant = "\u0001assistant";
+
+    public string? Summary(TimeSpan duration, string assistantName = "Assistant")
     {
         lock (_gate)
         {
@@ -393,7 +400,10 @@ internal sealed class CallRecord
             text.Append("📞 Voice call · ").Append(length).AppendLine();
             if (_tools.Count > 0) { text.Append("Used ").Append(string.Join(", ", _tools)).AppendLine(); }
             text.AppendLine().Append("Transcript (").Append(_lines.Count).Append(_lines.Count == 1 ? " line)" : " lines)").AppendLine();
-            foreach (var (speaker, line) in _lines) { text.Append("- **").Append(speaker).Append("**: ").Append(line).AppendLine(); }
+            foreach (var (speaker, line) in _lines)
+            {
+                text.Append("- **").Append(speaker == Assistant ? assistantName : speaker).Append("**: ").Append(line).AppendLine();
+            }
             return text.ToString().TrimEnd();
         }
     }

@@ -24,6 +24,8 @@ internal sealed partial class ConversationNeuron
     private TaskCompletionSource? _closed;
     private string? _cancelBeforeDrive;
     private bool _mutating;
+    // The latest line this activation last told the sidebar.
+    private string? _announcedLine;
     // The conversation as this activation holds it; the base's State is only what activation loaded.
     private ConversationState _state = new();
     // Set when a write's outcome is unknown: the next call reloads the stored state and closes what it left open.
@@ -394,7 +396,15 @@ internal sealed partial class ConversationNeuron
         var activityText = _pendingActivity is { } pending && pending.Revision == committed.Revision ? pending.Text : null;
         if (activityText is not null) { _pendingActivity = null; }
         if (!announce) { return; }
-        try { await Publish(new ConversationChanged(ConvId, committed.Revision) { ActivityText = activityText }); }
+        // The sidebar learns a new latest line once the conversation rests (a turn ended, a post): never mid-turn, when the
+        // screens that redraw from the directory would wait on this busy conversation.
+        string? latestLine = null;
+        if (committed.ActiveRun is null && _active is null && LatestPreview() is { } line && !string.Equals(line, _announcedLine, StringComparison.Ordinal))
+        {
+            latestLine = _announcedLine = line;
+        }
+
+        try { await Publish(new ConversationChanged(ConvId, committed.Revision) { ActivityText = activityText, LatestLine = latestLine }); }
         catch (Exception error) { Logger.LogWarning(error, "ConversationChanged signal delivery failed; consumers can reconcile through Read."); }
     }
 

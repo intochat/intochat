@@ -26,7 +26,8 @@ internal sealed partial class SessionListProjectionNeuron(ILogger<SessionListPro
     public async Task On(ConversationChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        if (changed.ActivityText is null || !Threads.IsLocalId(changed.Id.Value))
+        // A person's message names and dates the thread; any new line (the assistant's too) becomes its preview.
+        if ((changed.ActivityText is null && changed.LatestLine is null) || !Threads.IsLocalId(changed.Id.Value))
         {
             return;
         }
@@ -35,7 +36,7 @@ internal sealed partial class SessionListProjectionNeuron(ILogger<SessionListPro
         {
             if (ThreadDirectory is { } directory)
             {
-                await directory.Touch(changed.Id.Value, changed.ActivityText);
+                await directory.Touch(changed.Id.Value, changed.ActivityText, changed.LatestLine);
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)

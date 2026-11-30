@@ -10,6 +10,9 @@ public sealed record ConversationChanged(ConversationId Id, long Revision) : Sig
     /// consumed by read-model projections such as <see cref="IThreadDirectory"/>.
     /// </summary>
     public string? ActivityText { get; init; }
+
+    /// <summary>The latest line everyone in the thread may read, as the sidebar shows it under the title; null when there is none.</summary>
+    public string? LatestLine { get; init; }
 }
 
 [Signal("conversation.text-delta"), EphemeralSignal]

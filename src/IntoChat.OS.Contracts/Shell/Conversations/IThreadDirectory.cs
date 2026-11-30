@@ -85,7 +85,7 @@ public interface IThreadDirectory
 
     Task Unarchive(string id);
 
-    Task Touch(string id, string? firstMessage);
+    Task Touch(string id, string? firstMessage, string? latestLine = null);
 
     Task SetModel(string id, string? modelChoice);
 

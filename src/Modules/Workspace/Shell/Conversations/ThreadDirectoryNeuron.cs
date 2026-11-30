@@ -206,15 +206,23 @@ internal sealed class ThreadDirectoryNeuron(
         await Update(id, entry => entry.Archived ? entry with { Archived = false } : entry);
     }
 
-    public async Task Touch(string id, string? firstMessage)
+    public async Task Touch(string id, string? firstMessage, string? latestLine = null)
     {
+        var line = Threads.PreviewFrom(latestLine);
         _ = RequireSameBrain(FriendRelay.Refused);
         ValidId(id);
         var at = Now();
-        if (Find(id) is not { } entry)
+        var entry = Find(id);
+        if (entry is null && firstMessage is null)
+        {
+            // Only a new line, no message from the person: a thread the person never opened stays out of the sidebar.
+            return;
+        }
+
+        if (entry is null)
         {
             var threadId = new NeuronId(Id.Brain, IConversation.Type, ThreadKeyForLocal(id));
-            var created = new ThreadEntry(id, Threads.TitleFrom(firstMessage), at, false, Thread: threadId, IsHost: true);
+            var created = new ThreadEntry(id, Threads.TitleFrom(firstMessage), at, false, Thread: threadId, IsHost: true, Preview: line);
             await Write([.. Snapshot.Entries, created], Snapshot.Current ?? id);
             return;
         }
@@ -223,7 +231,7 @@ internal sealed class ThreadDirectoryNeuron(
             && Threads.TitleFrom(firstMessage) is var from && from != Threads.NewChat
                 ? from
                 : entry.Title;
-        await Write(Replace(entry with { Title = title, UpdatedAt = at }), Snapshot.Current);
+        await Write(Replace(entry with { Title = title, UpdatedAt = at, Preview = line ?? entry.Preview }), Snapshot.Current);
     }
 
     public async Task SetModel(string id, string? modelChoice)
