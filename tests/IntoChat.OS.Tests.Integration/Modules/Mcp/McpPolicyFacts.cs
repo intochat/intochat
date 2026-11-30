@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Tests;
 using System.Text;
 using System.Text.Json;
@@ -30,7 +31,7 @@ public sealed class McpPolicyFacts
         var brain = Guid.NewGuid().ToString("N");
         // The fake MCP server is on loopback, so the kernel is one on the person's own machine.
         var services = new ServiceCollection()
-            .AddSingleton(McpTransport.Vetted(allowLoopback: true))
+            .AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine))
             .BuildServiceProvider();
         var os = TestOS.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);
         var id = IMcpToolConnection.NeuronIdOf(new BrainId(brain), Guid.NewGuid().ToString("N"));

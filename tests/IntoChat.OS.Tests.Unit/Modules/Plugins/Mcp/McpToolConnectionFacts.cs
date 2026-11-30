@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -342,7 +343,7 @@ public sealed class McpToolConnectionFacts
     private static TestOS CreateHost(HttpMessageHandler handler, ISecretSealer? sealer = null, bool withConfirmations = false)
     {
         var services = new ServiceCollection()
-            .AddSingleton(new McpTransport(handler))
+            .AddSingleton<IEgress>(new HandlerEgress(handler))
             .AddSingleton<IReadOnlyList<DigitalBrain.Capabilities.Connections.Connectors.ConnectorDefinition>>([McpModule.Connector]);
         if (sealer is not null)
         {

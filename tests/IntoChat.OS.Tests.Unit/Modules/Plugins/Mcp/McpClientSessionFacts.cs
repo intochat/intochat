@@ -1,3 +1,5 @@
+using DigitalBrain.Testing;
+using DigitalBrain.Capabilities.Http;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -74,7 +76,7 @@ public sealed class McpClientSessionFacts
     {
         var huge = new string('x', McpClientSession.MaxText + 1024);
         var handler = new FlakyAndHugeMcpHandler(huge);
-        await using var session = new McpClientSession(new McpTransport(handler));
+        await using var session = new McpClientSession(new HandlerEgress(handler));
         var endpoint = new Uri("https://retry.example.test/mcp");
 
         var tools = await session.ListToolsAsync(endpoint, (ep, ct) => session.CreateClientAsync(ep, null, ct), Ct);

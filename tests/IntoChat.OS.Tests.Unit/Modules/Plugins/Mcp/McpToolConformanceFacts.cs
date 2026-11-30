@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -16,7 +17,7 @@ public sealed class McpToolConformanceFacts : ToolConformance<IMcpToolConnection
     {
         var handler = new ConformanceMcpHttpHandler();
         var services = new ServiceCollection()
-            .AddSingleton(new McpTransport(handler))
+            .AddSingleton<IEgress>(new HandlerEgress(handler))
             .BuildServiceProvider();
 
         var os = TestOS.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);

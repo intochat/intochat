@@ -12,8 +12,13 @@ namespace IntoChat.OS.Modules.Mcp;
 
 // Owns one cached MCP HTTP streaming session: SSRF endpoint validation, header assembly, retry-once recovery,
 // tool descriptor mapping, AllowedTools enforcement, 128 KB result truncation, and client disposal.
-internal sealed class McpClientSession(McpTransport? transport = null) : IAsyncDisposable
+// A person names the MCP server, so the kernel's own request must not reach its network: every session sends through the
+// loopback-allowed egress client (McpModule), which follows no redirect, uses no proxy and vets every connection at connect
+// time. Loopback only when the kernel runs on the person's own machine; a session built without the container gets a public one.
+internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposable
 {
+    internal const string HttpClientName = "IntoChat.OS.Modules.Mcp";
+    internal static readonly EgressPolicy Reach = EgressPolicy.LoopbackAllowed;
     internal const int MaxText = 128 * 1024;
     private static readonly TimeSpan CallBudget = TimeSpan.FromMinutes(5);
     // The SDK's source-generated contracts, so the wire reads below stay trim- and AOT-safe.
@@ -101,8 +106,8 @@ internal sealed class McpClientSession(McpTransport? transport = null) : IAsyncD
         };
 
         // Never the SDK's default handler: that one follows redirects and connects to whatever the host name resolves to.
-        var handler = (transport ?? McpTransport.NoLoopback).Handler;
-        var client = new HttpClientTransport(transportOptions, new HttpClient(handler, disposeHandler: false), ownsHttpClient: true);
+        var http = (egress ?? Egress.PublicOnly).Client(HttpClientName);
+        var client = new HttpClientTransport(transportOptions, http, ownsHttpClient: true);
         return await McpClient.CreateAsync(client, cancellationToken: ct).ConfigureAwait(false);
     }
 

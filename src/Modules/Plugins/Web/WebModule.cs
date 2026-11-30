@@ -34,11 +34,11 @@ public sealed class WebModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
-        services.AddHttpClient(PublicHttpClientName, static client =>
+        services.AddEgressClient(PublicHttpClientName, EgressPolicy.Public).ConfigureHttpClient(static client =>
         {
             client.Timeout = HostBoundHttp.Timeout;
             client.DefaultRequestHeaders.UserAgent.ParseAdd("IntoChatOS-WebRead/1.0");
-        }).ConfigurePrimaryHttpMessageHandler(static () => HostBoundHttp.Handler(VettedConnect.Dns));
+        });
         services.AddHttpClient(SearchHttpClientName, static client =>
         {
             client.Timeout = TimeSpan.FromSeconds(15);

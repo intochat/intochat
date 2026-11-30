@@ -1,3 +1,5 @@
+using DigitalBrain.Testing;
+using DigitalBrain.Capabilities.Http;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -13,7 +15,7 @@ public sealed class SalesforceMcpProviderFacts
     public async Task InvokeAndSchemaHashUseUnifiedMcpClientSessionAndRejectForbiddenEndpoints()
     {
         var handler = new FakeSalesforceMcpHandler();
-        var provider = new SalesforceMcpProvider(new Uri("https://salesforce.example.test/mcp"), new McpTransport(handler));
+        var provider = new SalesforceMcpProvider(new Uri("https://salesforce.example.test/mcp"), new HandlerEgress(handler));
 
         using var args = JsonDocument.Parse("""{"q":"SELECT Id FROM Account LIMIT 1"}""");
         var result = await provider.InvokeAsync("soqlQuery", args.RootElement, "sf-access-token-sample", Ct);
@@ -25,7 +27,7 @@ public sealed class SalesforceMcpProviderFacts
         Assert.Equal(64, hash.Length);
 
         // SSRF endpoint is rejected via unified McpClientSession validation.
-        var ssrfProvider = new SalesforceMcpProvider(new Uri("http://169.254.169.254/latest/meta-data/"), new McpTransport(handler));
+        var ssrfProvider = new SalesforceMcpProvider(new Uri("http://169.254.169.254/latest/meta-data/"), new HandlerEgress(handler));
         await Assert.ThrowsAsync<SalesforceUnavailableException>(() =>
             ssrfProvider.InvokeAsync("soqlQuery", args.RootElement, "sf-access-token-sample", Ct));
     }

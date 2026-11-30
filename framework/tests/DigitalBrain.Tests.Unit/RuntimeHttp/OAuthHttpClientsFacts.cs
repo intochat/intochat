@@ -53,7 +53,7 @@ public sealed class OAuthHttpClientsFacts
     public async Task ATokenHostThatResolvesInwardIsRefusedAtConnectTime(string address)
     {
         var resolved = IPAddress.Parse(address);
-        using var client = new HttpClient(VettedConnect.Handler(allowLoopback: false, (_, _) => Task.FromResult(new[] { resolved })));
+        using var client = new HttpClient(Egress.Handler(EgressPolicy.LoopbackAllowed, EgressHost.Hosted, (_, _) => Task.FromResult(new[] { resolved })));
 
         var error = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.PostAsync(new Uri("https://login.example.test/token"), null, Ct));
 
@@ -65,7 +65,8 @@ public sealed class OAuthHttpClientsFacts
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(new ModulePriceListRegistry([]));
-        services.AddDigitalBrainOAuthConnections(allowLoopback: allowLoopback);
+        services.AddEgressHost(allowLoopback);
+        services.AddDigitalBrainOAuthConnections();
         return services.BuildServiceProvider();
     }
 

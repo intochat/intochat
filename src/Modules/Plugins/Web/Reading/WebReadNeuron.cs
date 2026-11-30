@@ -17,7 +17,7 @@ internal sealed partial class WebReadNeuron(
     [DigitalBrain.Slot(Key = "web/browser", Required = false)]
     private partial IPlaywright? Browser { get; }
     private const int MinLettersBeforeBrowserFallback = 400;
-    private static readonly HttpClient FallbackClient = new(HostBoundHttp.Handler(VettedConnect.Dns)) { Timeout = HostBoundHttp.Timeout };
+    private static readonly HttpClient FallbackClient = HostBoundHttp.Fallback();
 
     public async Task<WebPage> Read(Uri url)
     {

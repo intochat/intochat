@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Tests;
 using System.ClientModel;
 using System.Runtime.CompilerServices;
@@ -354,7 +355,7 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
             // The Learn MCP server is on loopback, so the kernel is one on the person's own machine.
-            services.AddSingleton(McpTransport.Vetted(allowLoopback: true));
+            services.AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine));
         });
 
         using var person = runtime.As(Who.Person);
@@ -499,7 +500,7 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
             // The Learn MCP server is on loopback, so the kernel is one on the person's own machine.
-            services.AddSingleton(McpTransport.Vetted(allowLoopback: true));
+            services.AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine));
             if (configure is not null) { services.Configure(configure); }
             configureServices?.Invoke(services);
         });

@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
@@ -100,7 +101,7 @@ public sealed class McpServersBootstrapFacts
         // The endpoint is on loopback, so the kernel is one on the person's own machine.
         var services = new ServiceCollection()
             .AddSingleton(IntoChat.OS.Tests.TestEdge.Authority)
-            .AddSingleton(McpTransport.Vetted(allowLoopback: true))
+            .AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine))
             .BuildServiceProvider();
         await using var _ = services;
         await using var os = TestOS.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);
@@ -261,7 +262,7 @@ public sealed class McpServersBootstrapFacts
             .AddSingleton<DigitalBrain.Capabilities.Connections.Sealing.ISecretSealer>(sealer)
             .AddSingleton<IReadOnlyList<DigitalBrain.Capabilities.Connections.Connectors.ConnectorDefinition>>([McpModule.Connector])
             // The endpoint is on loopback, so the kernel is one on the person's own machine.
-            .AddSingleton(McpTransport.Vetted(allowLoopback: true))
+            .AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine))
             .BuildServiceProvider();
         await using var _ = services;
 

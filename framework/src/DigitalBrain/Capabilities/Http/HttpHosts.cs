@@ -142,6 +142,13 @@ public static class HttpHosts
         return !requireHttps || url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
     }
 
+    /// <summary>Determines whether a host (IDN form) equals an entry of <paramref name="allowed"/> or matches a <c>*.example.org</c> entry.</summary>
+    public static bool IsListed(string host, IReadOnlyList<string> allowed)
+    {
+        ArgumentNullException.ThrowIfNull(allowed);
+        return !string.IsNullOrWhiteSpace(host) && allowed.Any(entry => Matches(entry, host.TrimEnd('.')));
+    }
+
     private static bool Matches(string entry, string host)
     {
         if (entry is null)

@@ -43,8 +43,8 @@ public sealed class MunclyModule : Module
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(new CompiledAppsRegistration(typeof(MunclyModule).Assembly));
         // Loopback is reachable only from a kernel on the person's own machine, never from a hosted one.
-        var allowLoopback = BindPolicy.IsLocal(configuration);
-        services.AddHttpClient(EmbedPolicy.HttpClientName, static client => client.Timeout = EmbedPolicy.CheckBudget)
-            .ConfigurePrimaryHttpMessageHandler(() => EmbedPolicy.Handler(VettedConnect.Dns, allowLoopback));
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(EmbedPolicy.HttpClientName, EmbedPolicy.Reach)
+            .ConfigureHttpClient(static client => client.Timeout = EmbedPolicy.CheckBudget);
     }
 }

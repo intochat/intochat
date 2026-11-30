@@ -4,6 +4,7 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
@@ -73,9 +74,8 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         AIClients.Add(services);
         services.AddHttpClient();
         // The System One endpoint is the person's integration setting: guarded like every other provider endpoint.
-        var loopbackReachable = BindPolicy.IsLocal(configuration);
-        services.AddHttpClient(HttpSystemOne.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => DigitalBrain.Capabilities.Http.VettedConnect.Handler(loopbackReachable));
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(HttpSystemOne.HttpClientName, EgressPolicy.LoopbackAllowed);
         services.TryAddSingleton<HttpSystemOne>();
         services.TryAddSingleton<ModelCatalog>();
         services.TryAddSingleton<IModelRoleClients, ModelRoleClients>();

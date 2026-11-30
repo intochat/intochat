@@ -5,22 +5,26 @@ using OpenAI;
 namespace IntoChat.OS.Modules.AI.Models;
 
 // The HTTP client every keyed provider talks through: chat, embeddings, images, Hear and Speak. A person may type the
-// provider's endpoint (the integration's Endpoint setting), so the kernel's own request must not reach its network: the shared
-// vetted handler (VettedConnect.Handler) follows no redirect (the API key rides on every request), uses no proxy, and vets every
+// provider's endpoint (the integration's Endpoint setting), so the kernel's own request must not reach its network: the client is
+// a loopback-allowed egress client, which follows no redirect (the API key rides on every request), uses no proxy, and vets every
 // connection at connect time, which also defeats DNS rebinding. Loopback only when the kernel runs on the person's own machine
-// (AIOptions.LoopbackReachable), for a local OpenAI-compatible server.
+// (AIOptions.LoopbackReachable, from the bind policy), for a local OpenAI-compatible server. The provider factories are built
+// without the service container, so the two egresses are held here, one per host kind.
 internal static class ProviderEndpointHttp
 {
-    private static readonly Lazy<SocketsHttpHandler> Hosted = new(() => VettedConnect.Handler(allowLoopback: false));
-    private static readonly Lazy<SocketsHttpHandler> Local = new(() => VettedConnect.Handler(allowLoopback: true));
+    public const string HttpClientName = "IntoChat.OS.Modules.AI.Provider";
+
+    private static readonly IEgress Hosted = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.Hosted);
+    private static readonly IEgress Local = Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine);
 
     // A client of its own over the shared handler, so an SDK that disposes its client never closes the pool. The SDKs apply
     // their own per-request network timeout.
     public static HttpClient Client(AIOptions configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var handler = configuration.LoopbackReachable ? Local.Value : Hosted.Value;
-        return new HttpClient(handler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan };
+        var client = (configuration.LoopbackReachable ? Local : Hosted).Client(HttpClientName);
+        client.Timeout = Timeout.InfiniteTimeSpan;
+        return client;
     }
 
     public static HttpClientPipelineTransport Transport(AIOptions configuration) => new(Client(configuration));
