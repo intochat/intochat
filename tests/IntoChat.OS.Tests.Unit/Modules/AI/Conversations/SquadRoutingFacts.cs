@@ -298,7 +298,11 @@ public sealed class SquadRoutingFacts
             }
             else
             {
+                // The owner's run has answered before the coder's turn reaches its hand-off: the hand-off must not follow it.
+                await WaitUntil(() => settledRuns.Contains(second), ct);
+                Assert.Equal(second, (await conv.Read()).Runs[^1].RunId);
                 gate.Release.TrySetResult();
+                await WaitUntil(() => settledRuns.Contains(first), ct);
             }
             await os.Idle();
 
@@ -311,5 +315,101 @@ public sealed class SquadRoutingFacts
             Assert.Equal(["coder", "architect"], replies.Select(static r => ((Participant.Assistant)r.By).AgentId));
             Assert.Equal(2, view.Runs.Length);
         }
+    }
+
+    // Holds the masking of one message, so the owner's Say sits between its idle check and its admission.
+    private sealed class HeldSecretRedactor(string held) : ISecretRedactor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<string?> Redact(string? text, CancellationToken cancellationToken)
+        {
+            if (text is not null && text.Contains(held, StringComparison.Ordinal))
+            {
+                Entered.TrySetResult();
+                await Release.Task.WaitAsync(cancellationToken);
+            }
+            return text;
+        }
+
+        public ValueTask<int> TailLength(CancellationToken cancellationToken) => ValueTask.FromResult(0);
+    }
+
+    [Fact]
+    public async Task Say_MaskingWhileATurnHandsOff_IsRefusedAsBusyAndLeavesTheHandOffRun()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var architectHold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new HeldArchitectChatClient(architectHold);
+        var gate = new MilestoneGate();
+        var redactor = new HeldSecretRedactor("HELD_MESSAGE");
+
+        var sc = new ServiceCollection()
+            .AddSingleton<ISecretRedactor>(redactor)
+            .AddSingleton<IAiCredentials>(new NoOpAiCredentials())
+            .AddSingleton(new NeuronSurface())
+            .AddSingleton<IChatClient>(client)
+            .AddSingleton<ModelCatalog>()
+            .AddSingleton(gate)
+            .AddSingleton(TimeProvider.System);
+        sc.AddOptions<AIOptions>();
+        var services = sc.BuildServiceProvider();
+
+        await using var os = TestOS.Local(options => options.Services = services)
+            .Register<ConversationNeuron>()
+            .Register<AgentContextNeuron>()
+            .Register<GatedSessionJournal>();
+
+        var convId = new NeuronId(Brain, IConversation.Type, "conversations/squad-handoff-masking");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        {
+            var conv = os.Get<IConversation>(convId);
+            await conv.Configure(ThreadTrustPosture.OwnerTrusted, ThreadKind.Squad, "Engineering Squad", leadAgentId: "architect");
+            await conv.Seat("architect", new AgentDefinition { DisplayName = "Architect", Instructions = "ARCHITECT_PERSONA" });
+            await conv.Seat("coder", new AgentDefinition
+            {
+                DisplayName = "Coder",
+                Instructions = "CODER_PERSONA",
+                Contexts = ["context/session.journal"],
+            });
+
+            // The coder's turn commits and is about to hand off; the owner's message passes the idle check and is being masked.
+            var first = await conv.Say("@coder start work");
+            await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            var held = conv.Say("@architect HELD_MESSAGE");
+            await redactor.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+            // The hand-off fires while the owner's message is masked, and its run is answering.
+            gate.Release.TrySetResult();
+            await client.Answering.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            var handoff = (await conv.Read()).Active?.RunId;
+            Assert.NotNull(handoff);
+            Assert.NotEqual(first, handoff);
+
+            // The owner's message is refused as busy: it neither replaces the hand-off run nor starts beside it.
+            redactor.Release.TrySetResult();
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => held.WaitAsync(TimeSpan.FromSeconds(10), ct));
+            Assert.Contains("active run", refused.Message, StringComparison.Ordinal);
+            Assert.Equal(handoff, (await conv.Read()).Active?.RunId);
+
+            architectHold.TrySetResult();
+            await os.Idle();
+
+            var view = await conv.Read();
+            Assert.Null(view.Active);
+            Assert.Equal([first, handoff], view.Runs.Select(static run => run.RunId));
+            Assert.All(view.Runs, static run => Assert.Equal(AgentRunStatus.Completed, run.Status));
+            var replies = view.Entries.OfType<Said>().Where(static s => s.By is Participant.Assistant).ToArray();
+            Assert.Equal(["coder", "architect"], replies.Select(static r => ((Participant.Assistant)r.By).AgentId));
+            Assert.DoesNotContain(view.Entries.OfType<Said>(), static s => s.Text.Contains("HELD_MESSAGE", StringComparison.Ordinal));
+        }
+    }
+
+    private static async Task WaitUntil(Func<bool> condition, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (!condition() && DateTime.UtcNow < deadline) { await Task.Delay(10, ct); }
+        Assert.True(condition());
     }
 }

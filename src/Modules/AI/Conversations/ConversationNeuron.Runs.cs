@@ -141,6 +141,31 @@ internal sealed partial class ConversationNeuron
         }
     }
 
+    // A new run's admission, the only one: on the write barrier, judged on the committed state, so of the runs admitted by calls
+    // that interleave (an owner message, a regenerate, a hand-off) exactly one starts and none overwrites another. admit returns
+    // null to decline. Returns false when the conversation is busy or admit declined; nothing is written then.
+    private async Task<bool> AdmitRun(Func<ConversationState, ConversationState?> admit, string? activityText = null)
+    {
+        long? activityRevision = null;
+        try
+        {
+            return await Write(state =>
+            {
+                if (_active is not null || state.ActiveRun is not null || admit(state) is not { } next) { return null; }
+                if (activityText is not null)
+                {
+                    activityRevision = state.Revision + 1;
+                    _pendingActivity = (activityRevision.Value, ActivityPreview(activityText));
+                }
+                return next;
+            });
+        }
+        finally
+        {
+            if (activityRevision is { } revision && _pendingActivity is { } pending && pending.Revision == revision) { _pendingActivity = null; }
+        }
+    }
+
     private async Task EnsureContextWires(string[] contexts)
     {
         foreach (var ctxId in Runner.ContextIds(contexts))
