@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace DigitalBrain.Capabilities.Http;
 
 public enum EgressReach
@@ -29,18 +31,46 @@ public sealed class EgressPolicy
 
     public EgressReach Reach { get; }
 
-    // For FixedHosts: an exact host, or *.example.org for any subdomain (HttpHosts.IsListed); empty otherwise.
+    // For FixedHosts: exact host names in IDN (punycode) lower-case form; empty otherwise.
     public IReadOnlyList<string> Hosts { get; }
 
+    // Exact host names only: no wildcard, so a policy never covers a registrable domain's every subdomain, and no IP literal.
     public static EgressPolicy FixedHosts(params string[] hosts)
     {
         ArgumentNullException.ThrowIfNull(hosts);
-        if (hosts.Length == 0 || hosts.Any(string.IsNullOrWhiteSpace))
+        if (hosts.Length == 0)
         {
-            throw new ArgumentException("A fixed-hosts policy names at least one host, and no empty one.", nameof(hosts));
+            throw new ArgumentException("A fixed-hosts policy names at least one host.", nameof(hosts));
         }
 
-        return new(EgressReach.FixedHosts, [.. hosts]);
+        return new(EgressReach.FixedHosts, [.. hosts.Select(Exact).Distinct(StringComparer.Ordinal)]);
+    }
+
+    // Whether host (as connected to) is one of the fixed hosts.
+    public bool Lists(string host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var name = host.Trim('[', ']').TrimEnd('.');
+        return Hosts.Contains(name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string Exact(string host)
+    {
+        var name = host?.Trim().TrimEnd('.') ?? string.Empty;
+        if (name.Length == 0 || name.Contains('*', StringComparison.Ordinal) || System.Net.IPAddress.TryParse(name.Trim('[', ']'), out _)
+            || name.Split('.').Length < 2 || name.Split('.').Any(label => label.Length == 0))
+        {
+            throw new ArgumentException($"A fixed host is one exact host name with at least two labels, never a wildcard or an address: '{host}'.", nameof(host));
+        }
+
+        try
+        {
+            return new IdnMapping().GetAscii(name).ToLowerInvariant();
+        }
+        catch (ArgumentException error)
+        {
+            throw new ArgumentException($"'{host}' is not a host name.", nameof(host), error);
+        }
     }
 
     // Whether this policy reaches loopback on host.

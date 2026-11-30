@@ -99,18 +99,36 @@ public sealed class EgressFacts
     [Fact]
     public async Task AFixedHostsClientReachesOnlyItsHostsAndOnlyAtPublicAddresses()
     {
-        var policy = EgressPolicy.FixedHosts("api.example.test", "*.cdn.example.test");
+        var policy = EgressPolicy.FixedHosts("api.example.test", "cdn.example.test");
 
         using var other = Egress.Standalone(policy, EgressHost.OwnMachine, Resolving("93.184.216.34")).Client(Name);
         var notListed = await Assert.ThrowsAnyAsync<HttpRequestException>(() => other.GetAsync(new Uri("https://elsewhere.example.test/"), Ct));
         Assert.IsType<HostNotAllowedException>(notListed.InnerException);
 
         using var inward = Egress.Standalone(policy, EgressHost.OwnMachine, Resolving("127.0.0.1")).Client(Name);
-        var resolvedInward = await Assert.ThrowsAnyAsync<HttpRequestException>(() => inward.GetAsync(new Uri("https://a.cdn.example.test/"), Ct));
+        var resolvedInward = await Assert.ThrowsAnyAsync<HttpRequestException>(() => inward.GetAsync(new Uri("https://cdn.example.test/"), Ct));
         Assert.IsType<HostNotAllowedException>(resolvedInward.InnerException);
 
+        // A subdomain of a listed host is another host.
+        using var sub = Egress.Standalone(policy, EgressHost.OwnMachine, Resolving("93.184.216.34")).Client(Name);
+        var subdomain = await Assert.ThrowsAnyAsync<HttpRequestException>(() => sub.GetAsync(new Uri("https://evil.cdn.example.test/"), Ct));
+        Assert.IsType<HostNotAllowedException>(subdomain.InnerException);
+
+        Assert.True(policy.Lists("API.Example.Test."));
         Assert.Throws<ArgumentException>(() => EgressPolicy.FixedHosts());
     }
+
+    [Theory]
+    [InlineData("*.example.test")]
+    [InlineData("*.com")]
+    [InlineData("api.*.test")]
+    [InlineData("10.0.0.5")]
+    [InlineData("[::1]")]
+    [InlineData("localhost")]
+    [InlineData("")]
+    [InlineData("a..test")]
+    public void AFixedHostIsOneExactNameNeverAWildcardOrAnAddress(string host)
+        => Assert.Throws<ArgumentException>(() => EgressPolicy.FixedHosts(host));
 
     [Theory]
     [MemberData(nameof(InwardAddresses))]

@@ -20,7 +20,71 @@ public sealed partial class EgressFacts
         [ModuleFolderFacts.SourceFolder + "/Modules/AI/Voice/GeminiLiveRealtimeClient.cs"] = "The websocket dials through an IEgress client (ClientWebSocket.ConnectAsync with an invoker).",
     };
 
+    // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a
+    // client that may carry no policy. They move to IEgress.Client (which refuses an undeclared name) and the cap goes down.
+    internal const int FactoryClientsCap = 20;
+
+    // The one OS file that may name the person's own machine: it derives the host from the bind policy (BindPolicy.IsLocal).
+    internal static readonly string OwnMachineDoor = ModuleFolderFacts.SourceFolder + "/IntoChat.OS.Host/ServiceDefaults/EgressHosting.cs";
+
     private const string OwedFile = "OWED.md";
+
+    [Fact]
+    public void FactoryClientsStayAtOrBelowTheCap()
+    {
+        var sites = SourceFiles(Repository.Root)
+            .Select(path => (File: Relative(Repository.Root, path), Count: File.ReadLines(path).Sum(CountFactoryClient)))
+            .Where(site => site.Count > 0 && !Exemptions.Keys.Any(exempt => site.File.StartsWith(exempt, StringComparison.Ordinal)))
+            .OrderBy(site => site.File, StringComparer.Ordinal)
+            .ToList();
+        var count = sites.Sum(site => site.Count);
+        var listing = string.Join('\n', sites.Select(site => $"  {site.File} ({site.Count})"));
+        Assert.True(count <= FactoryClientsCap,
+            $"IHttpClientFactory.CreateClient calls are {count}, above the cap {FactoryClientsCap}. Take a declared client from IEgress.Client instead:\n{listing}");
+        Assert.True(count >= FactoryClientsCap,
+            $"IHttpClientFactory.CreateClient calls are {count}, below the cap {FactoryClientsCap}; lower EgressFacts.FactoryClientsCap to {count} (and the OWED.md line):\n{listing}");
+    }
+
+    [Fact]
+    public void OnlyTheBindPolicyNamesThePersonsOwnMachine()
+    {
+        var offenders = SourceFiles(Repository.Root)
+            .Select(path => Relative(Repository.Root, path))
+            .Where(file => file != OwnMachineDoor && !OwnMachineExempt.Any(exempt => file.StartsWith(exempt, StringComparison.Ordinal)))
+            .Where(file => OwnMachine().IsMatch(File.ReadAllText(Path.Combine(Repository.Root, file))))
+            .ToArray();
+        Assert.True(offenders.Length == 0,
+            "Loopback reach comes from the bind policy only (EgressHosting.HostOf / AddOsEgressHost); these name EgressHost.OwnMachine or call AddEgressHost themselves:\n"
+            + string.Join('\n', offenders));
+    }
+
+    [Theory]
+    [InlineData("using var client = clients.CreateClient(Name);", 1)]
+    [InlineData("sp.GetRequiredService<IHttpClientFactory>().CreateClient(\"x\"),", 1)]
+    [InlineData("var http = _httpFactory.CreateClient(Name);", 1)]
+    [InlineData("using var client = egress.Client(Name);", 0)]
+    [InlineData("client ??= await catalog.CreateClient(plan.ScopeId, resolved, ct);", 0)]
+    [InlineData("return new BraveSearch(WebSearchNeuron.CreateClient(clients), key);", 0)]
+    public void TheFactoryCounterFlagsAFactoryClient(string line, int expected) => Assert.Equal(expected, CountFactoryClient(line));
+
+    [Theory]
+    [InlineData("services.AddEgressHost(loopbackReachable: true);", true)]
+    [InlineData("var host = EgressHost.OwnMachine;", true)]
+    [InlineData("services.AddOsEgressHost(configuration);", false)]
+    [InlineData("var host = EgressHost.Hosted;", false)]
+    public void TheOwnMachineRuleFlagsAPickedHost(string line, bool flagged) => Assert.Equal(flagged, OwnMachine().IsMatch(line));
+
+    private static readonly string[] OwnMachineExempt = ["framework/src/DigitalBrain/Capabilities/Http/", "framework/src/DigitalBrain.Testing/"];
+
+    internal static int CountFactoryClient(string line)
+        => line.TrimStart().StartsWith("//", StringComparison.Ordinal) ? 0 : FactoryClient().Matches(line).Count;
+
+    // A CreateClient call whose receiver is not a model catalog, an egress or the web search helper.
+    [GeneratedRegex(@"(?<!(?i:catalog|egress)\??)(?<!WebSearchNeuron)\.CreateClient\(", RegexOptions.CultureInvariant)]
+    private static partial Regex FactoryClient();
+
+    [GeneratedRegex(@"\bEgressHost\.OwnMachine\b|\.AddEgressHost\s*\(", RegexOptions.CultureInvariant)]
+    private static partial Regex OwnMachine();
 
     [Fact]
     public void RawOutboundClientsStayAtOrBelowTheCap()
@@ -35,6 +99,7 @@ public sealed partial class EgressFacts
     {
         var owed = File.ReadAllText(Path.Combine(Repository.Root, OwedFile));
         Assert.Contains("`EgressFacts.RawSitesCap`", owed, StringComparison.Ordinal);
+        Assert.Contains("`EgressFacts.FactoryClientsCap`", owed, StringComparison.Ordinal);
     }
 
     [Fact]

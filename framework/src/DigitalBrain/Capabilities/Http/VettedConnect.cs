@@ -7,9 +7,9 @@ namespace DigitalBrain.Capabilities.Http;
 // unspecified or multicast, IPv4-mapped included) and connects to the first that answers. A host with none is refused before any
 // socket opens, so an allowed name that resolves inward cannot reach the host's own network. Checking the address actually
 // connected to, not the name, defeats DNS rebinding. allowLoopback also keeps loopback addresses, for a process that runs on
-// the person's own machine and may reach a local server; never for a hosted one. hosts, when given, is the only list of host
-// names connected to (a FixedHosts egress policy), each still only at a public address. Egress.Handler builds the handler.
-public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false, IReadOnlyList<string>? hosts = null)
+// the person's own machine and may reach a local server; never for a hosted one. fixedHosts, when given, names the only hosts
+// connected to (exact names), each still only at a public address. Egress.Handler builds the handler.
+public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoopback = false, EgressPolicy? fixedHosts = null)
 {
     public delegate Task<IPAddress[]> Resolver(string host, CancellationToken ct);
 
@@ -33,7 +33,7 @@ public sealed class VettedConnect(VettedConnect.Resolver resolve, bool allowLoop
     {
         ArgumentNullException.ThrowIfNull(context);
         var host = context.DnsEndPoint.Host;
-        if (hosts is not null && !HttpHosts.IsListed(host.Trim('[', ']'), hosts))
+        if (fixedHosts is not null && !fixedHosts.Lists(host))
         {
             throw new HostNotAllowedException(host);
         }

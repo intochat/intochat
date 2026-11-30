@@ -23,6 +23,8 @@ paths = [
   '''(framework/)?tests/DigitalBrain\.Capabilities\.Connections\.Tests\.Unit/AdversarialConnectionsChallengeFacts\.cs''',
   # Webhook golden vectors: a forwarded delivery's service assertion signed by a throwaway test key, and fake HMAC secrets.
   '''framework/src/DigitalBrain\.Runtime\.Http/Webhooks/WebhookGoldenVectors\.json''',
+  # A fake Linear key ("lin_api_test_key_0123456789") the workspace facts send to a stub server, not a credential.
+  '''tests/IntoChat\.OS\.Tests\.Unit/Modules/Plugins/Linear/LinearWorkspaceFacts\.cs''',
 ]
 regexes = [
   '''(?i)Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==''',

@@ -54,8 +54,8 @@ A module does not reference hosting packages. It names what it needs and the hos
 `IEgress` is the only source of outbound HTTP clients. A module declares each named client once with its reach, `services.AddEgressClient(name, policy)` (or `.WithEgress(policy)` on a metered client), and takes it with `IEgress.Client(name)`; an undeclared name is refused. The `EgressPolicy` is one of:
 
 - `EgressPolicy.Public`: the default, for an address a person or a model named. Public addresses only.
-- `EgressPolicy.LoopbackAllowed`: a local model server or the dev sandbox. Loopback is reached only when the host registered `EgressHost.OwnMachine` (`AddEgressHost(loopbackReachable: true)`); with no host registered the process counts as hosted.
-- `EgressPolicy.FixedHosts(hosts)`: only the listed hosts, at their public addresses.
+- `EgressPolicy.LoopbackAllowed`: a local model server or the dev sandbox. Loopback is reached only when the host registered `EgressHost.OwnMachine` (`AddEgressHost(loopbackReachable: true)`); with no host registered the process counts as hosted. Only the host derives it, from where the process runs; a module never picks it.
+- `EgressPolicy.FixedHosts(hosts)`: only the listed hosts, at their public addresses. Each is one exact host name: no wildcard, no address.
 
 Every policy follows no redirect, uses no proxy and vets each connection when it opens (`VettedConnect`), so a name that resolves or rebinds to a private, link-local or metadata address is refused before any socket. A websocket dials through the same check by passing an egress client to `ClientWebSocket.ConnectAsync`. Code that runs without the service container uses `Egress.Standalone(policy, host)`.
 

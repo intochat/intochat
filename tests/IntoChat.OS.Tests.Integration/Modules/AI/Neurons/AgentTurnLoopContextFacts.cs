@@ -418,7 +418,7 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
             services.AddSingleton<IAiCredentials>(new FakeAnthropicCredentials());
             services.AddOptions<AIOptions>();
             // The fake Anthropic endpoint is on loopback, so the kernel is one on the person's own machine.
-            services.PostConfigure<AIOptions>(o => o.LoopbackReachable = true);
+            services.PostConfigure<AIOptions>(o => o.EgressHost = EgressHost.OwnMachine);
             services.Configure<AIOptions>(o => o.ModelProfiles["claude-native"] = new()
             {
                 Provider = "Anthropic",
