@@ -6,6 +6,8 @@ using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
+using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -113,9 +115,12 @@ internal sealed class EngineerRunsKit : IDisposable
         IWorkTree workTree,
         IWorkspaceSandbox buildVerifier,
         ILiveVerifier? liveVerifier,
-        ISliceWorker? coder = null) : BothRuntimesFixture
+        EngineerSpecialistScript? specialist = null,
+        IEngineerPlanner? planner = null) : BothRuntimesFixture
     {
-        protected override IReadOnlyList<Type> Modules => [.. CatalogFamily.Modules, typeof(FlowsFactsModule)];
+        // The Engineer specialist runs on the shared agent engine, so the AI module and its conversations are hosted with the catalog.
+        protected override IReadOnlyList<Type> Modules =>
+            [.. CatalogFamily.Modules, typeof(IntoChat.OS.Modules.AI.AIModule), typeof(IntoChat.OS.Modules.Flutter.FlutterModule), typeof(FlowsFactsModule)];
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
@@ -133,16 +138,43 @@ internal sealed class EngineerRunsKit : IDisposable
         private void Ports(IServiceCollection services)
         {
             services.AddSingleton(workTree);
-            services.AddSingleton<IEngineerPlanner>(new OneTaskPlanner());
+            // The model is scripted: each fact says what @engineer calls on its run. Without a script no seat has a turn to take.
+            new FakeSet().Llm(specialist?.Script ?? LlmScript.New()).Apply(services);
+            services.AddSingleton(planner ?? new OneTaskPlanner());
             services.AddSingleton<IEngineeringHarness>(new MultiplyHarness());
             services.AddSingleton(buildVerifier);
             // No verifier given: the product's own, registered as the catalog module registers it, with nothing configured.
             if (liveVerifier is not null) { services.AddSingleton(liveVerifier); }
             else { services.AddSingleton<ILiveVerifier, EngineerLiveVerifier>(); }
             services.AddSingleton<IWorktreeRoslyn>(_ => new WorktreeRoslynAnalyzer());
-            if (coder is not null) { services.AddSingleton(coder); }
             services.AddEngineering();
         }
+    }
+
+    // What @engineer writes when it implements the goal on one candidate; each candidate differs by a comment so two worktrees make
+    // two commits.
+    public static string Multiply(int candidate) => $$"""
+        namespace Demo;
+
+        public static class Calculator
+        {
+            public static int Add(int a, int b) => a + b;
+            // Candidate {{candidate + 1}}
+            public static int Multiply(int a, int b) => a * b;
+        }
+        """;
+
+    // The happy path of a run with the given candidates: each seat writes Multiply, commits, builds, verifies live, self-reviews and
+    // asks for approval, then ends its turn. Seats run one after another, so the script is each seat's turns in order.
+    public static EngineerSpecialistScript ImplementsMultiply(string runKey, int candidates = 1)
+    {
+        var script = new EngineerSpecialistScript(runKey);
+        for (var candidate = 0; candidate < candidates; candidate++)
+        {
+            script.Implements(candidate, "code/Calculator.cs", Multiply(candidate), "Added Multiply.").Done("Added Multiply.");
+        }
+
+        return script;
     }
 
     internal sealed class OneTaskPlanner : IEngineerPlanner
