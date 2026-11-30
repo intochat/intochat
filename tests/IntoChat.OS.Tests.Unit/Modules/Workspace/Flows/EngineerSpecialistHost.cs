@@ -109,7 +109,9 @@ internal sealed class EngineerSpecialistHost : IAsyncDisposable
             CleanupTargets: cleanupTargets,
             Slices: slices,
             Verification: verification), TestContext.Current.CancellationToken);
-        Assert.True(started.Ok, started.SummaryText);
+        // Started is all Start proves: a scripted seat can end a run that is meant to fail (a refused plan, a refused edit) before
+        // the start summary is taken, so the run's own outcome is asserted by the fact from Settled, not here.
+        Assert.False(string.IsNullOrWhiteSpace(started.FlowId), started.SummaryText);
         return started.FlowId;
     }
 

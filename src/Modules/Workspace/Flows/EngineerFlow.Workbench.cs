@@ -30,6 +30,14 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         return Task.CompletedTask;
     }
 
+    // A run going away (its host stopping, its activation ending) stops its in-flight workbench work too: a build, a live check or
+    // an external harness's child process never outlives the run that started it.
+    protected override async Task OnDeactivate(DigitalBrain.Neurons.DeactivationCause cause, CancellationToken cancellationToken)
+    {
+        await _abort.CancelAsync().ConfigureAwait(true);
+        await base.OnDeactivate(cause, cancellationToken).ConfigureAwait(true);
+    }
+
     private CancellationTokenSource Abortable(CancellationToken ct) => CancellationTokenSource.CreateLinkedTokenSource(ct, _abort.Token);
 
     public Task<WorkbenchView> Read(CancellationToken ct = default) => Task.FromResult(View(State.Inner));
@@ -76,6 +84,11 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         var gate = await EngineerRunPorts.GateEditAsync(EditGates(inner), lease.TreePath, touched, instance.DeletedFiles ?? [], ct).ConfigureAwait(true);
         await Check("Commit", new EditPassesGates(gate.Refusal)).ConfigureAwait(true);
 
+        // Edits an external harness made since the last commit are committed under its summary and model, beside the seat's; a
+        // committed edit's model starts with the seat's handle, so it is never counted again.
+        var harnessEdit = instance.Edit is { } lastEdit && !lastEdit.ModelId.StartsWith(EngineerSpecialist.Handle, StringComparison.Ordinal) ? lastEdit : null;
+        summary = harnessEdit is null ? summary : $"{summary} {harnessEdit.Summary}".Trim();
+        var editModel = harnessEdit?.ModelId ?? EngineerSpecialist.Handle;
         var message = ChangePolicy.BuildCommitMessage(inner.Goal, summary);
         var committed = instance.Commit is { } head
             ? await workTree.VerifyAndAmendAsync(lease, head.Commit, message, ct).ConfigureAwait(true)
@@ -84,7 +97,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             ? EngineerRunPorts.CardRefusal(
                 metadata => Change.Start(EffectiveRunId(inner), repository, inner.Goal, inner.RequestedBaseBranch)
                     .WithWorkTree(EffectiveRunId(inner), lease)
-                    .WithCoderEdit(new CoderEditResult(summary, touched, EngineerSpecialist.Handle))
+                    .WithCoderEdit(new CoderEditResult(summary, touched, editModel))
                     .WithCommit(metadata),
                 committed)
             : null;
@@ -93,7 +106,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         // A new head commit voids every result a gate read for the old one.
         var updated = (instance with
         {
-            Edit = new CoderEdit(summary, EngineerSpecialist.Handle, gate.Touched),
+            Edit = new CoderEdit(summary, editModel == EngineerSpecialist.Handle ? editModel : EngineerSpecialist.Handle + "+" + editModel, gate.Touched),
             RoslynDiagnostics = gate.Diagnostics ?? [],
             Commit = committed,
             Build = null,
@@ -190,9 +203,11 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
         var run = InstanceRun(inner, plan with { Slices = [slice] }, hydrated);
         using var abortable = Abortable(ct);
-        var result = await harness.ExecuteAsync(EngineerRunPorts.HarnessRequest(run, instance, lease, inner.Goal, run.Plan), PublishProgressLive(), abortable.Token).ConfigureAwait(true);
+        var result = await harness.ExecuteAsync(EngineerRunPorts.HarnessRequest(run, instance, lease, HarnessGoal(inner.Goal, instance), run.Plan), PublishProgressLive(), abortable.Token).ConfigureAwait(true);
         var updated = instance with
         {
+            // What the external agent did and who it was, so the commit and the change card carry it.
+            Edit = new CoderEdit(result.Summary, result.ModelId, [.. result.TouchedFiles.Select(static f => RepoPath.TryParse(f, out var parsed) ? parsed : null).OfType<RepoPath>()]),
             Touched = [.. (instance.Touched ?? []).Union(result.TouchedFiles, StringComparer.Ordinal).Order(StringComparer.Ordinal)],
             DeletedFiles = [.. (instance.DeletedFiles ?? []).Union(result.DeletedFiles, StringComparer.Ordinal)],
             FailureDetail = result.Succeeded ? null : result.FailureDetail ?? "The external harness failed.",
@@ -258,6 +273,28 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         => Edit("RoslynBatchEdit", candidate, sandbox => sandbox.ApplyRoslynBatchEditAsync(
             [.. (edits ?? []).Select(static e => new RoslynBatchEditArg(e.Kind, e.Path, e.TypeName, e.MemberName, e.NamespaceName, e.Source, e.TypeKind, e.BaseTypes))],
             ct));
+
+    // An external harness reads only its goal: after a red build it is the goal with what the build reported, so it repairs that.
+    private static string HarnessGoal(string goal, EngineerInstance instance)
+    {
+        if (instance.Build is not { Succeeded: false } failed)
+        {
+            return goal;
+        }
+
+        var diagnostics = failed.Diagnostics is { Length: > 0 }
+            ? string.Join(Environment.NewLine, failed.Diagnostics.Take(25).Select(static d => $"- {d}"))
+            : $"- {failed.Summary}";
+        return string.Join(
+            Environment.NewLine,
+            goal,
+            string.Empty,
+            $"[Build & Test Repair: build {instance.FailedBuilds} of at most {MaxBuildRepairRounds + 1} failed]",
+            $"The last build and test verification failed: {failed.Summary}",
+            "Diagnostics:",
+            diagnostics,
+            "Fix every reported compiler error and failing test inside the worktree.");
+    }
 
     // The seats of this run: one conversation per candidate. A call on one candidate is that candidate's seat's alone, so no seat
     // reaches another candidate's worktree or gates.

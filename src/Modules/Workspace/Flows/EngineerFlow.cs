@@ -123,9 +123,13 @@ internal sealed partial class EngineerFlow(
             await Save(mapped, new FlowStep(Id.ToString(), mapped.Current ?? mapped.Waiting?.Step ?? Work, StepOutcome.Started, EngineerStepMapping.Note)).ConfigureAwait(true);
         }
 
-        for (var candidate = 0; candidate < Math.Max(1, State.Inner.InstanceCount); candidate++)
+        // Only seats that exist are listened to; a run that has seated nobody needs no conversation neuron (SayToSeat wires a new one).
+        for (var candidate = 0; candidate < State.Inner.SeatRunIds.Length; candidate++)
         {
-            await Context.Wires.Ensure<ConversationChanged>(SeatNeuron(candidate)).ConfigureAwait(true);
+            if (State.Inner.SeatRunIds[candidate].Length > 0)
+            {
+                await Context.Wires.Ensure<ConversationChanged>(SeatNeuron(candidate)).ConfigureAwait(true);
+            }
         }
 
         await base.OnActivate(cancellationToken).ConfigureAwait(true);
@@ -922,11 +926,13 @@ internal sealed partial class EngineerFlow(
                 CultureInfo.InvariantCulture,
                 $"live-verify waits: there is no live environment to check the change against. The run checks again in {LiveEnvironmentRecheck.TotalMinutes:0} minutes; nothing was skipped.");
             await Context.Reminders.Start(LiveRecheckReminder, LiveEnvironmentRecheck, LiveEnvironmentRecheck).ConfigureAwait(true);
-            await Publish(new FlowStep(Id.ToString(), Work, StepOutcome.Repeated, reason)).ConfigureAwait(true);
+            // The wait is shown first, then the step that says why, so whoever sees the reason already sees the wait.
             if (State.Waiting is { } recheckWait)
             {
                 await Publish(new FlowWaiting(Id.ToString(), recheckWait.Step, recheckWait.Reason, recheckWait.ConfirmationPlanId)).ConfigureAwait(true);
             }
+
+            await Publish(new FlowStep(Id.ToString(), Work, StepOutcome.Repeated, reason)).ConfigureAwait(true);
             return;
         }
 

@@ -18,6 +18,7 @@ using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests.Integration.Modules.Roslyn;
 using IntoChat.OS.Tests.Support.Fakes;
+using IntoChat.OS.Tests.Support.Fakes.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -156,10 +157,26 @@ public sealed class SelfImprovementAcceptanceJourney
             var candidateHost = new TrackingCandidateRuntime(candidateGit, candidateWorkspace, "http://127.0.0.1:5190");
             var clusterHost = new FakeClusterHost { Current = beforeSha };
 
+            // The @engineer seat works the run on the shared agent engine: it hands the slice to the registered harness, commits,
+            // builds (red), hands the slice back with the build's report, commits, builds (green), verifies live, self-reviews and
+            // asks for approval.
+            const string runId = "engaccept01";
+            var engineer = new EngineerSpecialistScript(runId)
+                .RunExternalHarness(0, "t1")
+                .Commit(0, "Round 1 attempt.")
+                .Build(0)
+                .RunExternalHarness(0, "t1")
+                .Commit(0, "Fixed Calculator.Add.")
+                .Build(0)
+                .VerifyLive(0)
+                .SelfReview(0)
+                .RequestApproval(0)
+                .Done("Fixed Calculator.Add after one repair round.");
+
             await using var os = await JourneyOS.Start(
                 kind,
-                [.. CatalogFamily.Modules, typeof(AspireModule), typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule)],
-                f => f.Configure(services =>
+                [.. CatalogFamily.Modules, typeof(AspireModule), typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule), typeof(IntoChat.OS.Modules.AI.AIModule), typeof(IntoChat.OS.Modules.Flutter.FlutterModule)],
+                f => f.Llm(engineer.Script).Configure(services =>
                 {
                     services.AddLogging();
                     services.AddJournalPayloads(typeof(IFlows).Assembly);
@@ -191,7 +208,6 @@ public sealed class SelfImprovementAcceptanceJourney
             using var personScope = os.Runtime.As(Who.Person);
 
             var flows = os.Runtime.Get<IFlows>(IFlows.Key(brain.Value));
-            const string runId = "engaccept01";
             var startJson = JsonSerializer.Serialize(new
             {
                 runId,
@@ -203,7 +219,8 @@ public sealed class SelfImprovementAcceptanceJourney
             var flowId = await flows.Start(IEngineerRuns.EngineerFlow, "Acceptance Self-Improvement", null, startJson, Ct, flowId: runId);
             var waiting = await EventuallyAsync(
                 () => flows.Read(flowId, Ct),
-                v => v is { Status: FlowStatus.Waiting or FlowStatus.Failed or FlowStatus.Completed });
+                // work waits while the seat works; the run settles at the approval gate, or ends.
+                v => v is { Status: FlowStatus.Waiting, WaitingStep: EngineerFlow.ApprovalGate } or { Status: FlowStatus.Failed or FlowStatus.Completed or FlowStatus.Cancelled });
 
             Assert.NotNull(waiting);
             Assert.Equal(FlowStatus.Waiting, waiting!.Status);
