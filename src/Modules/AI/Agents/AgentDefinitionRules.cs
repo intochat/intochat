@@ -1,7 +1,7 @@
 namespace IntoChat.OS.Modules.AI.Agents;
 
 // Shared validation, defensive array normalization, and structural equality rules for AgentDefinition
-// across both ConversationNeuron and the AgentNeuron compatibility adapter.
+// for ConversationNeuron and the legacy import.
 internal static class AgentDefinitionRules
 {
     public static void Validate(AgentDefinition definition)

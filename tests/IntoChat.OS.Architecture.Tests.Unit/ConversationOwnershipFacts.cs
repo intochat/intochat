@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // One conversation aggregate owns the transcript; no chat projection or adapter sits beside it,
-// and Ino never addresses IAgent directly to carry a conversation.
+// and Ino never addresses the old agent neuron (ILegacyAgent, read only by the legacy import) to carry a conversation.
 public sealed partial class ConversationOwnershipFacts
 {
     [GeneratedRegex("^(IChat|I?Chat(Neuron|Binding|AgentSource)|AgentChatSource)$", RegexOptions.CultureInvariant)]
@@ -24,6 +24,6 @@ public sealed partial class ConversationOwnershipFacts
     public void InoNeverCallsTheAgentToTalk()
     {
         var inoApp = Path.Combine(Repository.ProjectNamed("IntoChat.OS.Apps").Directory, "Ino", "InoApp.cs");
-        Assert.DoesNotContain("IAgent>(", File.ReadAllText(inoApp), StringComparison.Ordinal);
+        Assert.DoesNotContain("ILegacyAgent>(", File.ReadAllText(inoApp), StringComparison.Ordinal);
     }
 }

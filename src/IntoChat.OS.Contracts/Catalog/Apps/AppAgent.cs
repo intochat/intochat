@@ -248,7 +248,6 @@ public static class AppAgentContractPolicy
         "IntoChat.OS.Modules.AI.Memory.IWorkingMemory",
         "IntoChat.OS.Modules.AI.Memory.ISessionJournal",
         "IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector",
-        "IntoChat.OS.Modules.AI.Routing.IRouter",
         "IntoChat.Aspire.IAspire",
         typeof(Trace.ITraceReader).FullName!,
         typeof(Flows.IFlows).FullName!,

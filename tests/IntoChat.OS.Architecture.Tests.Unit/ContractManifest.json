@@ -238,7 +238,6 @@
     "IntoChat.OS.Modules.AI.Models.Signals.InferenceCompleted": "InferenceCompleted",
     "IntoChat.OS.Modules.AI.Models.Signals.InferenceFailed": "InferenceFailed",
     "IntoChat.OS.Modules.AI.Models.Signals.InferenceStarted": "InferenceStarted",
-    "IntoChat.OS.Modules.AI.Routing.RouterDecided": "RouterDecided",
     "IntoChat.OS.Modules.AI.SystemOne.Signals.SystemOneDecided": "SystemOneDecided",
     "IntoChat.OS.Modules.Apps.FriendAdded": "FriendAdded",
     "IntoChat.OS.Modules.Apps.FriendRemoved": "FriendRemoved",

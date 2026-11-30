@@ -617,7 +617,7 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(IAgent).Assembly);
+            services.AddJournalPayloads(typeof(ILegacyAgent).Assembly);
             services.AddSingleton<DigitalBrain.Capabilities.Secrets.ISecretRedactor, SilentRedactor>();
         }
 

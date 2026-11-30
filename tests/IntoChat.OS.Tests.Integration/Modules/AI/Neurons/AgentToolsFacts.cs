@@ -8,6 +8,7 @@ using IntoChat.OS.Apps.Tests.Integration.Ino;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Tools;
 using IntoChat.OS.Modules.Apps.Runs;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Tests;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,16 +69,14 @@ public sealed class AgentToolsFacts(InoSiloFixture fixture)
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
         });
 
-        var agentKey = $"{brain}/ino/conversations/former";
-        var agent = SiloNeurons.Get<IAgent>(fixture.Services, agentKey);
-        await agent.Configure(new AgentDefinition { Contracts = ["IntoChat.OS.Modules.Apps.IInoFiles"] }, 0);
+        var conversation = SiloNeurons.Get<IConversation>(fixture.Services, $"{brain}/{IConversation.KeyOf(ConversationId.New())}");
+        await conversation.Seat("ino", new AgentDefinition { Contracts = ["IntoChat.OS.Modules.Apps.IInoFiles"] });
 
-        var runId = await agent.Start(AgentTurn.Text("save a note"));
+        await conversation.Say("save a note");
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed < TimeSpan.FromSeconds(10))
         {
-            var state = await agent.Read();
-            if (state.Runs.Any(r => r.RunId == runId)) { break; }
+            if (await conversation.Read() is { Active: null, Runs.Length: > 0 }) { break; }
             await Task.Delay(35, ct);
         }
 

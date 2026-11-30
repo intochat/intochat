@@ -1496,7 +1496,6 @@ public sealed class HouseRules22Facts
             "ITypeTable",
             "IConditionallyAvailable",
             "IAiCredentials",
-            "IAgentDriver",
             "IConversationDriver",
             "ITurnSink",
             "IAppRestore",

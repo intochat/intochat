@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI.Agents;
 
-// Shared interleaving run-execution state machine for ConversationNeuron and AgentNeuron:
+// The interleaving run-execution state machine ConversationNeuron runs on:
 // optimistic write-barrier and stale recovery (Fresh/Persist/Abandon/Committed), active-run lifecycle
 // (admission, cancellation, timeout, secret masking, Close/Keep run retention), race-guarded context-interrupt
 // Reconsider, history compaction helpers, and trial-turn capability policy enforcement.
@@ -62,10 +62,6 @@ internal abstract class InterleavingRunHost<TState>(
     protected abstract TState PrepareWrite(TState previous, TState next, bool blocked, bool bumpRevision);
 
     protected virtual Task OnStateLoaded(CancellationToken cancellationToken) => Task.CompletedTask;
-    protected virtual Task OnRunInterrupted(AgentRun open, string error) => Task.CompletedTask;
-    protected virtual Task OnBlockedChanged(bool blocked) => Task.CompletedTask;
-    protected virtual Task BeforeStore(TState next) => Task.CompletedTask;
-    protected virtual void OnStored(TState committed) { }
     protected virtual Task AfterCommit(TState committed, bool announce) => Task.CompletedTask;
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
@@ -83,7 +79,6 @@ internal abstract class InterleavingRunHost<TState>(
         {
             const string Error = "Activation ended before the run committed; external tool outcomes may be unknown.";
             await Persist(WithInterruptedRun(_state, Close(open, AgentRunStatus.Interrupted, Error)));
-            await OnRunInterrupted(open, Error);
         }
         // The stored flag is only a cache: the contexts may have changed while the host was away.
         await Reconsider();
@@ -125,7 +120,6 @@ internal abstract class InterleavingRunHost<TState>(
         {
             await Mutate(() => Persist(_state));
         }
-        if (changed) { await OnBlockedChanged(blocked); }
     }
 
     // After a write whose outcome is unknown the stored state is the truth: reload it and close the run it left open.
@@ -365,9 +359,7 @@ internal abstract class InterleavingRunHost<TState>(
         _state = PrepareWrite(previous, next, _blocked, announce);
         try
         {
-            await BeforeStore(_state);
             await Store(_state);
-            OnStored(_state);
         }
         catch
         {

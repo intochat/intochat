@@ -162,7 +162,7 @@ public static class OsFakes
                 AIModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                 DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
                     services,
-                    typeof(IntoChat.OS.Modules.AI.Agents.IAgent).Assembly,
+                    typeof(IntoChat.OS.Modules.AI.Agents.ILegacyAgent).Assembly,
                     typeof(IntoChat.OS.Modules.Flutter.Conversations.ConversationChanged).Assembly);
                 services.RemoveAll<BrainKeyAvailability>();
                 services.RemoveAll<IBrainObserver>();

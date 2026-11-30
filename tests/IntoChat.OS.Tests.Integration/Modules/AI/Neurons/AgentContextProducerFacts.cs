@@ -4,10 +4,10 @@ using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using DigitalBrain.Capabilities.Secrets;
@@ -15,7 +15,7 @@ using DigitalBrain.Runtime.Http.Surface;
 
 namespace IntoChat.OS.Modules.AI.Tests.Integration;
 
-// The agent writes its conversation summary and memory recall into contexts it lists, so both reach the model as ordinary
+// A conversation's agent writes its summary and memory recall into contexts it lists, so both reach the model as ordinary
 // entries. A turn needs the model loop, which reaches contexts through the silo's grain factory: silo runtime only.
 public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture<AiFixture>
 {
@@ -28,16 +28,14 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         var client = StubChatClient.Replying("ok");
         await using var runtime = await Start(client, ct);
         using var person = runtime.As(Who.Person);
-        var id = runtime.Id("agent", "agents/summary");
-        var agent = runtime.Get<IAgent>(id);
-        await agent.Configure(new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, "conversation.summary")], MaxHistoryMessages = 2 }, 0);
+        var conversation = await Conversation(runtime, new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, "conversation.summary")], MaxHistoryMessages = 2 });
 
         // The second turn overflows the two kept messages, so the first is folded into the summary after it.
         string[] inputs = ["first", "second", "third"];
         for (var turn = 0; turn < inputs.Length; turn++)
         {
-            await agent.Start(Turn(inputs[turn]));
-            await runtime.WaitForSignals<TurnCompleted>(id, turn + 1, Within, ct);
+            await conversation.Say(inputs[turn]);
+            await Settled(conversation, turn + 1, ct);
         }
 
         var snapshot = await runtime.Get<IAgentContext>(runtime.Id("agent-context", "context/conversation.summary")).Read();
@@ -56,12 +54,10 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         await using var runtime = await Start(client, ct);
         using var person = runtime.As(Who.Person);
         await runtime.Get<IMemory>(runtime.Id("ai.memory", "memory")).RememberFact("preferences", "User prefers dark mode", 9);
-        var id = runtime.Id("agent", "agents/recall");
-        var agent = runtime.Get<IAgent>(id);
-        await agent.Configure(new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, "memory.recall")] }, 0);
+        var conversation = await Conversation(runtime, new() { Contexts = [ContextKeys.Of(runtime.Brain.Value, "memory.recall")] });
 
-        await agent.Start(Turn("dark mode"));
-        await runtime.WaitForSignals<TurnCompleted>(id, 1, Within, ct);
+        await conversation.Say("dark mode");
+        await Settled(conversation, 1, ct);
 
         var system = Assert.Single(client.Requests).Where(message => message.Role == ChatRole.System).Select(message => message.Text).ToArray();
         Assert.Contains(system, text => text.StartsWith("- ", StringComparison.Ordinal) && text.Contains("User prefers dark mode", StringComparison.Ordinal));
@@ -69,7 +65,22 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
         Assert.Single(snapshot.Entries, entry => entry.Name == "recall");
     }
 
-    private static AgentTurn Turn(string text) => new(new AiMessage("user", [new AiText(text)]));
+    private static async Task<IConversation> Conversation(INeuronRuntime runtime, AgentDefinition definition)
+    {
+        var conversation = runtime.Get<IConversation>(runtime.Id(IConversation.Type, IConversation.KeyOf(ConversationId.New())));
+        await conversation.Seat("ino", definition);
+        return conversation;
+    }
+
+    private static async Task Settled(IConversation conversation, int runs, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(Within);
+        while (await conversation.Read() is not { Active: null } view || view.Runs.Length < runs)
+        {
+            await Task.Delay(50, limit.Token);
+        }
+    }
 
     private async Task<INeuronRuntime> Start(StubChatClient client, CancellationToken ct)
         => await fixture.Start(NeuronRuntimeKind.Silo, ct, siloServices: services =>
@@ -81,6 +92,7 @@ public sealed class AgentContextProducerFacts(AiFixture fixture) : IClassFixture
             services.AddSingleton<ISecretRedactor, NoSecrets>();
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
+            services.AddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(DefaultAgentId: "ino"));
         });
 
     private sealed class NoProviders : IAiCredentials
