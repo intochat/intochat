@@ -245,7 +245,7 @@ public sealed class InoNativeHarnessJourneys
         {
             s.AddSingleton(configuration);
             s.AddSingleton<IWorkTree>(workTree);
-            s.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
+            s.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(PlannerServices(sp)));
             s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
             s.AddSingleton<ILiveVerifier>(sp => new EngineerLiveVerifier(configuration: configuration, services: sp, sandboxes: new([FakeCandidateSandbox.Healthy()])));
             s.AddSingleton<IWorktreeRoslyn>(roslyn);
@@ -292,11 +292,12 @@ public sealed class InoNativeHarnessJourneys
         // 2. Self-repair through the specialist: the broken draft's commit was refused by the edit gate naming CS0029, nothing was
         //    built for it, the diagnostics the seat read named the same error, and the fix commit then passed every gate.
         var commits = script.Results(EngineerSpecialistScript.Workbench + "commit");
-        Assert.Equal(2, commits.Count);
-        AssertRefused(commits[0], "apps.engineer-edit-passes-gates");
+        Assert.True(commits.Count == 2, Transcript(script));
+        AssertRefused(commits[0], Gate.EditPassesGates);
         Assert.Contains("CS0029", commits[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("apps.engineer-", commits[1], StringComparison.Ordinal);
-        AssertRefused(Assert.Single(script.Results(EngineerSpecialistScript.Workbench + "build"), static r => r.Contains("apps.engineer-", StringComparison.Ordinal)), "apps.engineer-candidate-committed");
+        AssertAccepted(commits[1]);
+        AssertRefused(script.Results(EngineerSpecialistScript.Workbench + "build")[0], Gate.CandidateCommitted);
+        AssertAccepted(script.Results(EngineerSpecialistScript.Workbench + "build")[1]);
         Assert.Contains("CS0029", Assert.Single(script.Results(EngineerSpecialistScript.Worktree + "roslyn_diagnostics")), StringComparison.Ordinal);
 
         var candidate = Assert.Single(waitingAtGate.Instances);
@@ -320,6 +321,10 @@ public sealed class InoNativeHarnessJourneys
         Assert.DoesNotContain("broken_return_type", remoteCalculator, StringComparison.Ordinal);
         Assert.Contains("Dot(", RunGit(bareOrigin, ["show", $"{remoteCommitSha}:{VectorPath}"]), StringComparison.Ordinal);
     }
+
+    // Every call the scripted seat made and what it read back, for a failure message.
+    private static string Transcript(EngineerSpecialistScript script)
+        => string.Join("\n---\n", script.Script.Calls.Select(static c => $"{c.Name}({c.ArgumentsJson}) -> {c.ResultText}"));
 
     // The run drafts the two disjoint slices and the cleanup target here; the person ratifies them.
     private sealed class DisjointTwoSlicePlanner : IEngineerPlanner

@@ -212,8 +212,9 @@ public sealed class ConnectedEngineeringPlane2Facts
         Assert.Equal(1, harnessImpl.ExecuteCount);
         var approvals = script.Results(EngineerSpecialistScript.Workbench + "request_approval");
         Assert.Equal(2, approvals.Count);
-        Assert.Contains("apps.engineer-build-passed-for-head", approvals[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("apps.engineer-", approvals[1], StringComparison.Ordinal);
+        Assert.Contains("\"isError\":true", approvals[0], StringComparison.Ordinal);
+        Assert.Contains("build-and-test has not run for the head commit", approvals[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("\"isError\":true", approvals[1], StringComparison.Ordinal);
 
         // Paired PC NEVER pushes or opens PR directly, and raises no local confirmation — human approval stays in Cloud Ino.
         Assert.Equal(0, workTree.PushCalls);
@@ -496,7 +497,7 @@ public sealed class ConnectedEngineeringPlane2Facts
             Assert.False(string.IsNullOrWhiteSpace(redResponse.Error));
             Assert.Null(redResponse.ChangeSet);
             Assert.Null(redResponse.Receipt);
-            Assert.Contains("apps.engineer-live-verified-for-head", Assert.Single(redScript.Results(EngineerSpecialistScript.Workbench + "request_approval")), StringComparison.Ordinal);
+            Assert.Contains("live verification failed for the head commit", Assert.Single(redScript.Results(EngineerSpecialistScript.Workbench + "request_approval")), StringComparison.Ordinal);
             Assert.Equal(1, redWorkTree.CleanupCalls);
         }
 
@@ -715,7 +716,11 @@ public sealed class ConnectedEngineeringPlane2Facts
         {
             var root = Path.Combine(Path.GetTempPath(), "intochat-plane2-desktop-" + Guid.NewGuid().ToString("N")[..8]);
             Directory.CreateDirectory(root);
+            TestOS? bound = null;
             var services = new ServiceCollection();
+            services.AddSingleton<INeuronProxies>(_ => bound!.Proxies);
+            services.AddSingleton(_ => bound!.Edge);
+            services.AddSingleton<DigitalBrain.Access.ICallerAmbient>(_ => bound!.Callers);
             services.AddSingleton(workTree);
             services.AddSingleton<IEngineerPlanner>(new FakeEngineerPlanner());
             services.AddSingleton(harness);
@@ -729,6 +734,7 @@ public sealed class ConnectedEngineeringPlane2Facts
             new FakeSet().Llm(script.Script).Apply(services);
             var provider = services.BuildServiceProvider();
             var os = TestOS.Local(o => o.Services = provider);
+            bound = os;
             os.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
             os.RegisterCatalog();
             return new Desktop(provider, os, workTree, root);

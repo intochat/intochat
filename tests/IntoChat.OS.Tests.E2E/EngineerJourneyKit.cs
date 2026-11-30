@@ -3,10 +3,12 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.AI;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -109,6 +111,7 @@ internal static class EngineerJourneyKit
     public static ServiceProvider Services(EngineerSpecialistScript script, ModelCalls calls, Action<IServiceCollection> register)
     {
         var services = new ServiceCollection();
+        TestOSSlot.AddTo(services);
         register(services);
         services.AddEngineering();
         new FakeSet().Llm(script.Script).Apply(services);
@@ -119,6 +122,7 @@ internal static class EngineerJourneyKit
 
     public static TestOS RegisterEngineering(this TestOS os, params Type[] extraAssemblies)
     {
+        TestOSSlot.Bind(os);
         os.Register(typeof(AIModule).Assembly);
         os.RegisterCatalog();
         os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
@@ -178,9 +182,26 @@ internal static class EngineerJourneyKit
     public static EngineerSpecialistScript ShipsForApproval(this EngineerSpecialistScript script, int candidate, string summary)
         => script.Commit(candidate, summary).Build(candidate).VerifyLive(candidate).SelfReview(candidate).RequestApproval(candidate);
 
-    // The refusal a gate rule gave: the tool error the model read names the rule.
-    public static void AssertRefused(string toolResult, string rule)
-        => Assert.Contains(rule, toolResult, StringComparison.Ordinal);
+    // What each gate rule tells the model when it refuses a call (the rule's own message in EngineerGates).
+    public static class Gate
+    {
+        public const string OwnConversation = "only this run's own Engineer conversation calls its workbench";
+        public const string PlanRatified = "a person has not ratified the plan yet";
+        public const string CandidateCommitted = "has no commit yet";
+        public const string BuildNotRun = "build-and-test has not run for the head commit";
+        public const string LiveFailed = "live verification failed for the head commit";
+        public const string EditPassesGates = "the edit does not pass the gates";
+    }
+
+    // A refused call comes back to the model as a tool error carrying the broken rule's message.
+    public static void AssertRefused(string toolResult, string gateMessage)
+    {
+        Assert.Contains("\"isError\":true", toolResult, StringComparison.Ordinal);
+        Assert.Contains(gateMessage, toolResult, StringComparison.Ordinal);
+    }
+
+    public static void AssertAccepted(string toolResult)
+        => Assert.DoesNotContain("\"isError\":true", toolResult, StringComparison.Ordinal);
 
     public static void ClearReadOnlyAttributes(string directory)
     {
@@ -229,6 +250,43 @@ internal static class EngineerJourneyKit
         }
 
         return stdout;
+    }
+
+    // The services the run's planner sees: the scripted model belongs to the @engineer seat, so the planner drafts with its own
+    // model (an Architect + Critic fake) or, with none, synthesizes the plan from the live CodeGraph.
+    public static IServiceProvider PlannerServices(IServiceProvider services, IModelInference? plannerModel = null)
+        => new PlannerView(services, plannerModel);
+
+    private sealed class PlannerView(IServiceProvider inner, IModelInference? plannerModel) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IModelInference) ? plannerModel : inner.GetService(serviceType);
+    }
+
+    // The TestOS the services were built for, as the shared runtime fixture wires it: its proxies, edge and callers are resolved
+    // from the service root once the TestOS exists (the AI module's neuron surface asks the root for them).
+    internal sealed class TestOSSlot
+    {
+        private TestOS? _os;
+
+        private TestOS Os => _os ?? throw new InvalidOperationException("The TestOS was not bound; call RegisterEngineering first.");
+
+        public static void AddTo(IServiceCollection services)
+        {
+            var slot = new TestOSSlot();
+            services.AddSingleton(slot);
+            services.AddSingleton<INeuronProxies>(_ => slot.Os.Proxies);
+            services.AddSingleton(_ => slot.Os.Edge);
+            services.AddSingleton<ICallerAmbient>(_ => slot.Os.Callers);
+        }
+
+        public static void Bind(TestOS os)
+        {
+            if (os.Services.GetService(typeof(TestOSSlot)) is TestOSSlot slot)
+            {
+                slot._os = os;
+            }
+        }
     }
 
     // What every model turn was given: the instructions and the messages, in order.

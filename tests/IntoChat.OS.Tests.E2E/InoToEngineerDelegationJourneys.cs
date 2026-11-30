@@ -80,8 +80,7 @@ public sealed class InoToEngineerDelegationJourneys
         {
             s.AddSingleton(configuration);
             s.AddSingleton<IWorkTree>(workTree);
-            s.AddSingleton<IModelInference>(inference);
-            s.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(sp));
+            s.AddSingleton<IEngineerPlanner>(sp => new EngineerPlanner(PlannerServices(sp, inference)));
             s.AddSingleton<IWorkspaceSandbox>(sp => new EngineerBuildVerifier(configuration, sp.GetRequiredService<IConfinedProcessRunner>()));
             s.AddSingleton<ILiveVerifier>(liveVerifier);
             s.AddSingleton<IWorktreeRoslyn>(roslyn);
@@ -134,11 +133,11 @@ public sealed class InoToEngineerDelegationJourneys
         // not one of the run's seats, so the workbench refuses it outright.
         var edits = os.Get<IWorktreeEdits>(NeuronId.Parse(started.FlowId));
         var beforeRatification = await Assert.ThrowsAnyAsync<Exception>(() => edits.WriteFile(0, CalculatorPath, "namespace MathKit;"));
-        Assert.Contains("apps.engineer-plan-ratified", beforeRatification.ToString(), StringComparison.Ordinal);
+        Assert.Contains(Gate.PlanRatified, beforeRatification.Message, StringComparison.Ordinal);
         using (os.Edge.Enter(os.Edge.Agent(new Actor.Person("owner", "owner"), brain, conversation: "main")))
         {
             var foreign = await Assert.ThrowsAnyAsync<Exception>(() => os.Get<IEngineerWorkbench>(NeuronId.Parse(started.FlowId)).Commit(0, "not my run"));
-            Assert.Contains("apps.engineer-run-own-conversation-calls", foreign.ToString(), StringComparison.Ordinal);
+            Assert.Contains(Gate.OwnConversation, foreign.Message, StringComparison.Ordinal);
         }
 
         foreach (var inst in await Instances(os, started.FlowId))
@@ -155,7 +154,7 @@ public sealed class InoToEngineerDelegationJourneys
             waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate",
             $"Expected delegated flow.engineer run to park at approval-gate, got {waiting.Status} ({waiting.CurrentStage}): {waiting.SummaryText}");
         script.Script.ShouldBeFinished();
-        Assert.All(script.Results(EngineerSpecialistScript.Workbench + "request_approval"), static r => Assert.DoesNotContain("apps.engineer-", r, StringComparison.Ordinal));
+        Assert.All(script.Results(EngineerSpecialistScript.Workbench + "request_approval"), AssertAccepted);
         Assert.Equal(2, waiting.ParallelInstances);
         Assert.Equal("ContainerVolume", waiting.Backend);
         Assert.Equal($"app:engineer:{runId}:{waiting.WinningCommitSha}", waiting.ConfirmationPlanId);

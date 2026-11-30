@@ -127,14 +127,14 @@ public sealed class EngineerDogfoodJourneys
         Assert.StartsWith($"app:engineer:{runId}:", waiting.ConfirmationPlanId!, StringComparison.Ordinal);
 
         // Out of order is refused and changes nothing: approval before any commit names the commit gate.
-        EngineerJourneyKit.AssertRefused(script.Results(EngineerSpecialistScript.Workbench + "request_approval")[0], "apps.engineer-candidate-committed");
+        EngineerJourneyKit.AssertRefused(script.Results(EngineerSpecialistScript.Workbench + "request_approval")[0], EngineerJourneyKit.Gate.CandidateCommitted);
         Assert.All(script.Results(EngineerSpecialistScript.Worktree + "roslyn_symbols"), static r => Assert.Contains("Calculator", r, StringComparison.Ordinal));
         script.Script.ShouldBeFinished();
 
         // Each seat talked on its own run conversation, and each candidate's approval request was accepted.
         var approvals = script.Results(EngineerSpecialistScript.Workbench + "request_approval");
         Assert.Equal(3, approvals.Count);
-        Assert.All(approvals.Skip(1), static r => Assert.DoesNotContain("apps.engineer-", r, StringComparison.Ordinal));
+        Assert.All(approvals.Skip(1), EngineerJourneyKit.AssertAccepted);
 
         // Verify both parallel ContainerVolume worktrees compiled MathKit.csproj in Release through the confined runner and passed Roslyn + Live checks.
         var starter = os.Get<IFlowStarter>(NeuronId.Parse(flowId));

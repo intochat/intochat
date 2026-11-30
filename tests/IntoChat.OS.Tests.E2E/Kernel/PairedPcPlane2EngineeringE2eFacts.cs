@@ -187,8 +187,8 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
         env.Script.Script.ShouldBeFinished();
         var approvals = env.Script.Results(EngineerSpecialistScript.Workbench + "request_approval");
         Assert.Equal(2, approvals.Count);
-        Assert.Contains("apps.engineer-build-passed-for-head", approvals[0], StringComparison.Ordinal);
-        Assert.DoesNotContain("apps.engineer-", approvals[1], StringComparison.Ordinal);
+        IntoChat.OS.Tests.E2E.EngineerJourneyKit.AssertRefused(approvals[0], IntoChat.OS.Tests.E2E.EngineerJourneyKit.Gate.BuildNotRun);
+        IntoChat.OS.Tests.E2E.EngineerJourneyKit.AssertAccepted(approvals[1]);
         var desktopRuns = env.DesktopOs.Get<IEngineerRuns>(IEngineerRuns.Key(OwnerBrain.Value));
         var local = await desktopRuns.InspectEngineerRun($"{OwnerBrain.Value}/{IEngineerRuns.EngineerFlow}/run-plane2-e2e-ok", Ct);
         Assert.Equal("approval-gate", local.CurrentStage);
@@ -373,6 +373,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 .RequestApproval(0)
                 .Done("Demo.Version bumped on the Paired PC.");
             var desktopServiceCollection = new ServiceCollection();
+            IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.AddTo(desktopServiceCollection);
             desktopServiceCollection.AddSingleton<IWorkTree>(workTree);
             desktopServiceCollection.AddSingleton<IEngineerPlanner>(new DeterministicPlanner());
             desktopServiceCollection.AddSingleton<IWorkspaceSandbox>(new PassingBuildVerifier());
@@ -382,6 +383,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             new FakeSet().Llm(script.Script).Apply(desktopServiceCollection);
             var desktopServices = desktopServiceCollection.BuildServiceProvider();
             var desktopOs = TestOS.Local(o => o.Services = desktopServices);
+            IntoChat.OS.Tests.E2E.EngineerJourneyKit.TestOSSlot.Bind(desktopOs);
             desktopOs.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
             desktopOs.RegisterCatalog();
             var localExecutor = new LocalConnectedEngineeringExecutor(desktopOs.Proxies, workTree, desktopMachine);

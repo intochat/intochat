@@ -113,9 +113,9 @@ public sealed class EngineerTournamentJourneys
         // w2's approval before its build was refused by the build gate; its later request, after every gate passed, was accepted.
         var approvals = script.Results(EngineerSpecialistScript.Workbench + "request_approval");
         Assert.Equal(3, approvals.Count);
-        Assert.DoesNotContain("apps.engineer-", approvals[0], StringComparison.Ordinal);
-        AssertRefused(approvals[1], "apps.engineer-build-passed-for-head");
-        Assert.DoesNotContain("apps.engineer-", approvals[2], StringComparison.Ordinal);
+        AssertAccepted(approvals[0]);
+        AssertRefused(approvals[1], Gate.BuildNotRun);
+        AssertAccepted(approvals[2]);
 
         var candidateW1 = waiting.Candidates.Single(static c => c.InstanceIndex == 0);
         var candidateW2 = waiting.Candidates.Single(static c => c.InstanceIndex == 1);

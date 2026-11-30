@@ -188,6 +188,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
 
             var services = new ServiceCollection();
             services.AddLogging(static b => b.SetMinimumLevel(LogLevel.Information));
+            EngineerJourneyKit.TestOSSlot.AddTo(services);
             services.AddSingleton<IConfiguration>(configuration);
             services.AddSingleton<IModuleIntegrations<AIModule>>(new UnconfiguredAiIntegrations());
             services.AddSingleton<IWorktreeRoslyn>(new WorktreeRoslynAnalyzer());
@@ -225,6 +226,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
             Assert.Equal(ExpectedThinkModel, resolved.Model);
 
             await using var os = TestOS.Local(o => o.Services = provider);
+            EngineerJourneyKit.TestOSSlot.Bind(os);
             var brain = new DigitalBrain.BrainId($"real-accept-{Guid.NewGuid():N}");
             using var callerScope = os.Edge.Enter(os.Edge.Person("owner", "owner", brain, conversation: null));
             os.Register(typeof(AIModule).Assembly);

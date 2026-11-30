@@ -85,6 +85,7 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
 
             var services = new ServiceCollection();
             services.AddLogging(static b => b.SetMinimumLevel(LogLevel.Information));
+            EngineerJourneyKit.TestOSSlot.AddTo(services);
             services.AddSingleton<IConfiguration>(configuration);
             services.AddSingleton<IModuleIntegrations<AIModule>>(new UnconfiguredAiIntegrations());
             services.AddSingleton<IWorktreeRoslyn>(new WorktreeRoslynAnalyzer());
@@ -122,6 +123,7 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
             Assert.Equal(ExpectedThinkModel, resolved.Model);
 
             await using var os = TestOS.Local(o => o.Services = provider);
+            EngineerJourneyKit.TestOSSlot.Bind(os);
             var brain = new DigitalBrain.BrainId($"real-coder-{Guid.NewGuid():N}");
             using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain, conversation: null));
             os.Register(typeof(AIModule).Assembly);
