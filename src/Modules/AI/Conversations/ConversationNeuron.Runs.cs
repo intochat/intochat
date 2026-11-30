@@ -399,7 +399,7 @@ internal sealed partial class ConversationNeuron
         // The sidebar learns a new latest line once the conversation rests (a turn ended, a post): never mid-turn, when the
         // screens that redraw from the directory would wait on this busy conversation.
         string? latestLine = null;
-        if (committed.ActiveRun is null && _active is null && LatestPreview() is { } line && !string.Equals(line, _announcedLine, StringComparison.Ordinal))
+        if (committed.ActiveRun is null && _active is null && LatestPreview() is var line && !string.Equals(line, _announcedLine ?? "", StringComparison.Ordinal))
         {
             latestLine = _announcedLine = line;
         }

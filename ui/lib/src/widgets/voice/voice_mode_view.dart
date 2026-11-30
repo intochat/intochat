@@ -700,12 +700,13 @@ class _VoiceModeViewState extends State<VoiceModeView> {
     bool on = false,
     bool danger = false,
   }) {
+    final c = UiColors.of(context);
     final bg = danger
-        ? const Color(0xFFE11D48)
+        ? c.error
         : on
-        ? Colors.white
-        : Colors.white.withValues(alpha: 0.10);
-    final fg = on && !danger ? const Color(0xFF15141F) : Colors.white;
+        ? c.onInk
+        : c.onInk.withValues(alpha: 0.10);
+    final fg = on && !danger ? c.ink : c.onInk;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -731,7 +732,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
         const SizedBox(height: 5),
         Text(
           label,
-          style: UiType.textStyle(11, color: const Color(0xFFA9AEC8)),
+          style: UiType.textStyle(11, color: c.onInk.withValues(alpha: 0.7)),
         ),
       ],
     );
@@ -756,12 +757,10 @@ class _VoiceModeViewState extends State<VoiceModeView> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              colors: [Color(0xFF4B7DFF), Color(0xFF8B5CF6)],
-            ),
+            color: c.accent,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF4B7DFF).withValues(alpha: 0.15),
+                color: c.accent.withValues(alpha: 0.18),
                 spreadRadius: 10 + level * 14,
               ),
             ],
@@ -771,25 +770,21 @@ class _VoiceModeViewState extends State<VoiceModeView> {
             style: UiType.textStyle(
               42,
               weight: FontWeight.w700,
-              color: Colors.white,
+              color: c.onInk,
             ),
           ),
         ),
         const SizedBox(height: 14),
         Text(
           title,
-          style: UiType.textStyle(
-            20,
-            weight: FontWeight.w600,
-            color: Colors.white,
-          ),
+          style: UiType.textStyle(20, weight: FontWeight.w600, color: c.onInk),
         ),
         Text(
           _error != null
               ? 'Call trouble: $_error'
               : 'On call · $_callDuration · $_phaseLabel',
           key: const ValueKey('voice-call-status'),
-          style: UiType.textStyle(13, color: const Color(0xFFA9AEC8)),
+          style: UiType.textStyle(13, color: c.onInk.withValues(alpha: 0.7)),
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -803,7 +798,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
                   margin: const EdgeInsets.symmetric(horizontal: 2),
                   height: 6 + 40 * level * (0.35 + 0.65 * ((i * 7) % 5) / 4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF8FB0FF),
+                    color: c.accent,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -821,20 +816,23 @@ class _VoiceModeViewState extends State<VoiceModeView> {
             constraints: const BoxConstraints(maxWidth: 520),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.06),
+              color: c.onInk.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Column(
               children: [
                 Text(
                   caption.$1,
-                  style: UiType.textStyle(12, color: const Color(0xFFA9AEC8)),
+                  style: UiType.textStyle(
+                    12,
+                    color: c.onInk.withValues(alpha: 0.7),
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   caption.$2.trim(),
                   textAlign: TextAlign.center,
-                  style: UiType.textStyle(16, color: Colors.white, height: 1.5),
+                  style: UiType.textStyle(16, color: c.onInk, height: 1.5),
                 ),
               ],
             ),
@@ -886,9 +884,9 @@ class _VoiceModeViewState extends State<VoiceModeView> {
       width: wide ? 330 : double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
+        color: c.onInk.withValues(alpha: 0.04),
         border: Border(
-          left: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+          left: BorderSide(color: c.onInk.withValues(alpha: 0.08)),
         ),
       ),
       child: ListView(
@@ -898,7 +896,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
             style: UiType.textStyle(
               11,
               weight: FontWeight.w600,
-              color: const Color(0xFFA9AEC8),
+              color: c.onInk.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: 8),
@@ -913,14 +911,14 @@ class _VoiceModeViewState extends State<VoiceModeView> {
                       style: UiType.textStyle(
                         13,
                         weight: FontWeight.w600,
-                        color: const Color(0xFF8FB0FF),
+                        color: c.accent,
                       ),
                     ),
                     TextSpan(
                       text: ' · $line',
                       style: UiType.textStyle(
                         13,
-                        color: const Color(0xFFD6D9E8),
+                        color: c.onInk.withValues(alpha: 0.85),
                       ),
                     ),
                   ],
@@ -932,13 +930,7 @@ class _VoiceModeViewState extends State<VoiceModeView> {
     );
     return Container(
       key: const ValueKey('voice-call'),
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(0, -0.3),
-          radius: 1.1,
-          colors: [Color(0xFF2A2E4A), Color(0xFF15141F)],
-        ),
-      ),
+      decoration: BoxDecoration(color: c.ink),
       child: wide
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,

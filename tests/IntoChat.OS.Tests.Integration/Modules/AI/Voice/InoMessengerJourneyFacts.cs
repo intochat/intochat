@@ -55,6 +55,16 @@ public sealed class InoMessengerJourneyFacts(VoiceHostFixture fixture)
         }
 
         Assert.Equal("📞 Voice call · 12 s", entry?.Preview);
+
+        // A deleted line never outlives itself in the sidebar: the preview falls back to the line before it.
+        await thread.Delete(EntryIds.Post("ino-journey-post"));
+        for (var attempt = 0; attempt < 50 && entry?.Preview is not "Here are your 4 open leads."; attempt++)
+        {
+            entry = await directory.Get(id.Value);
+            await Task.Delay(100, Ct);
+        }
+
+        Assert.Equal("Here are your 4 open leads.", entry?.Preview);
         script.ShouldBeFinished();
     }
 

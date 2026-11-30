@@ -250,17 +250,17 @@ class _UiVoiceInputState extends State<UiVoiceInput>
         ),
         child: Center(
           child: _busy
-              ? const SizedBox.square(
+              ? SizedBox.square(
                   dimension: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.white,
+                    color: Theme.of(context).colorScheme.onPrimary,
                   ),
                 )
               : Icon(
                   _recording ? Icons.graphic_eq : Icons.mic_rounded,
                   size: 20,
-                  color: Colors.white,
+                  color: Theme.of(context).colorScheme.onPrimary,
                 ),
         ),
       ),

@@ -60,6 +60,10 @@ public sealed class SessionListFacts
 
         await directory.Changed(thread, 2);
         Assert.Equal("sounds good, send the deck", (await directory.Get(id))!.Preview);
+
+        // The last visible line was deleted and nothing is left to show.
+        await directory.Changed(thread, 3, "");
+        Assert.Null((await directory.Get(id))!.Preview);
     }
 
     [Theory]

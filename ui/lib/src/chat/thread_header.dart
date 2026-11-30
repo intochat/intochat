@@ -140,7 +140,7 @@ class ThreadHeaderIconButton extends StatelessWidget {
   }
 }
 
-/// A round avatar: Ino and agents get the gradient mark, people their
+/// A round avatar: Ino and agents wear the accent, people their
 /// initials, rooms a hash.
 class ThreadAvatar extends StatelessWidget {
   const ThreadAvatar({
@@ -184,14 +184,12 @@ class ThreadAvatar extends StatelessWidget {
     final isRoom =
         avatar == WireAvatarKind.room || avatar == WireAvatarKind.squad;
     final label = isRoom ? '#' : initialsOf(title);
-    final palette = <Color>[
-      const Color(0xFF0D9488),
-      const Color(0xFFD97706),
-      const Color(0xFFE11D48),
-      const Color(0xFF6366F1),
-      const Color(0xFF10B981),
-    ];
-    final solid = palette[title.hashCode.abs() % palette.length];
+    // Agents wear the accent, people ink, rooms and squads the recessed surface.
+    final (background, foreground) = isAgent
+        ? (c.accent, c.onAccent)
+        : isRoom
+        ? (c.recessed, c.strong)
+        : (c.ink, c.onInk);
     return SizedBox(
       width: size,
       height: size,
@@ -203,14 +201,7 @@ class ThreadAvatar extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isAgent ? null : solid,
-              gradient: isAgent
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF4B7DFF), Color(0xFF8B5CF6)],
-                    )
-                  : null,
+              color: background,
             ),
             alignment: Alignment.center,
             child: Text(
@@ -218,7 +209,7 @@ class ThreadAvatar extends StatelessWidget {
               style: UiType.textStyle(
                 size * 0.36,
                 weight: FontWeight.w600,
-                color: Colors.white,
+                color: foreground,
               ),
             ),
           ),

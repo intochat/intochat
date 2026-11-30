@@ -1454,17 +1454,18 @@ internal sealed partial class ConversationNeuron(
             ? Context.Get<IThreadDirectory>(new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey))
             : Context.Get<IThreadDirectory>(new BindingTarget.Offered(brain, new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey)));
 
-    // The latest line everyone in the thread may read: what the sidebar shows under its title.
-    private string? LatestPreview()
+    // The latest line everyone in the thread may read: what the sidebar shows under its title. An edit shows its new text; a deleted
+    // line gives way to the one before it, and "" (nothing left to show) clears the preview.
+    private string LatestPreview()
     {
         for (var at = State.Log.Length - 1; at >= 0; at--)
         {
-            if (State.Log[at].Entry is Said { Visible: Visibility.Everyone } said && !string.IsNullOrWhiteSpace(said.Text))
+            if (State.Log[at].Entry is Said { Visible: Visibility.Everyone, Deleted: false } said && !string.IsNullOrWhiteSpace(said.Text))
             {
-                return Threads.PreviewFrom(said.Text);
+                return Threads.PreviewFrom(said.Text) ?? "";
             }
         }
-        return null;
+        return "";
     }
 
     private async Task NudgeDirectoriesAsync(long revision)
