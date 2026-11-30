@@ -944,10 +944,17 @@ class _VoiceModeViewState extends State<VoiceModeView> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: stage,
+                  child: LayoutBuilder(
+                    builder: (context, area) => SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: area.maxHeight),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: stage,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

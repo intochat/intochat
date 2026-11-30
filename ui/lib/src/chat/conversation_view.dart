@@ -1408,19 +1408,31 @@ class _AssistantMessageItem extends StatelessWidget {
                   if (regenerate != null)
                     keyedControl(
                       regenerate.key,
-                      UiMixButton.preset(
-                        label: regenerate.label,
-                        style: UiMixButtonStyle.secondary,
-                        iconData: LucideIcons.refreshCw,
-                        compact: true,
-                        onPressed: regenerate.enabled && ctx.interactive
-                            ? () => pressCommand(
-                                regenerate.key,
-                                regenerate.command,
-                                ctx,
-                                context,
-                              )
-                            : null,
+                      Material(
+                        color: c.surfaceSunk,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: regenerate.enabled && ctx.interactive
+                              ? () => pressCommand(
+                                  regenerate.key,
+                                  regenerate.command,
+                                  ctx,
+                                  context,
+                                )
+                              : null,
+                          child: Tooltip(
+                            message: regenerate.label,
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(
+                                LucideIcons.refreshCw,
+                                size: 14,
+                                color: c.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   if (readAloud &&

@@ -322,7 +322,8 @@ void main() {
 
     final regen = find.byKey(const ValueKey('regenerate:m2'));
     expect(regen, findsOneWidget);
-    expect(find.text('Regenerate'), findsOneWidget);
+    // An icon in the reply's hover bar; its label is the tooltip.
+    expect(find.byTooltip('Regenerate'), findsOneWidget);
     expect(find.byIcon(LucideIcons.refreshCw), findsOneWidget);
     expect(find.byIcon(LucideIcons.rotateCcw), findsNothing);
 
