@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Hosting;
 using IntoChat.OS.Modules.Microsoft.Orleans;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
@@ -76,6 +77,9 @@ public static class OperatingSystemHosting
         return silos;
 
         // Allocate Orleans ports after the brain reference so isolated AppHosts can run side by side.
+        string Gated(string target)
+            => DevicesHostingExtensions.ResolvePresenceToken(os) is { Length: > 0 } token ? PresenceProof.EnterUrl(token, target) : target;
+
         IResourceBuilder<IResourceWithEndpoints> Primary<T>(IResourceBuilder<T> silo) where T : IResourceWithEnvironment, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithArgs
         {
             // TLS negotiates HTTP/2 for the native shell through YARP, while HTTP remains for health and sandbox callbacks.
@@ -86,9 +90,11 @@ public static class OperatingSystemHosting
             silo.WithHttpsDeveloperCertificate();
 #pragma warning restore ASPIRECERTIFICATES001
             // One click from the dashboard to DevUI, Widgetbook, and Orleans Dashboard on the kernel's loopback endpoint.
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
+            // DevUI and the Orleans dashboard sit behind the session gate, so their links carry this run's presence token
+            // (in the fragment) through the kernel's enter page; Widgetbook is public.
+            silo.WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = Gated("/devui/"), DisplayText = "DevUI" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/widgetbook/", DisplayText = "Widgetbook" });
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
+            silo.WithUrlForEndpoint("http", _ => new ResourceUrlAnnotation { Url = Gated("/orleans/"), DisplayText = "Orleans Dashboard" });
             // A local kernel may inspect this checkout as the "os" repository; a cloud one never learns where it is.
             if (!profile.Cloud)
             {

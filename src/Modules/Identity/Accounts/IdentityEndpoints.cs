@@ -29,6 +29,7 @@ internal static class IdentityEndpoints
     {
         routes.MapGet(AccountSession.CheckPath, static () => Results.NoContent()).WithMetadata(GuestSurface.Door.Instance);
         routes.MapPost(PresenceProof.ExchangePath, ExchangeLocalPresence);
+        LocalPresenceEnterPage.Map(routes);
         if (routes.ServiceProvider.GetRequiredService<IOptions<IdentityHostOptions>>().Value.BuiltInPasswordEndpoints)
         {
             // Registration gives a visitor an owner account of their own, so it exists on loopback only (NetworkSignIn).

@@ -12,6 +12,11 @@ public static class PresenceProof
     public const string LegacyHeaderName = "X-Presence-Token";
     public const string CookieName = "IntoChatPresence";
     public const string ExchangePath = "/auth/local-presence";
+    // A browser page that exchanges #presence=<token>&target=<path> and then opens the target (the Aspire dashboard links).
+    public const string EnterPath = "/auth/local-presence/enter";
+
+    public static string EnterUrl(string token, string target)
+        => $"{EnterPath}#presence={Uri.EscapeDataString(token)}&target={Uri.EscapeDataString(target)}";
     public const string ConfigurationKey = "IntoChatOS:Authority:PresenceToken";
     public const string TokenHashConfigurationKey = "IntoChatOS:Security:PresenceTokenHash";
     public const string TokenHashEnvironmentVariable = "IntoChatOS__Security__PresenceTokenHash";

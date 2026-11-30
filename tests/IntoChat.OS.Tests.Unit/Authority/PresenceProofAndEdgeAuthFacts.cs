@@ -185,6 +185,36 @@ public sealed class PresenceProofAndEdgeAuthFacts
     }
 
     [Fact]
+    public async Task LocalPresenceEnterPage_IsAnonymous_AndRunsOnlyItsOwnHashedScript()
+    {
+        var proof = new PresenceProofValidator(RandomNumberGenerator.GetBytes(32));
+        await using var app = await StartEdgeTestAppAsync(IdentityPosture.Open, proof);
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+
+        // The dashboard link's fragment never reaches the server: the page itself is public and carries no secret.
+        using var res = await client.GetAsync(PresenceProof.EnterPath, Ct);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var html = await res.Content.ReadAsStringAsync(Ct);
+        Assert.DoesNotContain(proof.Token, html, StringComparison.Ordinal);
+        Assert.Contains(PresenceProof.ExchangePath, html, StringComparison.Ordinal);
+        Assert.Equal("no-referrer", res.Headers.GetValues("Referrer-Policy").Single());
+
+        var start = html.IndexOf("<script>", StringComparison.Ordinal) + "<script>".Length;
+        var script = html[start..html.IndexOf("</script>", start, StringComparison.Ordinal)];
+        var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(script)));
+        var policy = res.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains($"script-src 'sha256-{hash}'", policy, StringComparison.Ordinal);
+        Assert.Contains("connect-src 'self'", policy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LocalPresenceEnterUrl_KeepsTokenAndTargetInTheFragment()
+    {
+        var url = PresenceProof.EnterUrl("abc-_123", "/devui/");
+        Assert.Equal("/auth/local-presence/enter#presence=abc-_123&target=%2Fdevui%2F", url);
+    }
+
+    [Fact]
     public async Task AccountSessionIssuer_FallsBackToLocalCookie_WhenRefusingISessionsExistsWithoutSessionPort()
     {
         var services = new ServiceCollection();
