@@ -60,6 +60,11 @@ internal sealed partial class EngineerFlow(
 
     public static readonly TimeSpan ApprovalWindow = EngineerRunPorts.DefaultApprovalWindow;
 
+    // How long a run whose candidate found no live environment waits on work before its seat is told to verify live again.
+    public static readonly TimeSpan LiveEnvironmentRecheck = TimeSpan.FromMinutes(30);
+
+    public const string LiveRecheckReminder = "engineer-live-recheck";
+
     public const string LiveVerifyNotAvailableReason =
         "live-verify not available: no live environment is configured on this installation (no candidate verifier and no live endpoint), so the change was NOT live-verified; build-and-test still gated it and a person still approves it.";
 
@@ -797,20 +802,9 @@ internal sealed partial class EngineerFlow(
         }
 
         var inner = State.Inner;
-        for (var candidate = 0; candidate < inner.SeatRunIds.Length; candidate++)
+        if (!await SeatsEndedAsync(inner).ConfigureAwait(true))
         {
-            var runId = inner.SeatRunIds[candidate];
-            if (runId.Length == 0)
-            {
-                continue;
-            }
-
-            var view = await Context.Get<IConversation>(SeatNeuron(candidate)).Read().ConfigureAwait(true);
-            var run = view.Runs.LastOrDefault(r => string.Equals(r.RunId, runId, StringComparison.Ordinal));
-            if (view.Active is not null || run is null || run.Status == AgentRunStatus.Running)
-            {
-                return;
-            }
+            return;
         }
 
         if (NextUnseated(inner) is { } next)
@@ -822,7 +816,20 @@ internal sealed partial class EngineerFlow(
 
         if (inner.Instances.Any(static i => i.Status == EngineerSpecialist.Ready))
         {
+            await Context.Reminders.Stop(LiveRecheckReminder).ConfigureAwait(true);
             await Resume(Work, WaitOutcome.Arrived, EngineerSpecialist.Handle).ConfigureAwait(true);
+            return;
+        }
+
+        if (inner.Instances.Any(static i => i.LiveEnvironmentMissing))
+        {
+            // No live environment: neither passed nor failed. The run keeps its worktrees and waits on work; the recheck says to the
+            // seat again. The approval gate stays closed until a live pass for the head commit.
+            var reason = string.Create(
+                CultureInfo.InvariantCulture,
+                $"live-verify waits: there is no live environment to check the change against. The run checks again in {LiveEnvironmentRecheck.TotalMinutes:0} minutes; nothing was skipped.");
+            await Context.Reminders.Start(LiveRecheckReminder, LiveEnvironmentRecheck, LiveEnvironmentRecheck).ConfigureAwait(true);
+            await Publish(new FlowStep(Id.ToString(), Work, StepOutcome.Repeated, reason)).ConfigureAwait(true);
             return;
         }
 
@@ -835,6 +842,60 @@ internal sealed partial class EngineerFlow(
             ?? "No candidate was offered for approval: every seat ended before its candidate passed the gates.";
         await Save(State with { Inner = inner.WithWorkFailure(detail) }, new FlowStep(Id.ToString(), Work, StepOutcome.Started, detail)).ConfigureAwait(true);
         await Resume(Work, WaitOutcome.Arrived, EngineerSpecialist.Handle).ConfigureAwait(true);
+    }
+
+    // The live recheck: every seat has ended and a candidate still waits for a live environment, so its seat is told to verify
+    // live again and continue. The reminder stops once no candidate waits or the run left work.
+    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+    {
+        if (name != LiveRecheckReminder)
+        {
+            await base.OnReminder(name, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        var inner = State.Inner;
+        var candidate = inner.Instances.FirstOrDefault(static i => i.LiveEnvironmentMissing);
+        if (State is not { Status: FlowStatus.Waiting, Waiting: { Step: Work, Reason: WaitReason.External } } || candidate is null)
+        {
+            await Context.Reminders.Stop(LiveRecheckReminder).ConfigureAwait(true);
+            return;
+        }
+
+        if (!await SeatsEndedAsync(inner).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await Context.Reminders.Stop(LiveRecheckReminder).ConfigureAwait(true);
+        var resumed = await SayToSeat(
+            inner,
+            candidate.InstanceIndex,
+            $"Live recheck: candidate {candidate.InstanceIndex} found no live environment earlier. Call VerifyLive for candidate {candidate.InstanceIndex} again; when it passes, finish the gates and RequestApproval.").ConfigureAwait(true);
+        await Save(
+            State with { Inner = resumed },
+            new FlowStep(Id.ToString(), Work, StepOutcome.Started, $"Live recheck: said to the seat of candidate {candidate.InstanceIndex} again.")).ConfigureAwait(true);
+    }
+
+    private async Task<bool> SeatsEndedAsync(EngineerRun inner)
+    {
+        for (var candidate = 0; candidate < inner.SeatRunIds.Length; candidate++)
+        {
+            var runId = inner.SeatRunIds[candidate];
+            if (runId.Length == 0)
+            {
+                continue;
+            }
+
+            var view = await Context.Get<IConversation>(SeatNeuron(candidate)).Read().ConfigureAwait(true);
+            var run = view.Runs.LastOrDefault(r => string.Equals(r.RunId, runId, StringComparison.Ordinal));
+            if (view.Active is not null || run is null || run.Status == AgentRunStatus.Running)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // One reseat on a frontier model for the first candidate left red that was not escalated yet.

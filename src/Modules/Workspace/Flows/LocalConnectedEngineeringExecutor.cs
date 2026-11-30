@@ -194,7 +194,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
         {
             await CleanupBestEffortAsync(lease).ConfigureAwait(false);
             yield return Fail(
-                winner.Build is not { Succeeded: true } ? "build-and-test" : "live-verify",
+                EngineerFlow.Work,
                 winner.Build is not { Succeeded: true }
                     ? winner.Build?.Summary ?? "Build verification did not pass on Paired PC."
                     : "live-verify-unconfigured: the commit was not verified live on this Paired PC; fail-closed refusal.");
