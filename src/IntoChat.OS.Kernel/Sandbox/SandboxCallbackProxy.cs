@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -142,7 +143,7 @@ internal sealed class SandboxCallbackProxy(
                     Ok: false,
                     StatusCode: StatusCodes.Status403Forbidden,
                     InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase)
-                        ? new SandboxEdgeEndpoints.EdgeInvokeResponse(null, reason)
+                        ? new SandboxInvokeResponse(null, reason)
                         : null,
                     Error: reason);
             }
@@ -189,7 +190,7 @@ internal sealed class SandboxCallbackProxy(
                     "callback-reply",
                     Ok: false,
                     StatusCode: StatusCodes.Status401Unauthorized,
-                    InvokeResult: new SandboxEdgeEndpoints.EdgeInvokeResponse(null, "Unauthorized."),
+                    InvokeResult: new SandboxInvokeResponse(null, "Unauthorized."),
                     Error: "Unauthorized.");
             }
 
@@ -200,7 +201,7 @@ internal sealed class SandboxCallbackProxy(
                     "callback-reply",
                     Ok: false,
                     StatusCode: StatusCodes.Status422UnprocessableEntity,
-                    InvokeResult: new SandboxEdgeEndpoints.EdgeInvokeResponse(null, "Invoke payload is required."),
+                    InvokeResult: new SandboxInvokeResponse(null, "Invoke payload is required."),
                     Error: "Invoke payload is required.");
             }
 
@@ -261,21 +262,21 @@ internal sealed class SandboxCallbackProxy(
         {
             path = "/edge/sandbox/invoke";
             content = frame.Invoke is not null
-                ? JsonContent.Create(frame.Invoke, SandboxEdgeJsonContext.Default.EdgeInvokeRequest)
+                ? JsonContent.Create(frame.Invoke, SandboxWireJsonContext.Default.SandboxInvokeRequest)
                 : null;
         }
         else if (string.Equals(kind, "signal", StringComparison.OrdinalIgnoreCase))
         {
             path = "/edge/sandbox/signals";
             content = frame.Signal is not null
-                ? JsonContent.Create(frame.Signal, SandboxEdgeJsonContext.Default.EdgeSignalRequest)
+                ? JsonContent.Create(frame.Signal, SandboxWireJsonContext.Default.SandboxSignalRequest)
                 : null;
         }
         else if (string.Equals(kind, "log", StringComparison.OrdinalIgnoreCase))
         {
             path = "/edge/sandbox/logs";
             content = frame.Log is not null
-                ? JsonContent.Create(frame.Log, SandboxEdgeJsonContext.Default.EdgeLogRequest)
+                ? JsonContent.Create(frame.Log, SandboxWireJsonContext.Default.SandboxLogRequest)
                 : null;
         }
         else
@@ -318,7 +319,7 @@ internal sealed class SandboxCallbackProxy(
                 Ok: false,
                 StatusCode: StatusCodes.Status403Forbidden,
                 InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase)
-                    ? new SandboxEdgeEndpoints.EdgeInvokeResponse(null, reason)
+                    ? new SandboxInvokeResponse(null, reason)
                     : null,
                 Error: reason);
         }
@@ -366,7 +367,7 @@ internal sealed class SandboxCallbackProxy(
                 Ok: false,
                 StatusCode: StatusCodes.Status403Forbidden,
                 InvokeResult: string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase)
-                    ? new SandboxEdgeEndpoints.EdgeInvokeResponse(null, blocked.Message)
+                    ? new SandboxInvokeResponse(null, blocked.Message)
                     : null,
                 Error: blocked.Message);
         }
@@ -378,20 +379,20 @@ internal sealed class SandboxCallbackProxy(
 
             if (string.Equals(kind, "invoke", StringComparison.OrdinalIgnoreCase))
             {
-                SandboxEdgeEndpoints.EdgeInvokeResponse? invokeResult = null;
+                SandboxInvokeResponse? invokeResult = null;
                 if (!string.IsNullOrWhiteSpace(body))
                 {
                     try
                     {
-                        invokeResult = JsonSerializer.Deserialize(body, SandboxEdgeJsonContext.Default.EdgeInvokeResponse);
+                        invokeResult = JsonSerializer.Deserialize(body, SandboxWireJsonContext.Default.SandboxInvokeResponse);
                     }
                     catch (JsonException)
                     {
-                        invokeResult = new SandboxEdgeEndpoints.EdgeInvokeResponse(null, body);
+                        invokeResult = new SandboxInvokeResponse(null, body);
                     }
                 }
 
-                invokeResult ??= new SandboxEdgeEndpoints.EdgeInvokeResponse(
+                invokeResult ??= new SandboxInvokeResponse(
                     null,
                     response.IsSuccessStatusCode ? null : $"Remote edge returned HTTP {statusCode}.");
 

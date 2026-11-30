@@ -4,6 +4,7 @@ using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Devices;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -64,7 +65,7 @@ internal sealed class UnitHostTransport(
                     new UnitHostFrameRequest(
                         Id: NewFrameId(),
                         Op: "unload",
-                        Unload: new UnloadWorkerRequest(brainId, appKey)),
+                        Unload: new UnloadAppRequest(brainId, appKey)),
                     cancellationToken).ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -104,7 +105,7 @@ internal sealed class UnitHostTransport(
                 new UnitHostFrameRequest(
                     Id: NewFrameId(),
                     Op: "deploy",
-                    Deploy: new DeployWorkerRequest(
+                    Deploy: new DeployAppRequest(
                         request.BrainId,
                         request.AppKey,
                         request.Version,
@@ -132,7 +133,7 @@ internal sealed class UnitHostTransport(
                     new UnitHostFrameRequest(
                         Id: NewFrameId(),
                         Op: "dispatch",
-                        Dispatch: new DispatchWorkerRequest(
+                        Dispatch: new DispatchAppRequest(
                             request.BrainId,
                             request.AppKey,
                             Kind: "command",
@@ -732,7 +733,7 @@ internal sealed class UnitHostTransport(
                                     "callback-reply",
                                     Ok: false,
                                     StatusCode: StatusCodes.Status500InternalServerError,
-                                    InvokeResult: new SandboxEdgeEndpoints.EdgeInvokeResponse(null, error.Message),
+                                    InvokeResult: new SandboxInvokeResponse(null, error.Message),
                                     Error: error.Message);
                             }
 
@@ -902,31 +903,3 @@ internal sealed class UnitHostTransport(
 }
 
 internal sealed record UnitHostLaunchCommand(string FileName, string[] Arguments);
-
-internal sealed record UnitHostFrameRequest(
-    string Id,
-    string Op,
-    DeployWorkerRequest? Deploy = null,
-    DispatchWorkerRequest? Dispatch = null,
-    UnloadWorkerRequest? Unload = null,
-    bool? Ok = null,
-    int? StatusCode = null,
-    SandboxEdgeEndpoints.EdgeInvokeResponse? InvokeResult = null,
-    string? Error = null);
-
-internal sealed record UnitHostFrameResponse(
-    string Id,
-    bool Ok,
-    string? Error = null,
-    DeployWorkerResponse? Deploy = null,
-    DispatchWorkerResponse? Dispatch = null,
-    UnloadWorkerResponse? Unload = null,
-    IReadOnlyDictionary<string, string>? EnvironmentSnapshot = null,
-    int? ProcessId = null,
-    string? CallbackKind = null,
-    string? BrainId = null,
-    string? AppKey = null,
-    string? AppToken = null,
-    SandboxEdgeEndpoints.EdgeInvokeRequest? Invoke = null,
-    SandboxEdgeEndpoints.EdgeSignalRequest? Signal = null,
-    SandboxEdgeEndpoints.EdgeLogRequest? Log = null);

@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json.Serialization.Metadata;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +11,7 @@ namespace IntoChat.OS.Kernel.Sandbox;
 
 /// <summary>
 /// AOT-safe HTTP client for communicating with a remote <c>IntoChat.OS.Sandbox</c> worker container.
-/// Uses source-generated <see cref="SandboxEdgeJsonContext"/> metadata for all request/response payloads.
+/// Uses the shared source-generated <see cref="SandboxWireJsonContext"/> metadata for all request/response payloads.
 /// </summary>
 internal sealed class HttpSandboxWorkerClient(
     IHttpClientFactory httpClientFactory,
@@ -25,40 +26,40 @@ internal sealed class HttpSandboxWorkerClient(
     private readonly int _maxAttempts = Math.Max(1, maxAttempts);
     private readonly TimeSpan _retryDelay = retryDelay ?? TimeSpan.FromMilliseconds(500);
 
-    public Task<DeployWorkerResponse> DeployAsync(
+    public Task<DeployAppResponse> DeployAsync(
         string workerBaseUrl,
-        DeployWorkerRequest request,
+        DeployAppRequest request,
         CancellationToken cancellationToken = default)
         => PostAsync(
             workerBaseUrl,
             "/apps/deploy",
             request,
-            SandboxEdgeJsonContext.Default.DeployWorkerRequest,
-            SandboxEdgeJsonContext.Default.DeployWorkerResponse,
+            SandboxWireJsonContext.Default.DeployAppRequest,
+            SandboxWireJsonContext.Default.DeployAppResponse,
             cancellationToken);
 
-    public Task<DispatchWorkerResponse> DispatchAsync(
+    public Task<DispatchAppResponse> DispatchAsync(
         string workerBaseUrl,
-        DispatchWorkerRequest request,
+        DispatchAppRequest request,
         CancellationToken cancellationToken = default)
         => PostAsync(
             workerBaseUrl,
             "/apps/dispatch",
             request,
-            SandboxEdgeJsonContext.Default.DispatchWorkerRequest,
-            SandboxEdgeJsonContext.Default.DispatchWorkerResponse,
+            SandboxWireJsonContext.Default.DispatchAppRequest,
+            SandboxWireJsonContext.Default.DispatchAppResponse,
             cancellationToken);
 
-    public Task<UnloadWorkerResponse> UnloadAsync(
+    public Task<UnloadAppResponse> UnloadAsync(
         string workerBaseUrl,
-        UnloadWorkerRequest request,
+        UnloadAppRequest request,
         CancellationToken cancellationToken = default)
         => PostAsync(
             workerBaseUrl,
             "/apps/unload",
             request,
-            SandboxEdgeJsonContext.Default.UnloadWorkerRequest,
-            SandboxEdgeJsonContext.Default.UnloadWorkerResponse,
+            SandboxWireJsonContext.Default.UnloadAppRequest,
+            SandboxWireJsonContext.Default.UnloadAppResponse,
             cancellationToken);
 
     internal string? ResolveKernelCallbackUrl()
@@ -161,51 +162,3 @@ internal sealed class HttpSandboxWorkerClient(
         }
     }
 }
-
-internal sealed record WorkerCommandDescriptor(string Name, string Description);
-
-internal sealed record DeployWorkerRequest(
-    string BrainId,
-    string AppKey,
-    string Version,
-    string Digest,
-    string AssemblyBase64,
-    string? StateJson,
-    string? SettingsJson,
-    string? KernelUrl,
-    string? AppToken);
-
-internal sealed record DeployWorkerResponse(
-    string BrainId,
-    string AppKey,
-    string Version,
-    string Digest,
-    string Title,
-    string Summary,
-    WorkerCommandDescriptor[] Commands,
-    string[] Signals,
-    string[] Schedules,
-    string? InitialViewJson,
-    string? StateJson);
-
-internal sealed record DispatchWorkerRequest(
-    string BrainId,
-    string AppKey,
-    string Kind,
-    string? Name,
-    string? PayloadJson,
-    string? StateJson,
-    string? SettingsJson,
-    string? KernelUrl,
-    string? AppToken);
-
-internal sealed record DispatchWorkerResponse(
-    bool Handled,
-    string? ResultJson,
-    string? UpdatedStateJson,
-    string? UpdatedViewJson,
-    string? Error);
-
-internal sealed record UnloadWorkerRequest(string BrainId, string AppKey);
-
-internal sealed record UnloadWorkerResponse(bool Unloaded, string BrainId, string AppKey);

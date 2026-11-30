@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Kernel.Sandbox;
+using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -36,8 +37,8 @@ public sealed class SandboxCollaboratorsFacts
             seenBody = await request.Content!.ReadAsStringAsync(token);
 
             var payload = JsonSerializer.Serialize(
-                new DispatchWorkerResponse(true, "{\"ok\":true}", "{\"step\":2}", null, null),
-                SandboxEdgeJsonContext.Default.DispatchWorkerResponse);
+                new DispatchAppResponse(true, "{\"ok\":true}", "{\"step\":2}", null, null),
+                SandboxWireJsonContext.Default.DispatchAppResponse);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json"),
@@ -63,7 +64,7 @@ public sealed class SandboxCollaboratorsFacts
 
         var response = await client.DispatchAsync(
             "http://sandbox-worker.local:8080/",
-            new DispatchWorkerRequest("brain-1", "demo", "command", "ping", "{}", null, null, null, "tok"),
+            new DispatchAppRequest("brain-1", "demo", "command", "ping", "{}", null, null, null, "tok"),
             ct);
 
         Assert.Equal(2, attempts);
@@ -98,7 +99,7 @@ public sealed class SandboxCollaboratorsFacts
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => client.UnloadAsync(
             "http://sandbox-worker.local:8080",
-            new UnloadWorkerRequest("brain-1", "demo"),
+            new UnloadAppRequest("brain-1", "demo"),
             ct));
 
         Assert.Contains("502", ex.Message, StringComparison.Ordinal);
@@ -141,7 +142,7 @@ public sealed class SandboxCollaboratorsFacts
                 BrainId: "brain-1",
                 AppKey: "app-1",
                 AppToken: validToken,
-                Signal: new SandboxEdgeEndpoints.EdgeSignalRequest("app.ready", "{\"v\":1}")),
+                Signal: new SandboxSignalRequest("app.ready", "{\"v\":1}")),
             ct);
         Assert.True(signalReply.Ok);
         Assert.Equal(StatusCodes.Status200OK, signalReply.StatusCode);
@@ -157,7 +158,7 @@ public sealed class SandboxCollaboratorsFacts
                 BrainId: "brain-1",
                 AppKey: "app-1",
                 AppToken: "invalid-token",
-                Log: new SandboxEdgeEndpoints.EdgeLogRequest("hello", DateTimeOffset.UtcNow)),
+                Log: new SandboxLogRequest("hello", DateTimeOffset.UtcNow)),
             ct);
         Assert.False(unauthLog.Ok);
         Assert.Equal(StatusCodes.Status401Unauthorized, unauthLog.StatusCode);
@@ -187,7 +188,7 @@ public sealed class SandboxCollaboratorsFacts
                     BrainId: "brain-1",
                     AppKey: "app-1",
                     AppToken: validToken,
-                    Invoke: new SandboxEdgeEndpoints.EdgeInvokeRequest("IFiles", "Read", null, "[]")),
+                    Invoke: new SandboxInvokeRequest("IFiles", "Read", null, "[]")),
                 ct);
             Assert.False(blockedReply.Ok);
             Assert.Equal(StatusCodes.Status403Forbidden, blockedReply.StatusCode);
@@ -239,7 +240,7 @@ public sealed class SandboxCollaboratorsFacts
                     BrainId: "brain-1",
                     AppKey: "app-1",
                     AppToken: "tok",
-                    Invoke: new SandboxEdgeEndpoints.EdgeInvokeRequest("IFiles", "Read", null, "[]")),
+                    Invoke: new SandboxInvokeRequest("IFiles", "Read", null, "[]")),
                 ct);
             Assert.False(reply.Ok);
             Assert.Equal(StatusCodes.Status403Forbidden, reply.StatusCode);

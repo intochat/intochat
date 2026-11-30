@@ -20,6 +20,7 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Sandbox;
+using IntoChat.OS.Sandbox.Wire;
 using IntoChat.OS.UI;
 using IntoChat.Sdk;
 using static IntoChat.OS.UI.Kit;

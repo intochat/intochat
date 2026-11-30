@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Sandbox;
+using IntoChat.OS.Sandbox.Wire;
 
 if (args.Contains("--unit-host", StringComparer.Ordinal))
 {
@@ -48,6 +49,8 @@ builder.Services.AddSingleton(sp =>
     return new AppSandboxHost(factory.CreateClient("SandboxKernel"), config, logger);
 });
 
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default));
+
 var app = builder.Build();
 
 static IResult HealthStatus(AppSandboxHost host)
@@ -81,17 +84,6 @@ if (enrollKeyBytes is not null)
         return await next(context).ConfigureAwait(false);
     });
 }
-
-apps.MapPost("/compile", (CompileAppRequest request, AppSandboxHost host) =>
-{
-    if (string.IsNullOrWhiteSpace(request.Key) || request.SourceFiles is null || request.SourceFiles.Count == 0)
-    {
-        return Results.BadRequest(new { error = "Key and SourceFiles are required." });
-    }
-
-    var response = host.Compile(request);
-    return Results.Ok(response);
-});
 
 apps.MapPost("/deploy", async (DeployAppRequest request, AppSandboxHost host, CancellationToken cancellationToken) =>
 {

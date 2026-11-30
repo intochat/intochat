@@ -9,6 +9,7 @@ using DigitalBrain.Units;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Sandbox;
+using IntoChat.OS.Sandbox.Wire;
 using IntoChat.Sdk;
 using Microsoft.Extensions.Logging.Abstractions;
 

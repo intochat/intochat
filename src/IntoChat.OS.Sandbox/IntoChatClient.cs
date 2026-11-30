@@ -4,36 +4,16 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Log;
+using IntoChat.OS.Sandbox.Wire;
 using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
-
-/// <summary>JSON payload sent to the kernel edge gateway for sandbox capability invocations.</summary>
-public sealed record SandboxInvokeRequest(
-    string Contract,
-    string Method,
-    string? Slot,
-    string ArgsJson);
-
-/// <summary>JSON envelope returned by the kernel edge gateway for sandbox capability invocations.</summary>
-public sealed record SandboxInvokeResponse(
-    string? ResultJson,
-    string? Error = null);
-
-/// <summary>JSON payload sent to the kernel edge gateway when an app publishes a signal.</summary>
-public sealed record SandboxSignalRequest(
-    string SignalName,
-    string PayloadJson);
-
-/// <summary>JSON payload sent to the kernel edge gateway when an app logs a trace line.</summary>
-public sealed record SandboxLogRequest(
-    string Message,
-    DateTimeOffset TimestampUtc);
 
 /// <summary>
 /// <see cref="ISandboxBrain"/> implementation backed by DigitalBrain <see cref="NeuronProxy"/> and a single
@@ -127,7 +107,7 @@ public sealed class IntoChatClient : ISandboxBrain
         var payloadJson = JsonSerializer.Serialize(signal, typeof(TSignal), JsonOptions);
         var requestBody = new SandboxSignalRequest(signalName, payloadJson);
 
-        using var response = await SendKernelPostAsync("/edge/sandbox/signals", requestBody, cancellationToken).ConfigureAwait(false);
+        using var response = await SendKernelPostAsync("/edge/sandbox/signals", requestBody, SandboxWireJsonContext.Default.SandboxSignalRequest, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(response, "/edge/sandbox/signals", cancellationToken, _logger).ConfigureAwait(false);
     }
 
@@ -140,7 +120,7 @@ public sealed class IntoChatClient : ISandboxBrain
         try
         {
             var payload = new SandboxLogRequest(message, DateTimeOffset.UtcNow);
-            using var response = await SendKernelPostAsync("/edge/sandbox/logs", payload, cancellationToken).ConfigureAwait(false);
+            using var response = await SendKernelPostAsync("/edge/sandbox/logs", payload, SandboxWireJsonContext.Default.SandboxLogRequest, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 _logger?.LogDebug(
@@ -173,12 +153,13 @@ public sealed class IntoChatClient : ISandboxBrain
     private Task<HttpResponseMessage> SendKernelPostAsync<TPayload>(
         string relativePath,
         TPayload payload,
+        JsonTypeInfo<TPayload> payloadType,
         CancellationToken cancellationToken)
     {
         var endpoint = new Uri(_kernelBaseUri.ToString().TrimEnd('/') + relativePath, UriKind.Absolute);
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
-            Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json"),
+            Content = new StringContent(JsonSerializer.Serialize(payload, payloadType), Encoding.UTF8, "application/json"),
         };
 
         if (!string.IsNullOrEmpty(_appToken))
@@ -264,7 +245,7 @@ public sealed class IntoChatClient : ISandboxBrain
             var argsJson = JsonSerializer.Serialize(call.Arguments, JsonOptions);
             var payload = new SandboxInvokeRequest(call.Contract, call.Method, slot, argsJson);
 
-            using var response = await client.SendKernelPostAsync("/edge/sandbox/invoke", payload, cancellationToken).ConfigureAwait(false);
+            using var response = await client.SendKernelPostAsync("/edge/sandbox/invoke", payload, SandboxWireJsonContext.Default.SandboxInvokeRequest, cancellationToken).ConfigureAwait(false);
             await EnsureSuccessAsync(response, "/edge/sandbox/invoke", cancellationToken, client._logger).ConfigureAwait(false);
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
