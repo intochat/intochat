@@ -399,6 +399,7 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         await using var os = TestOS.Local(o => o.Services = sp)
             .RegisterCatalog()
             .Register<WorkspacePrivacySettings>()
+            .Register<AppsSettings>()
             .Register(typeof(IntoChat.OS.Modules.Identity.Grants.GrantRules).Assembly);
         os.SeedStoredState(
             FriendsDefaults.Id("local"),

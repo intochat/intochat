@@ -24,5 +24,3 @@ public sealed record MunclyProbe : Signal;
 [Signal("muncly.disconnect")]
 public sealed record MunclyDisconnect : Signal;
 
-[Signal("muncly.toggle-inspector")]
-public sealed record MunclyToggleInspector : Signal;

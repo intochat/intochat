@@ -103,7 +103,8 @@ public static class TestOsAppExtensions
                 .Register<IntoChat.OS.Apps.Settings.DevicesSettings>()
                 .Register<IntoChat.OS.Apps.Settings.ConnectionsSettings>()
                 .Register<IntoChat.OS.Apps.Settings.ModelsBillingSettings>()
-                .Register<IntoChat.OS.Apps.Settings.WorkspacePrivacySettings>();
+                .Register<IntoChat.OS.Apps.Settings.WorkspacePrivacySettings>()
+                .Register<IntoChat.OS.Apps.Settings.AppsSettings>();
         }
         if (typeof(TApp) == typeof(IntoChat.OS.Apps.Ino.InoApp))
         {

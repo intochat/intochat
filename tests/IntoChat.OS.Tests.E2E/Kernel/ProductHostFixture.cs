@@ -128,6 +128,7 @@ public sealed class ProductHostFixture : IAsyncLifetime
         ("settings.connections", "connections"),
         ("settings.models", "models"),
         ("settings.workspace", "workspace"),
+        ("settings.apps", "apps"),
     ];
 
     // An attached app runs outside the silo, so its calls to a child screen carry the parent stamp a hosted parent would get:

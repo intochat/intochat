@@ -137,7 +137,7 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
             : !string.IsNullOrWhiteSpace(server.Error) ? ("Unreachable", "error") : ("Disconnected", "neutral");
         var probed = server.RefreshedAt is { } at ? $" · probed {at:yyyy-MM-dd HH:mm} UTC" : "";
         var effective = state.InoOff ? state.RememberedAllowedTools : server.AllowedTools;
-        var enabled = server.Tools.Count(t => McpTools.IsAllowed(t.Name, effective));
+        var enabled = server.Tools.Count(t => McpClientSession.IsToolAllowed(t.Name, effective));
 
         AppSettingRow[] connection =
         [
@@ -160,7 +160,7 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
                     AppSettingRowKind.Toggle,
                     Value: t.ReadOnly ? "reads" : "changes",
                     Detail: ToolDetail(t),
-                    On: McpTools.IsAllowed(t.Name, effective))),
+                    On: McpClientSession.IsToolAllowed(t.Name, effective))),
         ];
 
         AppSettingRow[] ino =
@@ -209,10 +209,4 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
             throw new UnauthorizedAccessException("Only a person of this brain changes Muncly CRM's settings.");
         }
     }
-}
-
-internal static class McpTools
-{
-    public static bool IsAllowed(string tool, string[]? allowed)
-        => allowed is null || allowed.Contains(tool, StringComparer.Ordinal);
 }

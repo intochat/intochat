@@ -112,7 +112,8 @@ public sealed class MunclyAppFacts
         Assert.NotNull(opened);
         var wire = opened!.View.GetRawText();
         Assert.Contains("https://acme.munc.ly", wire, StringComparison.Ordinal);
-        Assert.Contains("muncly:open-browser", wire, StringComparison.Ordinal);
+        Assert.Contains("muncly-browser", wire, StringComparison.Ordinal);
+        Assert.DoesNotContain("muncly:open-browser", wire, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -185,18 +186,14 @@ public sealed class MunclyAppFacts
             Assert.Equal(ConnectionStatus.Connected, muncly.App.State.ConnectionStatus);
             Assert.Equal(["list_contacts", "create_deal"], muncly.App.State.DiscoveredTools);
 
-            // Toggle live MCP tools inspector and verify toolbar + external launch + tools list
-            await muncly.Screen.Click("muncly:toggle-inspector");
-            await os.Idle();
-            Assert.True(muncly.App.State.ShowToolsInspector);
-
+            // The window is the embedded CRM alone: its title bar shows the status dot and offers "Open in browser".
             var connectedWire = JsonSerializer.Serialize(muncly.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
-            Assert.Contains("Copy Muncly CRM link", connectedWire, StringComparison.Ordinal);
-            // The shell never follows an external URL from an OpenWindow intent; the link is copied instead.
+            Assert.Contains("muncly-browser", connectedWire, StringComparison.Ordinal);
+            Assert.Contains("\"windowStatus\":\"ok\"", connectedWire, StringComparison.Ordinal);
+            Assert.Contains("\"externalUrl\":\"https://mcpdemo-crm.munc.ly\"", connectedWire, StringComparison.Ordinal);
+            Assert.DoesNotContain("Live MCP Tools Inspector", connectedWire, StringComparison.Ordinal);
+            Assert.DoesNotContain("muncly:disconnect", connectedWire, StringComparison.Ordinal);
             Assert.DoesNotContain("\"OpenWindow\"", connectedWire, StringComparison.Ordinal);
-            Assert.Contains("Connected CRM \\u0026 Live MCP Tools Inspector", connectedWire, StringComparison.Ordinal);
-            Assert.Contains("list_contacts", connectedWire, StringComparison.Ordinal);
-            Assert.Contains("create_deal", connectedWire, StringComparison.Ordinal);
 
             // Prove Settings -> Connections sees the SAME connection/mcp/muncly-crm as Connected (2 tools)!
             var settings = await os.Install<SettingsApp>();
@@ -214,11 +211,11 @@ public sealed class MunclyAppFacts
             Assert.DoesNotContain(rawToken, connectedWire, StringComparison.Ordinal);
 
             // Re-probe and Disconnect
-            await muncly.Screen.Click("muncly:probe");
+            await muncly.Request("probe", new MunclyProbe());
             await os.Idle();
             Assert.True(FakeMunclyMcpConnectionNeuron.ProbeCount >= 2);
 
-            await muncly.Screen.Click("muncly:disconnect");
+            await muncly.Request("disconnect", new MunclyDisconnect());
             await os.Idle();
             Assert.False(muncly.App.State.IsConfiguredEndpoint);
             Assert.Equal(ConnectionStatus.Disconnected, muncly.App.State.ConnectionStatus);

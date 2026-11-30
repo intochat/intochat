@@ -156,3 +156,7 @@ public sealed record SettingsDismissStopIno : Signal;
 
 [Signal("settings.resume-ino")]
 public sealed record SettingsResumeIno : Signal;
+
+// A change on an app's page under Settings > Apps: a toggle's new value, or an action pressed (On is null).
+[Signal("settings.app-setting")]
+public sealed record SettingsAppSettingApply(string App = "", string RowId = "", bool? On = null) : Signal;
