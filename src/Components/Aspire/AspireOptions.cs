@@ -12,7 +12,8 @@ public sealed class AspireOptions : IModuleOptions
     // change stream; no deployment timer uses this former polling interval.
     public TimeSpan ClusterSampling { get; set; } = TimeSpan.FromSeconds(5);
 
-    // Selects whether candidate verification runs in leased devcontainer slots (default, with automatic Process fallback when Docker is unavailable) or local headless OS processes.
+    // Where candidates boot: leased devcontainer slots (default, a process on the slot's lease when Docker is unavailable), local headless OS processes on slot leases (Process), or an ACA job (AcaJob).
+    // Every local candidate, container or process, holds a lease of the one slot pool (MaxCandidateSlots).
     public CandidateHostMode CandidateHostMode { get; set; } = CandidateHostMode.AgentDevSlots;
 
     // Maximum concurrent leased devcontainer slots in Plane 2 (agent-dev-slots).

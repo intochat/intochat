@@ -20,9 +20,9 @@ internal sealed class EngineerUiAuditor(IServiceProvider? services, ILogger logg
         "column", "row", "grid", "surface",
     };
 
-    public IReadOnlyList<(string ScreenName, IScreen Screen)> ResolveScreens(EngineerLiveContext? liveContext)
+    public IReadOnlyList<(string ScreenName, IScreen Screen)> ResolveScreens(IReadOnlyList<(string ScreenName, IScreen Screen)>? screens)
     {
-        if (liveContext?.Screens is { Count: > 0 } explicitScreens) { return explicitScreens; }
+        if (screens is { Count: > 0 } explicitScreens) { return explicitScreens; }
         var discovered = services?.GetServices<IScreen>().ToArray();
         return discovered is { Length: > 0 } ? [.. discovered.Select((s, i) => ($"di-screen-{i + 1}", s))] : [];
     }

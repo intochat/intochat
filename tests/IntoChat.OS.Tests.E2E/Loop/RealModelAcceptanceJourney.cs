@@ -145,7 +145,7 @@ public sealed class RealModelAcceptanceJourney(ITestOutputHelper output)
                 // The SECOND REAL HEADLESS HOST PROCESS runs from the candidate's worktree build on a free loopback port
                 // (!= 5080, != 5081) with an isolated temp home (!= ~/.intochat).
                 candidateSw.Start();
-                Assert.Equal("/health", req.HealthPath);
+                Assert.NotNull(req.Probe);
                 StopCandidateProcess(candidateProcess);
                 candidateProcess = StartHeadlessCandidateHost(req.WorktreePath, candidatePort, candidateHome);
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };

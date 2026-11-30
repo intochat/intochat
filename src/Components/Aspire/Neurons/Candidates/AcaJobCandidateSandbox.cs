@@ -14,6 +14,8 @@ using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using IntoChat.Aspire.Deployment;
+using IntoChat.OS.Modules.Apps;
 using static IntoChat.Aspire.Candidates.CandidateWorkspace;
 
 namespace IntoChat.Aspire.Candidates;
@@ -46,13 +48,13 @@ internal sealed class DefaultAzureAcaJobTokenProvider : IAcaJobTokenProvider
 // Cloud candidate host backed by policy-compliant Azure Container Apps Consumption Jobs (Microsoft.App/jobs).
 // Enforces Policy Rule B ceilings, strict ARM host/identifier validation (SSRF prevention), Managed Identity auth,
 // and secret-scrubbed execution environment overrides via CandidateWorkspace.
-internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposable
+internal sealed partial class AcaJobCandidateSandbox : CandidateSandbox, IDisposable
 {
     public const string CandidateShaEnvKey = "INTOCHAT_CANDIDATE_SHA";
     public const string ContainerHomePath = "/home/agent";
     public const string ContainerIntoChatHomePath = "/home/agent/intochat-home";
 
-    private static readonly ILogger Log = OsConsoleLog.For<AcaJobCandidateHost>();
+    private static readonly ILogger Log = OsConsoleLog.For<AcaJobCandidateSandbox>();
 
     private readonly IConfiguration _live;
     private readonly AcaJobCandidateOptions _options;
@@ -67,28 +69,35 @@ internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposab
     private readonly ConcurrentDictionary<string, string> _executionBySha = new(StringComparer.Ordinal);
     private int _disposed;
 
-    public AcaJobCandidateHost(
+    public AcaJobCandidateSandbox(
         IModuleIntegrations<AspireModule> integrations,
         IConfiguration configuration,
         IOptions<AspireOptions> options,
-        IAcaJobTokenProvider tokenProvider)
+        IAcaJobTokenProvider tokenProvider,
+        CandidateWorkspace workspace,
+        IClusterHost cluster)
         : this(
             configuration,
             options?.Value.AcaJob ?? throw new ArgumentNullException(nameof(options)),
             ct => Workdir(integrations, ct),
             tokenProvider,
             http: null,
-            secrets: ct => Secrets(integrations, ct))
+            secrets: ct => Secrets(integrations, ct),
+            workspace: workspace,
+            cluster: cluster)
     {
     }
 
-    internal AcaJobCandidateHost(
+    internal AcaJobCandidateSandbox(
         IConfiguration configuration,
         AcaJobCandidateOptions options,
         Func<CancellationToken, Task<string>> workdir,
         IAcaJobTokenProvider tokenProvider,
         HttpClient? http = null,
-        Func<CancellationToken, Task<CandidateSecrets>>? secrets = null)
+        Func<CancellationToken, Task<CandidateSecrets>>? secrets = null,
+        CandidateWorkspace? workspace = null,
+        IClusterHost? cluster = null)
+        : base(workspace, cluster, null)
     {
         _live = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _options = options ?? throw new ArgumentNullException(nameof(options));
@@ -114,9 +123,11 @@ internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposab
         }
     }
 
+    public override WorkspaceSandboxKind Kind => WorkspaceSandboxKind.AcaJob;
+
     public IReadOnlyDictionary<string, string> LastRunEnvironment { get; private set; } = new Dictionary<string, string>();
 
-    public async Task<string> Publish(string sha, CancellationToken ct)
+    internal override async Task<string> Publish(string sha, CancellationToken ct)
     {
         Checked(sha);
         var root = await _workdir(ct).ConfigureAwait(false);
@@ -125,7 +136,7 @@ internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposab
         return build;
     }
 
-    public async Task<RunningCandidate> Run(string sha, CancellationToken ct)
+    internal override async Task<RunningCandidate> Run(string sha, CancellationToken ct)
     {
         Checked(sha);
         var given = await _secrets(ct).ConfigureAwait(false);
@@ -147,7 +158,7 @@ internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposab
         return new RunningCandidate(sha, new CandidateEndpoints(executionUri, executionUri), executionName);
     }
 
-    public async Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
+    internal override async Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct)
     {
         Checked(sha);
         if (!_executionBySha.TryGetValue(sha, out var executionName))
@@ -196,7 +207,7 @@ internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposab
         }
     }
 
-    public async Task Remove(string sha, CancellationToken ct)
+    internal override async Task Remove(string sha, CancellationToken ct)
     {
         Checked(sha);
         if (!_executionBySha.TryGetValue(sha, out var executionName))
@@ -208,7 +219,7 @@ internal sealed partial class AcaJobCandidateHost : ICandidateRuntime, IDisposab
         _executionBySha.TryRemove(new KeyValuePair<string, string>(sha, executionName));
     }
 
-    public async Task<string[]> Orphans(string[] known, CancellationToken ct)
+    internal override async Task<string[]> Orphans(string[] known, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(known);
         var knownSet = new HashSet<string>(known, StringComparer.Ordinal);

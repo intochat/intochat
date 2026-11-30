@@ -139,7 +139,7 @@ public sealed class PrReviewFlowFacts
             IEngineerRuns.PrReviewFlow,
             "Review PR #19",
             parentFlowId: null,
-            JsonSerializer.Serialize(initialState, EngineerPipelineStages.Json),
+            JsonSerializer.Serialize(initialState, EngineerRunPorts.Json),
             ct);
 
         var waiting = await FlowTypeFacts.Eventually(
@@ -151,7 +151,7 @@ public sealed class PrReviewFlowFacts
 
         var starter = ada.Get<IFlowStarter>(FlowTypeFacts.Id(flowId));
         var headBefore = await starter.Head();
-        var stateBefore = JsonSerializer.Deserialize<PrReviewState>(headBefore.InnerJson, EngineerPipelineStages.Json)!;
+        var stateBefore = JsonSerializer.Deserialize<PrReviewState>(headBefore.InnerJson, EngineerRunPorts.Json)!;
         Assert.True(stateBefore.AwaitingApproval);
         Assert.Contains(stateBefore.Findings, static f => f.RuleId == "HR-12");
         Assert.Contains(stateBefore.Findings, static f => f.RuleId == "HR-Swallow");
@@ -176,13 +176,13 @@ public sealed class PrReviewFlowFacts
         Assert.DoesNotContain("Consider renaming ReadNow", submitted.Body, StringComparison.Ordinal);
 
         var headAfter = await starter.Head();
-        var stateAfter = JsonSerializer.Deserialize<PrReviewState>(headAfter.InnerJson, EngineerPipelineStages.Json)!;
+        var stateAfter = JsonSerializer.Deserialize<PrReviewState>(headAfter.InnerJson, EngineerRunPorts.Json)!;
         Assert.False(stateAfter.AwaitingApproval);
         Assert.False(string.IsNullOrWhiteSpace(stateAfter.SubmittedReviewId));
     }
 
     [Fact]
-    public async Task EngineerPipelineStages_PublishesThroughIRepositoryWhenProvided()
+    public async Task EngineerRunPorts_PublishesThroughIRepositoryWhenProvided()
     {
         var ct = TestContext.Current.CancellationToken;
         var commitSha = CommitSha.Parse(new string('c', 40));
@@ -209,7 +209,7 @@ public sealed class PrReviewFlowFacts
         var throwingWorkTree = new ThrowingHostPublishWorkTree();
         var recordingRepo = new RecordingRepository();
 
-        var (approvedBy, pushedCommit, pushedRef) = await EngineerPipelineStages.ExecutePushAsync(
+        var (approvedBy, pushedCommit, pushedRef) = await EngineerRunPorts.ExecutePushAsync(
             throwingWorkTree,
             confirmations,
             lease,
@@ -232,7 +232,7 @@ public sealed class PrReviewFlowFacts
         Assert.Equal("ino/feat-repo-publish", pushCall.Branch);
         Assert.Equal(commitSha.Value, pushCall.CommitSha);
 
-        var prUrl = await EngineerPipelineStages.ExecutePullRequestAsync(
+        var prUrl = await EngineerRunPorts.ExecutePullRequestAsync(
             throwingWorkTree,
             lease,
             changeSet,

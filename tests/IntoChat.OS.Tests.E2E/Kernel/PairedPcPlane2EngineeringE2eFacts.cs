@@ -11,7 +11,6 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Candidates;
-using IntoChat.Aspire.Verification;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Devices;
@@ -352,14 +351,12 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 initialAllowConnectedEngineering: allowConnectedEngineering);
 
             var harness = new RealWorkTreeModifyingHarness();
-            var candidateHost = new FakeCandidateHost();
+            var candidateHost = new FakeCandidateHost(new CandidateWorkspace(new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-pairedpc-e2e", ".intochat-os"))));
             var liveVerifyHttp = new HttpClient(new StubLiveHttpHandler());
-            var liveVerifier = new CandidateLiveVerifier(
-                new CandidateWorkspace(new FakeCandidateGit(), _ => Task.FromResult(Path.Combine(Path.GetTempPath(), "intochat-pairedpc-e2e", ".intochat-os"))),
-                candidateHost,
-                liveVerifyHttp,
-                healthBudget: TimeSpan.FromSeconds(5),
-                brains: new FakeCandidateMcp());
+            var liveVerifier = new EngineerLiveVerifier(services: new ServiceCollection()
+                .AddSingleton<IWorkspaceSandbox>(candidateHost).AddSingleton<WorkspaceSandboxRouter>()
+                .AddSingleton(liveVerifyHttp).AddSingleton<IntoChat.OS.Host.Brains.IIntoChatOSBrains>(new FakeCandidateMcp())
+                .BuildServiceProvider());
             // The desktop runs flow.engineer itself: its seat hands the ratified slice to the external harness, asks for approval too
             // early once, then commits, builds, verifies live on the candidate host, self-reviews and asks again.
             var script = new EngineerSpecialistScript(runId)
@@ -375,7 +372,7 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
             desktopServiceCollection.AddSingleton<IWorkTree>(workTree);
             desktopServiceCollection.AddSingleton<IEngineerPlanner>(new DeterministicPlanner());
             desktopServiceCollection.AddSingleton<IWorkspaceSandbox>(new PassingBuildVerifier());
-            desktopServiceCollection.AddSingleton<IWorkspaceSandbox>(liveVerifier);
+            desktopServiceCollection.AddSingleton<ILiveVerifier>(liveVerifier);
             desktopServiceCollection.AddSingleton<IEngineeringHarness>(harness);
             desktopServiceCollection.AddEngineering();
             new FakeSet().Llm(script.Script).Apply(desktopServiceCollection);
@@ -603,14 +600,15 @@ public sealed class PairedPcPlane2EngineeringE2eFacts
                 "Build & tests passed."));
     }
 
-    private sealed class FakeCandidateHost : ICandidateRuntime
+    private sealed class FakeCandidateHost(CandidateWorkspace workspace) : CandidateSandbox(workspace, null, null)
     {
+        public override WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
         public List<string> Calls { get; } = [];
-        public Task<string> Publish(string sha, CancellationToken ct) { Calls.Add($"publish:{sha}"); return Task.FromResult(Path.GetTempPath()); }
-        public Task<RunningCandidate> Run(string sha, CancellationToken ct) { Calls.Add($"run:{sha}"); return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:52199", "http://127.0.0.1:52199"), $"slot-{sha}")); }
-        public Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) { Calls.Add($"healthy:{sha}"); return Task.CompletedTask; }
-        public Task Remove(string sha, CancellationToken ct) { Calls.Add($"remove:{sha}"); return Task.CompletedTask; }
-        public Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
+        internal override Task<string> Publish(string sha, CancellationToken ct) { Calls.Add($"publish:{sha}"); return Task.FromResult(Path.GetTempPath()); }
+        internal override Task<RunningCandidate> Run(string sha, CancellationToken ct) { Calls.Add($"run:{sha}"); return Task.FromResult(new RunningCandidate(sha, new CandidateEndpoints("http://127.0.0.1:52199", "http://127.0.0.1:52199"), $"slot-{sha}")); }
+        internal override Task WaitHealthy(string sha, TimeSpan budget, CancellationToken ct) { Calls.Add($"healthy:{sha}"); return Task.CompletedTask; }
+        internal override Task Remove(string sha, CancellationToken ct) { Calls.Add($"remove:{sha}"); return Task.CompletedTask; }
+        internal override Task<string[]> Orphans(string[] known, CancellationToken ct) => Task.FromResult<string[]>([]);
     }
 
     private sealed class StubLiveHttpHandler : HttpMessageHandler
