@@ -72,8 +72,24 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
             return WebhookOutcome.Refused;
         }
 
+        // The body is the one the cloud sent and signed, which for an installation lifecycle event is narrowed to this brain's
+        // repositories: it is never compared with GitHub's original or an X-Hub-Signature.
         using var document = JsonDocument.Parse(delivery.Body, new JsonDocumentOptions { MaxDepth = 32 });
-        if (GitHubWebhookHandler.Number(document.RootElement, "repository", "id") is not { } repository || repository <= 0) { return WebhookOutcome.Ignored; }
+        var forwarded = new GitHubHookDelivery(delivery.Hook, deliveryId, eventName, delivery.Body, null, Forwarded: true);
+        if (GitHubWebhookHandler.Number(document.RootElement, "repository", "id") is not { } repository || repository <= 0)
+        {
+            if (eventName != "installation") { return WebhookOutcome.Ignored; }
+            // deleted / suspend / unsuspend: every hooked connection of this brain decides whether it runs under that installation.
+            string[] hooked;
+            using (edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
+            {
+                hooked = [.. (await Index(IGitHubRepositoryIndex.HooksKey).Read().ConfigureAwait(false))
+                    .Where(key => key.StartsWith(brain + "/", StringComparison.Ordinal))];
+            }
+
+            return hooked.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(edge, brain, hooked, forwarded, ct).ConfigureAwait(false);
+        }
+
         string[] targets;
         using (edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
         {
@@ -81,7 +97,6 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
                 .Where(key => key.StartsWith(brain + "/", StringComparison.Ordinal))];
         }
 
-        var forwarded = new GitHubHookDelivery(delivery.Hook, deliveryId, eventName, delivery.Body, null, Forwarded: true);
         return targets.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(edge, brain, targets, forwarded, ct).ConfigureAwait(false);
     }
 

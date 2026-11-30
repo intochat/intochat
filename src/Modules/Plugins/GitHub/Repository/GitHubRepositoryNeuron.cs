@@ -294,7 +294,8 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
     {
         ArgumentNullException.ThrowIfNull(delivery);
         RequireOwnBrain();
-        if (Snapshot.Status != ConnectionStatus.Connected) { return WebhookOutcome.Unknown; }
+        var lifecycle = delivery.Forwarded && delivery.Event == "installation";
+        if (Snapshot.Status != ConnectionStatus.Connected && !lifecycle) { return WebhookOutcome.Unknown; }
         if (!delivery.Forwarded)
         {
             if (!string.Equals(delivery.Hook, Snapshot.HookId, StringComparison.Ordinal)
@@ -317,6 +318,11 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
         using (document)
         {
             var payload = document.RootElement;
+            if (delivery.Forwarded && delivery.Event == "installation")
+            {
+                return await AcceptInstallationLifecycleAsync(delivery.DeliveryId, payload).ConfigureAwait(true);
+            }
+
             if (GitHubHookReceiver.RejectCheckPayloadWithInvalidHeadSha(payload, delivery.Event)) { return WebhookOutcome.BadRequest; }
             var classification = GitHubWebhookHandler.Classify(Repository, payload, delivery.Event);
             if (classification.Failure is { } failure) { return failure; }
@@ -328,6 +334,32 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
                 return await AcceptRepositoryEvent(receipt, cancellationToken).ConfigureAwait(true) ? WebhookOutcome.Accepted : WebhookOutcome.Duplicate;
             }
             catch (UnauthorizedAccessException) { return WebhookOutcome.Refused; }
+        }
+    }
+
+    // The shared App's installation was deleted, suspended or unsuspended (forwarded by the cloud, its body narrowed to this
+    // brain's repositories). Only a connection whose hook the cloud routes for that installation acts: deleted or suspended
+    // revokes it; unsuspended is recorded, and a probe then finds access restored.
+    private async Task<WebhookOutcome> AcceptInstallationLifecycleAsync(string deliveryId, JsonElement payload)
+    {
+        if (Snapshot.BrokerInstallationId is not { } installation || GitHubWebhookHandler.Number(payload, "installation", "id") != installation)
+        {
+            return WebhookOutcome.Ignored;
+        }
+
+        var deliveries = Snapshot.ProcessedDeliveries.Append(deliveryId).TakeLast(MaxProcessedDeliveries).ToArray();
+        switch (GitHubWebhookHandler.String(payload, "action"))
+        {
+            case "deleted" or "suspend":
+                await SaveQuietly(Snapshot with { ProcessedDeliveries = deliveries, LastWebhookAt = Context.Time.GetUtcNow() }).ConfigureAwait(true);
+                await RevokeAsync(RevokedDetail).ConfigureAwait(true);
+                return WebhookOutcome.Accepted;
+            case "unsuspend":
+                // Access is back; the person's next probe (or the next start's refresh) reconnects the connection.
+                await SaveQuietly(Snapshot with { ProcessedDeliveries = deliveries, LastWebhookAt = Context.Time.GetUtcNow() }).ConfigureAwait(true);
+                return WebhookOutcome.Accepted;
+            default:
+                return WebhookOutcome.Ignored;
         }
     }
 

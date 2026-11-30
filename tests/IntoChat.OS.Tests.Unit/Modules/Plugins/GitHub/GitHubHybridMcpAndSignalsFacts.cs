@@ -737,6 +737,59 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         Assert.Equal([9001L], broker.Unregistered);
     }
 
+    // The cloud forwards the shared App's installation lifecycle with a body narrowed to this brain's repositories, signed as sent.
+    // The connection the cloud routes for that installation is revoked on suspend; another installation's event changes nothing.
+    [Fact]
+    public async Task AForwardedInstallationSuspendWithANarrowedBodyRevokesTheRoutedConnection()
+    {
+        var brain = new BrainId("lifecycle-desk");
+        var broker = new FakeIntegrationCloudBroker();
+        using var cloudKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services =>
+            {
+                services.AddSingleton<IIntegrationCloudBroker>(broker);
+                services.AddSingleton(new PublicIngress(new Uri("https://hooks.example.test")));
+                services.AddSingleton<IServiceAssertions>(new GateServiceAssertions(cloudKey));
+                services.AddSingleton<IGitHubHookApi>(new RecordingHookApi());
+            });
+
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("device", "ghu_" + new string('l', 32), "ghr_refresh", null, "", "intochat/os", "{}"));
+        }
+
+        var hookUrl = new Uri(Assert.Single(broker.Registrations).HookUrl);
+        var receiver = os.Services.GetServices<IWebhookReceiver>().OfType<GitHubHookReceiver>().Single();
+        WebhookDelivery Lifecycle(long installation, string jti)
+        {
+            // No X-Hub-Signature-256: the narrowed body differs from GitHub's, and only the assertion over it counts.
+            var body = Encoding.UTF8.GetBytes($$"""{"action":"suspend","installation":{"id":{{installation}}},"repositories":[{"id":12345,"full_name":"intochat/os"}]}""");
+            var token = ServiceAssertion.Sign(new ServiceAssertionClaims("intochat-cloud", "https://hooks.example.test", WebhookRoutes.ForwardOperation,
+                ServiceAssertion.Request("POST", hookUrl.PathAndQuery, body), jti, DateTimeOffset.UtcNow.AddSeconds(30), brain.Value), cloudKey, TimeProvider.System);
+            return new WebhookDelivery("github", hookUrl.AbsolutePath.Split('/')[^1], hookUrl.PathAndQuery, body, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["X-GitHub-Delivery"] = Guid.NewGuid().ToString(),
+                ["X-GitHub-Event"] = "installation",
+                ["Authorization"] = "Service " + token,
+            });
+        }
+
+        Assert.Equal(WebhookOutcome.Ignored, await receiver.ReceiveAsync(Lifecycle(4242, "jti-other"), Ct));
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+
+        Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(Lifecycle(9001, "jti-suspend"), Ct));
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Failing, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+    }
+
     // The owner's choice: comments post as the IntoChat bot. A desktop whose hook the cloud routes for an installation writes with
     // the bot token the cloud mints for that installation and repository; without a cloud link it writes as the signed-in user.
     [Fact]
