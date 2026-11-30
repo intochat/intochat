@@ -44,21 +44,15 @@ final _patterns = <String, Widget Function()>{
           ),
         ),
         const UiGroupLabel('Ino access', first: true),
-        const UiPanel(
-          child: Column(
-            children: [
-              UiSettingRow(
-                first: true,
-                label: 'Ino can use this app',
-                help: 'Ino reads records when you ask about them.',
-              ),
-              UiSettingRow(
-                label: 'Ask before changes',
-                help: 'Creating, updating or deleting waits for your OK.',
-                control: UiTag('Changes'),
-              ),
-            ],
-          ),
+        const UiSettingRow(
+          first: true,
+          label: 'Ino can use this app',
+          help: 'Ino reads records when you ask about them.',
+        ),
+        const UiSettingRow(
+          label: 'Ask before changes',
+          help: 'Creating, updating or deleting waits for your OK.',
+          control: UiTag('Changes'),
         ),
       ],
     ),
@@ -132,7 +126,6 @@ final _patterns = <String, Widget Function()>{
       UiStatusWord(kind: UiStatusKind.idle, label: 'Not connected'),
       UiTag('Reads'),
       UiTag('Changes', tone: UiTagTone.accent),
-      UiKeyCap('Esc'),
     ],
   ),
   'composer': () => UiComposerFrame(
