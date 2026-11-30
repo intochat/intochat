@@ -14,13 +14,13 @@ public static class UniversalAgentCapabilities
 
     /// <summary>Contexts the turn writes before it plans; an agent with its own identity gets its own copy of each.</summary>
     public static readonly string[] OwnContextNames =
-        ["working.memory", "session.journal", "conversation.inference.tone", "conversation.summary", "conversation.inference", "ui.state", "memory.recall"];
+        ["working.memory", "session.journal", "conversation.summary", "conversation.inference", "ui.state", "memory.recall"];
 
     public static string[] Contracts => AppAgentContractPolicy.UniversalBaselineContracts;
 
     /// <summary>Ino's contexts: the brain-wide <c>context/{name}</c> keys.</summary>
     public static string[] InoContexts =>
-        [.. new[] { "user.profile", "working.memory", "session.journal", "conversation.inference.tone", "conversation.summary", "conversation.inference", "apps.capabilities", "security.posture", "ui.focus", "ui.state", "memory.recall" }
+        [.. new[] { "user.profile", "working.memory", "session.journal", "conversation.summary", "conversation.inference", "apps.capabilities", "security.posture", "ui.focus", "ui.state", "memory.recall" }
             .Select(static name => "context/" + name)];
 
     /// <summary>
