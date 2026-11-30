@@ -174,9 +174,9 @@ internal sealed partial class EngineerPlanner(
             var pack = await wm.ReadStartupPack();
             var projectNote = string.IsNullOrWhiteSpace(pack.Project)
                 ? null
-                : InoNativeHarness.CollapseSingleLine(pack.Project, 240);
+                : EngineerBrainContext.CollapseSingleLine(pack.Project, 240);
 
-            var selected = InoNativeHarness.SelectMatchingProjectBrief(pack.AvailableBriefs, repositoryId, goal);
+            var selected = EngineerBrainContext.SelectMatchingProjectBrief(pack.AvailableBriefs, repositoryId, goal);
             if (selected is not null)
             {
                 var brief = await wm.GetBrief(selected.Key);
@@ -184,7 +184,7 @@ internal sealed partial class EngineerPlanner(
                 {
                     return new EngineerPlannerMemorySnapshot(
                         brief.Key,
-                        InoNativeHarness.CollapseSingleLine(brief.Content, 600),
+                        EngineerBrainContext.CollapseSingleLine(brief.Content, 600),
                         projectNote);
                 }
             }
@@ -195,7 +195,7 @@ internal sealed partial class EngineerPlanner(
                 {
                     return new EngineerPlannerMemorySnapshot(
                         repoBrief.Key,
-                        InoNativeHarness.CollapseSingleLine(repoBrief.Content, 600),
+                        EngineerBrainContext.CollapseSingleLine(repoBrief.Content, 600),
                         projectNote);
                 }
             }

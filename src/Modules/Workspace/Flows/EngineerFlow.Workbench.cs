@@ -51,8 +51,9 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
     public async Task<WorkbenchView> Commit(int candidate, string summary, CancellationToken ct = default)
     {
         var (inner, instance, lease) = await EditableCandidate("Commit", candidate).ConfigureAwait(true);
+        await Check("Commit", new WithinRepairBudget("self-review", instance.SelfReviewRepairAttempts, MaxSelfReviewRepairRounds + 1)).ConfigureAwait(true);
         var touched = instance.Touched ?? [];
-        var gate = await EngineerPipelineStages.GateEditAsync(EditGates(inner), lease.TreePath, touched, instance.DeletedFiles ?? [], ct).ConfigureAwait(true);
+        var gate = await EngineerRunPorts.GateEditAsync(EditGates(inner), lease.TreePath, touched, instance.DeletedFiles ?? [], ct).ConfigureAwait(true);
         await Check("Commit", new EditPassesGates(gate.Refusal)).ConfigureAwait(true);
 
         var message = ChangePolicy.BuildCommitMessage(inner.Goal, summary);
@@ -60,7 +61,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             ? await workTree.VerifyAndAmendAsync(lease, head.Commit, message, ct).ConfigureAwait(true)
             : await workTree.VerifyAndCommitAsync(lease, message, ct).ConfigureAwait(true);
         var refusal = inner.Repository is { } repository
-            ? EngineerPipelineStages.CardRefusal(
+            ? EngineerRunPorts.CardRefusal(
                 metadata => Change.Start(EffectiveRunId(inner), repository, inner.Goal, inner.RequestedBaseBranch)
                     .WithWorkTree(EffectiveRunId(inner), lease)
                     .WithCoderEdit(new CoderEditResult(summary, touched, EngineerSpecialist.Handle))
@@ -92,9 +93,11 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             return View(inner, $"build-and-test was switched off by {inner.Verification.SkippedBy ?? "the starter"}; it does not run");
         }
 
-        var report = await EngineerPipelineStages.VerifyBuildAsync(sandboxes, instance, ct).ConfigureAwait(true);
+        await Check("Build", new WithinRepairBudget("build", instance.FailedBuilds, MaxBuildRepairRounds + 1)).ConfigureAwait(true);
+        var report = await EngineerRunPorts.VerifyBuildAsync(sandboxes, instance, ct).ConfigureAwait(true);
         var updated = (instance with
         {
+            FailedBuilds = report.Succeeded ? instance.FailedBuilds : instance.FailedBuilds + 1,
             Build = report,
             Status = report.Succeeded ? "built" : "failed",
             FailureDetail = report.Succeeded ? null : report.Summary,
@@ -138,7 +141,12 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
     {
         var (inner, instance, _) = await CommittedCandidate("SelfReview", candidate).ConfigureAwait(true);
         var report = await LocalSelfReview.ReviewUnifiedDiffOrFallback(ResolveSyntaxReviewerOnGrainTurn(), instance.Commit!.HostRenderedDiff, ct).ConfigureAwait(true);
-        var updated = (instance with { SelfReview = report }).WithComputedScore();
+        var updated = (instance with
+        {
+            SelfReview = report,
+            SelfReviewRepairAttempts = report.HasBlocking ? instance.SelfReviewRepairAttempts + 1 : instance.SelfReviewRepairAttempts,
+            FailureDetail = report.HasBlocking ? $"LocalSelfReview blocked ({report.BlockingCount} blocking finding(s)): {report.FormatForCard()}" : instance.FailureDetail,
+        }).WithComputedScore();
         return await SaveCandidate(inner, updated, $"Self-review {report.Summary} on candidate {candidate}.").ConfigureAwait(true);
     }
 
@@ -151,7 +159,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         var harness = harnesses.For(inner.Harness);
         var hydrated = await HydrateMissionBrainSnapshotAsync(inner, ct).ConfigureAwait(true);
         var run = InstanceRun(inner, plan with { Slices = [slice] }, hydrated);
-        var result = await harness.ExecuteAsync(EngineerPipelineStages.HarnessRequest(run, instance, lease, inner.Goal, run.Plan), PublishProgressLive(), ct).ConfigureAwait(true);
+        var result = await harness.ExecuteAsync(EngineerRunPorts.HarnessRequest(run, instance, lease, inner.Goal, run.Plan), PublishProgressLive(), ct).ConfigureAwait(true);
         var updated = instance with
         {
             Touched = [.. (instance.Touched ?? []).Union(result.TouchedFiles, StringComparer.Ordinal).Order(StringComparer.Ordinal)],
@@ -170,19 +178,9 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
             new LiveVerifiedForHead(inner, instance),
             new SelfReviewClean(instance)).ConfigureAwait(true);
 
-        var selected = inner.SelectCandidate(candidate);
-        var (planId, expires) = EngineerPipelineStages.PrepareApprovalGate(
-            selected.ToSelectedChange(),
-            instance.Commit,
-            PlanPrefix,
-            EffectiveRunId(selected),
-            Context.Time.GetUtcNow(),
-            ApprovalWindow,
-            "approval");
-        var pending = selected.WithApprovalPending(planId, expires);
-        await Save(State with { Inner = pending }, new FlowWaiting(Id.ToString(), "approval", WaitReason.Approval, planId)).ConfigureAwait(true);
-        await ConfirmationRequests.Request(PlanFor("approval", pending)).ConfigureAwait(true);
-        return View(pending, $"a person is asked to approve commit {instance.Commit!.Commit.Value}");
+        // The candidate is offered to a person when the seats have ended: the approval gate asks for the best-ranked ready one.
+        var ready = (instance with { Status = EngineerSpecialist.Ready, FailureDetail = null }).WithComputedScore();
+        return await SaveCandidate(inner, ready, $"Candidate {candidate} is ready for approval at commit {instance.Commit!.Commit.Value}; a person is asked when the turn ends.").ConfigureAwait(true);
     }
 
     public async Task<string> ListFiles(int candidate, string? directory = null, string? filter = null, CancellationToken ct = default)
@@ -250,7 +248,7 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         return candidateState;
     }
 
-    private async Task<string> Edit(string operation, int candidate, Func<NativeSliceWorker.ConfinedWorkTreeSandbox, Task<string>> edit)
+    private async Task<string> Edit(string operation, int candidate, Func<ConfinedWorkTreeSandbox, Task<string>> edit)
     {
         var (inner, instance, lease) = await EditableCandidate(operation, candidate).ConfigureAwait(true);
         var sandbox = Confined(inner, instance, lease);
@@ -264,12 +262,12 @@ internal sealed partial class EngineerFlow : IEngineerWorkbench, IWorktreeEdits
         return result;
     }
 
-    private NativeSliceWorker.ConfinedWorkTreeSandbox Confined(EngineerRun inner, EngineerInstance instance, WorkTreeLease lease)
+    private ConfinedWorkTreeSandbox Confined(EngineerRun inner, EngineerInstance instance, WorkTreeLease lease)
     {
         var policy = ResolvePolicy(inner.Repository?.Value);
         var plan = RatifiedOrAuto(inner);
-        string[] owned = [.. EngineerPipelineStages.OwnedPaths(plan, plan.CleanupTargets ?? [])];
-        return new NativeSliceWorker.ConfinedWorkTreeSandbox(
+        string[] owned = [.. EngineerRunPorts.OwnedPaths(plan, plan.CleanupTargets ?? [])];
+        return new ConfinedWorkTreeSandbox(
             lease.TreePath,
             policy,
             roslyn,

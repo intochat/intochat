@@ -108,3 +108,10 @@ internal sealed record ChangeCardAccepts(string? Refusal) : Rule("apps.engineer-
     public override bool Broken => Refusal is not null;
     public override string Message => $"the change card refuses the diff: {Refusal}";
 }
+
+// A candidate's repairs are bounded: after Max failed builds no more builds run, and after Max blocked self-reviews no more commits.
+internal sealed record WithinRepairBudget(string What, int Used, int Max) : Rule("apps.engineer-within-repair-budget")
+{
+    public override bool Broken => Used >= Max;
+    public override string Message => $"the {What} repair budget is spent ({Used} of {Max}); this candidate stays as it is";
+}
