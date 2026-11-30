@@ -115,7 +115,7 @@ public sealed class GitHubIssuesAndAuthFacts
     }
 
     [Fact]
-    public void WebhookHandlerClassifiesIssuesAndPureIssueCommentsWhileIgnoringPullRequestComments()
+    public void WebhookHandlerClassifiesIssuesAndIssueCommentsAndRoutesPullRequestCommentsToThePullRequest()
     {
         var appRepo = new GitHubRepository("b/connection/github/main", 77, 9001, 12345, "intochat", "os");
         var patRepo = new GitHubRepository("b/connection/github/main", 0, 0, 12345, "intochat", "os", "pat");
@@ -166,8 +166,11 @@ public sealed class GitHubIssuesAndAuthFacts
               "comment": { "id": 502, "body": "PR comment" }
             }
             """);
+        // A conversation comment on a PR is the PR's: it is reconciled as pull_request_comment, not as an issue comment.
         var prCommentClassified = GitHubWebhookHandler.Classify(appRepo, prComment.RootElement, "issue_comment");
-        Assert.Equal(GitHubWebhookAcceptance.Ignored, prCommentClassified.Failure);
+        Assert.Null(prCommentClassified.Failure);
+        Assert.Equal(42, prCommentClassified.Number);
+        Assert.Equal(GitHubWebhookHandler.PullRequestCommentEvent, prCommentClassified.Event);
     }
 
     [Fact]

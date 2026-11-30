@@ -26,4 +26,12 @@ internal sealed record GitHubRepositoryState : ConnectionState
     [Id(17)] public IssueSnapshot[] Issues { get; set; } = [];
     [Id(18)] public IssueCommentPreview[] DraftPreviews { get; set; } = [];
     [Id(19)] public IssueCommentReceipt[] ProcessedCommentReceipts { get; set; } = [];
+    // The opaque id of this connection's hook, POST /hooks/github/{HookId}; its secret is sealed in Secrets["hook"].
+    [Id(20)] public string? HookId { get; set; }
+    // The shared App installation IntoChat Cloud forwards this repository's deliveries from, and mints bot tokens for.
+    [Id(21)] public long? BrokerInstallationId { get; set; }
+    // GitHub's id of the repository webhook this connection created (direct token without a cloud link).
+    [Id(22)] public long? RepositoryHookId { get; set; }
+    // The hook URL last registered; a different public URL registers again.
+    [Id(23)] public string? HookUrl { get; set; }
 }

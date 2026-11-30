@@ -29,20 +29,9 @@ public sealed class GitHubFacts
         options.Validate();
 
         Assert.Equal(0, options.AppId);
-        Assert.Equal("", options.PublicWebhookUrl);
         Assert.Null(options.PublicOrigin);
+        Assert.False(options.ManageAppWebhook);
     }
-
-    [Fact]
-    public void AnHttpsWebhookUrlIsAccepted()
-        => new GitHubModuleOptions { PublicWebhookUrl = "https://hooks.example.test/github" }.Validate();
-
-    [Theory]
-    [InlineData("http://hooks.example.test/github")]
-    [InlineData("hooks.example.test/github")]
-    [InlineData("ftp://hooks.example.test")]
-    public void AWebhookUrlThatIsNotAbsoluteHttpsIsRefused(string url)
-        => Assert.Throws<ArgumentException>(() => new GitHubModuleOptions { PublicWebhookUrl = url }.Validate());
 
     [Fact]
     public void TheSectionNameIsTheGithubModulesOptionsSection()

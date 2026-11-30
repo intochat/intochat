@@ -60,7 +60,10 @@ internal static class GitHubObservationReducer
                     fencedIssue.Number,
                     action,
                     fencedIssue.Revision,
-                    string.Create(CultureInfo.InvariantCulture, $"github:{repositoryId}:issue:{fencedIssue.Number}")));
+                    string.Create(CultureInfo.InvariantCulture, $"github:{repositoryId}:issue:{fencedIssue.Number}"),
+                    Title: fencedIssue.Title,
+                    Url: fencedIssue.Url,
+                    Repository: $"{owner}/{name}"));
             }
         }
 
@@ -75,7 +78,8 @@ internal static class GitHubObservationReducer
         IssueSnapshot issue,
         RepositoryEvent trigger,
         long repositoryId,
-        int maxIssues = MaxIssues)
+        int maxIssues = MaxIssues,
+        string repository = "")
     {
         if (issue.RepositoryId != repositoryId || issue.Number <= 0)
         {
@@ -101,7 +105,12 @@ internal static class GitHubObservationReducer
             issue.Number,
             action,
             version,
-            string.Create(CultureInfo.InvariantCulture, $"github:{repositoryId}:issue:{issue.Number}"));
+            string.Create(CultureInfo.InvariantCulture, $"github:{repositoryId}:issue:{issue.Number}"),
+            Title: issue.Title,
+            Url: issue.Url,
+            Assignee: trigger.Action == "assigned" ? trigger.Assignee : null,
+            CommentAuthor: trigger.Event == "issue_comment" ? trigger.CommentAuthor : null,
+            Repository: repository);
 
         return new IssueReductionResult(
             observedIssues.Values.OrderBy(static item => item.Number).ToArray(),
@@ -114,14 +123,15 @@ internal static class GitHubObservationReducer
         IReadOnlyList<PullRequestSnapshot> snapshots,
         long repositoryId,
         RepositoryEvent? trigger = null,
-        int maxPullRequests = MaxPullRequests)
+        int maxPullRequests = MaxPullRequests,
+        string repository = "")
     {
         var observed = currentPullRequests.ToDictionary(static item => item.Number);
         var facts = new List<PullRequestChanged>();
 
         foreach (var snapshot in snapshots)
         {
-            if (ApplyPullRequest(observed, snapshot, facts, repositoryId, trigger, maxPullRequests) is { } reason)
+            if (ApplyPullRequest(observed, snapshot, facts, repositoryId, trigger, maxPullRequests, repository) is { } reason)
             {
                 return new PullRequestReductionResult(
                     currentPullRequests,
@@ -151,7 +161,8 @@ internal static class GitHubObservationReducer
         List<PullRequestChanged> facts,
         long repositoryId,
         RepositoryEvent? trigger,
-        int maxPullRequests)
+        int maxPullRequests,
+        string repository)
     {
         if (snapshot.RepositoryId != repositoryId || snapshot.Number <= 0)
         {
@@ -211,20 +222,61 @@ internal static class GitHubObservationReducer
                         : change.HasFlag(PullRequestChange.Updated)
                             ? PullRequestKind.Updated
                             : PullRequestKind.ChecksChanged;
-            var author = !string.IsNullOrWhiteSpace(snapshot.Author)
-                ? snapshot.Author
-                : (trigger?.Number == snapshot.Number ? trigger.Author ?? string.Empty : string.Empty);
+            facts.Add(Fact(snapshot, $"{snapshot.Revision}:{snapshot.CiRevision}", kind, trigger, repository));
+        }
 
-            facts.Add(new(
-                snapshot.Number,
-                $"{snapshot.Revision}:{snapshot.CiRevision}",
-                $"github:{snapshot.RepositoryId}:{snapshot.Number}",
-                Kind: kind,
-                HeadSha: snapshot.HeadSha,
-                Author: author,
-                IsDraft: snapshot.IsDraft));
+        // A review, a comment or a review request changes nothing the snapshot revisions see: the delivery itself is the change.
+        if (trigger?.Number == snapshot.Number && EventKind(trigger) is { } eventKind)
+        {
+            var hash = trigger.BodyHash[..Math.Min(12, trigger.BodyHash.Length)];
+            facts.Add(Fact(snapshot, $"{snapshot.Revision}:{snapshot.CiRevision}:{hash}", eventKind, trigger, repository) with
+            {
+                CommentAuthor = eventKind is PullRequestKind.Commented or PullRequestKind.Reviewed ? trigger.CommentAuthor : null,
+                ReviewState = eventKind == PullRequestKind.Reviewed ? trigger.ReviewState : null,
+                RequestedReviewer = eventKind == PullRequestKind.ReviewRequested ? trigger.RequestedReviewer : null,
+            });
         }
 
         return null;
+    }
+
+    private static PullRequestKind? EventKind(RepositoryEvent trigger) => trigger.Event switch
+    {
+        "pull_request_review" => PullRequestKind.Reviewed,
+        "pull_request_review_comment" or Webhook.GitHubWebhookHandler.PullRequestCommentEvent => PullRequestKind.Commented,
+        "pull_request" when trigger.Action == "review_requested" => PullRequestKind.ReviewRequested,
+        _ => null,
+    };
+
+    private static PullRequestChanged Fact(PullRequestSnapshot snapshot, string version, PullRequestKind kind, RepositoryEvent? trigger, string repository)
+        => new(
+            snapshot.Number,
+            version,
+            $"github:{snapshot.RepositoryId}:{snapshot.Number}",
+            CiStatus: CiStatusOf(snapshot),
+            Kind: kind,
+            HeadSha: snapshot.HeadSha,
+            Author: !string.IsNullOrWhiteSpace(snapshot.Author)
+                ? snapshot.Author
+                : (trigger?.Number == snapshot.Number ? trigger.Author ?? string.Empty : string.Empty),
+            IsDraft: snapshot.IsDraft,
+            Title: snapshot.Title,
+            Url: snapshot.Url,
+            Repository: repository);
+
+    // success, failure or pending over the head's checks; null when the PR has none.
+    internal static string? CiStatusOf(PullRequestSnapshot snapshot)
+    {
+        if (snapshot.Checks is not { Length: > 0 } checks) { return snapshot.ChecksComplete ? null : "pending"; }
+        if (checks.Any(static check => check.Conclusion?.ToLowerInvariant() is "failure" or "timed_out" or "cancelled" or "action_required" or "startup_failure"
+            || check.State.Equals("failure", StringComparison.OrdinalIgnoreCase) || check.State.Equals("error", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "failure";
+        }
+
+        return snapshot.ChecksComplete && checks.All(static check => !check.State.Equals("pending", StringComparison.OrdinalIgnoreCase)
+            && !check.State.Equals("queued", StringComparison.OrdinalIgnoreCase) && !check.State.Equals("in_progress", StringComparison.OrdinalIgnoreCase))
+            ? "success"
+            : "pending";
     }
 }
