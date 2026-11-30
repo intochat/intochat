@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Connections.Connectors;
 
 namespace DigitalBrain.Runtime.Http.Connections.OAuth;
@@ -23,6 +24,10 @@ public static class OAuthHttpProtocol
     public const int MaxTokenLength = 16384;
     public const double MaxExpiresInSeconds = 315360000;
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>The primary handler of every OAuth client: no redirect followed, no proxy, every connection vetted (<see cref="VettedConnect"/>).</summary>
+    public static SocketsHttpHandler Handler(bool allowLoopback, VettedConnect.Resolver? resolve = null)
+        => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = new VettedConnect(resolve ?? VettedConnect.Dns, allowLoopback).Connect };
 
     public static async Task<OAuthHttpResponse> PostFormAsync(
         IHttpClientFactory clients,

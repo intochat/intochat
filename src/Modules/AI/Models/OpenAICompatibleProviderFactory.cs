@@ -42,7 +42,12 @@ internal abstract class OpenAICompatibleProviderFactory : ApiKeyProviderFactory
     private async Task<OpenAIClient> CreateClient(AIOptions configuration, IAiCredentials credentials, string? pinnedEndpoint, CancellationToken cancellationToken)
     {
         var material = await credentials.MaterializeAsync(IntegrationId, cancellationToken).ConfigureAwait(false);
-        var options = new OpenAIClientOptions { NetworkTimeout = RequestTimeout, Endpoint = EndpointOf(configuration, material.Snapshot, pinnedEndpoint) };
+        var options = new OpenAIClientOptions
+        {
+            NetworkTimeout = RequestTimeout,
+            Endpoint = ProviderEndpointHttp.Require(EndpointOf(configuration, material.Snapshot, pinnedEndpoint), configuration),
+            Transport = ProviderEndpointHttp.Transport(configuration),
+        };
         return new OpenAIClient(new ApiKeyCredential(material.Values[AiIntegrations.ApiKeyField]), options);
     }
 }

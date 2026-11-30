@@ -1,4 +1,5 @@
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
@@ -27,6 +28,8 @@ internal static class EngineeringServices
         services.TryAddSingleton<IEngineerPlanner, EngineerPlanner>();
         services.AddBuiltIn<IWorkspaceSandbox, EngineerBuildVerifier>();
         services.TryAddSingleton<WorkspaceSandboxRouter>();
+        services.AddHttpClient(LiveHttpProber.HttpClientName)
+            .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.TryAddSingleton<ILiveVerifier, EngineerLiveVerifier>();
         services.TryAddSingleton<IntoChat.OS.Modules.Devices.ILocalEngineeringExecutor, LocalConnectedEngineeringExecutor>();
         return services;

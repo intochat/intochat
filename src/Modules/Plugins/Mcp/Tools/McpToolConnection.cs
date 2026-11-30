@@ -54,11 +54,11 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
 
     [ActivatorUtilitiesConstructor]
     public McpToolConnection(
-        HttpMessageHandler? httpHandler = null,
+        McpTransport? transport = null,
         ILogger<McpToolConnection>? logger = null)
     {
         _log = logger ?? McpConsoleLog.For<McpToolConnection>();
-        _session = new McpClientSession(httpHandler);
+        _session = new McpClientSession(transport);
     }
 
     public Task<IReadOnlyList<string>> List()

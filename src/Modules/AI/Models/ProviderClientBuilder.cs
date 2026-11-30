@@ -424,7 +424,7 @@ internal sealed class ProviderClientBuilder
                     ct).ConfigureAwait(false);
                 var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
                 {
-                    Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(endpoint),
+                    Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(ProviderEndpointHttp.Require(endpoint, CurrentOptions())),
                 };
                 var rawClient = apiKey is not null
                     ? new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(apiKey), realtimeOptions)
@@ -447,6 +447,16 @@ internal sealed class ProviderClientBuilder
             && Uri.TryCreate(openAiEndpoint, UriKind.Absolute, out var customUri)
             && !string.Equals(customUri.Host, "api.openai.com", StringComparison.OrdinalIgnoreCase))
         {
+            // A websocket has no connect-time guard here, so the endpoint's literal address is checked before it is dialled.
+            try
+            {
+                ProviderEndpointHttp.Require(customUri, CurrentOptions());
+            }
+            catch (ArgumentException error)
+            {
+                return (null, $"{card.Name} cannot use the OpenAI endpoint for the {ModelRole.Talk} role: {error.Message}");
+            }
+
             var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
             {
                 Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(customUri),
