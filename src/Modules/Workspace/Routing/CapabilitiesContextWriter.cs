@@ -2,8 +2,10 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 
 namespace IntoChat.OS.Modules.Apps.Routing;
 
+internal sealed record MenuOperation(string App, string Name, string? Description);
+
 // The apps capabilities context: one entry per app, one line per operation, so an agent knows what each app can do
-// without reading the menu. An app operation runs through IApp.Request (as RouterNeuron.Route does it), so that is the contract named.
+// without reading every app. An app operation runs through IApp.Request, so that is the contract named.
 internal static class CapabilitiesContextWriter
 {
     private static readonly string[] AppContract = [typeof(IntoChat.OS.Modules.Apps.IApp).FullName!];

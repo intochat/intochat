@@ -12,13 +12,16 @@ using IntoChat.OS.Host.Kernel;
 
 namespace IntoChat.OS.Modules.Apps.Routing;
 
-// Fills the operation menu from the apps already installed, then keeps one app current when it changes.
-// The scan runs at startup, outside a person's request. A route after that reads the menu.
+// Writes the apps.capabilities context from the apps already installed, then keeps one app current when it changes.
+// The scan runs outside a person's request.
 // Apps are plain neurons (06-08): their AppChanged is heard on this silo through IClusterListeners and queued, so the refresh
 // runs here, in order, outside the turn that published it.
 internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listeners, IServiceProvider plain,
-    AppOperationCatalog catalog, ILogger<AppMenuHost> logger) : BackgroundService
+    ILogger<AppMenuHost> logger) : BackgroundService
 {
+    // The brains whose apps were read in full. Changes are applied one at a time on this host's own loop.
+    private readonly HashSet<string> _scanned = new(StringComparer.Ordinal);
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var changes = System.Threading.Channels.Channel.CreateUnbounded<(string Key, string Version)>();
@@ -43,7 +46,6 @@ internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listener
     }
 
     // The first change in a brain reads the whole menu. Later changes read the one app.
-    // Both happen as apps are installed, not when a person asks to route a message.
     private async Task Refresh(string key, string version, CancellationToken cancellationToken)
     {
         if (!IntoChat.OS.Host.Primitives.AppRef.TryParse(key, out var appRef)) { return; }
@@ -53,11 +55,10 @@ internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listener
         using var module = edge?.Enter(edge.Module("ai.app-menu", appRef.Brain));
         // The first scan includes the changed app itself: a plain app announces its change before the kernel's directory may list
         // it (06-08: the directory registers a plain neuron once its call completes).
-        if (!catalog.TryGet(brain, out _)) { await Scan(brain, key, version, cancellationToken); return; }
+        if (!_scanned.Contains(brain)) { await Scan(brain, key, version, cancellationToken); return; }
         var name = appRef.Name;
         if (await Operations(key, name, version, cancellationToken) is { } operations)
         {
-            catalog.Upsert(brain, name, operations);
             await Publish(brain, context => CapabilitiesContextWriter.Upsert(context, name, operations));
         }
     }
@@ -86,7 +87,7 @@ internal sealed class AppMenuHost(DigitalBrain.Kernel.IClusterListeners listener
             if (await Operations(key, name, key == changed ? version : null, cancellationToken) is not { } operations) { return; }
             apps.Add((name, operations));
         }
-        catalog.Replace(brain, apps);
+        _scanned.Add(brain);
         await Publish(brain, context => CapabilitiesContextWriter.Replace(context, apps));
     }
 

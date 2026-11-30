@@ -40,6 +40,9 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Connections.TypeValidationException", "types.type-validation; Kind=0, AllowedValues=1, RejectedValue=2"),
         ("IntoChat.OS.Authority.Secrets.OsSecretRecord", "mydata.field-record; FieldPath=0, Kind=1, IsSecret=2, Label=3, IsSet=4, SealedValue=5, SealedSecret=7"),
         ("IntoChat.OS.Authority.Secrets.SecretsState", "mydata.state; Owner=0, WrappedOwnerKey=1, Fields=2"),
+        // The router's own state (deleted with ai.router, OS-51); rows already written under the ai.router type stay in storage, unread.
+        ("IntoChat.OS.Modules.AI.Routing.RouteRecord", "ai.router.record; Request=0, Contract=1, Method=2"),
+        ("IntoChat.OS.Modules.AI.Routing.RouterStorage", "ai.router.storage; Recent=0, Asked=1"),
     ];
 
     // OS types whose CLR name changed while their persisted identity did not (identity break-up, 2026-11-20: identity's
@@ -103,8 +106,6 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Trace", typeof(DigitalBrain.Capabilities.Compute.Trace), null),
         ("IntoChat.OS.Connections.StringEntry", typeof(IntoChat.OS.Modules.Apps.StringEntry), "framework.string-entry"),
         ("IntoChat.OS.Framework.Feature", typeof(IntoChat.OS.Host.Kernel.Feature), "kernel.feature"),
-        ("IntoChat.OS.Modules.AI.Routing.RouteRecord", typeof(IntoChat.OS.Modules.Apps.Routing.RouteRecord), "ai.router.record"),
-        ("IntoChat.OS.Modules.AI.Routing.RouterStorage", typeof(IntoChat.OS.Modules.Apps.Routing.RouterStorage), "ai.router.storage"),
     ];
 
     private static readonly (string Old, Type Current)[] MovedSignals =
@@ -121,7 +122,6 @@ internal sealed record ContractManifest(
         ("IntoChat.OS.Integrations.ConnectionRequested", typeof(DigitalBrain.Capabilities.Connections.Requests.ConnectionRequested)),
         ("IntoChat.OS.Integrations.ConnectionsChanged", typeof(DigitalBrain.Capabilities.Connections.Requests.ConnectionsChanged)),
         ("IntoChat.OS.TypeAdded", typeof(DigitalBrain.Signals.TypeAdded)),
-        ("IntoChat.OS.Modules.AI.Routing.RouterDecided", typeof(IntoChat.OS.Modules.Apps.Routing.RouterDecided)),
         ("IntoChat.Files.FilesLocation", typeof(IntoChat.OS.Modules.Apps.FilesLocation)),
         ("IntoChat.Files.FilesMore", typeof(IntoChat.OS.Modules.Apps.FilesMore)),
         ("IntoChat.Files.FilesOpened", typeof(IntoChat.OS.Modules.Apps.FilesOpened)),
