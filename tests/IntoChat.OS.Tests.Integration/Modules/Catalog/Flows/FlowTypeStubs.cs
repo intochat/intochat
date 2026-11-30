@@ -27,7 +27,8 @@ public sealed record ScriptedConversationState(long Revision = 0, AgentRun? Acti
 }
 
 // The flow conversation of the facts: Say records an active run and defers completion (as ConversationNeuron does),
-// publishing ConversationChanged on both transitions and recording the prompt keyed by flow key.
+// publishing ConversationChanged on both transitions and recording the prompt keyed by flow key. A repeated message id
+// gets back the run it started, as ConversationNeuron does; Started counts the runs per flow key.
 [DigitalBrain.Neurons.Neuron(Alias)]
 public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedConversationState>, IConversation, IScriptedConversationDriver
 {
@@ -41,6 +42,15 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
 
     internal static readonly ConcurrentDictionary<string, string> Replies = new(StringComparer.Ordinal);
 
+    internal static readonly ConcurrentDictionary<string, int> Started = new(StringComparer.Ordinal);
+
+    // A prompt that starts with one of these keys interrupts the caller once: the Read after its Say is cancelled.
+    internal static readonly ConcurrentDictionary<string, bool> InterruptReadAfter = new(StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, string> RunsByMessage = new(StringComparer.Ordinal);
+
+    private static readonly ConcurrentDictionary<string, bool> ReadsToInterrupt = new(StringComparer.Ordinal);
+
     private ConversationId ConvId => ConversationId.Parse(Id.Key.Replace('/', '-'));
 
     public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
@@ -51,13 +61,22 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var flowKey = Id.Key.StartsWith("flow-conv/", StringComparison.Ordinal) ? Id.Key["flow-conv/".Length..] : Id.Key;
+        if (messageId is not null && RunsByMessage.TryGetValue($"{Id}|{messageId}", out var repeated)) { return repeated; }
         Prompts[flowKey] = text;
+        Started.AddOrUpdate(flowKey, 1, (_, count) => count + 1);
+        if (InterruptReadAfter.Keys.FirstOrDefault(key => text.StartsWith(key, StringComparison.Ordinal)) is { } interrupt
+            && InterruptReadAfter.TryRemove(interrupt, out _))
+        {
+            ReadsToInterrupt[Id.ToString()] = true;
+        }
+
         // The longest matching prefix wins; the reply Fail records a Failed run instead.
         var reply = Replies.Where(entry => text.StartsWith(entry.Key, StringComparison.Ordinal))
             .OrderByDescending(entry => entry.Key.Length)
             .Select(entry => entry.Value)
             .FirstOrDefault() ?? "{}";
         var runId = Guid.NewGuid().ToString("N");
+        if (messageId is not null) { RunsByMessage[$"{Id}|{messageId}"] = runId; }
         var active = new AgentRun(runId, AgentRunStatus.Running, text, DateTimeOffset.UtcNow);
         var revision = State.Revision + 1;
         await Save(State with { Revision = revision, Active = active }, new ConversationChanged(ConvId, revision));
@@ -84,6 +103,7 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
 
     public Task<ConversationView> Read(long? sinceRevision = null)
     {
+        if (ReadsToInterrupt.TryRemove(Id.ToString(), out _)) { throw new OperationCanceledException("the host is stopping"); }
         var runs = State.Runs ?? [];
         return Task.FromResult(new ConversationView(ConvId, State.Revision, [], [], State.Active, [.. runs], false, []));
     }

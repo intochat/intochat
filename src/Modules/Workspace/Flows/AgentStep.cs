@@ -73,14 +73,18 @@ public abstract class AgentFlow<T>(AgentStepOptions? options = null) : Flow<T> w
 
         // The message id names this ask by the run before it, so a replayed step (its wait not saved yet) gets back the run it
         // already started instead of starting a second one, and a new ask after that run starts a new one.
+        // The new run id stays local until the step returns: an interruption journals the inner state as it is, and a saved
+        // id would give the replay a new message id and so a second run.
         var messageId = $"{step}/after/{inner.RunId ?? "none"}";
+        var runId = await conversation.Say(prompt, messageId: messageId)
+            ?? throw new FlowFailed(step, "the flow's conversation started no run");
+        var finished = Ended(await conversation.Read(), runId);
+
         inner.AgentStep = step;
+        inner.RunId = runId;
         inner.Reply = null;
         inner.AgentError = null;
-        inner.RunId = await conversation.Say(prompt, messageId: messageId)
-            ?? throw new FlowFailed(step, "the flow's conversation started no run");
-
-        if (Ended(await conversation.Read(), inner.RunId) is not { } finished)
+        if (finished is null)
         {
             return inner.WaitExternal(step);
         }
