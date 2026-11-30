@@ -1,0 +1,375 @@
+using IntoChat.OS.Tests.Fakes.Integrations;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
+using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Connections.Sealing;
+using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Contracts;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http.Webhooks;
+using DigitalBrain.Testing;
+using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Integrations;
+using IntoChat.OS.Modules.Linear.Signals;
+using IntoChat.OS.Modules.Linear.Webhook;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace IntoChat.OS.Modules.Linear.Tests.Unit;
+
+public sealed class LinearWorkspaceFacts
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+    private const string Org = "org-1";
+    // An obviously fake key: the prefix Linear uses, then filler.
+    private static readonly string ApiKey = "lin_api_" + new string('x', 24);
+    private static readonly Uri PublicUrl = new("https://hooks.example.test");
+
+    [Fact]
+    public void ConnectorOffersOAuthAsTheAppWithPkceAndApiKeys()
+    {
+        var connector = LinearModule.Connector;
+        Assert.Equal(["oauth", "api-key"], connector.AuthMethods);
+        var oauth = Assert.Single(connector.OAuthMethods);
+        Assert.True(oauth.Pkce);
+        Assert.True(oauth.PublicClient);
+        Assert.Equal("app", oauth.AuthorizationParameters["actor"]);
+        Assert.Contains(typeof(LinearIssueChanged), connector.Signals);
+        Assert.Contains(typeof(LinearCommentAdded), connector.Signals);
+        Assert.Contains(LinearModule.Manifest.Needs, static n => n.Name == "/hooks/linear/{hook}");
+        connector.Validate();
+    }
+
+    // A workspace makes its own organization webhook (opaque hook, fresh secret sealed in the connection). The hooks route lets in
+    // only fresh deliveries signed with that secret for this organization, each once; disconnecting deletes the webhook.
+    [Fact]
+    public async Task ApiKeyConnectCreatesItsWebhookAndAppliesOnlyItsOwnSignedDeliveriesOnce()
+    {
+        var brain = new BrainId("linear-one");
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, new FakeIntegrationCloudBroker());
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            var view = await os.Get<IConnection>(connId).Connect("api-key", ApiKey);
+            Assert.Equal(ConnectionStatus.Connected, view.Status);
+            Assert.Equal("Acme", view.Account);
+            Assert.DoesNotContain(ApiKey, JsonSerializer.Serialize(view), StringComparison.Ordinal);
+        }
+
+        await os.Idle();
+        var (method, payload) = Assert.Single(RecordingMcp.ConnectCalls);
+        Assert.Equal("bearer-token", method);
+        using (var doc = JsonDocument.Parse(payload))
+        {
+            Assert.Equal("https://mcp.linear.app/mcp", doc.RootElement.GetProperty("url").GetString());
+            Assert.Equal(ApiKey, doc.RootElement.GetProperty("token").GetString());
+        }
+
+        var (url, secret) = Assert.Single(api.Webhooks.Values);
+        Assert.Matches("^https://hooks\\.example\\.test/hooks/linear/[0-9a-f]{32}$", url.AbsoluteUri);
+        Assert.Matches("^[0-9a-f]{64}$", secret);
+        var hook = url.AbsolutePath.Split('/')[^1];
+        var receiver = new LinearHookReceiver(os.Services);
+        var now = os.Clock.GetUtcNow().ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+        var issue = Encoding.UTF8.GetBytes($$$$"""{"action":"create","type":"Issue","organizationId":"{{{{Org}}}}","webhookTimestamp":{{{{now}}}},"url":"https://linear.app/acme/issue/ENG-1","data":{"id":"issue-1","identifier":"ENG-1","title":"Login fails","state":{"name":"Todo"},"assignee":{"name":"Ada"},"team":{"key":"ENG"},"updatedAt":"2026-11-30T12:00:00Z"}}""");
+        var comment = Encoding.UTF8.GetBytes($$$$"""{"action":"create","type":"Comment","organizationId":"{{{{Org}}}}","webhookTimestamp":{{{{now}}}},"data":{"id":"c-1","issueId":"issue-1","user":{"name":"Bob"}}}""");
+        var otherOrg = Encoding.UTF8.GetBytes($$$$"""{"action":"create","type":"Issue","organizationId":"other","webhookTimestamp":{{{{now}}}},"data":{"id":"issue-2"}}""");
+        var stale = Encoding.UTF8.GetBytes($$$$"""{"action":"create","type":"Issue","organizationId":"{{{{Org}}}}","webhookTimestamp":1000,"data":{"id":"issue-3"}}""");
+        WebhookDelivery Delivery(string toHook, byte[] body, string delivery, string? signature)
+        {
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Linear-Delivery"] = delivery, ["Linear-Event"] = "Issue" };
+            if (signature is not null) { headers["Linear-Signature"] = signature; }
+            return new WebhookDelivery("linear", toHook, $"/hooks/linear/{toHook}", body, headers);
+        }
+
+        string Sign(byte[] body, string key) => WebhookSignature.Sign(WebhookScheme.Linear, body, WebhookSignature.SecretBytes(key));
+
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Delivery(hook, issue, "del-1", Sign(issue, "another-secret-value")), Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Delivery(hook, issue, "del-1", null), Ct));
+        Assert.Equal(WebhookOutcome.Unknown, await receiver.ReceiveAsync(Delivery(WebhookRoutes.NewHook(), issue, "del-1", Sign(issue, secret)), Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Delivery(hook, stale, "del-0", Sign(stale, secret)), Ct));
+        Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(Delivery(hook, issue, "del-1", Sign(issue, secret)), Ct));
+        Assert.Equal(WebhookOutcome.Duplicate, await receiver.ReceiveAsync(Delivery(hook, issue, "del-1", Sign(issue, secret)), Ct));
+        Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(Delivery(hook, comment, "del-2", Sign(comment, secret)), Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Delivery(hook, otherOrg, "del-3", Sign(otherOrg, secret)), Ct));
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            var issues = await os.Get<ILinearWorkspace>(connId).ReadIssues();
+            Assert.Equal("ENG-1", Assert.Single(issues).Identifier);
+        }
+
+        var changed = os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearIssueChanged>().ToArray();
+        var created = Assert.Single(changed);
+        Assert.Equal("create", created.Action);
+        Assert.Equal($"linear:{Org}:issue:issue-1", created.SubjectKey);
+        var added = Assert.Single(os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearCommentAdded>());
+        Assert.Equal("ENG-1", added.Identifier);
+        Assert.Equal("Bob", added.Author);
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnection>(connId).Disconnect();
+        }
+
+        Assert.Empty(api.Webhooks);
+        Assert.Equal(WebhookOutcome.Unknown, await receiver.ReceiveAsync(Delivery(hook, issue, "del-4", Sign(issue, secret)), Ct));
+    }
+
+    // Catch-up is a one-shot since-query: the connect seeds quietly, a Sync (or a hook refresh) announces what changed since the
+    // cursor, and time passing alone asks Linear nothing.
+    [Fact]
+    public async Task CatchUpSeedsQuietlyThenAnnouncesWhatChangedSinceItsCursorAndNeverPolls()
+    {
+        var brain = new BrainId("linear-catch-up");
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        var t0 = os.Clock.GetUtcNow();
+        api.Issues = [Issue("i-1", "ENG-1", t0.AddMinutes(-5), created: t0.AddDays(-3))];
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnection>(connId).Connect("api-key", ApiKey);
+        var workspace = os.Get<ILinearWorkspace>(connId);
+        Assert.Empty(os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearIssueChanged>());
+        Assert.Single(await workspace.ReadIssues());
+        var calls = api.IssueQueries;
+
+        os.Clock.Advance(TimeSpan.FromMinutes(10));
+        await os.Idle();
+        Assert.Equal(calls, api.IssueQueries);
+
+        api.Issues = [Issue("i-1", "ENG-1", t0.AddMinutes(1)), Issue("i-2", "ENG-2", t0.AddMinutes(2), created: t0.AddMinutes(2))];
+        api.Comments = [new LinearComment("c-1", "i-1", "ENG-1", "Bob", "https://linear.app/c/1", t0.AddMinutes(3))];
+        await workspace.Sync(Ct);
+
+        var changed = os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearIssueChanged>().ToArray();
+        Assert.Equal([("ENG-1", "update"), ("ENG-2", "create")], changed.Select(c => (c.Identifier, c.Action)).ToArray());
+        Assert.Single(os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearCommentAdded>());
+        // The cursor follows what Linear reported (the seed's newest update, then this sync's), not the kernel clock.
+        Assert.Equal(t0.AddMinutes(-5), api.LastIssuesSince);
+        await workspace.Sync(Ct);
+        Assert.Equal(t0.AddMinutes(2), api.LastIssuesSince);
+        Assert.Equal(2, os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearIssueChanged>().Count());
+    }
+
+    // A workspace whose credential may not manage webhooks still connects; it catches up once and makes no webhook.
+    [Fact]
+    public async Task WithoutWebhookPermissionTheWorkspaceConnectsWithoutAWebhook()
+    {
+        var brain = new BrainId("linear-no-admin");
+        var api = new FakeLinearApi { AllowWebhooks = false };
+        await using var os = CreateOs(api, broker: null);
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var view = await os.Get<IConnection>(new NeuronId(brain, "linear", "connection/linear/main")).Connect("api-key", ApiKey);
+        Assert.Equal(ConnectionStatus.Connected, view.Status);
+        Assert.Empty(api.Webhooks);
+        Assert.Equal(1, api.IssueQueries);
+    }
+
+    // The owner's choice: a linked desktop signs in to Linear through the cloud broker. The connection holds the PKCE verifier and
+    // asks the cloud whether the browser came back, only while the sign-in is pending; the matching verifier gets the tokens.
+    [Fact]
+    public async Task ALinkedDesktopSignsInThroughTheCloudBroker()
+    {
+        var brain = new BrainId("linear-broker");
+        var broker = new FakeIntegrationCloudBroker();
+        await using var os = CreateOs(new FakeLinearApi(), broker);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+
+        string? url;
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            url = await os.Get<ILinearWorkspace>(connId).BeginSignIn(Ct);
+        }
+
+        var state = Assert.Single(broker.PendingSignIns);
+        Assert.Contains(state, url, StringComparison.Ordinal);
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.NotEqual(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+
+        broker.CompleteSignIn(state, new BrokerTokens(ApiKey, "Bearer", 86400, "refresh-1", null, "read write"));
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            var view = await os.Get<IConnection>(connId).Read();
+            Assert.Equal((ConnectionStatus.Connected, "oauth", "Acme"), (view.Status, view.AuthMethodId, view.Account));
+        }
+
+        Assert.Empty(broker.PendingSignIns);
+    }
+
+    // A sign-in the browser never finishes lapses: the connection stops asking the cloud and forgets the verifier.
+    [Fact]
+    public async Task ABrokeredSignInThatNeverFinishesLapses()
+    {
+        var brain = new BrainId("linear-lapse");
+        var broker = new FakeIntegrationCloudBroker();
+        await using var os = CreateOs(new FakeLinearApi(), broker);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.NotNull(await os.Get<ILinearWorkspace>(connId).BeginSignIn(Ct));
+        }
+
+        os.Clock.Advance(LinearWorkspaceNeuron.LongestSignIn + LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+        var state = Assert.Single(broker.PendingSignIns);
+        broker.CompleteSignIn(state, new BrokerTokens(ApiKey, "Bearer", 86400, "refresh-1", null, "read write"));
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.NotEqual(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+    }
+
+    // A local-only kernel (no cloud link) keeps its own loopback sign-in, so Linear works without IntoChat Cloud.
+    [Fact]
+    public async Task WithoutACloudLinkSignInFallsBackToTheKernelsOwnLoopback()
+    {
+        var brain = new BrainId("linear-local");
+        var broker = new FakeIntegrationCloudBroker { Available = false };
+        await using var os = CreateOs(new FakeLinearApi(), broker);
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        Assert.Null(await os.Get<ILinearWorkspace>(new NeuronId(brain, "linear", "connection/linear/main")).BeginSignIn(Ct));
+        Assert.Empty(broker.PendingSignIns);
+    }
+
+    [Fact]
+    public void WebhookPayloadNeedsLinearsSignatureAFreshTimestampAndAFollowedType()
+    {
+        const string secret = "linear-webhook-signing-secret";
+        var body = Encoding.UTF8.GetBytes("""{"action":"create","type":"Comment","organizationId":"org-1","webhookTimestamp":1764504000000,"url":"https://linear.app/c","data":{"id":"c-1","issueId":"i-1","user":{"name":"Bob"},"issue":{"id":"i-1","identifier":"ENG-1"}}}""");
+        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body));
+        Assert.True(WebhookSignature.Holds(WebhookScheme.Linear, signature, body, WebhookSignature.SecretBytes(secret)));
+        Assert.False(WebhookSignature.Holds(WebhookScheme.Linear, signature, body, WebhookSignature.SecretBytes("another-secret-value")));
+        Assert.False(WebhookSignature.Holds(WebhookScheme.Linear, "zz", body, WebhookSignature.SecretBytes(secret)));
+
+        using var doc = JsonDocument.Parse(body);
+        Assert.True(LinearWebhookPayload.Fresh(doc.RootElement, DateTimeOffset.FromUnixTimeMilliseconds(1764504030000)));
+        Assert.False(LinearWebhookPayload.Fresh(doc.RootElement, DateTimeOffset.FromUnixTimeMilliseconds(1764504061000)));
+
+        var parsed = LinearWebhookPayload.Parse("del", doc.RootElement);
+        Assert.NotNull(parsed);
+        Assert.Equal(("Comment", "c-1", "i-1", "ENG-1", "Bob"), (parsed!.Type, parsed.CommentId, parsed.IssueId, parsed.Identifier, parsed.CommentAuthor));
+
+        using var project = JsonDocument.Parse("""{"action":"update","type":"Project","organizationId":"org-1","data":{"id":"p"}}""");
+        Assert.Null(LinearWebhookPayload.Parse("del", project.RootElement));
+    }
+
+    private static LinearIssueSnapshot Issue(string id, string identifier, DateTimeOffset updated, DateTimeOffset? created = null)
+        => new(id, identifier, $"Title {identifier}", $"https://linear.app/acme/issue/{identifier}", "Todo", null, "ENG", updated, 0, created ?? updated.AddDays(-10));
+
+    private static TestOS CreateOs(FakeLinearApi api, FakeIntegrationCloudBroker? broker)
+    {
+        RecordingMcp.ConnectCalls.Clear();
+        TestOS? osRef = null;
+        var services = new ServiceCollection();
+        services.AddSingleton<ILinearApi>(api);
+        services.AddSingleton<ISecretSealer>(new PlainSealer());
+        services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([LinearModule.Connector]);
+        services.AddSingleton<IOptions<LinearOptions>>(Options.Create(new LinearOptions()));
+        services.AddSingleton(new PublicIngress(PublicUrl));
+        services.AddSingleton<INeuronProxies>(new Proxies(() => osRef!));
+        services.AddSingleton(_ => osRef!.Edge);
+        if (broker is not null) { services.AddSingleton<IIntegrationCloudBroker>(broker); }
+        var os = TestOS.Local(o => o.Services = services.BuildServiceProvider());
+        os.Register<LinearWorkspaceNeuron>()
+            .Register<LinearHookIndex>()
+            .Register<RecordingMcp>()
+            .Register<ConnectionCatalogNeuron>();
+        osRef = os;
+        return os;
+    }
+
+    private sealed class Proxies(Func<TestOS> os) : INeuronProxies
+    {
+        public T Get<T>(NeuronId id) where T : class => os().Get<T>(id);
+    }
+
+    private sealed class PlainSealer : ISecretSealer
+    {
+        public SealedSecret Seal(string name, string plaintext) => new() { KeyId = "k", Cipher = "x" + Convert.ToBase64String(Encoding.UTF8.GetBytes(plaintext)) };
+        public string Open(SealedSecret secret) => Encoding.UTF8.GetString(Convert.FromBase64String(secret.Cipher[1..]));
+    }
+
+    private sealed class FakeLinearApi : ILinearApi
+    {
+        private int _next;
+
+        public LinearIssueSnapshot[] Issues { get; set; } = [];
+        public LinearComment[] Comments { get; set; } = [];
+        public DateTimeOffset? LastIssuesSince { get; private set; }
+        public int IssueQueries { get; private set; }
+        public bool AllowWebhooks { get; set; } = true;
+        public Dictionary<string, (Uri Url, string Secret)> Webhooks { get; } = new(StringComparer.Ordinal);
+
+        public Task<LinearIdentity> ReadIdentityAsync(string token, CancellationToken ct)
+            => token == ApiKey ? Task.FromResult(new LinearIdentity(Org, "Acme", "acme", "Ada")) : throw new LinearAccessDeniedException("refused");
+
+        public Task<LinearIssueSnapshot[]> ListIssuesUpdatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct)
+        {
+            LastIssuesSince = since;
+            IssueQueries++;
+            return Task.FromResult(Issues.Where(i => i.UpdatedAt > since).ToArray());
+        }
+
+        public Task<LinearComment[]> ListCommentsCreatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct)
+            => Task.FromResult(Comments.Where(c => c.CreatedAt > since).ToArray());
+
+        public Task<string?> CreateWebhookAsync(string token, Uri url, string secret, CancellationToken ct)
+        {
+            if (!AllowWebhooks) { return Task.FromResult<string?>(null); }
+            var id = $"wh-{++_next}";
+            Webhooks[id] = (url, secret);
+            return Task.FromResult<string?>(id);
+        }
+
+        public Task<bool> UpdateWebhookAsync(string token, string webhookId, Uri url, string secret, CancellationToken ct)
+        {
+            if (!Webhooks.ContainsKey(webhookId)) { return Task.FromResult(false); }
+            Webhooks[webhookId] = (url, secret);
+            return Task.FromResult(true);
+        }
+
+        public Task DeleteWebhookAsync(string token, string webhookId, CancellationToken ct)
+        {
+            Webhooks.Remove(webhookId);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Neuron("mcp")]
+    public sealed class RecordingMcp : Neuron, IConnection
+    {
+        public static List<(string Method, string Payload)> ConnectCalls { get; } = [];
+        public Task<ConnectionView> Read() => Task.FromResult(new ConnectionView("mcp", "linear", "bearer-token", ConnectionStatus.Connected, null, null, null, null));
+        public Task<ConnectionView> Connect(string authMethodId, string value) { ConnectCalls.Add((authMethodId, value)); return Read(); }
+        public Task<ConnectionView> Probe() => Read();
+        public Task Disconnect() => Task.CompletedTask;
+        public Task ShareInto(string brainId, string app) => Task.CompletedTask;
+        public Task UnshareFrom(string brainId, string app) => Task.CompletedTask;
+        public Task<bool> IsSharedInto(string brainId, string app) => Task.FromResult(false);
+        public Task ShareWith(string principalId) => Task.CompletedTask;
+        public Task UnshareWith(string principalId) => Task.CompletedTask;
+        public Task<bool> IsSharedWith(string principalId) => Task.FromResult(false);
+        public Task<ConnectionView> Adopt(string authMethodId, string? account) => Read();
+        public Task<Dictionary<string, SealedSecret>> ExportFor(string brainId) => Task.FromResult(new Dictionary<string, SealedSecret>(StringComparer.Ordinal));
+        public Task<ConnectionView> Import(string authMethodId, string? account, Dictionary<string, SealedSecret> secrets, ConnectionStatus status, string? detail) => Read();
+    }
+}

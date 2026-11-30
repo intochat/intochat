@@ -1,0 +1,479 @@
+using System.Globalization;
+using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
+using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Integrations;
+using IntoChat.OS.Modules.Linear.Signals;
+using IntoChat.OS.Modules.Linear.Webhook;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace IntoChat.OS.Modules.Linear;
+
+// One delivery to a workspace connection's hook, with Linear-Signature for the connection's own secret.
+[GenerateSerializer, Alias("linear.hook-delivery")]
+internal sealed record LinearHookDelivery(
+    [property: Id(0)] string Hook,
+    [property: Id(1)] string DeliveryId,
+    [property: Id(2)] byte[] Body,
+    [property: Id(3)] string? Signature);
+
+// Reached only by the Linear module acting as itself: the hooks route and the hooks refresher.
+[DigitalBrain.Contracts.NeuronAlias("linear.inbound"), DigitalBrain.Contracts.DefaultNeuronType(LinearModule.ManifestName)]
+internal interface ILinearInbound
+{
+    // A delivery to this connection's hook: checked against its own sealed secret and freshness, deduped and applied.
+    Task<WebhookOutcome> AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken = default);
+
+    // Registers the hook under the current public URL (again when force is set or the URL changed), then catches up once.
+    Task RefreshHook(bool force);
+}
+
+// One Linear workspace, keyed {brain}/connection/linear/{id}. Signs in with OAuth (PKCE, actor=app, so writes through the
+// Linear MCP tools act as the IntoChat app): brokered by IntoChat Cloud on a linked desktop, otherwise on this kernel's own
+// callback; or with a personal API key. Observes issues and comments through an organization webhook it creates for its own
+// hook and secret, and catches up once with a since-query after a start, a reconnect or a new hook. Nothing polls.
+[DigitalBrain.Neurons.Neuron(LinearModule.ManifestName, State = "linear")]
+internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceState>, ILinearWorkspace, ILinearInbound
+{
+    internal const string SignInTimerName = "linear.sign-in";
+    internal const string HookSecretName = "hook";
+    internal const string VerifierSecretName = "oauth-verifier";
+    internal const int MaxIssues = 256;
+    internal const int MaxProcessedDeliveries = 512;
+    // The first sync loads what changed recently without announcing it.
+    internal static readonly TimeSpan SeedWindow = TimeSpan.FromDays(7);
+    // While a brokered sign-in is pending, the connection asks the cloud whether the browser came back this often, and only
+    // until the sign-in lapses (ten minutes at most). It is the one wait on a person, not a poll of Linear's data.
+    internal static readonly TimeSpan SignInCheck = TimeSpan.FromSeconds(3);
+    internal static readonly TimeSpan LongestSignIn = TimeSpan.FromMinutes(10);
+
+    private readonly ILinearApi _api;
+
+    public LinearWorkspaceNeuron(ILinearApi api) => _api = api;
+
+    private LinearOptions Options => (ServiceProvider?.GetService(typeof(IOptions<LinearOptions>)) as IOptions<LinearOptions>)?.Value ?? new LinearOptions();
+
+    private IIntegrationCloudBroker? Broker => ServiceProvider?.GetService(typeof(IIntegrationCloudBroker)) as IIntegrationCloudBroker;
+
+    private string SubjectOf(string issueId) => $"linear:{Snapshot.OrganizationId}:issue:{issueId}";
+
+    protected override Task Activated(CancellationToken cancellationToken)
+    {
+        if (Snapshot.PendingSignInState is not null) { Context.Timers.Start(SignInTimerName, SignInCheck, SignInCheck); }
+        return Task.CompletedTask;
+    }
+
+    protected override Task OnDeactivate(DeactivationCause cause, CancellationToken cancellationToken)
+    {
+        Context.Timers.Stop(SignInTimerName);
+        return base.OnDeactivate(cause, cancellationToken);
+    }
+
+    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
+    {
+        if (string.Equals(name, SignInTimerName, StringComparison.Ordinal))
+        {
+            await TryCompleteSignInAsync(cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        await base.OnReminder(name, cancellationToken).ConfigureAwait(true);
+    }
+
+    // An OAuth grant proves the workspace at once; an API key is proved in OnConnectedAsync.
+    protected override async Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant)
+    {
+        var identity = await _api.ReadIdentityAsync(grant.AccessToken, CancellationToken.None).ConfigureAwait(true);
+        await SaveQuietly(WithIdentity(identity)).ConfigureAwait(true);
+        return grant;
+    }
+
+    protected override async Task OnConnectedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Snapshot.OrganizationId))
+        {
+            try
+            {
+                var identity = await UseCredentialAsync((credential, ct) => _api.ReadIdentityAsync(credential.Value, ct), CancellationToken.None).ConfigureAwait(true);
+                await SaveQuietly(WithIdentity(identity)).ConfigureAwait(true);
+            }
+            catch (Exception error) when (error is LinearAccessDeniedException or HttpRequestException or JsonException or KeyNotFoundException)
+            {
+                await SaveQuietly(Snapshot with { Secrets = new Dictionary<string, SealedSecret>(StringComparer.Ordinal) }).ConfigureAwait(true);
+                await MarkFailing(error is LinearAccessDeniedException ? error.Message : "Linear could not be reached to confirm the workspace.").ConfigureAwait(true);
+                return;
+            }
+        }
+
+        await LinearMcpSync.SyncAsync(Id.Brain, Options.McpUrl, UseCredentialAsync, Get<IConnection>, GetLogger()).ConfigureAwait(true);
+        await RefreshHookAsync(force: true).ConfigureAwait(true);
+    }
+
+    public Task RefreshHook(bool force)
+    {
+        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: LinearModule.ManifestName }))
+        { throw new UnauthorizedAccessException($"Only the platform refreshes the hook of connection linear/{Key.Connection}."); }
+        return RefreshHookAsync(force);
+    }
+
+    // Keeps the organization webhook pointed at this kernel's public URL, then catches up once with a since-query.
+    private async Task RefreshHookAsync(bool force)
+    {
+        if (Snapshot.Status != ConnectionStatus.Connected || Snapshot.OrganizationId.Length == 0) { return; }
+        try
+        {
+            if (ServiceProvider?.GetService(typeof(PublicIngress)) is PublicIngress ingress)
+            {
+                await EnsureHookIdAsync().ConfigureAwait(true);
+                ingress.Demand();
+                if (ingress.BaseUrl is { } baseUrl)
+                {
+                    var url = WebhookRoutes.UrlFor(baseUrl, LinearModule.ManifestName, Snapshot.HookId!);
+                    if (force || !string.Equals(Snapshot.HookUrl, url.AbsoluteUri, StringComparison.Ordinal))
+                    {
+                        await RegisterHookAsync(url).ConfigureAwait(true);
+                    }
+                }
+            }
+
+            await CatchUpAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (LinearAccessDeniedException error) { await MarkExpired(error.Message).ConfigureAwait(true); }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            GetLogger().LogWarning(error, "Refreshing the hook of {ConnectionKey} failed; the next start or URL change tries again.", FullKey);
+        }
+    }
+
+    private async Task EnsureHookIdAsync()
+    {
+        if (Snapshot.HookId is { Length: > 0 } && Snapshot.Secrets.ContainsKey(HookSecretName)) { return; }
+        var hook = WebhookRoutes.NewHook();
+        var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal)
+        {
+            [HookSecretName] = await SealSecretAsync(HookSecretName, WebhookRoutes.NewSecret()).ConfigureAwait(true),
+        };
+        await SaveQuietly(Snapshot with { Secrets = secrets, HookId = hook, HookUrl = null }).ConfigureAwait(true);
+        await LinearHookIndex.AddHookAsync(ServiceProvider, FullKey, hook).ConfigureAwait(true);
+    }
+
+    private async Task RegisterHookAsync(Uri url)
+    {
+        var secret = await OpenSecretAsync(Snapshot.Secrets[HookSecretName]).ConfigureAwait(true);
+        var webhookId = await UseCredentialAsync<string?>(async (credential, ct) =>
+            Snapshot.WebhookId is { } existing && await _api.UpdateWebhookAsync(credential.Value, existing, url, secret, ct).ConfigureAwait(true)
+                ? existing
+                : await _api.CreateWebhookAsync(credential.Value, url, secret, ct).ConfigureAwait(true),
+            CancellationToken.None).ConfigureAwait(true);
+        if (webhookId is null)
+        {
+            GetLogger().LogWarning("Linear refused a webhook for {ConnectionKey}: live updates need a workspace admin's sign-in.", FullKey);
+        }
+
+        await SaveQuietly(Snapshot with { WebhookId = webhookId, HookUrl = webhookId is null ? null : url.AbsoluteUri }).ConfigureAwait(true);
+    }
+
+    public async Task<string?> BeginSignIn(CancellationToken cancellationToken = default)
+    {
+        RequireOwnBrain();
+        if (!string.Equals(Options.SignIn, LinearOptions.CloudBrokerSignIn, StringComparison.Ordinal)
+            || Broker is not { } broker || !await broker.IsAvailableAsync(cancellationToken).ConfigureAwait(true))
+        {
+            return null;
+        }
+
+        var verifier = System.Buffers.Text.Base64Url.EncodeToString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var challenge = System.Buffers.Text.Base64Url.EncodeToString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
+        var scopes = LinearModule.Connector.OAuthMethods[0].Scopes;
+        var start = await broker.StartOAuthAsync(LinearModule.ManifestName, new BrokerOAuthStartRequest(challenge, "S256", scopes), cancellationToken).ConfigureAwait(true);
+        var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal)
+        {
+            [VerifierSecretName] = await SealSecretAsync(VerifierSecretName, verifier).ConfigureAwait(true),
+        };
+        var now = Context.Time.GetUtcNow();
+        var lapses = start.ExpiresAt > now && start.ExpiresAt < now + LongestSignIn ? start.ExpiresAt : now + LongestSignIn;
+        await SaveQuietly(Snapshot with { Secrets = secrets, PendingSignInState = start.State, PendingSignInExpiresAt = lapses }).ConfigureAwait(true);
+        Context.Timers.Start(SignInTimerName, SignInCheck, SignInCheck);
+        return start.AuthorizeUrl;
+    }
+
+    // The browser finished at the cloud: exchange the held verifier for the tokens and connect. Until then the cloud answers
+    // "not yet"; after the sign-in lapses the connection forgets it.
+    internal async Task<bool> TryCompleteSignInAsync(CancellationToken cancellationToken)
+    {
+        if (Snapshot.PendingSignInState is not { } state || !Snapshot.Secrets.TryGetValue(VerifierSecretName, out var sealedVerifier) || Broker is not { } broker)
+        {
+            Context.Timers.Stop(SignInTimerName);
+            return false;
+        }
+
+        if (Snapshot.PendingSignInExpiresAt is not { } lapses || Context.Time.GetUtcNow() >= lapses)
+        {
+            await ForgetSignInAsync().ConfigureAwait(true);
+            return false;
+        }
+
+        BrokerTokens? tokens;
+        try
+        {
+            var verifier = await OpenSecretAsync(sealedVerifier).ConfigureAwait(true);
+            tokens = await broker.CompleteOAuthAsync(LinearModule.ManifestName, new BrokerOAuthCompleteRequest(state, verifier), cancellationToken).ConfigureAwait(true);
+        }
+        catch (HttpRequestException error) when (error.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound)
+        {
+            GetLogger().LogWarning(error, "IntoChat Cloud refused the Linear sign-in of {ConnectionKey}; start it again.", FullKey);
+            await ForgetSignInAsync().ConfigureAwait(true);
+            return false;
+        }
+        catch (HttpRequestException) { return false; }
+
+        if (tokens is null) { return false; }
+        await ForgetSignInAsync().ConfigureAwait(true);
+        DateTimeOffset? expiresAt = tokens.ExpiresIn is > 0 ? Context.Time.GetUtcNow().AddSeconds(tokens.ExpiresIn.Value) : null;
+        await AcceptGrant(new OAuthGrant("oauth", tokens.AccessToken, tokens.RefreshToken, expiresAt, tokens.Scope ?? "", null, "{}")).ConfigureAwait(true);
+        return true;
+    }
+
+    private async Task ForgetSignInAsync()
+    {
+        Context.Timers.Stop(SignInTimerName);
+        var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal);
+        secrets.Remove(VerifierSecretName);
+        await SaveQuietly(Snapshot with { Secrets = secrets, PendingSignInState = null, PendingSignInExpiresAt = null }).ConfigureAwait(true);
+    }
+
+    // A desktop holds no Linear client secret: with a cloud link it refreshes through the broker, else as a public PKCE client.
+    protected override async Task<OAuthGrant> RefreshAsync(Credential credential, CancellationToken ct)
+    {
+        if (credential.Refresh is { } refresh && Broker is { } broker && await broker.IsAvailableAsync(ct).ConfigureAwait(true))
+        {
+            BrokerTokens token;
+            try { token = await broker.RefreshTokenAsync(LinearModule.ManifestName, refresh, ct).ConfigureAwait(true); }
+            // 400 is Linear refusing the refresh token; a 401 is the device link, not this connection, so it only retries later.
+            catch (HttpRequestException error) when (error.StatusCode is System.Net.HttpStatusCode.BadRequest)
+            { throw new OAuthTokenExchangeException(OAuthTokenFailure.ReconsentRequired); }
+            catch (HttpRequestException) { throw new OAuthTokenExchangeException(OAuthTokenFailure.Unavailable); }
+            DateTimeOffset? expiresAt = token.ExpiresIn is > 0 ? Context.Time.GetUtcNow().AddSeconds(token.ExpiresIn.Value) : null;
+            return new OAuthGrant(Snapshot.AuthMethodId, token.AccessToken, token.RefreshToken, expiresAt, token.Scope ?? "", null, "{}");
+        }
+
+        return await base.RefreshAsync(credential, ct).ConfigureAwait(true);
+    }
+
+    // A refreshed OAuth token re-binds the Linear MCP connection, so it never holds a lapsed bearer.
+    protected override Task OnCredentialRotatedAsync()
+        => LinearMcpSync.SyncAsync(Id.Brain, Options.McpUrl, UseCredentialAsync, Get<IConnection>, GetLogger());
+
+    protected override async Task OnDisconnectedAsync()
+    {
+        Context.Timers.Stop(SignInTimerName);
+        if (Snapshot.WebhookId is { } webhookId)
+        {
+            try
+            {
+                await UseCredentialAsync<bool>(async (credential, ct) =>
+                {
+                    await _api.DeleteWebhookAsync(credential.Value, webhookId, ct).ConfigureAwait(true);
+                    return true;
+                }, CancellationToken.None).ConfigureAwait(true);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                GetLogger().LogWarning(error, "Deleting the Linear webhook of {ConnectionKey} failed; the hooks route no longer knows it.", FullKey);
+            }
+        }
+
+        if (Snapshot.HookId is { Length: > 0 } hook) { await LinearHookIndex.RemoveHookAsync(ServiceProvider, FullKey, hook).ConfigureAwait(true); }
+        var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal);
+        secrets.Remove(HookSecretName);
+        await SaveQuietly(Snapshot with { Secrets = secrets, HookId = null, HookUrl = null, WebhookId = null }).ConfigureAwait(true);
+        await LinearMcpSync.DisconnectIfLastAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, GetLogger()).ConfigureAwait(true);
+    }
+
+    protected override async Task<ConnectionProbeResult> ProbeAsync(Credential credential, CancellationToken ct)
+    {
+        try
+        {
+            var identity = await _api.ReadIdentityAsync(credential.Value, ct).ConfigureAwait(true);
+            return !string.IsNullOrWhiteSpace(Snapshot.OrganizationId) && identity.OrganizationId != Snapshot.OrganizationId
+                ? ConnectionProbeResult.Failing("The credential now belongs to another Linear workspace. Connect Linear again.")
+                : ConnectionProbeResult.Connected($"Connected to {identity.OrganizationName}.");
+        }
+        catch (LinearAccessDeniedException error) { return ConnectionProbeResult.Expired(error.Message); }
+    }
+
+    public async Task<WebhookOutcome> AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(delivery);
+        RequireOwnBrain();
+        if (Snapshot.Status != ConnectionStatus.Connected || !string.Equals(delivery.Hook, Snapshot.HookId, StringComparison.Ordinal)
+            || !Snapshot.Secrets.TryGetValue(HookSecretName, out var sealedSecret))
+        {
+            return WebhookOutcome.Unknown;
+        }
+
+        var secret = await OpenSecretAsync(sealedSecret).ConfigureAwait(true);
+        if (!WebhookSignature.Holds(WebhookScheme.Linear, delivery.Signature, delivery.Body, WebhookSignature.SecretBytes(secret)))
+        {
+            return WebhookOutcome.Refused;
+        }
+
+        LinearWebhookEvent? receipt;
+        try
+        {
+            using var document = JsonDocument.Parse(delivery.Body, new JsonDocumentOptions { MaxDepth = 32 });
+            if (!LinearWebhookPayload.Fresh(document.RootElement, Context.Time.GetUtcNow())) { return WebhookOutcome.Refused; }
+            receipt = LinearWebhookPayload.Parse(delivery.DeliveryId, document.RootElement);
+        }
+        catch (JsonException) { return WebhookOutcome.BadRequest; }
+
+        if (receipt is null) { return WebhookOutcome.Ignored; }
+        try
+        {
+            return await AcceptLinearEvent(receipt).ConfigureAwait(true) ? WebhookOutcome.Accepted : WebhookOutcome.Duplicate;
+        }
+        catch (UnauthorizedAccessException) { return WebhookOutcome.Refused; }
+    }
+
+    internal async Task<bool> AcceptLinearEvent(LinearWebhookEvent receipt)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(receipt.Delivery);
+        if (Snapshot.Status != ConnectionStatus.Connected) { return false; }
+        if (!string.Equals(receipt.OrganizationId, Snapshot.OrganizationId, StringComparison.Ordinal))
+        { throw new UnauthorizedAccessException($"The delivery does not address connection linear/{Key.Connection}."); }
+        if (Snapshot.ProcessedDeliveries.Contains(receipt.Delivery, StringComparer.Ordinal)) { return false; }
+
+        var deliveries = Snapshot.ProcessedDeliveries.Append(receipt.Delivery).TakeLast(MaxProcessedDeliveries).ToArray();
+        var now = Context.Time.GetUtcNow();
+        var (issues, signal) = Apply(Snapshot.Issues, receipt, now);
+        await SaveQuietly(Snapshot with { Issues = issues, ProcessedDeliveries = deliveries, LastWebhookAt = now }).ConfigureAwait(true);
+        if (signal is not null) { await PublishAsync(signal).ConfigureAwait(true); }
+        return true;
+    }
+
+    public Task<LinearWorkspaceView> ReadWorkspace() => Task.FromResult(View());
+
+    public Task<LinearIssueSnapshot[]> ReadIssues()
+    {
+        RequireOwnBrain();
+        return Task.FromResult(Snapshot.Status == ConnectionStatus.Connected ? Snapshot.Issues : []);
+    }
+
+    public async Task<LinearWorkspaceView> Sync(CancellationToken cancellationToken = default)
+    {
+        RequireOwnBrain();
+        if (Snapshot.Status != ConnectionStatus.Connected) { throw new InvalidOperationException("Connect Linear before syncing it."); }
+        await CatchUpAsync(cancellationToken).ConfigureAwait(true);
+        return View();
+    }
+
+    // One-shot since-query (Linear has no redelivery): what changed since the last delivery or catch-up, through the same
+    // reducer. It runs after a start, a reconnect, a new hook or a person's Sync, never on a timer.
+    internal async Task CatchUpAsync(CancellationToken cancellationToken)
+    {
+        if (Snapshot.Status != ConnectionStatus.Connected || Snapshot.OrganizationId.Length == 0) { return; }
+        var now = Context.Time.GetUtcNow();
+        var seeding = Snapshot.IssuesSyncedAt is null;
+        var issuesSince = Snapshot.IssuesSyncedAt ?? now - SeedWindow;
+        var commentsSince = Snapshot.CommentsSyncedAt ?? now;
+        var (issues, comments) = await UseCredentialAsync(async (credential, ct) =>
+            (await _api.ListIssuesUpdatedSinceAsync(credential.Value, issuesSince, ct).ConfigureAwait(true),
+             seeding ? [] : await _api.ListCommentsCreatedSinceAsync(credential.Value, commentsSince, ct).ConfigureAwait(true)),
+            cancellationToken).ConfigureAwait(true);
+
+        var observed = Snapshot.Issues;
+        var signals = new List<Signal>();
+        foreach (var issue in issues.OrderBy(static issue => issue.UpdatedAt))
+        {
+            var previous = observed.FirstOrDefault(known => known.Id == issue.Id);
+            if (previous is not null && previous.UpdatedAt >= issue.UpdatedAt) { continue; }
+            observed = Upsert(observed, issue);
+            if (!seeding)
+            {
+                var action = previous is null && issue.CreatedAt is { } created && created > issuesSince ? "create" : "update";
+                signals.Add(IssueSignal(issue, action));
+            }
+        }
+
+        if (!seeding)
+        {
+            signals.AddRange(comments.OrderBy(static comment => comment.CreatedAt).Select(comment =>
+                (Signal)new LinearCommentAdded(comment.Id, comment.IssueId, comment.Identifier, comment.Author, SubjectOf(comment.IssueId), comment.Url)));
+        }
+
+        // The cursors advance to what Linear reported, never to this clock, so an update stamped slightly behind is not lost.
+        var issuesCursor = issues.Length == 0 ? (seeding ? now : issuesSince) : issues.Max(static issue => issue.UpdatedAt);
+        var commentsCursor = comments.Length == 0 ? commentsSince : comments.Max(static comment => comment.CreatedAt);
+        await SaveQuietly(Snapshot with { Issues = observed, IssuesSyncedAt = issuesCursor, CommentsSyncedAt = commentsCursor }).ConfigureAwait(true);
+        foreach (var signal in signals) { await PublishAsync(signal).ConfigureAwait(true); }
+    }
+
+    internal (LinearIssueSnapshot[] Issues, Signal? Signal) Apply(LinearIssueSnapshot[] issues, LinearWebhookEvent receipt, DateTimeOffset now)
+    {
+        if (receipt.Type == "Comment")
+        {
+            return receipt.Action == "create" && receipt.CommentId is { } commentId && receipt.IssueId is { } commented
+                ? (issues, new LinearCommentAdded(commentId, commented, receipt.Identifier ?? issues.FirstOrDefault(i => i.Id == commented)?.Identifier ?? "",
+                    receipt.CommentAuthor ?? "", SubjectOf(commented), receipt.Url ?? ""))
+                : (issues, null);
+        }
+
+        if (receipt.Type != "Issue" || receipt.IssueId is not { } issueId) { return (issues, null); }
+        if (receipt.Action == "remove")
+        {
+            var removed = issues.FirstOrDefault(i => i.Id == issueId);
+            return ([.. issues.Where(i => i.Id != issueId)], IssueSignal(removed ?? new LinearIssueSnapshot(issueId, receipt.Identifier ?? "", receipt.Title ?? "", receipt.Url ?? "", receipt.State ?? "", null, receipt.Team, now), "remove"));
+        }
+
+        var snapshot = new LinearIssueSnapshot(issueId, receipt.Identifier ?? "", receipt.Title ?? "", receipt.Url ?? "", receipt.State ?? "",
+            receipt.Assignee, receipt.Team, receipt.UpdatedAt ?? now, receipt.Priority);
+        return (Upsert(issues, snapshot), IssueSignal(snapshot, receipt.Action));
+    }
+
+    private LinearIssueChanged IssueSignal(LinearIssueSnapshot issue, string action)
+        => new(issue.Id, issue.Identifier, action, issue.UpdatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
+            SubjectOf(issue.Id), issue.Title, issue.Url, issue.State, issue.Assignee, issue.Team);
+
+    // The newest MaxIssues issues by update time.
+    private static LinearIssueSnapshot[] Upsert(LinearIssueSnapshot[] issues, LinearIssueSnapshot issue)
+        => [.. issues.Where(known => known.Id != issue.Id).Append(issue).OrderByDescending(static known => known.UpdatedAt).Take(MaxIssues)];
+
+    private LinearWorkspaceState WithIdentity(LinearIdentity identity)
+    {
+        var changed = !string.Equals(identity.OrganizationId, Snapshot.OrganizationId, StringComparison.Ordinal);
+        var basis = changed ? Snapshot with { Issues = [], ProcessedDeliveries = [], IssuesSyncedAt = null, CommentsSyncedAt = null, LastWebhookAt = null } : Snapshot;
+        return basis with
+        {
+            OrganizationId = identity.OrganizationId,
+            OrganizationName = identity.OrganizationName,
+            UrlKey = identity.UrlKey,
+            ViewerName = identity.ViewerName,
+            Account = identity.OrganizationName,
+        };
+    }
+
+    private LinearWorkspaceView View() => new(
+        Key.Connection,
+        Snapshot.Status == ConnectionStatus.Connected,
+        Snapshot.OrganizationName.Length > 0 ? Snapshot.OrganizationName : null,
+        Snapshot.UrlKey.Length > 0 ? Snapshot.UrlKey : null,
+        Snapshot.ViewerName.Length > 0 ? Snapshot.ViewerName : null,
+        Snapshot.Issues.Length,
+        Snapshot.IssuesSyncedAt,
+        Snapshot.LastWebhookAt);
+
+    private void RequireOwnBrain()
+    {
+        if (Context.Caller is not { } caller || (caller.Actor is not Actor.Kernel && caller.Brain.Value != Key.Brain))
+        { throw new UnauthorizedAccessException($"Only the owning brain reaches connection linear/{Key.Connection}."); }
+    }
+}

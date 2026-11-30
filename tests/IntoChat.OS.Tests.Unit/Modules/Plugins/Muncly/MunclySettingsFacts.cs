@@ -68,9 +68,9 @@ public sealed class MunclySettingsFacts
     public void ToggleToolKeepsAnAllowListOnlyWhileSomeToolIsOff()
     {
         string[] all = ["a", "b", "c"];
-        Assert.Equal(["a", "c"], MunclySettings.ToggleTool(all, null, "b", false) ?? []);
-        Assert.Null(MunclySettings.ToggleTool(all, ["a", "c"], "b", true));
-        Assert.Equal(["c"], MunclySettings.ToggleTool(all, ["a", "c"], "a", false) ?? []);
+        Assert.Equal(["a", "c"], McpAppSettings.ToggleTool(all, null, "b", false) ?? []);
+        Assert.Null(McpAppSettings.ToggleTool(all, ["a", "c"], "b", true));
+        Assert.Equal(["c"], McpAppSettings.ToggleTool(all, ["a", "c"], "a", false) ?? []);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class MunclySettingsFacts
     [InlineData("delete-record", "  ", "Delete record")]
     [InlineData("", null, "")]
     public void AToolReadsAsItsTitleOrItsNameInWords(string name, string? title, string expected)
-        => Assert.Equal(expected, MunclySettings.ToolLabel(new ToolDescriptor(name, title ?? "", "", """{"type":"object"}""", true)));
+        => Assert.Equal(expected, McpAppSettings.ToolLabel(new ToolDescriptor(name, title ?? "", "", """{"type":"object"}""", true)));
 
     // Settings, with Muncly's page over a connection that offers its three recorded tools.
     private static TestOS MunclyOs() => TestOS.Local()
