@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using System.Text.Json;
 using DigitalBrain.Capabilities.Connections.Integrations;
+using DigitalBrain.Flows;
+using DigitalBrain.Testing;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.AI;
@@ -17,10 +20,10 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Tests.E2E.Loop;
 
 /// <summary>
-/// Live real-model coding journey proving empirically that <see cref="NativeSliceWorker"/>
-/// routed through the real <see cref="ModelCatalog"/>, <see cref="IModelInference"/>,
-/// <see cref="OllamaRuntime"/> (<c>http://localhost:11434</c>, Think role <c>qwen2.5-coder:14b</c>, no cloud key),
-/// and <see cref="WorktreeRoslynAnalyzer"/> can diagnose and fix a failing C# test in a 3-file fixture repository.
+/// Live real-model coding journey proving empirically that an <see cref="EngineerFlow"/> run whose <c>@engineer</c> seat answers on
+/// the real Think model, routed through the real <see cref="ModelCatalog"/>, <see cref="IModelInference"/> and
+/// <see cref="OllamaRuntime"/> (<c>http://localhost:11434</c>, <c>qwen2.5-coder:14b</c>, no cloud key), diagnoses and fixes a
+/// failing C# test in a 3-file fixture repository through the workbench and worktree tools, and reaches <c>approval-gate</c>.
 /// </summary>
 [Trait("needs", "model")]
 public sealed class RealModelCoderJourney(ITestOutputHelper output)
@@ -28,10 +31,13 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
     private const string OllamaEndpoint = "http://127.0.0.1:11434";
     private const string ExpectedThinkModel = "qwen2.5-coder:14b";
 
+    // The seat's own budget (EngineerSpecialist's 30-minute turn timeout); a real local model is slow.
+    private static readonly TimeSpan SeatBudget = TimeSpan.FromMinutes(30);
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task NativeSliceWorkerWithRealOllamaThinkModelFixesFailingCalculatorTest()
+    public async Task EngineerSeatOnRealOllamaThinkModelFixesFailingCalculatorTest()
     {
         var fixtureDir = Path.Combine(
             Path.GetTempPath(),
@@ -42,14 +48,29 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
         {
             SeedThreeFileFixtureRepository(fixtureDir);
 
-            // 1. Prove the defect is real before calling NativeSliceWorker.
+            // 1. Prove the defect is real before the run starts.
             var before = await RunFixtureTestsAsync(fixtureDir, Ct);
             Assert.NotEqual(0, before.ExitCode);
             Assert.Contains("FAIL: Calculator.Add(2, 3) expected 5 but got -1.", before.StdErr, StringComparison.Ordinal);
             output.WriteLine($"[Before] Fixture exit={before.ExitCode}: {before.StdErr.Trim()}");
 
-            // 2. Wire real OllamaRuntime (http://localhost:11434) + ModelCatalog + InferenceService
-            //    + WorktreeRoslynAnalyzer + NativeSliceWorker with NO cloud API keys.
+            // 2. The fixture is a LocalOnly git repository; a real flow.engineer run on it seats @engineer on the real Ollama Think
+            //    model through the AI module, with NO cloud API keys. The fixture's own `dotnet run` is the build-and-test gate.
+            RunGit(fixtureDir, ["init", "--initial-branch=main"]);
+            RunGit(fixtureDir, ["config", "user.name", "Coder Journey"]);
+            RunGit(fixtureDir, ["config", "user.email", "coder@example.test"]);
+            File.WriteAllText(Path.Combine(fixtureDir, ".gitignore"), "bin/\nobj/\n");
+            RunGit(fixtureDir, ["add", "."]);
+            RunGit(fixtureDir, ["commit", "-m", "Calculator fixture with a seeded Add defect"]);
+            var beforeSha = RunGit(fixtureDir, ["rev-parse", "refs/heads/main"]).Trim();
+
+            var workTree = new WorkTreeService(options: new WorkTreeOptions
+            {
+                HomeDirectory = Path.Combine(fixtureDir + "-worktrees"),
+                VerifyFormatting = false,
+            });
+            workTree.RegisterRepository(new RegisteredRepository(Id: "fixture-calc", LocalPath: fixtureDir, DefaultBaseBranch: "main", LocalOnly: true));
+
             var devicesSection = ModuleConfiguration.ModuleOptionsSection("devices");
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
@@ -67,6 +88,8 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
             services.AddSingleton<IConfiguration>(configuration);
             services.AddSingleton<IModuleIntegrations<AIModule>>(new UnconfiguredAiIntegrations());
             services.AddSingleton<IWorktreeRoslyn>(new WorktreeRoslynAnalyzer());
+            services.AddSingleton<IWorkTree>(workTree);
+            services.AddSingleton<IWorkspaceSandbox>(new FixtureTestsSandbox());
 
             DevicesModule.ConfigureServices(services, configuration);
             AIModule.ConfigureServices(services, configuration);
@@ -98,56 +121,79 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
             Assert.Equal(AiProvider.Ollama, resolved.Provider);
             Assert.Equal(ExpectedThinkModel, resolved.Model);
 
-            var coder = provider.GetRequiredService<NativeSliceWorker>();
-
-            var lease = new WorkTreeLease(
-                RunId: "real-model-6-3",
-                RepositoryId: "fixture-calc",
-                SourceRepoPath: fixtureDir,
-                TreePath: fixtureDir,
-                RealGitDirPath: fixtureDir,
-                GitPointerSha256Hex: new string('0', 64),
-                BaseBranch: "main",
-                BaseCommitSha: new string('a', 40),
-                BranchName: "ino/fix-calculator-add",
-                GitHubRepo: "intochat/fixture-calc");
+            await using var os = TestOS.Local(o => o.Services = provider);
+            var brain = new DigitalBrain.BrainId($"real-coder-{Guid.NewGuid():N}");
+            using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain, conversation: null));
+            os.Register(typeof(AIModule).Assembly);
+            os.RegisterCatalog();
+            os.Register(typeof(IntoChat.OS.Modules.Runs.RunsModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.Authoring.AuthoringModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule).Assembly);
+            os.Register(typeof(IntoChat.OS.Modules.Microsoft.Roslyn.RoslynModule).Assembly);
 
             var goal =
                 "Fix the failing test in Calculator.cs so that Calculator.Add(a, b) returns the sum of a and b. " +
                 "Do not modify CalculatorTests.cs. " +
                 $"Current test failure:\n{before.StdErr.Trim()}";
 
-            // 3. Execute real NativeSliceWorker against local Ollama qwen2.5-coder:14b.
+            // 3. Run the real @engineer seat against local Ollama qwen2.5-coder:14b until the run waits at approval-gate.
+            var runs = os.Get<IEngineerRuns>(IEngineerRuns.Key(brain.Value));
             var sw = Stopwatch.StartNew();
-            var edit = await coder.EditAsync(SliceFor(lease, goal), Ct);
+            var started = await runs.StartEngineerRun(
+                new EngineerDelegationRequest(RepoSlug: "fixture-calc", Goal: goal, ParallelInstances: 1, Backend: "LocalGit", RunId: "real-model-6-3"),
+                Ct);
+            Assert.True(started.Ok, started.SummaryText);
+            var waiting = await runs.InspectEngineerRun(started.FlowId, Ct);
+            while (sw.Elapsed < SeatBudget
+                && !(waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate")
+                && waiting.Status is not (FlowStatus.Failed or FlowStatus.Completed))
+            {
+                await os.Idle();
+                await Task.Delay(500, Ct);
+                waiting = await runs.InspectEngineerRun(started.FlowId, Ct);
+            }
+
             sw.Stop();
+            var candidate = Assert.Single(waiting.Instances);
 
             // 4. Log empirical metrics.
             output.WriteLine("=== RealModelCoderJourney Metrics ===");
-            output.WriteLine($"Model requested/resolved : {resolved.Model} (edit.ModelId={edit.ModelId})");
+            output.WriteLine($"Model requested/resolved : {resolved.Model}");
+            output.WriteLine($"Run                      : {waiting.Status} ({waiting.CurrentStage}): {waiting.SummaryText}");
             output.WriteLine($"Inference rounds         : {metrics.Rounds}");
             output.WriteLine($"Tool calls ({metrics.ToolCalls.Count})          : {string.Join(", ", metrics.ToolCalls)}");
             output.WriteLine($"Input tokens             : {metrics.InputTokens?.ToString() ?? "n/a"}");
             output.WriteLine($"Output tokens            : {metrics.OutputTokens?.ToString() ?? "n/a"}");
             output.WriteLine($"Total tokens             : {metrics.TotalTokens?.ToString() ?? "n/a"}");
             output.WriteLine($"Wall-clock time          : {sw.Elapsed.TotalSeconds:F2}s ({sw.ElapsedMilliseconds}ms)");
-            output.WriteLine($"Touched files            : {string.Join(", ", edit.TouchedFiles)}");
-            output.WriteLine($"Summary                  : {edit.Summary}");
+            output.WriteLine($"Changed files            : {string.Join(", ", candidate.ChangedFiles)}");
 
-            // 5. Assert coder succeeded and modified Calculator.cs.
-            Assert.Equal(ExpectedThinkModel, edit.ModelId);
-            Assert.Contains(edit.TouchedFiles, static f => string.Equals(f, "Calculator.cs", StringComparison.OrdinalIgnoreCase));
-            Assert.True(metrics.Rounds >= 1, "Expected at least one model inference round.");
-            Assert.True(metrics.ToolCalls.Count >= 1, "Expected at least one tool call.");
+            // 5. The seat fixed Calculator.cs, left the tests alone, and its head commit passed the build-and-test gate.
+            Assert.True(
+                waiting.Status == FlowStatus.Waiting && waiting.CurrentStage == "approval-gate",
+                $"Expected the real-model run to wait at approval-gate, got {waiting.Status} ({waiting.CurrentStage}): {waiting.SummaryText}");
+            Assert.Contains(candidate.ChangedFiles, static f => string.Equals(f, "Calculator.cs", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(candidate.ChangedFiles, static f => string.Equals(f, "CalculatorTests.cs", StringComparison.OrdinalIgnoreCase));
+            Assert.True(candidate.BuildSucceeded, candidate.FailureDetail);
+            Assert.NotEqual(beforeSha, candidate.CommitSha);
+            Assert.Equal(beforeSha, RunGit(fixtureDir, ["rev-parse", "refs/heads/main"]).Trim());
 
-            // 6. Re-run the fixture tests and assert they now PASS.
-            var after = await RunFixtureTestsAsync(fixtureDir, Ct);
+            // 6. Re-run the fixture tests in the candidate's worktree and assert they now PASS.
+            var head = await os.Get<IFlowStarter>(DigitalBrain.NeuronId.Parse(started.FlowId)).Head();
+            string treePath;
+            using (var headDoc = JsonDocument.Parse(head.InnerJson))
+            {
+                treePath = headDoc.RootElement.GetProperty("instances")[0].GetProperty("lease").GetProperty("treePath").GetString()!;
+            }
+
+            var after = await RunFixtureTestsAsync(treePath, Ct);
             output.WriteLine($"[After]  Fixture exit={after.ExitCode}: {after.StdOut.Trim()} {after.StdErr.Trim()}");
             Assert.Equal(0, after.ExitCode);
             Assert.Contains("PASS: all 3 Calculator.Add tests passed.", after.StdOut, StringComparison.Ordinal);
         }
         finally
         {
+            TryDeleteDirectory(fixtureDir + "-worktrees");
             TryDeleteDirectory(fixtureDir);
         }
     }
@@ -247,6 +293,11 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
         {
             if (Directory.Exists(path))
             {
+                foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                {
+                    try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+                }
+
                 Directory.Delete(path, recursive: true);
             }
         }
@@ -322,14 +373,55 @@ public sealed class RealModelCoderJourney(ITestOutputHelper output)
         }
     }
 
-    private static SliceWork SliceFor(WorkTreeLease lease, string goal) => new(
-        WorktreePath: lease.TreePath,
-        WorktreeId: lease.EffectiveLeaseId,
-        InstanceIndex: lease.InstanceIndex,
-        RepositoryId: lease.RepositoryId,
-        Slice: new EngineerTaskSlice("slice-1", goal, [], []),
-        AgentKey: "ino.slice-1",
-        Prompt: goal,
-        HydratedContext: string.Empty,
-        Policy: ChangePolicy.ForRepository(lease.RepositoryId));
+    // The fixture's build-and-test gate: `dotnet run` builds the candidate's worktree and runs its three checks.
+    private sealed class FixtureTestsSandbox : IWorkspaceSandbox
+    {
+        public WorkspaceSandboxKind Kind => WorkspaceSandboxKind.LocalSlot;
+
+        public async Task<EngineerBuildReport?> Build(string worktreePath, IReadOnlyList<string> changedFiles, CancellationToken ct)
+        {
+            var sw = Stopwatch.StartNew();
+            var (exitCode, stdOut, stdErr) = await RunFixtureTestsAsync(worktreePath, ct);
+            var passed = exitCode == 0;
+            return new EngineerBuildReport(
+                Succeeded: passed,
+                DotnetBuildPassed: passed || stdErr.Contains("FAIL:", StringComparison.Ordinal),
+                FlutterAnalyzePassed: true,
+                DotnetTestPassed: passed,
+                PassedTests: passed ? 3 : 0,
+                FailedTests: passed ? 0 : 1,
+                WarningCount: 0,
+                ErrorCount: passed ? 0 : 1,
+                Diagnostics: passed ? [] : [stdErr.Trim()],
+                DurationMs: sw.ElapsedMilliseconds,
+                Summary: passed ? stdOut.Trim() : $"exit={exitCode}: {stdErr.Trim()}");
+        }
+    }
+
+    private static string RunGit(string workingDirectory, IReadOnlyList<string> args)
+    {
+        var psi = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var arg in args)
+        {
+            psi.ArgumentList.Add(arg);
+        }
+
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start git.");
+        var stdout = proc.StandardOutput.ReadToEnd();
+        var stderr = proc.StandardError.ReadToEnd();
+        proc.WaitForExit();
+        if (proc.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git {string.Join(' ', args)} failed ({proc.ExitCode}): {stderr}\n{stdout}");
+        }
+
+        return stdout;
+    }
 }
