@@ -45,8 +45,14 @@ public sealed record Text(string Value) : Node
 }
 
 /// <summary>Compact status badge.</summary>
+/// <param name="Word">True to draw the status as an icon and a word, no pill (DESIGN.md §1.6: never a coloured dot); the tone picks the icon.</param>
 [ViewNode("badge")]
-public sealed record Badge(string Label, string Tone = "neutral", string? Icon = null) : Node;
+public sealed record Badge(
+    string Label,
+    string Tone = "neutral",
+    string? Icon = null,
+    [Showcase("""{"kind":"badge","label":"Connected","tone":"done","word":true}""")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Word = false) : Node;
 
 /// <summary>22px desktop tag pill with tabular figures and optional Lucide icon.</summary>
 [ViewNode("tagPill")]

@@ -255,12 +255,24 @@
         "name": "icon",
         "type": "String?",
         "default": null
+      },
+      {
+        "name": "word",
+        "type": "bool",
+        "default": false
       }
     ],
     "state": [],
     "commands": [],
     "signals": [],
-    "examples": []
+    "examples": [
+      {
+        "kind": "badge",
+        "label": "Connected",
+        "tone": "done",
+        "word": true
+      }
+    ]
   },
   {
     "kind": "brainScene",
@@ -3584,32 +3596,6 @@
     "commands": [],
     "signals": [],
     "examples": []
-  },
-  {
-    "kind": "statusWord",
-    "isNeuron": false,
-    "props": [
-      {
-        "name": "statusKind",
-        "type": "String",
-        "default": null
-      },
-      {
-        "name": "label",
-        "type": "String",
-        "default": null
-      }
-    ],
-    "state": [],
-    "commands": [],
-    "signals": [],
-    "examples": [
-      {
-        "kind": "statusWord",
-        "statusKind": "ok",
-        "label": "Connected"
-      }
-    ]
   },
   {
     "kind": "stepper",

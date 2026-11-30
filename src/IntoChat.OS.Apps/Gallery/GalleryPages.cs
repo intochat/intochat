@@ -157,7 +157,6 @@ public static class GalleryPages
         Node<SettingsSectionNode>("settingsSection"),
         Node<SettingRowNode>("settingRow"),
         Node<ThreadRowNode>("threadRow"),
-        Node<StatusWordNode>("statusWord"),
         Node<DigitalBrain.UI.Controls.CheckBoxView>("checkBoxView"),
         Node<DigitalBrain.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
         Node<DigitalBrain.UI.Controls.ExpanderView>("expanderView"),

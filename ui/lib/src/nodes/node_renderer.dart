@@ -172,7 +172,6 @@ abstract final class NodeRenderer {
       SettingsSectionNode() => renderSettingsSection(node, ctx),
       SettingRowNode() => renderSettingRow(node, ctx),
       ThreadRowNode() => renderThreadRow(node, ctx),
-      StatusWordNode() => renderStatusWord(node, ctx),
       UnknownNode() => const _Unsupported(),
     };
   }

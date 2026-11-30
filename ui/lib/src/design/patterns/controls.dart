@@ -4,18 +4,17 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../theme/ui_colors.dart';
+import '../../theme/wire_node_values.dart' show UiNodeTone;
 import '../../theme/ui_shadows.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
-
-enum UiTagTone { neutral, accent, done, working, error }
 
 /// Compact framed tag / status pill (DESIGN.md §11.8).
 class UiTag extends StatelessWidget {
   const UiTag(
     this.label, {
     super.key,
-    this.tone = UiTagTone.neutral,
+    this.tone = UiNodeTone.neutral,
     this.icon,
     this.trailing,
     this.selected = false,
@@ -23,7 +22,7 @@ class UiTag extends StatelessWidget {
   });
 
   final String label;
-  final UiTagTone tone;
+  final UiNodeTone tone;
   final IconData? icon;
   final String? trailing;
   final bool selected;
@@ -33,21 +32,21 @@ class UiTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
     final (bg, fg, borderColor) = switch (tone) {
-      UiTagTone.neutral => (c.surfaceSunk, c.textBody, c.borderHairline),
-      UiTagTone.accent => (
+      UiNodeTone.neutral => (c.surfaceSunk, c.textBody, c.borderHairline),
+      UiNodeTone.accent => (
         c.accentTint,
         c.accent,
         c.accent.withValues(alpha: 0.4),
       ),
-      UiTagTone.done => (c.doneBg, c.done, c.done.withValues(alpha: 0.25)),
-      UiTagTone.working => (
+      UiNodeTone.done => (c.doneBg, c.done, c.done.withValues(alpha: 0.25)),
+      UiNodeTone.working => (
         c.workingBg,
         c.working,
         c.working.withValues(alpha: 0.25),
       ),
-      UiTagTone.error => (c.errorBg, c.error, c.error.withValues(alpha: 0.25)),
+      UiNodeTone.error => (c.errorBg, c.error, c.error.withValues(alpha: 0.25)),
     };
-    final iconColor = tone == UiTagTone.neutral ? c.textMuted : fg;
+    final iconColor = tone == UiNodeTone.neutral ? c.textMuted : fg;
     final chip = Container(
       height: 22,
       padding: const EdgeInsets.symmetric(horizontal: 8),

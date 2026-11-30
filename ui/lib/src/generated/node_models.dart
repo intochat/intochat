@@ -133,7 +133,6 @@ sealed class Node {
     'settingsSection' => SettingsSectionNode.fromJson(json),
     'settingRow' => SettingRowNode.fromJson(json),
     'threadRow' => ThreadRowNode.fromJson(json),
-    'statusWord' => StatusWordNode.fromJson(json),
     final kind => UnknownNode(kind is String ? kind : '', json),
   };
 }
@@ -403,6 +402,7 @@ final class BadgeNode extends Node {
     required this.label,
     required this.tone,
     required this.icon,
+    required this.word,
   });
 
   @override
@@ -411,11 +411,13 @@ final class BadgeNode extends Node {
   final String label;
   final String tone;
   final String? icon;
+  final bool word;
 
   factory BadgeNode.fromJson(Map<String, dynamic> json) => BadgeNode(
     label: _string(json['label']),
     tone: _string(json['tone'], 'neutral'),
     icon: _stringOrNull(json['icon']),
+    word: _bool(json['word']),
   );
 }
 
@@ -2711,21 +2713,6 @@ final class StatCardNode extends Node {
     tone: _enum(BadgeTone.values, json['tone']),
     icon: _stringOrNull(json['icon']),
     automationName: _string(json['automationName']),
-  );
-}
-
-final class StatusWordNode extends Node {
-  const StatusWordNode({required this.statusKind, required this.label});
-
-  @override
-  String get kind => 'statusWord';
-
-  final String statusKind;
-  final String label;
-
-  factory StatusWordNode.fromJson(Map<String, dynamic> json) => StatusWordNode(
-    statusKind: _string(json['statusKind']),
-    label: _string(json['label']),
   );
 }
 

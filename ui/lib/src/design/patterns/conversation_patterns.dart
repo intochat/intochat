@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../theme/ui_colors.dart';
+import '../../theme/wire_node_values.dart' show UiNodeTone;
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
 import '../../primitives/display_primitives.dart';
@@ -284,36 +285,39 @@ class UiThreadHeader extends StatelessWidget {
   }
 }
 
-/// Icon + word for a status (DESIGN.md §1.6): done, working, error or idle.
-enum UiStatusKind { ok, working, error, idle }
+/// The icon and colour a status tone draws with (DESIGN.md §1.6: the tone picks
+/// the icon, never a coloured dot).
+(IconData, Color) uiStatusLook(UiNodeTone tone, UiColors c) => switch (tone) {
+  UiNodeTone.done => (LucideIcons.circleCheck, c.done),
+  UiNodeTone.working => (LucideIcons.loaderCircle, c.working),
+  UiNodeTone.error => (LucideIcons.circleAlert, c.error),
+  UiNodeTone.accent => (LucideIcons.hand, c.accent),
+  UiNodeTone.neutral => (LucideIcons.circleDashed, c.textMuted),
+};
 
+/// Icon + word for a status (DESIGN.md §1.6); the tone picks the icon.
 class UiStatusWord extends StatelessWidget {
   const UiStatusWord({
     super.key,
-    required this.kind,
+    required this.tone,
     required this.label,
     this.size = 12.5,
   });
 
-  final UiStatusKind kind;
+  final UiNodeTone tone;
   final String label;
   final double size;
 
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
-    final (icon, color) = switch (kind) {
-      UiStatusKind.ok => (LucideIcons.circleCheck, c.done),
-      UiStatusKind.working => (LucideIcons.loaderCircle, c.working),
-      UiStatusKind.error => (LucideIcons.circleAlert, c.error),
-      UiStatusKind.idle => (LucideIcons.circleDashed, c.textMuted),
-    };
+    final (icon, color) = uiStatusLook(tone, c);
     return Semantics(
       label: label,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (kind == UiStatusKind.working)
+          if (tone == UiNodeTone.working)
             WorkingSpinner(size: size, color: color)
           else
             Icon(icon, size: size + 0.5, color: color),
@@ -326,7 +330,7 @@ class UiStatusWord extends StatelessWidget {
               style: UiType.textStyle(
                 size,
                 weight: FontWeight.w500,
-                color: kind == UiStatusKind.idle ? c.textMuted : color,
+                color: color,
               ),
             ),
           ),

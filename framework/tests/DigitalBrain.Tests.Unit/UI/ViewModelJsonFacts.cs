@@ -126,6 +126,20 @@ public sealed class ViewModelJsonFacts
     }
 
     [Fact]
+    public void A_status_word_is_a_badge_drawn_as_a_word()
+    {
+        var options = RuntimeProtocol.OptionsFor(typeof(View));
+        var word = JsonSerializer.SerializeToElement<Node>(new Badge("Connected", "done", Word: true), options);
+        var pill = JsonSerializer.SerializeToElement<Node>(new Badge("Staging"), options);
+
+        Assert.Equal("badge", word.GetProperty("kind").GetString());
+        Assert.True(word.GetProperty("word").GetBoolean());
+        Assert.False(pill.TryGetProperty("word", out _));
+        Assert.Equal(new Badge("Connected", "done", Word: true), JsonSerializer.Deserialize<Node>(word.GetRawText(), options));
+        Assert.DoesNotContain("statusWord", ViewNodeAttribute.DiscoverAll().Keys);
+    }
+
+    [Fact]
     public void Markdown_and_a_card_with_header_and_footer_round_trip()
     {
         var options = RuntimeProtocol.OptionsFor(typeof(View));

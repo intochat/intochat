@@ -106,7 +106,7 @@ internal static class AppsSettingsView
             line: tile?.Description,
             backLabel: "Apps",
             back: Sends(new SettingsGoBack()),
-            meta: page?.Status is { Length: > 0 } status ? StatusWord(ToneOf(page.StatusTone), status) : null,
+            meta: page?.Status is { Length: > 0 } status ? new Badge(status, page.StatusTone, Word: true) : null,
             trailing: Button("Open app", "external-link")
                 .Key($"apps:open-{appId}")
                 .Small()
@@ -220,14 +220,6 @@ internal static class AppsSettingsView
         var split = detail.IndexOf("\n\n", StringComparison.Ordinal);
         return split < 0 ? (detail, null) : (detail[..split], detail[(split + 2)..].Replace("Input schema: ", "", StringComparison.Ordinal));
     }
-
-    private static StatusKind ToneOf(string tone) => tone switch
-    {
-        "ok" => StatusKind.Done,
-        "working" => StatusKind.Working,
-        "error" => StatusKind.Error,
-        _ => StatusKind.Idle,
-    };
 
     private static string KindOf(AppTile? tile) => tile?.Kind switch
     {

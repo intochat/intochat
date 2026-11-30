@@ -103,6 +103,8 @@ public sealed class MunclySettingsFacts
         Assert.Contains("list_records", json, StringComparison.Ordinal);
         Assert.Contains("Ask before changes", json, StringComparison.Ordinal);
         Assert.Contains("Re-probe", json, StringComparison.Ordinal);
+        Assert.Contains("\"word\":true", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("statusWord", json, StringComparison.Ordinal);
         Assert.Contains(AppsSettings.ToggleKey("tool:delete_record"), json, StringComparison.Ordinal);
 
         await settings.Request("app-setting", new SettingsAppSettingApply("muncly", "tool:delete_record", false));

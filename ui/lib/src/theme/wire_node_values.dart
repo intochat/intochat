@@ -8,7 +8,6 @@ import '../design/cards/draft_card.dart';
 import '../design/cards/job_card.dart';
 import '../design/cards/secret_card.dart';
 import '../primitives/display_primitives.dart' show TagTone;
-import '../design/patterns/conversation_patterns.dart' show UiStatusKind;
 
 /// Semantic node tone resolved across `Badge`, `TagPill`, `Text`, and `InfoBar`.
 enum UiNodeTone { neutral, accent, done, working, error }
@@ -25,15 +24,6 @@ String? displayModelName(String? label) {
     _ => name,
   };
 }
-
-/// A status word's kind (`StatusWordNode.Kind`): ok, working, error or idle.
-UiStatusKind parseStatusWordKind(String? raw) =>
-    switch (raw?.trim().toLowerCase()) {
-      'ok' => UiStatusKind.ok,
-      'working' => UiStatusKind.working,
-      'error' => UiStatusKind.error,
-      _ => UiStatusKind.idle,
-    };
 
 /// How a thread header draws its avatar (`ChatThreadProps.AvatarKind`).
 enum WireAvatarKind { agent, person, room, squad }

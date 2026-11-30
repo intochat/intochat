@@ -127,12 +127,3 @@ public sealed record ThreadRowNode(
     /// <summary>The accessible name: the title unless one is given.</summary>
     public string AutomationName { get; init; } = string.IsNullOrEmpty(AutomationName) ? Title : AutomationName;
 }
-
-/// <summary>A status as an icon and a word (DESIGN.md §1.6: never a coloured dot).</summary>
-/// <param name="Kind">ok, working, error or idle.</param>
-/// <param name="Label">The word.</param>
-[ViewNode("statusWord")]
-public sealed record StatusWordNode(
-    [Showcase("""{"kind":"statusWord","statusKind":"ok","label":"Connected"}""")]
-    [property: JsonPropertyName("statusKind")] string Kind,
-    string Label) : Node;

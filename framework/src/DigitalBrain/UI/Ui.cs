@@ -38,8 +38,6 @@ public static class Ui
         bool active = false, int unread = 0, bool working = false, bool pinned = false) =>
         new(key, title, icon, command, preview, active, unread, working, pinned);
 
-    /// <summary>A status as an icon and a word (<see cref="StatusWordNode"/>): ok, working, error or idle.</summary>
-    public static StatusWordNode StatusWord(string kind, string label) => new(kind, label);
 
     /// <summary>Creates a sidebar navigation item with a Lucide icon key, operation name, selection state, and optional badge.</summary>
     public static NavItemNode NavItem(
