@@ -10,14 +10,18 @@ using Microsoft.Extensions.Options;
 namespace IntoChat.OS.Modules.Devices.Link;
 
 /// <summary>
-/// Authenticated relay transport dispatching any <see cref="ComputeLane{TRequest,TResponse}"/> to an owner's connected client.
-/// Lane eligibility is checked by <see cref="ConnectedComputeRouter"/> against its cached relay node list, so the probe
-/// only confirms the relay is configured.
+/// Dispatches any <see cref="ComputeLane{TRequest,TResponse}"/> to an owner's connected client as one
+/// <see cref="RemoteSynapseCall"/> through <see cref="IRemoteSynapseTunnel"/>. Lane eligibility is checked by
+/// <see cref="ConnectedComputeRouter"/> against its cached relay node list, so the probe only confirms the relay is configured.
 /// </summary>
 internal sealed class RelayConnectedComputeTransport(
     ICloudBrainRelayClient relay,
-    IOptionsMonitor<DevicesOptions>? options = null) : IConnectedComputeTransport
+    IRemoteSynapseTunnel tunnel,
+    IOptionsMonitor<DevicesOptions>? options = null,
+    TimeProvider? clock = null) : IConnectedComputeTransport
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task<bool> ProbeAsync(
         BrainId brainId,
         ConnectedComputeNode node,
@@ -27,6 +31,9 @@ internal sealed class RelayConnectedComputeTransport(
         return await relay.IsConfiguredAsync(ct).ConfigureAwait(false);
     }
 
+    // A unary lane's budget covers reaching the PC (the relay answers its headers once the PC has claimed the call); a
+    // streaming lane's budget covers the whole exchange. Null when the PC is unavailable, the relay refused the call or
+    // the budget ran out.
     public async Task<TResponse?> ExecuteAsync<TRequest, TResponse>(
         ComputeLane<TRequest, TResponse> lane,
         BrainId brainId,
@@ -48,11 +55,68 @@ internal sealed class RelayConnectedComputeTransport(
             options?.CurrentValue.Compute.AvailabilityTimeoutMs ?? (int)IConnectedComputeRouter.DefaultAvailabilityTimeout.TotalMilliseconds,
             50,
             500));
-        return await relay.DispatchAsync(lane, brainId.Value, node.MachineId, request, availability, ct).ConfigureAwait(false);
+        var call = new RemoteSynapseCall(
+            CallId: Guid.NewGuid().ToString("N"),
+            Capability: lane.Capability,
+            PayloadJson: JsonSerializer.Serialize(request, lane.RequestJson),
+            Streaming: lane.Stream is not null,
+            TargetMachineId: node.MachineId);
+
+        var budget = lane.Timeout(request, availability);
+        try
+        {
+            if (lane.Stream is not { } stream)
+            {
+                var result = await tunnel.Call(brainId, call, reachWithin: budget, ct).ConfigureAwait(false);
+                return result is { Ok: true, PayloadJson: { } payload } && !string.IsNullOrWhiteSpace(payload)
+                    ? JsonSerializer.Deserialize(payload, lane.ResponseJson)
+                    : null;
+            }
+
+            using var budgetCts = new CancellationTokenSource(budget, _clock);
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, budgetCts.Token);
+            TResponse? terminal = null;
+            string? lastError = null;
+            var answered = false;
+            await foreach (var chunk in tunnel.Stream(brainId, call, linkedCts.Token).ConfigureAwait(false))
+            {
+                // The relay refused or timed out the call before the PC answered anything: unavailable, like a unary refusal.
+                if (chunk.Done && !answered && chunk.PayloadJson is null && !string.IsNullOrWhiteSpace(chunk.Error))
+                {
+                    return null;
+                }
+
+                if (!string.IsNullOrWhiteSpace(chunk.PayloadJson))
+                {
+                    answered = true;
+                    var frame = await stream.Decode(chunk.PayloadJson).ConfigureAwait(false);
+                    terminal = frame.Result ?? terminal;
+                    lastError = string.IsNullOrWhiteSpace(frame.Error) ? lastError : frame.Error;
+                }
+
+                lastError = string.IsNullOrWhiteSpace(chunk.Error) ? lastError : chunk.Error;
+                if (chunk.Done)
+                {
+                    break;
+                }
+            }
+
+            return terminal ?? stream.Failure(
+                request,
+                node.MachineId,
+                lastError ?? $"Connected PC {lane.Name} stream ended without a terminal result.");
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (DeviceUnavailableException)
+        {
+            return null;
+        }
     }
 }
-
-/// <summary>
+// <summary>
 /// Tracks per-brain connected compute capability advertisements and heartbeats, and routes
 /// Plane 1 code-orchestration sandbox execution to an owner's consented connected client advertising
 /// <see cref="IntoChat.OS.Modules.Apps.IWorkspaceSandbox.CapabilityId"/> with fast (&lt;500 ms) unavailability/disconnect detection and transparent fallback.

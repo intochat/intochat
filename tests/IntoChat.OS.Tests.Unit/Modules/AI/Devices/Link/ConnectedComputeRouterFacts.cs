@@ -288,13 +288,13 @@ public sealed class ConnectedComputeRouterFacts
                 };
             }
 
-            if (request.RequestUri.AbsolutePath == DeviceRoutes.SandboxDispatch)
+            if (request.RequestUri.AbsolutePath == DeviceRoutes.TunnelDispatch)
             {
+                var call = JsonSerializer.Deserialize(body, DeviceWireJson.Default.RemoteSynapseCall)!;
+                Assert.Equal((RemoteSynapseCapabilities.Sandbox, false, "win-pc-1"), (call.Capability, call.Streaming, call.TargetMachineId));
+                Assert.Equal("job-sa-1", JsonSerializer.Deserialize(call.PayloadJson, DeviceWireJson.Default.ConnectedSandboxRequest)!.JobId);
                 var response = new ConnectedSandboxResponse(true, """{"status":"succeeded","via":"service-assertion"}""", null, null, "win-pc-1");
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(JsonSerializer.Serialize(response, DeviceWireJson.Default.ConnectedSandboxResponse), Encoding.UTF8, "application/json"),
-                };
+                return FakeTunnelRelay.Answer(call, response, DeviceWireJson.Default.ConnectedSandboxResponse);
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -304,7 +304,7 @@ public sealed class ConnectedComputeRouterFacts
         var cloud = new CloudClient(http, credentials, clock);
         var brainRelay = new CloudBrainRelayClient(http, cloud, credentials, signer);
         var thisMachine = new MachineId(Path.Combine(root.Path, "machine-id"));
-        var transport = new RelayConnectedComputeTransport(brainRelay);
+        var transport = new RelayConnectedComputeTransport(brainRelay, brainRelay);
         var router = new ConnectedComputeRouter(brainRelay, thisMachine, clock: clock, transport: transport);
 
         var result = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-sa-1", OwnerBrain.Value), ct: Ct);
@@ -783,33 +783,28 @@ public sealed class ConnectedComputeRouterFacts
         var consoleOnly = advertised with { AllowConsole = true };
         var nodeListCalls = 0;
         var dispatched = new List<string>();
-        using var handler = new ScriptedHttpHandler((request, _) =>
+        using var handler = new ScriptedHttpHandler(async (request, ct) =>
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path == DeviceRoutes.ComputeNodes)
             {
                 nodeListCalls++;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(
                         JsonSerializer.Serialize(new BrainComputeNodesResponse(OwnerBrain.Value, [consoleOnly]), DeviceWireJson.Default.BrainComputeNodesResponse),
                         Encoding.UTF8,
                         "application/json"),
-                });
+                };
             }
 
-            dispatched.Add(path);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(
-                    JsonSerializer.Serialize(new PcResourceResponse(Ok: true, ResultJson: "{}"), DeviceWireJson.Default.PcResourceResponse),
-                    Encoding.UTF8,
-                    "application/json"),
-            });
+            var call = JsonSerializer.Deserialize(await request.Content!.ReadAsStringAsync(ct), DeviceWireJson.Default.RemoteSynapseCall)!;
+            dispatched.Add(path + "#" + call.Capability);
+            return FakeTunnelRelay.Answer(call, new PcResourceResponse(Ok: true, ResultJson: "{}"), DeviceWireJson.Default.PcResourceResponse);
         });
         using var http = new HttpClient(handler);
         var brainRelay = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials);
-        var router = new ConnectedComputeRouter(brainRelay, clock: clock, transport: new RelayConnectedComputeTransport(brainRelay));
+        var router = new ConnectedComputeRouter(brainRelay, clock: clock, transport: new RelayConnectedComputeTransport(brainRelay, brainRelay));
 
         Assert.Single(await router.ListNodesAsync(OwnerBrain, Ct));
         Assert.Equal(1, nodeListCalls);
@@ -834,7 +829,7 @@ public sealed class ConnectedComputeRouterFacts
 
         Assert.NotNull(console);
         Assert.Equal("pc-console", console!.ExecutedByMachineId);
-        Assert.Equal([DeviceRoutes.ResourceDispatch], dispatched);
+        Assert.Equal([DeviceRoutes.TunnelDispatch + "#" + RemoteSynapseCapabilities.PcResource], dispatched);
         Assert.Equal(2, nodeListCalls);
     }
 
@@ -856,7 +851,7 @@ public sealed class ConnectedComputeRouterFacts
 
         var nodeListCalls = 0;
         var dispatchCalls = 0;
-        using var handler = new ScriptedHttpHandler((request, _) =>
+        using var handler = new ScriptedHttpHandler(async (request, ct) =>
         {
             if (request.RequestUri!.AbsolutePath == DeviceRoutes.ComputeNodes)
             {
@@ -867,27 +862,22 @@ public sealed class ConnectedComputeRouterFacts
                         NewAdvertisement("pc-a", "PC A", ComputeConsentMode.AutoAll, sandboxReady: true, clock.GetUtcNow()),
                         NewAdvertisement("pc-b", "PC B", ComputeConsentMode.AutoAll, sandboxReady: true, clock.GetUtcNow().AddSeconds(-1)),
                     ]);
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(JsonSerializer.Serialize(nodes, DeviceWireJson.Default.BrainComputeNodesResponse), Encoding.UTF8, "application/json"),
-                });
+                };
             }
 
             // The first PC is gone; the relay fails it over to the second.
             dispatchCalls++;
-            return Task.FromResult(dispatchCalls == 1
+            var call = JsonSerializer.Deserialize(await request.Content!.ReadAsStringAsync(ct), DeviceWireJson.Default.RemoteSynapseCall)!;
+            return dispatchCalls == 1
                 ? new HttpResponseMessage(HttpStatusCode.Gone)
-                : new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent(
-                        JsonSerializer.Serialize(new ConnectedSandboxResponse(true, "{}", null, null), DeviceWireJson.Default.ConnectedSandboxResponse),
-                        Encoding.UTF8,
-                        "application/json"),
-                });
+                : FakeTunnelRelay.Answer(call, new ConnectedSandboxResponse(true, "{}", null, null), DeviceWireJson.Default.ConnectedSandboxResponse);
         });
         using var http = new HttpClient(handler);
         var brainRelay = new CloudBrainRelayClient(http, new CloudClient(http, credentials, clock), credentials);
-        var router = new ConnectedComputeRouter(brainRelay, clock: clock, transport: new RelayConnectedComputeTransport(brainRelay));
+        var router = new ConnectedComputeRouter(brainRelay, clock: clock, transport: new RelayConnectedComputeTransport(brainRelay, brainRelay));
 
         var response = await router.TryExecuteAsync(ComputeLanes.Sandbox, OwnerBrain, NewSandboxRequest("job-cache", OwnerBrain.Value), ct: Ct);
 
@@ -1127,7 +1117,7 @@ public sealed class ConnectedComputeRouterFacts
                 };
             }
 
-            if (path == DeviceRoutes.SandboxNext && request.Method == HttpMethod.Get)
+            if (path == DeviceRoutes.TunnelNext && request.Method == HttpMethod.Get)
             {
                 if (PendingSandboxJobs.Count == 0)
                 {
@@ -1135,27 +1125,22 @@ public sealed class ConnectedComputeRouterFacts
                 }
 
                 var next = PendingSandboxJobs.Dequeue();
-                var json = JsonSerializer.Serialize(next, DeviceWireJson.Default.ConnectedSandboxRequest);
+                var call = FakeTunnelRelay.Call(next.JobId, RemoteSynapseCapabilities.Sandbox, next, DeviceWireJson.Default.ConnectedSandboxRequest, streaming: false);
+                var json = JsonSerializer.Serialize(call, DeviceWireJson.Default.RemoteSynapseCall);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent(json, Encoding.UTF8, new MediaTypeHeaderValue("application/json")),
                 };
             }
 
-            if (path.StartsWith(CircleRoutes.Prefix + "/compute/sandbox/", StringComparison.Ordinal)
+            if (path.StartsWith(CircleRoutes.Prefix + "/tunnel/", StringComparison.Ordinal)
                 && path.EndsWith("/result", StringComparison.Ordinal)
                 && request.Method == HttpMethod.Post)
             {
-                var prefix = CircleRoutes.Prefix + "/compute/sandbox/";
-                var jobId = Uri.UnescapeDataString(path[prefix.Length..^"/result".Length]);
                 var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var result = JsonSerializer.Deserialize(body, DeviceWireJson.Default.ConnectedSandboxResponse)!;
-                SandboxResults[jobId] = result;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (path == DeviceRoutes.Next && request.Method == HttpMethod.Get)
-            {
+                var answer = JsonSerializer.Deserialize(body, DeviceWireJson.Default.RemoteSynapseResult)!;
+                Assert.True(answer.Ok);
+                SandboxResults[answer.CallId] = JsonSerializer.Deserialize(answer.PayloadJson!, DeviceWireJson.Default.ConnectedSandboxResponse)!;
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 

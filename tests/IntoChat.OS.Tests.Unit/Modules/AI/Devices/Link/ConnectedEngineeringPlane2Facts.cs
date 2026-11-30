@@ -142,6 +142,7 @@ public sealed class ConnectedEngineeringPlane2Facts
         Assert.DoesNotContain(ClientComputeConsentPolicy.ConnectedEngineeringCapability, harness.Server.LastCapability.AdvertisedCapabilities ?? []);
 
         // Refusal response was reported back to cloud.
+        Assert.Null(harness.Server.Tunnel.Result("eng-refused"));
         var result = harness.Server.EngineeringResult("eng-refused");
         Assert.NotNull(result);
         Assert.False(result!.Ok);
@@ -223,7 +224,7 @@ public sealed class ConnectedEngineeringPlane2Facts
     }
 
     [Fact]
-    public async Task DeviceWorkerEngineeringStream404FallbackDoesNotDoubleExecute()
+    public async Task DeviceWorkerNeverReRunsAnEngineeringCallTheRelayNoLongerHolds()
     {
         var consent = new ClientCodeSandboxConsentStore(initialAllow: false, initialAllowConnectedEngineering: true);
         var executor = new RecordingEngineeringExecutor();
@@ -234,13 +235,11 @@ public sealed class ConnectedEngineeringPlane2Facts
 
         await harness.Worker.Tick(Ct);
 
-        // Server returned 404 before reading body -> unary fallback executed once, never double-executed.
+        // The relay answered 404 (the call expired or is not this PC's) before reading the stream: nothing ran and no
+        // unary fallback re-runs the engineering job behind the relay's back.
         Assert.Equal(0, executor.StreamingCalls);
-        Assert.Equal(1, executor.UnaryCalls);
-        var reported = harness.Server.EngineeringResult("eng-404");
-        Assert.NotNull(reported);
-        Assert.True(reported!.Ok);
-        Assert.Equal(harness.MachineId, reported.ExecutedByMachineId);
+        Assert.Equal(0, executor.UnaryCalls);
+        Assert.Null(harness.Server.EngineeringResult("eng-404"));
     }
 
     [Fact]
@@ -378,20 +377,24 @@ public sealed class ConnectedEngineeringPlane2Facts
 
             // 1. NDJSON stream exceeding 16 MiB fails closed cleanly.
             var oversizedLine = JsonSerializer.Serialize(
-                new EngineeringStreamChunk(Progress: new string('x', 60_000)),
-                DeviceWireJson.Default.EngineeringStreamChunk) + "\n";
+                new RemoteSynapseChunk(
+                    "eng-big",
+                    0,
+                    JsonSerializer.Serialize(new EngineeringStreamChunk(Progress: new string('x', 60_000)), DeviceWireJson.Default.EngineeringStreamChunk),
+                    Done: false,
+                    Error: null),
+                DeviceWireJson.Default.RemoteSynapseChunk) + "\n";
             var oversizedLineBytes = Encoding.UTF8.GetBytes(oversizedLine);
             using var oversizedHandler = new CustomStreamHttpHandler(_ => new RepeatingChunkStream(oversizedLineBytes, repeatCount: 300));
             using var oversizedHttp = new HttpClient(oversizedHandler);
             var oversizedCloud = new CloudClient(oversizedHttp, credentials, clock);
             var oversizedRelay = new CloudBrainRelayClient(oversizedHttp, oversizedCloud, credentials, clock: clock);
 
-            var oversizedResult = await oversizedRelay.DispatchAsync(
+            var oversizedResult = await new RelayConnectedComputeTransport(oversizedRelay, oversizedRelay, clock: clock).ExecuteAsync(
                 ComputeLanes.Engineering,
-                OwnerBrain.Value,
-                "pc-1",
+                OwnerBrain,
+                Node("pc-1"),
                 NewEngineeringRequest("eng-big", "run-big"),
-                TimeSpan.FromSeconds(60),
                 Ct);
 
             Assert.NotNull(oversizedResult);
@@ -410,12 +413,11 @@ public sealed class ConnectedEngineeringPlane2Facts
                 clock: clock,
                 streamIdleTimeout: TimeSpan.FromSeconds(5));
 
-            var idleTask = idleRelay.DispatchAsync(
+            var idleTask = new RelayConnectedComputeTransport(idleRelay, idleRelay, clock: clock).ExecuteAsync(
                 ComputeLanes.Engineering,
-                OwnerBrain.Value,
-                "pc-1",
+                OwnerBrain,
+                Node("pc-1"),
                 NewEngineeringRequest("eng-idle", "run-idle"),
-                TimeSpan.FromSeconds(60),
                 Ct);
 
             await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
@@ -435,12 +437,11 @@ public sealed class ConnectedEngineeringPlane2Facts
                 clock: clock,
                 streamIdleTimeout: TimeSpan.FromSeconds(120));
 
-            var totalTask = totalRelay.DispatchAsync(
+            var totalTask = new RelayConnectedComputeTransport(totalRelay, totalRelay, clock: clock).ExecuteAsync(
                 ComputeLanes.Engineering,
-                OwnerBrain.Value,
-                "pc-1",
+                OwnerBrain,
+                Node("pc-1"),
                 NewEngineeringRequest("eng-total", "run-total") with { TimeoutSeconds = 15 },
-                TimeSpan.FromSeconds(900),
                 Ct);
 
             await totalStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
@@ -775,22 +776,33 @@ public sealed class ConnectedEngineeringPlane2Facts
         }
     }
 
+    private static ConnectedComputeNode Node(string machineId) => new(
+        BrainId: OwnerBrain.Value,
+        MachineId: machineId,
+        DeviceName: machineId,
+        ConsentMode: ComputeConsentMode.ExplicitToggle,
+        SandboxReady: false,
+        SandboxRuntime: "unit-host",
+        Status: ComputeNodeStatus.Online,
+        LastHeartbeatAt: DateTimeOffset.UnixEpoch,
+        AllowConnectedEngineering: true,
+        AdvertisedCapabilities: [ClientComputeConsentPolicy.ConnectedEngineeringCapability]);
+
     private sealed class FakeEngineeringCloudHandler : HttpMessageHandler
     {
-        private readonly ConcurrentQueue<ConnectedEngineeringRequest> _engineeringQueue = new();
-        private readonly ConcurrentDictionary<string, ConnectedEngineeringResponse> _engineeringResults = new(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, List<EngineeringStreamChunk>> _engineeringStreams = new(StringComparer.Ordinal);
-
+        public FakeTunnelRelay Tunnel { get; } = new();
         public ComputeCapabilityAdvertisement? LastCapability { get; private set; }
         public bool Return404ForEngineeringStream { get; set; }
 
-        public void EnqueueEngineering(ConnectedEngineeringRequest req) => _engineeringQueue.Enqueue(req);
+        public void EnqueueEngineering(ConnectedEngineeringRequest req) => Tunnel.EnqueueEngineering(req);
 
+        // The terminal answer, whether the PC posted it unary or as its stream's last chunk.
         public ConnectedEngineeringResponse? EngineeringResult(string jobId)
-            => _engineeringResults.TryGetValue(jobId, out var r) ? r : null;
+            => Tunnel.ResultPayload(jobId, DeviceWireJson.Default.ConnectedEngineeringResponse)
+                ?? EngineeringStream(jobId).LastOrDefault(static c => c.Done)?.Result;
 
         public IReadOnlyList<EngineeringStreamChunk> EngineeringStream(string jobId)
-            => _engineeringStreams.TryGetValue(jobId, out var list) ? list : [];
+            => Tunnel.ChunkPayloads(jobId, DeviceWireJson.Default.EngineeringStreamChunk);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -808,67 +820,15 @@ public sealed class ConnectedEngineeringPlane2Facts
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
-            if (request.Method == HttpMethod.Get && path == DeviceRoutes.Next)
+            if (Return404ForEngineeringStream
+                && request.Method == HttpMethod.Post
+                && path.StartsWith(CircleRoutes.Prefix + "/tunnel/", StringComparison.Ordinal)
+                && path.EndsWith("/stream", StringComparison.Ordinal))
             {
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
             }
 
-            if (request.Method == HttpMethod.Get && path == DeviceRoutes.EngineeringNext)
-            {
-                if (_engineeringQueue.TryDequeue(out var job))
-                {
-                    var json = JsonSerializer.Serialize(job, DeviceWireJson.Default.ConnectedEngineeringRequest);
-                    return new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent(json, Encoding.UTF8, "application/json"),
-                    };
-                }
-
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (request.Method == HttpMethod.Post && path.StartsWith(CircleRoutes.Prefix + "/compute/engineering/", StringComparison.Ordinal) && path.EndsWith("/stream", StringComparison.Ordinal))
-            {
-                if (Return404ForEngineeringStream)
-                {
-                    return new HttpResponseMessage(HttpStatusCode.NotFound);
-                }
-
-                var jobId = ExtractJobId(path, "/stream");
-                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var list = new List<EngineeringStreamChunk>();
-                foreach (var line in body.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    if (JsonSerializer.Deserialize(line, DeviceWireJson.Default.EngineeringStreamChunk) is { } chunk)
-                    {
-                        list.Add(chunk);
-                    }
-                }
-
-                _engineeringStreams[jobId] = list;
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            if (request.Method == HttpMethod.Post && path.StartsWith(CircleRoutes.Prefix + "/compute/engineering/", StringComparison.Ordinal) && path.EndsWith("/result", StringComparison.Ordinal))
-            {
-                var jobId = ExtractJobId(path, "/result");
-                var body = await request.Content!.ReadAsStringAsync(cancellationToken);
-                var result = JsonSerializer.Deserialize(body, DeviceWireJson.Default.ConnectedEngineeringResponse);
-                if (result is not null)
-                {
-                    _engineeringResults[jobId] = result;
-                }
-
-                return new HttpResponseMessage(HttpStatusCode.NoContent);
-            }
-
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        }
-
-        private static string ExtractJobId(string path, string suffix)
-        {
-            const string prefix = CircleRoutes.Prefix + "/compute/engineering/";
-            return Uri.UnescapeDataString(path[prefix.Length..^suffix.Length]);
+            return await Tunnel.TryHandle(request, cancellationToken) ?? new HttpResponseMessage(HttpStatusCode.NotFound);
         }
     }
 

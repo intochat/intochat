@@ -94,9 +94,6 @@ internal sealed class CloudClient(HttpClient http, DeviceCredentials credentials
         response.EnsureSuccessStatusCode();
     }
 
-    public Task<DeviceChatJob?> PollNextAsync(CancellationToken ct = default)
-        => PollLaneAsync(DeviceRoutes.Next, DeviceWireJson.Default.DeviceChatJob, treatNotFoundAsEmpty: false, ct);
-
     public async Task<bool> ReportComputeCapabilityAsync(ComputeCapabilityAdvertisement capability, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(capability);
@@ -115,91 +112,53 @@ internal sealed class CloudClient(HttpClient http, DeviceCredentials credentials
         return true;
     }
 
-    public Task<ConnectedSandboxRequest?> PollNextSandboxAsync(CancellationToken ct = default)
-        => PollLaneAsync(DeviceRoutes.SandboxNext, DeviceWireJson.Default.ConnectedSandboxRequest, treatNotFoundAsEmpty: true, ct);
-
-    public Task ReportSandboxResultAsync(string jobId, ConnectedSandboxResponse result, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        return ReportLaneResultAsync(DeviceRoutes.SandboxResultFor(jobId), result, DeviceWireJson.Default.ConnectedSandboxResponse, ct);
-    }
-
-    public Task<PcResourceRequest?> PollNextResourceAsync(CancellationToken ct = default)
-        => PollLaneAsync(DeviceRoutes.ResourceNext, DeviceWireJson.Default.PcResourceRequest, treatNotFoundAsEmpty: true, ct);
-
-    public Task ReportResourceResultAsync(string jobId, PcResourceResponse result, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        return ReportLaneResultAsync(DeviceRoutes.ResourceResultFor(jobId), result, DeviceWireJson.Default.PcResourceResponse, ct);
-    }
-
-    public Task<ConnectedEngineeringRequest?> PollNextEngineeringAsync(CancellationToken ct = default)
-        => PollLaneAsync(DeviceRoutes.EngineeringNext, DeviceWireJson.Default.ConnectedEngineeringRequest, treatNotFoundAsEmpty: true, ct);
-
-    public Task ReportEngineeringResultAsync(string jobId, ConnectedEngineeringResponse result, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        return ReportLaneResultAsync(DeviceRoutes.EngineeringResultFor(jobId), result, DeviceWireJson.Default.ConnectedEngineeringResponse, ct);
-    }
-
-    public Task<bool> StreamEngineeringAsync(string jobId, HttpContent ndjsonContent, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        return PostNdjsonStreamAsync(DeviceRoutes.EngineeringStreamFor(jobId), ndjsonContent, treatNotFoundAsUnsupported: true, ct);
-    }
-
-    public async Task StreamAsync(string jobId, HttpContent ndjsonContent, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        _ = await PostNdjsonStreamAsync(DeviceRoutes.StreamFor(jobId), ndjsonContent, treatNotFoundAsUnsupported: false, ct).ConfigureAwait(false);
-    }
-
-    public Task<bool> StreamSandboxAsync(string jobId, HttpContent ndjsonContent, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(jobId);
-        return PostNdjsonStreamAsync(DeviceRoutes.SandboxStreamFor(jobId), ndjsonContent, treatNotFoundAsUnsupported: true, ct);
-    }
-
-    private async Task<T?> PollLaneAsync<T>(string route, JsonTypeInfo<T> typeInfo, bool treatNotFoundAsEmpty, CancellationToken ct)
+    // The next call for this machine, or null when the long-poll ended empty.
+    public async Task<RemoteSynapseCall?> PollTunnelAsync(CancellationToken ct = default)
     {
         using var response = await SendSignedAsync(
             HttpMethod.Get,
-            route,
+            DeviceRoutes.TunnelNext,
             createContent: null,
             ct).ConfigureAwait(false);
 
-        if (response.StatusCode == HttpStatusCode.NoContent
-            || (treatNotFoundAsEmpty && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented))
+        if (response.StatusCode == HttpStatusCode.NoContent)
         {
-            return default;
+            return null;
         }
 
         response.EnsureSuccessStatusCode();
-        return await ReadJsonAsync(response, typeInfo, ct).ConfigureAwait(false);
+        return await ReadJsonAsync(response, DeviceWireJson.Default.RemoteSynapseCall, ct).ConfigureAwait(false);
     }
 
-    private async Task ReportLaneResultAsync<T>(string route, T result, JsonTypeInfo<T> typeInfo, CancellationToken ct)
+    // False when the relay no longer holds the call for this machine (expired or never claimed by it).
+    public async Task<bool> ReportTunnelResultAsync(RemoteSynapseResult result, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(result);
+        ArgumentException.ThrowIfNullOrWhiteSpace(result.CallId);
         using var response = await SendSignedAsync(
             HttpMethod.Post,
-            route,
-            () => JsonContent(result, typeInfo),
+            DeviceRoutes.TunnelResultFor(result.CallId),
+            () => JsonContent(result, DeviceWireJson.Default.RemoteSynapseResult),
             ct).ConfigureAwait(false);
 
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+
         response.EnsureSuccessStatusCode();
+        return true;
     }
 
-    private async Task<bool> PostNdjsonStreamAsync(
-        string route,
-        HttpContent ndjsonContent,
-        bool treatNotFoundAsUnsupported,
-        CancellationToken ct)
+    // Posts an NDJSON body of RemoteSynapseChunk lines; false when the relay no longer holds the call for this machine.
+    public async Task<bool> StreamTunnelAsync(string callId, HttpContent ndjsonContent, CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(callId);
         ArgumentNullException.ThrowIfNull(ndjsonContent);
 
+        // A streamed body cannot be replayed, so it is sent once with fresh credentials and a 401 revokes.
         var secrets = await EnsureFreshSecretsAsync(ct).ConfigureAwait(false);
-        var url = Combine(secrets.Server, route);
+        var url = Combine(secrets.Server, DeviceRoutes.TunnelStreamFor(callId));
         using var request = BuildSignedRequest(HttpMethod.Post, url, secrets, ndjsonContent);
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
@@ -208,7 +167,7 @@ internal sealed class CloudClient(HttpClient http, DeviceCredentials credentials
             throw new DeviceLinkRevokedException("The cloud rejected this device's credential.");
         }
 
-        if (treatNotFoundAsUnsupported && response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.NotImplemented)
+        if (response.StatusCode == HttpStatusCode.NotFound)
         {
             return false;
         }

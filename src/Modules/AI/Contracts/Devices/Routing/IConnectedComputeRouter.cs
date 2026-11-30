@@ -487,8 +487,7 @@ public interface ILocalSandboxExecutor
 
 /// <summary>
 /// Optional streaming extension for <see cref="ILocalSandboxExecutor"/> implementations that emit
-/// incremental <see cref="SandboxStreamChunk"/> progress, stdout, and stderr frames over NDJSON
-/// (<c>POST /circle/v1/compute/sandbox/{jobId}/stream</c>).
+/// incremental <see cref="SandboxStreamChunk"/> progress, stdout, and stderr frames over the tunnel.
 /// </summary>
 public interface IStreamingLocalSandboxExecutor : ILocalSandboxExecutor
 {

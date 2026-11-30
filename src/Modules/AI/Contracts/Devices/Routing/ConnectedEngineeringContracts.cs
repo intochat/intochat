@@ -5,8 +5,7 @@ namespace IntoChat.OS.Modules.Devices;
 
 /// <summary>
 /// Plane 2 connected-PC self-improving engineering job dispatched from Cloud <c>EngineerRunsNeuron</c>
-/// over <c>/circle/v1/compute/engineering/dispatch</c> and polled by an enrolled Desktop PC via
-/// <c>/circle/v1/compute/engineering/next</c>.
+/// as the payload of a <see cref="RemoteSynapseCapabilities.Engineering"/> tunnel call to an enrolled Desktop PC.
 /// Contains zero cluster custody keys or host secrets; always pauses at <c>approval-gate</c>
 /// (<see cref="PauseAtApprovalGate"/> defaults to <see langword="true"/>) so the cloud orchestrator receives a
 /// SHA-locked <see cref="ConnectedEngineeringChangeSet"/> and <see cref="EngineerVerificationReceipt"/>
@@ -45,8 +44,7 @@ public sealed record ConnectedEngineeringChangeSet(
     [property: Id(7)] string UnifiedDiff);
 
 /// <summary>
-/// Terminal result posted to <c>/circle/v1/compute/engineering/{jobId}/result</c> (or in the final
-/// <see cref="EngineeringStreamChunk"/> over <c>/circle/v1/compute/engineering/{jobId}/stream</c>).
+/// Terminal result of an engineering tunnel call, carried in the final <see cref="EngineeringStreamChunk"/>.
 /// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-response")]
 public sealed record ConnectedEngineeringResponse(
@@ -63,7 +61,7 @@ public sealed record ConnectedEngineeringResponse(
     [property: Id(10)] string? ExecutedByMachineId = null);
 
 /// <summary>
-/// NDJSON progress frame streamed from a Paired PC over <c>POST /circle/v1/compute/engineering/{jobId}/stream</c>
+/// Progress frame a Paired PC streams as the payload of one <see cref="RemoteSynapseChunk"/>
 /// (120 s idle / 900 s hard cap relay stream timeout).
 /// </summary>
 [GenerateSerializer, Alias("devices.compute.engineering-stream-chunk")]
@@ -103,7 +101,7 @@ public interface ILocalEngineeringExecutor
 
 /// <summary>
 /// Streaming extension for <see cref="ILocalEngineeringExecutor"/> that emits incremental
-/// <see cref="EngineeringStreamChunk"/> NDJSON progress frames over <c>POST /circle/v1/compute/engineering/{jobId}/stream</c>.
+/// <see cref="EngineeringStreamChunk"/> progress frames over the tunnel.
 /// </summary>
 public interface IStreamingLocalEngineeringExecutor : ILocalEngineeringExecutor
 {
