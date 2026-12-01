@@ -85,7 +85,7 @@ public sealed class EngineerDogfoodJourneys
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"dogfood-{Guid.NewGuid():N}");
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var owner = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         os.RegisterEngineering(typeof(CreatorApp));
 
         // 1. Launch a real 2-worktree ContainerVolume flow.engineer run via IEngineerRuns.

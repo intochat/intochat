@@ -162,7 +162,7 @@ public sealed class WeeklyCapJourneyFacts(ProductHostFixture fixture)
     private IDisposable StampPerson(string brain)
     {
         RequestContext.Set(KernelInvocationSink.CallerKey, "");
-        return fixture.Edge.Enter(fixture.Edge.Person(brain, brain, new BrainId(brain)));
+        return fixture.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(fixture.Edge.Person(brain, brain, new BrainId(brain)), DigitalBrain.Access.Standing.Owner));
     }
 
     private IDisposable StampApp(string brain, string app)

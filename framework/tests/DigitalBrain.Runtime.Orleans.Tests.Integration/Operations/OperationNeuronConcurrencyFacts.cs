@@ -222,7 +222,7 @@ public sealed class OperationNeuronConcurrencyFacts(OperationSilo silo) : IClass
 
         // 3. Proper resolution through inbox as a person settles the operation
         var edge = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(silo.Services);
-        using (edge.Enter(edge.Person("person", "person", new BrainId(brain))))
+        using (edge.Enter(edge.Stand(edge.Person("person", "person", new BrainId(brain)), DigitalBrain.Access.Standing.Owner)))
         {
             await inbox.Resolve(state.ApprovalPlanId, approve: true);
         }
