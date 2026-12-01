@@ -65,7 +65,20 @@ public sealed class HooksListenerFacts
         {
             Content = new StringContent(new string('x', WebhookEndpoint.MaxBodyBytes + 1), Encoding.UTF8, "application/json"),
         };
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await client.SendAsync(huge, Ct)).StatusCode);
+        // The listener refuses as soon as the limit is passed and may close the connection before the upload finishes, so the
+        // client sees either the 413 or a broken connection; either way nothing reaches the receiver.
+        HttpStatusCode? status = null;
+        try
+        {
+            using var response = await client.SendAsync(huge, Ct);
+            status = response.StatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            // The connection was closed mid-upload: the refusal arrived as a reset rather than a response.
+        }
+
+        Assert.True(status is null or HttpStatusCode.RequestEntityTooLarge, $"An oversized body was answered {status}.");
         Assert.Empty(receiver.Deliveries);
     }
 
