@@ -377,19 +377,28 @@ public sealed class TasksAppFacts
         var tasks = await os.Install<TasksApp>();
 
         var before = tasks.App.Board.Items.Length;
-        // Each press is the button's typed command, sent as /act sends it, by the person.
+        // Each press is the button's typed command, sent as /act sends it, by the person. A press sets off the ledger's TasksChanged,
+        // which Tasks hears in a later turn, so each press waits for the OS to go idle before the fact looks at the app.
         using var person = tasks.OS.Edge.Enter(tasks.OS.Edge.Person("local", "local", LocalBrain));
-        await tasks.Screen.Click("tasks:add");
+        await Press(tasks, "tasks:add");
         Assert.Equal(before + 1, tasks.App.Board.Items.Length);
         var added = tasks.App.State.SelectedTaskId!;
-        await tasks.Screen.Click("tasks:advance");
+        await Press(tasks, "tasks:advance");
         Assert.Equal("in-progress", tasks.App.SelectedTask?.Stage);
-        await tasks.Screen.Click("tasks:complete");
+        await Press(tasks, "tasks:complete");
         Assert.Equal("done", tasks.App.SelectedTask?.Stage);
-        await tasks.Screen.Click("tasks:clear-done");
+        await Press(tasks, "tasks:clear-done");
 
         Assert.DoesNotContain(tasks.App.Board.Items, t => t.Stage == "done");
-        Assert.DoesNotContain(PropsOf<KanbanProps>(tasks.App.Render(), TasksApp.KanbanKey).Cards, c => c.Id == added);
+        // The view the grain published, not a render from the fact's thread: the screen renders only inside its own turns.
+        var published = (await tasks.Screen.Read())!.View.Deserialize<View>(RuntimeProtocol.OptionsFor(typeof(View)))!;
+        Assert.DoesNotContain(PropsOf<KanbanProps>(published, TasksApp.KanbanKey).Cards, c => c.Id == added);
+    }
+
+    private static async Task Press(InstalledApp<TasksApp> tasks, string key)
+    {
+        await tasks.Screen.Click(key);
+        await tasks.OS.Idle();
     }
 
     // ── Live Brain Flows, Timeline, Approvals & Synapse Studio Integration ───
