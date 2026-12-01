@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:property PublishAot=false
-// The committed HTTP contract gate: openapi/openapi.json must equal the document the kernel generates at build time
+// The committed HTTP contract gate of IntoChat OS (https://intochat.io): openapi/openapi.json must equal the document the kernel generates at build time
 // (dotnet-getdocument through Microsoft.Extensions.ApiDescription.Server, request delegate generator on, warnings as errors).
 // Usage:
 //   dotnet run eng/openapi.cs                 build the kernel, then fail on drift
