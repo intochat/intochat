@@ -15,7 +15,7 @@
     <DefineConstants Condition="'$(IntoChatOSAot)' == 'true'">$(DefineConstants);INTOCHAT_OS_AOT</DefineConstants>
   </PropertyGroup>
   <!-- The committed HTTP contract (openapi/openapi.json) is generated at build time only on request
-       (scripts/check-openapi.sh passes -p:OpenApiGenerateDocuments=true); the Native AOT image carries no OpenAPI. -->
+       (eng/openapi.cs passes -p:OpenApiGenerateDocuments=true); the Native AOT image carries no OpenAPI. -->
   <PropertyGroup>
     <OpenApiGenerateDocuments Condition="'$(OpenApiGenerateDocuments)' == '' Or '$(IntoChatOSAot)' == 'true'">false</OpenApiGenerateDocuments>
     <OpenApiDocumentsDirectory>$(ArtifactsPath)/openapi</OpenApiDocumentsDirectory>

@@ -9,7 +9,7 @@ using Microsoft.OpenApi;
 namespace IntoChat.OS.Kernel.Http;
 
 // The committed HTTP contract, openapi/openapi.json. dotnet-getdocument (Microsoft.Extensions.ApiDescription.Server) boots the
-// kernel with a no-op server at build time and writes the document; scripts/check-openapi.sh diffs it against the committed copy.
+// kernel with a no-op server at build time and writes the document; eng/openapi.cs diffs it against the committed copy.
 // The document is registered only inside that build-time run: a running OS serves no OpenAPI endpoint, and the Native AOT image
 // (IntoChatOSAot) does not reference the OpenAPI packages at all.
 public static class OpenApiContract
@@ -26,7 +26,8 @@ public static class OpenApiContract
         StringComparison.OrdinalIgnoreCase);
 
     // A self-contained, deterministic boot for the generator: the local topology in a throwaway home with a zero master key, no
-    // shell and no front. The container-backed modules the local topology leaves off map no HTTP routes.
+    // shell, no front and no developer UI (its /devui, /brain, /runs and OpenAI-compatible routes are not part of the contract).
+    // The container-backed modules the local topology leaves off map no HTTP routes.
     public static void ApplyBuildDefaults(ConfigurationManager configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -41,6 +42,7 @@ public static class OpenApiContract
             ["IntoChatOS:MasterKey"] = Convert.ToBase64String(new byte[32]),
             [IntoChatOSNames.ConfiguredCustodyAcknowledgedConfigurationKey] = "true",
             ["OrleansDashboard:Enabled"] = "false",
+            [DevUI.DevUIHosting.EnabledKey] = "false",
         });
     }
 
@@ -54,7 +56,7 @@ public static class OpenApiContract
             document.Info.Version = DocumentName;
             document.Servers = [new OpenApiServer { Url = "http://localhost:5310", Description = "A local IntoChat OS kernel" }];
             AddUntypedRoutes(document, context.ApplicationServices.GetRequiredService<EndpointDataSource>());
-            SortPaths(document);
+            Sort(document);
             return Task.CompletedTask;
         }));
 #endif
@@ -128,12 +130,31 @@ public static class OpenApiContract
         return "/" + string.Join('/', segments);
     }
 
-    private static void SortPaths(OpenApiDocument document)
+    // Paths, the operations of each path and the component schemas in ordinal order, so the committed diff is stable.
+    private static void Sort(OpenApiDocument document)
     {
-        if (document.Paths is null) { return; }
-        var sorted = document.Paths.OrderBy(static entry => entry.Key, StringComparer.Ordinal).ToArray();
-        document.Paths.Clear();
-        foreach (var (path, item) in sorted) { document.Paths[path] = item; }
+        if (document.Paths is { } paths)
+        {
+            var sorted = paths.OrderBy(static entry => entry.Key, StringComparer.Ordinal).ToArray();
+            paths.Clear();
+            foreach (var (path, item) in sorted)
+            {
+                paths[path] = item;
+                if (item is OpenApiPathItem { Operations: { } operations })
+                {
+                    var ordered = operations.OrderBy(static entry => entry.Key.Method, StringComparer.Ordinal).ToArray();
+                    operations.Clear();
+                    foreach (var (method, operation) in ordered) { operations[method] = operation; }
+                }
+            }
+        }
+
+        if (document.Components?.Schemas is { } schemas)
+        {
+            var sorted = schemas.OrderBy(static entry => entry.Key, StringComparer.Ordinal).ToArray();
+            schemas.Clear();
+            foreach (var (name, schema) in sorted) { schemas[name] = schema; }
+        }
     }
 #endif
 }

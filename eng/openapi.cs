@@ -23,7 +23,7 @@ const string Relative = "openapi/openapi.json";
 
 if (!skipBuild)
 {
-    File.Delete(generated);
+    if (File.Exists(generated)) { File.Delete(generated); }
     var build = new ProcessStartInfo("dotnet") { WorkingDirectory = root, UseShellExecute = false };
     foreach (var argument in (string[])["build", Path.Combine("src", "IntoChat.OS.Kernel", "IntoChat.OS.Kernel.csproj"), "-c", configuration,
         "-p:CodeGraphRefresh=false", "-p:OpenApiGenerateDocuments=true", "-p:EnableRequestDelegateGenerator=true", "-p:TreatWarningsAsErrors=true"])
