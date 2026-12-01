@@ -370,15 +370,20 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
     private async Task RetryRevokeAsync()
     {
         var left = new List<PendingRevoke>();
-        foreach (var pending in Snapshot.PendingRevokes)
+        foreach (var held in Snapshot.PendingRevokes)
         {
+            var pending = held;
             if (pending.Stopped)
             {
                 left.Add(pending);
                 continue;
             }
 
-            switch (await RevokeOneAsync(pending).ConfigureAwait(true))
+            var result = await RevokeOneAsync(pending).ConfigureAwait(true);
+            // A refresh token Linear (or the cloud) confirmed revoked is never sent again: the cloud forgets its binding once it has
+            // revoked it, so sending it again would answer not_grant_owner and stop a grant whose access token is still to go.
+            if (result.RefreshRevoked) { pending = pending with { Refresh = null }; }
+            switch (result.Outcome)
             {
                 case LinearRevocation.Revoked:
                     GetLogger().LogInformation("Linear revoked a grant of the disconnected workspace {ConnectionKey}.", FullKey);
@@ -410,28 +415,30 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
 
     // A brokered grant is revoked by IntoChat Cloud, which holds the client secret; one this kernel signed in is revoked here as
     // the OAuth client (its public client id, and the secret where this kernel holds it). The refresh token goes first.
-    private async Task<LinearRevocation> RevokeOneAsync(PendingRevoke pending)
+    private async Task<LinearRevokeResult> RevokeOneAsync(PendingRevoke pending)
     {
+        var refreshRevoked = false;
         try
         {
             var access = await OpenSecretAsync(pending.Access).ConfigureAwait(true);
             var refresh = pending.Refresh is { } sealedRefresh ? await OpenSecretAsync(sealedRefresh).ConfigureAwait(true) : null;
             if (pending.Brokered)
             {
-                if (Broker is not { } broker || !await broker.IsAvailableAsync().ConfigureAwait(true)) { return LinearRevocation.Failed; }
+                if (Broker is not { } broker || !await broker.IsAvailableAsync().ConfigureAwait(true)) { return new(LinearRevocation.Failed, false); }
                 if (refresh is { Length: > 0 })
                 {
                     var refreshed = await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true);
-                    if (refreshed != BrokerRevocation.Revoked) { return Of(refreshed); }
+                    if (refreshed != BrokerRevocation.Revoked) { return new(Of(refreshed), false); }
+                    refreshRevoked = true;
                 }
 
-                return Of(await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true));
+                return new(Of(await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true)), refreshRevoked);
             }
 
             if (await ClientAsync().ConfigureAwait(true) is not { } client)
             {
                 GetLogger().LogWarning("No Linear client id is configured, so the grant of {ConnectionKey} cannot be revoked yet.", FullKey);
-                return LinearRevocation.NoClient;
+                return new(LinearRevocation.NoClient, false);
             }
 
             return await _api.RevokeAsync(client.Id, client.Secret, access, refresh, CancellationToken.None).ConfigureAwait(true);
@@ -439,7 +446,7 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         catch (Exception error) when (error is not OperationCanceledException)
         {
             GetLogger().LogWarning(error, "Revoking a Linear grant of {ConnectionKey} failed.", FullKey);
-            return LinearRevocation.Failed;
+            return new(LinearRevocation.Failed, refreshRevoked);
         }
     }
 

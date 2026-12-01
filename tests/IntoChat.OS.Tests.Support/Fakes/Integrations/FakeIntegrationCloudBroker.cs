@@ -75,10 +75,13 @@ public sealed class FakeIntegrationCloudBroker : IIntegrationCloudBroker
 
     public BrokerRevocation RevokeAnswer { get; set; } = BrokerRevocation.Revoked;
 
+    // When set, answers each revocation instead of RevokeAnswer.
+    public Func<BrokerTokenRevokeRequest, BrokerRevocation>? RevokeAnswerFor { get; set; }
+
     public Task<BrokerRevocation> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
     {
         lock (_gate) { RevokedTokens.Add((service, request.Token, request.TokenTypeHint)); }
-        return Task.FromResult(RevokeAnswer);
+        return Task.FromResult(RevokeAnswerFor?.Invoke(request) ?? RevokeAnswer);
     }
 
     public Task<BrokerInstallationToken> InstallationTokenAsync(BrokerInstallationTokenRequest request, CancellationToken ct = default)

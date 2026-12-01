@@ -35,9 +35,12 @@ internal interface ILinearApi
 
     // Revokes an OAuth grant this kernel signed in (not one the cloud brokered) at Linear: its refresh token first, then its access
     // token, authenticated as the OAuth client. Revoked only when Linear revoked both or holds them invalid already; Failed
-    // otherwise (the caller keeps the grant and retries).
-    Task<LinearRevocation> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct);
+    // otherwise (the caller keeps the grant and retries). RefreshRevoked says the refresh token is gone even when the access
+    // token was not, so a retry sends the access token only.
+    Task<LinearRevokeResult> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct);
 }
+
+internal readonly record struct LinearRevokeResult(LinearRevocation Outcome, bool RefreshRevoked);
 
 // NoClient: no client id is configured to revoke with. NotGrantOwner: the cloud will never revoke this brokered grant.
 internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
@@ -167,19 +170,24 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         }
     }
 
-    public async Task<LinearRevocation> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct)
+    public async Task<LinearRevokeResult> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientId);
         ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
         var revoke = new Uri(options.Value.ApiUrl, "/oauth/revoke");
         // The refresh token first: it is what keeps the grant alive once the access token has expired.
-        if (refreshToken is { Length: > 0 }
-            && await RevokeOneAsync(revoke, clientId, clientSecret, refreshToken, "refresh_token", ct).ConfigureAwait(false) == LinearRevocation.Failed)
+        var refreshRevoked = false;
+        if (refreshToken is { Length: > 0 })
         {
-            return LinearRevocation.Failed;
+            if (await RevokeOneAsync(revoke, clientId, clientSecret, refreshToken, "refresh_token", ct).ConfigureAwait(false) == LinearRevocation.Failed)
+            {
+                return new(LinearRevocation.Failed, RefreshRevoked: false);
+            }
+
+            refreshRevoked = true;
         }
 
-        return await RevokeOneAsync(revoke, clientId, clientSecret, accessToken, "access_token", ct).ConfigureAwait(false);
+        return new(await RevokeOneAsync(revoke, clientId, clientSecret, accessToken, "access_token", ct).ConfigureAwait(false), refreshRevoked);
     }
 
     // RFC 7009: the token in the "token" form field with its hint, sent as the OAuth client (client_id, and client_secret where this
