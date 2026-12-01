@@ -1,14 +1,7 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
-
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-/// <summary>
-/// Owns the single <see cref="EdgeAuthority"/>-scoped system-brain index lookup and mutation path
-/// for GitHub installation (<c>installationId</c>) and direct-auth repository (<c>-repositoryId</c>) entries.
-/// </summary>
+// The system-brain index entries of GitHub installations (installationId) and direct-auth repositories (-repositoryId), changed
+// as the GitHub module; hook ownership goes through the shared hooks kit (GitHubHookKeys.Owners).
 internal static class GitHubRepositoryIndexCoordinator
 {
     public static async Task RemoveStaleAsync(
@@ -91,31 +84,6 @@ internal static class GitHubRepositoryIndexCoordinator
         }).ConfigureAwait(true);
     }
 
-    // A connection's hook, and the list of every hooked connection the hooks refresher walks.
-    public static Task AddHookAsync(IServiceProvider? services, string connectionKey, string hook)
-        => WithSystemBrainAuthorityAsync(services, async () =>
-        {
-            if (ResolveIndex(services, IGitHubRepositoryIndex.HookKey(hook)) is { } owner) { await owner.Add(connectionKey).ConfigureAwait(true); }
-            if (ResolveIndex(services, IGitHubRepositoryIndex.HooksKey) is { } all) { await all.Add(connectionKey).ConfigureAwait(true); }
-        });
-
-    public static Task RemoveHookAsync(IServiceProvider? services, string connectionKey, string hook)
-        => WithSystemBrainAuthorityAsync(services, async () =>
-        {
-            if (ResolveIndex(services, IGitHubRepositoryIndex.HookKey(hook)) is { } owner) { await owner.Remove(connectionKey).ConfigureAwait(true); }
-            if (ResolveIndex(services, IGitHubRepositoryIndex.HooksKey) is { } all) { await all.Remove(connectionKey).ConfigureAwait(true); }
-        });
-
-    public static async Task<string[]> HookedConnectionsAsync(IServiceProvider? services)
-    {
-        string[] keys = [];
-        await WithSystemBrainAuthorityAsync(services, async () =>
-        {
-            if (ResolveIndex(services, IGitHubRepositoryIndex.HooksKey) is { } all) { keys = await all.Read().ConfigureAwait(true); }
-        }).ConfigureAwait(true);
-        return keys;
-    }
-
     // The installation/repository index is a plain neuron in the system brain (06-06d); negative ids index PAT repositories.
     private static IGitHubRepositoryIndex? ResolveIndex(IServiceProvider? services, long installationOrNegRepoId)
     {
@@ -125,28 +93,12 @@ internal static class GitHubRepositoryIndexCoordinator
             return resolver(installationOrNegRepoId);
         }
 
-        return ResolveIndex(services, IGitHubRepositoryIndex.Key(installationOrNegRepoId));
-    }
-
-    private static IGitHubRepositoryIndex? ResolveIndex(IServiceProvider? services, string fullKey)
-    {
-        if (services?.GetService(typeof(global::Orleans.IGrainFactory)) is not null)
-        {
-            return SiloNeurons.Get<IGitHubRepositoryIndex>(services, fullKey);
-        }
-
-        if (services?.GetService(typeof(INeuronProxies)) is INeuronProxies proxies)
-        {
-            return proxies.Get<IGitHubRepositoryIndex>(SiloNeurons.IdOf(typeof(IGitHubRepositoryIndex), fullKey));
-        }
-
-        return null;
+        return GitHubHookKeys.Owners.Index(services, IGitHubRepositoryIndex.Key(installationOrNegRepoId));
     }
 
     private static async Task WithSystemBrainAuthorityAsync(IServiceProvider? services, Func<Task> action)
     {
-        var edge = services?.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
-        using (edge?.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
+        using (GitHubHookKeys.Owners.AsModule(services, IGitHubRepositoryIndex.SystemBrain))
         {
             await action().ConfigureAwait(true);
         }

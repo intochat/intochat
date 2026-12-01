@@ -1,5 +1,6 @@
 using DigitalBrain.Contracts;
 using DigitalBrain.State;
+using IntoChat.OS.Modules.Hooks;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
@@ -24,11 +25,16 @@ internal interface IGitHubRepositoryIndex
     // Every connection that owns a hook, so a start or a new public URL reaches each of them.
     static string HooksKey => GitHubHookKeys.Key();
 
-    const string SystemBrain = "system";
+    const string SystemBrain = HookOwners.SystemBrain;
 }
 
 internal static class GitHubHookKeys
 {
+    // The hook-owner lists, reached through the shared hooks kit; the installation and repository lists share the index type.
+    public static readonly HookOwners<IGitHubRepositoryIndex> Owners = new(
+        GitHubModule.ManifestName, IGitHubRepositoryIndex.HookKey, IGitHubRepositoryIndex.HooksKey,
+        static index => index.Read(), static (index, key) => index.Add(key), static (index, key) => index.Remove(key));
+
     public static string Key(string hook) => $"{IGitHubRepositoryIndex.SystemBrain}/hook/{hook}";
 
     public static string Key() => $"{IGitHubRepositoryIndex.SystemBrain}/hooks";

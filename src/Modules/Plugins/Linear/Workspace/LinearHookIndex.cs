@@ -1,9 +1,8 @@
 using DigitalBrain;
-using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
-using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
+using IntoChat.OS.Modules.Hooks;
 
 namespace IntoChat.OS.Modules.Linear;
 
@@ -24,11 +23,16 @@ internal interface ILinearHookIndex
     // Every disconnected workspace whose grant Linear has not confirmed revoked yet, so a start retries each of them.
     static string RevokesKey => LinearHookKeys.Revokes();
 
-    const string SystemBrain = "system";
+    const string SystemBrain = HookOwners.SystemBrain;
 }
 
 internal static class LinearHookKeys
 {
+    // The hook-owner lists, reached through the shared hooks kit.
+    public static readonly HookOwners<ILinearHookIndex> Owners = new(
+        LinearModule.ManifestName, ILinearHookIndex.HookKey, ILinearHookIndex.HooksKey,
+        static index => index.Read(), static (index, key) => index.Add(key), static (index, key) => index.Remove(key));
+
     public static string Key(string hook) => $"{ILinearHookIndex.SystemBrain}/linear-hook/{hook}";
 
     public static string Key() => $"{ILinearHookIndex.SystemBrain}/linear-hooks";
@@ -58,33 +62,4 @@ internal sealed class LinearHookIndex : Neuron<LinearHookIndexState>, ILinearHoo
 
     private Task Keep(string[] keys)
         => keys.SequenceEqual(State.Keys, StringComparer.Ordinal) ? Task.CompletedTask : Save(State with { Keys = keys }, new LinearHookIndexChanged(keys));
-
-    internal static async Task<T?> UseAsync<T>(IServiceProvider? services, string key, Func<ILinearHookIndex, Task<T>> use)
-    {
-        if (services?.GetService(typeof(INeuronProxies)) is not INeuronProxies proxies) { return default; }
-        var edge = services.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
-        using (edge?.Enter(edge.Module(LinearModule.ManifestName, new BrainId(ILinearHookIndex.SystemBrain))))
-        {
-            return await use(proxies.Get<ILinearHookIndex>(SiloNeurons.IdOf(typeof(ILinearHookIndex), key))).ConfigureAwait(true);
-        }
-    }
-
-    internal static Task ChangeRevokesAsync(IServiceProvider? services, string connectionKey, bool pending)
-        => UseAsync(services, ILinearHookIndex.RevokesKey, async index =>
-        {
-            await (pending ? index.Add(connectionKey) : index.Remove(connectionKey)).ConfigureAwait(true);
-            return true;
-        });
-
-    internal static Task AddHookAsync(IServiceProvider? services, string connectionKey, string hook)
-        => ChangeAsync(services, connectionKey, hook, static (index, key) => index.Add(key));
-
-    internal static Task RemoveHookAsync(IServiceProvider? services, string connectionKey, string hook)
-        => ChangeAsync(services, connectionKey, hook, static (index, key) => index.Remove(key));
-
-    private static async Task ChangeAsync(IServiceProvider? services, string connectionKey, string hook, Func<ILinearHookIndex, string, Task> change)
-    {
-        await UseAsync(services, ILinearHookIndex.HookKey(hook), async index => { await change(index, connectionKey).ConfigureAwait(true); return true; }).ConfigureAwait(true);
-        await UseAsync(services, ILinearHookIndex.HooksKey, async index => { await change(index, connectionKey).ConfigureAwait(true); return true; }).ConfigureAwait(true);
-    }
 }

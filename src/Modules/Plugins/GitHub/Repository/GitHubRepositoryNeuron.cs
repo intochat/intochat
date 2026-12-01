@@ -9,6 +9,7 @@ using DigitalBrain.Limits;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Integrations;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
@@ -21,14 +22,12 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub;
 // Fine-Grained PAT ("pat"), user OAuth token ("user-oauth" when no GitHub App is registered),
 // and GitHub App installation tokens ("app").
 [DigitalBrain.Neurons.Neuron("github", State = "github")]
-internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRepositoryState>, IRepository, IGitHubInbound
+internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepositoryState>, IRepository, IGitHubInbound
 {
-    internal const int MaxProcessedDeliveries = 512;
     internal const int MaxPullRequests = GitHubObservationReducer.MaxPullRequests;
     internal const int MaxIssues = GitHubObservationReducer.MaxIssues;
     internal const int MaxDraftPreviews = 64;
     internal const int MaxProcessedCommentReceipts = 256;
-    internal const string HookSecretName = "hook";
     private const string ValueSecretName = "value";
     internal const string GitHubMcpUrl = GitHubMcpSync.GitHubMcpUrl;
     internal const string GitHubMcpTitle = GitHubMcpSync.GitHubMcpTitle;
@@ -265,9 +264,9 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
             || (IsDirectAuth && receipt.Repository is null && receipt.Event != "ping")
             || (!IsDirectAuth && receipt.App is { } app && app != Snapshot.AppId))
         { throw new UnauthorizedAccessException($"The delivery does not address connection github/{Key.Connection}."); }
-        if (Snapshot.ProcessedDeliveries.Contains(receipt.DeliveryId, StringComparer.Ordinal)) { return false; }
+        if (Processed(receipt.DeliveryId)) { return false; }
 
-        var deliveries = Snapshot.ProcessedDeliveries.Append(receipt.DeliveryId).TakeLast(MaxProcessedDeliveries).ToArray();
+        var deliveries = ProcessedWith(receipt.DeliveryId);
         if (receipt.Action == "revoked")
         {
             await SaveQuietly(Snapshot with { ProcessedDeliveries = deliveries, LastWebhookAt = Context.Time.GetUtcNow() });
@@ -300,22 +299,13 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
         RequireModule("delivers a webhook to");
         var lifecycle = delivery.Forwarded && delivery.Event == "installation";
         if (Snapshot.Status != ConnectionStatus.Connected && !lifecycle) { return WebhookOutcome.Unknown; }
-        if (!delivery.Forwarded)
+        if (!delivery.Forwarded
+            && await VerifyHookAsync(WebhookScheme.GitHub, delivery.Hook, delivery.Signature, delivery.Body).ConfigureAwait(true) is { } failed)
         {
-            if (!string.Equals(delivery.Hook, Snapshot.HookId, StringComparison.Ordinal)
-                || !Snapshot.Secrets.TryGetValue(HookSecretName, out var sealedSecret))
-            {
-                return WebhookOutcome.Unknown;
-            }
-
-            var secret = await OpenSecretAsync(sealedSecret).ConfigureAwait(true);
-            if (!WebhookSignature.Holds(WebhookScheme.GitHub, delivery.Signature, delivery.Body, WebhookSignature.SecretBytes(secret)))
-            {
-                return WebhookOutcome.Refused;
-            }
+            return failed;
         }
 
-        if (Snapshot.ProcessedDeliveries.Contains(delivery.DeliveryId, StringComparer.Ordinal)) { return WebhookOutcome.Duplicate; }
+        if (Processed(delivery.DeliveryId)) { return WebhookOutcome.Duplicate; }
         JsonDocument document;
         try { document = JsonDocument.Parse(delivery.Body, new JsonDocumentOptions { MaxDepth = 32 }); }
         catch (JsonException) { return WebhookOutcome.BadRequest; }
@@ -351,7 +341,7 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
             return WebhookOutcome.Ignored;
         }
 
-        var deliveries = Snapshot.ProcessedDeliveries.Append(deliveryId).TakeLast(MaxProcessedDeliveries).ToArray();
+        var deliveries = ProcessedWith(deliveryId);
         switch (GitHubWebhookHandler.String(payload, "action"))
         {
             case "deleted" or "suspend":
@@ -975,51 +965,22 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
     private IGitHubHookApi Hooks => ServiceProvider?.GetService(typeof(IGitHubHookApi)) as IGitHubHookApi
         ?? throw new InvalidOperationException("No GitHub hook API is registered.");
 
-    // Keeps a direct-token connection's hook registered under the kernel's public URL, then catches up once on what it missed.
-    // With an App user token on a desktop linked to IntoChat Cloud, the cloud's route table forwards the shared App's deliveries
-    // for the installation to the hook (the token proves the person reaches the repository and is not kept there); otherwise the
-    // connection creates a repository webhook with its own secret. An App-mode connection is covered by the App's own webhook
-    // (/hooks/github/app) and only catches up.
-    private async Task RefreshHookAsync(bool force)
-    {
-        if (Snapshot.Status != ConnectionStatus.Connected || Snapshot.RepositoryId <= 0) { return; }
-        try
-        {
-            if (IsDirectAuth && ServiceProvider?.GetService(typeof(PublicIngress)) is PublicIngress ingress)
-            {
-                await EnsureHookIdAsync().ConfigureAwait(true);
-                ingress.Demand();
-                if (ingress.BaseUrl is { } baseUrl)
-                {
-                    var url = WebhookRoutes.UrlFor(baseUrl, GitHubModule.ManifestName, Snapshot.HookId!);
-                    if (force || !string.Equals(Snapshot.HookUrl, url.AbsoluteUri, StringComparison.Ordinal))
-                    {
-                        await RegisterHookAsync(url).ConfigureAwait(true);
-                    }
-                }
-            }
+    protected override HookOwners Owners => GitHubHookKeys.Owners;
 
-            await CatchUpAsync().ConfigureAwait(true);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            GetLogger().LogWarning(error, "Refreshing the hook of {ConnectionKey} failed; the next start or URL change tries again.", FullKey);
-        }
-    }
+    protected override HookFields Hook => new(Snapshot.HookId, Snapshot.HookUrl, Snapshot.ProcessedDeliveries);
 
-    private async Task EnsureHookIdAsync()
-    {
-        if (Snapshot.HookId is { Length: > 0 } && Snapshot.Secrets.ContainsKey(HookSecretName)) { return; }
-        var hook = WebhookRoutes.NewHook();
-        var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal)
-        {
-            [HookSecretName] = await SealSecretAsync(HookSecretName, WebhookRoutes.NewSecret()).ConfigureAwait(true),
-        };
-        await SaveQuietly(Snapshot with { Secrets = secrets, HookId = hook, HookUrl = null }).ConfigureAwait(true);
-        await GitHubRepositoryIndexCoordinator.AddHookAsync(ServiceProvider, FullKey, hook).ConfigureAwait(true);
-    }
+    protected override bool CanHook => Snapshot.Status == ConnectionStatus.Connected && Snapshot.RepositoryId > 0;
 
-    private async Task RegisterHookAsync(Uri url)
+    // An App-mode connection is covered by the App's own webhook (/hooks/github/app) and only catches up.
+    protected override bool OwnsHook => IsDirectAuth;
+
+    protected override GitHubRepositoryState WithNewHook(IReadOnlyDictionary<string, SealedSecret> secrets, string hook)
+        => Snapshot with { Secrets = secrets, HookId = hook, HookUrl = null };
+
+    // A direct-token connection's hook. With an App user token on a desktop linked to IntoChat Cloud, the cloud's route table
+    // forwards the shared App's deliveries for the installation to the hook (the token proves the person reaches the repository
+    // and is not kept there); otherwise the connection creates a repository webhook with its own secret.
+    protected override async Task RegisterHookAsync(Uri url)
     {
         if (!IsPatAuth && Broker is { } broker && await broker.IsAvailableAsync().ConfigureAwait(true))
         {
@@ -1047,7 +1008,7 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
             }
         }
 
-        var secret = await OpenSecretAsync(Snapshot.Secrets[HookSecretName]).ConfigureAwait(true);
+        var secret = await OpenHookSecretAsync().ConfigureAwait(true);
         var hookId = await UseCredentialAsync<long?>(async (credential, ct) =>
             Snapshot.RepositoryHookId is { } existing && await Hooks.UpdateRepositoryHookAsync(credential.Value, Repository, existing, url, secret, ct).ConfigureAwait(true)
                 ? existing
@@ -1062,7 +1023,7 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
     }
 
     // One-shot: ask whoever holds the deliveries to send again what failed while this kernel was away, then reconcile once.
-    private async Task CatchUpAsync()
+    protected override async Task CatchUpAsync()
     {
         var since = Snapshot.LastWebhookAt ?? Context.Time.GetUtcNow() - GitHubHooks.DeliveryRetention;
         try
@@ -1087,12 +1048,9 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
     // Another connection of this brain registers its hook again, asked as the GitHub module (RefreshHook is the module's).
     private async Task RefreshSiblingAsync(NeuronId sibling)
     {
-        var edge = ServiceProvider?.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
-        using (edge?.Enter(edge.Module(GitHubModule.ManifestName, Id.Brain)))
+        using (Owners.AsModule(ServiceProvider, Key.Brain))
         {
-            var target = ServiceProvider?.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
-                ? proxies.Get<IGitHubInbound>(sibling)
-                : Get<IGitHubInbound>(sibling);
+            var target = HookOwners.Neuron<IGitHubInbound>(ServiceProvider, sibling) ?? Get<IGitHubInbound>(sibling);
             await target.RefreshHook(force: true).ConfigureAwait(true);
         }
     }
@@ -1106,11 +1064,11 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
             if (Snapshot.BrokerInstallationId is { } installation && Broker is { } broker && await broker.IsAvailableAsync().ConfigureAwait(true))
             {
                 await broker.UnregisterGitHubHookAsync(installation).ConfigureAwait(true);
-                foreach (var sibling in await GitHubRepositoryIndexCoordinator.HookedConnectionsAsync(ServiceProvider).ConfigureAwait(true))
+                foreach (var sibling in await Owners.ReadAsync(ServiceProvider, Owners.HooksKey).ConfigureAwait(true))
                 {
                     if (sibling != FullKey && sibling.StartsWith(Key.Brain + "/", StringComparison.Ordinal))
                     {
-                        await RefreshSiblingAsync(new NeuronId(Id.Brain, GitHubModule.ManifestName, sibling[(Key.Brain.Length + 1)..])).ConfigureAwait(true);
+                        await RefreshSiblingAsync(Owners.ConnectionOf(sibling)).ConfigureAwait(true);
                     }
                 }
             }
@@ -1128,10 +1086,7 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
             GetLogger().LogWarning(error, "Removing the hook of {ConnectionKey} failed; GitHub drops deliveries the hooks route no longer knows.", FullKey);
         }
 
-        if (Snapshot.HookId is { Length: > 0 } hook)
-        {
-            await GitHubRepositoryIndexCoordinator.RemoveHookAsync(ServiceProvider, FullKey, hook).ConfigureAwait(true);
-        }
+        await ForgetHookAsync().ConfigureAwait(true);
 
         var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal);
         secrets.Remove(HookSecretName);
