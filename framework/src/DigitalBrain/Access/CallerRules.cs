@@ -7,10 +7,6 @@ public static class CallerRules
 {
     public static bool IsKernel(Caller? caller) => caller?.Actor is Actor.Kernel;
 
-    // A person calling for themselves: not relayed through a neuron, not an agent or app acting for them.
-    public static bool IsDirectPerson(Caller? caller, string principal) =>
-        caller is { Actor: Actor.Person person, Direct: true } && string.Equals(person.Principal, principal, StringComparison.Ordinal);
-
     // Whom the caller acts for: the person themselves, or the person an app or agent acts for; null for the kernel, a module or the scheduler.
     public static string? ActsFor(Caller? caller) => caller?.Actor switch
     {

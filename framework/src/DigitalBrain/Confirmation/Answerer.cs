@@ -20,7 +20,7 @@ public sealed record Answerer
     /// <summary>The principal recorded on the confirmation outcome and audit signal.</summary>
     public ConfirmationPrincipal Principal { get; }
 
-    /// <summary>True only when the caller is a direct human person outside any conversation.</summary>
+    /// <summary>True only when the caller is the person in person (<see cref="Caller.PersonInPerson"/>).</summary>
     public bool IsPerson { get; }
 
     /// <summary>Derives an <see cref="Answerer"/> from an ambient <see cref="Caller"/> in <paramref name="brain"/>.</summary>
@@ -36,8 +36,7 @@ public sealed record Answerer
             throw new UnauthorizedAccessException("This confirmation belongs to another brain.");
         }
 
-        var isPerson = caller is { Direct: true, Conversation: null, Actor: Actor.Person };
-        return new Answerer(PrincipalOf(caller), isPerson);
+        return new Answerer(PrincipalOf(caller), caller.PersonInPerson);
     }
 
     /// <summary>Creates a direct human person answerer.</summary>

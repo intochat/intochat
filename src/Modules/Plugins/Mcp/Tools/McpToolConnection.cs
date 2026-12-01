@@ -448,7 +448,7 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
         }
 
         var caller = Context?.Caller;
-        if (caller is { Direct: true, Conversation: null, Actor: Actor.Person })
+        if (caller is { PersonInPerson: true })
         {
             return null;
         }

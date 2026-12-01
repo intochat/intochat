@@ -1,4 +1,5 @@
 
+using DigitalBrain.Capabilities;
 using DigitalBrain.Components;
 
 namespace DigitalBrain.Access;
@@ -82,6 +83,14 @@ public sealed record Caller
         Actor.App app => Agency is Agency.OwnerSurface { Surface: var surface } && string.Equals(surface, EdgeSurface(app.Key), StringComparison.Ordinal),
         _ => false,
     };
+
+    /// <summary>
+    /// A person, in person: a signed-in person (not an app principal) whose stamped agency is <see cref="Agency.Direct"/>, calling
+    /// outside any model conversation. Stricter than <see cref="HumanPresent"/>: no owner surface, no edge app, no relay. The one
+    /// place to audit what counts as a person acting for themselves.
+    /// </summary>
+    public bool PersonInPerson => Actor is Actor.Person { Principal: { Length: > 0 } principal }
+        && !AppPrincipal.IsApp(principal) && Agency is Agency.Direct && Conversation is null;
 
     /// <summary>The brain's owner, present, in person or through a declared owner surface.</summary>
     public bool IsOwnerPresent => HumanPresent && Standing == Standing.Owner && Agency is Agency.Direct or Agency.OwnerSurface;

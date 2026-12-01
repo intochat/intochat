@@ -168,13 +168,6 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
 
     internal static Caller? StampedCaller(HttpContext http) => http.RequestServices.GetService<ICallerAmbient>()?.Current;
 
-    // Fail closed: only a non-guest person calling directly (not an app, agent or relay) may invoke voice endpoints.
-    internal static bool IsDirectPersonCaller(Caller? caller)
-        => caller is { Actor: Actor.Person person, Direct: true }
-            && CallerRules.IsDirectPerson(caller, person.Principal)
-            && !GuestSurface.Is(caller)
-            && BrainScope.IsValidId(caller.Brain.Value);
-
     private static readonly HashSet<string> OggExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ogg", ".oga", ".opus" };
 
     private static async Task<IResult> TranscribeAsync(
@@ -188,7 +181,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             return Results.Unauthorized();
         }
 
-        if (!IsDirectPersonCaller(caller))
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

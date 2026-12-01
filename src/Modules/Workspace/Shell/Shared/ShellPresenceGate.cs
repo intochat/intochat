@@ -8,7 +8,7 @@ internal static class ShellPresenceGate
 {
     public static void RequireDirectPerson(Caller? caller)
     {
-        if (caller is not { Direct: true, Conversation: null, Actor: Actor.Person { Principal.Length: > 0 } })
+        if (caller is not { PersonInPerson: true })
         {
             throw new UnauthorizedAccessException("Only a signed-in or presence-proved person can answer a confirmation.");
         }

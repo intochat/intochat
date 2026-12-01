@@ -15,6 +15,8 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using DigitalBrain.Brains;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -44,7 +46,7 @@ internal static class TalkEndpoint
 
         http.Response.Headers.CacheControl = "no-store";
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (!AIModule.IsDirectPersonCaller(caller)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
 
         string? rawConversation = null;
         if (http.Request.ContentLength is > 0 || http.Request.HasJsonContentType())
@@ -227,7 +229,7 @@ internal static class TalkEndpoint
             return false;
         }
 
-        if (!AIModule.IsDirectPersonCaller(caller))
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             ticketCallerScope?.Dispose();
             ticketCallerScope = null;

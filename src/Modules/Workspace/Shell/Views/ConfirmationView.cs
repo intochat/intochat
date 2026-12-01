@@ -9,8 +9,7 @@ internal static class ConfirmationView
 {
     public static DigitalBrain.UI.View Render(ConfirmationInbox inbox, DigitalBrain.Access.Caller? caller)
     {
-        var human = caller is { Direct: true, Conversation: null, Actor: DigitalBrain.Access.Actor.Person person }
-            && !AppPrincipal.IsApp(person.Principal);
+        var human = caller is { PersonInPerson: true };
         DigitalBrain.UI.Node[] cards = [.. inbox.Pending.Select(request =>
             (DigitalBrain.UI.Node)ConfirmView.For(request.PlanId, request.Plan.Title, request.Plan.Body, request.Plan.Expiry, human))];
         return new("Confirmations", new DigitalBrain.UI.Column(cards));
