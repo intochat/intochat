@@ -66,17 +66,17 @@ public sealed class ScriptCursorFacts
     {
         public List<NeuronId> Held { get; } = [];
 
-        public Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
+        public Task Hold(HeldStream stream, long from, CancellationToken ct = default)
         {
-            Held.Add(subscriber);
+            Held.Add(stream.Subscriber);
             return Task.CompletedTask;
         }
 
-        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default)
+        public Task<HeldPage> Read(HeldStream stream, long after, int limit, CancellationToken ct = default)
             => Task.FromResult(new HeldPage(0, 0, 0, 0, false, []));
 
-        public Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default) => Task.CompletedTask;
+        public Task Advance(HeldStream stream, long position, CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default) => Task.CompletedTask;
+        public Task Arrival(HeldStream stream, long after, TimeSpan wait, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

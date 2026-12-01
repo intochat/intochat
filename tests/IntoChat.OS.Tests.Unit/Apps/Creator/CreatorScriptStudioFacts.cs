@@ -5,7 +5,6 @@ using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -19,7 +18,7 @@ public sealed class CreatorScriptStudioFacts
         var ct = TestContext.Current.CancellationToken;
         var brain = new BrainId("local");
         var buttonPublisher = new NeuronId(brain, "control.button", "app.gallery/control.button");
-        var scriptSubscriber = IScriptCursor.Subscriber(brain.Value, "scrum-master", buttonPublisher);
+        var scriptSubscriber = new NeuronId(brain, "script", "scrum-master");
 
         var held = new FakeHeldSynapses(
         [
@@ -85,19 +84,59 @@ public sealed class CreatorScriptStudioFacts
         Assert.Contains("RelateDB", json, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CreatorView_RendersHostedScriptsWithStatusContractsErrorsAndStartStopCommands()
+    {
+        var hostedScripts = new IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]
+        {
+            new(
+                Name: "scrum-master",
+                Title: "Scrum Master",
+                Summary: "Syncs Linear into RelateDB.",
+                Version: "1.0.0",
+                AllowedContracts: ["script.cursor", "linear", "relate.graph"],
+                SubscribedSignals: ["linear.issue-changed"],
+                Status: IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running,
+                StartedAt: DateTimeOffset.UtcNow),
+            new(
+                Name: "poems",
+                Title: "Poem Writer",
+                Summary: "Writes poems.",
+                Version: "1.0.0",
+                AllowedContracts: ["script.cursor", "tasks"],
+                SubscribedSignals: ["tasks.changed"],
+                Status: IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted,
+                LastError: "CS1002: ; expected"),
+        };
+
+        var state = new CreatorWorkspaceState().SelectNode("script.poems");
+        var view = CreatorView.Render(
+            state,
+            new BrainTopology([], []),
+            [],
+            [],
+            new Inspection(Selection.Node, "script.poems"),
+            hostedScripts: hostedScripts);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Contains("Scrum Master", json, StringComparison.Ordinal);
+        Assert.Contains("Poem Writer", json, StringComparison.Ordinal);
+        Assert.Contains("creator.stop-script", json, StringComparison.Ordinal);
+        Assert.Contains("creator.start-script", json, StringComparison.Ordinal);
+        Assert.Contains("CS1002: ; expected", json, StringComparison.Ordinal);
+        Assert.Contains("relate.graph", json, StringComparison.Ordinal);
+    }
+
     private sealed class FakeHeldSynapses(IReadOnlyList<HeldSynapseSummary> items) : IHeldSynapses
     {
-        public Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task Hold(HeldStream stream, long from, CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default)
+        public Task<HeldPage> Read(HeldStream stream, long after, int limit, CancellationToken ct = default)
             => Task.FromResult(new HeldPage(0, 0, 0, 0, false, []));
 
-        public Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task Advance(HeldStream stream, long position, CancellationToken ct = default) => Task.CompletedTask;
 
-        public Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task Arrival(HeldStream stream, long after, TimeSpan wait, CancellationToken ct = default) => Task.CompletedTask;
 
         public Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
             => Task.FromResult(items);

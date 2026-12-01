@@ -54,6 +54,30 @@ public sealed record UnloadAppRequest(string BrainId, string AppKey);
 
 public sealed record UnloadAppResponse(bool Unloaded, string BrainId, string AppKey);
 
+// Hosted C# script wire (/scripts/deploy, /scripts/start, /scripts/stop, /scripts).
+public sealed record DeployScriptRequest(
+    string BrainId,
+    string Name,
+    string Version,
+    string AssemblyBase64,
+    string[] AllowedContracts,
+    string[] SubscribedSignals,
+    string? KernelUrl = null,
+    string? AppToken = null,
+    bool AutoStart = true);
+
+public sealed record ScriptLifecycleRequest(string BrainId, string Name);
+
+public sealed record SandboxHostedScriptResponse(
+    string BrainId,
+    string Name,
+    string Version,
+    string Status,
+    string[] AllowedContracts,
+    string[] SubscribedSignals,
+    DateTimeOffset? StartedAt = null,
+    string? LastError = null);
+
 // Edge callbacks the sandboxed app sends to the Kernel's /edge/sandbox gateway.
 public sealed record SandboxInvokeRequest(string Contract, string Method, string? Slot, string ArgsJson);
 
@@ -101,6 +125,10 @@ public sealed record UnitHostFrameResponse(
 [JsonSerializable(typeof(DispatchAppResponse))]
 [JsonSerializable(typeof(UnloadAppRequest))]
 [JsonSerializable(typeof(UnloadAppResponse))]
+[JsonSerializable(typeof(DeployScriptRequest))]
+[JsonSerializable(typeof(ScriptLifecycleRequest))]
+[JsonSerializable(typeof(SandboxHostedScriptResponse))]
+[JsonSerializable(typeof(SandboxHostedScriptResponse[]))]
 [JsonSerializable(typeof(SandboxInvokeRequest))]
 [JsonSerializable(typeof(SandboxInvokeResponse))]
 [JsonSerializable(typeof(SandboxSignalRequest))]

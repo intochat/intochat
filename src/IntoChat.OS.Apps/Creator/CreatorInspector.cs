@@ -20,7 +20,8 @@ public static class CreatorInspector
         IReadOnlyList<TraceHop> timelineHops,
         FlowView[] flows,
         Approval[] approvals,
-        CreatorView.Children? controls = null)
+        CreatorView.Children? controls = null,
+        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
@@ -55,7 +56,7 @@ public static class CreatorInspector
             "signals" => RenderSignalsTab(state, inspection, timelineHops, controls),
             "state-graph" => RenderStateGraphTab(state, inspection, flows),
             "scenarios" => RenderScenariosTab(state, inspection),
-            _ => RenderStateTab(state, inspection, timelineHops, flows),
+            _ => RenderStateTab(state, inspection, timelineHops, flows, hostedScripts),
         });
 
         RenderApprovalGates(children, state, inspection, flows, approvals);
@@ -67,11 +68,55 @@ public static class CreatorInspector
         CreatorWorkspaceState state,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        FlowView[] flows)
+        FlowView[] flows,
+        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
     {
         if (state.Selected is { Kind: Selection.Node })
         {
-            if (inspection.Alias is { } alias)
+            var matchedHostedScript = hostedScripts?.FirstOrDefault(s =>
+                string.Equals($"script.{s.Name}", state.Selected.Id, StringComparison.Ordinal)
+                || string.Equals(s.Name, state.Selected.Id, StringComparison.Ordinal));
+            if (matchedHostedScript is not null)
+            {
+                var pillKind = matchedHostedScript.Status switch
+                {
+                    IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running => StatusKind.Done,
+                    IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted => StatusKind.Error,
+                    _ => StatusKind.Idle,
+                };
+                yield return HStack(Space.Xs)[
+                    StatusPill(pillKind, $"{matchedHostedScript.Name} · {matchedHostedScript.Status}"),
+                    MutedText($"v{matchedHostedScript.Version}")
+                ];
+                if (!string.IsNullOrWhiteSpace(matchedHostedScript.Summary))
+                {
+                    yield return MutedText(matchedHostedScript.Summary);
+                }
+
+                yield return MutedText($"Allowed contracts: {(matchedHostedScript.AllowedContracts.Length > 0 ? string.Join(", ", matchedHostedScript.AllowedContracts) : "none")}");
+                if (matchedHostedScript.SubscribedSignals.Length > 0)
+                {
+                    yield return MutedText($"Signals: {string.Join(", ", matchedHostedScript.SubscribedSignals)}");
+                }
+
+                if (!string.IsNullOrWhiteSpace(matchedHostedScript.LastError))
+                {
+                    yield return Banner("Last Error", matchedHostedScript.LastError);
+                }
+
+                yield return HStack(Space.Xs)[
+                    matchedHostedScript.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running
+                        ? Button("Stop Script", "square")
+                            .Key($"inspector-stop-script:{matchedHostedScript.Name}")
+                            .Small()
+                            .Sends(new CreatorStopScript(matchedHostedScript.Name))
+                        : PrimaryButton("Start Script", Icons.Play)
+                            .Key($"inspector-start-script:{matchedHostedScript.Name}")
+                            .Small()
+                            .Sends(new CreatorStartScript(matchedHostedScript.Name))
+                ];
+            }
+            else if (inspection.Alias is { } alias)
             {
                 var ghost = inspection.Id.StartsWith("draft:", StringComparison.Ordinal);
                 yield return HStack(Space.Xs)[

@@ -21,6 +21,13 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateG
         CancellationToken ct = default)
         => Graph.QueryAsync(cypher, parameters, ct);
 
+    public Task<RelateQueryResult> QueryBoundedAsync(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters,
+        RelateQueryBounds bounds,
+        CancellationToken ct = default)
+        => Graph.QueryBoundedAsync(cypher, parameters, bounds, ct);
+
     public Task<RelateQueryResult> UpsertNodeAsync(
         string label,
         string keyProperty,

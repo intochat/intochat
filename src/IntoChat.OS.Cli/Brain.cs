@@ -109,9 +109,9 @@ public sealed class Brain : IDisposable
                 catch (RpcException error) when (Transient(error) && !ct.IsCancellationRequested) { }
                 if (next is null) { break; }
                 yield return next;
-                // The body finished without throwing: the brain moves this script's position past the event. If the kernel is
+                // The body finished without throwing: the brain moves this stream's position past the event. If the kernel is
                 // away the position stays, and the event comes again after the reconnect.
-                try { await cursor.Ack(next.Sequence, publisher); }
+                try { await cursor.Ack(next.Sequence, aliases, publisher); }
                 catch (RpcException error) when (Transient(error) && !ct.IsCancellationRequested) { break; }
             }
             stream.Dispose();

@@ -49,6 +49,9 @@ builder.Services.AddSingleton(sp =>
     return new AppSandboxHost(factory.CreateClient("SandboxKernel"), config, logger);
 });
 
+builder.Services.AddSingleton(sp =>
+    new ScriptSandboxHost(sp.GetRequiredService<ILogger<ScriptSandboxHost>>()));
+
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, SandboxWireJsonContext.Default));
 
 var app = builder.Build();
@@ -128,5 +131,78 @@ apps.MapPost("/unload", async (UnloadAppRequest request, AppSandboxHost host, Ca
     var response = await host.UnloadAsync(request.BrainId, request.AppKey, cancellationToken).ConfigureAwait(false);
     return Results.Ok(response);
 });
+
+var scripts = app.MapGroup("/scripts");
+if (enrollKeyBytes is not null)
+{
+    scripts.AddEndpointFilter(async (context, next) =>
+    {
+        if (!context.HttpContext.Request.Headers.TryGetValue("X-Sandbox-Enroll-Key", out var provided)
+            || provided.Count != 1)
+        {
+            return Results.Unauthorized();
+        }
+
+        var providedBytes = Encoding.UTF8.GetBytes(provided[0] ?? string.Empty);
+        if (providedBytes.Length != enrollKeyBytes.Length
+            || !CryptographicOperations.FixedTimeEquals(providedBytes, enrollKeyBytes))
+        {
+            return Results.Unauthorized();
+        }
+
+        return await next(context).ConfigureAwait(false);
+    });
+}
+
+scripts.MapPost("/deploy", async (DeployScriptRequest request, ScriptSandboxHost host, CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.BrainId)
+        || string.IsNullOrWhiteSpace(request.Name)
+        || string.IsNullOrWhiteSpace(request.AssemblyBase64))
+    {
+        return Results.BadRequest(new { error = "BrainId, Name, and AssemblyBase64 are required." });
+    }
+
+    var response = await host.DeployAsync(request, cancellationToken).ConfigureAwait(false);
+    return Results.Ok(response);
+});
+
+scripts.MapPost("/start", async (ScriptLifecycleRequest request, ScriptSandboxHost host, CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.BrainId) || string.IsNullOrWhiteSpace(request.Name))
+    {
+        return Results.BadRequest(new { error = "BrainId and Name are required." });
+    }
+
+    try
+    {
+        var response = await host.StartAsync(request.BrainId, request.Name, cancellationToken).ConfigureAwait(false);
+        return Results.Ok(response);
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+});
+
+scripts.MapPost("/stop", async (ScriptLifecycleRequest request, ScriptSandboxHost host, CancellationToken cancellationToken) =>
+{
+    if (string.IsNullOrWhiteSpace(request.BrainId) || string.IsNullOrWhiteSpace(request.Name))
+    {
+        return Results.BadRequest(new { error = "BrainId and Name are required." });
+    }
+
+    try
+    {
+        var response = await host.StopAsync(request.BrainId, request.Name, cancellationToken).ConfigureAwait(false);
+        return Results.Ok(response);
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+});
+
+scripts.MapGet("/", (string? brainId, ScriptSandboxHost host) => Results.Ok(host.List(brainId)));
 
 await app.RunAsync().ConfigureAwait(false);

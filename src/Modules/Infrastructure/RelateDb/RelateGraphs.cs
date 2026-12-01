@@ -35,6 +35,9 @@ internal sealed class CallerRelateGraph(ICallerAmbient callers, IRelateGraphs gr
     public Task<RelateQueryResult> QueryAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters = null, CancellationToken ct = default)
         => Own.QueryAsync(cypher, parameters, ct);
 
+    public Task<RelateQueryResult> QueryBoundedAsync(string cypher, IReadOnlyDictionary<string, object?>? parameters, RelateQueryBounds bounds, CancellationToken ct = default)
+        => Own.QueryBoundedAsync(cypher, parameters, bounds, ct);
+
     public Task<RelateQueryResult> UpsertNodeAsync(string label, string keyProperty, object keyValue, IReadOnlyDictionary<string, object?>? properties = null, CancellationToken ct = default)
         => Own.UpsertNodeAsync(label, keyProperty, keyValue, properties, ct);
 

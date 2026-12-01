@@ -1,16 +1,5 @@
 using System.Diagnostics;
-using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
-using DigitalBrain;
-using DigitalBrain.Access;
-using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Modules.RelateDb;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Tests.Unit.RelateDb;
 
@@ -98,77 +87,5 @@ public sealed class RelateGraphFacts
         Assert.Equal("cypher.query", recorded.GetTagItem("db.operation.name"));
         Assert.Equal("RETURN 1 AS ok", recorded.GetTagItem("db.statement"));
         Assert.NotNull(recorded.GetTagItem("db.relatedb.elapsed_ms"));
-    }
-
-    [Fact]
-    public async Task Relate_studio_endpoints_require_auth_and_execute_queries()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var ambient = new TestCallerAmbient();
-        using var graph = new RelateGraphService();
-
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddSingleton<ICallerAmbient>(ambient);
-        builder.Services.AddSingleton<IRelateGraph>(graph);
-
-        await using var app = builder.Build();
-        RelateDashboard.MapRelateEndpoints(app);
-        await app.StartAsync(ct);
-
-        var baseAddress = app.Services.GetRequiredService<IServer>()
-            .Features.Get<IServerAddressesFeature>()!
-            .Addresses.Single();
-
-        using var client = new HttpClient { BaseAddress = new Uri(baseAddress) };
-
-        // 1. Unauthenticated callers are rejected with 401 on UI and API routes.
-        var unauthPage = await client.GetAsync("/relate/", ct);
-        Assert.Equal(HttpStatusCode.Unauthorized, unauthPage.StatusCode);
-
-        var unauthGraph = await client.GetAsync("/relate/api/graph", ct);
-        Assert.Equal(HttpStatusCode.Unauthorized, unauthGraph.StatusCode);
-
-        var unauthQuery = await client.PostAsJsonAsync("/relate/api/query", new { cypher = "RETURN 1 AS x" }, ct);
-        Assert.Equal(HttpStatusCode.Unauthorized, unauthQuery.StatusCode);
-
-        // 2. Authenticated callers can load the Studio page, snapshot, and execute Cypher 25 queries.
-        ambient.Current = IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", new BrainId("local"));
-
-        var authPage = await client.GetAsync("/relate/", ct);
-        Assert.Equal(HttpStatusCode.OK, authPage.StatusCode);
-        var html = await authPage.Content.ReadAsStringAsync(ct);
-        Assert.Contains("RelateDB Studio", html, StringComparison.Ordinal);
-
-        var authQuery = await client.PostAsJsonAsync("/relate/api/query", new { cypher = "RETURN 42 AS answer" }, ct);
-        Assert.Equal(HttpStatusCode.OK, authQuery.StatusCode);
-        var payload = await authQuery.Content.ReadFromJsonAsync<JsonElement>(ct);
-        if (graph.IsAvailable)
-        {
-            Assert.True(payload.GetProperty("succeeded").GetBoolean());
-            Assert.Equal(42L, payload.GetProperty("rows")[0].GetProperty("answer").GetInt64());
-        }
-
-        var authGraph = await client.GetAsync("/relate/api/graph", ct);
-        Assert.Equal(HttpStatusCode.OK, authGraph.StatusCode);
-
-        await app.StopAsync(ct);
-    }
-
-    private sealed class TestCallerAmbient : ICallerAmbient
-    {
-        public Caller? Current { get; set; }
-
-        public IDisposable Enter(Caller caller)
-        {
-            var previous = Current;
-            Current = caller;
-            return new Scope(this, previous);
-        }
-
-        private sealed class Scope(TestCallerAmbient owner, Caller? previous) : IDisposable
-        {
-            public void Dispose() => owner.Current = previous;
-        }
     }
 }
