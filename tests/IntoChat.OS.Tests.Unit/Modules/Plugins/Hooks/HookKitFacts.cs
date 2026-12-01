@@ -147,7 +147,7 @@ public sealed class HookKitFacts
             return fails ? Task.FromException(new InvalidOperationException("Linear is down.")) : Task.CompletedTask;
         }
 
-        public Task RebindMcp() => Task.CompletedTask;
+        public Task<bool> RebindMcp() => Task.FromResult(false);
 
         public Task RetryRevoke()
         {

@@ -30,23 +30,9 @@ internal sealed class GitHubTokenRefresher(
             return await RefreshDirectAsync(client.ClientId, client.ClientSecret, authMethodId, refreshToken, ct).ConfigureAwait(false);
         }
 
-        if (broker is not null && await broker.IsAvailableAsync(ct).ConfigureAwait(false))
-        {
-            BrokerTokens token;
-            try { token = await broker.RefreshTokenAsync(GitHubModule.ManifestName, refreshToken, ct).ConfigureAwait(false); }
-            // 400 is GitHub refusing the refresh token; a 401 is the device link, not this connection, so it only retries later.
-            catch (HttpRequestException error) when (error.StatusCode is System.Net.HttpStatusCode.BadRequest)
-            { throw new OAuthTokenExchangeException(OAuthTokenFailure.ReconsentRequired); }
-            catch (HttpRequestException) { throw new OAuthTokenExchangeException(OAuthTokenFailure.Unavailable); }
-            if (string.IsNullOrWhiteSpace(token.AccessToken)) { throw new OAuthTokenExchangeException(OAuthTokenFailure.InvalidResponse); }
-            DateTimeOffset? expiresAt = token.ExpiresIn is > 0 and <= (long)OAuthHttpProtocol.MaxExpiresInSeconds
-                ? clock.GetUtcNow().AddSeconds(token.ExpiresIn.Value)
-                : null;
-            return new OAuthGrant(authMethodId, token.AccessToken, token.RefreshToken, expiresAt, "", null, "{}");
-        }
-
         // Neither the client secret nor a cloud link: the person signs in again when the token lapses.
-        throw new OAuthTokenExchangeException(OAuthTokenFailure.ReconsentRequired);
+        return await broker.TryRefreshGrantAsync(GitHubModule.ManifestName, authMethodId, refreshToken, clock, ct).ConfigureAwait(false)
+            ?? throw new OAuthTokenExchangeException(OAuthTokenFailure.ReconsentRequired);
     }
 
     private async Task<OAuthGrant> RefreshDirectAsync(string clientId, string clientSecret, string authMethodId, string refreshToken, CancellationToken ct)

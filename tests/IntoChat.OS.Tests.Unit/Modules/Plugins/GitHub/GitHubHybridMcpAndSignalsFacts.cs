@@ -298,7 +298,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
     }
 
     [Fact]
-    public async Task AutoSyncsGitHubMcpOnConnectAndDisconnectsOnlyWhenLastGitHubRepoDisconnects()
+    public async Task AutoSyncsGitHubMcpOnConnectAndKeepsItOnAConnectionStillConnected()
     {
         var brain = new BrainId("mcp-sync");
         var sealer = new TestSealer();
@@ -346,15 +346,18 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         await os.Idle();
         Assert.Equal(2, RecordingMcpConnectionNeuron.ConnectCalls.Count);
 
-        // 3. Disconnect repo1 while repo2 is still connected -> MCP stays connected!
+        Assert.Equal(pat2, RecordingMcpConnectionNeuron.BoundToken);
+
+        // 3. Disconnect repo1 while repo2 is still connected -> MCP is unbound, then bound again to repo2's token.
         await os.Get<IConnection>(repo1).Disconnect();
         await os.Idle();
-        Assert.Equal(0, RecordingMcpConnectionNeuron.DisconnectCalls);
+        Assert.Equal(pat2, RecordingMcpConnectionNeuron.BoundToken);
 
-        // 4. Disconnect repo2 (last GitHub repo) -> MCP disconnects!
+        // 4. Disconnect repo2 (last GitHub repo) -> MCP stays unbound.
         await os.Get<IConnection>(repo2).Disconnect();
         await os.Idle();
-        Assert.Equal(1, RecordingMcpConnectionNeuron.DisconnectCalls);
+        Assert.Null(RecordingMcpConnectionNeuron.BoundToken);
+        Assert.Equal(2, RecordingMcpConnectionNeuron.DisconnectCalls);
     }
 
     // Removing the connection whose token the GitHub MCP holds unbinds it and hands it to a GitHub connection still connected:

@@ -14,6 +14,7 @@ using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Integrations;
 using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.Linear.Webhook;
+using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -38,8 +39,9 @@ internal interface ILinearInbound
     // Registers the hook under the current public URL (again when force is set or the URL changed), then catches up once.
     Task RefreshHook(bool force);
 
-    // Binds connection/mcp/linear to this workspace's token, when it is connected (another workspace was disconnected).
-    Task RebindMcp();
+    // Binds connection/mcp/linear to this workspace's token, when it is connected (another workspace was disconnected); true
+    // when it bound.
+    Task<bool> RebindMcp();
 
     // Tries again to revoke a disconnected workspace's grant at Linear.
     Task RetryRevoke();
@@ -71,6 +73,8 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
     public LinearWorkspaceNeuron(ILinearApi api) => _api = api;
 
     private LinearOptions Options => (ServiceProvider?.GetService(typeof(IOptions<LinearOptions>)) as IOptions<LinearOptions>)?.Value ?? new LinearOptions();
+
+    private RemoteMcpBinding McpBinding => new(LinearModule.ManifestName, "connection/mcp/linear", Options.McpUrl, "Linear MCP", RemoteMcpBinding.AnyToken);
 
     private IIntegrationCloudBroker? Broker => ServiceProvider?.GetService(typeof(IIntegrationCloudBroker)) as IIntegrationCloudBroker;
 
@@ -131,7 +135,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             }
         }
 
-        await LinearMcpSync.SyncAsync(Id.Brain, Options.McpUrl, UseCredentialAsync, Get<IConnection>, GetLogger()).ConfigureAwait(true);
+        await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger()).ConfigureAwait(true);
         await RefreshHookAsync(force: true).ConfigureAwait(true);
     }
 
@@ -141,12 +145,12 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return RefreshHookAsync(force);
     }
 
-    public Task RebindMcp()
+    public Task<bool> RebindMcp()
     {
         RequireModule("rebinds the Linear MCP tools to");
         return Snapshot.Status == ConnectionStatus.Connected
-            ? LinearMcpSync.SyncAsync(Id.Brain, Options.McpUrl, UseCredentialAsync, Get<IConnection>, GetLogger())
-            : Task.CompletedTask;
+            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger())
+            : Task.FromResult(false);
     }
 
     public Task RetryRevoke()
@@ -275,25 +279,14 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
 
     // A desktop holds no Linear client secret: with a cloud link it refreshes through the broker, else as a public PKCE client.
     protected override async Task<OAuthGrant> RefreshAsync(Credential credential, CancellationToken ct)
-    {
-        if (credential.Refresh is { } refresh && Broker is { } broker && await broker.IsAvailableAsync(ct).ConfigureAwait(true))
-        {
-            BrokerTokens token;
-            try { token = await broker.RefreshTokenAsync(LinearModule.ManifestName, refresh, ct).ConfigureAwait(true); }
-            // 400 is Linear refusing the refresh token; a 401 is the device link, not this connection, so it only retries later.
-            catch (HttpRequestException error) when (error.StatusCode is System.Net.HttpStatusCode.BadRequest)
-            { throw new OAuthTokenExchangeException(OAuthTokenFailure.ReconsentRequired); }
-            catch (HttpRequestException) { throw new OAuthTokenExchangeException(OAuthTokenFailure.Unavailable); }
-            DateTimeOffset? expiresAt = token.ExpiresIn is > 0 ? Context.Time.GetUtcNow().AddSeconds(token.ExpiresIn.Value) : null;
-            return new OAuthGrant(Snapshot.AuthMethodId, token.AccessToken, token.RefreshToken, expiresAt, token.Scope ?? "", null, "{}");
-        }
-
-        return await base.RefreshAsync(credential, ct).ConfigureAwait(true);
-    }
+        => credential.Refresh is { } refresh
+            && await Broker.TryRefreshGrantAsync(LinearModule.ManifestName, Snapshot.AuthMethodId, refresh, Context.Time, ct).ConfigureAwait(true) is { } grant
+                ? grant
+                : await base.RefreshAsync(credential, ct).ConfigureAwait(true);
 
     // A refreshed OAuth token re-binds the Linear MCP connection, so it never holds a lapsed bearer.
     protected override Task OnCredentialRotatedAsync()
-        => LinearMcpSync.SyncAsync(Id.Brain, Options.McpUrl, UseCredentialAsync, Get<IConnection>, GetLogger());
+        => McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger());
 
     protected override async Task OnDisconnectedAsync()
     {
@@ -318,7 +311,7 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
 
         // The brain's Linear MCP tools may hold this workspace's token: they are unbound first, then handed to a workspace still
         // connected, so they never keep a removed workspace's token.
-        await LinearMcpSync.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
+        await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
 
         // An OAuth grant (admin-scoped) is revoked at Linear, not just forgotten here. A personal API key is the person's to
         // revoke in Linear; Linear offers no API for it. A grant still waiting from an earlier disconnect stays queued beside it.
@@ -465,16 +458,12 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
     }
 
     // Another connected workspace of this brain binds the Linear MCP tools to its own token, asked as the Linear module.
-    private async Task RebindAsync(string connectionId)
+    private async Task<bool> RebindAsync(string connectionId)
     {
-        var edge = ServiceProvider?.GetService(typeof(DigitalBrain.Access.EdgeAuthority)) as DigitalBrain.Access.EdgeAuthority;
         var id = new NeuronId(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{connectionId}");
-        using (edge?.Enter(edge.Module(LinearModule.ManifestName, Id.Brain)))
+        using (Owners.AsModule(ServiceProvider, Id.Brain.Value))
         {
-            var target = ServiceProvider?.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
-                ? proxies.Get<ILinearInbound>(id)
-                : Get<ILinearInbound>(id);
-            await target.RebindMcp().ConfigureAwait(true);
+            return await (HookOwners.Neuron<ILinearInbound>(ServiceProvider, id) ?? Get<ILinearInbound>(id)).RebindMcp().ConfigureAwait(true);
         }
     }
 
