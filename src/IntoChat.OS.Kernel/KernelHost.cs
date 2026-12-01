@@ -1,6 +1,7 @@
 using System.Reflection;
 using IntoChat.OS.Kernel.AspireServer;
 using IntoChat.OS.Kernel.DevUI;
+using IntoChat.OS.Kernel.Http;
 using IntoChat.OS.Kernel.Install;
 using IntoChat.OS.Kernel.Mcp;
 using IntoChat.OS.Modules.Microsoft.Azure;
@@ -19,9 +20,11 @@ public static class KernelHost
         Action<IntoChatOSServerBuilder, IConfiguration>? configureServer = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        if (OpenApiContract.IsGenerating) { OpenApiContract.ApplyBuildDefaults(builder.Configuration); }
         LocalRunDefaults.Apply(builder.Configuration);
         var topology = builder.Configuration[IntoChatOSNames.TopologyKey];
-        var catalog = (OperatingSystem.IsWindows()
+        // The contract carries the Windows edge on every build machine, so the generated document is the same everywhere.
+        var catalog = (OperatingSystem.IsWindows() || OpenApiContract.IsGenerating
                 ? OperatingSystemModules.WithWindowsEdge(rootAssembly)
                 : OperatingSystemModules.Discover(rootAssembly))
             .Where(module => module.LoadsUnder(topology))
@@ -39,6 +42,7 @@ public static class KernelHost
         });
         builder.Services.AddIntoChatOSMcp();
         builder.AddDevUIForIno();
+        if (OpenApiContract.IsGenerating) { builder.Services.AddOpenApiContract(); }
         return builder;
     }
 

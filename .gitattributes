@@ -28,3 +28,6 @@ pubspec.lock text eol=lf
 deploy/** text eol=lf
 # Captured Orleans state fixtures are byte-exact.
 *.bin binary
+
+# The committed HTTP contract is compared byte for byte (after CR stripping) with the build-time document.
+openapi/*.json text eol=lf
