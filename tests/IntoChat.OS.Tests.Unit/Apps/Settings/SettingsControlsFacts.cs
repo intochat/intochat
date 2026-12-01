@@ -629,8 +629,7 @@ public sealed class SettingsControlsFacts
     }
 
     // #698 F-1: a member the brain was shared with, or a delegated caller, flipping the same switch is refused by the link; the switch
-    // draws the old value again and Settings shows its rejection banner, instead of logging it at Debug. A Toggled alone (a reaction)
-    // changes nothing.
+    // draws the old value again and Settings shows its rejection banner, instead of logging it at Debug.
     [Fact]
     public async Task AMemberOrADelegatedCallerIsRefusedAndShownTheRefusal()
     {
@@ -655,10 +654,6 @@ public sealed class SettingsControlsFacts
             var devices = await settings.ReadChildViewAsync("devices", Brain);
             Assert.False(ConsentIsOn(devices.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
 
-            // No screen reacts to a switch's Toggled any more: a Toggled delivered alone is not a consent change.
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => Send(settings, "devices", new Toggled(true)));
-            Assert.Empty(RecordingDeviceLink.ConsoleCalls);
-
             await settings.Request("navigate", new SettingsNavigate("models"));
             foreach (var caller in refused)
             {
@@ -670,6 +665,85 @@ public sealed class SettingsControlsFacts
             Assert.Equal(sandbox, ConsentIsOn(models.View, ClientComputeConsentPolicy.SettingsToggleKey));
         }
         finally { RecordingDeviceLink.Reset(); }
+    }
+
+    // #698 (S-1, S-2): a real reaction flipping the switch, the kernel's own reaction caller run for the owner's press elsewhere, is
+    // refused like any delegated caller: the device link is not called, the consent stays as it was, and Settings shows the refusal.
+    [Fact]
+    public async Task AReactionFlippingAConsentSwitchIsRefused()
+    {
+        RecordingDeviceLink.Reset();
+        ConsentReactor.Seen.Clear();
+        try
+        {
+            await using var os = TestOS.Local().RegisterCatalog().Register<RecordingDeviceLink>().Register<PokeSource>().Register<ConsentReactor>();
+            var settings = await Settings(os, "general", "devices");
+            var owner = TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner);
+            using (os.Edge.Enter(owner))
+            {
+                await os.Get<IScreen>(ConsentReactor.IdIn(Brain)).Read();
+                // The owner's own press on another screen; the reactor hears its signal and flips the switch from its reaction.
+                await os.Get<IScreen>(PokeSource.IdIn(Brain)).Request(new Poke());
+            }
+            await os.Idle();
+
+            var (_, agency) = Assert.Single(ConsentReactor.Seen);
+            var delegated = Assert.IsType<DigitalBrain.Access.Agency.Delegated>(agency);
+            Assert.Equal("reaction", delegated.Delegate);
+            Assert.Empty(RecordingDeviceLink.ConsoleCalls);
+            var devices = await settings.ReadChildViewAsync("devices", Brain);
+            Assert.False(ConsentIsOn(devices.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
+            Assert.True(ShowsConsentRefusal(settings));
+        }
+        finally { RecordingDeviceLink.Reset(); }
+    }
+
+    [Signal("test.poke")]
+    public sealed record Poke : Signal;
+
+    [Signal("test.poked")]
+    public sealed record Poked : Signal;
+
+    public sealed record ProbeState
+    {
+        public int Count { get; init; }
+    }
+
+    // A screen whose owner press (Poke) publishes Poked.
+    [Neuron("test.poke-source")]
+    public sealed class PokeSource : Screen<ProbeState>
+    {
+        public static NeuronId IdIn(BrainId brain) => new(brain, "test.poke-source", "main");
+
+        protected override View Render(ProbeState state) => new("Poke", new Text("poke"));
+
+        [On]
+        public Task OnPoke(Poke _) => Publish(new Poked());
+    }
+
+    // A screen that follows Poked and, in that reaction, flips the console consent switch through Settings, as the shell's /act would.
+    [Neuron("test.consent-reactor")]
+    public sealed class ConsentReactor : Screen<ProbeState>
+    {
+        public static List<(string What, DigitalBrain.Access.Agency Agency)> Seen { get; } = [];
+
+        public static NeuronId IdIn(BrainId brain) => new(brain, "test.consent-reactor", "main");
+
+        protected override async Task OnActivate(CancellationToken cancellationToken)
+        {
+            await base.OnActivate(cancellationToken);
+            await Follow<PokeSource, Poked>("main");
+        }
+
+        protected override View Render(ProbeState state) => new("Reactor", new Text("reactor"));
+
+        [On]
+        public async Task OnPoked(Poked _)
+        {
+            Seen.Add(("poked", Context.Caller!.Agency));
+            await Get<IScreen>(new NeuronId(Id.Brain, "app.settings", "default")).Dispatch(new Command(
+                $"devices/{ClientComputeConsentPolicy.AllowConsoleToggleKey}", "control.setChecked", JsonSerializer.SerializeToElement(new SetChecked(true), JsonSerializerOptions.Web)));
+        }
     }
 
     // #698: listing the enrolled devices is the owner's read in person. Opening Devices (the owner's own navigation) and Refresh

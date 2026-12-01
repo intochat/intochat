@@ -94,7 +94,9 @@ public static class CommandRedirects
             ? System.Text.Json.Nodes.JsonObject.Create(given) ?? []
             : [];
         args[name] = System.Text.Json.Nodes.JsonNode.Parse(value.GetRawText());
-        return new Command(".", command.Signal, JsonSerializer.SerializeToElement(args));
+        // Read back from the node's own JSON text: no reflection-based serializer (trim and AOT safe).
+        using var json = JsonDocument.Parse(args.ToJsonString());
+        return new Command(".", command.Signal, json.RootElement.Clone());
     }
 }
 
