@@ -1,6 +1,4 @@
-using System.Buffers.Text;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aspire.Hosting;
@@ -211,10 +209,9 @@ public static class DevicesHostingExtensions
             yield return configuredToken.Trim();
         }
 
-        var tokenFile = config?[PresenceProof.TokenFileConfigurationKey]
-            ?? (config is not null ? Path.Combine(IntoChatOSHome.Resolve(config), "run", "presence") : null);
-        if (!string.IsNullOrWhiteSpace(tokenFile) && File.Exists(tokenFile)
-            && DecodePresenceFileMaterial(File.ReadAllBytes(tokenFile)) is { } fileToken)
+        // The AppHost's home defaults to ~/.intochat-aspire, so it names the home itself rather than leaving the profile fallback.
+        if (config is not null
+            && PresenceFile.ReadToken(PresenceFile.Locate(key => key == PresenceFile.HomeKey ? IntoChatOSHome.Resolve(config) : config[key]).Path) is { } fileToken)
         {
             yield return fileToken;
         }
@@ -223,44 +220,5 @@ public static class DevicesHostingExtensions
         {
             yield return envToken.Trim();
         }
-    }
-
-    internal static string? DecodePresenceFileMaterial(ReadOnlySpan<byte> rawBytes)
-    {
-        if (rawBytes.Length == 0)
-        {
-            return null;
-        }
-
-        if (rawBytes.Length == PresenceProof.SecretByteCount && !IsAllPrintableAscii(rawBytes))
-        {
-            return Base64Url.EncodeToString(rawBytes);
-        }
-
-        if (IsAllPrintableAscii(rawBytes))
-        {
-            var text = Encoding.UTF8.GetString(rawBytes).Trim();
-            return text.Length > 0 ? text : null;
-        }
-
-        return Base64Url.EncodeToString(rawBytes);
-    }
-
-    private static bool IsAllPrintableAscii(ReadOnlySpan<byte> bytes)
-    {
-        foreach (var b in bytes)
-        {
-            if (b is (byte)'\r' or (byte)'\n' or (byte)'\t')
-            {
-                continue;
-            }
-
-            if (b is < 0x21 or > 0x7E)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

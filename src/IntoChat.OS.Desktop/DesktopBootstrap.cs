@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Runtime.Orleans;
 using IntoChat.OS.Host.Execution;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 internal static partial class DesktopBootstrap
 {
@@ -95,7 +96,7 @@ internal static partial class DesktopBootstrap
             MasterKeyPath: Path.Combine(root, "secrets", "master.key"),
             LegacyMasterKeyPath: Path.Combine(root, "master-key.dpapi"),
             RunDirectory: Path.Combine(root, "run"),
-            PresenceFilePath: Path.Combine(root, "run", "presence"),
+            PresenceFilePath: PresenceFile.Under(root),
             KernelPidFilePath: Path.Combine(root, "run", "kernel.pid"),
             StateDirectory: Path.Combine(root, "state"),
             LogsDirectory: Path.Combine(root, "logs"),
@@ -453,15 +454,9 @@ internal static partial class DesktopBootstrap
 
     public static string? ReadPresenceToken(string presenceFilePath)
     {
-        if (string.IsNullOrWhiteSpace(presenceFilePath) || !File.Exists(presenceFilePath))
-        {
-            return null;
-        }
-
         try
         {
-            var token = File.ReadAllText(presenceFilePath, Encoding.UTF8).Trim();
-            return token.Length >= 32 ? token : null;
+            return PresenceFile.ReadToken(presenceFilePath) is { Length: >= 32 } token ? token : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -644,7 +639,7 @@ internal static partial class DesktopBootstrap
         RestrictDirectoryToCurrentUser(layout.RunDirectory);
         var configPath = KernelConfigFilePath(layout);
         var tempPath = configPath + ".tmp." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-        var tokenHash = ComputePresenceTokenHash(presenceToken);
+        var tokenHash = PresenceProof.ComputeTokenHash(presenceToken);
 
         using (var buffer = new MemoryStream())
         {
@@ -668,55 +663,6 @@ internal static partial class DesktopBootstrap
         File.Move(tempPath, configPath, overwrite: true);
         RestrictFileToCurrentUser(configPath);
         return configPath;
-    }
-
-    internal static string ComputePresenceTokenHash(string token)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        var trimmed = token.AsSpan().Trim();
-        Span<byte> secret = stackalloc byte[512];
-
-        if (trimmed.Length >= 64 && trimmed.Length % 2 == 0 && IsHex(trimmed)
-            && Convert.FromHexString(trimmed, secret, out _, out var secretLen) == OperationStatus.Done
-            && secretLen >= 32)
-        {
-            return HashLowerHex(secret[..secretLen]);
-        }
-
-        if (Base64Url.IsValid(trimmed)
-            && Base64Url.TryDecodeFromChars(trimmed, secret, out secretLen)
-            && secretLen >= 32)
-        {
-            return HashLowerHex(secret[..secretLen]);
-        }
-
-        if (Convert.TryFromBase64Chars(trimmed, secret, out secretLen) && secretLen >= 32)
-        {
-            return HashLowerHex(secret[..secretLen]);
-        }
-
-        var utf8 = Encoding.UTF8.GetBytes(trimmed.ToString());
-        return HashLowerHex(utf8);
-    }
-
-    private static string HashLowerHex(ReadOnlySpan<byte> bytes)
-    {
-        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
-        SHA256.HashData(bytes, digest);
-        return Convert.ToHexStringLower(digest);
-    }
-
-    private static bool IsHex(ReadOnlySpan<char> chars)
-    {
-        foreach (var c in chars)
-        {
-            if (!Uri.IsHexDigit(c))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     public static ProcessStartInfo BuildShellStartInfo(

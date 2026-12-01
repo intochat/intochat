@@ -1,4 +1,3 @@
-using System.Buffers.Text;
 using System.Globalization;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
@@ -29,7 +28,8 @@ public sealed record CliOptions(string Verb, string[] Arguments, Uri Base, strin
         {
             throw new ArgumentException("--limit must be a positive number.");
         }
-        var proof = CliProof.From(environment);
+        var proof = CliProof.From(environment, baseUri);
+        CliProof.Refuse(proof, baseUri);
         // A password or a session over plain http would cross the network in the clear: only this machine may be reached that way.
         if (proof is { Kind: not CliProofKind.Presence } && baseUri.Scheme == Uri.UriSchemeHttp && !baseUri.IsLoopback)
         {
@@ -49,9 +49,10 @@ public sealed record CliProof(CliProofKind Kind, string Value)
     public const string BasicVariable = "INTOCHAT_BASIC";
     public const string SessionVariable = "INTOCHAT_SESSION";
 
-    public static CliProof? From(Func<string, string?> environment)
+    public static CliProof? From(Func<string, string?> environment, Uri target)
     {
         ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(target);
         if (environment(PresenceVariable) is { Length: > 0 } presence) { return new(CliProofKind.Presence, presence); }
         if (environment(BasicVariable) is { Length: > 0 } basic)
         {
@@ -63,18 +64,31 @@ public sealed record CliProof(CliProofKind Kind, string Value)
             if (!session.Contains('=', StringComparison.Ordinal)) { throw new ArgumentException($"{SessionVariable} must be the session cookie as name=value."); }
             return new(CliProofKind.Session, session);
         }
-        return DiscoverLocalPresence(environment);
+        return target.IsLoopback ? DiscoverLocalPresence(environment) : null;
     }
 
+    // A presence proof is this machine's: it goes to a loopback kernel only, over http or https. A remote install takes a Basic
+    // credential or a session instead.
+    public static void Refuse(CliProof? proof, Uri target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (proof is { Kind: CliProofKind.Presence } && !target.IsLoopback)
+        {
+            throw new ArgumentException($"A presence proof goes to this machine only, not to {target}; use {BasicVariable} or {SessionVariable} for a remote install.");
+        }
+    }
+
+    // The presence file the local kernel wrote, found by the kernel's own settings read as environment variables
+    // (IntoChatOS__Security__PresenceTokenFile, IntoChatOS__Home), then ~/.intochat. The profile comes from the same environment
+    // ("" when unset), so a command never reaches past the environment it was handed.
     private static CliProof? DiscoverLocalPresence(Func<string, string?> environment)
     {
-        var path = ResolvePresencePath(environment);
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { return null; }
+        var (path, _) = PresenceFile.Locate(
+            key => environment(Variable(key)),
+            environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME") ?? "");
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length == 0) { return null; }
-            return new CliProof(CliProofKind.Presence, Base64Url.EncodeToString(bytes));
+            return PresenceFile.ReadToken(path) is { } token ? new CliProof(CliProofKind.Presence, token) : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -82,15 +96,8 @@ public sealed record CliProof(CliProofKind Kind, string Value)
         }
     }
 
-    private static string? ResolvePresencePath(Func<string, string?> environment)
-    {
-        if (environment("INTOCHAT_HOME") is { Length: > 0 } home)
-        {
-            return Path.Combine(home, "run", "presence");
-        }
-        var userHome = environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME");
-        return string.IsNullOrWhiteSpace(userHome) ? null : Path.Combine(userHome, ".intochat", "run", "presence");
-    }
+    // The environment variable that carries a kernel setting: IntoChatOS:Home is IntoChatOS__Home.
+    public static string Variable(string settingKey) => settingKey.Replace(":", "__", StringComparison.Ordinal);
 
     // The request headers that carry this proof, by name and value.
     public IEnumerable<KeyValuePair<string, string>> Headers() => Kind switch
