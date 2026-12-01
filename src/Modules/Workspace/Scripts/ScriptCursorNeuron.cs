@@ -16,17 +16,18 @@ internal sealed record ScriptCursorState([property: Id(0)] long Position)
 [Neuron("script.cursor")]
 internal sealed class ScriptCursorNeuron(IHeldSynapses held) : Neuron<ScriptCursorState>, IScriptCursor
 {
-    private NeuronId Subscriber => IScriptCursor.Subscriber(Id.Brain.Value, Id.Key);
-
-    public Task Open(string[] aliases, string? from = null) => held.Hold(Subscriber, aliases, State.Position, ParseSource(from));
-
-    public Task Ack(long position, string? from = null) => held.Advance(Subscriber, position, ParseSource(from));
-
-    private static NeuronId? ParseSource(string? from)
+    public Task Open(string[] aliases, string? from = null)
     {
-        if (string.IsNullOrWhiteSpace(from)) { return null; }
-        return NeuronId.TryParse(from, out var id)
-            ? id
-            : throw new ArgumentException($"'{from}' is not a valid NeuronId.", nameof(from));
+        var source = IScriptCursor.Publisher(from);
+        // The position kept before held synapses was the script's brain-wide one.
+        return held.Hold(Subscriber(source), aliases, source is null ? State.Position : 0, source);
     }
+
+    public Task Ack(long position, string? from = null)
+    {
+        var source = IScriptCursor.Publisher(from);
+        return held.Advance(Subscriber(source), position, source);
+    }
+
+    private NeuronId Subscriber(NeuronId? from) => IScriptCursor.Subscriber(Id.Brain.Value, Id.Key, from);
 }

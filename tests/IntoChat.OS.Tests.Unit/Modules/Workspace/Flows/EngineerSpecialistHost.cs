@@ -31,7 +31,7 @@ internal sealed class EngineerSpecialistHost : IAsyncDisposable
         _services = services;
         Script = script;
         Chat = chat;
-        _person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        _person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), DigitalBrain.Access.Standing.Owner));
     }
 
     public TestOS Os { get; }

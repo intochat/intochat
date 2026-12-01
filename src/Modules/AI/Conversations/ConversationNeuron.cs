@@ -1615,7 +1615,7 @@ internal sealed partial class ConversationNeuron(
                 ? await owners.OwnerAccount(Id.Brain)
                 : null;
             var resolvedHostAccount = !string.IsNullOrWhiteSpace(hostAccount) ? hostAccount : Id.Brain.Value;
-            hostCallerScope = edge.Enter(edge.Person(resolvedHostAccount, resolvedHostAccount, Id.Brain));
+            hostCallerScope = edge.Enter(HostCaller(edge, resolvedHostAccount, Id));
         }
 
         using (hostCallerScope)
@@ -1632,6 +1632,14 @@ internal sealed partial class ConversationNeuron(
                 }
             }
         }
+    }
+
+    // The host brain's owner as the sender of a notice this thread sends on its own: relayed through the thread, inside the
+    // cluster, never the person in person (the owner did not act; a foreign guest's write triggered it).
+    internal static Caller HostCaller(EdgeAuthority edge, string hostAccount, NeuronId thread)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        return edge.RelayedPerson(hostAccount, hostAccount, thread.Brain, via: thread, inside: true);
     }
 
     private static ConversationEntry ResolveSenderForViewer(ConversationEntry entry, string viewerAccount)

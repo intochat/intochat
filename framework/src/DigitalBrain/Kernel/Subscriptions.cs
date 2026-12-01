@@ -26,7 +26,7 @@ internal sealed record Subscriptions(NeuronId Subscriber, ImmutableList<Subscrip
 
     public Subscription? Of(NeuronId? source) => Entries.Find(entry => entry.Source == source);
 
-    public Subscriptions Add(NeuronId source, IEnumerable<string> aliases, Position at, DateTimeOffset now)
+    public Subscriptions Add(NeuronId source, IEnumerable<string> aliases, Position at, DateTimeOffset now, bool exact = false)
     {
         if (source == Subscriber) { throw new ArgumentException("A neuron does not subscribe to itself.", nameof(source)); }
         if (source.Brain != Subscriber.Brain) { throw new UnauthorizedAccessException($"Neuron {Subscriber} may not subscribe to {source} of another brain."); }
@@ -35,6 +35,11 @@ internal sealed record Subscriptions(NeuronId Subscriber, ImmutableList<Subscrip
         if (Of(source) is not { } held)
         {
             return named.IsEmpty ? this : this with { Entries = Entries.Add(new Subscription(source, named, at, now)) };
+        }
+        if (exact)
+        {
+            return held.Aliases.SetEquals(named) ? this
+                : named.IsEmpty ? Remove(source) : this with { Entries = Entries.Replace(held, held with { Aliases = named }) };
         }
         return held.Aliases.IsSupersetOf(named) ? this : this with { Entries = Entries.Replace(held, held with { Aliases = held.Aliases.Union(named) }) };
     }

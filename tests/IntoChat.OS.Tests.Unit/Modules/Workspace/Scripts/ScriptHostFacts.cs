@@ -92,7 +92,7 @@ public sealed class ScriptHostFacts
         Assert.Equal(HostedScriptStatus.Running, running.Status);
         Assert.NotNull(running.StartedAt);
         var heldWhileRunning = await held.List(brain, Ct);
-        Assert.Contains(heldWhileRunning, h => h.Subscriber == IScriptCursor.Subscriber(brain.Value, "echo-skill"));
+        Assert.Contains(heldWhileRunning, h => h.Subscriber == IScriptCursor.Subscriber(brain.Value, "echo-skill", from: null));
 
         var listed = await host.ListAsync(Ct);
         var item = Assert.Single(listed);
@@ -222,7 +222,7 @@ public sealed class ScriptHostFacts
             return Task.CompletedTask;
         }
 
-        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, IReadOnlyCollection<string>? aliases, CancellationToken ct = default)
+        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default)
             => Task.FromResult(new HeldPage(after, after, 0, after, false, []));
 
         public Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default)

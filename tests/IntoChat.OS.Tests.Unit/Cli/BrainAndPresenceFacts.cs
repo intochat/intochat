@@ -4,9 +4,12 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Cli;
+using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Microsoft.GitHub;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Tests.Unit.Cli;
 
@@ -24,6 +27,8 @@ public sealed class BrainAndPresenceFacts
         Assert.Equal("connection/linear/main", TargetOf(brain.Get<ILinearWorkspace>()).Key);
         Assert.Equal("connection/github/main", TargetOf(brain.Get<IRepository>()).Key);
     }
+
+    private static readonly string HomeVariable = CliProof.Variable(PresenceFile.HomeKey);
 
     [Fact]
     public void Get_WithoutADefaultNeuronKey_ThrowsInsteadOfGuessing()
@@ -52,7 +57,7 @@ public sealed class BrainAndPresenceFacts
     }
 
     [Fact]
-    public void CliProof_AutoDiscoversLocalPresence_FromIntoChatHome()
+    public void CliProof_AutoDiscoversLocalPresence_FromTheKernelsHome()
     {
         var tempHome = Path.Combine(Path.GetTempPath(), "intochat-presence-test-" + Guid.NewGuid().ToString("N"));
         try
@@ -62,8 +67,8 @@ public sealed class BrainAndPresenceFacts
             var raw = RandomNumberGenerator.GetBytes(32);
             File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
 
-            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
-            var proof = CliProof.From(name => env.GetValueOrDefault(name));
+            var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
+            var proof = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
 
             Assert.NotNull(proof);
             Assert.Equal(CliProofKind.Presence, proof.Kind);
@@ -87,11 +92,11 @@ public sealed class BrainAndPresenceFacts
             File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
 
             var env = new Dictionary<string, string> { ["USERPROFILE"] = tempProfile };
-            var discovered = CliProof.From(name => env.GetValueOrDefault(name));
+            var discovered = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
             Assert.Equal(new CliProof(CliProofKind.Presence, Base64Url.EncodeToString(raw)), discovered);
 
             env[CliProof.PresenceVariable] = "explicit-override-token";
-            var overridden = CliProof.From(name => env.GetValueOrDefault(name));
+            var overridden = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
             Assert.Equal(new CliProof(CliProofKind.Presence, "explicit-override-token"), overridden);
         }
         finally
@@ -106,13 +111,38 @@ public sealed class BrainAndPresenceFacts
         var tempHome = Path.Combine(Path.GetTempPath(), "intochat-empty-presence-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
-            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name)));
+            var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
+            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase)));
 
             var runDir = Path.Combine(tempHome, "run");
             Directory.CreateDirectory(runDir);
             File.WriteAllBytes(Path.Combine(runDir, "presence"), []);
-            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name)));
+            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase)));
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome)) { Directory.Delete(tempHome, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void CliProof_FromDesktopWrittenPresenceFile_IsAcceptedByTheValidator()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), "intochat-desktop-presence-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var presenceFile = Path.Combine(tempHome, "run", "presence");
+            var desktopToken = DesktopBootstrap.EnsurePresenceToken(presenceFile, createNew: true);
+            var validator = new PresenceProofValidator(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { [PresenceFile.HomeKey] = tempHome })
+                .Build());
+
+            var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
+            var proof = CliProof.From(name => env.GetValueOrDefault(name), new Uri(CliOptions.DefaultBase));
+
+            Assert.NotNull(proof);
+            Assert.True(validator.MatchesHeader(proof.Value));
+            Assert.Equal(desktopToken, proof.Value);
         }
         finally
         {

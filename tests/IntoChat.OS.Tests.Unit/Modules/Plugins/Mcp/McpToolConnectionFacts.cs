@@ -160,7 +160,7 @@ public sealed class McpToolConnectionFacts
 
         var brain = new BrainId("facts");
         var id = IMcpToolConnection.NeuronIdOf(brain, "guarded");
-        var personCaller = IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain);
+        var personCaller = TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain), Standing.Owner);
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
 
         using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
@@ -235,6 +235,50 @@ public sealed class McpToolConnectionFacts
         }
     }
 
+    // #690 review N1 and N3: only the brain's owner, in person in this brain, runs a guarded tool without being asked. A member it
+    // was shared with, a person of another brain the cross-cloud relay verified, and a person whose standing no edge proved are asked.
+    [Fact]
+    public async Task OnlyTheOwnerInPersonSkipsTheConfirmation()
+    {
+        var handler = new FakeMcpHttpHandler(["mutate"]);
+        await using var os = CreateHost(handler, withConfirmations: true);
+        var edge = IntoChat.OS.Tests.TestEdge.Authority;
+        var brain = new BrainId("facts");
+        var id = IMcpToolConnection.NeuronIdOf(brain, "guarded");
+        var owner = TestCallers.Stand(edge.Person("facts", "facts", brain), Standing.Owner);
+
+        using (edge.Enter(owner))
+        {
+            await os.Get<IMcpToolConnection>(id).ConnectServer(
+                new McpConnectionConfig("https://guarded.example.test/mcp", "Guarded", ConfirmationMode: McpConfirmationMode.EveryCall),
+                Ct);
+        }
+
+        Caller[] asked =
+        [
+            TestCallers.Stand(edge.Person("bob", "bob", brain), Standing.Member),
+            edge.VerifiedRemotePerson("facts", "facts", brain),
+            edge.Person("facts", "facts", brain),
+        ];
+        foreach (var caller in asked)
+        {
+            using (edge.Enter(caller))
+            {
+                var gated = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+                Assert.True(gated.IsError);
+                Assert.Contains("Confirmation required", gated.Text, StringComparison.Ordinal);
+            }
+        }
+        Assert.Empty(handler.ToolCalls);
+
+        using (edge.Enter(owner))
+        {
+            var ran = await os.Get<IMcpToolConnection>(id).Run("mutate", "{}", Ct);
+            Assert.False(ran.IsError);
+            Assert.Single(handler.ToolCalls);
+        }
+    }
+
     [Fact]
     public async Task ChangesModeAsksBeforeEveryChangingCallAndLetsReadOnlyToolsRun()
     {
@@ -243,7 +287,7 @@ public sealed class McpToolConnectionFacts
 
         var brain = new BrainId("facts");
         var id = IMcpToolConnection.NeuronIdOf(brain, "changes");
-        var personCaller = IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain);
+        var personCaller = TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain), Standing.Owner);
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
 
         using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))

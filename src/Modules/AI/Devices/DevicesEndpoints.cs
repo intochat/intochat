@@ -56,9 +56,17 @@ internal static class DevicesEndpoints
         group.MapPost("/{machineId}/install", PostInstallAsync);
     }
 
+    // The person, in person, in the route's brain. Enrolling, linking, leaving and installing change what this computer is to the
+    // brain: the owner's acts (Standing.Owner), not a member's it was shared with. Reading is any member's.
+    private static bool InPerson(HttpContext http, bool ownerOnly)
+        => HttpCaller.Current(http) is { } caller
+            && http.Request.RouteValues["brainId"] is string brain && string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
+            && caller.IsPersonInPerson(caller.Brain)
+            && (!ownerOnly || caller.IsOwnerPresent);
+
     private static async Task GetLinkStatusAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: false))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -76,7 +84,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetLinkPendingAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: false))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -100,7 +108,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkPendingAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: true))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -126,7 +134,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkPendingConfirmAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: true))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -166,7 +174,7 @@ internal static class DevicesEndpoints
 
     private static Task PostLinkPendingCancelAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: true))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return Task.CompletedTask;
@@ -219,7 +227,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkEnrollAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: true))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -259,7 +267,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkLeaveAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: true))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -279,7 +287,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetComputeNodesAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: false))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -300,7 +308,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetThisAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: false))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -317,7 +325,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetDeviceAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: false))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -349,7 +357,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostInstallAsync(HttpContext http)
     {
-        if (HttpCaller.Current(http) is not { PersonInPerson: true })
+        if (!InPerson(http, ownerOnly: true))
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;

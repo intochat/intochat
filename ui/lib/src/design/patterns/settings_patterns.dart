@@ -151,12 +151,16 @@ class UiSettingRow extends StatelessWidget {
     this.control,
     this.below,
     this.leading,
+    this.labelTrailing,
     this.first = false,
   });
 
   final String label;
   final String? help;
   final Widget? control;
+
+  /// Drawn right after the label (a tag chip such as "Person only"); the control stays at the trailing edge.
+  final Widget? labelTrailing;
 
   /// Full-width content under the label row (lists, details).
   final Widget? below;
@@ -182,13 +186,23 @@ class UiSettingRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      label,
-                      style: UiType.textStyle(
-                        14,
-                        weight: FontWeight.w500,
-                        color: c.textStrong,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label,
+                            style: UiType.textStyle(
+                              14,
+                              weight: FontWeight.w500,
+                              color: c.textStrong,
+                            ),
+                          ),
+                        ),
+                        if (labelTrailing != null) ...[
+                          const SizedBox(width: 8),
+                          labelTrailing!,
+                        ],
+                      ],
                     ),
                     if (help != null && help!.isNotEmpty) ...[
                       const SizedBox(height: 2),

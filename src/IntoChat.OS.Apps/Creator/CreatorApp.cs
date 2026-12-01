@@ -70,6 +70,10 @@ public sealed record CreatorStartScript(string? Name = null) : DigitalBrain.Sign
 [DigitalBrain.Signal("creator.stop-script")]
 public sealed record CreatorStopScript(string? Name = null) : DigitalBrain.Signal;
 
+// The owner approves or rejects a gated promotion here in person: the inspector's buttons are commands to this screen ("."), so
+// their call, and this screen is an owner surface, so the confirmations inbox (owner only, in person) sees them present. A member,
+// a delegated caller or a reaction through it stays delegated and the inbox refuses its answer; the status line says so.
+[DigitalBrain.Access.OwnerSurface]
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
 {

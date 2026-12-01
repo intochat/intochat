@@ -96,11 +96,16 @@ internal static class StorageContentHosting
         });
     }
 
-    // A person's answer to a parked overwrite of a file of this brain; an app, an agent or another brain's person cannot give one.
+    // A person's answer, in person, to a parked overwrite of a file of this brain; an app, an agent, a relay or another brain's
+    // person cannot give one.
     private static IResult Answer(HttpContext http, string brainId, string storage, string planId, OverwriteAnswer answer)
     {
         var caller = HttpCaller.Current(http);
-        if (caller is not { Actor: Actor.Person } || !StorageContentEndpoints.TryKey(storage, out var key)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (caller is null || !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal) || !caller.IsPersonInPerson(caller.Brain)
+            || !StorageContentEndpoints.TryKey(storage, out var key))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
         var book = http.RequestServices.GetRequiredService<UploadPlanBook>();
         if (book.Find(planId) is not { } parked || parked.Brain != brainId || parked.Storage != key || parked.Outcome is not null)
         {
@@ -122,12 +127,13 @@ internal static class StorageContentHosting
     {
         var http = context.HttpContext;
         if (http.Request.RouteValues["brainId"] is not string brainId || !BrainId.IsValid(brainId)
-            || HttpCaller.Current(http) is not { Actor: Actor.Person person }
+            || HttpCaller.Current(http) is not { Actor: Actor.Person } current
             || http.RequestServices.GetService<EdgeAuthority>() is not { } edge)
         {
             return await next(context).ConfigureAwait(false);
         }
-        using var entered = edge.Enter(edge.Person(person.Principal, person.Account, new BrainId(brainId)));
+        // The same caller moved into the route's brain, never re-minted: a relayed, delegated or remote person stays what it was.
+        using var entered = edge.Enter(edge.ActingIn(current, new BrainId(brainId)));
         var result = await next(context).ConfigureAwait(false);
         if (result is not IResult response) { return result; }
         await response.ExecuteAsync(http).ConfigureAwait(false);

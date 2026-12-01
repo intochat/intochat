@@ -447,8 +447,9 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
             mode = McpConfirmationMode.EveryCall;
         }
 
+        // Only the brain's owner, in person in this brain, skips the question; a member it was shared with is asked like anyone else.
         var caller = Context?.Caller;
-        if (caller is { PersonInPerson: true })
+        if (caller is not null && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent)
         {
             return null;
         }

@@ -50,8 +50,55 @@ public sealed record CheckBoxProps(string Label, bool IsEnabled = true, string? 
 /// <param name="AutomationName">The accessible name; null falls back to the label.</param>
 /// <param name="IsOn">Set when the parent owns the value (a controlled control): drawn instead of the child's state, and a command
 /// signals Toggled with the value it asks for, every time; the child stores nothing. Null leaves the value to the child.</param>
-public sealed record ToggleSwitchProps(string Label, string? OnContent = null, string? OffContent = null, bool IsEnabled = true, string? AutomationName = null, bool? IsOn = null)
-    : ControlProps(IsEnabled, AutomationName);
+/// <param name="OnChange">The parent's own command a change is, the way a button carries its command: the parent's Send runs it on
+/// the parent (".") in the same call, with the value asked for added as <c>isOn</c>, and the child is not reached. Null routes the
+/// change to the child, which signals Toggled (a parent that follows it reacts, which is never the person in person).</param>
+public sealed record ToggleSwitchProps(string Label, string? OnContent = null, string? OffContent = null, bool IsEnabled = true, string? AutomationName = null, bool? IsOn = null,
+    Command? OnChange = null)
+    : ControlProps(IsEnabled, AutomationName), ICommandRedirect
+{
+    private const string SetCheckedSignal = "control.setChecked";
+
+    /// <inheritdoc />
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnChange is { } change && signal == SetCheckedSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("isOn", out var isOn) && isOn.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? CommandRedirects.With(change, "isOn", isOn)
+                : null;
+}
+
+/// <summary>
+/// Props through which the parent answers a command routed to its child itself. The parent's Send asks them about every command after
+/// <see cref="ICommandGate"/> and before the child is reached; a command they redirect runs on the parent (".") in the same call, as
+/// the person's own press. A control whose change is an act of its parent (a consent switch, a form the parent submits) carries the
+/// parent's command here, the way a button does, instead of the parent following the child's signal: a reaction is never the person
+/// in person.
+/// </summary>
+public interface ICommandRedirect
+{
+    /// <summary>The parent's own command for <paramref name="signal"/> with <paramref name="args"/>, or null to pass it to the child.</summary>
+    /// <param name="signal">The command's signal alias.</param>
+    /// <param name="args">The command's arguments as wire JSON, if any.</param>
+    Command? RedirectOf(string signal, JsonElement? args);
+}
+
+/// <summary>Builds the parent's own command a control's change is.</summary>
+public static class CommandRedirects
+{
+    /// <summary><paramref name="command"/> addressed to the parent itself, its args with <paramref name="name"/> set to <paramref name="value"/>.</summary>
+    public static Command With(Command command, string name, JsonElement value)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var args = command.Args is { ValueKind: JsonValueKind.Object } given
+            ? System.Text.Json.Nodes.JsonObject.Create(given) ?? []
+            : [];
+        args[name] = System.Text.Json.Nodes.JsonNode.Parse(value.GetRawText());
+        // Read back from the node's own JSON text: no reflection-based serializer (trim and AOT safe).
+        using var json = JsonDocument.Parse(args.ToJsonString());
+        return new Command(".", command.Signal, json.RootElement.Clone());
+    }
+}
 
 /// <summary>The props of an expander: what its parent decides.</summary>
 /// <param name="Header">The always-visible header.</param>
@@ -266,9 +313,19 @@ public static class FormRefusals
 /// <param name="SubmitLabel">The submit button's text.</param>
 /// <param name="IsEnabled">False draws it disabled; its parent refuses commands to it.</param>
 /// <param name="AutomationName">The accessible name; null falls back to the child key.</param>
-public sealed record FormProps(IReadOnlyList<FormInput> Fields, string SubmitLabel = "Submit", bool IsEnabled = true, string? AutomationName = null)
-    : ControlProps(IsEnabled, AutomationName), ICommandGate
+/// <param name="OnSubmit">The parent's own command a submit is: the parent's Send runs it on the parent (".") in the same call, with the
+/// submitted values added as <c>values</c>, and the child is not reached. Null routes the submit to the child, which signals Submitted.</param>
+public sealed record FormProps(IReadOnlyList<FormInput> Fields, string SubmitLabel = "Submit", bool IsEnabled = true, string? AutomationName = null,
+    Command? OnSubmit = null)
+    : ControlProps(IsEnabled, AutomationName), ICommandGate, ICommandRedirect
 {
+    /// <inheritdoc />
+    public Command? RedirectOf(string signal, JsonElement? args)
+        => OnSubmit is { } submit && signal == FormRefusals.SubmitSignal && args is { ValueKind: JsonValueKind.Object } json
+            && json.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Object
+                ? CommandRedirects.With(submit, "values", values)
+                : null;
+
     /// <inheritdoc />
     public string? RefusalOf(string signal, JsonElement? args)
     {

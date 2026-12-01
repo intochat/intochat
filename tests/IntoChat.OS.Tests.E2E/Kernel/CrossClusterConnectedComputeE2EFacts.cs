@@ -265,7 +265,7 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
         Assert.Contains(fixture.HostedOs.SandboxEdgeHits, hit => hit.Path == "/edge/sandbox/invoke" && hit.HasAppToken);
 
         var hostedEdge = fixture.HostedOs.Services.GetRequiredService<EdgeAuthority>();
-        using (hostedEdge.Enter(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain)))
+        using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain), Standing.Owner)))
         {
             var inbox = SiloNeurons.Get<INotificationsInbox>(fixture.HostedOs.Services, INotificationsInbox.Key(fixture.HostedOs.Scope));
             var items = await inbox.ListAsync(20, unreadOnly: false, Ct);
@@ -312,7 +312,7 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
         var brain = new BrainId(fixture.HostedOs.Scope);
         var hostedEdge = fixture.HostedOs.Services.GetRequiredService<EdgeAuthority>();
-        using var caller = hostedEdge.Enter(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain));
+        using var caller = hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain), Standing.Owner));
         var remotePc = SiloNeurons.Get<IRemotePcResource>(fixture.HostedOs.Services, IRemotePcResource.Key(fixture.HostedOs.Scope));
 
         // 1. Discover connected PC with consented folder root "Projects".
@@ -386,7 +386,7 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
         // 2. Verify ConfirmationPlan in Hosted OS inbox has RequiresPerson == true, then Person approves it.
         var planId = initial.PlanId!;
-        using (hostedEdge.Enter(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain)))
+        using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain), Standing.Owner)))
         {
             var inbox = SiloNeurons.Get<IConfirmationInbox>(fixture.HostedOs.Services, IConfirmationInbox.Key(fixture.HostedOs.Scope));
             var pending = await inbox.Read();
@@ -526,7 +526,7 @@ public sealed class CrossClusterConnectedComputeE2EFacts(CrossClusterConnectedCo
 
         // 2. Revoke the PC on Hosted OS -> next DeviceWorker poll gets 401 -> clears link.bin while keeping custody.key intact!
         var hostedEdge = fixture.HostedOs.Services.GetRequiredService<EdgeAuthority>();
-        using (hostedEdge.Enter(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain)))
+        using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, brain), Standing.Owner)))
         {
             var enrollment = SiloNeurons.Get<IDeviceEnrollment>(fixture.HostedOs.Services, IDeviceEnrollment.Key(fixture.HostedOs.Scope));
             await enrollment.Revoke(fixture.LocalPc.MachineId);
@@ -739,7 +739,7 @@ public sealed class CrossClusterConnectedComputeFixture : IAsyncLifetime
 
         var hostedBrain = new BrainId(HostedOs.Scope);
         var hostedEdge = HostedOs.Services.GetRequiredService<EdgeAuthority>();
-        using (hostedEdge.Enter(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, hostedBrain)))
+        using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, hostedBrain), Standing.Owner)))
         {
             var enrollment = SiloNeurons.Get<IDeviceEnrollment>(HostedOs.Services, IDeviceEnrollment.Key(HostedOs.Scope));
             await enrollment.Revoke(LocalPc.MachineId);
@@ -757,7 +757,7 @@ public sealed class CrossClusterConnectedComputeFixture : IAsyncLifetime
             // Ensure Hosted OS doesn't hold a stale non-revoked entry for the same machineId before re-enrolling.
             var hostedBrain = new BrainId(HostedOs.Scope);
             var hostedEdge = HostedOs.Services.GetRequiredService<EdgeAuthority>();
-            using (hostedEdge.Enter(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, hostedBrain)))
+            using (hostedEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(hostedEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, hostedBrain), Standing.Owner)))
             {
                 var enrollment = SiloNeurons.Get<IDeviceEnrollment>(HostedOs.Services, IDeviceEnrollment.Key(HostedOs.Scope));
                 await enrollment.Revoke(LocalPc.MachineId);
@@ -785,7 +785,7 @@ public sealed class CrossClusterConnectedComputeFixture : IAsyncLifetime
 
         var localBrain = new BrainId(LocalPc.Scope);
         var localEdge = LocalPc.Services.GetRequiredService<EdgeAuthority>();
-        using (localEdge.Enter(localEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, localBrain)))
+        using (localEdge.Enter(DigitalBrain.Testing.TestCallers.Stand(localEdge.Person(AccountSession.DefaultLogin, AccountSession.DefaultLogin, localBrain), Standing.Owner)))
         {
             var deviceLink = SiloNeurons.Get<IDeviceLink>(LocalPc.Services, IDeviceLink.Key(LocalPc.Scope));
             await deviceLink.SetAllowClientCodeSandbox(true);

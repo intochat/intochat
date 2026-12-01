@@ -24,8 +24,11 @@ public sealed class InstalledApp<TApp> where TApp : Neuron
 
     public TestOS OS => _os;
 
-    // The person who uses the installed app's screen, unless the fact already stamped a caller of its own.
-    private IDisposable? AsUser() => _os.Edge.Current is null ? _os.Edge.Enter(_os.Edge.Person("local", "local", new BrainId("local"))) : null;
+    // The person who uses the installed app's screen (the brain's owner, as the edge stands them), unless the fact already stamped a
+    // caller of its own.
+    private IDisposable? AsUser() => _os.Edge.Current is null
+        ? _os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(_os.Edge.Person("local", "local", new BrainId("local")), DigitalBrain.Access.Standing.Owner))
+        : null;
 
     public TApp App => _app;
     public IScreen Screen => _screen;

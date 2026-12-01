@@ -200,7 +200,7 @@ public sealed class InoSiloFixture : IAsyncLifetime
         => $"{prefix}{Interlocked.Increment(ref _brainCounter)}";
 
     public IDisposable AsPerson(string brain)
-        => Edge.Enter(Edge.Person(brain, brain, new BrainId(brain)));
+        => Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(Edge.Person(brain, brain, new BrainId(brain)), DigitalBrain.Access.Standing.Owner));
 
     public EdgeAuthority Edge => Services.GetRequiredService<EdgeAuthority>();
 

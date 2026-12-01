@@ -41,6 +41,7 @@ internal sealed class WindowsNeuron(
     public async Task AllowRoot(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        RequireRootsChanger();
         var full = PathConfinement.Normalize(path);
         if (!Directory.Exists(full)) { throw new DirectoryNotFoundException($"'{full}' is not a folder on this machine."); }
         if (Snapshot.Roots.Contains(full, StringComparer.OrdinalIgnoreCase)) { return; }
@@ -50,11 +51,27 @@ internal sealed class WindowsNeuron(
     public async Task RevokeRoot(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        RequireRootsChanger();
         var full = PathConfinement.Normalize(path);
         await SaveQuietly(Snapshot with
         {
             Roots = Snapshot.Roots.Where(root => !string.Equals(root, full, StringComparison.OrdinalIgnoreCase)).ToArray(),
         });
+    }
+
+    // Which folders of this PC a brain may reach is its owner's choice (in person in this brain, not through an app, an agent or
+    // another brain, and not a member it was shared with) or the host's (a module or the kernel of this brain), as for the local disk.
+    private void RequireRootsChanger()
+    {
+        static UnauthorizedAccessException Refused() => new("Only the owner of this brain, in person, or the host changes the folders of this PC it may reach.");
+        var caller = RequireSameBrain(Refused);
+        var allowed = caller.Actor switch
+        {
+            DigitalBrain.Access.Actor.Person => caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent,
+            DigitalBrain.Access.Actor.Module or DigitalBrain.Access.Actor.Kernel => true,
+            _ => false,
+        };
+        if (!allowed) { throw Refused(); }
     }
 
     // storage@1: the same allowed roots, read fresh on every call, through ConfinedDiskStorage.

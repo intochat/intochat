@@ -10,7 +10,7 @@ using DigitalBrain.Neurons;
 namespace DigitalBrain.Testing;
 
 /// <summary>
-/// A named person in a journey test, with their own brain and ambient caller identity.
+/// A named person in a journey test, with their own brain and ambient caller identity: the owner of that brain, in person.
 /// </summary>
 public sealed class Person
 {
@@ -29,7 +29,8 @@ public sealed class Person
         Account = name;
         Brain = new BrainId(name);
         _actor = new Actor.Person(name, name);
-        _caller = _runtime.Edge.Person(name, name, Brain);
+        // The person owns their brain and the edge stands them so: in it they are the owner in person.
+        _caller = _runtime.Edge.Stand(_runtime.Edge.Person(name, name, Brain), Standing.Owner);
     }
 
     /// <summary>The person's name.</summary>

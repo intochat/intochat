@@ -712,7 +712,7 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
                 if (http.Request.RouteValues.TryGetValue("brainId", out var raw) && raw is string { Length: > 0 } brainId)
                 {
                     RequestContext.Set(KernelInvocationSink.CallerKey, "");
-                    using (edge.Enter(edge.Person(brainId, brainId, new BrainId(brainId))))
+                    using (edge.Enter(DigitalBrain.Testing.TestCallers.Stand(edge.Person(brainId, brainId, new BrainId(brainId)), DigitalBrain.Access.Standing.Owner)))
                     {
                         await next(http);
                     }
@@ -737,7 +737,7 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
         public IDisposable StampPerson(string brain)
         {
             RequestContext.Set(KernelInvocationSink.CallerKey, "");
-            return Edge.Enter(Edge.Person(brain, brain, new BrainId(brain)));
+            return Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(Edge.Person(brain, brain, new BrainId(brain)), DigitalBrain.Access.Standing.Owner));
         }
 
         public async Task DeployAndApproveSynapseUnitAsync(string brain, CancellationToken ct)
@@ -971,7 +971,7 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
         {
             RequestContext.Set(KernelInvocationSink.CallerKey, "");
             var edge = services.GetRequiredService<EdgeAuthority>();
-            return edge.Enter(edge.Person(brain.Value, brain.Value, brain));
+            return edge.Enter(DigitalBrain.Testing.TestCallers.Stand(edge.Person(brain.Value, brain.Value, brain), DigitalBrain.Access.Standing.Owner));
         }
     }
 

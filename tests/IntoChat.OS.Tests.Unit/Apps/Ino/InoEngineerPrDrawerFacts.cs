@@ -119,8 +119,8 @@ public sealed class InoEngineerPrDrawerFacts
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
 
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
 
         var confirmationRequests = os.Get<IConfirmationRequests>(IConfirmationRequests.Of(brain));
         await confirmationRequests.Request(new ConfirmationPlan(
@@ -200,8 +200,8 @@ public sealed class InoEngineerPrDrawerFacts
             pushedRef: null);
 
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
 
@@ -262,8 +262,8 @@ public sealed class InoEngineerPrDrawerFacts
             pushedRef: null);
 
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
 
@@ -363,8 +363,8 @@ public sealed class InoEngineerPrDrawerFacts
             selfReviewSummary: "passed");
 
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
 
@@ -383,8 +383,8 @@ public sealed class InoEngineerPrDrawerFacts
     public async Task ApproveEngineerPr_AndCanApprove_FailClosed_ForStatusReceiptBuildLiveSelfReviewAndShaDrift()
     {
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
 
         // 1. Non-Waiting status
         await AssertGateBlockedAsync("local/flow.engineer/gate-status", "flow_not_waiting",
@@ -456,8 +456,8 @@ public sealed class InoEngineerPrDrawerFacts
     public async Task FallbackRepositoryResolution_RejectsBlankMismatchedAndAmbiguousRepos_FailClosed()
     {
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         var commitSha = "555566667777888899990000111122223333aaaa";
 
         // 1. Blank repoView.Repository -> fail closed
@@ -561,8 +561,8 @@ public sealed class InoEngineerPrDrawerFacts
             pushedRef: "refs/heads/ino/engineer-run-a5");
 
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
 
@@ -580,8 +580,8 @@ public sealed class InoEngineerPrDrawerFacts
     {
         var fixture = new EngineerDrawerTestState();
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
 
@@ -606,8 +606,8 @@ public sealed class InoEngineerPrDrawerFacts
     {
         var fixture = new EngineerDrawerTestState();
         var brain = new BrainId("local");
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
-            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain));
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+            IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner));
         await using var os = CreateTestOs(fixture);
         var ino = await os.Install<InoApp>();
         var screen = os.Get<IScreen>(new NeuronId(brain, "app.ino", "default"));

@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.OS.Modules.LocalDisk.Tests.Unit;
 
 // The local disk neuron builds a storage engine per call; writes to one file must not collide, the roots are changed only
-// by the person of the brain or the host, and the quota counts every volume the roots are on.
+// by the owner of the brain in person or the host, and the quota counts every volume the roots are on.
 public sealed class LocalDiskHardeningFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -94,7 +94,7 @@ public sealed class LocalDiskHardeningFacts
     }
 
     [Fact]
-    public async Task OnlyThePersonOfTheBrainOrTheHostChangesTheRoots()
+    public async Task OnlyTheOwnerOfTheBrainInPersonOrTheHostChangesTheRoots()
     {
         var folder = PathConfinement.Normalize(Directory.CreateTempSubdirectory("localdisk-roots-").FullName);
         try
@@ -112,8 +112,17 @@ public sealed class LocalDiskHardeningFacts
             { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disk.AllowRoot(folder)); }
             using (os.Edge.Enter(os.Edge.Module("apps.files", new BrainId("bob"))))
             { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disk.AllowRoot(folder)); }
-
+            // #690 review N3: a member the brain was shared with, in person, is not its owner.
+            using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("bob", "bob", Brain), Standing.Member)))
+            { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disk.AllowRoot(folder)); }
+            // The owner's person with no standing proven at an edge is not the owner either.
             using (os.Edge.Enter(os.Edge.Person("alice", "alice", Brain)))
+            { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disk.AllowRoot(folder)); }
+            // #690 review N1: a person the cross-cloud relay verified under the owner's principal and this brain's id is never in person.
+            using (os.Edge.Enter(os.Edge.VerifiedRemotePerson("alice", "alice", Brain)))
+            { await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disk.AllowRoot(folder)); }
+
+            using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("alice", "alice", Brain), Standing.Owner)))
             {
                 Assert.Empty(await disk.Roots());
                 await disk.AllowRoot(folder);

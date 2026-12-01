@@ -118,7 +118,7 @@ internal sealed class HostedScriptRuntime : IAsyncDisposable
             throw;
         }
 
-        var subscriber = IScriptCursor.Subscriber(brainId.Value, manifest.Name);
+        var subscriber = IScriptCursor.Subscriber(brainId.Value, manifest.Name, from: null);
         if (manifest.SubscribedSignals is { Length: > 0 })
         {
             var validAliases = manifest.SubscribedSignals
@@ -209,7 +209,7 @@ internal sealed class HostedScriptRuntime : IAsyncDisposable
             }
         }
 
-        var subscriber = IScriptCursor.Subscriber(brainId.Value, scriptName);
+        var subscriber = IScriptCursor.Subscriber(brainId.Value, scriptName, from: null);
         await _heldSynapses.Release(subscriber, cancellationToken).ConfigureAwait(false);
         _liveStates[key] = new LiveHostedScriptState(HostedScriptStatus.Stopped, null, null);
     }
@@ -373,13 +373,13 @@ internal sealed class HostedScriptBrain : IScriptBrain
         NeuronId? source,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var subscriber = IScriptCursor.Subscriber(BrainId.Value, ScriptName);
+        var subscriber = IScriptCursor.Subscriber(BrainId.Value, ScriptName, source);
         await _heldSynapses.Hold(subscriber, aliases, from: 0, source: source, ct).ConfigureAwait(false);
 
         long read = 0;
         while (!ct.IsCancellationRequested)
         {
-            var page = await _heldSynapses.Read(subscriber, read, ReadPageSize, source, aliases, ct).ConfigureAwait(false);
+            var page = await _heldSynapses.Read(subscriber, read, ReadPageSize, source, ct).ConfigureAwait(false);
             foreach (var signal in page.Signals)
             {
                 ct.ThrowIfCancellationRequested();

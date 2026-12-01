@@ -60,8 +60,75 @@ public sealed class StandingWireAdversarialFacts
         var seen = await ThroughFilter(wire, sourceGrainId: null);
 
         Assert.Equal(Standing.None, seen.Standing);
-        Assert.IsType<Agency.Direct>(seen.Agency);
+        Assert.Equal(Agency.Delegated.Undeclared(OrleansCallerAmbient.ClusterClientDelegate), seen.Agency);
         Assert.False(seen.IsOwnerAct("ai.context-interrupt"));
+    }
+
+    // #690 review N2: a cluster client claiming a person, with no agency on its wire (or claiming Direct), used to read as Direct and
+    // so as the person in person. No edge of this process saw that person: it is delegated to the client.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AClusterClientsPersonIsNeverInPerson(bool fromSysClient, bool claimsDirect)
+    {
+        var wire = new CallerWire
+        {
+            Actor = CallerWire.ActorPerson,
+            Principal = "alice",
+            Account = "alice",
+            Brain = "victim-brain",
+            Standing = (byte)Standing.Owner,
+            Agency = claimsDirect ? CallerWire.AgencyDirect : null,
+        };
+
+        var seen = await ThroughFilter(wire, fromSysClient ? ExternalSysClient : null);
+
+        Assert.IsType<Agency.Delegated>(seen.Agency);
+        Assert.False(seen.IsPersonInPerson(seen.Brain));
+        Assert.False(seen.IsOwnerPresent);
+    }
+
+    // The fail-closed side of N2: a person an edge of this process minted and entered, standing not yet proven (an edge outside a
+    // brain route, a test person), is still the person in person on the other side of the filter.
+    [Fact]
+    public async Task AnEdgePersonWithoutStandingStaysInPersonAcrossTheFilter()
+    {
+        var minted = OrleansCallerAmbient.Read(new CallerWire { Actor = CallerWire.ActorPerson, Principal = "alice", Account = "alice", Brain = "victim-brain" })!;
+        Assert.True(minted.IsPersonInPerson(minted.Brain));
+
+        using (OrleansCallerAmbient.Instance.Enter(minted))
+        {
+            var wire = (CallerWire)RequestContext.Get(OrleansCallerAmbient.Key)!;
+            var seen = await ThroughFilter(wire, sourceGrainId: null, keepContext: true);
+            Assert.True(seen.IsPersonInPerson(seen.Brain));
+        }
+    }
+
+    // N1 across the wire: the relay's delegated agency for a remote person survives the edge filter, so the target neuron never reads
+    // the foreign person as Direct.
+    [Fact]
+    public async Task ARemotePersonsDelegationSurvivesTheFilter()
+    {
+        var remote = OrleansCallerAmbient.Read(new CallerWire
+        {
+            Actor = CallerWire.ActorPerson,
+            Principal = "alice",
+            Account = "alice",
+            Brain = "mallory-brain",
+            Agency = CallerWire.AgencyDelegated,
+            AgencyName = "remote",
+        })!;
+
+        using (OrleansCallerAmbient.Instance.Enter(remote))
+        {
+            var wire = (CallerWire)RequestContext.Get(OrleansCallerAmbient.Key)!;
+            var seen = await ThroughFilter(wire, sourceGrainId: null, keepContext: true);
+            Assert.Equal(Agency.Delegated.Undeclared("remote"), seen.Agency);
+            Assert.False(seen.IsPersonInPerson(new BrainId("victim-brain")));
+            Assert.False(seen.IsPersonInPerson(seen.Brain));
+        }
     }
 
     [Fact]

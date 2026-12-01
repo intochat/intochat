@@ -88,7 +88,7 @@ public sealed class InoToEngineerDelegationJourneys
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inodeleg-{Guid.NewGuid():N}");
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var owner = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
 
         os.RegisterEngineering(typeof(InoApp));
 

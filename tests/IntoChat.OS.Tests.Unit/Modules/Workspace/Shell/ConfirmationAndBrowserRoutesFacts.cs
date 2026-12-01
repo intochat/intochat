@@ -13,8 +13,9 @@ public sealed class ConfirmationAndBrowserRoutesFacts
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static IDisposable AsPerson(string? conversation = null) => IntoChat.OS.Tests.TestEdge.Authority.Enter(
-        IntoChat.OS.Tests.TestEdge.Authority.Person("person-ann", "person-ann", new BrainId(Scope), conversation));
+    // The brain's owner, as the edge stands them: only the owner answers a confirmation (owner ruling, item 906).
+    private static IDisposable AsPerson(string? conversation = null) => IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+        IntoChat.OS.Tests.TestEdge.Authority.Person("person-ann", "person-ann", new BrainId(Scope), conversation), DigitalBrain.Access.Standing.Owner));
 
     [Fact]
     public void TheConfirmationRouteIsOnePostPerPlan()
@@ -97,25 +98,52 @@ public sealed class ConfirmationAndBrowserRoutesFacts
         await using var os = DigitalBrain.Testing.TestOS.Local();
         var brain = new BrainId(Scope);
         var ann = new DigitalBrain.Access.Actor.Person("ann", "acct");
+        var owner = DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("ann", "acct", brain), DigitalBrain.Access.Standing.Owner);
         foreach (var caller in new[]
         {
+            owner,
+            // Owner ruling (item 906): a member the brain was shared with, in person, does not answer; nor does the owner's person
+            // with no standing proven at an edge.
+            DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("bob", "bob", brain), DigitalBrain.Access.Standing.Member),
             os.Edge.Person("ann", "acct", brain),
             os.Edge.Person("ann", "acct", brain, "chat-1"),
             os.Edge.Person(DigitalBrain.Capabilities.AppPrincipal.Id(Scope + "/apps/notes"), "acct", brain),
             os.Edge.Agent(ann, brain),
             os.Edge.App("app.settings", ann, brain),
             os.Edge.RelayedPerson("ann", "acct", brain),
+            os.Edge.VerifiedRemotePerson("ann", "acct", brain),
             os.Edge.Scheduler(brain),
         })
         {
-            var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller)) is UnauthorizedAccessException;
-            Assert.Equal(DigitalBrain.Confirmation.Answerer.Of(caller, brain).IsPerson, !refused);
+            var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller, Scope)) is UnauthorizedAccessException;
+            Assert.Equal(DigitalBrain.Confirmation.Answerer.Of(caller, brain).IsPerson && caller.IsOwnerPresent, !refused);
+            Assert.Equal(ReferenceEquals(caller, owner), !refused);
         }
 
         // OS-64: a person under an app principal is no person in person, at the gate or in the inbox.
         var appPrincipal = os.Edge.Person(DigitalBrain.Capabilities.AppPrincipal.Id(Scope + "/apps/notes"), "acct", brain);
-        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(appPrincipal));
+        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(appPrincipal, Scope));
         Assert.False(DigitalBrain.Confirmation.Answerer.Of(appPrincipal, brain).IsPerson);
+    }
+
+    // #698 delta review B-1: the confirmation gate and view compare the brain by the id they are given, so an @-scope (system)
+    // brain is never re-parsed as a user brain id (which throws). Its owner passes the gate and gets the answer buttons; a member is
+    // refused and gets none. (The /brains/{brainId} routes answer 400 to an @ id before any handler: BrainRouteGroups.Session.)
+    [Fact]
+    public void AnAtScopeBrainsOwnerPassesTheConfirmationGateAndAMemberIsRefused()
+    {
+        var ops = BrainId.System("ops");
+        var edge = IntoChat.OS.Tests.TestEdge.Authority;
+        var owner = DigitalBrain.Testing.TestCallers.Stand(edge.Person("ann", "acct", ops), DigitalBrain.Access.Standing.Owner);
+        var member = DigitalBrain.Testing.TestCallers.Stand(edge.Person("bob", "bob", ops), DigitalBrain.Access.Standing.Member);
+
+        ShellPresenceGate.RequireDirectPerson(owner, ops.Value);
+        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(member, ops.Value));
+        Assert.True(ShellPresenceGate.IsOwnerInPerson(owner, ops.Value));
+        Assert.False(ShellPresenceGate.IsOwnerInPerson(member, ops.Value));
+        Assert.False(ShellPresenceGate.IsOwnerInPerson(owner, "ops"));
+        Assert.NotNull(IntoChat.OS.Modules.Flutter.Views.ConfirmationView.Render(new ConfirmationInbox(0, []), owner, ops.Value));
+        Assert.NotNull(IntoChat.OS.Modules.Flutter.Views.ConfirmationView.Render(new ConfirmationInbox(0, []), member, ops.Value));
     }
 
     [Fact]

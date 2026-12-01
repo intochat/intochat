@@ -95,7 +95,7 @@ public sealed class InoNativeHarnessJourneys
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inonative-{Guid.NewGuid():N}");
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var owner = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         os.RegisterEngineering(typeof(CreatorApp));
 
         // 1. Seed IWorkingMemory with SOUL, USER, and a PROJECT brief for 'os'.
@@ -254,7 +254,7 @@ public sealed class InoNativeHarnessJourneys
 
         await using var os = TestOS.Local(o => o.Services = services);
         var brain = new BrainId($"inonativev2-{Guid.NewGuid():N}");
-        using var owner = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var owner = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         os.RegisterEngineering(typeof(CreatorApp));
 
         // The repo:os brief lets the planner hydrate CodeGraph + WorkingMemory before planning.

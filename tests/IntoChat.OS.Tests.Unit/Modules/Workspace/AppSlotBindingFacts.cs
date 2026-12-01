@@ -40,7 +40,7 @@ public sealed class AppSlotBindingFacts
     public async Task PureDataAgentAppTransitionsDirectlyToLiveOnCreateWhilePlainAppStaysDraft()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
 
         var agentSnap = await GetApp(os, "treg").Create(AgentManifest(), "");
         Assert.Equal(AppStatus.Live, agentSnap.Status);
@@ -56,7 +56,7 @@ public sealed class AppSlotBindingFacts
     public async Task DirectPersonBindSlotsImmediatelyPersistsCanonicalConnectionKey()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
 
         var app = GetApp(os, "treg");
         await app.Create(AgentManifest(), "");
@@ -80,7 +80,7 @@ public sealed class AppSlotBindingFacts
     public async Task BindingIsRecordedInTheInstallsLedgerTheRuntimeResolvesSlotsFrom()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
         var ct = TestContext.Current.CancellationToken;
 
         var app = GetApp(os, "treg");
@@ -98,7 +98,7 @@ public sealed class AppSlotBindingFacts
     public async Task DeletedAppLeavesNoBindingsForAnAppRecreatedUnderItsName()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
         var ct = TestContext.Current.CancellationToken;
 
         var app = GetApp(os, "treg");
@@ -116,7 +116,7 @@ public sealed class AppSlotBindingFacts
     public async Task ATakenNameDropsStaleConnectionsAndBindingKeepsTheAppsOtherTypedBindings()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
         var ct = TestContext.Current.CancellationToken;
         var offered = new Binding("customers", new BindingTarget.Offered(new BrainId("friend"), new NeuronId(new BrainId("friend"), "postgres.table", "customers")));
         // A record left by an app deleted before Delete cleared its bindings, plus a binding the app's own screen wrote.
@@ -139,7 +139,7 @@ public sealed class AppSlotBindingFacts
     public async Task ALegacyRecordsConnectionsAreImportedOnceBesideTheAppsOtherTypedBindings()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
         var ct = TestContext.Current.CancellationToken;
         var offered = new Binding("customers", new BindingTarget.Offered(new BrainId("friend"), new NeuronId(new BrainId("friend"), "postgres.table", "customers")));
         await Installs(os).BindComponent(new ComponentId("app.treg"), [offered], ct);
@@ -168,7 +168,7 @@ public sealed class AppSlotBindingFacts
     {
         await using var os = CreateOs();
         var app = GetApp(os, "treg");
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {
             await app.Create(AgentManifest(), "");
         }
@@ -186,7 +186,7 @@ public sealed class AppSlotBindingFacts
         Assert.False(string.IsNullOrWhiteSpace(outcome.ConfirmationId));
 
         // Slot must NOT be bound before human approval.
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {
             var before = await app.Read();
             Assert.False(before.Connections.ContainsKey("treg"));
@@ -205,7 +205,7 @@ public sealed class AppSlotBindingFacts
     {
         await using var os = CreateOs();
         var app = GetApp(os, "treg");
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {
             await app.Create(AgentManifest(), "");
         }
@@ -220,7 +220,7 @@ public sealed class AppSlotBindingFacts
 
         Assert.Equal(SlotBindingStatus.PendingConfirmation, outcome.Status);
 
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {
             var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(Brain));
             await inbox.Resolve(outcome.ConfirmationId!, approve: false);
@@ -236,7 +236,7 @@ public sealed class AppSlotBindingFacts
     {
         await using var os = CreateOs();
         var app = GetApp(os, "treg");
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {
             await app.Create(AgentManifest(), "");
         }
@@ -249,11 +249,78 @@ public sealed class AppSlotBindingFacts
         }
     }
 
+    // Owner ruling (item 906): rebinding an app's connections is the brain's owner's act, in person. A member the brain was shared
+    // with, a delegated person, an agent acting for the owner and another brain's person cannot change them directly (Configure
+    // refuses; BindSlots only asks the owner); the owner in person binds at once.
+    [Fact]
+    public async Task OnlyTheOwnerInPersonRebindsAnAppsConnections()
+    {
+        await using var os = CreateOs();
+        var app = GetApp(os, "treg");
+        var owner = TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner);
+        using (os.Edge.Enter(owner)) { await app.Create(AgentManifest(), ""); }
+
+        const string key = "owner/connection/mcp/treg-prod";
+        Caller[] notTheOwner =
+        [
+            TestCallers.Stand(os.Edge.Person("bob", "bob", Brain), Standing.Member),
+            TestCallers.With(os.Edge.Person("owner", "owner", Brain), Standing.Owner, Agency.Delegated.Undeclared("flow")),
+            os.Edge.Agent(new Actor.Person("owner", "owner"), Brain),
+            TestCallers.Stand(os.Edge.Person("owner", "owner", new BrainId("elsewhere")), Standing.Owner),
+            os.Edge.VerifiedRemotePerson("owner", "owner", Brain),
+        ];
+        foreach (var caller in notTheOwner)
+        {
+            using (os.Edge.Enter(caller))
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => app.Configure(
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string> { ["treg"] = key }));
+                var asked = await Record.ExceptionAsync(async () =>
+                    Assert.NotEqual(SlotBindingStatus.Ok, (await app.BindSlots(
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = key },
+                        TestContext.Current.CancellationToken)).Status));
+                Assert.True(asked is null or UnauthorizedAccessException);
+            }
+            using (os.Edge.Enter(owner)) { Assert.False((await app.Read()).Connections.ContainsKey("treg")); }
+        }
+
+        using (os.Edge.Enter(owner))
+        {
+            var bound = await app.BindSlots(new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = key }, TestContext.Current.CancellationToken);
+            Assert.Equal(SlotBindingStatus.Ok, bound.Status);
+            Assert.Equal(key, (await app.Read()).Connections["treg"]);
+        }
+    }
+
+    // #698 delta review B-1: an app in an @-scope (system) brain reads that brain as its own id, never re-parsed (which throws):
+    // its owner in person creates and deletes it (the app-principal checks run on both); a member's connection change is refused
+    // with an authority error, not a parse error.
+    [Fact]
+    public async Task AnAtScopeBrainsOwnerKeepsItsAppAndAMemberCannotRebindIt()
+    {
+        await using var os = CreateOs();
+        var ops = BrainId.System("ops");
+        var app = os.Get<IApp>(new NeuronId(ops, AppGrainType.Name, "apps/treg"));
+        var owner = TestCallers.Stand(os.Edge.Person("owner", "owner", ops), Standing.Owner);
+        var member = TestCallers.Stand(os.Edge.Person("bob", "bob", ops), Standing.Member);
+        const string key = "@ops/connection/mcp/treg-prod";
+
+        using (os.Edge.Enter(owner)) { await app.Create(AgentManifest(), ""); }
+        using (os.Edge.Enter(member))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => app.Configure(
+                new Dictionary<string, string>(),
+                new Dictionary<string, string> { ["treg"] = key }));
+        }
+        using (os.Edge.Enter(owner)) { await app.Delete(); }
+    }
+
     [Fact]
     public async Task ShortIdCanonicalizesForConnectorSlotAndRefusesInvalidOrUnresolvedCapabilityKeys()
     {
         await using var os = CreateOs();
-        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", Brain));
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner));
         var ct = TestContext.Current.CancellationToken;
 
         var app = GetApp(os, "treg");

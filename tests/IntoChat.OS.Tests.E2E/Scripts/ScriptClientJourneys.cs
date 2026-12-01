@@ -443,7 +443,7 @@ public sealed class ScriptClientJourneys
             try
             {
                 await foreach (var e in scrumBrain.On(
-                    from: (NeuronId?)null,
+                    from: null,
                     [typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(UserMessageReceived)],
                     ct: stop.Token))
                 {

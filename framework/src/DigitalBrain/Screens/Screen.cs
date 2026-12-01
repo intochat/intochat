@@ -151,6 +151,12 @@ public abstract class Screen<TState> : Neuron<TState>, IScreen where TState : cl
             {
                 throw new ActivationRefusedException(refusal);
             }
+            // A control whose change is this screen's own act (its props carry the command, as a button does) is answered here, in this
+            // call, as the person's own press: never by following the child's signal, which would be a reaction.
+            if (rest == "." && child.Props is ICommandRedirect redirect && redirect.RedirectOf(command.Signal, command.Args) is { } own)
+            {
+                return Send(own with { Target = "." });
+            }
             // Each hop is the next parent's Dispatch, which applies its own gate; awaited, so the child's failure reaches the caller.
             // The last hop carries this screen's props for the child (and only those: a sender's own Props never pass through).
             return Get<IScreen>(child.Id).Dispatch(command with

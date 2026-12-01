@@ -33,11 +33,11 @@ public sealed record BrainDirectory
 
     /// <summary>Checks whether the given caller owns this brain.</summary>
     /// <param name="caller">The stamped caller.</param>
-    /// <returns>True if the caller is the brain owner in person, not through an app, an agent or an intermediary.</returns>
+    /// <returns>True if the caller is the brain owner in person in this brain, not through an app, an agent, an intermediary or another brain.</returns>
     public bool OwnedBy(Caller caller)
     {
         ArgumentNullException.ThrowIfNull(caller);
-        if (caller.Actor is not Actor.Person person || !caller.Direct)
+        if (caller.Actor is not Actor.Person person || !DigitalBrain.BrainId.IsValid(BrainId) || !caller.IsPersonInPerson(new DigitalBrain.BrainId(BrainId)))
         {
             return false;
         }

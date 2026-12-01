@@ -189,6 +189,10 @@ internal static class SettingsGeneralAndDevicesView
                         .Key("settings:devices:toggle-manual-code")
                         .Small()
                         .Sends(new SettingsToggleManualPairing()),
+                    Button("Refresh devices", "refresh-cw")
+                        .Key("settings:devices:refresh")
+                        .Small()
+                        .Sends(new SettingsRefreshDevices()),
                     linked
                         ? DangerButton("Disconnect PC", "log-out")
                             .Key("settings:devices:disconnect")
@@ -200,16 +204,10 @@ internal static class SettingsGeneralAndDevicesView
                 state.ShowManualPairingForm ? SettingsControls.PairDeviceForm(children, state) : null,
                 Divider("PC resource access"),
                 VStack(Space.Sm)[
-                    SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
-                    SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
-                    HStack(Space.Sm)[
-                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole),
-                        new TagPill("Person only", "accent", "shield-check")
-                    ],
-                    HStack(Space.Sm)[
-                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering),
-                        new TagPill("Desktop only", "accent", "git-branch")
-                    ]
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole, tag: "Person only"),
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering, tag: "Desktop only")
                 ]
             ]
         ];
@@ -263,6 +261,10 @@ internal static class SettingsGeneralAndDevicesView
                         .Key("settings:devices:mint-code")
                         .Small()
                         .Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
+                    Button("Refresh devices", "refresh-cw")
+                        .Key("settings:devices:refresh")
+                        .Small()
+                        .Sends(new SettingsRefreshDevices()),
                     !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode)
                         ? Button("Copy code", "copy")
                             .Key("settings:devices:copy-code")

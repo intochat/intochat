@@ -442,75 +442,27 @@ internal sealed class DeviceLinkNeuron(
     private string DefaultDeviceName()
         => string.IsNullOrWhiteSpace(Environment.MachineName) ? thisMachine.Value : Environment.MachineName;
 
-    private async Task RequireOwnerAsPersonAsync()
+    // The brain's owner, present in this brain: in person, or through a declared owner surface (Settings). A member it was shared
+    // with, a relayed, delegated or remote person, and another brain's person are refused. Standing is what the edge proved.
+    private Task RequireOwnerAsPersonAsync()
     {
         var caller = Context.Caller;
-        if (caller is not { Actor: Actor.Person person }
-            || string.IsNullOrEmpty(person.Account)
-            || caller.Brain != Id.Brain)
+        if (caller is not { Actor: Actor.Person { Account.Length: > 0 } } || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
         {
             throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage the device link.");
         }
-
-        var owner = await OwnerAccountAsync();
-        if (string.IsNullOrEmpty(owner) || !string.Equals(owner, person.Account, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage the device link.");
-        }
+        return Task.CompletedTask;
     }
 
-    private async Task RequireOwnerOrSettingsAsync()
+    // Consent to what this PC lends the brain is the owner's: in person, or through Settings (a declared owner surface), present
+    // in this brain. A member, a relayed, delegated or remote person, an agent and any app (whatever its key) are refused.
+    private Task RequireOwnerOrSettingsAsync()
     {
         var caller = Context.Caller;
-        if (caller is null || caller.Brain != Id.Brain)
+        if (caller is not { Actor: Actor.Person } || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
         {
             throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
         }
-
-        var account = caller.Actor switch
-        {
-            Actor.Person person => person.Account,
-            Actor.App app when IsSettingsAppKey(app.Key) => app.For.Account,
-            _ => null,
-        };
-
-        if (string.IsNullOrEmpty(account))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
-        }
-
-        var owner = await OwnerAccountAsync();
-        if (string.IsNullOrEmpty(owner) || !string.Equals(owner, account, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
-        }
-    }
-
-    private static bool IsSettingsAppKey(string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return false;
-        }
-
-        var normalized = key.Trim();
-        return string.Equals(normalized, "app.settings", StringComparison.Ordinal)
-            || string.Equals(normalized, "settings", StringComparison.Ordinal)
-            || normalized.EndsWith("/app.settings", StringComparison.Ordinal)
-            || normalized.EndsWith("/apps/settings", StringComparison.Ordinal);
-    }
-
-    private async Task<string?> OwnerAccountAsync()
-    {
-        if (services.GetService<IIdentityClient>() is { } identity)
-        {
-            return (await identity.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
-        }
-        if (services.GetService<ICapabilityBroker>() is { } broker)
-        {
-            var id = await broker.Identity().ConfigureAwait(true);
-            return (await id.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
-        }
-        return null;
+        return Task.CompletedTask;
     }
 }

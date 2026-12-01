@@ -37,7 +37,8 @@ internal static class SettingsTestExtensions
     {
         var b = brain ?? new BrainId("local");
         var alias = command.GetType().GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias;
-        using (settings.OS.Edge.Enter(settings.OS.Edge.Person("local", "local", b)))
+        // The shell's /act, by the brain's owner as the edge stands them (BrainRouteGroups.Stood).
+        using (settings.OS.Edge.Enter(TestCallers.Stand(settings.OS.Edge.Person("local", "local", b), DigitalBrain.Access.Standing.Owner)))
         {
             await settings.Screen.Dispatch(new Command(targetPath, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
         }
