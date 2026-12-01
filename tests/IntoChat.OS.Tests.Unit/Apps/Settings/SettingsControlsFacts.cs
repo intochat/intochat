@@ -48,12 +48,19 @@ public sealed class SettingsControlsFacts
         {
             "OwnerOfBrain" => Task.FromResult<DigitalBrain.Capabilities.Identity.Account?>(new DigitalBrain.Capabilities.Identity.Account
             {
-                AccountId = _principal, OwnerPrincipalId = _principal, Name = _principal, CreatedAt = DateTimeOffset.UnixEpoch,
+                AccountId = _principal,
+                OwnerPrincipalId = _principal,
+                Name = _principal,
+                CreatedAt = DateTimeOffset.UnixEpoch,
             }),
             "Membership" => Task.FromResult<DigitalBrain.Capabilities.Identity.Member?>(new DigitalBrain.Capabilities.Identity.Member
             {
-                PrincipalId = _principal, AccountId = _principal, BrainId = (string)args![0]!, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
-                DisplayName = _principal, JoinedAt = DateTimeOffset.UnixEpoch,
+                PrincipalId = _principal,
+                AccountId = _principal,
+                BrainId = (string)args![0]!,
+                Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
+                DisplayName = _principal,
+                JoinedAt = DateTimeOffset.UnixEpoch,
             }),
             _ => throw new NotSupportedException(method?.Name),
         };
