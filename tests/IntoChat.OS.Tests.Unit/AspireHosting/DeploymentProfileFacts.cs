@@ -25,6 +25,22 @@ public sealed class DeploymentProfileFacts
         Assert.False(LocalRunDefaults.IsEnabled(configuration, "clickhouse"));
     }
 
+    // The Aspire CLI hands the AppHost a JSON stream source; reloading every source would read that consumed stream again.
+    [Fact]
+    public void DefaultsApplyBesideAOneShotStreamSource()
+    {
+        var configuration = new ConfigurationManager();
+        using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
+            $$"""{ "IntoChatOS": { "Modules": { "postgres": { "Enabled": "true" } } } }"""));
+        configuration.AddJsonStream(stream);
+        stream.Dispose();
+
+        LocalRunDefaults.Apply(configuration);
+
+        Assert.True(LocalRunDefaults.IsEnabled(configuration, "postgres"));
+        Assert.False(LocalRunDefaults.IsEnabled(configuration, "clickhouse"));
+    }
+
     [Fact]
     public void LocalDisabledModulesContainsNoDeletedGhostModules()
     {
