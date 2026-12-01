@@ -189,7 +189,7 @@ public static class CreatorView
 
         // 1. Installed Apps (Clean vertical NavItems — zero horizontal overflow!)
         var appNodes = topology.Nodes
-            .Where(n => n.Role == BrainGraph.App || AppRef.TryParse(n.Id, out _))
+            .Where(n => n.Role == BrainGraph.App)
             .Where(n => !AppRef.TryParse(n.Id, out var a) || a.Name != App)
             .Take(16)
             .ToArray();
@@ -220,21 +220,23 @@ public static class CreatorView
         // 2. Active C# Scripts (Hosted IScriptHost Skills + Live Held Synapses)
         children.Add(SectionHeader("Scripts"));
         var deployedScripts = hostedScripts ?? [];
+        var scriptNodes = topology.Nodes.Where(n => n.Role == BrainGraph.Script).Take(16).ToArray();
         var shownScripts = new HashSet<string>(StringComparer.Ordinal);
-        if (deployedScripts.Length > 0 || topology.Scripts.Count > 0)
+        if (deployedScripts.Length > 0 || scriptNodes.Length > 0)
         {
             foreach (var hosted in deployedScripts.Take(16))
             {
-                var nodeId = $"script.{hosted.Name}";
+                // A running hosted script is its live topology node; a stopped one has none and keeps its app key.
+                var liveTopology = scriptNodes.FirstOrDefault(n => BrainGraph.IsScript(n.Id, hosted.Name));
+                var nodeId = liveTopology?.Id ?? BrainGraph.HostedScriptKey(hosted.Name);
                 shownScripts.Add(nodeId);
                 var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == nodeId;
-                var liveTopology = topology.Scripts.FirstOrDefault(s => string.Equals(s.Id, nodeId, StringComparison.Ordinal) || string.Equals(s.Name, hosted.Name, StringComparison.Ordinal));
                 var badge = liveTopology is not null && hosted.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running
-                    ? $"{hosted.Status} · {liveTopology.Cursor}/{liveTopology.StreamHead}"
+                    ? $"{hosted.Status} · {liveTopology.Cursor}/{liveTopology.Head}"
                     : hosted.Status.ToString();
                 children.Add(NavItem(
                     key: $"hosted-script:{hosted.Name}",
-                    label: string.IsNullOrWhiteSpace(hosted.Title) ? nodeId : hosted.Title,
+                    label: string.IsNullOrWhiteSpace(hosted.Title) ? hosted.Name : hosted.Title,
                     icon: "terminal",
                     action: BrainGraph.NodeKey(nodeId),
                     selected: isSelected,
@@ -262,7 +264,7 @@ public static class CreatorView
                 }
             }
 
-            foreach (var script in topology.Scripts.Take(16))
+            foreach (var script in scriptNodes)
             {
                 if (!shownScripts.Add(script.Id))
                 {
@@ -272,11 +274,11 @@ public static class CreatorView
                 var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == script.Id;
                 children.Add(NavItem(
                     key: $"script:{script.Id}",
-                    label: script.Id,
+                    label: script.Label,
                     icon: "terminal",
                     action: BrainGraph.NodeKey(script.Id),
                     selected: isSelected,
-                    badge: $"{script.Cursor}/{script.StreamHead}",
+                    badge: $"{script.Cursor}/{script.Head}",
                     command: Sends(new CreatorSelect(BrainGraph.NodeKey(script.Id)))));
             }
         }
@@ -321,7 +323,7 @@ public static class CreatorView
 
         // 4. Catalog & Deployed Runtime Units (Clean vertical NavItems)
         var unitNodes = topology.Nodes
-            .Where(n => n.Role == BrainGraph.Unit || (n.Role is not (BrainGraph.App or BrainGraph.Script or BrainGraph.Control or BrainGraph.Relate) && !n.Id.StartsWith("draft:", StringComparison.Ordinal) && !AppRef.TryParse(n.Id, out _)))
+            .Where(n => n.Role == BrainGraph.Unit)
             .Take(16)
             .ToArray();
 

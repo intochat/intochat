@@ -11,6 +11,9 @@ public readonly record struct AppRef
 {
     private const int MaxNameLength = 200;
 
+    // An app's screen neuron type is this prefix and the app's name.
+    public const string ScreenTypePrefix = "app.";
+
     private AppRef(BrainId brain, string name)
     {
         Brain = brain;
@@ -31,7 +34,7 @@ public readonly record struct AppRef
 
     public NeuronId Neuron => new(Brain, AppGrainType.Name, RelativePath);
 
-    public NeuronId ScreenNeuron => new(Brain, "app." + Name, "default");
+    public NeuronId ScreenNeuron => new(Brain, ScreenTypePrefix + Name, "default");
 
     public static bool IsValidName([NotNullWhen(true)] string? name)
     {

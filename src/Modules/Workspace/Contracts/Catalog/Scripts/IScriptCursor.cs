@@ -8,6 +8,9 @@ namespace IntoChat.OS.Modules.Apps.Scripts;
 [NeuronAlias("script.cursor"), DefaultNeuronType("script.cursor")]
 public interface IScriptCursor
 {
+    // The neuron type of every follow's subscriber.
+    const string SubscriberType = "script";
+
     // The plain neuron key of a script's cursor, as the edge addresses it.
     static string Key(string brain, string script) => $"{brain}/{script}";
 
@@ -22,7 +25,7 @@ public interface IScriptCursor
     // The subscriber a follow reads: script/{name} brain-wide, script/{name}@{publisher} from one publisher, so the two follows of
     // one script never share a cursor, and no two scripts share one.
     static NeuronId Subscriber(string brain, string script, NeuronId? from)
-        => new(new BrainId(brain), "script", from is { } publisher ? $"{Name(script)}@{publisher}" : Name(script));
+        => new(new BrainId(brain), SubscriberType, from is { } publisher ? $"{Name(script)}@{publisher}" : Name(script));
 
     // The script a follow's subscriber belongs to: the exact inverse of Subscriber, since a name has no '@'.
     static string ScriptOf(NeuronId subscriber) => subscriber.Key.Split('@', 2)[0];

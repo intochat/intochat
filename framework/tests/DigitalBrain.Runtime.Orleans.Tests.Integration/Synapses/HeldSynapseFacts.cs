@@ -158,6 +158,23 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         Assert.Equal(positions[3], (await Held.Read(Counted(reader), 0, 100, ct)).Cursor);
     }
 
+    // The log's subscription index is the list: a HeldSynapses that never held or read the subscriber (a restarted process, or
+    // another silo over the same logs) still lists it.
+    [Fact]
+    public async Task A_held_subscriber_is_listed_by_a_HeldSynapses_that_never_saw_it_hold()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var reader = NeuronId.Parse("b40/held.reader/restart");
+        await Held.Hold(Counted(reader), 0, ct);
+        var fresh = ActivatorUtilities.CreateInstance<HeldSynapses>(silo.Services);
+
+        var listed = Assert.Single(await fresh.List(reader.Brain, ct));
+        Assert.Equal(reader, listed.Subscriber);
+        Assert.Equal(["probe.counted"], listed.Aliases);
+        Assert.Empty(await fresh.List(new BrainId("b41"), ct));
+    }
+
     [Fact]
     public async Task A_reader_waiting_for_arrival_wakes_on_the_append_its_synapse_hears()
     {

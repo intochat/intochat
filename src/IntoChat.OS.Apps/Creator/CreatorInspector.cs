@@ -74,7 +74,7 @@ public static class CreatorInspector
         if (state.Selected is { Kind: Selection.Node })
         {
             var matchedHostedScript = hostedScripts?.FirstOrDefault(s =>
-                string.Equals($"script.{s.Name}", state.Selected.Id, StringComparison.Ordinal)
+                BrainGraph.IsScript(state.Selected.Id, s.Name)
                 || string.Equals(s.Name, state.Selected.Id, StringComparison.Ordinal));
             if (matchedHostedScript is not null)
             {
