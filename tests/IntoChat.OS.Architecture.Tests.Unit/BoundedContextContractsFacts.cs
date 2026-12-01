@@ -182,7 +182,8 @@ public sealed class BoundedContextContractsFacts
         var forwarded = shared.GetForwardedTypes().Where(type => type.DeclaringType is null)
             .Select(type => type.FullName!).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(620, listed.Length);
+        // 620 at the split; OS-63 removed IClientGrants and ClientStep, an authority contract no stored build could name.
+        Assert.Equal(618, listed.Length);
         Assert.Equal(listed, forwarded);
         Assert.All(listed, name => Assert.Equal(name, Type.GetType($"{name}, {Shared}", throwOnError: true)!.FullName));
     }

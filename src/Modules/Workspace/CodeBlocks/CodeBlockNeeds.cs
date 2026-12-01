@@ -34,7 +34,7 @@ internal static class CodeBlockNeeds
     // these would let it answer its own approvals or widen its own reach.
     private static readonly string[] AuthorityContracts =
     [
-        "DigitalBrain.Confirmation.", "DigitalBrain.Capabilities.Identity.", "IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants",
+        "DigitalBrain.Confirmation.", "DigitalBrain.Capabilities.Identity.",
         "IntoChat.OS.Modules.Apps.Approvals.", "DigitalBrain.Policies.",
     ];
 

@@ -28,7 +28,7 @@ namespace IntoChat.OS.Kernel.Sandbox;
 /// sandboxed apps running inside the hardened <c>IntoChat.OS.Sandbox</c> worker.
 /// </summary>
 // The approved code block's run, acting for the owner who approved its needs (owner decision (a), 30 Nov 2026): a declared delegate
-// with the narrowest act list, none. The kernel already holds each of its calls to the needs the owner approved (HoldToNeedsAsync).
+// with the narrowest act list, none. No caller since IClientGrants was removed (OS-63); orch- runs act as themselves under Identity grants.
 [DigitalBrain.Access.OwnerDelegate(Name, Acts = [])]
 internal sealed class CodeBlockDelegate
 {
@@ -154,17 +154,9 @@ internal static class SandboxEdgeEndpoints
             var edge = services.GetService<DigitalBrain.Access.EdgeAuthority>();
             var resolvedAccount = string.IsNullOrWhiteSpace(owner?.AccountId) ? identity.BrainId : owner.AccountId;
             var appPrincipal = DigitalBrain.Capabilities.AppPrincipal.Id(identity.AppKey);
-            // A code block's call is held to its approved needs by the kernel itself, then made on behalf of the owner who approved
-            // them, via the block; any other sandboxed app acts as itself.
-            string? blockRun;
-            using (edge?.Enter(edge.Module("codeblocks", new BrainId(identity.BrainId))))
-            {
-                blockRun = await HoldToNeedsAsync(identity, request, services).ConfigureAwait(false);
-            }
-            var brainId = new BrainId(identity.BrainId);
-            var caller = blockRun is not null && owner is not null
-                ? edge?.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brainId, typeof(CodeBlockDelegate), via: new NeuronId(brainId, "flow.code-orchestration", blockRun))
-                : edge?.App(identity.AppKey, new DigitalBrain.Access.Actor.Person(appPrincipal, resolvedAccount), new BrainId(identity.BrainId));
+            // A sandboxed app, code orchestration included, acts as itself: its scoped token holds it to its contracts and the
+            // brain's Identity grants decide each call.
+            var caller = edge?.App(identity.AppKey, new DigitalBrain.Access.Actor.Person(appPrincipal, resolvedAccount), new BrainId(identity.BrainId));
             using (edge is not null && caller is not null ? edge.Enter(caller) : null)
             {
                 resultJson = await DispatchContractAsync(identity, request, ai, tables, services, ct).ConfigureAwait(false);
@@ -274,39 +266,6 @@ internal static class SandboxEdgeEndpoints
         }
 
         return await DispatchGenericSlotAsync(identity, request, args, services, ct).ConfigureAwait(false);
-    }
-
-    // A code block reaches only the contracts its approved needs name; every call it makes, allowed or refused, is a step on its run.
-    // The run of a code block whose call is within its needs; null for any other app. Runs as the kernel's code block module.
-    private static Task<string?> HoldToNeedsAsync(VerifiedAppToken identity, SandboxInvokeRequest request, IServiceProvider services)
-    {
-        if (!identity.AppKey.StartsWith(IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants.CodeBlockAppPrefix, StringComparison.Ordinal)) { return Task.FromResult<string?>(null); }
-        var grants = SiloNeurons.Get<IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants>(services,
-            new NeuronId(new BrainId(identity.BrainId), "client.grants", IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants.DefaultKey));
-        return HoldToNeedsAsync(identity.AppKey, request.Contract, request.Method, grants, services.GetService<IContractAssemblySource>());
-    }
-
-    internal static async Task<string?> HoldToNeedsAsync(
-        string appKey,
-        string requestedContract,
-        string method,
-        IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants grants,
-        IContractAssemblySource? assemblies = null)
-    {
-        if (!appKey.StartsWith(IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants.CodeBlockAppPrefix, StringComparison.Ordinal)) { return null; }
-        // The sandbox names a contract by its neuron alias or its type; needs are type names, so compare the resolved type.
-        var contract = LoadedContracts.TryFind(requestedContract, assemblies)?.FullName
-            ?? KernelInvocationSink.ContractOf(requestedContract)?.FullName
-            ?? LoadedContracts.CurrentName(requestedContract, assemblies);
-        var allowed = (await grants.Allowed(appKey).ConfigureAwait(false))
-            .Select(need => LoadedContracts.CurrentName(need, assemblies))
-            .Contains(contract, StringComparer.Ordinal);
-        await grants.Record(appKey, $"{contract[(contract.LastIndexOf('.') + 1)..]}.{method}", allowed).ConfigureAwait(false);
-        if (!allowed)
-        {
-            throw new UnauthorizedAccessException($"{contract} is not among this code block's approved needs.");
-        }
-        return await grants.RunOf(appKey).ConfigureAwait(false);
     }
 
     private static async Task<string?> DispatchNotificationsAsync(

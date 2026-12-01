@@ -241,8 +241,6 @@ IntoChat.OS.Modules.Apps.BrainTopologyEdge
 IntoChat.OS.Modules.Apps.BrainTopologyNode
 IntoChat.OS.Modules.Apps.BuildDraft
 IntoChat.OS.Modules.Apps.CatalogContractsJson
-IntoChat.OS.Modules.Apps.CodeBlocks.ClientStep
-IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants
 IntoChat.OS.Modules.Apps.CompiledApp
 IntoChat.OS.Modules.Apps.CompiledAppsRegistration
 IntoChat.OS.Modules.Apps.DataQueryResult
