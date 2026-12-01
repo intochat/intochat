@@ -1,6 +1,8 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Linear.Webhook;
@@ -71,14 +73,10 @@ public sealed class LinearModule : Module
         services.AddOsWebhooks(configuration);
         services.AddSingleton<IWebhookReceiver, LinearHookReceiver>();
         services.AddHostedService<LinearHooks>();
-        // Every connection is vetted at connect time (no private, loopback or link-local address), never redirected or proxied.
-        services.AddHttpClient(LinearApi.HttpClientName, static client => client.Timeout = TimeSpan.FromSeconds(30))
-            .ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler
-            {
-                AllowAutoRedirect = false,
-                UseProxy = false,
-                ConnectCallback = new DigitalBrain.Capabilities.Http.VettedConnect(DigitalBrain.Capabilities.Http.VettedConnect.Dns).Connect,
-            });
+        // Linear's API host only, vetted at connect time, never redirected or proxied (IEgress).
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(LinearApi.HttpClientName, EgressPolicy.FixedHosts(LinearApi.Host))
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30));
         if (!services.Any(static d => d.ImplementationInstance is CompiledAppsRegistration registration && registration.Assembly == typeof(LinearModule).Assembly))
         {
             services.AddSingleton(new CompiledAppsRegistration(typeof(LinearModule).Assembly));

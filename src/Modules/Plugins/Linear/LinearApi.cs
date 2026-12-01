@@ -1,4 +1,5 @@
 using System.Globalization;
+using DigitalBrain.Capabilities.Http;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -33,8 +34,11 @@ internal interface ILinearApi
     Task DeleteWebhookAsync(string token, string webhookId, CancellationToken ct);
 }
 
-internal sealed class LinearApi(IHttpClientFactory clients, IOptions<LinearOptions> options) : ILinearApi
+internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options) : ILinearApi
 {
+    // The one host the Linear client may reach (EgressPolicy.FixedHosts).
+    public const string Host = "api.linear.app";
+
     public const string HttpClientName = "IntoChat.OS.Linear";
     internal const int Page = 50;
 
@@ -190,7 +194,7 @@ internal sealed class LinearApi(IHttpClientFactory clients, IOptions<LinearOptio
     private async Task<JsonDocument> QueryAsync(string token, string query, string? variables, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
-        using var client = clients.CreateClient(HttpClientName);
+        var client = egress.Client(HttpClientName);
         var body = new StringBuilder("{\"query\":").Append(JsonSerializer.Serialize(query, LinearJson.Default.String));
         if (variables is not null) { body.Append(",\"variables\":").Append(variables); }
 

@@ -2,16 +2,22 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using DigitalBrain.Capabilities.Http;
 
 namespace IntoChat.OS.Host.Webhooks;
 
 // The pinned cloudflared release: one asset per platform with the SHA-256 Cloudflare published for it. The binary is fetched
 // once into the cache folder, checked against the pin before it is kept, and checked again before every start; a file that
 // does not match is deleted and fetched again, never run.
-public sealed class CloudflaredBinary(IHttpClientFactory clients, string directory)
+public sealed class CloudflaredBinary(IEgress egress, string directory)
 {
     public const string Version = "2026.11.0";
     public const string HttpClientName = "cloudflared";
+
+    // GitHub serves a release asset by redirecting to its asset storage; the download follows at most a few redirects, and only
+    // among these hosts (the egress client itself follows none).
+    public static readonly string[] DownloadHosts = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
+    private const int MaxRedirects = 3;
 
     // Asset name -> SHA-256 (hex), from the release notes of cloudflare/cloudflared 2026.11.0.
     internal static readonly IReadOnlyDictionary<string, string> Pins = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -77,7 +83,22 @@ public sealed class CloudflaredBinary(IHttpClientFactory clients, string directo
     private async Task DownloadAsync(string asset, string path, CancellationToken cancellationToken)
     {
         var url = new Uri($"https://github.com/cloudflare/cloudflared/releases/download/{Version}/{asset}");
-        using var response = await clients.CreateClient(HttpClientName).GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var client = egress.Client(HttpClientName);
+        var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        for (var hops = 0; (int)response.StatusCode is >= 300 and < 400 && response.Headers.Location is { } next; hops++)
+        {
+            response.Dispose();
+            var target = next.IsAbsoluteUri ? next : new Uri(url, next);
+            if (hops >= MaxRedirects || target.Scheme != Uri.UriSchemeHttps || !DownloadHosts.Contains(target.Host, StringComparer.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"The {asset} download redirected somewhere it may not go.");
+            }
+
+            url = target;
+            response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+
+        using var _ = response;
         response.EnsureSuccessStatusCode();
         var partial = path + ".partial";
         await using (var file = File.Create(partial))

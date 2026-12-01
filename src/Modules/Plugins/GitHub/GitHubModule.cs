@@ -1,6 +1,8 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
@@ -75,6 +77,9 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         services.AddOsWebhooks(configuration);
         services.AddSingleton<IWebhookReceiver, GitHubHookReceiver>();
         services.TryAddSingleton<IGitHubHookApi, GitHubHookApi>();
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(GitHubHookApi.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30));
         services.AddHostedService<GitHubHooks>();
         services.TryAddSingleton<IWorkTree, WorkTreeService>();
         services.AddHttpClient(GitHubUserAccess.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))

@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.ServiceDefaults;
@@ -45,8 +46,11 @@ public static class WebhookHosting
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IntoChat", "cloudflared")
                 : options.CloudflaredDirectory;
             services.AddSingleton(new TunnelSwitch(managed, Path.Combine(directory, "tunnel.json")));
-            services.AddHttpClient(CloudflaredBinary.HttpClientName, static client => client.Timeout = TimeSpan.FromMinutes(5));
-            services.AddSingleton(sp => new CloudflaredBinary(sp.GetRequiredService<IHttpClientFactory>(), directory));
+            // The release download and the hosts GitHub redirects it to, nothing else (IEgress).
+            services.AddOsEgressHost(configuration);
+            services.AddEgressClient(CloudflaredBinary.HttpClientName, EgressPolicy.FixedHosts(CloudflaredBinary.DownloadHosts))
+                .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromMinutes(5));
+            services.AddSingleton(sp => new CloudflaredBinary(sp.GetRequiredService<IEgress>(), directory));
             services.AddHostedService<CloudflaredTunnel>();
         }
         else if (options.ListenPort > 0)

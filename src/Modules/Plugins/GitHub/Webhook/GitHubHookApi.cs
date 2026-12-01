@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Http;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 
@@ -27,8 +28,11 @@ internal interface IGitHubHookApi
     Task<int> RedeliverAppHookAsync(string appJwt, DateTimeOffset since, CancellationToken ct);
 }
 
-internal sealed class GitHubHookApi(IHttpClientFactory clients) : IGitHubHookApi
+internal sealed class GitHubHookApi(IEgress egress) : IGitHubHookApi
 {
+    // GitHub's API host only (EgressPolicy.FixedHosts).
+    public const string HttpClientName = "IntoChat.OS.GitHub.Hooks";
+
     private static readonly Uri Api = new("https://api.github.com/");
     private const int MaxRedeliveries = 100;
 
@@ -111,7 +115,7 @@ internal sealed class GitHubHookApi(IHttpClientFactory clients) : IGitHubHookApi
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = Encoding.UTF8.WebName };
         }
 
-        return await clients.CreateClient(GitHubUserAccess.HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
+        return await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
     }
 
     private static byte[] HookBody(Uri url, string secret, bool withEvents)

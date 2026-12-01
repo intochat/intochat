@@ -319,7 +319,7 @@ public sealed class HooksListenerFacts
     }
 
     // Stands in for github.com: records each download and answers 404, so no binary ever arrives.
-    private sealed class DownloadRecorder : IHttpClientFactory
+    private sealed class DownloadRecorder : DigitalBrain.Capabilities.Http.IEgress
     {
         private readonly System.Collections.Concurrent.ConcurrentQueue<Uri> _uris = new();
 
@@ -327,7 +327,7 @@ public sealed class HooksListenerFacts
 
         public Uri[] Uris => [.. _uris];
 
-        public HttpClient CreateClient(string name) => new(new Answer(this));
+        public HttpClient Client(string name) => new(new Answer(this));
 
         private sealed class Answer(DownloadRecorder owner) : HttpMessageHandler
         {

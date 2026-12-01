@@ -184,7 +184,7 @@ public sealed class LinearWorkspaceFacts
     public async Task ANonAdminOAuthWorkspaceConnectsAndCatchesUpWithoutAWebhook()
     {
         using var handler = new GraphQlHandler();
-        var real = new LinearApi(new SingleClientFactory(handler), Options.Create(new LinearOptions()));
+        var real = new LinearApi(new SingleClientEgress(handler), Options.Create(new LinearOptions()));
         Assert.Null(await real.CreateWebhookAsync("oauth-token-without-admin", new Uri("https://hooks.example.test/hooks/linear/abc"), "secret", Ct));
         Assert.Contains("webhookCreate", handler.LastQuery, StringComparison.Ordinal);
         Assert.Equal("Acme", (await real.ReadIdentityAsync("oauth-token-without-admin", Ct)).OrganizationName);
@@ -340,9 +340,9 @@ public sealed class LinearWorkspaceFacts
         }
     }
 
-    private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private sealed class SingleClientEgress(HttpMessageHandler handler) : DigitalBrain.Capabilities.Http.IEgress
     {
-        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+        public HttpClient Client(string name) => new(handler, disposeHandler: false);
     }
 
     private sealed class Proxies(Func<TestOS> os) : INeuronProxies
