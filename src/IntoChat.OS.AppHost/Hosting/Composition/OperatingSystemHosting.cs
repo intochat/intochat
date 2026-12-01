@@ -43,7 +43,8 @@ public static class OperatingSystemHosting
             .WithHosting<OrleansModuleHosting, OrleansOptions>(profile.Orleans)
             .WithHosting<AspireModuleHosting>()
             .WithHttpIdentity();
-        return profile.ShellEnabled
+        // One desktop shell per AppHost: its debug ports are fixed, so only the first brain hosts it.
+        return profile.ShellEnabled && os.ShowsShortNames
             ? os.WithHosting<FlutterModuleHosting, FlutterModuleOptions>(flutter => flutter.RunDesktopApp())
             : os;
     }
@@ -104,7 +105,7 @@ public static class OperatingSystemHosting
             // One encrypted local brain store for this deployment.
             silo.WithReference(os)
                 .WithOsEnvironment(IntoChatOSNames.TopologyKey, profile.Topology)
-                .WithOsEnvironment(IntoChatOSNames.HomeKey, profile.Home)
+                .WithOsEnvironment(IntoChatOSNames.HomeKey, KernelHome(os, profile))
                 .WithOsEnvironment(ModuleConfiguration.ConnectionsPublicOriginKey, $"http://localhost:{profile.UiPort}")
                 .WithModuleOverrides(builder, profile)
                 .WithHttpHealthCheck("/health", endpointName: "http");
@@ -121,6 +122,12 @@ public static class OperatingSystemHosting
             return builder.CreateResourceBuilder<IResourceWithEndpoints>(silo.Resource);
         }
     }
+
+    // A brain's store is sealed with that brain's master key, so two brains must never share a home: the first brain keeps the
+    // deployment home, a later one (the cloud's control plane beside the OS) gets a folder of its own inside it. Local runs
+    // only: a published kernel keeps the home it was deployed with, so its stored state never moves.
+    internal static string KernelHome(IntoChatOSBuilder os, DeploymentProfile profile)
+        => os.ShowsShortNames || !os.ApplicationBuilder.ExecutionContext.IsRunMode ? profile.Home : Path.Combine(profile.Home, os.Name);
 
     private static IResourceBuilder<ExecutableResource> AddKernelExecutable(
         IDistributedApplicationBuilder builder,

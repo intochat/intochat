@@ -145,6 +145,10 @@ public sealed class IntoChatOSBuilder
     }
 
     public string Name { get; }
+
+    // The first brain in an AppHost shows the short run-mode names (intochat, orleans, flutter-windows); a later brain, such as
+    // the cloud's control plane beside the OS, keeps its brain-qualified names so the two never collide.
+    public bool ShowsShortNames { get; internal init; } = true;
     public string ServiceId { get; internal init; } = null!;
     public string ClusterId { get; internal init; } = null!;
     public string GrainStateContainer { get; internal init; } = null!;
@@ -242,7 +246,7 @@ public sealed class IntoChatOSBuilder
             return existing;
         }
 
-        var node = ApplicationBuilder.AddResource(new IntoChatOSModuleResource(ResourceNames.NodeFor(ApplicationBuilder, moduleId, ResourceName(moduleId))))
+        var node = ApplicationBuilder.AddResource(new IntoChatOSModuleResource(ShowsShortNames ? ResourceNames.NodeFor(ApplicationBuilder, moduleId, ResourceName(moduleId)) : ResourceName(moduleId)))
             .ExcludeFromManifest()
             .WithIconName(ResourceNames.Icon(moduleId));
         node.WithParentRelationship(Resource);

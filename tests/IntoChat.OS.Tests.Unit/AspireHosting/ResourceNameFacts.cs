@@ -194,6 +194,72 @@ public sealed class ResourceNameFacts
         return os;
     }
 
+    // An AppHost may host a second brain (the cloud's control plane beside the OS). The first brain keeps the short run-mode
+    // names; every later brain keeps its brain-qualified names, so the two never collide.
+    [Fact]
+    public void ASecondBrainKeepsItsBrainQualifiedNamesBesideTheFirst()
+    {
+        var (os, cloud) = ComposeTwoBrains();
+        var resources = os.ApplicationBuilder.Resources;
+        Assert.Equal("intochat", os.Resource.Resource.Name);
+        Assert.Equal("Cloud", cloud.Resource.Resource.Name);
+        Assert.Contains(resources, static r => r.Name == "orleans");
+        Assert.Contains(resources, static r => r.Name == "flutter-windows");
+        Assert.Contains(resources, static r => r.Name == "Cloud-orleans");
+        Assert.DoesNotContain(resources, static r => r.Name.StartsWith("Cloud-flutter", StringComparison.Ordinal));
+        foreach (var node in resources.OfType<IntoChatOSModuleResource>().Where(node => ParentOf(node) == cloud.Resource.Resource))
+        {
+            Assert.StartsWith("Cloud-", node.Name, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(
+            resources.Count,
+            resources.Select(static r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        // Each brain's store is sealed with its own master key, so the later brain gets a home of its own.
+        Assert.Equal(os.Profile!.Home, OperatingSystemHosting.KernelHome(os, os.Profile));
+        Assert.Equal(Path.Combine(cloud.Profile!.Home, "Cloud"), OperatingSystemHosting.KernelHome(cloud, cloud.Profile));
+    }
+
+    // Publish names deployed resources after the resource, so a two-brain publish keeps every name and the home it had
+    // before the run-mode rule: a rename or a moved home would deploy a second kernel or strand its state.
+    [Fact]
+    public void ATwoBrainPublishKeepsItsDeployedNamesAndHome()
+    {
+        var (os, cloud) = ComposeTwoBrains("--operation", "publish", "--output-path", Path.Combine(Path.GetTempPath(), "intochat-two-brain-publish"));
+        Assert.True(os.ApplicationBuilder.ExecutionContext.IsPublishMode);
+
+        Assert.Equal(string.Join(", ", TwoBrainPublishNames.Order(StringComparer.Ordinal)), string.Join(", ", OwnedNames(os)));
+        Assert.Equal(cloud.Profile!.Home, OperatingSystemHosting.KernelHome(cloud, cloud.Profile));
+    }
+
+    private static readonly string[] TwoBrainPublishNames =
+    [
+        "Modules", "Modules-ai", "Modules-aspire", "Modules-flutter", "Modules-intochat-os-master-key", "Modules-mcp",
+        "Modules-orleans", "Modules-sandbox", "Modules-searxng", "Modules-searxng-secret", "Modules-webtools",
+        "FlutterShell", "sandbox", "OperatingSystem-container",
+        "Cloud", "Cloud-aspire", "Cloud-intochat-os-master-key", "Cloud-orleans",
+        "OperatingSystem-a", "OperatingSystem-front",
+    ];
+
+    // The cloud AppHost's shape: the OS brain on its container kernel first, then the cloud control plane on its own kernel.
+    private static (IntoChatOSBuilder Os, IntoChatOSBuilder Cloud) ComposeTwoBrains(params string[] args)
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            Args = ["--IntoChatOS:Shell:Enabled=true", "--IntoChatOS:Ollama:AutoContainer=false", .. args],
+            DisableDashboard = true,
+        });
+        var os = builder.AddIntoChatOS("Modules")
+            .WithAI(ai => ai.Web(w => w.SearXng()))
+            .WithInfrastructure(infra => infra.Sandbox(ResourceBacking.LocalContainer));
+        os.AddKernelContainer();
+        var hosting = IntoChatOSHostingOptions.Named(builder.Configuration, "os");
+        var cloud = builder.AddIntoChatOS("Cloud", hosting with { ServiceId = hosting.ServiceId + "-cloud" });
+        cloud.AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        return (os, cloud);
+    }
+
     // The aspire module's KernelNames accepts exactly these strings (AspireFacts.TheKernelRuleNamesTheSameStringsAsTheAppHost).
     [Fact]
     public void OneKernelInstanceIsOsAndSeveralAreOsDashLetter()

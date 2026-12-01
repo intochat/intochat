@@ -17,7 +17,7 @@ A path that a caller controls is confined through DigitalBrain's `PathConfinemen
 
 ## AppHost resource names
 
-`src/IntoChat.OS.AppHost/Hosting/Composition/ResourceNames.cs` (`ResourceNames`) names the root, the component nodes, their renamed children and the kernel; a few run-mode resources still carry the `Modules-` prefix and are listed in `OWED.md`, and the data-bearing and parameter names stay frozen. The new names apply to local runs only; a published deployment keeps the names it had, because renaming a deployed resource creates a second one beside it (`ResourceNames.Pick` is the single switch).
+`src/IntoChat.OS.AppHost/Hosting/Composition/ResourceNames.cs` (`ResourceNames`) names the root, the component nodes, their renamed children and the kernel; a few run-mode resources still carry the `Modules-` prefix and are listed in `OWED.md`, and the data-bearing and parameter names stay frozen. The new names apply to local runs only; a published deployment keeps the names it had, because renaming a deployed resource creates a second one beside it (`ResourceNames.Pick` is the single switch). Only the first brain in an AppHost takes these short names (`IntoChatOSBuilder.ShowsShortNames`); a later brain, such as the cloud's control plane beside the OS, keeps its brain-qualified names and hosts no desktop shell, so the two never collide.
 
 | Resource | Local run | Publish |
 |---|---|---|
