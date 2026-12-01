@@ -31,11 +31,23 @@ public static class PresenceFile
 
     public static string Under(string home) => Path.Combine(home, "run", "presence");
 
-    // Null when the file is missing or empty.
+    // Null when the file is missing (or removed while being read) or empty.
     public static string? ReadToken(string? path)
-        => !string.IsNullOrWhiteSpace(path) && File.Exists(path) && File.ReadAllBytes(path) is { Length: > 0 } bytes
-            ? TokenOf(bytes)
-            : null;
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return File.ReadAllBytes(path) is { Length: > 0 } bytes ? TokenOf(bytes) : null;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
 
     // Printable text is the token itself; other material of at least SecretByteCount bytes is the secret (Base64Url);
     // anything shorter is stretched through SHA-256 first.

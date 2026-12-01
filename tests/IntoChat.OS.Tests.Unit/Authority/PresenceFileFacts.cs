@@ -51,6 +51,31 @@ public sealed class PresenceFileFacts : IDisposable
     }
 
     [Fact]
+    public void LongBinaryFile_ReadsAsBase64Url_AndTheValidatorHashesTheRawBytes()
+    {
+        var raw = RandomNumberGenerator.GetBytes(PresenceProof.SecretByteCount * 2);
+        raw[0] = 0;
+        var token = PresenceFile.ReadToken(Write(raw));
+
+        Assert.Equal(Base64Url.EncodeToString(raw), token);
+        var validator = ValidatorOverHome();
+        Assert.Equal(token, validator.Token);
+        Assert.True(validator.MatchesHeader(Convert.ToBase64String(raw)));
+    }
+
+    [Fact]
+    public void ShortBinaryFile_IsStretchedThroughSha256_AndTheValidatorAgrees()
+    {
+        byte[] raw = [0, 1, 2, 3, 4, 5, 6, 7];
+        var token = PresenceFile.ReadToken(Write(raw));
+
+        Assert.Equal(Base64Url.EncodeToString(SHA256.HashData(raw)), token);
+        var validator = ValidatorOverHome();
+        Assert.Equal(token, validator.Token);
+        Assert.True(validator.MatchesHeader(token));
+    }
+
+    [Fact]
     public void MissingOrEmptyFile_ReadsAsNoToken()
     {
         Assert.Null(PresenceFile.ReadToken(null));

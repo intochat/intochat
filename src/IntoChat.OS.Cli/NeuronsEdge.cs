@@ -38,6 +38,7 @@ public sealed class NeuronsEdge : IDisposable
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
+        CliProof.Refuse(proof, address);
         _brain = brain;
         _channel = GrpcChannel.ForAddress(address, new GrpcChannelOptions
         {

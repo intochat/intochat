@@ -21,7 +21,7 @@ A script is a small C# file that runs outside the brain, as a client of it. It w
 ## Run one
 
 1. **Start your brain** from this repository, for example `dotnet run intochat.cs headless`.
-2. **Connect to your local brain.** When `INTOCHAT_PRESENCE` is unset, `Brain` and the CLI automatically discover the local presence file the way the kernel does: `IntoChatOS__Security__PresenceTokenFile`, then `run/presence` under `IntoChatOS__Home` (or `$INTOCHAT_HOME`), then `%USERPROFILE%\.intochat\run\presence` / `~/.intochat/run/presence` and default to `http://localhost:5080` and brain `owner`. You can still override them explicitly with `INTOCHAT_PRESENCE`, `INTOCHAT_BASE`, and `INTOCHAT_BRAIN`:
+2. **Connect to your local brain.** When `INTOCHAT_PRESENCE` is unset, `Brain` and the CLI automatically discover the local presence file the way the kernel does: `IntoChatOS__Security__PresenceTokenFile`, then `run/presence` under `IntoChatOS__Home`, then `%USERPROFILE%\.intochat\run\presence` / `~/.intochat/run/presence`. A presence token, discovered or set in `INTOCHAT_PRESENCE`, goes to a loopback kernel only; a remote install takes `INTOCHAT_BASIC` or `INTOCHAT_SESSION`. `Brain` and the CLI default to `http://localhost:5080` and brain `owner`. You can still override them explicitly with `INTOCHAT_PRESENCE`, `INTOCHAT_BASE`, and `INTOCHAT_BRAIN`:
    ```
    $b=[IO.File]::ReadAllBytes("$env:USERPROFILE\.intochat\run\presence")
    $env:INTOCHAT_PRESENCE=[Convert]::ToBase64String($b).TrimEnd('=').Replace('+','-').Replace('/','_')

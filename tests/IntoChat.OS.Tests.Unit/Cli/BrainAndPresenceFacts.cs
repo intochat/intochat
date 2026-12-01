@@ -18,6 +18,8 @@ public sealed class BrainAndPresenceFacts
     [DefaultNeuronKey("custom/key")]
     public interface ICustomKeyContract;
 
+    private static readonly string HomeVariable = CliProof.Variable(PresenceFile.HomeKey);
+
     [Fact]
     public void DefaultKeyOf_ResolvesDefaultNeuronKeyAttribute_AndFallsBackToDefault()
     {
@@ -44,7 +46,7 @@ public sealed class BrainAndPresenceFacts
     }
 
     [Fact]
-    public void CliProof_AutoDiscoversLocalPresence_FromIntoChatHome()
+    public void CliProof_AutoDiscoversLocalPresence_FromTheKernelsHome()
     {
         var tempHome = Path.Combine(Path.GetTempPath(), "intochat-presence-test-" + Guid.NewGuid().ToString("N"));
         try
@@ -54,7 +56,7 @@ public sealed class BrainAndPresenceFacts
             var raw = RandomNumberGenerator.GetBytes(32);
             File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
 
-            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
+            var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
             var proof = CliProof.From(name => env.GetValueOrDefault(name));
 
             Assert.NotNull(proof);
@@ -98,7 +100,7 @@ public sealed class BrainAndPresenceFacts
         var tempHome = Path.Combine(Path.GetTempPath(), "intochat-empty-presence-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
+            var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
             Assert.Null(CliProof.From(name => env.GetValueOrDefault(name)));
 
             var runDir = Path.Combine(tempHome, "run");
@@ -124,7 +126,7 @@ public sealed class BrainAndPresenceFacts
                 .AddInMemoryCollection(new Dictionary<string, string?> { [PresenceFile.HomeKey] = tempHome })
                 .Build());
 
-            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
+            var env = new Dictionary<string, string> { [HomeVariable] = tempHome };
             var proof = CliProof.From(name => env.GetValueOrDefault(name));
 
             Assert.NotNull(proof);
