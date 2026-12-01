@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -40,35 +41,57 @@ public interface IIntegrationCloudBroker
     Task<int> CatchUpGitHubAsync(long installationId, DateTimeOffset since, CancellationToken ct = default);
 }
 
-// The broker routes on IntoChat Cloud (v1).
+// The broker routes on IntoChat Cloud (v1). This file is the single declaration of the brain<->cloud broker contract: the cloud
+// serves these routes with these records (BrokerWireFacts pins their JSON).
 public static class BrokerRoutes
 {
-    public const string InstallationToken = "/integrations/v1/github/installation-token";
+    public const string Prefix = "/integrations/v1";
 
-    // PUT GitHubHookRegistration (200 GitHubHookRegistered); DELETE ?installationId= (204, or 404 when nothing is registered).
-    public const string GitHubHooks = "/integrations/v1/github/hooks";
+    public const string InstallationToken = Prefix + "/github/installation-token";
+
+    // PUT GitHubHookRegistration (200 GitHubHookRegistered); DELETE GitHubHooksFor(installationId) (204, or 404 when nothing is
+    // registered).
+    public const string GitHubHooks = Prefix + "/github/hooks";
 
     // POST GitHubCatchUpRequest, answered 202 GitHubCatchUp.
-    public const string GitHubCatchUp = "/integrations/v1/github/catch-up";
+    public const string GitHubCatchUp = Prefix + "/github/catch-up";
 
-    public static string TokenRefresh(string service) => $"/integrations/v1/{service}/token/refresh";
+    // The ServiceAssertion operation an OS install signs when it calls the hook routes for one of its cloud brains.
+    public const string HooksOperation = "integrations.hooks";
+
+    public static string GitHubHooksFor(long installationId)
+        => GitHubHooks + "?installationId=" + installationId.ToString(CultureInfo.InvariantCulture);
+
+    public static string TokenRefresh(string service) => $"{Prefix}/{service}/token/refresh";
 
     // POST BrokerTokenRevokeRequest: 200 BrokerTokenRevoked; 403 {"error":"not_grant_owner"} when the cloud holds no binding of the
     // token to this brain (cloud#88); any other answer means it was not revoked yet.
-    public static string TokenRevoke(string service) => $"/integrations/v1/{service}/token/revoke";
+    public static string TokenRevoke(string service) => $"{Prefix}/{service}/token/revoke";
 
     public const string NotGrantOwner = "not_grant_owner";
 
-    public static string OAuthStart(string service) => $"/integrations/v1/{service}/oauth/start";
+    public static string OAuthStart(string service) => $"{Prefix}/{service}/oauth/start";
 
-    // 200 BrokerTokens, or 202 while the browser has not come back.
-    public static string OAuthComplete(string service) => $"/integrations/v1/{service}/oauth/complete";
+    // 200 BrokerTokens, or 202 BrokerOAuthPending while the browser has not come back.
+    public static string OAuthComplete(string service) => $"{Prefix}/{service}/oauth/complete";
 }
+
+// A broker refusal. Description is left out when there is none, so a refusal is exactly {"error":"<code>"}: the desktop matches
+// whole bodies (403 {"error":"not_grant_owner"} is its terminal "revoke manually" state).
+public sealed record BrokerError(string Error, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null);
 
 public sealed record BrokerTokenRefreshRequest(string RefreshToken);
 
-// tokenTypeHint is "refresh_token" or "access_token".
+// TokenTypeHint is one of BrokerTokenTypeHints.
 public sealed record BrokerTokenRevokeRequest(string Token, string TokenTypeHint);
+
+public static class BrokerTokenTypeHints
+{
+    public const string RefreshToken = "refresh_token";
+    public const string AccessToken = "access_token";
+
+    public static bool IsKnown(string? hint) => hint is RefreshToken or AccessToken;
+}
 
 // Revoked is true when the service answered 200, or its answer for a token it no longer holds.
 public sealed record BrokerTokenRevoked(bool Revoked);
@@ -87,11 +110,22 @@ public sealed record BrokerTokens(
     long? RefreshTokenExpiresIn = null,
     string? Scope = null);
 
+// AccessToken: the person's current GitHub user token, which the cloud re-checks their access with before minting (it never
+// stores it). It precedes repositoryIds on the wire.
 public sealed record BrokerInstallationTokenRequest(
     long InstallationId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long[]? RepositoryIds = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonPropertyOrder(1)] long[]? RepositoryIds = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AccessToken { get; init; }
+}
 
-public sealed record BrokerInstallationToken(string Token, DateTimeOffset ExpiresAt, long[]? RepositoryIds = null);
+// Permissions: what the token carries; write levels only when the person can write to every repository it names.
+public sealed record BrokerInstallationToken(string Token, DateTimeOffset ExpiresAt, long[]? RepositoryIds = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? Permissions { get; init; }
+}
 
 public sealed record BrokerOAuthStartRequest(
     string CodeChallenge,
@@ -101,6 +135,12 @@ public sealed record BrokerOAuthStartRequest(
 public sealed record BrokerOAuthStart(string State, string AuthorizeUrl, DateTimeOffset ExpiresAt);
 
 public sealed record BrokerOAuthCompleteRequest(string State, string CodeVerifier);
+
+// The 202 body of OAuthComplete while the browser has not come back.
+public sealed record BrokerOAuthPending(string Status)
+{
+    public const string Waiting = "pending";
+}
 
 // hookUrl is absolute https with the path /hooks/github/{hook}; the cloud refuses loopback, private and link-local targets.
 public sealed record GitHubHookRegistration(
@@ -116,6 +156,7 @@ public sealed record GitHubCatchUpRequest(long InstallationId, DateTimeOffset Si
 public sealed record GitHubCatchUp(int Redelivered);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(BrokerError))]
 [JsonSerializable(typeof(BrokerTokenRefreshRequest))]
 [JsonSerializable(typeof(BrokerTokenRevokeRequest))]
 [JsonSerializable(typeof(BrokerTokenRevoked))]
@@ -125,6 +166,7 @@ public sealed record GitHubCatchUp(int Redelivered);
 [JsonSerializable(typeof(BrokerOAuthStartRequest))]
 [JsonSerializable(typeof(BrokerOAuthStart))]
 [JsonSerializable(typeof(BrokerOAuthCompleteRequest))]
+[JsonSerializable(typeof(BrokerOAuthPending))]
 [JsonSerializable(typeof(GitHubHookRegistration))]
 [JsonSerializable(typeof(GitHubHookRegistered))]
 [JsonSerializable(typeof(GitHubCatchUpRequest))]

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -29,7 +28,7 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
         using var response = await SendRawAsync(HttpMethod.Post, BrokerRoutes.TokenRevoke(service),
             JsonSerializer.SerializeToUtf8Bytes(request, BrokerJson.Default.BrokerTokenRevokeRequest), ct).ConfigureAwait(false);
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.Forbidden && string.Equals(ErrorOf(body), BrokerRoutes.NotGrantOwner, StringComparison.Ordinal))
+        if (response.StatusCode == HttpStatusCode.Forbidden && string.Equals(ErrorOf(body)?.Error, BrokerRoutes.NotGrantOwner, StringComparison.Ordinal))
         {
             return BrokerRevocation.NotGrantOwner;
         }
@@ -42,16 +41,9 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
         catch (JsonException) { return BrokerRevocation.NotRevoked; }
     }
 
-    private static string? ErrorOf(string body)
+    private static BrokerError? ErrorOf(string body)
     {
-        try
-        {
-            using var document = JsonDocument.Parse(body);
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
-                ? error.GetString()
-                : null;
-        }
+        try { return JsonSerializer.Deserialize(body, BrokerJson.Default.BrokerError); }
         catch (JsonException) { return null; }
     }
 
@@ -61,7 +53,7 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
     public Task<BrokerOAuthStart> StartOAuthAsync(string service, BrokerOAuthStartRequest request, CancellationToken ct = default)
         => SendAsync(HttpMethod.Post, BrokerRoutes.OAuthStart(service), request, BrokerJson.Default.BrokerOAuthStartRequest, BrokerJson.Default.BrokerOAuthStart, ct);
 
-    // 202 means the browser has not come back yet.
+    // 202 (BrokerOAuthPending) means the browser has not come back yet.
     public async Task<BrokerTokens?> CompleteOAuthAsync(string service, BrokerOAuthCompleteRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -77,8 +69,7 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
 
     public async Task<bool> UnregisterGitHubHookAsync(long installationId, CancellationToken ct = default)
     {
-        using var response = await SendRawAsync(HttpMethod.Delete,
-            BrokerRoutes.GitHubHooks + "?installationId=" + installationId.ToString(CultureInfo.InvariantCulture), null, ct).ConfigureAwait(false);
+        using var response = await SendRawAsync(HttpMethod.Delete, BrokerRoutes.GitHubHooksFor(installationId), null, ct).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NotFound) { return false; }
         response.EnsureSuccessStatusCode();
         return true;
