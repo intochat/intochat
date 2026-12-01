@@ -83,6 +83,8 @@ public sealed class CreatorScriptStudioFacts
             new Inspection("none", ""));
         var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
         Assert.Contains("12/15", json, StringComparison.Ordinal);
+        Assert.Contains(BrainGraph.NodeKey(scriptId), json, StringComparison.Ordinal);
+        Assert.Contains("\"scrum-master\"", json, StringComparison.Ordinal);
         Assert.Contains("RelateDB", json, StringComparison.Ordinal);
     }
 
@@ -150,6 +152,27 @@ public sealed class CreatorScriptStudioFacts
         Assert.Equal(
             [("*", "tasks.done"), (button.ToString(), "control.clicked")],
             topology.Edges.Where(e => e.TargetId == script.Id).Select(e => (e.SourceId, e.SignalType)).OrderBy(e => e.SourceId, StringComparer.Ordinal));
+    }
+
+    // A script is active while any of its follows is, and stale only when every follow is.
+    [Theory]
+    [InlineData("active", "stale", "active")]
+    [InlineData("stale", "stale", "stale")]
+    public async Task A_scripts_status_is_active_while_any_follow_is(string first, string second, string node)
+    {
+        var brain = new BrainId("local");
+        var button = new NeuronId(brain, "control.button", "app.gallery/control.button");
+        HeldSynapseSummary Follow(NeuronId? from, string status) => new(
+            IScriptCursor.Subscriber(brain.Value, "poems", from), from, ["tasks.done"], 1, 2, DateTimeOffset.UtcNow, status);
+        await using var sp = new ServiceCollection()
+            .AddSingleton<IHeldSynapses>(new FakeHeldSynapses([Follow(null, first), Follow(button, second)]))
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = sp).Register<DebuggerReadsNeuron>();
+        using var _ = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+        var topology = await os.Get<IDebuggerReads>(new NeuronId(brain, "creator.reads", IDebuggerReads.DefaultKey)).Topology();
+
+        Assert.Equal(node, Assert.Single(topology.Nodes, n => n.Role == BrainTopologyNode.ScriptRole).Status);
     }
 
     private sealed class FakeHeldSynapses(IReadOnlyList<HeldSynapseSummary> items) : IHeldSynapses

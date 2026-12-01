@@ -140,11 +140,13 @@ internal sealed class DebuggerReadsNeuron(
             if (nodeIds.Add(node.Id)) { nodes.Add(node); }
         }
 
-        if (_catalogSource?.Static is { } catalog)
+        var catalog = _catalogSource?.Static;
+        var units = catalog?.States.Keys.ToHashSet(StringComparer.Ordinal) ?? [];
+        if (catalog is not null)
         {
             foreach (var alias in catalog.States.Keys.Order(StringComparer.Ordinal))
             {
-                AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainGraph.RoleOf(StateNeuron(alias))));
+                AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainGraph.RoleOf(StateNeuron(alias), units)));
             }
             foreach (var synapse in catalog.Synapses.Where(s => s.Kind != SynapseKind.View))
             {
@@ -158,7 +160,7 @@ internal sealed class DebuggerReadsNeuron(
             var name = compiled.Name;
             if (ShippedApps.Services.Contains(name)) { continue; }
             var app = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key;
-            AddNode(new BrainTopologyNode(app, compiled.Title is { Length: > 0 } title ? title : name, BrainGraph.RoleOf(app)));
+            AddNode(new BrainTopologyNode(app, compiled.Title is { Length: > 0 } title ? title : name, BrainGraph.RoleOf(app, units)));
         }
 
         // A script is one node, its brain-wide subscriber, however many follows it holds; each follow adds its edges, from its
@@ -171,7 +173,7 @@ internal sealed class DebuggerReadsNeuron(
                 var cursor = script.Min(synapse => synapse.Cursor);
                 var head = script.Max(synapse => synapse.StreamHead);
                 var status = script.Any(synapse => synapse.Status == "active") ? "active" : script.First().Status;
-                AddNode(new BrainTopologyNode(scriptId.ToString(), script.Key, BrainGraph.RoleOf(scriptId))
+                AddNode(new BrainTopologyNode(scriptId.ToString(), script.Key, BrainGraph.RoleOf(scriptId, units))
                 {
                     Subtitle = $"cursor {cursor}/{head} · {status}",
                     Status = status,
@@ -183,7 +185,7 @@ internal sealed class DebuggerReadsNeuron(
                     var sourceId = synapse.Source?.ToString() ?? "*";
                     if (synapse.Source is { } publisher)
                     {
-                        AddNode(new BrainTopologyNode(sourceId, $"{publisher.Type}/{publisher.Key}", BrainGraph.RoleOf(publisher)));
+                        AddNode(new BrainTopologyNode(sourceId, $"{publisher.Type}/{publisher.Key}", BrainGraph.RoleOf(publisher, units)));
                     }
                     edges.AddRange(synapse.Aliases.Select(alias => new BrainTopologyEdge(sourceId, scriptId.ToString(), alias, "script")));
                 }

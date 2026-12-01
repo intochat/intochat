@@ -295,6 +295,30 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         Assert.Single((await Held.Read(stream, 0, 100, ct)).Signals);
     }
 
+    // A record from before streams had cursors of their own is no stream: List leaves it out, and Release still clears it.
+    [Fact]
+    public async Task A_subscribers_record_from_before_streams_is_not_listed_and_is_cleared_on_release()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var script = NeuronId.Parse("b42/held.reader/legacy");
+        await silo.Get<ICounter>("b42/probe.counter/legacy").Add(1);
+        var log = await silo.Services.GetRequiredService<BrainLogs>().For("b42");
+        var before = Subscriptions.None(script).AddBrainWide(["probe.counted"], log.Last, DateTimeOffset.UtcNow, exact: true);
+        await log.Append(HeldSynapses.OwnerPrefix + script, null,
+            new RecordWrite(Subscriptions.RecordName, StateChange.Write, before.Encode(), null), "", [], ct);
+        await Held.Hold(new HeldStream(script, ["probe.held.base"]), 0, ct);
+
+        var listed = Assert.Single(await Held.List(script.Brain, ct));
+        Assert.Equal(script, listed.Subscriber);
+        Assert.Equal(["probe.held.base"], listed.Aliases);
+
+        await Held.Release(script, ct);
+
+        Assert.Empty(await Held.List(script.Brain, ct));
+        Assert.True(log.Subscriptions.Of(script)?.Entries.IsEmpty ?? true);
+    }
+
     [Fact]
     public async Task Publisher_filtered_held_synapse_delivers_only_matching_publisher_signals()
     {

@@ -39,9 +39,10 @@ internal static class BrainPage
     {
         var live = runs.Where(run => run.State is RunState.Running or RunState.Waiting).ToList();
         var known = topology.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var units = BrainGraph.UnitsOf(topology);
         foreach (var end in wires.SelectMany(wire => new[] { wire.From, wire.To }).Where(end => !known.ContainsKey(end)))
         {
-            known[end] = new BrainTopologyNode(end, Label(end), BrainGraph.RoleOf(end));
+            known[end] = new BrainTopologyNode(end, Label(end), BrainGraph.RoleOf(end, units));
         }
         var nodes = new List<BrainNode>();
         foreach (var node in known.Values)

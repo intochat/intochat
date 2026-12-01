@@ -220,7 +220,8 @@ public static class CreatorView
         // 2. Active C# Scripts (Hosted IScriptHost Skills + Live Held Synapses)
         children.Add(SectionHeader("Scripts"));
         var deployedScripts = hostedScripts ?? [];
-        var scriptNodes = topology.Nodes.Where(n => n.Role == BrainGraph.Script).Take(16).ToArray();
+        // Every live script node, so a hosted script finds its own past the list's cap.
+        var scriptNodes = topology.Nodes.Where(n => n.Role == BrainGraph.Script).ToArray();
         var shownScripts = new HashSet<string>(StringComparer.Ordinal);
         if (deployedScripts.Length > 0 || scriptNodes.Length > 0)
         {
@@ -264,13 +265,8 @@ public static class CreatorView
                 }
             }
 
-            foreach (var script in scriptNodes)
+            foreach (var script in scriptNodes.Where(n => !shownScripts.Contains(n.Id)).Take(16))
             {
-                if (!shownScripts.Add(script.Id))
-                {
-                    continue;
-                }
-
                 var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == script.Id;
                 children.Add(NavItem(
                     key: $"script:{script.Id}",

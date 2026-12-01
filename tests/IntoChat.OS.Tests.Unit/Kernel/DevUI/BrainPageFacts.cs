@@ -58,13 +58,30 @@ public sealed class BrainPageFacts
             ("owner/script/scrum-master", BrainTopologyNode.ScriptRole),
             ("owner/pomodoro/default", BrainTopologyNode.UnitRole),
             ("owner/creator.reads/creator/reads", BrainTopologyNode.KernelRole),
+            ("owner/relate.graph/default", BrainTopologyNode.KernelRole),
         ];
         DigitalBrain.Kernel.ObservedWire[] wires = [.. expected.Zip(expected.Skip(1), (from, to) => new DigitalBrain.Kernel.ObservedWire(from.Id, to.Id, "probe"))];
         var topology = new BrainTopology([.. expected.Select(node => new BrainTopologyNode(node.Id, node.Id, node.Role))], []);
 
-        var page = BrainPage.Scene(new BrainTopology([], []), wires, []).Nodes.ToDictionary(node => node.Id, node => node.Role);
+        // The page knows the installed units from the topology's unit nodes, and names every other wire end itself.
+        var installed = new BrainTopology([new BrainTopologyNode("owner/pomodoro/default", "pomodoro", BrainTopologyNode.UnitRole)], []);
+        var page = BrainPage.Scene(installed, wires, []).Nodes.ToDictionary(node => node.Id, node => node.Role);
         var graph = BrainGraph.Build(topology, null, _ => new DigitalBrain.UI.Command(".", "probe")).Nodes.ToDictionary(node => node.Id, node => node.Kind);
 
         Assert.All(expected, node => Assert.Equal((node.Id, node.Role, node.Role), (node.Id, page[node.Id], graph[node.Id])));
+    }
+
+    // Only an installed unit's state neuron is a unit: a kernel singleton keyed default stays kernel, and a unit whose alias looks
+    // like a control or an app is still a unit.
+    [Fact]
+    public void ANeuronKeyedDefaultIsAUnitOnlyWhenItsTypeIsAnInstalledUnit()
+    {
+        HashSet<string> units = ["pomodoro", "control.panel", "app.notes"];
+        Assert.Equal(BrainTopologyNode.UnitRole, BrainGraph.RoleOf("owner/pomodoro/default", units));
+        Assert.Equal(BrainTopologyNode.UnitRole, BrainGraph.RoleOf("owner/control.panel/default", units));
+        Assert.Equal(BrainTopologyNode.UnitRole, BrainGraph.RoleOf("owner/app.notes/default", units));
+        Assert.Equal(BrainTopologyNode.KernelRole, BrainGraph.RoleOf("owner/relate.graph/default", units));
+        Assert.Equal(BrainTopologyNode.KernelRole, BrainGraph.RoleOf("owner/synapse.installs/default", units));
+        Assert.Equal(BrainTopologyNode.KernelRole, BrainGraph.RoleOf("owner/pomodoro/other", units));
     }
 }

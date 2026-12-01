@@ -18,14 +18,29 @@ public static class BrainGraph
 
     public static string NodeKey(string id) => $"node:{id}";
 
-    // The one role rule for a neuron: a control (every control contract's DefaultNeuronType has the control prefix), a compiled
-    // app (its AppRef key, its neuron or its screen), a script's follow, an installed unit's state neuron, or else a kernel neuron.
-    public static string RoleOf(DigitalBrain.NeuronId id)
-        => id.Type.StartsWith(BrainTopologyNode.ControlTypePrefix, StringComparison.Ordinal) ? Control
+    // The one role rule for a neuron, given the brain's installed unit aliases: an installed unit's state neuron ({brain}/{alias}/default
+    // for one of units, whatever its alias looks like), a control (every control contract's DefaultNeuronType has the control prefix),
+    // a compiled app (its AppRef key, its neuron or its screen), a script's follow, or else a kernel neuron, though it be keyed default.
+    public static string RoleOf(DigitalBrain.NeuronId id, IReadOnlySet<string> units)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        return id.Key == BrainTopologyNode.UnitStateKey && units.Contains(id.Type) ? Unit
+            : id.Type.StartsWith(BrainTopologyNode.ControlTypePrefix, StringComparison.Ordinal) ? Control
             : HostAppRef.TryParse(id.Brain, id.ToString(), out _) || id.Type == AppGrainType.Name || id.Type.StartsWith(HostAppRef.ScreenTypePrefix, StringComparison.Ordinal) ? App
             : id.Type == IScriptCursor.SubscriberType ? Script
-            : id.Key == BrainTopologyNode.UnitStateKey ? Unit
             : Kernel;
+    }
+
+    // RoleOf a node id that is a neuron id; anything else is a kernel node.
+    public static string RoleOf(string id, IReadOnlySet<string> units)
+        => DigitalBrain.NeuronId.TryParse(id, out var neuron) ? RoleOf(neuron, units) : Kernel;
+
+    // The installed unit aliases a topology carries: its unit nodes' aliases.
+    public static IReadOnlySet<string> UnitsOf(BrainTopology topology)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        return topology.Nodes.Where(node => node.Role == Unit).Select(node => AliasOf(node.Id)).OfType<string>().ToHashSet(StringComparer.Ordinal);
+    }
 
     // A hosted script that holds no follow yet has no topology node; Creator selects it by its acting-app key.
     public static string HostedScriptKey(string script) => $"script.{script}";
@@ -33,10 +48,9 @@ public static class BrainGraph
     // Whether a node or selection id is the named script: its topology node ({brain}/script/{name}) or its hosted key.
     public static bool IsScript(string id, string script)
         => id == HostedScriptKey(script)
-            || DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron) == Script && IScriptCursor.ScriptOf(neuron) == script;
+            || DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
 
-    // RoleOf a node id that is a neuron id; anything else is a kernel node.
-    public static string RoleOf(string id) => DigitalBrain.NeuronId.TryParse(id, out var neuron) ? RoleOf(neuron) : Kernel;
+    private static readonly HashSet<string> NoUnits = [];
 
     // An edge key back into its parts: split on the arrow first (ids hold ':'), then on the last ':' (an alias holds none).
     public static (string From, string To, string Alias)? ParseEdge(string key)
