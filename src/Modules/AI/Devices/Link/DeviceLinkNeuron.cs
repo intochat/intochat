@@ -442,21 +442,16 @@ internal sealed class DeviceLinkNeuron(
     private string DefaultDeviceName()
         => string.IsNullOrWhiteSpace(Environment.MachineName) ? thisMachine.Value : Environment.MachineName;
 
-    private async Task RequireOwnerAsPersonAsync()
+    // The brain's owner, present in this brain: in person, or through a declared owner surface (Settings). A member it was shared
+    // with, a relayed, delegated or remote person, and another brain's person are refused. Standing is what the edge proved.
+    private Task RequireOwnerAsPersonAsync()
     {
         var caller = Context.Caller;
-        if (caller is not { Actor: Actor.Person person }
-            || string.IsNullOrEmpty(person.Account)
-            || caller.Brain != Id.Brain)
+        if (caller is not { Actor: Actor.Person { Account.Length: > 0 } } || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
         {
             throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage the device link.");
         }
-
-        var owner = await OwnerAccountAsync();
-        if (string.IsNullOrEmpty(owner) || !string.Equals(owner, person.Account, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage the device link.");
-        }
+        return Task.CompletedTask;
     }
 
     private async Task RequireOwnerOrSettingsAsync()

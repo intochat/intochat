@@ -77,6 +77,9 @@ public sealed record DevicesSettingsState(
 /// Screen-pure: delegates browser opening through injected <see cref="Action{T}"/> only.
 /// </summary>
 [Neuron("settings.devices")]
+// The owner manages this brain's devices in person through this screen (as through SettingsApp): the device neurons admit
+// only the owner present, so a hop through here keeps them present and anyone else stays delegated.
+[DigitalBrain.Access.OwnerSurface]
 public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsState>
 {
     [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }

@@ -126,12 +126,13 @@ internal static class StorageContentHosting
     {
         var http = context.HttpContext;
         if (http.Request.RouteValues["brainId"] is not string brainId || !BrainId.IsValid(brainId)
-            || HttpCaller.Current(http) is not { Actor: Actor.Person person }
+            || HttpCaller.Current(http) is not { Actor: Actor.Person } current
             || http.RequestServices.GetService<EdgeAuthority>() is not { } edge)
         {
             return await next(context).ConfigureAwait(false);
         }
-        using var entered = edge.Enter(edge.Person(person.Principal, person.Account, new BrainId(brainId)));
+        // The same caller moved into the route's brain, never re-minted: a relayed, delegated or remote person stays what it was.
+        using var entered = edge.Enter(edge.ActingIn(current, new BrainId(brainId)));
         var result = await next(context).ConfigureAwait(false);
         if (result is not IResult response) { return result; }
         await response.ExecuteAsync(http).ConfigureAwait(false);

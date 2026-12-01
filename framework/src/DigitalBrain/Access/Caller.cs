@@ -128,9 +128,10 @@ public sealed record Caller
 
     internal static Caller OfScheduler(BrainId brain) => new(new Actor.Scheduler(), brain, inside: true);
 
+    // The same caller acting in another brain: actor, position, agency and provenance (RemoteVerified) carry over, never upgraded.
     // Standing is relative to the brain: in another brain it is unproven until that brain's edge proves it.
     internal Caller ActingIn(BrainId brain)
-        => new(Actor, brain, Conversation, Via, Inside, Component, standing: brain == Brain ? Standing : Standing.None, agency: Agency);
+        => new(Actor, brain, Conversation, Via, Inside, Component, RemoteVerified, standing: brain == Brain ? Standing : Standing.None, agency: Agency);
 
     internal Caller Through(string appKey)
         => Actor is Actor.Person or Actor.App ? new(new Actor.App(appKey, For!), Brain, Conversation, Via, Inside, Component, standing: Standing, agency: new Agency.App(appKey)) : this;

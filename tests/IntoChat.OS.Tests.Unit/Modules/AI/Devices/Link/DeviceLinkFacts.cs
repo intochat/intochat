@@ -176,6 +176,15 @@ public sealed class DeviceLinkFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Link.Join(server, Code.New()));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(harness.Link.Leave);
         }
+
+        foreach (var caller in Harness.NotTheOwnerPresent("ada"))
+        {
+            using (harness.As(caller))
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Link.Join(server, Code.New()));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(harness.Link.Leave);
+            }
+        }
     }
 
     [Fact]
@@ -389,8 +398,33 @@ public sealed class DeviceLinkFacts
         public IConnectedComputeRouter Router => services.GetRequiredService<IConnectedComputeRouter>();
         public IClientCodeSandboxConsent Consent => services.GetRequiredService<IClientCodeSandboxConsent>();
 
+        // A person as the edge stands them: the owner in their own brain, a member in anyone else's.
         public IDisposable AsPerson(string account, string? brain = null)
-            => TestEdge.Authority.Enter(TestEdge.Authority.Person(account, account, new BrainId(brain ?? account)));
+            => TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+                TestEdge.Authority.Person(account, account, new BrainId(brain ?? account)),
+                brain is null || brain == account ? Standing.Owner : Standing.Member));
+
+        public IDisposable As(Caller caller) => TestEdge.Authority.Enter(caller);
+
+        // #698 review: callers no edge stood as the owner in person here. A person the cross-cloud relay verified, a person relayed
+        // through a neuron, a person stamped delegated, the owner's person with no standing proven, and each of these moved into
+        // this brain by ActingIn (the route filter and the gRPC channel move callers so).
+        public static Caller[] NotTheOwnerPresent(string brain)
+        {
+            var edge = TestEdge.Authority;
+            var here = new BrainId(brain);
+            var elsewhere = new BrainId(brain + "-elsewhere");
+            return
+            [
+                edge.VerifiedRemotePerson(brain, brain, here),
+                edge.RelayedPerson(brain, brain, here),
+                DigitalBrain.Testing.TestCallers.With(edge.Person(brain, brain, here), Standing.Owner, Agency.Delegated.Undeclared("flow")),
+                edge.Person(brain, brain, here),
+                edge.ActingIn(edge.VerifiedRemotePerson(brain, brain, elsewhere), here),
+                edge.ActingIn(edge.RelayedPerson(brain, brain, elsewhere), here),
+                edge.ActingIn(DigitalBrain.Testing.TestCallers.Stand(edge.Person(brain, brain, elsewhere), Standing.Owner), here),
+            ];
+        }
 
         public IDisposable AsApp(string brain)
             => TestEdge.Authority.Enter(TestEdge.Authority.App($"{brain}/apps/test", new Actor.Person(brain, brain), new BrainId(brain)));

@@ -122,6 +122,17 @@ public sealed class EdgeAuthority
         return caller.WithAuthority(caller.For is null ? Standing.None : standing, agency);
     }
 
+    /// <summary>
+    /// <paramref name="caller"/>, the edge's caller, acting in <paramref name="brain"/> (a route or a message names it): the same actor,
+    /// conversation, position, agency and remote provenance, so a relayed, delegated or remote person is never upgraded to a person
+    /// in person by the move. Standing carries only within the same brain; another brain's edge proves its own.
+    /// </summary>
+    public Caller ActingIn(Caller caller, BrainId brain)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        return caller.ActingIn(brain);
+    }
+
     /// <summary>Mints an internal module caller.</summary>
     public Caller Module(string id, BrainId brain)
         => new(new Actor.Module(id), brain, inside: true);
