@@ -1,3 +1,8 @@
+using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Runtime.Http.Webhooks;
+using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using IntoChat.OS.Tests.Fakes.Integrations;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
@@ -18,6 +23,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Testing;
+using IntoChat.OS.Modules.Integrations;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Configuration;
@@ -42,14 +48,14 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         Assert.Contains("pat", connector.AuthMethods, StringComparer.Ordinal);
         Assert.Single(connector.DeviceMethods, static m => string.Equals(m.Id, "device", StringComparison.Ordinal));
 
-        Assert.Contains(GitHubModule.Manifest.Needs, static n => string.Equals(n.Name, "/integrations/github/webhook", StringComparison.Ordinal));
-        Assert.DoesNotContain(GitHubModule.Manifest.Needs, static n => string.Equals(n.Name, "/github/webhook", StringComparison.Ordinal));
+        Assert.Contains(GitHubModule.Manifest.Needs, static n => string.Equals(n.Name, "/hooks/github/{hook}", StringComparison.Ordinal));
+        Assert.DoesNotContain(GitHubModule.Manifest.Needs, static n => string.Equals(n.Name, "/integrations/github/webhook", StringComparison.Ordinal));
 
         Assert.Contains(GitHubModule.Manifest.Actions, static a => string.Equals(a.Name, "github.issue.create", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task ConnectPatJsonAndPipeModesSealTokensAndWebhookSecretWithoutLeakingIntoState()
+    public async Task ConnectPatJsonAndPipeModesSealTokensWithoutLeakingIntoStateAndIgnoreALegacyWebhookSecret()
     {
         var brain = new BrainId("pat-modes");
         var sealer = new TestSealer();
@@ -62,8 +68,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             access,
             verifier,
             source,
-            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
-            pollInterval: TimeSpan.Zero);
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []));
 
         var connId = new NeuronId(brain, "github", "connection/github/main");
         const string pat = "github_pat_11AABBCCDD_secret_token_value";
@@ -81,26 +86,19 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         Assert.Equal(ConnectionStatus.Connected, connected.Status);
         Assert.Equal("intochat/os", connected.Account);
 
-        // Verify raw token and webhook secret were sealed and never leak into views
+        // The raw token is sealed and never leaks into views. A webhook secret in the payload is a leftover of hand-made webhooks:
+        // the brain makes its own hook and secret, so it is neither sealed nor kept.
         Assert.Contains(sealer.SealedEntries, entry => entry.Name == "value" && entry.Cipher != pat && !entry.Cipher.Contains(pat, StringComparison.Ordinal));
-        Assert.Contains(sealer.SealedEntries, entry => entry.Name == GitHubRepositoryNeuron.WebhookSecretName && entry.Cipher != webhookSecret && !entry.Cipher.Contains(webhookSecret, StringComparison.Ordinal));
+        Assert.DoesNotContain(sealer.SealedEntries, entry => entry.Name == "webhook");
         var viewJson = JsonSerializer.Serialize(connected);
         Assert.DoesNotContain(pat, viewJson, StringComparison.Ordinal);
         Assert.DoesNotContain(webhookSecret, viewJson, StringComparison.Ordinal);
 
-        // Verify sealed webhook secret validates matching signature inside neuron and rejects bad signature
-        var bodyBytes = Encoding.UTF8.GetBytes("""{"action":"opened","repository":{"id":12345,"name":"os","owner":{"login":"intochat"}},"issue":{"number":9}}""");
-        var validSig = SignWebhook(bodyBytes, webhookSecret);
-        var invalidSig = SignWebhook(bodyBytes, "wrong-secret-0000000000");
-
         using (os.Edge.Enter(os.Edge.Module("github", brain)))
         {
-            var inbound = os.Get<IGitHubInbound>(connId);
-            var coords = await inbound.Coordinates();
+            var coords = await os.Get<IGitHubInbound>(connId).Coordinates();
             Assert.NotNull(coords);
             Assert.Equal("pat", coords!.AuthKind);
-            Assert.True(await inbound.VerifyWebhookSignature(bodyBytes, validSig));
-            Assert.False(await inbound.VerifyWebhookSignature(bodyBytes, invalidSig));
         }
 
         // Now connect via "owner/name|token" pipe format
@@ -126,32 +124,6 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         Assert.Equal(ConnectionStatus.Failing, probeAfterFailure.Status);
         Assert.Equal(verifyCallsBeforeBadPat, verifier.VerifyCalls);
 
-        // Failed AcceptGrantAsync with webhookSecret must NOT leak stale _pendingWebhookSecret to a subsequent successful grant without webhookSecret
-        var staleConnId = new NeuronId(brain, "github", "connection/github/stale-webhook");
-        const string staleSecret = "stale-webhook-secret-must-never-persist-1234";
-        await Assert.ThrowsAsync<GitHubUnavailableException>(() =>
-            os.Get<IConnectionInbound>(staleConnId).AcceptGrant(new OAuthGrant(
-                AuthMethodId: "pat",
-                AccessToken: "github_pat_failing_grant",
-                RefreshToken: null,
-                ExpiresAt: null,
-                Scopes: "repo",
-                Target: null,
-                Response: JsonSerializer.Serialize(new { auth_kind = "pat", webhookSecret = staleSecret }))));
-
-        var recovered = await os.Get<IConnectionInbound>(staleConnId).AcceptGrant(new OAuthGrant(
-            AuthMethodId: "pat",
-            AccessToken: "github_pat_recovered_grant",
-            RefreshToken: null,
-            ExpiresAt: null,
-            Scopes: "repo",
-            Target: "intochat/os",
-            Response: """{"auth_kind":"pat"}"""));
-        Assert.Equal(ConnectionStatus.Connected, recovered.Status);
-        using (os.Edge.Enter(os.Edge.Module("github", brain)))
-        {
-            Assert.False(await os.Get<IGitHubInbound>(staleConnId).VerifyWebhookSignature(bodyBytes, SignWebhook(bodyBytes, staleSecret)));
-        }
     }
 
     [Fact]
@@ -169,8 +141,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             access,
             verifier,
             source,
-            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
-            pollInterval: TimeSpan.Zero))
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], [])))
         {
             var connId = new NeuronId(brain, "github", "connection/github/user-oauth");
             const string userToken = "gho_user_oauth_token_1234567890abcdef";
@@ -209,8 +180,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             new StubIntegrations(
                 IntegrationStatus.Ready,
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["AppId"] = "77" },
-                new Dictionary<string, string>(StringComparer.Ordinal) { ["PrivateKeyPem"] = "unused-in-stub" }),
-            pollInterval: TimeSpan.Zero))
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["PrivateKeyPem"] = "unused-in-stub" })))
         {
             var connId = new NeuronId(brain, "github", "connection/github/app-mode");
             using var person = osWithApp.Edge.Enter(osWithApp.Edge.Person("owner", "owner", brain));
@@ -252,8 +222,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             access,
             verifier,
             source,
-            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
-            pollInterval: TimeSpan.Zero);
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []));
 
         var connId = new NeuronId(brain, "github", "connection/github/main");
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
@@ -344,7 +313,6 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             verifier,
             source,
             new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
-            pollInterval: TimeSpan.Zero,
             registerRecordingMcp: true);
 
         const string pat1 = "github_pat_mcp_sync_token_one";
@@ -451,8 +419,9 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             Assert.Equal("\"etag-issues-1\"", secondIfNoneMatch);
         }
 
-        // Part 2: Verify GitHubRepositoryNeuron registers poll timer, diffs issues/PRs with FenceUntrustedBody, and emits signals
-        var brain = new BrainId("etag-poll");
+        // Part 2: the connection reconciles open issues and pull requests once on connect, publishes what changed with fenced
+        // bodies, and never polls: time passing does nothing, and only a hook refresh (start, new URL) catches up again.
+        var brain = new BrainId("catch-up");
         var sealer = new TestSealer();
         var access = new StubUserAccess();
         var verifier = new StubVerifier();
@@ -463,8 +432,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             access,
             verifier,
             source,
-            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
-            pollInterval: TimeSpan.FromSeconds(60));
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []));
 
         var connId = new NeuronId(brain, "github", "connection/github/main");
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
@@ -472,9 +440,6 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         var subscriber = os.Get<IPollSignalSubscriber>(subId);
         await subscriber.Subscribe("connection/github/main");
 
-        await os.Get<IConnection>(connId).Connect("pat", "intochat/os|github_pat_poll_token_12345");
-
-        // Seed poll results (1 issue + 1 PR) and advance clock to trigger timer
         source.NextIssuesPoll = new ConditionalPollResult<IssueSnapshot>(
             NotModified: false,
             Items:
@@ -521,104 +486,385 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             ],
             ETag: "\"etag-pr-1\"");
 
-        os.Clock.Advance(TimeSpan.FromSeconds(61));
+        await os.Get<IConnection>(connId).Connect("pat", "intochat/os|github_pat_poll_token_12345");
         await os.Idle();
 
         Assert.Equal(1, source.IssuesPollCalls);
-        var issueSignals = await subscriber.ReadIssues();
-        var prSignals = await subscriber.ReadPrs();
-        var issueSignal = Assert.Single(issueSignals);
+        var issueSignal = Assert.Single(await subscriber.ReadIssues());
         Assert.Equal(42, issueSignal.Number);
         Assert.Equal("opened", issueSignal.Action);
-
-        var prSignal = Assert.Single(prSignals);
+        var prSignal = Assert.Single(await subscriber.ReadPrs());
         Assert.Equal(99, prSignal.Number);
         Assert.Equal(PullRequestKind.Opened, prSignal.Kind);
 
-        // Verify persisted issue body is fenced against prompt injection
-        var storedIssues = await os.Get<IRepository>(connId).ReadIssues();
-        var storedIssue = Assert.Single(storedIssues.Snapshots);
+        var storedIssue = Assert.Single((await os.Get<IRepository>(connId).ReadIssues()).Snapshots);
         Assert.Contains(IssueRead.UntrustedEvidenceHeader, storedIssue.Body, StringComparison.Ordinal);
 
-        // Next poll returns 304 NotModified -> 0 new signals
-        source.NextIssuesPoll = new ConditionalPollResult<IssueSnapshot>(NotModified: true, [], "\"etag-1\"");
-        source.NextPrsPoll = new ConditionalPollResult<PullRequestSnapshot>(NotModified: true, [], "\"etag-pr-1\"");
-        os.Clock.Advance(TimeSpan.FromSeconds(61));
+        os.Clock.Advance(TimeSpan.FromMinutes(10));
         await os.Idle();
+        Assert.Equal(1, source.IssuesPollCalls);
+
+        using (os.Edge.Enter(os.Edge.Module("github", brain)))
+        {
+            await os.Get<IGitHubInbound>(connId).RefreshHook(force: false);
+        }
 
         Assert.Equal(2, source.IssuesPollCalls);
         Assert.Single(await subscriber.ReadIssues());
         Assert.Single(await subscriber.ReadPrs());
-
-        // Disconnect disposes poll timer -> advancing clock does NOT poll again
-        await os.Get<IConnection>(connId).Disconnect();
-        await os.Idle();
-        os.Clock.Advance(TimeSpan.FromSeconds(120));
-        await os.Idle();
-        Assert.Equal(2, source.IssuesPollCalls);
     }
 
+    // A direct-token connection makes its own hook: an opaque id, a fresh secret sealed in the connection, and a repository webhook
+    // for the public URL. The hooks route lets in only deliveries signed with that secret, each once; disconnecting removes it all.
     [Fact]
-    public async Task WebhookIngressAcceptsPerConnectionSealedSecretWithoutHostSecretAndRejectsInvalidSignatures()
+    public async Task AConnectionCreatesItsRepositoryHookAndAcceptsOnlyDeliveriesSignedWithItsOwnSecret()
     {
-        var brain = new BrainId("per-conn-webhook");
-        var sealer = new TestSealer();
-        var access = new StubUserAccess();
-        var verifier = new StubVerifier();
-        var source = new StubSource();
-
-        await using var os = CreateTestOs(
-            sealer,
-            access,
-            verifier,
-            source,
+        var brain = new BrainId("own-hook");
+        var hooks = new RecordingHookApi();
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), new StubSource(),
             new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
-            pollInterval: TimeSpan.Zero);
+            configure: services =>
+            {
+                services.AddSingleton(new PublicIngress(new Uri("https://hooks.example.test")));
+                services.AddSingleton<IGitHubHookApi>(hooks);
+            });
 
         var connId = new NeuronId(brain, "github", "connection/github/main");
-        const string perConnSecret = "per-connection-webhook-secret-abcdef1234";
-
         using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
         {
-            var payload = JsonSerializer.Serialize(new
-            {
-                token = "github_pat_webhook_mode_token_123",
-                repo = "intochat/os",
-                webhookSecret = perConnSecret,
-            });
-            await os.Get<IConnection>(connId).Connect("pat", payload);
+            await os.Get<IConnection>(connId).Connect("pat", "intochat/os|github_pat_webhook_mode_token_123");
         }
 
-        var ingress = os.Services.GetRequiredService<GitHubWebhookIngress>();
-        var bodyBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        var (_, url, secret) = Assert.Single(hooks.Hooks.Values);
+        Assert.Matches("^https://hooks\\.example\\.test/hooks/github/[0-9a-f]{32}$", url.AbsoluteUri);
+        Assert.Matches("^[0-9a-f]{64}$", secret);
+        var hook = url.AbsolutePath.Split('/')[^1];
+        var receiver = os.Services.GetServices<IWebhookReceiver>().OfType<GitHubHookReceiver>().Single();
+        var body = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
         {
             action = "opened",
             repository = new { id = 12345L, name = "os", owner = new { login = "intochat" } },
-            issue = new { number = 55, title = "Per-connection webhook issue" },
+            issue = new { number = 55, title = "Own hook issue" },
         }));
-
-        var badHeaders = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        WebhookDelivery Delivery(string toHook, string? signature, string delivery)
         {
-            ["X-GitHub-Delivery"] = [Guid.NewGuid().ToString()],
-            ["X-GitHub-Event"] = ["issues"],
-            ["X-Hub-Signature-256"] = [SignWebhook(bodyBytes, "wrong-secret-0000000000")],
-        };
-        Assert.Equal(GitHubWebhookAcceptance.Unauthorized, await ingress.HandleAsync(bodyBytes, badHeaders, Ct));
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["X-GitHub-Delivery"] = delivery, ["X-GitHub-Event"] = "issues" };
+            if (signature is not null) { headers["X-Hub-Signature-256"] = signature; }
+            return new WebhookDelivery("github", toHook, $"/hooks/github/{toHook}", body, headers);
+        }
 
-        var missingSigHeaders = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["X-GitHub-Delivery"] = [Guid.NewGuid().ToString()],
-            ["X-GitHub-Event"] = ["issues"],
-        };
-        Assert.Equal(GitHubWebhookAcceptance.Unauthorized, await ingress.HandleAsync(bodyBytes, missingSigHeaders, Ct));
+        var first = Guid.NewGuid().ToString();
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Delivery(hook, SignWebhook(body, "wrong-secret-0000000000"), first), Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Delivery(hook, null, first), Ct));
+        Assert.Equal(WebhookOutcome.Unknown, await receiver.ReceiveAsync(Delivery(WebhookRoutes.NewHook(), SignWebhook(body, secret), first), Ct));
+        Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(Delivery(hook, SignWebhook(body, secret), first), Ct));
+        Assert.Equal(WebhookOutcome.Duplicate, await receiver.ReceiveAsync(Delivery(hook, SignWebhook(body, secret), first), Ct));
+        Assert.Contains(hooks.Redeliveries, static r => r.HookId == 701);
 
-        var validHeaders = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
         {
-            ["X-GitHub-Delivery"] = [Guid.NewGuid().ToString()],
-            ["X-GitHub-Event"] = ["issues"],
-            ["X-Hub-Signature-256"] = [SignWebhook(bodyBytes, perConnSecret)],
-        };
-        Assert.Equal(GitHubWebhookAcceptance.Accepted, await ingress.HandleAsync(bodyBytes, validHeaders, Ct));
+            await os.Get<IConnection>(connId).Disconnect();
+        }
+
+        Assert.Empty(hooks.Hooks);
+        Assert.Equal(WebhookOutcome.Unknown, await receiver.ReceiveAsync(Delivery(hook, SignWebhook(body, secret), Guid.NewGuid().ToString()), Ct));
+    }
+
+    // A forwarded delivery skips the HMAC, so the inbound face is the GitHub module's alone: a person, an app or an agent of the brain
+    // cannot inject a forged event or an installation revocation, through AcceptHook or the older AcceptRepositoryEvent.
+    [Fact]
+    public async Task OnlyTheGitHubModuleHandsAConnectionADeliveryOrAnInstallationEvent()
+    {
+        var brain = new BrainId("inbound-gate");
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services => services.AddSingleton<IGitHubHookApi>(new RecordingHookApi()));
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnection>(connId).Connect("pat", "intochat/os|github_pat_inbound_gate_token_0001");
+        }
+
+        var body = Encoding.UTF8.GetBytes("""{"action":"deleted","installation":{"id":9001}}""");
+        var forged = new GitHubHookDelivery("any", Guid.NewGuid().ToString(), "installation", body, null, Forwarded: true);
+        var receipt = new RepositoryEvent(Guid.NewGuid().ToString(), "issues", "opened", 1, "hash", Repository: 12345);
+        foreach (var caller in new[]
+        {
+            os.Edge.Person("owner", "owner", brain),
+            os.Edge.Agent(new Actor.Person("owner", "owner"), brain),
+            os.Edge.App("app.notes", new Actor.Person("owner", "owner"), brain),
+        })
+        {
+            using (os.Edge.Enter(caller))
+            {
+                var inbound = os.Get<IGitHubInbound>(connId);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptHook(forged, Ct));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptRepositoryEvent(receipt, Ct));
+            }
+        }
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+    }
+
+    // A token that may not manage webhooks still connects: no hook is registered and nothing polls; the next refresh tries again.
+    [Fact]
+    public async Task ATokenWithoutWebhookPermissionConnectsWithoutAHookAndRetriesOnTheNextRefresh()
+    {
+        var brain = new BrainId("no-hook");
+        var hooks = new RecordingHookApi { Allow = false };
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services =>
+            {
+                services.AddSingleton(new PublicIngress(new Uri("https://hooks.example.test")));
+                services.AddSingleton<IGitHubHookApi>(hooks);
+            });
+
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Connect("pat", "intochat/os|github_pat_without_hooks_0001")).Status);
+        }
+
+        Assert.Empty(hooks.Hooks);
+        hooks.Allow = true;
+        using (os.Edge.Enter(os.Edge.Module("github", brain)))
+        {
+            await os.Get<IGitHubInbound>(connId).RefreshHook(force: false);
+        }
+
+        Assert.Single(hooks.Hooks);
+    }
+
+    // An App user token (ghu_) lapses after eight hours. On a desktop without the App's client secret the connection refreshes it
+    // ahead of expiry through the cloud broker, seals the rotated pair, and re-binds connection/mcp/github to the new bearer.
+    [Fact]
+    public async Task ExpiringUserTokenRefreshesThroughTheCloudBrokerAndRebindsGitHubMcp()
+    {
+        RecordingMcpConnectionNeuron.Reset();
+        var brain = new BrainId("refresh-broker");
+        var sealer = new TestSealer();
+        var broker = new FakeIntegrationCloudBroker { NextRefresh = new BrokerTokens("ghu_rotated_access_token_000000000", ExpiresIn: 28800, RefreshToken: "ghr_rotated_refresh_token") };
+        await using var os = CreateTestOs(
+            sealer,
+            new StubUserAccess(),
+            new StubVerifier(),
+            new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            registerRecordingMcp: true,
+            configure: services => services.AddSingleton<IIntegrationCloudBroker>(broker));
+
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var view = await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant(
+            AuthMethodId: "device",
+            AccessToken: "ghu_lapsed_access_token_111111111",
+            RefreshToken: "ghr_original_refresh_token",
+            // Already inside the refresh lead: the first credential use refreshes.
+            ExpiresAt: DateTimeOffset.UnixEpoch,
+            Scopes: "",
+            Target: "intochat/os",
+            Response: "{}"));
+        await os.Idle();
+
+        Assert.Equal(ConnectionStatus.Connected, view.Status);
+        Assert.Equal(["github|ghr_original_refresh_token"], broker.Refreshes);
+        Assert.NotEmpty(RecordingMcpConnectionNeuron.ConnectCalls);
+        Assert.All(RecordingMcpConnectionNeuron.ConnectCalls, call =>
+        {
+            Assert.Contains("ghu_rotated_access_token_000000000", call.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("ghu_lapsed_access_token_111111111", call.Payload, StringComparison.Ordinal);
+        });
+        Assert.Contains(sealer.SealedEntries, entry => entry.Name == "refresh" && sealer.Open(new SealedSecret { KeyId = "test-key", Cipher = entry.Cipher }) == "ghr_rotated_refresh_token");
+        Assert.DoesNotContain("ghr_rotated_refresh_token", JsonSerializer.Serialize(await os.Get<IConnection>(connId).Read()), StringComparison.Ordinal);
+    }
+
+    // Without the client secret or a cloud link nothing can refresh: the connection asks the person to sign in again.
+    [Fact]
+    public async Task ExpiringUserTokenWithoutSecretOrCloudLinkMarksTheConnectionExpired()
+    {
+        RecordingMcpConnectionNeuron.Reset();
+        var brain = new BrainId("refresh-none");
+        await using var os = CreateTestOs(
+            new TestSealer(),
+            new StubUserAccess(),
+            new StubVerifier(),
+            new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            registerRecordingMcp: true);
+
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("device", "ghu_lapsed_token_22222222222", "ghr_refresh", DateTimeOffset.UnixEpoch, "", "intochat/os", "{}"));
+        await os.Idle();
+
+        Assert.Equal(ConnectionStatus.Expired, (await os.Get<IConnection>(connId).Read()).Status);
+        Assert.Empty(RecordingMcpConnectionNeuron.ConnectCalls);
+    }
+
+    // A desktop signed in with an App user token registers its hook URL with IntoChat Cloud for the shared App installation (the
+    // token is the ownership proof) and catches up once. A forward is let in only with the cloud's assertion for this brain, the
+    // hook's origin and this body, once per assertion and once per delivery; disconnecting removes the route.
+    [Fact]
+    public async Task ADesktopRegistersItsHookWithTheCloudAndAcceptsOnlyForwardsForItsBrain()
+    {
+        var brain = new BrainId("forward-desk");
+        var broker = new FakeIntegrationCloudBroker();
+        using var cloudKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var assertions = new GateServiceAssertions(cloudKey);
+        await using var os = CreateTestOs(
+            new TestSealer(),
+            new StubUserAccess(),
+            new StubVerifier(),
+            new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services =>
+            {
+                services.AddSingleton<IIntegrationCloudBroker>(broker);
+                services.AddSingleton(new PublicIngress(new Uri("https://hooks.example.test")));
+                services.AddSingleton<IServiceAssertions>(assertions);
+                services.AddSingleton<IGitHubHookApi>(new RecordingHookApi());
+            });
+
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        const string userToken = "ghu_desktop_user_token_000000000";
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("device", userToken, "ghr_refresh", null, "", "intochat/os", "{}"));
+        }
+
+        var registration = Assert.Single(broker.Registrations);
+        Assert.Equal((9001L, userToken), (registration.InstallationId, registration.AccessToken));
+        Assert.Null(registration.RepositoryIds);
+        var hookUrl = new Uri(registration.HookUrl);
+        Assert.Matches("^https://hooks\\.example\\.test/hooks/github/[0-9a-f]{32}$", hookUrl.AbsoluteUri);
+        Assert.Equal(9001L, Assert.Single(broker.CatchUps).InstallationId);
+
+        var hook = hookUrl.AbsolutePath.Split('/')[^1];
+        var receiver = os.Services.GetServices<IWebhookReceiver>().OfType<GitHubHookReceiver>().Single();
+        var body = Encoding.UTF8.GetBytes("""{"action":"opened","repository":{"id":12345,"name":"os","owner":{"login":"intochat"}},"installation":{"id":9001},"issue":{"number":9},"sender":{"login":"octocat"}}""");
+        WebhookDelivery Forward(string subject, string delivery, string jti, byte[]? signedBody = null, string audience = "https://hooks.example.test")
+        {
+            var path = hookUrl.PathAndQuery;
+            var token = ServiceAssertion.Sign(new ServiceAssertionClaims("intochat-cloud", audience, WebhookRoutes.ForwardOperation,
+                ServiceAssertion.Request("POST", path, signedBody ?? body), jti, DateTimeOffset.UtcNow.AddSeconds(30), subject), cloudKey, TimeProvider.System);
+            return new WebhookDelivery("github", hook, path, body, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["X-GitHub-Delivery"] = delivery,
+                ["X-GitHub-Event"] = "issues",
+                ["Authorization"] = "Service " + token,
+            });
+        }
+
+        var delivery = Guid.NewGuid().ToString();
+        // Made for the origin of a quick tunnel that has since restarted: this kernel cannot judge it, so the cloud retries (503),
+        // and its jti is not spent, so the same assertion is still good once the route points here.
+        Assert.Equal(WebhookOutcome.Unavailable, await receiver.ReceiveAsync(Forward(brain.Value, delivery, "jti-stale", audience: "https://old.trycloudflare.com"), Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Forward("another-brain", delivery, "jti-1"), Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(Forward(brain.Value, delivery, "jti-2", signedBody: [.. body, (byte)' ']), Ct));
+        var forward = Forward(brain.Value, delivery, "jti-3");
+        Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(forward, Ct));
+        Assert.Equal(WebhookOutcome.Refused, await receiver.ReceiveAsync(forward, Ct));
+        Assert.Equal(WebhookOutcome.Duplicate, await receiver.ReceiveAsync(Forward(brain.Value, delivery, "jti-4"), Ct));
+
+        // Without a public URL (the tunnel is down) a forward cannot be judged either: 503, never 401.
+        os.Services.GetRequiredService<PublicIngress>().Publish(null);
+        Assert.Equal(WebhookOutcome.Unavailable, await receiver.ReceiveAsync(Forward(brain.Value, Guid.NewGuid().ToString(), "jti-5"), Ct));
+        os.Services.GetRequiredService<PublicIngress>().Publish(new Uri("https://hooks.example.test"));
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(9, Assert.Single((await os.Get<IRepository>(connId).ReadIssues()).Snapshots).Number);
+            await os.Get<IConnection>(connId).Disconnect();
+        }
+
+        Assert.Equal([9001L], broker.Unregistered);
+    }
+
+    // The cloud forwards the shared App's installation lifecycle with a body narrowed to this brain's repositories, signed as sent.
+    // The connection the cloud routes for that installation is revoked on suspend; another installation's event changes nothing.
+    [Fact]
+    public async Task AForwardedInstallationSuspendWithANarrowedBodyRevokesTheRoutedConnection()
+    {
+        var brain = new BrainId("lifecycle-desk");
+        var broker = new FakeIntegrationCloudBroker();
+        using var cloudKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services =>
+            {
+                services.AddSingleton<IIntegrationCloudBroker>(broker);
+                services.AddSingleton(new PublicIngress(new Uri("https://hooks.example.test")));
+                services.AddSingleton<IServiceAssertions>(new GateServiceAssertions(cloudKey));
+                services.AddSingleton<IGitHubHookApi>(new RecordingHookApi());
+            });
+
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("device", "ghu_" + new string('l', 32), "ghr_refresh", null, "", "intochat/os", "{}"));
+        }
+
+        var hookUrl = new Uri(Assert.Single(broker.Registrations).HookUrl);
+        var receiver = os.Services.GetServices<IWebhookReceiver>().OfType<GitHubHookReceiver>().Single();
+        WebhookDelivery Lifecycle(long installation, string jti)
+        {
+            // No X-Hub-Signature-256: the narrowed body differs from GitHub's, and only the assertion over it counts.
+            var body = Encoding.UTF8.GetBytes($$"""{"action":"suspend","installation":{"id":{{installation}}},"repositories":[{"id":12345,"full_name":"intochat/os"}]}""");
+            var token = ServiceAssertion.Sign(new ServiceAssertionClaims("intochat-cloud", "https://hooks.example.test", WebhookRoutes.ForwardOperation,
+                ServiceAssertion.Request("POST", hookUrl.PathAndQuery, body), jti, DateTimeOffset.UtcNow.AddSeconds(30), brain.Value), cloudKey, TimeProvider.System);
+            return new WebhookDelivery("github", hookUrl.AbsolutePath.Split('/')[^1], hookUrl.PathAndQuery, body, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["X-GitHub-Delivery"] = Guid.NewGuid().ToString(),
+                ["X-GitHub-Event"] = "installation",
+                ["Authorization"] = "Service " + token,
+            });
+        }
+
+        Assert.Equal(WebhookOutcome.Ignored, await receiver.ReceiveAsync(Lifecycle(4242, "jti-other"), Ct));
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+
+        Assert.Equal(WebhookOutcome.Accepted, await receiver.ReceiveAsync(Lifecycle(9001, "jti-suspend"), Ct));
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Failing, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+    }
+
+    // The owner's choice: comments post as the IntoChat bot. A desktop whose hook the cloud routes for an installation writes with
+    // the bot token the cloud mints for that installation and repository; without a cloud link it writes as the signed-in user.
+    [Fact]
+    public async Task ARegisteredDesktopCommentsAsTheBotAndFallsBackToTheUserWithoutTheCloud()
+    {
+        var brain = new BrainId("bot-desk");
+        var broker = new FakeIntegrationCloudBroker();
+        var source = new StubSource();
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), source,
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services =>
+            {
+                services.AddSingleton<IIntegrationCloudBroker>(broker);
+                services.AddSingleton(new PublicIngress(new Uri("https://hooks.example.test")));
+            });
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        var userToken = "ghu_" + new string('u', 32);
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("device", userToken, "ghr_refresh", null, "", "intochat/os", "{}"));
+
+        await os.Get<IRepository>(connId).CommentOnIssue(new CommentOnIssueRequest(IssueNumber: 7, Body: "Thanks!", RequestId: "r-1"), Ct);
+        Assert.Equal([broker.BotToken], source.CommentTokens);
+        var minted = Assert.Single(broker.InstallationTokens);
+        Assert.Equal((9001L, 12345L), (minted.InstallationId, Assert.Single(minted.RepositoryIds!)));
+
+        broker.Available = false;
+        await os.Get<IRepository>(connId).CommentOnIssue(new CommentOnIssueRequest(IssueNumber: 7, Body: "Again", RequestId: "r-2"), Ct);
+        Assert.Equal([broker.BotToken, userToken], source.CommentTokens);
     }
 
     private static TestOS CreateTestOs(
@@ -627,8 +873,8 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         IGitHubInstallationVerifier verifier,
         IGitHubRepositorySource source,
         IModuleIntegrations<GitHubModule> integrations,
-        TimeSpan pollInterval,
-        bool registerRecordingMcp = false)
+        bool registerRecordingMcp = false,
+        Action<IServiceCollection>? configure = null)
     {
         TestOS? osRef = null;
         var services = new ServiceCollection();
@@ -639,12 +885,13 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         services.AddSingleton(access);
         services.AddSingleton(verifier);
         services.AddSingleton(source);
-        services.AddSingleton<IOptions<GitHubModuleOptions>>(Options.Create(new GitHubModuleOptions { PollInterval = pollInterval }));
+        services.AddSingleton<IOptions<GitHubModuleOptions>>(Options.Create(new GitHubModuleOptions()));
         services.AddSingleton<Func<long, IGitHubRepositoryIndex>>(indexId =>
             osRef!.Get<IGitHubRepositoryIndex>(
                 SiloNeurons.IdOf(typeof(IGitHubRepositoryIndex), IGitHubRepositoryIndex.Key(indexId))));
         services.AddSingleton<INeuronProxies>(new TestOsProxies(() => osRef!));
         services.AddSingleton(_ => osRef!.Edge);
+        configure?.Invoke(services);
         var provider = services.BuildServiceProvider();
 
         var os = TestOS.Local(o => o.Services = provider);
@@ -664,6 +911,65 @@ public sealed class GitHubHybridMcpAndSignalsFacts
 
         osRef = os;
         return os;
+    }
+
+    // GitHub's webhook administration, in memory: hooks by id, redelivery asks, and whether the token may manage webhooks.
+    private sealed class RecordingHookApi : IGitHubHookApi
+    {
+        private long _next = 700;
+
+        public bool Allow { get; set; } = true;
+
+        public Dictionary<long, (string Repository, Uri Url, string Secret)> Hooks { get; } = [];
+
+        public List<(long HookId, DateTimeOffset Since)> Redeliveries { get; } = [];
+
+        public Task<long?> CreateRepositoryHookAsync(string token, GitHubRepository repository, Uri url, string secret, CancellationToken ct)
+        {
+            if (!Allow) { return Task.FromResult<long?>(null); }
+            var id = ++_next;
+            Hooks[id] = ($"{repository.Owner}/{repository.Name}", url, secret);
+            return Task.FromResult<long?>(id);
+        }
+
+        public Task<bool> UpdateRepositoryHookAsync(string token, GitHubRepository repository, long hookId, Uri url, string secret, CancellationToken ct)
+        {
+            if (!Hooks.ContainsKey(hookId)) { return Task.FromResult(false); }
+            Hooks[hookId] = ($"{repository.Owner}/{repository.Name}", url, secret);
+            return Task.FromResult(true);
+        }
+
+        public Task DeleteRepositoryHookAsync(string token, GitHubRepository repository, long hookId, CancellationToken ct)
+        {
+            Hooks.Remove(hookId);
+            return Task.CompletedTask;
+        }
+
+        public Task<int> RedeliverRepositoryHookAsync(string token, GitHubRepository repository, long hookId, DateTimeOffset since, CancellationToken ct)
+        {
+            Redeliveries.Add((hookId, since));
+            return Task.FromResult(0);
+        }
+
+        public Task SetAppHookAsync(string appJwt, Uri url, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<int> RedeliverAppHookAsync(string appJwt, DateTimeOffset since, CancellationToken ct) => Task.FromResult(0);
+    }
+
+    // The identity module's forwarded-webhook check over one trusted issuer key: the framework gate, and a jti spent once.
+    private sealed class GateServiceAssertions(ECDsa issuerKey) : IServiceAssertions
+    {
+        private readonly HashSet<string> _spent = new(StringComparer.Ordinal);
+
+        public Task<string?> Verify(string? authorization, string operation, string method, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+            => Task.FromResult<string?>(null);
+
+        public Task<string?> VerifyForwardedWebhook(string? authorization, string audience, string brain, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+        {
+            var decision = WebhookGate.Admit(WebhookScheme.GitHub, name => name == "Authorization" ? authorization : null, body.Span, pathAndQuery, [], brain,
+                issuer => issuer == "intochat-cloud" ? (issuerKey, audience) : null, TimeProvider.System);
+            return Task.FromResult(decision is { Admission: WebhookAdmission.Forwarded, AssertionId: { } jti } && _spent.Add(jti) ? decision.Issuer : null);
+        }
     }
 
     private static string SignWebhook(byte[] body, string secret)
@@ -780,6 +1086,9 @@ public sealed class GitHubHybridMcpAndSignalsFacts
             var (owner, name) = GitHubUserAccess.ParseTarget(repositoryTarget);
             return Task.FromResult(new GitHubRepository("", 0, 0, 12345, owner, name, "pat"));
         }
+
+        public Task<long?> ResolveInstallationAsync(string userToken, string owner, string name, CancellationToken ct)
+            => Task.FromResult<long?>(userToken.StartsWith("ghu_", StringComparison.Ordinal) ? 9001 : null);
     }
 
     private sealed class StubVerifier : IGitHubInstallationVerifier
@@ -795,6 +1104,15 @@ public sealed class GitHubHybridMcpAndSignalsFacts
 
     private sealed class StubSource : IGitHubRepositorySource
     {
+        public List<string> CommentTokens { get; } = [];
+
+        // Which token wrote the comment: the bot's installation token or the signed-in user's.
+        public Task<IssueCommentResult> CommentOnIssueAsync(GitHubRepository repository, int issueNumber, string body, string[] labels, string requestId, CancellationToken cancellationToken)
+        {
+            CommentTokens.Add(GitHubCredentialScope.RequirePersonalAccessToken(repository.Key));
+            return Task.FromResult(new IssueCommentResult(issueNumber, 9100 + CommentTokens.Count, $"https://github.com/{repository.Owner}/{repository.Name}/issues/{issueNumber}#c", labels, requestId));
+        }
+
         public CreateIssueRequest? LastCreateIssue { get; private set; }
         public int IssuesPollCalls { get; private set; }
         public ConditionalPollResult<IssueSnapshot> NextIssuesPoll { get; set; } = new(true, [], null);

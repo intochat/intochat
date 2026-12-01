@@ -15,6 +15,10 @@ public sealed record OAuthMethod(
     // Extra query parameters on the authorization URL (Google's access_type=offline).
     public Dictionary<string, string> AuthorizationParameters { get; init; } = new(StringComparer.Ordinal);
     public OAuthExternalOperations? ExternalOperations { get; init; }
+
+    // A public PKCE client: the authorization server accepts the code and refresh grants without a client secret, so a host that holds
+    // only the public client id (a desktop) can sign in. A configured secret is still sent.
+    public bool PublicClient { get; init; }
 }
 
 public sealed record OAuthExternalOperations(string CodeExchange, string Refresh);

@@ -45,12 +45,9 @@ public sealed class TurnkeyGitHubHubAndInoNavigationBrowserFacts(TurnkeyTriageWe
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[GEOMETRY] Engineer->Settings GitHub Hub Surface: {settingsShellBox.Format(StudioViewportWidth, StudioViewportHeight)}"));
             Assert.True(settingsShellBox.HeightRatio(StudioViewportHeight) >= 0.80f);
 
-            // 2. Verify Connections / github hub rendered copyable webhook commands, policy governance, and 1-click Synapse installer
+            // 2. Verify Connections / github hub rendered sign-in (the brain registers its own webhook), policy governance, and 1-click Synapse installer
             await WaitForSemanticsTextContainsAsync(page, "Connections / github", ct);
-            await WaitForSemanticsTextContainsAsync(page, "/integrations/github/webhook", ct);
-
-            await EnsureKeyVisibleAsync(page, "settings:github:copy-webhook-url", scrollCenterX: 820, scrollCenterY: 450, ct);
-            await EnsureKeyVisibleAsync(page, "settings:github:copy-gh-forward", scrollCenterX: 820, scrollCenterY: 450, ct);
+            await EnsureKeyVisibleAsync(page, "settings:github:device-flow-start", scrollCenterX: 820, scrollCenterY: 450, ct);
 
             // 3. Click 1-click policy preset settings:github-policy:draft-only -> adopts PolicyRule and renders Draft-only (0 auto-posts)
             await ScrollAndClickButtonAsync(page, "settings:github-policy:draft-only", scrollCenterX: 820, scrollCenterY: 500, ct);
@@ -232,87 +229,5 @@ public sealed class TurnkeyGitHubHubAndInoNavigationBrowserFacts(TurnkeyTriageWe
 
         var finalText = await page.EvaluateAsync<string>("() => document.querySelector('flt-semantics-host')?.innerText ?? ''").WaitAsync(ct);
         Assert.DoesNotContain(unexpectedSubstring, finalText, StringComparison.OrdinalIgnoreCase);
-    }
-}
-
-[Collection(nameof(TurnkeyTriageWebShellCollection))]
-public sealed class TasksTurnkeyIssueTriageBrowserFacts(TurnkeyTriageWebShellFixture host)
-{
-    private const int StudioViewportWidth = 1440;
-    private const int StudioViewportHeight = 900;
-
-    [Fact]
-    public async Task Tasks_approvals_renders_webhook_triage_draft_buttons_approves_via_octokit_and_escalates_to_engineer_at_1440x900()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        await host.ConnectPatAndInstallDraftTriageSynapseAsync(ct);
-        var draft404 = await host.PostSignedIssueOpenedWebhookAndWaitForDraftAsync(404, ct);
-
-        await using var context = await host.NewBrowserContextAsync(StudioViewportWidth, StudioViewportHeight, ct);
-        var page = await context.NewPageAsync();
-
-        var httpErrors = new List<string>();
-        page.Response += (_, response) =>
-        {
-            if (response.Status >= 400)
-            {
-                httpErrors.Add($"{response.Status} {new Uri(response.Url).AbsolutePath}");
-            }
-        };
-
-        try
-        {
-            // 1. Open TasksApp at 1440x900, verify full-bleed Kanban geometry, then switch to Approvals tab
-            await page.GotoAsync(host.ShellFor("apps/tasks/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
-            await page.KeyedNode("tasks-shell").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
-            await page.ChildNode(TasksApp.KanbanKey).First.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 30_000 }).WaitAsync(ct);
-
-            var kanbanBox = await page.ChildNode(TasksApp.KanbanKey).WaitForBoxAsync(minWidth: 450f, minHeight: 630f, ct);
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[GEOMETRY] Tasks Triage Kanban Board: {kanbanBox.Format(StudioViewportWidth, StudioViewportHeight)}"));
-            Assert.True(kanbanBox.HeightRatio(StudioViewportHeight) >= 0.70f && kanbanBox.Y <= 52f);
-
-            await TasksAndPushViewHostBrowserFacts.SelectTasksTabAsync(page, "Approvals", ct);
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.WaitForSemanticsTextContainsAsync(page, "intochat/os #404", ct);
-
-            var approveKey = $"tasks:approve-issue-draft:{draft404.PreviewId}";
-            var dismissKey = $"tasks:dismiss-issue-draft:{draft404.PreviewId}";
-            var escalateKey = $"tasks:escalate-issue:{draft404.PreviewId}";
-            var openEngineerKey = $"tasks:open-engineer-issue:{draft404.PreviewId}";
-
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.EnsureKeyVisibleAsync(page, approveKey, 700, 400, ct);
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.EnsureKeyVisibleAsync(page, dismissKey, 700, 400, ct);
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.EnsureKeyVisibleAsync(page, escalateKey, 700, 400, ct);
-
-            // 2. Click Fix in Studio ↗ (tasks:escalate-issue:{id}) -> starts Engineer run and shows Open Run in Studio ↗
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.ScrollAndClickButtonAsync(page, escalateKey, 700, 400, ct);
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.WaitForSemanticsTextContainsAsync(page, "Open Run in Studio", ct);
-
-            // 3. Click Approve & Post (tasks:approve-issue-draft:{id}) -> posts real Octokit comment + labels under Person authority!
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.ScrollAndClickButtonAsync(page, approveKey, 700, 400, ct);
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.WaitForSemanticsTextContainsAsync(page, "Approved & posted triage comment on issue #404", ct);
-
-            var posted404 = Assert.Single(host.CreatedComments, c => c.IssueNumber == 404);
-            Assert.Contains("Automated Issue Triage (`#404`)", posted404.Body, StringComparison.Ordinal);
-            var labels404 = Assert.Single(host.AppliedLabels, l => l.IssueNumber == 404);
-            Assert.Contains("\"triage\"", labels404.RawBody, StringComparison.Ordinal);
-            Assert.Contains("\"bug\"", labels404.RawBody, StringComparison.Ordinal);
-
-            // 4. Click Open Run in Studio ↗ (tasks:open-engineer-issue:{id}) -> cross-window navigation onto Engineer Studio at 1440x900!
-            await TurnkeyGitHubHubAndInoNavigationBrowserFacts.ScrollAndClickButtonAsync(page, openEngineerKey, 700, 400, ct);
-            await page.KeyedNode("engineer-shell").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 30_000 }).WaitAsync(ct);
-            var engineerCanvasBox = await page.MeasureSceneCanvasBoxAsync("brain", ct);
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"[GEOMETRY] Tasks->Engineer Escalated Studio Canvas: {engineerCanvasBox.Format(StudioViewportWidth, StudioViewportHeight)}"));
-            Assert.True(engineerCanvasBox.HeightRatio(StudioViewportHeight) >= 0.65f);
-        }
-        catch (Exception ex)
-        {
-            var visible = await page.EvaluateAsync<string>("() => document.querySelector('flt-semantics-host')?.innerText ?? '<no-semantics>'");
-            var ids = await page.ReadSemanticsIdentifiersAsync(ct);
-            throw new Xunit.Sdk.XunitException(
-                $"Tasks Turnkey Issue Triage Browser E2E failed: {ex.Message}\nHTTP errors: [{string.Join(", ", httpErrors)}]\nIdentifiers: [{string.Join(", ", ids.Take(80))}]\nVisible text:\n{visible[..Math.Min(1500, visible.Length)]}",
-                ex);
-        }
-
-        Assert.Empty(httpErrors);
     }
 }

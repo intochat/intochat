@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Net;
 using System.Net.Http.Headers;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
@@ -72,26 +71,14 @@ internal static class EmbedPolicy
         budget.CancelAfter(CheckBudget);
         try
         {
-            for (var hop = 0; ; hop++)
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, target);
-                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, budget.Token).ConfigureAwait(false);
-                if (!IsRedirect(response.StatusCode))
-                {
-                    return RefusesFraming(response.Headers);
-                }
-
-                // Resolved from the text against the address asked: on Unix a bare "/path" parses as an absolute file URI.
-                var location = response.Headers.Location;
-                var next = location is null || !Uri.TryCreate(target, location.OriginalString, out var resolved) ? null : resolved;
-                if (hop >= MaxRedirects || next is null || !HttpHosts.IsAllowedEndpoint(next, requireHttps: true))
-                {
-                    log.LogDebug("Checking whether {Url} allows framing: a redirect leads where the kernel may not follow; opening it externally.", url);
-                    return true;
-                }
-
-                target = next;
-            }
+            return await Egress.Follow(client, target, static hop => HttpHosts.IsAllowedEndpoint(hop, requireHttps: true), MaxRedirects,
+                static (_, response) => Task.FromResult(RefusesFraming(response.Headers)), budget.Token).ConfigureAwait(false);
+        }
+        // A redirect hop the rules refuse, past the limit, or with no location.
+        catch (Exception error) when (error is HostNotAllowedException || error is HttpRequestException { StatusCode: { } status } && Egress.IsRedirect(status))
+        {
+            log.LogDebug("Checking whether {Url} allows framing: a redirect leads where the kernel may not follow; opening it externally.", url);
+            return true;
         }
         catch (Exception error) when (IsRefusal(error))
         {
@@ -112,10 +99,6 @@ internal static class EmbedPolicy
             && Uri.TryCreate(url.Trim(), UriKind.Absolute, out target)
             && HttpHosts.IsAllowedEndpoint(target, requireHttps: true);
     }
-
-    private static bool IsRedirect(HttpStatusCode status)
-        => status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
-            or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
     // The connect-time guard refuses by throwing HostNotAllowedException, which the handler wraps.
     private static bool IsRefusal(Exception error)

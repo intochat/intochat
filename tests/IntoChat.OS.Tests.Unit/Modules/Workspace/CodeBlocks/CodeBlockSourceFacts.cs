@@ -81,7 +81,7 @@ public sealed class CodeBlockSourceFacts
 
     [Theory]
     [InlineData("DigitalBrain.Confirmation.IConfirmations")]
-    [InlineData("IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants")]
+    [InlineData("IntoChat.OS.Modules.Apps.Approvals.IApprovals")]
     [InlineData("DigitalBrain.Capabilities.Identity.IGrants")]
     public void AuthorityContractsAreNeverAllowedNeeds(string contract)
         => Assert.Equal([contract], CodeBlockNeeds.Forbidden([contract, "IntoChat.OS.Modules.Apps.Runs.IRuns"]));

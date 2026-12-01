@@ -41,7 +41,7 @@ public static class HttpHosts
         ArgumentNullException.ThrowIfNull(allowed);
         RequirePublic(url);
 
-        if (!allowed.Any(entry => Matches(entry, url.IdnHost)))
+        if (!Covers(allowed, url.IdnHost))
         {
             throw new HostNotAllowedException(url.IdnHost, url.Scheme);
         }
@@ -142,7 +142,19 @@ public static class HttpHosts
         return !requireHttps || url.Scheme == Uri.UriSchemeHttps || url.IsLoopback;
     }
 
-    private static bool Matches(string entry, string host)
+    /// <summary>
+    /// Determines whether <paramref name="allowed"/> covers <paramref name="host"/>: an equal entry, or a <c>*.example.org</c> entry for
+    /// any host below example.org (never example.org itself, and never a suffix of one label). Compared in IDN (punycode) form,
+    /// case-insensitively. The one host-list rule; an <see cref="EgressPolicy"/> of fixed hosts is stricter by design (exact only).
+    /// </summary>
+    public static bool Covers(IReadOnlyList<string> allowed, string host)
+    {
+        ArgumentNullException.ThrowIfNull(allowed);
+        ArgumentNullException.ThrowIfNull(host);
+        return Ascii(host) is { } name && allowed.Any(entry => Matches(entry, name));
+    }
+
+    private static bool Matches(string? entry, string host)
     {
         if (entry is null)
         {

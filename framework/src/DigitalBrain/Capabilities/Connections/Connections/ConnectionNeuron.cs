@@ -16,6 +16,12 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
     private const string ValueSecret = ConnectionState.ValueSecret;
     private const string AccessSecret = ConnectionState.AccessSecret;
     private const string RefreshSecret = ConnectionState.RefreshSecret;
+
+    /// <summary>The key of the sealed access token in <see cref="ConnectionState.Secrets"/>, for a connector that revokes its grant.</summary>
+    protected static string AccessSecretName => AccessSecret;
+
+    /// <summary>The key of the sealed refresh token in <see cref="ConnectionState.Secrets"/>, when there is one.</summary>
+    protected static string RefreshSecretName => RefreshSecret;
     private static readonly TimeSpan RefreshLead = TimeSpan.FromSeconds(30);
 
     private ConnectionAddress? _address;
@@ -97,6 +103,9 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
 
     /// <summary>Called when disconnecting.</summary>
     protected virtual Task OnDisconnectedAsync() => Task.CompletedTask;
+
+    /// <summary>Called after a refresh sealed a new access token, so a connector re-binds whatever holds the old one.</summary>
+    protected virtual Task OnCredentialRotatedAsync() => Task.CompletedTask;
 
     /// <inheritdoc />
     public Task<ConnectionView> Read() => Task.FromResult(View());
@@ -264,7 +273,14 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
         var credential = await OpenAsync();
         if (State.ExpiresAt is { } expiry && expiry <= Clock.GetUtcNow() + RefreshLead && credential.Refresh is not null)
         {
-            var refreshed = await RefreshAsync(credential, ct);
+            OAuthGrant refreshed;
+            try { refreshed = await RefreshAsync(credential, ct); }
+            catch (OAuthTokenExchangeException error) when (error.Failure == OAuthTokenFailure.ReconsentRequired)
+            {
+                // The authorization server refused the refresh grant: the person signs in again, and the catalog shows it.
+                await MarkExpired(error.Message);
+                throw;
+            }
             var access = await SealAsync(AccessSecret, refreshed.AccessToken);
             var refresh = refreshed.RefreshToken is { } rotated
                 ? await SealAsync(RefreshSecret, rotated)
@@ -281,6 +297,7 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
 
             var (next, fact) = State.UpdateSecrets(Address.ConnectorId, Address.ConnectionId, secrets, refreshed.ExpiresAt);
             await Record(next, fact);
+            await OnCredentialRotatedAsync();
             credential = await OpenAsync();
         }
         var result = await call(credential, ct);
@@ -346,6 +363,12 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
         }
         return new(value ?? throw new InvalidOperationException("The connection holds no credential."), refresh);
     }
+
+    /// <summary>Seals a connector's own secret (a webhook or relay key) the way the connection seals its credential.</summary>
+    protected Task<SealedSecret> SealSecretAsync(string name, string plaintext) => SealAsync(name, plaintext);
+
+    /// <summary>Opens a connector's own sealed secret inside the connection's turn; the plaintext never leaves the neuron.</summary>
+    protected Task<string> OpenSecretAsync(SealedSecret secret) => OpenSecret(secret);
 
     private async Task<string> OpenSecret(SealedSecret secret)
         => BrainSeal.IsBrainSealed(secret) && BrainSealer is { } part

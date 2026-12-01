@@ -9,4 +9,7 @@ public static class OwnerActs
 
     // Raising, overwriting or clearing an agent context's interrupt, the security posture's Stop Ino and Resume among them (InterruptByOwner).
     public const string Interrupt = "ai.context-interrupt";
+
+    // Turning the machine-wide webhooks tunnel on or off in Settings > Connections (WebhooksTunnelOwner).
+    public const string WebhooksTunnel = "webhooks.tunnel";
 }

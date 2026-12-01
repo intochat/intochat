@@ -39,6 +39,7 @@ using IntoChat.OS.Modules.Identity.Integrations;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.UI.Controls;
 using Microsoft.AspNetCore.Builder;
@@ -54,12 +55,14 @@ namespace IntoChat.OS.Tests.Integration.Connections;
 /// <summary>
 /// Cross-slice end-to-end integration proof for Item #345 (Slices 1–3):
 /// exercises real ConnectorCatalog, OAuthDeviceFlow, ConnectionEndpoints, ConnectionSecretBinder,
-/// ConnectionCatalogNeuron, GitHubRepositoryNeuron, GitHubWebhookIngress/Surface, shipped triage.github.issues
+/// ConnectionCatalogNeuron, GitHubRepositoryNeuron, the isolated hooks listener with GitHubHookReceiver, shipped triage.github.issues
 /// [Synapse] unit, McpToolConnection/McpClientSession, SettingsApp, and MunclyApp with only outbound external HTTP stubbed.
 /// </summary>
 public sealed class Item345ConnectionsCrossSliceFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private const string PublicDeviceClientId = "Iv23liPublicDeviceClient";
 
     [Fact]
     public async Task Flow1_ZeroHostSecretGitHubDeviceFlowAndPatConnectCleanlyWhileConfidentialOAuthReturns409()
@@ -78,10 +81,12 @@ public sealed class Item345ConnectionsCrossSliceFacts
         var source = new StubGitHubSource();
         var mcpHandler = new StubMcpHttpHandler("github-mcp", ["search_code", "get_file_contents"]);
 
-        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler, pollInterval: TimeSpan.Zero);
+        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler);
 
         var oauthHandler = new ScriptedOAuthDeviceHandler();
-        var unconfiguredGitHubIntegration = new FakeIntegrationGrain("github", IntegrationStatus.Unconfigured);
+        // The desktop holds only the App's public ClientId (IntoChatOS:Integrations:github:ClientId); no placeholder id remains.
+        var unconfiguredGitHubIntegration = new FakeIntegrationGrain("github", IntegrationStatus.Unconfigured,
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["ClientId"] = PublicDeviceClientId });
         var grains = new FakeGrainFactory(new Dictionary<string, IGrainWithStringKey>(StringComparer.Ordinal)
         {
             [IntegrationNeuron.KeyPrefix + "github"] = unconfiguredGitHubIntegration,
@@ -119,6 +124,9 @@ public sealed class Item345ConnectionsCrossSliceFacts
         using var startDoc = JsonDocument.Parse(startJson);
         var flowId = startDoc.RootElement.GetProperty("flowId").GetString()!;
         Assert.Equal("GH45-9001", startDoc.RootElement.GetProperty("userCode").GetString());
+        // The device authorization carries the configured public client id and no client secret.
+        Assert.Contains($"client_id={PublicDeviceClientId}", oauthHandler.Forms[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("client_secret", oauthHandler.Forms[0], StringComparison.Ordinal);
 
         // 3. Cross-brain /device/poll is rejected with 403 Forbidden without consuming the flow.
         using (var crossReq = new HttpRequestMessage(HttpMethod.Post, $"/brains/{otherBrainId}/connections/main/device/poll")
@@ -217,7 +225,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         var source = new StubGitHubSource();
         var mcpHandler = new StubMcpHttpHandler("github-copilot-mcp", ["search_code", "get_pull_request"]);
 
-        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler, pollInterval: TimeSpan.Zero);
+        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler);
         var repoId = new NeuronId(brain, "github", "connection/github/main");
         var githubMcpId = IMcpToolConnection.NeuronIdOf(brain, "github");
 
@@ -264,11 +272,10 @@ public sealed class Item345ConnectionsCrossSliceFacts
     }
 
     [Fact]
-    public async Task Flow3_DualModeInboundGitHubSignalsETagPollingWebhookDeliveryAndMergeProvenanceGuard()
+    public async Task Flow3_DualModeInboundGitHubSignalsCatchUpOwnHookDeliveryAndMergeProvenanceGuard()
     {
         const string brainId = "item345-flow3";
         const string patSecret = "github_pat_11FLOW3_SIGNALS_TOKEN";
-        const string webhookSecret = "flow3-per-connection-hmac-secret-12345";
 
         var brain = new BrainId(brainId);
         var sealer = new TestSealer();
@@ -277,21 +284,11 @@ public sealed class Item345ConnectionsCrossSliceFacts
         var source = new StubGitHubSource();
         var mcpHandler = new StubMcpHttpHandler("github-mcp", ["search_code"]);
 
-        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler, pollInterval: TimeSpan.FromSeconds(60));
+        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler);
         var repoId = new NeuronId(brain, "github", "connection/github/main");
 
-        using (os.Edge.Enter(os.Edge.Person("ada", "ada", brain)))
-        {
-            var connected = await os.Get<IConnection>(repoId).Connect("pat", JsonSerializer.Serialize(new
-            {
-                token = patSecret,
-                repo = "intochat/os",
-                webhookSecret,
-            }));
-            Assert.Equal(ConnectionStatus.Connected, connected.Status);
-        }
-
-        // 1. Conditional ETag polling: 200 OK diffs issues & PRs, fences untrusted body, emits IssueChanged & PullRequestChanged.
+        // 1. The connect catches up once: it reconciles open issues & PRs, fences the untrusted body, emits IssueChanged &
+        // PullRequestChanged, and creates its own repository webhook. Time passing alone asks GitHub nothing.
         var now = os.Clock.GetUtcNow();
         source.NextIssuesResponse = new ConditionalPollResult<IssueSnapshot>(
             NotModified: false,
@@ -339,9 +336,13 @@ public sealed class Item345ConnectionsCrossSliceFacts
             ],
             ETag: "\"etag-prs-v1\"");
 
-        os.Clock.Advance(TimeSpan.FromSeconds(61));
-        await os.Idle();
+        using (os.Edge.Enter(os.Edge.Person("ada", "ada", brain)))
+        {
+            var connected = await os.Get<IConnection>(repoId).Connect("pat", JsonSerializer.Serialize(new { token = patSecret, repo = "intochat/os" }));
+            Assert.Equal(ConnectionStatus.Connected, connected.Status);
+        }
 
+        await os.Idle();
         var issuesAfterPoll = await WithPerson(os, brain, () => os.Get<IRepository>(repoId).ReadIssues());
         var polledIssue = Assert.Single(issuesAfterPoll.Snapshots);
         Assert.Equal(55, polledIssue.Number);
@@ -354,18 +355,16 @@ public sealed class Item345ConnectionsCrossSliceFacts
         Assert.Single(prSignalsAfterFirstPoll);
         Assert.Equal(88, prSignalsAfterFirstPoll[0].Number);
 
-        // Second poll sends If-None-Match ETag and receives 304 Not Modified -> 0 new diff / 0 new signals.
-        source.NextIssuesResponse = new ConditionalPollResult<IssueSnapshot>(NotModified: true, Items: [], ETag: "\"etag-issues-v1\"");
-        source.NextPullRequestsResponse = new ConditionalPollResult<PullRequestSnapshot>(NotModified: true, Items: [], ETag: "\"etag-prs-v1\"");
-        os.Clock.Advance(TimeSpan.FromSeconds(61));
+        var calls = source.IssueListCalls;
+        os.Clock.Advance(TimeSpan.FromMinutes(10));
         await os.Idle();
-
-        Assert.Equal("\"etag-issues-v1\"", source.LastIssuesIfNoneMatch);
-        Assert.Equal("\"etag-prs-v1\"", source.LastPullRequestsIfNoneMatch);
+        Assert.Equal(calls, source.IssueListCalls);
         Assert.Single(JournalSignals<IssueChanged>(os, brain, repoId));
         Assert.Single(JournalSignals<PullRequestChanged>(os, brain, repoId));
 
-        // 2. Per-connection sealed WebhookSecret via real HTTP POST /integrations/github/webhook (FixedTimeEquals + replay dedupe).
+        // 2. Its own hook over real HTTP to the isolated hooks listener: POST /hooks/github/{hook}, signed with the secret the
+        // connection made (FixedTimeEquals + replay dedupe); the listener answers nothing else.
+        var (_, hookUrl, hookSecret) = Hooks.Created.Last(h => h.Repository == "intochat/os" && h.Url.Host == PublicUrl.Host);
         source.WebhookIssueByNumber[56] = new IssueSnapshot(
             Number: 56,
             Title: "Webhook-delivered issue",
@@ -381,8 +380,9 @@ public sealed class Item345ConnectionsCrossSliceFacts
             Revision: "rev-issue-56",
             RepositoryId: 77001);
 
-        await using var webhookApp = await StartWebhookWebAppAsync(os);
-        using var webhookClient = new HttpClient { BaseAddress = new Uri(webhookApp.Urls.First()) };
+        await using var hooksListener = StartHooksListener(os);
+        using var webhookClient = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{await hooksListener.EnsureStartedAsync(Ct)}") };
+        Assert.Equal(HttpStatusCode.NotFound, (await webhookClient.GetAsync(new Uri($"/brains/{brainId}/connections", UriKind.Relative), Ct)).StatusCode);
 
         var deliveryId = Guid.NewGuid().ToString("D");
         var webhookPayload = JsonSerializer.Serialize(new
@@ -395,21 +395,21 @@ public sealed class Item345ConnectionsCrossSliceFacts
         var payloadBytes = Encoding.UTF8.GetBytes(webhookPayload);
 
         // Invalid signature -> 401 Unauthorized.
-        using (var badSigReq = BuildWebhookRequest(deliveryId, "issues", payloadBytes, "wrong-webhook-secret-0000000000"))
+        using (var badSigReq = BuildWebhookRequest(hookUrl.AbsolutePath, deliveryId, "issues", payloadBytes, "wrong-webhook-secret-0000000000"))
         {
             var badResp = await webhookClient.SendAsync(badSigReq, Ct);
             Assert.Equal(HttpStatusCode.Unauthorized, badResp.StatusCode);
         }
 
-        // Valid per-connection sealed secret signature -> 202 Accepted + emits IssueChanged(#56).
-        using (var goodSigReq = BuildWebhookRequest(deliveryId, "issues", payloadBytes, webhookSecret))
+        // Signed with the connection's own sealed secret -> 202 Accepted + emits IssueChanged(#56).
+        using (var goodSigReq = BuildWebhookRequest(hookUrl.AbsolutePath, deliveryId, "issues", payloadBytes, hookSecret))
         {
             var goodResp = await webhookClient.SendAsync(goodSigReq, Ct);
             Assert.Equal(HttpStatusCode.Accepted, goodResp.StatusCode);
         }
 
         // Replay of same delivery GUID -> 200 OK (Duplicate dedupe, no second signal).
-        using (var replayReq = BuildWebhookRequest(deliveryId, "issues", payloadBytes, webhookSecret))
+        using (var replayReq = BuildWebhookRequest(hookUrl.AbsolutePath, deliveryId, "issues", payloadBytes, hookSecret))
         {
             var replayResp = await webhookClient.SendAsync(replayReq, Ct);
             Assert.Equal(HttpStatusCode.OK, replayResp.StatusCode);
@@ -470,7 +470,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             [munclySecretRef] = munclyToken,
         });
 
-        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler, pollInterval: TimeSpan.Zero, vault: vault);
+        await using var os = CreateCrossSliceOs(sealer, userAccess, verifier, source, mcpHandler, vault: vault);
 
         using (os.Edge.Enter(os.Edge.Person("ada", "ada", brain)))
         {
@@ -543,7 +543,6 @@ public sealed class Item345ConnectionsCrossSliceFacts
         IGitHubInstallationVerifier verifier,
         IGitHubRepositorySource source,
         HttpMessageHandler mcpHandler,
-        TimeSpan pollInterval,
         ISecretVaultPort? vault = null)
     {
         TestOS? osRef = null;
@@ -555,7 +554,9 @@ public sealed class Item345ConnectionsCrossSliceFacts
         services.AddSingleton(source);
         services.AddSingleton<IEgress>(new HandlerEgress(mcpHandler));
         services.AddSingleton<IModuleIntegrations<GitHubModule>>(new UnconfiguredGitHubIntegrations());
-        services.AddSingleton<IOptions<GitHubModuleOptions>>(Options.Create(new GitHubModuleOptions { PollInterval = pollInterval }));
+        services.AddSingleton<IOptions<GitHubModuleOptions>>(Options.Create(new GitHubModuleOptions()));
+        services.AddSingleton(new PublicIngress(PublicUrl));
+        services.AddSingleton<IGitHubHookApi>(Hooks);
         services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([GitHubModule.Connector, McpModule.Connector, MunclyModule.Connector]);
         services.AddSingleton<Func<long, IGitHubRepositoryIndex>>(indexId =>
             osRef!.Get<IGitHubRepositoryIndex>(
@@ -700,34 +701,27 @@ public sealed class Item345ConnectionsCrossSliceFacts
         return app;
     }
 
-    private static async Task<WebApplication> StartWebhookWebAppAsync(TestOS os)
+    private static readonly Uri PublicUrl = new("https://hooks.example.test");
+
+    private static readonly RecordingHookApi Hooks = new();
+
+    // The isolated hooks listener with the real GitHub receiver, reaching the TestOS connections as the GitHub module.
+    private static HooksListener StartHooksListener(TestOS os)
     {
-        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
-        {
-            EnvironmentName = "Development",
-            ApplicationName = typeof(Item345ConnectionsCrossSliceFacts).Assembly.GetName().Name,
-            ContentRootPath = Path.GetTempPath(),
-        });
-        builder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-
-        builder.Services.AddSingleton(os.Edge);
-        builder.Services.AddSingleton<INeuronProxies>(new TestOsNeuronProxies(() => os));
-        builder.Services.AddSingleton<IModuleIntegrations<GitHubModule>>(new UnconfiguredGitHubIntegrations());
-        builder.Services.AddSingleton<GitHubAppRegistration>();
-        builder.Services.AddSingleton<GitHubWebhookIngress>();
-        builder.Services.AddSingleton<GitHubWebhookSurface>();
-
-        var app = builder.Build();
-        app.Services.GetRequiredService<GitHubWebhookSurface>().Map(app);
-        await app.StartAsync(Ct);
-        return app;
+        var services = new ServiceCollection();
+        services.AddSingleton(os.Edge);
+        services.AddSingleton<INeuronProxies>(new TestOsNeuronProxies(() => os));
+        services.AddSingleton<IModuleIntegrations<GitHubModule>>(new UnconfiguredGitHubIntegrations());
+        services.AddSingleton<GitHubAppRegistration>();
+        services.AddSingleton<IWebhookReceiver, GitHubHookReceiver>();
+        var provider = services.BuildServiceProvider();
+        return new HooksListener(provider, Options.Create(new WebhookOptions()), Microsoft.Extensions.Logging.Abstractions.NullLogger<HooksListener>.Instance);
     }
 
-    private static HttpRequestMessage BuildWebhookRequest(string deliveryId, string eventName, byte[] body, string secret)
+    private static HttpRequestMessage BuildWebhookRequest(string path, string deliveryId, string eventName, byte[] body, string secret)
     {
         var sig = "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body));
-        var req = new HttpRequestMessage(HttpMethod.Post, "/integrations/github/webhook")
+        var req = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = new ByteArrayContent(body),
         };
@@ -736,6 +730,32 @@ public sealed class Item345ConnectionsCrossSliceFacts
         req.Headers.Add("X-GitHub-Event", eventName);
         req.Headers.Add("X-Hub-Signature-256", sig);
         return req;
+    }
+
+    // GitHub's webhook administration as the connections use it; it records every hook they create (shared by the facts).
+    private sealed class RecordingHookApi : IGitHubHookApi
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<(string Repository, Uri Url, string Secret)> _created = new();
+        private long _next = 1000;
+
+        public (string Repository, Uri Url, string Secret)[] Created => [.. _created];
+
+        public Task<long?> CreateRepositoryHookAsync(string token, GitHubRepository repository, Uri url, string secret, CancellationToken ct)
+        {
+            _created.Enqueue(($"{repository.Owner}/{repository.Name}", url, secret));
+            return Task.FromResult<long?>(Interlocked.Increment(ref _next));
+        }
+
+        public Task<bool> UpdateRepositoryHookAsync(string token, GitHubRepository repository, long hookId, Uri url, string secret, CancellationToken ct)
+            => Task.FromResult(false);
+
+        public Task DeleteRepositoryHookAsync(string token, GitHubRepository repository, long hookId, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<int> RedeliverRepositoryHookAsync(string token, GitHubRepository repository, long hookId, DateTimeOffset since, CancellationToken ct) => Task.FromResult(0);
+
+        public Task SetAppHookAsync(string appJwt, Uri url, CancellationToken ct) => Task.CompletedTask;
+
+        public Task<int> RedeliverAppHookAsync(string appJwt, DateTimeOffset since, CancellationToken ct) => Task.FromResult(0);
     }
 
     private static async Task<T> WithPerson<T>(TestOS os, BrainId brain, Func<Task<T>> action)
@@ -812,6 +832,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         public ConditionalPollResult<IssueSnapshot> NextIssuesResponse { get; set; } = new(true, [], null);
         public ConditionalPollResult<PullRequestSnapshot> NextPullRequestsResponse { get; set; } = new(true, [], null);
         public string? LastIssuesIfNoneMatch { get; private set; }
+        public int IssueListCalls { get; private set; }
         public string? LastPullRequestsIfNoneMatch { get; private set; }
         public Dictionary<int, IssueSnapshot> WebhookIssueByNumber { get; } = [];
         public int LastMergedPullRequestNumber { get; private set; }
@@ -856,6 +877,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         public Task<ConditionalPollResult<IssueSnapshot>> ListOpenIssuesConditionalAsync(GitHubRepository repository, string? ifNoneMatch, CancellationToken cancellationToken)
         {
             LastIssuesIfNoneMatch = ifNoneMatch;
+            IssueListCalls++;
             return Task.FromResult(NextIssuesResponse);
         }
 
@@ -946,14 +968,16 @@ public sealed class Item345ConnectionsCrossSliceFacts
     {
         private readonly Queue<(HttpStatusCode Status, string Body)> _responses = new();
         public void EnqueueJson(HttpStatusCode status, string json) => _responses.Enqueue((status, json));
+        public List<string> Forms { get; } = [];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Forms.Add(request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
             var next = _responses.Dequeue();
-            return Task.FromResult(new HttpResponseMessage(next.Status)
+            return new HttpResponseMessage(next.Status)
             {
                 Content = new StringContent(next.Body, Encoding.UTF8, "application/json"),
-            });
+            };
         }
     }
 
@@ -982,7 +1006,8 @@ public sealed class Item345ConnectionsCrossSliceFacts
                 : SecretVaultResult.NotFound);
     }
 
-    private sealed class FakeIntegrationGrain(string id, IntegrationStatus status) : IIntegration
+    // Settings are the integration's public fields (a desktop holds the GitHub App's public ClientId and nothing secret).
+    private sealed class FakeIntegrationGrain(string id, IntegrationStatus status, Dictionary<string, string>? settings = null) : IIntegration
     {
         public Task<IntegrationSnapshot> Read()
             => Task.FromResult(new IntegrationSnapshot
@@ -990,6 +1015,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
                 IntegrationId = id,
                 Status = status,
                 MissingFields = status == IntegrationStatus.Ready ? [] : ["PrivateKeyPem", "AppId"],
+                Settings = settings ?? [],
                 Revision = 1,
             });
 

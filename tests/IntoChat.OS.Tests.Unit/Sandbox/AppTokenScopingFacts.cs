@@ -4,7 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Confirmation;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Kernel.Sandbox;
-using IntoChat.OS.Modules.Apps.CodeBlocks;
+using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Microsoft.GitHub;
 using IntoChat.OS.Modules.Notifications;
@@ -60,7 +60,7 @@ public sealed class AppTokenScopingFacts
         // Internal and authority contracts are never exposed for orchestration discovery.
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IDemoInternalContract).FullName);
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IConfirmationRequests).FullName);
-        Assert.DoesNotContain(contracts, c => c.FullName == typeof(IClientGrants).FullName);
+        Assert.DoesNotContain(contracts, c => c.FullName == typeof(IApprovals).FullName);
 
         // Real OS contracts (github, notifications) are discoverable and filterable by alias.
         var scoped = NeuronContractDiscovery.Discover(
@@ -123,7 +123,7 @@ public sealed class AppTokenScopingFacts
         Assert.Throws<UnauthorizedAccessException>(() =>
             tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", ["notifications", typeof(IConfirmationRequests).FullName!]));
         Assert.Throws<UnauthorizedAccessException>(() =>
-            tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", [typeof(IClientGrants).FullName!]));
+            tokens.IssueScoped(new BrainId("brain-1"), "orch-bad", [typeof(IApprovals).FullName!]));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public sealed class AppTokenScopingFacts
             typeof(ITableHandle).FullName!,
             typeof(IGmail).FullName!,
             typeof(IConfirmationRequests).FullName!,
-            typeof(IClientGrants).FullName!,
+            typeof(IApprovals).FullName!,
             "gmail",
             "folder",
         ];

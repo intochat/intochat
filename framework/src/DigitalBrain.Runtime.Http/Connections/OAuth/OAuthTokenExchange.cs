@@ -40,18 +40,26 @@ public sealed class OAuthTokenExchange(
     internal string TokenEndpoint(string connectorId, OAuthMethod method)
         => options.Value.TokenEndpoints.TryGetValue(connectorId, out var endpoint) ? endpoint : method.TokenEndpoint;
 
-    // The integration handle releases only under kernel scope; the client values never leave this method.
-    internal async Task<(string Id, string Secret)> ClientAsync(OAuthMethod method, CancellationToken ct)
+    // The integration handle releases only under kernel scope; the client values never leave this method. A public client
+    // reads its id from the integration's public settings and has no secret when none is configured.
+    internal async Task<(string Id, string? Secret)> ClientAsync(OAuthMethod method, CancellationToken ct)
     {
         var integration = integrations.Get(method.IntegrationId);
-        if ((await integration.ReadAsync(ct).ConfigureAwait(false)).Status != IntegrationStatus.Ready)
-        { throw new InvalidOperationException($"Integration '{method.IntegrationId}' is not configured."); }
+        var snapshot = await integration.ReadAsync(ct).ConfigureAwait(false);
+        if (snapshot.Status != IntegrationStatus.Ready)
+        {
+            if (method.PublicClient && snapshot.Settings.TryGetValue(method.ClientIdField, out var publicId) && !string.IsNullOrWhiteSpace(publicId))
+            { return (publicId.Trim(), null); }
+            throw new InvalidOperationException($"Integration '{method.IntegrationId}' is not configured.");
+        }
         var released = await integration.ReleaseAsync(ct).ConfigureAwait(false);
         // An optional client field can be missing from a Ready integration; refuse before any redirect.
-        if (!released.Values.TryGetValue(method.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id)
-            || !released.Values.TryGetValue(method.ClientSecretField, out var secret) || string.IsNullOrWhiteSpace(secret))
+        if (!released.Values.TryGetValue(method.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id))
         { throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured."); }
-        return (id, secret);
+        var hasSecret = released.Values.TryGetValue(method.ClientSecretField, out var secret) && !string.IsNullOrWhiteSpace(secret);
+        if (!hasSecret && !method.PublicClient)
+        { throw new InvalidOperationException($"Integration '{method.IntegrationId}' has no OAuth client configured."); }
+        return (id, hasSecret ? secret : null);
     }
 
     private async Task<OAuthGrant> PostAsync(string connectionKey, string authMethodId, string? target, bool refreshGrant, Dictionary<string, string> form, CancellationToken ct)
@@ -72,7 +80,7 @@ public sealed class OAuthTokenExchange(
         }
         var (id, secret) = await ClientAsync(method, ct).ConfigureAwait(false);
         form["client_id"] = id;
-        form["client_secret"] = secret;
+        if (secret is not null) { form["client_secret"] = secret; }
         var clientName = operation is null ? options.Value.ResolvedHttpClientName : options.Value.ResolvedMeteredHttpClientName;
         var response = await OAuthHttpProtocol.PostFormAsync(
             clients,

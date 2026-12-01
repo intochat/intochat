@@ -56,7 +56,6 @@ public static class NeuronContractDiscovery
         "DigitalBrain.Confirmation.",
         "DigitalBrain.Capabilities.Identity.",
         "DigitalBrain.Policies.",
-        "IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants",
         "IntoChat.OS.Modules.Apps.Approvals.",
         "IntoChat.OS.Modules.Identity.",
     ];
