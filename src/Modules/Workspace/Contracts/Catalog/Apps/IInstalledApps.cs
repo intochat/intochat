@@ -22,7 +22,7 @@ public sealed record AppTile(
 /// Single authoritative read-only catalog of all apps installed for a brain,
 /// merging compiled screens/bundles, runtime <see cref="IApp"/> instances, and deployed <see cref="ISynapseStudio"/> units.
 /// </summary>
-[NeuronAlias("apps.installed"), DefaultNeuronType("apps.installed")]
+[NeuronAlias("apps.installed"), DefaultNeuronType("apps.installed"), DefaultNeuronKey(DefaultKey)]
 public interface IInstalledApps
 {
     const string DefaultKey = "main";

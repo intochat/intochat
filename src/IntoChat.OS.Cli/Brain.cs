@@ -36,12 +36,10 @@ public sealed class Brain : IDisposable
     /// <summary>The brain this script is connected to.</summary>
     public BrainId BrainId => new(_brain);
 
-    /// <summary>The default key for <typeparamref name="T"/>: its <see cref="DefaultNeuronKeyAttribute"/> or <c>"default"</c>.</summary>
-    public static string DefaultKeyOf<T>() where T : class
-        => typeof(T).GetCustomAttribute<DefaultNeuronKeyAttribute>()?.Key ?? "default";
-
-    /// <summary>A typed proxy for the neuron behind <typeparamref name="T"/> at its default key (<see cref="DefaultNeuronKeyAttribute"/>, or <c>"default"</c>).</summary>
-    public T Get<T>() where T : class => Get<T>(DefaultKeyOf<T>());
+    /// <summary>A typed proxy for the neuron behind <typeparamref name="T"/> at its <see cref="DefaultNeuronKeyAttribute"/> key.</summary>
+    /// <exception cref="InvalidOperationException"><typeparamref name="T"/> declares no default key; call <see cref="Get{T}(string)"/>.</exception>
+    public T Get<T>() where T : class => Get<T>(DefaultNeuronKeyAttribute.Of(typeof(T))
+        ?? throw new InvalidOperationException($"{typeof(T).Name} declares no [DefaultNeuronKey]; pass its key: brain.Get<{typeof(T).Name}>(key)."));
 
     /// <summary>A typed proxy for the neuron behind <typeparamref name="T"/> at <paramref name="key"/>.</summary>
     public T Get<T>(string key) where T : class

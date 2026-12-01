@@ -49,7 +49,7 @@ public sealed record SocialPost(
 
 public sealed record PostPage(SocialPost[] Posts, long NextCursor);
 
-[Shareable, Offered, NeuronAlias("social.posts"), DefaultNeuronType("social.posts")]
+[Shareable, Offered, NeuronAlias("social.posts"), DefaultNeuronType("social.posts"), DefaultNeuronKey(DefaultKey)]
 public interface IPosts
 {
     const string DefaultKey = "default";

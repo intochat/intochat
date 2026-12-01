@@ -271,7 +271,7 @@ internal sealed partial class InoPrPreviewDrawer : Neuron, IInoPrPreviewDrawer
             });
         }
 
-        candidateKeys.Add("connection/github/main");
+        candidateKeys.Add(DefaultNeuronKeyAttribute.Of(typeof(IRepository))!);
         var matched = new List<(IRepository Repo, string CanonicalRepo)>(2);
         foreach (var key in candidateKeys.Distinct(StringComparer.OrdinalIgnoreCase))
         {

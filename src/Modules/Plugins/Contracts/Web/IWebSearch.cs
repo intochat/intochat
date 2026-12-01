@@ -3,7 +3,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Web;
 
-[NeuronAlias("web.search"), DefaultNeuronType("web.search")]
+[NeuronAlias("web.search"), DefaultNeuronType("web.search"), DefaultNeuronKey(DefaultKey)]
 public interface IWebSearch
 {
     const string DefaultKey = "web/search";

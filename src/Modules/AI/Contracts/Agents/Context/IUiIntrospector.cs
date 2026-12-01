@@ -83,7 +83,7 @@ public sealed record UiIntrospectorSynced(
     int ScreenCount,
     int StateGraphCount) : DigitalBrain.Signal;
 
-[NeuronAlias(NeuronType), DefaultNeuronType(NeuronType)]
+[NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
 [Description("Reads the screens of this brain through the screen directory, children included, and Accordant StateGraph state/transition graphs, projecting UI awareness into IAgentContext.")]
 public interface IUiIntrospector
 {

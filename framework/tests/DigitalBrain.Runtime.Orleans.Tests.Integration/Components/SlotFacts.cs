@@ -20,7 +20,7 @@ public sealed class SlotTargetStoreNeuron : Neuron, ISlotTargetStore
     public Task<string> WhoAmI() => Task.FromResult(Id.ToString());
 }
 
-[NeuronAlias("facts.slot.search")]
+[NeuronAlias("facts.slot.search"), DefaultNeuronKey(DefaultKey)]
 public interface IDefaultKeySearch
 {
     const string DefaultKey = "main";

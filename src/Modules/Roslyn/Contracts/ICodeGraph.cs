@@ -4,7 +4,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Microsoft.Roslyn;
 
-[NeuronAlias("roslyn.codegraph"), DefaultNeuronType("roslyn.codegraph")]
+[NeuronAlias("roslyn.codegraph"), DefaultNeuronType("roslyn.codegraph"), DefaultNeuronKey(DefaultKey)]
 [Public]
 [Description("Fast read-only Roslyn C# symbol search, file outline, and call-graph index over allowlisted repositories.")]
 public interface ICodeGraph

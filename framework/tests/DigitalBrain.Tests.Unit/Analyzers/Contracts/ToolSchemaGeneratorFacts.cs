@@ -43,6 +43,12 @@ public sealed class ToolSchemaGeneratorFacts
                 public string Alias { get; } = alias;
             }
 
+            [AttributeUsage(AttributeTargets.Interface, Inherited = false)]
+            public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
+            {
+                public string Key { get; } = key;
+            }
+
             [AttributeUsage(AttributeTargets.Method, Inherited = false)]
             public sealed class ReadOnlyCallAttribute : Attribute;
         }
@@ -77,7 +83,7 @@ public sealed class ToolSchemaGeneratorFacts
 
         public sealed record FocusAction(string Kind, string Argument);
 
-        [NeuronAlias("focus")]
+        [NeuronAlias("focus"), DefaultNeuronKey(DefaultKey)]
         public interface IFocus
         {
             const string DefaultKey = "ino/focus";
@@ -195,6 +201,39 @@ public sealed class ToolSchemaGeneratorFacts
     }
 
     [Fact]
+    public void TheDefaultKeyIsTheDefaultNeuronKeyAttribute_InheritedFromAnExtendedContract()
+    {
+        var schema = Schemas("""
+            [DefaultNeuronKey("ino/base")]
+            public interface IBase;
+
+            [NeuronAlias("derived")]
+            public interface IDerived : IBase
+            {
+                Task Go();
+            }
+            """).Single();
+
+        Assert.Equal("ino/base", schema.DefaultKey);
+    }
+
+    [Fact]
+    public void AManyInstanceContractKeepsItsKeyArgumentDespiteADefaultNeuronKey()
+    {
+        var schema = Schemas("""
+            [NeuronAlias("github.repository"), DefaultNeuronKey("connection/github/main")]
+            public interface IRepository
+            {
+                const string KeyPattern = "connection/github/{repo}";
+                Task Read();
+            }
+            """).Single();
+
+        Assert.Null(schema.DefaultKey);
+        Assert.Equal("connection/github/{repo}", schema.KeyPattern);
+    }
+
+    [Fact]
     public void AContractWithoutDefaultKeyAsksForAKeyFirst()
     {
         var schema = Schemas("""
@@ -224,7 +263,7 @@ public sealed class ToolSchemaGeneratorFacts
     public void OverloadsShareOneToolWithTheUnionOfParameters()
     {
         var schemas = Schemas("""
-            [NeuronAlias("studio")]
+            [NeuronAlias("studio"), DefaultNeuronKey(DefaultKey)]
             public interface IStudio
             {
                 const string DefaultKey = "ino/studio";
@@ -248,7 +287,7 @@ public sealed class ToolSchemaGeneratorFacts
     public void CancellationTokenIsNeverAParameter()
     {
         var schema = Schemas("""
-            [NeuronAlias("studio")]
+            [NeuronAlias("studio"), DefaultNeuronKey(DefaultKey)]
             public interface IStudio
             {
                 const string DefaultKey = "ino/studio";
@@ -265,7 +304,7 @@ public sealed class ToolSchemaGeneratorFacts
     {
         var longAlias = new string('a', 60);
         var (genDiag, _, _, _) = Run($$"""
-            [NeuronAlias("{{longAlias}}")]
+            [NeuronAlias("{{longAlias}}"), DefaultNeuronKey(DefaultKey)]
             public interface ITooLong
             {
                 const string DefaultKey = "long";
@@ -293,7 +332,7 @@ public sealed class ToolSchemaGeneratorFacts
     public void MethodMatchingAliasLastSegmentDropsDuplicateSuffix()
     {
         var schema = Schemas("""
-            [NeuronAlias("web.search")]
+            [NeuronAlias("web.search"), DefaultNeuronKey(DefaultKey)]
             public interface IWebSearch
             {
                 const string DefaultKey = "web/search";
@@ -315,7 +354,7 @@ public sealed class ToolSchemaGeneratorFacts
             public enum Priority { Low = 0, High = 2 }
             public sealed record Node(string Label, Node? Next);
 
-            [NeuronAlias("sample.api")]
+            [NeuronAlias("sample.api"), DefaultNeuronKey(DefaultKey)]
             public interface ISampleApi
             {
                 const string DefaultKey = "sample/api";
@@ -390,7 +429,7 @@ public sealed class ToolSchemaGeneratorFacts
             public sealed record L2(L3 Three);
             public sealed record L1(L2 Two);
 
-            [NeuronAlias("depth.probe")]
+            [NeuronAlias("depth.probe"), DefaultNeuronKey(DefaultKey)]
             public interface IDepthProbe
             {
                 const string DefaultKey = "depth";

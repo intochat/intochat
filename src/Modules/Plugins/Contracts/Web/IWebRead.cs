@@ -3,7 +3,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Web;
 
-[NeuronAlias("web.read"), DefaultNeuronType("web.read")]
+[NeuronAlias("web.read"), DefaultNeuronType("web.read"), DefaultNeuronKey(DefaultKey)]
 public interface IWebRead
 {
     const string DefaultKey = "web/read";

@@ -159,7 +159,7 @@ public sealed record WorkingMemoryChanged(
     int ScratchpadCharacters,
     int BriefCount) : DigitalBrain.Signal;
 
-[NeuronAlias(NeuronType), DefaultNeuronType(NeuronType)]
+[NeuronAlias(NeuronType), DefaultNeuronType(NeuronType), DefaultNeuronKey(DefaultKey)]
 [Description("Compact pinned working scratchpad (~2.5 KB cap with ActiveThreads, EnvironmentNotes, PendingDecisions), SOUL/USER/PROJECT slices, and on-demand context briefs.")]
 public interface IWorkingMemory
 {
