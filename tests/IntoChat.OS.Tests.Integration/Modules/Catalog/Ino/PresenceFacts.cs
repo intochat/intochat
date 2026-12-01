@@ -362,23 +362,32 @@ public sealed class PresenceFacts
         await using var fixture = new PresenceFixture();
         await using var runtime = await Started(fixture);
         using var person = runtime.As(Who.Person);
-        var trace = TraceContext.Begin("person", runtime.Brain.Value, new NeuronId(runtime.Brain, "edge", "request"));
-
-        using (TraceContext.Enter(trace))
+        var conversation = ConversationOf(runtime, "main");
+        await conversation.Seat("ino", new AgentDefinition
         {
-            var conversation = await StartListeningTurn(runtime, "main");
-            try
+            DisplayName = "Ino",
+            Responder = "script.test-presence",
+        });
+
+        var trace = TraceContext.Begin("person", runtime.Brain.Value, new NeuronId(runtime.Brain, "edge", "request"));
+        try
+        {
+            using (TraceContext.Enter(trace))
             {
+                await conversation.Say("hi");
                 await Eventually(runtime, presence => presence.TraceId == trace.TraceId);
                 await runtime.Get<IPresenceWorker>(new NeuronId(runtime.Brain, PresenceWorker.Alias, "worker")).Work();
-                await conversation.Stop();
-                var presence = await Eventually(runtime, presence => presence.NeuronKind == PresenceWorker.Alias);
-                Assert.Equal(trace.TraceId, presence.TraceId);
             }
-            finally
-            {
-                await conversation.Stop();
-            }
+
+            // Trigger PresenceNeuron recomputation outside `trace` so ThreadDirectory's reaction to Stop()
+            // is not recorded on `trace` after PresenceWorker.
+            await conversation.Stop();
+            var presence = await Eventually(runtime, presence => presence.NeuronKind == PresenceWorker.Alias);
+            Assert.Equal(trace.TraceId, presence.TraceId);
+        }
+        finally
+        {
+            await conversation.Stop();
         }
     }
 
