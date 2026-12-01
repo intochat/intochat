@@ -18,7 +18,6 @@ internal sealed class CodeOrchestrationAstSanitizer : ICodeOrchestrationAstSanit
         "DigitalBrain.Confirmation.",
         "DigitalBrain.Capabilities.Identity.",
         "DigitalBrain.Policies.",
-        "IntoChat.OS.Modules.Apps.CodeBlocks.IClientGrants",
         "IntoChat.OS.Modules.Apps.Approvals.",
         "IntoChat.OS.Modules.Identity.",
     ];
@@ -143,7 +142,6 @@ internal sealed class CodeOrchestrationAstSanitizer : ICodeOrchestrationAstSanit
         "IConfirmations",
         "IConfirmationRequests",
         "IConfirmationInbox",
-        "IClientGrants",
         "IApprovals",
         "IPolicies",
     };

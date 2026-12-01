@@ -75,7 +75,7 @@ public sealed class CodeOrchestrationAstSanitizerFacts
     [InlineData("public static class OrchestrationScript { public static unsafe void X() { int x = 1; int* p = &x; } }", "AST004")]
     [InlineData("public static class OrchestrationScript { [DllImport(\"kernel32.dll\")] public static extern int Foo(); }", "AST004")]
     [InlineData("public static class OrchestrationScript { public static void X(ISandboxBrain os) { _ = os.Get<IConfirmationRequests>(\"k\"); } }", "AST005")]
-    [InlineData("public static class OrchestrationScript { public static void X(ISandboxBrain os) { _ = os.Get<IClientGrants>(\"k\"); } }", "AST005")]
+    [InlineData("public static class OrchestrationScript { public static void X(ISandboxBrain os) { _ = os.Get<IApprovals>(\"k\"); } }", "AST005")]
     public void RejectsUnsafePInvokeAndAuthorityContracts(string source, string expectedRuleId)
     {
         var result = Sanitizer.Validate(source);
