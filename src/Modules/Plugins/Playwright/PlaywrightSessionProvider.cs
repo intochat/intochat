@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using MicrosoftSdk = Microsoft;
 using PlaywrightSdk = Microsoft.Playwright;
@@ -116,6 +117,7 @@ internal sealed partial class PlaywrightSessionProvider(MicrosoftSdk.Extensions.
 
     private sealed class PageSession(PlaywrightSdk.IPlaywright driver, PlaywrightSdk.IBrowser browser, PlaywrightSdk.IPage page, PlaywrightModuleOptions apps, Func<Task>? release = null) : IBrowserPageSession
     {
+        private const int MaxRedirects = 8;
         private readonly CancellationTokenSource _lifetime = new();
         private readonly HttpClient _http = new(new SocketsHttpHandler
         {
@@ -247,20 +249,13 @@ internal sealed partial class PlaywrightSessionProvider(MicrosoftSdk.Extensions.
             }
         }
 
-        private async Task<Uri> ResolveNavigationAsync(Uri uri, CancellationToken ct)
-        {
-            for (var redirect = 0; redirect < 9; redirect++)
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                if ((int)response.StatusCode is not (301 or 302 or 303 or 307 or 308)) { return uri; }
-                uri = RedirectUri(uri, response);
-            }
-            throw new InvalidOperationException("The website exceeded eight redirects.");
-        }
+        // PublicUri refuses a hop by throwing its own ArgumentException.
+        private Task<Uri> ResolveNavigationAsync(Uri uri, CancellationToken ct) =>
+            Egress.Follow(_http, uri, static hop => { PublicBrowserNetwork.PublicUri(hop.AbsoluteUri); return true; }, MaxRedirects,
+                static (final, _) => Task.FromResult(final), ct);
 
         private static Uri RedirectUri(Uri source, HttpResponseMessage response) =>
-            PublicBrowserNetwork.PublicUri(new Uri(source, response.Headers.Location
+            PublicBrowserNetwork.PublicUri((Egress.RedirectTarget(source, response)
                 ?? throw new InvalidOperationException("The redirect has no location.")).AbsoluteUri);
 
         private async Task RouteAsync(PlaywrightSdk.IRoute route)
@@ -295,7 +290,7 @@ internal sealed partial class PlaywrightSessionProvider(MicrosoftSdk.Extensions.
                         { request.Headers.TryAddWithoutValidation(header.Key, header.Value); }
                     }
                     using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, _lifetime.Token).ConfigureAwait(false);
-                    if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308)
+                    if (Egress.IsRedirect(response.StatusCode))
                     {
                         uri = RedirectUri(uri, response);
                         await PublicBrowserNetwork.ResolvePublicAsync(uri.IdnHost, _lifetime.Token).ConfigureAwait(false);

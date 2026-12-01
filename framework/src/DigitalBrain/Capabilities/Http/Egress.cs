@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -27,6 +28,56 @@ public static class Egress
     // A client that owns a handler of this policy, for one long-lived holder that disposes it.
     public static HttpClient OwnedClient(EgressPolicy policy, EgressHost host, VettedConnect.Resolver? resolve = null)
         => new(Handler(policy, host, resolve), disposeHandler: true);
+
+    // The one redirect walker, since no egress handler follows a redirect: a GET to url, then each redirect it answers, at most
+    // maxRedirects of them. Every address, the first included, must pass hopAllowed, or the walk throws HostNotAllowedException
+    // before asking it. A redirect past the limit, or one without a location, throws HttpRequestException carrying that redirect's
+    // status. read gets the first answer that is not a redirect and the address that gave it; the walker disposes every response.
+    public static async Task<T> Follow<T>(HttpClient client, Uri url, Func<Uri, bool> hopAllowed, int maxRedirects, Func<Uri, HttpResponseMessage, Task<T>> read, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentNullException.ThrowIfNull(hopAllowed);
+        ArgumentNullException.ThrowIfNull(read);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRedirects);
+        var asked = url.IsAbsoluteUri ? url.Host : url.OriginalString;
+        for (var hop = 0; ; hop++)
+        {
+            if (!hopAllowed(url))
+            {
+                var host = url.IsAbsoluteUri ? url.IdnHost : string.Empty;
+                throw new HostNotAllowedException(host.Length == 0 ? "(no host)" : host, url.IsAbsoluteUri ? url.Scheme : null);
+            }
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            if (!IsRedirect(response.StatusCode))
+            {
+                return await read(url, response).ConfigureAwait(false);
+            }
+
+            if (hop >= maxRedirects)
+            {
+                throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded, $"More than {maxRedirects} redirects from {asked}.", null, response.StatusCode);
+            }
+
+            url = RedirectTarget(url, response)
+                ?? throw new HttpRequestException(HttpRequestError.InvalidResponse, $"A redirect from {url.Host} names no location.", null, response.StatusCode);
+        }
+    }
+
+    public static bool IsRedirect(HttpStatusCode status)
+        => status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+
+    // Where a redirect leads, resolved from the header's text against the address asked: on Unix a bare "/path" would otherwise
+    // parse as an absolute file URI. Null when the redirect names no location.
+    public static Uri? RedirectTarget(Uri asked, HttpResponseMessage response)
+    {
+        ArgumentNullException.ThrowIfNull(asked);
+        ArgumentNullException.ThrowIfNull(response);
+        return response.Headers.Location is { } location && Uri.TryCreate(asked, location.OriginalString, out var target) ? target : null;
+    }
 
     // Public addresses of a hosted process: the fail-closed fallback.
     public static IEgress PublicOnly { get; } = Standalone(EgressPolicy.Public, EgressHost.Hosted);

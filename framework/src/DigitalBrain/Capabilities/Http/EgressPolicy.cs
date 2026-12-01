@@ -46,7 +46,8 @@ public sealed class EgressPolicy
         return new(EgressReach.FixedHosts, [.. hosts.Select(Exact).Distinct(StringComparer.Ordinal)]);
     }
 
-    // Whether host (as connected to) is one of the fixed hosts.
+    // Whether host (as connected to) is one of the fixed hosts. Exact only, by design: stricter than an allow-list's
+    // HttpHosts.Covers, which also takes "*.example.org", so the two are not merged.
     public bool Lists(string host)
     {
         ArgumentNullException.ThrowIfNull(host);
