@@ -61,6 +61,8 @@ jobs:
           if [ "${{ github.event_name }}" = "release" ]; then
             tag="${GITHUB_REF_NAME}"
           elif [ -n "${RELEASE_TAG}" ]; then
+            # Only master's workflow may publish a release_tag run; a feature-branch dispatch stops here.
+            [ "${GITHUB_REF}" = "refs/heads/master" ] || { echo "::error::release_tag runs are dispatched from master only, not ${GITHUB_REF}"; exit 1; }
             tag="${RELEASE_TAG}"
             gh release view "${tag}" --repo "${{ github.repository }}" > /dev/null || { echo "::error::${tag} is not a release"; exit 1; }
           fi

@@ -183,6 +183,7 @@ public sealed partial class CiWorkflowFacts
 
         Assert.Contains("release_tag:", release, StringComparison.Ordinal);
         Assert.Contains("format('refs/tags/{0}', inputs.release_tag)", package, StringComparison.Ordinal);
+        Assert.Contains("[ \"${GITHUB_REF}\" = \"refs/heads/master\" ] || {", package, StringComparison.Ordinal);
         Assert.Contains("gh release upload \"${TAG}\"", package, StringComparison.Ordinal);
         Assert.DoesNotContain("github.sha", package, StringComparison.Ordinal);
         foreach (var other in new[] { "package-windows", "package-linux", "package-macos", "package-android", "package-ios" })
