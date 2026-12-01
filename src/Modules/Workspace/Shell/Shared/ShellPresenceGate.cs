@@ -6,9 +6,9 @@ namespace IntoChat.OS.Modules.Flutter;
 // calling directly, outside any conversation; an app, an agent (MCP) or no caller at all is refused.
 internal static class ShellPresenceGate
 {
-    public static void RequireDirectPerson(Caller? caller)
+    public static void RequireDirectPerson(Caller? caller, DigitalBrain.BrainId brain)
     {
-        if (caller is not { PersonInPerson: true })
+        if (caller?.IsPersonInPerson(brain) != true)
         {
             throw new UnauthorizedAccessException("Only a signed-in or presence-proved person can answer a confirmation.");
         }

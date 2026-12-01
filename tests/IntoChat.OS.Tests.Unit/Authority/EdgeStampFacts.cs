@@ -43,7 +43,7 @@ public sealed class EdgeStampFacts
         Assert.Same(stamped, os.Callers.Current);
         // It reaches the owner brain for its person, and is refused what only the person directly may do.
         Assert.Equal(AccountSession.DefaultLogin, CallerRules.ActsFor(stamped));
-        Assert.False(stamped.PersonInPerson);
+        Assert.False(stamped.IsPersonInPerson(stamped.Brain));
         Assert.False(CallerRules.IsApp(stamped, out _));
     }
 

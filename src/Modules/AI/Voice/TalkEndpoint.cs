@@ -46,7 +46,7 @@ internal static class TalkEndpoint
 
         http.Response.Headers.CacheControl = "no-store";
         if (AIModule.StampedCaller(http) is not { } caller) { return Results.Unauthorized(); }
-        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
 
         string? rawConversation = null;
         if (http.Request.ContentLength is > 0 || http.Request.HasJsonContentType())
@@ -229,7 +229,7 @@ internal static class TalkEndpoint
             return false;
         }
 
-        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+        if (caller is null || !caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             ticketCallerScope?.Dispose();
             ticketCallerScope = null;

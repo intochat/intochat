@@ -19,11 +19,11 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
     {
         var previous = RequestContext.Get(Key);
         Set(caller is null ? null : Write(caller));
-        // A caller whose standing or agency the edge proved is an edge-verified caller: without the edge scope the edge filter
-        // would read it as a cluster client's and reset what the edge proved.
+        // Only the kernel and an edge of this process enter a caller (EdgeAuthority), so every caller entered here is edge-verified:
+        // without the edge scope the edge filter would read it as a cluster client's and reset what the edge proved.
         IDisposable? scope = caller?.Actor is Actor.Kernel or Actor.Module or Actor.Scheduler
             ? InProcessCallerScope.Enter()
-            : caller is { Inside: true } or { Via: not null } or { Standing: not Standing.None } or { Agency: Agency.OwnerSurface }
+            : caller is not null
                 ? InProcessCallerScope.EnterEdge()
                 : null;
         return new Restore(previous, scope);
@@ -74,15 +74,19 @@ internal sealed class OrleansCallerAmbient : ICallerCarrier
     };
 
     // A call no edge of this process verified carries no standing and only the agency its actor and position allow.
+    // A cluster client's person is not a person an edge of this process saw: never in person, delegated to the client.
     internal static void ForgetAuthority(CallerWire wire)
     {
         ArgumentNullException.ThrowIfNull(wire);
         wire.Standing = (byte)Standing.None;
-        wire.Agency = null;
-        wire.AgencyName = null;
+        var person = wire.Actor == CallerWire.ActorPerson;
+        wire.Agency = person ? CallerWire.AgencyDelegated : null;
+        wire.AgencyName = person ? ClusterClientDelegate : null;
         wire.AgencyOwnerPresentOrigin = false;
         wire.AgencyActs = null;
     }
+
+    internal const string ClusterClientDelegate = "cluster-client";
 
     // A present agency downgraded to a delegation by the neuron that sent the call on, with no owner-present origin.
     internal static void DelegateTo(CallerWire wire, string @delegate)

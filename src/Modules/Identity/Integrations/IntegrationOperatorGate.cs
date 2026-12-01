@@ -13,8 +13,9 @@ internal static class IntegrationOperatorGate
     public static bool Allows(Caller? caller, AuthOptions auth)
     {
         ArgumentNullException.ThrowIfNull(auth);
-        // A person at the authenticated edge themselves: not an agent, an app or a relay for them.
-        if (caller is not { PersonInPerson: true, Actor: Actor.Person person })
+        // A person at the authenticated edge themselves, acting in the brain the edge stamped: not an agent, an app, a relay for
+        // them or a person of another brain. The operator is a deployment role, not a standing in that brain.
+        if (caller is not { Actor: Actor.Person person } || !caller.IsPersonInPerson(caller.Brain))
         {
             return false;
         }

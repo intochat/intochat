@@ -72,7 +72,8 @@ public sealed class EdgeAuthority
 
     /// <summary>
     /// Mints a human person caller authenticated through a cryptographically verified remote sealed brain envelope,
-    /// optionally carrying a cryptographically verified <paramref name="via"/> relay neuron in <paramref name="brain"/>.
+    /// optionally carrying a cryptographically verified <paramref name="via"/> relay neuron in <paramref name="brain"/>. The sender
+    /// brain names the person, so they are never in person here: their agency is delegated to the relay, whatever the position.
     /// </summary>
     public Caller VerifiedRemotePerson(string principal, string account, BrainId brain, NeuronId? via = null, string? conversation = null)
     {
@@ -82,8 +83,12 @@ public sealed class EdgeAuthority
         {
             throw new ArgumentException("Verified remote Via neuron must belong to the authenticated sender brain.", nameof(via));
         }
-        return new(new Actor.Person(principal, account), brain, conversation, via, inside: via is not null, remoteVerified: true);
+        return new(new Actor.Person(principal, account), brain, conversation, via, inside: via is not null, remoteVerified: true,
+            agency: Agency.Delegated.Undeclared(via?.Type ?? RemoteDelegate));
     }
+
+    // The delegate a person the cross-cloud relay verified acts through when no relay neuron is named.
+    private const string RemoteDelegate = "remote";
 
     /// <summary>
     /// Mints a caller for <paramref name="delegate"/>, a declared <see cref="OwnerDelegateAttribute"/>, acting for <paramref name="forPerson"/>

@@ -85,11 +85,14 @@ public sealed record Caller
     };
 
     /// <summary>
-    /// A person, in person: a signed-in person (not an app principal) whose stamped agency is <see cref="Agency.Direct"/>, calling
-    /// outside any model conversation. Stricter than <see cref="HumanPresent"/>: no owner surface, no edge app, no relay. The one
-    /// place to audit what counts as a person acting for themselves.
+    /// A person, in person, in <paramref name="brain"/>: a signed-in person (not an app principal) whose stamped agency is
+    /// <see cref="Agency.Direct"/>, calling outside any model conversation, acting in <paramref name="brain"/> itself. Stricter than
+    /// <see cref="HumanPresent"/>: no owner surface, no edge app, no relay, and never a person of another brain (a person the
+    /// cross-cloud relay verified, or one acting in a brain other than the one the gate guards). It says nothing about standing:
+    /// an owner-only gate also reads <see cref="IsOwnerPresent"/>. The one place to audit what counts as a person acting for themselves.
     /// </summary>
-    public bool PersonInPerson => Actor is Actor.Person { Principal: { Length: > 0 } principal }
+    public bool IsPersonInPerson(BrainId brain) => Brain == brain && !RemoteVerified
+        && Actor is Actor.Person { Principal: { Length: > 0 } principal }
         && !AppPrincipal.IsApp(principal) && Agency is Agency.Direct && Conversation is null;
 
     /// <summary>The brain's owner, present, in person or through a declared owner surface.</summary>

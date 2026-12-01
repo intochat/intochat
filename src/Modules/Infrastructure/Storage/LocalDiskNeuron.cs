@@ -130,15 +130,15 @@ internal sealed class LocalDiskNeuron(
         return await Engine.OpenWrite(plan, ct).ConfigureAwait(true);
     }
 
-    // Which folders of this computer a brain may reach is the person's choice (acting directly, not through an app or an
-    // agent) or the host's (a module or the kernel of this brain). The caller is the one the runtime stamped.
+    // Which folders of this computer a brain may reach is its owner's choice (in person in this brain, not through an app, an
+    // agent or another brain, and not a member it was shared with) or the host's (a module or the kernel of this brain).
     private void RequireRootsChanger()
     {
-        static UnauthorizedAccessException Refused() => new("Only the person of this brain or the host changes the local folders it may reach.");
+        static UnauthorizedAccessException Refused() => new("Only the owner of this brain, in person, or the host changes the local folders it may reach.");
         var caller = RequireSameBrain(Refused);
         var allowed = caller.Actor switch
         {
-            DigitalBrain.Access.Actor.Person => caller.PersonInPerson,
+            DigitalBrain.Access.Actor.Person => caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent,
             DigitalBrain.Access.Actor.Module or DigitalBrain.Access.Actor.Kernel => true,
             _ => false,
         };
