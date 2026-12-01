@@ -48,11 +48,6 @@ public sealed record CliProof(CliProofKind Kind, string Value)
     public const string PresenceVariable = "INTOCHAT_PRESENCE";
     public const string BasicVariable = "INTOCHAT_BASIC";
     public const string SessionVariable = "INTOCHAT_SESSION";
-    public const string BaseVariable = "INTOCHAT_BASE";
-
-    // The proof for the kernel at INTOCHAT_BASE, or the local kernel when it is unset.
-    public static CliProof? From(Func<string, string?> environment)
-        => From(environment, new Uri(environment(BaseVariable) ?? CliOptions.DefaultBase));
 
     public static CliProof? From(Func<string, string?> environment, Uri target)
     {

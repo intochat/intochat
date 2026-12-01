@@ -30,7 +30,7 @@ public sealed class Brain : IDisposable
         static string? Env(string name) => Environment.GetEnvironmentVariable(name);
         _script = script;
         _brain = brain ?? Env("INTOCHAT_BRAIN") ?? "owner";
-        _edge = new NeuronsEdge(address ?? new Uri(Env("INTOCHAT_BASE") ?? CliOptions.DefaultBase), _brain, proof ?? CliProof.From(Env), app: "script." + script);
+        _edge = new NeuronsEdge(address ??= new Uri(Env("INTOCHAT_BASE") ?? CliOptions.DefaultBase), _brain, proof ?? CliProof.From(Env, address), app: "script." + script);
     }
 
     /// <summary>The brain this script is connected to.</summary>
