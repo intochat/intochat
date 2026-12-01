@@ -429,6 +429,7 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
                 {
                     var refreshed = await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true);
                     if (refreshed != BrokerRevocation.Revoked) { return new(Of(refreshed), false); }
+                    await ForgetRefreshAsync(pending).ConfigureAwait(true);
                     refreshRevoked = true;
                 }
 
@@ -441,13 +442,24 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
                 return new(LinearRevocation.NoClient, false);
             }
 
-            return await _api.RevokeAsync(client.Id, client.Secret, access, refresh, CancellationToken.None).ConfigureAwait(true);
+            return await _api.RevokeAsync(client.Id, client.Secret, access, refresh, () => ForgetRefreshAsync(pending), CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             GetLogger().LogWarning(error, "Revoking a Linear grant of {ConnectionKey} failed.", FullKey);
             return new(LinearRevocation.Failed, refreshRevoked);
         }
+    }
+
+    // Persists that a pending grant's refresh token is revoked before its access token is sent, so a kernel that stops in between
+    // never sends the refresh token again on restart (the cloud would answer not_grant_owner and the grant would stop).
+    private async Task ForgetRefreshAsync(PendingRevoke pending)
+    {
+        var index = Array.IndexOf(Snapshot.PendingRevokes, pending);
+        if (index < 0) { return; }
+        PendingRevoke[] revokes = [.. Snapshot.PendingRevokes];
+        revokes[index] = pending with { Refresh = null };
+        await SaveQuietly(Snapshot with { PendingRevokes = revokes }).ConfigureAwait(true);
     }
 
     private static LinearRevocation Of(BrokerRevocation answer) => answer switch

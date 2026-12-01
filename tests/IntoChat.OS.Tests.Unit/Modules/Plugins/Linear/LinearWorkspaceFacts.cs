@@ -312,7 +312,7 @@ public sealed class LinearWorkspaceFacts
         using var linear = new RevokeEndpoint();
         var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
 
-        var outcome = await real.RevokeAsync(PublicClient.ClientId, null, "expired-access", "live-refresh", Ct);
+        var outcome = await real.RevokeAsync(PublicClient.ClientId, null, "expired-access", "live-refresh", NoOp, Ct);
 
         Assert.Equal(new LinearRevokeResult(LinearRevocation.Revoked, RefreshRevoked: true), outcome);
         Assert.Equal(2, linear.Requests.Count);
@@ -348,7 +348,7 @@ public sealed class LinearWorkspaceFacts
         using var linear = new RevokeEndpoint { Refusal = ((System.Net.HttpStatusCode)status, body) };
         var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
 
-        Assert.Equal(LinearRevocation.Failed, (await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", Ct)).Outcome);
+        Assert.Equal(LinearRevocation.Failed, (await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", NoOp, Ct)).Outcome);
         Assert.Single(linear.Requests);
     }
 
@@ -363,7 +363,7 @@ public sealed class LinearWorkspaceFacts
         using var linear = new RevokeEndpoint { Refusal = ((System.Net.HttpStatusCode)status, body) };
         var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
 
-        Assert.Equal(LinearRevocation.Revoked, (await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", Ct)).Outcome);
+        Assert.Equal(LinearRevocation.Revoked, (await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", NoOp, Ct)).Outcome);
         Assert.Equal(2, linear.Requests.Count);
     }
 
@@ -582,6 +582,137 @@ public sealed class LinearWorkspaceFacts
         Assert.Empty(view.RevokeByHand ?? []);
     }
 
+    // Through the real LinearApi: Linear takes the refresh token, the access token fails for now (503); the retry sends the access
+    // token alone and the grant clears.
+    [Fact]
+    public async Task ARealClientRetryAfterTheRefreshTokenWasRevokedSendsOnlyTheAccessToken()
+    {
+        var brain = new BrainId("linear-real-refresh-then-access");
+        var accessTries = 0;
+        using var linear = new RevokeEndpoint
+        {
+            AnswerFor = form => form["token_type_hint"] == "access_token" && ++accessTries == 1
+                ? (System.Net.HttpStatusCode.ServiceUnavailable, "{}")
+                : (System.Net.HttpStatusCode.OK, "{}"),
+        };
+        var api = new FakeLinearApi { RealRevoke = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions())) };
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-live", null, "read write admin", null, "{}"));
+        await os.Get<IConnection>(connId).Disconnect();
+
+        Assert.True((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(1));
+        await os.Idle();
+
+        Assert.Equal(
+            [("refresh-live", "refresh_token"), (ApiKey, "access_token"), (ApiKey, "access_token")],
+            linear.Requests.Select(static r => (r.Form["token"], r.Form["token_type_hint"])).ToArray());
+        var view = await os.Get<ILinearWorkspace>(connId).ReadWorkspace();
+        Assert.False(view.RevokePending);
+        Assert.Empty(view.RevokeByHand ?? []);
+    }
+
+    // The kernel stops between the two revocations (the access-token call never returns). The refresh token was persisted as
+    // revoked first, so the next try sends the access token alone and the grant clears instead of stopping on not_grant_owner.
+    [Fact]
+    public async Task AStopBetweenTheTwoRevocationsNeverResendsTheRefreshToken()
+    {
+        var brain = new BrainId("linear-stop-between");
+        var refreshRevoked = false;
+        var stopOnAccess = false;
+        var broker = new FakeIntegrationCloudBroker
+        {
+            // A cloud that forgets the binding of a token it revoked; the first try fails before anything is revoked.
+            RevokeAnswerFor = request =>
+            {
+                if (request.TokenTypeHint == "refresh_token")
+                {
+                    if (refreshRevoked) { return BrokerRevocation.NotGrantOwner; }
+                    if (!stopOnAccess) { return BrokerRevocation.NotRevoked; }
+                    refreshRevoked = true;
+                    return BrokerRevocation.Revoked;
+                }
+
+                if (stopOnAccess)
+                {
+                    stopOnAccess = false;
+                    throw new OperationCanceledException("the kernel is stopping");
+                }
+
+                return BrokerRevocation.Revoked;
+            },
+        };
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<ILinearWorkspace>(connId).BeginSignIn(Ct);
+        }
+
+        broker.CompleteSignIn(Assert.Single(broker.PendingSignIns), new BrokerTokens(ApiKey, "Bearer", 86400, "refresh-brokered", null, "read write admin"));
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnection>(connId).Disconnect();
+
+        stopOnAccess = true;
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(1));
+        await os.Idle();
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(1));
+        await os.Idle();
+
+        Assert.Equal(
+            [
+                ("linear", "refresh-brokered", "refresh_token"),
+                ("linear", "refresh-brokered", "refresh_token"),
+                ("linear", ApiKey, "access_token"),
+                ("linear", ApiKey, "access_token"),
+            ],
+            broker.RevokedTokens);
+        var view = await os.Get<ILinearWorkspace>(connId).ReadWorkspace();
+        Assert.False(view.RevokePending);
+        Assert.Empty(view.RevokeByHand ?? []);
+    }
+
+    // A broker call that throws (the network, the device link) is not an answer: the grant stays pending, never stopped.
+    [Fact]
+    public async Task ABrokerThatThrowsLeavesTheGrantPending()
+    {
+        var brain = new BrainId("linear-broker-throws");
+        var throws = true;
+        var broker = new FakeIntegrationCloudBroker
+        {
+            RevokeAnswerFor = _ => throws ? throw new HttpRequestException("the cloud is unreachable") : BrokerRevocation.Revoked,
+        };
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<ILinearWorkspace>(connId).BeginSignIn(Ct);
+        }
+
+        broker.CompleteSignIn(Assert.Single(broker.PendingSignIns), new BrokerTokens(ApiKey, "Bearer", 86400, "refresh-brokered", null, "read write admin"));
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnection>(connId).Disconnect();
+
+        var pending = await os.Get<ILinearWorkspace>(connId).ReadWorkspace();
+        Assert.True(pending.RevokePending);
+        Assert.Empty(pending.RevokeByHand ?? []);
+
+        throws = false;
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(1));
+        await os.Idle();
+        Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+        Assert.Empty(api.Revocations);
+    }
+
     // A 401 (the client was not authenticated) leaves the refresh token live: the outcome is Failed, so the caller keeps the grant.
     [Fact]
     public async Task AnUnauthenticatedRevocationIsNotARevocation()
@@ -589,7 +720,7 @@ public sealed class LinearWorkspaceFacts
         using var linear = new RevokeEndpoint(authenticates: false);
         var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
 
-        Assert.Equal(LinearRevocation.Failed, (await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", Ct)).Outcome);
+        Assert.Equal(LinearRevocation.Failed, (await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", NoOp, Ct)).Outcome);
         Assert.Single(linear.Requests);
     }
 
@@ -846,11 +977,16 @@ public sealed class LinearWorkspaceFacts
     // Linear's /oauth/revoke as it answers: 200 when it revoked the token, 401 {"error":"Token not found"} for a token it no longer
     // holds. This one holds the access token gone already and the refresh token live; Refusal, when set, is what it answers
     // instead (an error status and body).
+    private static Task NoOp() => Task.CompletedTask;
+
     private sealed class RevokeEndpoint(bool authenticates = true) : HttpMessageHandler
     {
         public List<(Dictionary<string, string> Form, bool Bearer)> Requests { get; } = [];
 
         public (System.Net.HttpStatusCode Status, string Body)? Refusal { get; set; }
+
+        // When set, answers each request (by its form) before Refusal and the defaults.
+        public Func<Dictionary<string, string>, (System.Net.HttpStatusCode Status, string Body)?>? AnswerFor { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -858,6 +994,7 @@ public sealed class LinearWorkspaceFacts
                 .Select(static pair => pair.Split('='))
                 .ToDictionary(static kv => Uri.UnescapeDataString(kv[0]), static kv => Uri.UnescapeDataString(kv[1]), StringComparer.Ordinal);
             Requests.Add((form, request.Headers.Authorization is not null));
+            if (AnswerFor?.Invoke(form) is { } answered) { return Answer(answered.Status, answered.Body); }
             if (Refusal is { } refusal) { return Answer(refusal.Status, refusal.Body); }
             if (!authenticates || form.GetValueOrDefault("client_id") != PublicClient.ClientId)
             {
@@ -915,11 +1052,11 @@ public sealed class LinearWorkspaceFacts
         // When set, answers each revocation (access, refresh) instead of RevokeFails.
         public Func<string, string?, LinearRevokeResult>? RevokeAnswerFor { get; set; }
 
-        public Task<LinearRevokeResult> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct)
+        public Task<LinearRevokeResult> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, Func<Task> refreshRevoked, CancellationToken ct)
         {
             RevokedWithClient = clientId;
             Revocations.Add((accessToken, refreshToken));
-            if (RealRevoke is { } real) { return real.RevokeAsync(clientId, clientSecret, accessToken, refreshToken, ct); }
+            if (RealRevoke is { } real) { return real.RevokeAsync(clientId, clientSecret, accessToken, refreshToken, refreshRevoked, ct); }
             if (RevokeAnswerFor is { } answer) { return Task.FromResult(answer(accessToken, refreshToken)); }
             return Task.FromResult(RevokeFails ? new LinearRevokeResult(LinearRevocation.Failed, false) : new LinearRevokeResult(LinearRevocation.Revoked, refreshToken is not null));
         }
