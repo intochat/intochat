@@ -5,6 +5,7 @@ using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,7 +19,7 @@ public sealed class CreatorScriptStudioFacts
         var ct = TestContext.Current.CancellationToken;
         var brain = new BrainId("local");
         var buttonPublisher = new NeuronId(brain, "control.button", "app.gallery/control.button");
-        var scriptSubscriber = new NeuronId(brain, "script", "scrum-master");
+        var scriptSubscriber = IScriptCursor.Subscriber(brain.Value, "scrum-master", buttonPublisher);
 
         var held = new FakeHeldSynapses(
         [
@@ -88,7 +89,7 @@ public sealed class CreatorScriptStudioFacts
         public Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
             => Task.CompletedTask;
 
-        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, IReadOnlyCollection<string>? aliases, CancellationToken ct = default)
+        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default)
             => Task.FromResult(new HeldPage(0, 0, 0, 0, false, []));
 
         public Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default)

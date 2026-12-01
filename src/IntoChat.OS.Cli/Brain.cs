@@ -26,9 +26,8 @@ public sealed class Brain : IDisposable
     /// <summary>Connects as the script <paramref name="script"/>: its position in the brain and its grants are kept under that name.</summary>
     public Brain(string script, Uri? address = null, string? brain = null, CliProof? proof = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(script);
+        _script = IScriptCursor.Name(script);
         static string? Env(string name) => Environment.GetEnvironmentVariable(name);
-        _script = script;
         _brain = brain ?? Env("INTOCHAT_BRAIN") ?? "owner";
         _edge = new NeuronsEdge(address ??= new Uri(Env("INTOCHAT_BASE") ?? CliOptions.DefaultBase), _brain, proof ?? CliProof.From(Env, address), app: "script." + script);
     }
@@ -51,26 +50,12 @@ public sealed class Brain : IDisposable
     /// <summary>Every <typeparamref name="T"/> the brain publishes after this script's position, optionally filtered to a single publisher.</summary>
     public async IAsyncEnumerable<BrainEvent<T>> On<T>(NeuronId? from = null, [EnumeratorCancellation] CancellationToken ct = default) where T : Signal
     {
-        var alias = AliasOf(typeof(T));
-        var publisher = from?.ToString();
-        await foreach (var envelope in FollowEnvelopes([alias], publisher, ct))
-        {
-            var signal = (T)RuntimeProtocol.Deserialize(envelope.Payload, typeof(T))!;
-            yield return new BrainEvent<T>(envelope.Sequence, envelope.Publisher, signal);
-        }
+        await foreach (var e in On(from, [typeof(T)], ct)) { yield return new BrainEvent<T>(e.Id, e.Publisher, (T)e.Signal); }
     }
-
-    /// <summary>Every <typeparamref name="T"/> the brain publishes after this script's position, optionally filtered to a single publisher NeuronId string.</summary>
-    public IAsyncEnumerable<BrainEvent<T>> On<T>(string? from, CancellationToken ct = default) where T : Signal
-        => On<T>(ParsePublisher(from), ct);
 
     /// <summary>Multiple signal types in causal journal order on one durable cursor.</summary>
     public IAsyncEnumerable<BrainEvent<Signal>> On(params Type[] signalTypes)
-        => On(from: (NeuronId?)null, signalTypes, ct: default);
-
-    /// <summary>Multiple signal types in causal journal order on one durable cursor, optionally filtered to a single publisher.</summary>
-    public IAsyncEnumerable<BrainEvent<Signal>> On(string? from, Type[] signalTypes, CancellationToken ct = default)
-        => On(ParsePublisher(from), signalTypes, ct);
+        => On(from: null, signalTypes);
 
     /// <summary>Multiple signal types in causal journal order on one durable cursor, optionally filtered to a single publisher.</summary>
     public async IAsyncEnumerable<BrainEvent<Signal>> On(NeuronId? from, Type[] signalTypes, [EnumeratorCancellation] CancellationToken ct = default)
@@ -90,7 +75,8 @@ public sealed class Brain : IDisposable
         var publisher = from?.ToString();
         await foreach (var envelope in FollowEnvelopes(aliases, publisher, ct))
         {
-            var signalType = typesByAlias.GetValueOrDefault(envelope.Type) ?? signalTypes[0];
+            // A subtype's signal carries its own alias; one followed type takes it, several cannot tell which, so it is skipped.
+            if ((typesByAlias.GetValueOrDefault(envelope.Type) ?? (typesByAlias.Count == 1 ? typesByAlias.Values.Single() : null)) is not { } signalType) { continue; }
             var signal = (Signal)RuntimeProtocol.Deserialize(envelope.Payload, signalType)!;
             yield return new BrainEvent<Signal>(envelope.Sequence, envelope.Publisher, signal);
         }
@@ -102,25 +88,12 @@ public sealed class Brain : IDisposable
         where T2 : Signal
         => On(from, [typeof(T1), typeof(T2)], ct);
 
-    /// <summary>Two signal types in causal journal order on one durable cursor, optionally filtered to a single publisher NeuronId string.</summary>
-    public IAsyncEnumerable<BrainEvent<Signal>> On<T1, T2>(string? from, CancellationToken ct = default)
-        where T1 : Signal
-        where T2 : Signal
-        => On(ParsePublisher(from), [typeof(T1), typeof(T2)], ct);
-
     /// <summary>Three signal types in causal journal order on one durable cursor, optionally filtered to a single publisher.</summary>
     public IAsyncEnumerable<BrainEvent<Signal>> On<T1, T2, T3>(NeuronId? from = null, CancellationToken ct = default)
         where T1 : Signal
         where T2 : Signal
         where T3 : Signal
         => On(from, [typeof(T1), typeof(T2), typeof(T3)], ct);
-
-    /// <summary>Three signal types in causal journal order on one durable cursor, optionally filtered to a single publisher NeuronId string.</summary>
-    public IAsyncEnumerable<BrainEvent<Signal>> On<T1, T2, T3>(string? from, CancellationToken ct = default)
-        where T1 : Signal
-        where T2 : Signal
-        where T3 : Signal
-        => On(ParsePublisher(from), [typeof(T1), typeof(T2), typeof(T3)], ct);
 
     private async IAsyncEnumerable<NeuronsEdge.Envelope> FollowEnvelopes(string[] aliases, string? publisher, [EnumeratorCancellation] CancellationToken ct)
     {
@@ -149,14 +122,6 @@ public sealed class Brain : IDisposable
 
     private static string AliasOf(Type type)
         => type.GetCustomAttribute<SignalAttribute>()?.Alias ?? throw new ArgumentException($"{type.Name} is not a [Signal] record.");
-
-    private static NeuronId? ParsePublisher(string? from)
-    {
-        if (string.IsNullOrWhiteSpace(from)) { return null; }
-        return NeuronId.TryParse(from, out var id)
-            ? id
-            : throw new ArgumentException($"'{from}' is not a valid NeuronId.", nameof(from));
-    }
 
     public void Dispose() => _edge.Dispose();
 

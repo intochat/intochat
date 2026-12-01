@@ -83,7 +83,7 @@ Apps can declare their neuron dependencies as `[Slot]` partial properties (for e
 
 ## Script
 
-A script is a small C# file that runs outside the brain as its client: it follows signals with `await foreach` and calls neurons and agents over the kernel's gRPC edge (`Brain` in `src/IntoChat.OS.Cli`). The brain keeps each script's position as a held synapse (`IScriptCursor` over `IHeldSynapses`), and the journal keeps what the script has not read, so a script that stops continues where it left off; an event can come again after a crash, so a script keys its effects by the event. A script acts as the app `script.<name>` and hears and calls only what its person granted it. Examples and how to approve and run them: `examples/scripts/README.md`.
+A script is a small C# file that runs outside the brain as its client: it follows signals with `await foreach` and calls neurons and agents over the kernel's gRPC edge (`Brain` in `src/IntoChat.OS.Cli`). The brain keeps each script's position as a held synapse (`IScriptCursor` over `IHeldSynapses`), one per follow: brain-wide, or from one publisher, and the journal keeps what the script has not read, so a script that stops continues where it left off; an event can come again after a crash, so a script keys its effects by the event. A script acts as the app `script.<name>` and hears and calls only what its person granted it. Examples and how to approve and run them: `examples/scripts/README.md`.
 
 ## Ino
 

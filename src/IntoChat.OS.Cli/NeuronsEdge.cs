@@ -74,11 +74,8 @@ public sealed class NeuronsEdge : IDisposable
     public async Task<byte[]> Call(string contract, string key, string method, byte[] arguments, CancellationToken ct = default)
         => await _invoker.AsyncUnaryCall(CallMethod, null, new CallOptions(_headers, cancellationToken: ct), new NeuronCall(_brain, contract, key, method, arguments));
 
-    // A named script's signals of the given aliases (optionally filtered to one publisher) from where the brain says it stopped (intochat.os.Neurons/Follow).
-    public AsyncServerStreamingCall<Envelope> Follow(string script, string[] aliases, CancellationToken ct = default)
-        => Follow(script, aliases, publisher: null, ct);
-
-    // A named script's signals of the given aliases, optionally filtered to one publisher NeuronId.
+    // A named script's signals of the given aliases, brain-wide or from one publisher, from where the brain says that follow stopped
+    // (intochat.os.Neurons/Follow).
     public AsyncServerStreamingCall<Envelope> Follow(string script, string[] aliases, string? publisher, CancellationToken ct = default)
         => _invoker.AsyncServerStreamingCall(FollowMethod, null, new CallOptions(_headers, cancellationToken: ct), new FollowCall(_brain, script, aliases, publisher));
 

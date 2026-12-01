@@ -5,6 +5,7 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
 using DigitalBrain.Log;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
@@ -171,7 +172,7 @@ internal sealed class DebuggerReadsNeuron(
             var activeSynapses = await held.List(Id.Brain);
             foreach (var synapse in activeSynapses)
             {
-                var scriptName = synapse.Subscriber.Key;
+                var scriptName = IScriptCursor.ScriptOf(synapse.Subscriber);
                 var scriptNodeId = $"script.{scriptName}";
                 var subtitle = $"cursor {synapse.Cursor}/{synapse.StreamHead} · {synapse.Status}";
                 AddNode(new BrainTopologyNode(scriptNodeId, scriptNodeId, BrainTopologyNode.ScriptRole)
