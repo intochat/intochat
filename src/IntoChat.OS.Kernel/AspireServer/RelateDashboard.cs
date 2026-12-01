@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain.Access;
+using DigitalBrain.Brains;
+using DigitalBrain.Runtime.Http;
+using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.RelateDb;
@@ -15,7 +18,8 @@ namespace IntoChat.OS.Kernel.AspireServer;
 
 // RelateDB Studio (/relate/): a local developer tool over the embedded graph store, never a cloud surface.
 // - Mapped only where /orleans/ is (the dashboard condition) and only on a local or local+cloud topology: a cloud host answers 404.
-// - Every route is the brain owner's, in person: no member, guest, Day0 visitor, agent, app, delegate or remote person.
+// - Every route is the kernel owner's, in person, stood by the identity edge (BrainRouteGroups.Decide/Stood): no member, guest,
+//   Day0 visitor, agent, app, delegate, remote person or owner of another brain on the kernel.
 // - Read-only by default: the engine plans each statement and a non-read is refused unless AllowWritesKey is set (off by default).
 // - Isolation: the store is the host's IRelateGraph. Until it is per brain (OS-71, OWED.md) the studio stays local and owner-only.
 public static class RelateDashboard
@@ -66,6 +70,12 @@ public static class RelateDashboard
             && !GuestSurface.Is(caller)
             && !caller.Brain.Value.StartsWith(GuestSurface.BrainPrefix, StringComparison.Ordinal);
 
+    // The brain the kernel's own owner signs in to (OwnerBootstrap): the synthetic Open owner, presence-proved, and the Basic operator.
+    internal static readonly string KernelOwnerBrain = BrainScope.Create(AccountSession.DefaultLogin, AccountSession.DefaultLogin).Id;
+
+    private static IResult OwnerPresenceRequired()
+        => Results.Json(new { error = "owner presence required" }, statusCode: StatusCodes.Status403Forbidden);
+
     internal static void MapRelateEndpoints(IEndpointRouteBuilder endpoints, bool allowWrites = false, TimeSpan? timeout = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -82,8 +92,21 @@ public static class RelateDashboard
                 headers["Referrer-Policy"] = "same-origin";
                 var caller = http.RequestServices.GetService<ICallerAmbient>()?.Current;
                 if (caller is null) { return Results.Unauthorized(); }
-                if (!IsOwnerInPerson(caller)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-                return await next(context).ConfigureAwait(false);
+                // Standing is never computed here: the identity edge decides membership (Decide) and stands the caller (Stood).
+                var brain = caller.Brain.Value;
+                if (await BrainRouteGroups.Decide(http, brain).ConfigureAwait(false) is { } denied)
+                {
+                    return denied is IStatusCodeHttpResult { StatusCode: StatusCodes.Status401Unauthorized } ? denied : OwnerPresenceRequired();
+                }
+                var stood = BrainRouteGroups.Stood(http, brain);
+                if (!IsOwnerInPerson(stood)) { return OwnerPresenceRequired(); }
+                // The store is one per kernel home, shared by every brain on it: until it is per brain (OS-71) only the kernel's
+                // own owner brain may open it, never a self-registered owner of another brain on the same kernel.
+                if (!string.Equals(brain, KernelOwnerBrain, StringComparison.Ordinal)) { return OwnerPresenceRequired(); }
+                using (http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(stood!))
+                {
+                    return await next(context).ConfigureAwait(false);
+                }
             });
 
         group.MapGet("/", (HttpContext http) =>

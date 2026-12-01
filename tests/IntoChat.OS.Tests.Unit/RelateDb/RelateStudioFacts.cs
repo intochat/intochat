@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Testing;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel.AspireServer;
@@ -22,10 +24,20 @@ namespace IntoChat.OS.Tests.Unit.RelateDb;
 // same-origin JSON only, bounded, and never logging statements.
 public sealed class RelateStudioFacts
 {
-    private static readonly BrainId Brain = new("local");
+    // The kernel owner's brain; callers arrive as the edge mints them, unstood, and the studio's filter stands them (Decide/Stood)
+    // against Members, the membership the identity edge would read.
+    private static readonly BrainId Brain = new(RelateDashboard.KernelOwnerBrain);
     private static EdgeAuthority Edge => IntoChat.OS.Tests.TestEdge.Authority;
     private static Actor.Person Ann => new("ann", "ann");
-    private static Caller Owner => TestCallers.Stand(Edge.Person("ann", "ann", Brain), Standing.Owner);
+    private static Caller Owner => Edge.Person("ann", "ann", Brain);
+
+    private static readonly Member[] Members =
+    [
+        new() { PrincipalId = "ann", AccountId = "ann", BrainId = RelateDashboard.KernelOwnerBrain, Role = MemberRole.Owner, DisplayName = "m", JoinedAt = DateTimeOffset.UnixEpoch },
+        new() { PrincipalId = "bob", AccountId = "bob", BrainId = RelateDashboard.KernelOwnerBrain, Role = MemberRole.Member, DisplayName = "m", JoinedAt = DateTimeOffset.UnixEpoch },
+        new() { PrincipalId = "alice", AccountId = "alice", BrainId = "alice-brain", Role = MemberRole.Owner, DisplayName = "m", JoinedAt = DateTimeOffset.UnixEpoch },
+        new() { PrincipalId = "try-0123", AccountId = "try-0123", BrainId = "try-0123", Role = MemberRole.Owner, DisplayName = "m", JoinedAt = DateTimeOffset.UnixEpoch },
+    ];
 
     [OwnerDelegate("test.relate")]
     private sealed class TestDelegate;
@@ -82,13 +94,37 @@ public sealed class RelateStudioFacts
     }
 
     public static TheoryData<string> RefusedCallers => new(
-        "member", "guest", "day0-visitor", "agent", "app", "edge-app", "delegated", "relayed", "remote", "in-conversation", "other-brain-owner");
+        "member", "guest", "day0-visitor", "agent", "app", "delegated", "relayed", "remote", "in-conversation",
+        "owner-of-another-brain", "person-not-a-member", "owner-acting-in-another-brain");
 
+    // Each as the edge mints it, before standing: the filter's Decide/Stood proves what standing it has.
     private static Caller RefusedCaller(string kind) => kind switch
+    {
+        "member" => Edge.Person("bob", "bob", Brain),
+        "guest" => Edge.Guest("ann", "ann", Brain),
+        // A Day0 ephemeral visitor owns its own try- brain, and is still refused.
+        "day0-visitor" => Edge.Person("try-0123", "try-0123", new BrainId("try-0123")),
+        "agent" => Edge.Agent(Ann, Brain),
+        "app" => Edge.App("cli", Ann, Brain),
+        "delegated" => Edge.OnBehalfOf(Ann, Brain, typeof(TestDelegate)),
+        "relayed" => Edge.RelayedPerson("ann", "ann", Brain),
+        "remote" => Edge.VerifiedRemotePerson("ann", "ann", Brain),
+        "in-conversation" => Edge.Person("ann", "ann", Brain, conversation: "c-1"),
+        // A self-registered owner of their own brain on the same kernel: the store is shared, so the studio is not theirs.
+        "owner-of-another-brain" => Edge.Person("alice", "alice", new BrainId("alice-brain")),
+        "person-not-a-member" => Edge.Person("carol", "carol", Brain),
+        "owner-acting-in-another-brain" => Edge.ActingIn(Owner, new BrainId("alice-brain")),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    public static TheoryData<string> PreStoodCallers => new(
+        "member", "guest", "day0-visitor", "agent", "app", "edge-app", "delegated", "relayed", "remote", "in-conversation");
+
+    // The predicate alone, over callers already stood as the edge would stand them.
+    private static Caller PreStood(string kind) => kind switch
     {
         "member" => TestCallers.Stand(Edge.Person("bob", "bob", Brain), Standing.Member),
         "guest" => TestCallers.Stand(Edge.Guest("ann", "ann", Brain), Standing.Owner),
-        // A Day0 ephemeral visitor owns its own try- brain, and is still refused.
         "day0-visitor" => TestCallers.Stand(Edge.Person("try-0123", "try-0123", new BrainId("try-0123")), Standing.Owner),
         "agent" => TestCallers.Stand(Edge.Agent(Ann, Brain), Standing.Owner),
         "app" => TestCallers.Stand(Edge.App("cli", Ann, Brain), Standing.Owner),
@@ -97,10 +133,30 @@ public sealed class RelateStudioFacts
         "relayed" => TestCallers.Stand(Edge.RelayedPerson("ann", "ann", Brain), Standing.Owner),
         "remote" => TestCallers.Stand(Edge.VerifiedRemotePerson("ann", "ann", Brain), Standing.Owner),
         "in-conversation" => TestCallers.Stand(Edge.Person("ann", "ann", Brain, conversation: "c-1"), Standing.Owner),
-        // The owner of one brain acting in another is not that brain's owner.
-        "other-brain-owner" => Edge.ActingIn(Owner, new BrainId("other")),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
+
+    [Theory]
+    [MemberData(nameof(PreStoodCallers))]
+    public void Only_a_stood_owner_in_person_passes_the_predicate(string kind)
+    {
+        Assert.True(RelateDashboard.IsOwnerInPerson(TestCallers.Stand(Owner, Standing.Owner)));
+        Assert.False(RelateDashboard.IsOwnerInPerson(Owner));
+        Assert.False(RelateDashboard.IsOwnerInPerson(PreStood(kind)));
+    }
+
+    [Fact]
+    public async Task A_caller_carrying_owner_standing_of_its_own_is_restood_by_the_edge()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var graph = new RelateGraphService();
+        // bob claims Owner; the edge reads his membership and stands him as the member he is.
+        await using var host = await StudioHost.StartAsync(graph, TestCallers.Stand(Edge.Person("bob", "bob", Brain), Standing.Owner), ct: ct);
+
+        var response = await host.Client.GetAsync(RelateDashboard.TrailingPath, ct);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains("owner presence required", await response.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+    }
 
     [Theory]
     [MemberData(nameof(RefusedCallers))]
@@ -377,6 +433,8 @@ public sealed class RelateStudioFacts
             var builder = WebApplication.CreateBuilder();
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Services.AddSingleton<ICallerAmbient>(new FixedCaller(caller));
+            builder.Services.AddSingleton(Edge);
+            builder.Services.AddSingleton<IBrainAccess>(new FixedMembers());
             builder.Services.AddSingleton(graph);
             if (topology is not null)
             {
@@ -409,6 +467,13 @@ public sealed class RelateStudioFacts
             await _app.StopAsync();
             await _app.DisposeAsync();
         }
+    }
+
+    // The membership the identity edge would read: one row per principal and brain in Members.
+    private sealed class FixedMembers : IBrainAccess
+    {
+        public ValueTask<Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(Members.FirstOrDefault(m => m.PrincipalId == principalId && m.BrainId == brainId));
     }
 
     private sealed class FixedCaller(Caller? caller) : ICallerAmbient
