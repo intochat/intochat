@@ -23,19 +23,19 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         const string Source = "b1/probe.counter/held";
         var reader = NeuronId.Parse("b1/held.reader/pin");
         await silo.Get<ICounter>(Source).Add(1);
-        await Held.Hold(reader, ["probe.counted"], 0, ct);
+        await Held.Hold(reader, ["probe.counted"], 0, null, ct);
         for (var i = 0; i < 6; i++) { await silo.Get<ICounter>(Source).Add(1); }
         await RuntimeTestHooks.ForceCheckpoint(silo.Services, "b1", ct);
 
-        var unread = await Held.Read(reader, 0, 100, ct);
+        var unread = await Held.Read(reader, 0, 100, null, ct);
         Assert.False(unread.Trimmed);
         Assert.Equal(6, unread.Signals.Count);
         Assert.All(unread.Signals, signal => Assert.Equal(Source, signal.Publisher.ToString()));
 
-        await Held.Advance(reader, unread.Read, ct);
+        await Held.Advance(reader, unread.Read, null, ct);
         for (var i = 0; i < 3; i++) { await silo.Get<ICounter>(Source).Add(1); }
         await RuntimeTestHooks.ForceCheckpoint(silo.Services, "b1", ct);
-        var next = await Held.Read(reader, 0, 100, ct);
+        var next = await Held.Read(reader, 0, 100, null, ct);
         var journal = silo.Services.GetRequiredService<IBrainJournalWriter>();
         Assert.False(next.Trimmed);
         Assert.Equal(3, next.Signals.Count);
@@ -53,12 +53,12 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var stopped = NeuronId.Parse("b7/held.reader/stopped");
         await silo.Get<ICounter>("b6/probe.counter/quiet").Add(1);
         await silo.Get<ICounter>("b7/probe.counter/quiet").Add(1);
-        await Held.Hold(live, ["probe.counted"], 0, ct);
-        await Held.Hold(stopped, ["probe.counted"], 0, ct);
+        await Held.Hold(live, ["probe.counted"], 0, null, ct);
+        await Held.Hold(stopped, ["probe.counted"], 0, null, ct);
         var until = DateTime.UtcNow + HeldRetentionSilo.StaleCursorAfter * 1.5;
         while (DateTime.UtcNow < until)
         {
-            Assert.Empty((await Held.Read(live, 0, 100, ct)).Signals);
+            Assert.Empty((await Held.Read(live, 0, 100, null, ct)).Signals);
             await Task.Delay(250, ct);
         }
 
@@ -67,8 +67,8 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
             for (var i = 0; i < 6; i++) { await silo.Get<ICounter>($"{brain}/probe.counter/quiet").Add(1); }
             await RuntimeTestHooks.ForceCheckpoint(silo.Services, brain, ct);
         }
-        var kept = await Held.Read(live, 0, 100, ct);
-        var lost = await Held.Read(stopped, 0, 100, ct);
+        var kept = await Held.Read(live, 0, 100, null, ct);
+        var lost = await Held.Read(stopped, 0, 100, null, ct);
         Assert.False(kept.Trimmed);
         Assert.Equal(6, kept.Signals.Count);
         Assert.True(lost.Trimmed);
@@ -82,12 +82,12 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var ct = TestContext.Current.CancellationToken;
         var admitted = NeuronId.Parse("b2/held.reader/ok-guarded");
         var refused = NeuronId.Parse("b2/held.reader/no-guarded");
-        await Held.Hold(admitted, ["probe.counted"], 0, ct);
-        await Held.Hold(refused, ["probe.counted"], 0, ct);
+        await Held.Hold(admitted, ["probe.counted"], 0, null, ct);
+        await Held.Hold(refused, ["probe.counted"], 0, null, ct);
         await silo.Get<IGuarded>("b2/probe.guarded/held").Add(1);
 
-        Assert.Single((await Held.Read(admitted, 0, 100, ct)).Signals);
-        Assert.Empty((await Held.Read(refused, 0, 100, ct)).Signals);
+        Assert.Single((await Held.Read(admitted, 0, 100, null, ct)).Signals);
+        Assert.Empty((await Held.Read(refused, 0, 100, null, ct)).Signals);
     }
 
     // The access gate is asked whether the reading caller may hear each publisher; a refused one is passed over and the page
@@ -98,16 +98,16 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
         var reader = NeuronId.Parse("b5/held.reader/gate");
-        await Held.Hold(reader, ["probe.counted"], 0, ct);
+        await Held.Hold(reader, ["probe.counted"], 0, null, ct);
         await silo.Get<ICounter>($"b5/probe.counter/{RefuseHearing.Key}").Add(1);
         await silo.Get<ICounter>("b5/probe.counter/loud").Add(1);
         await silo.Get<ICounter>($"b5/probe.counter/{RefuseHearing.Key}").Add(1);
 
-        var page = await Held.Read(reader, 0, 100, ct);
+        var page = await Held.Read(reader, 0, 100, null, ct);
         var heard = Assert.Single(page.Signals);
         Assert.Equal("b5/probe.counter/loud", heard.Publisher.ToString());
         Assert.True(page.Read > heard.Position);
-        Assert.Empty((await Held.Read(reader, page.Read, 100, ct)).Signals);
+        Assert.Empty((await Held.Read(reader, page.Read, 100, null, ct)).Signals);
     }
 
     // A synapse on a signal type hears its subtypes too: the one alias rule of every subscription (Subscription.Wants).
@@ -118,12 +118,12 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var ct = TestContext.Current.CancellationToken;
         var reader = NeuronId.Parse("b8/held.reader/types");
         await silo.Get<ICounter>("b8/probe.counter/types").Add(1);
-        await Held.Hold(reader, ["probe.held.base"], 0, ct);
+        await Held.Hold(reader, ["probe.held.base"], 0, null, ct);
         var journal = silo.Services.GetRequiredService<IBrainJournalWriter>();
         await journal.Append("b8", null, "b8/probe.counter/types", [new JournalSignalWrite("probe.held.derived", Encoding.UTF8.GetBytes("""{"value":7}"""))], ct);
         await silo.Get<ICounter>("b8/probe.counter/types").Add(1);
 
-        var heard = Assert.Single((await Held.Read(reader, 0, 100, ct)).Signals);
+        var heard = Assert.Single((await Held.Read(reader, 0, 100, null, ct)).Signals);
         Assert.Equal("probe.held.derived", heard.Alias);
     }
 
@@ -136,23 +136,23 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var ct = TestContext.Current.CancellationToken;
         var reader = NeuronId.Parse("b9/held.reader/race");
         var held = silo.Services.GetRequiredService<HeldSynapses>();
-        await Held.Hold(reader, ["probe.counted"], 0, ct);
+        await Held.Hold(reader, ["probe.counted"], 0, null, ct);
         for (var i = 0; i < 4; i++) { await silo.Get<ICounter>("b9/probe.counter/race").Add(1); }
-        var positions = (await Held.Read(reader, 0, 100, ct)).Signals.Select(signal => signal.Position).ToArray();
+        var positions = (await Held.Read(reader, 0, 100, null, ct)).Signals.Select(signal => signal.Position).ToArray();
         var retries = held.Retries;
         var raced = false;
         held.BeforeWrite = async subscriber =>
         {
             if (subscriber != reader || raced) { return; }
             raced = true;
-            await Held.Advance(reader, positions[3], ct);
+            await Held.Advance(reader, positions[3], null, ct);
         };
-        try { await Held.Advance(reader, positions[1], ct); }
+        try { await Held.Advance(reader, positions[1], null, ct); }
         finally { held.BeforeWrite = null; }
 
         Assert.True(raced);
         Assert.Equal(retries + 1, held.Retries);
-        Assert.Equal(positions[3], (await Held.Read(reader, 0, 100, ct)).Cursor);
+        Assert.Equal(positions[3], (await Held.Read(reader, 0, 100, null, ct)).Cursor);
     }
 
     [Fact]
@@ -161,36 +161,37 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
         var reader = NeuronId.Parse("b3/held.reader/wake");
-        await Held.Hold(reader, ["probe.counted"], 0, ct);
-        var read = (await Held.Read(reader, 0, 100, ct)).Read;
+        await Held.Hold(reader, ["probe.counted"], 0, null, ct);
+        var read = (await Held.Read(reader, 0, 100, null, ct)).Read;
         var waiting = Held.Arrival(reader, read, TimeSpan.FromMinutes(1), ct);
         await silo.Get<ICounter>("b3/probe.counter/wake").Add(1);
         await waiting.WaitAsync(TimeSpan.FromSeconds(10), ct);
-        Assert.Single((await Held.Read(reader, read, 100, ct)).Signals);
+        Assert.Single((await Held.Read(reader, read, 100, null, ct)).Signals);
     }
 
+    // Holding again replaces the synapse's aliases: a dropped alias neither reads nor wakes a waiting reader.
     [Fact]
-    public async Task Holding_a_second_alias_on_the_same_subscriber_unions_instead_of_overwriting_and_preserves_causal_order()
+    public async Task Holding_again_replaces_the_aliases_and_a_dropped_alias_no_longer_wakes_the_reader()
     {
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
-        var reader = NeuronId.Parse("b10/held.reader/multi");
-        const string source = "b10/probe.counter/multi";
-        await silo.Get<ICounter>(source).Add(1);
+        var reader = NeuronId.Parse("b10/held.reader/exact");
+        const string Source = "b10/probe.counter/exact";
+        await silo.Get<ICounter>(Source).Add(1);
+        await Held.Hold(reader, ["probe.counted", "probe.held.base"], 0, null, ct);
+        await Held.Hold(reader, ["probe.held.base"], 0, null, ct);
+        var read = (await Held.Read(reader, 0, 100, null, ct)).Read;
 
-        await Held.Hold(reader, ["probe.counted"], 0, ct);
-        await Held.Hold(reader, ["probe.held.base"], 0, ct);
-
+        var waiting = Held.Arrival(reader, read, TimeSpan.FromMinutes(1), ct);
+        await silo.Get<ICounter>(Source).Add(1);
+        await Task.Delay(TimeSpan.FromSeconds(2), ct);
+        Assert.False(waiting.IsCompleted);
         var journal = silo.Services.GetRequiredService<IBrainJournalWriter>();
-        await silo.Get<ICounter>(source).Add(1);
-        await journal.Append("b10", null, source, [new JournalSignalWrite("probe.held.base", Encoding.UTF8.GetBytes("""{"value":42}"""))], ct);
-        await silo.Get<ICounter>(source).Add(1);
+        await journal.Append("b10", null, Source, [new JournalSignalWrite("probe.held.base", Encoding.UTF8.GetBytes("""{"value":42}"""))], ct);
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), ct);
 
-        var all = await Held.Read(reader, 0, 100, ct);
-        Assert.Equal(["probe.counted", "probe.held.base", "probe.counted"], all.Signals.Select(s => s.Alias).ToArray());
-
-        var onlyBase = await Held.Read(reader, 0, 100, source: null, aliases: ["probe.held.base"], ct);
-        Assert.Equal(["probe.held.base"], onlyBase.Signals.Select(s => s.Alias).ToArray());
+        var page = await Held.Read(reader, read, 100, null, ct);
+        Assert.Equal(["probe.held.base"], page.Signals.Select(signal => signal.Alias).ToArray());
     }
 
     [Fact]
@@ -204,45 +205,47 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         await silo.Get<ICounter>(wanted.ToString()).Add(1);
         await silo.Get<ICounter>(other.ToString()).Add(1);
 
-        await Held.Hold(reader, ["probe.counted"], 0, source: wanted, ct);
+        await Held.Hold(reader, ["probe.counted"], 0, wanted, ct);
 
         await silo.Get<ICounter>(other.ToString()).Add(1);
         await silo.Get<ICounter>(wanted.ToString()).Add(1);
         await silo.Get<ICounter>(other.ToString()).Add(1);
 
-        var page = await Held.Read(reader, 0, 100, source: wanted, aliases: ["probe.counted"], ct);
+        var page = await Held.Read(reader, 0, 100, wanted, ct);
         var signal = Assert.Single(page.Signals);
         Assert.Equal(wanted, signal.Publisher);
     }
 
-    // One script follows a signal type brain-wide and from one publisher. The filtered follower acknowledging its signals must not
-    // move the unfiltered follower past signals it has not handled: after a reconnect each still receives every signal it follows.
+    // One script follows a signal type brain-wide and from one publisher. Each follow is its own subscriber (as IScriptCursor keys
+    // them), so the filtered follower acknowledging its signals never moves the unfiltered one past signals it has not handled:
+    // after a reconnect each still receives every signal it follows. A source-scoped read never falls back to the brain-wide cursor.
     [Fact]
     public async Task A_brain_wide_and_a_source_filtered_follower_of_one_script_each_receive_every_signal_across_a_reconnect()
     {
         using var platform = TestStamp.Kernel();
         var ct = TestContext.Current.CancellationToken;
-        var script = NeuronId.Parse("b12/script/both");
         var wanted = NeuronId.Parse("b12/probe.counter/wanted");
         var other = NeuronId.Parse("b12/probe.counter/other");
+        var wide = NeuronId.Parse("b12/script/both");
+        var filtered = NeuronId.Parse($"b12/script/both@{wanted}");
         await silo.Get<ICounter>(wanted.ToString()).Add(1);
         await silo.Get<ICounter>(other.ToString()).Add(1);
-        await Held.Hold(script, ["probe.counted"], 0, source: null, ct);
-        await Held.Hold(script, ["probe.counted"], 0, source: wanted, ct);
+        await Held.Hold(wide, ["probe.counted"], 0, null, ct);
+        await Held.Hold(filtered, ["probe.counted"], 0, wanted, ct);
 
         await silo.Get<ICounter>(wanted.ToString()).Add(1);
         await silo.Get<ICounter>(other.ToString()).Add(1);
         await silo.Get<ICounter>(wanted.ToString()).Add(1);
 
-        var filtered = await Held.Read(script, 0, 100, source: wanted, aliases: null, ct);
-        Assert.Equal(2, filtered.Signals.Count);
-        await Held.Advance(script, filtered.Signals[^1].Position, source: wanted, ct);
+        var fromWanted = await Held.Read(filtered, 0, 100, wanted, ct);
+        Assert.Equal(2, fromWanted.Signals.Count);
+        Assert.All(fromWanted.Signals, signal => Assert.Equal(wanted, signal.Publisher));
+        await Held.Advance(filtered, fromWanted.Signals[^1].Position, wanted, ct);
 
         // Reconnect: each follower reads again from the cursor the brain kept for it.
-        var wide = await Held.Read(script, 0, 100, source: null, aliases: null, ct);
-        Assert.Equal(3, wide.Signals.Count);
-        var again = await Held.Read(script, 0, 100, source: wanted, aliases: null, ct);
-        Assert.Empty(again.Signals);
+        Assert.Equal(3, (await Held.Read(wide, 0, 100, null, ct)).Signals.Count);
+        Assert.Empty((await Held.Read(filtered, 0, 100, wanted, ct)).Signals);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Held.Read(wide, 0, 100, wanted, ct));
     }
 }
 

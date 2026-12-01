@@ -117,7 +117,8 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         }
     }
 
-    // A named script's signals: the brain-wide synapse the brain holds for it (IHeldSynapses), after the position it acknowledged.
+    // A named script's signals: the synapse the brain holds for this follow (IHeldSynapses), brain-wide or from one publisher, after
+    // the position it acknowledged.
     // The journal is the buffer and the synapse pins it: the stream waits on the client (gRPC flow control) instead of dropping,
     // and a reconnect continues from the cursor. Opening goes through the gate, so a script the person has not granted its cursor
     // is refused before any signal; the synapse hears a publisher only when its AdmitSynapse and the gate admit the script.
@@ -127,27 +128,18 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
         if (string.IsNullOrWhiteSpace(request.Script) || request.SignalAliases.Count == 0)
         { throw new RpcException(new Status(StatusCode.InvalidArgument, "Name the script and at least one signal alias.")); }
-        DigitalBrain.NeuronId? source = null;
-        if (!string.IsNullOrWhiteSpace(request.Publisher))
-        {
-            if (!DigitalBrain.NeuronId.TryParse(request.Publisher, out var parsed))
-            {
-                throw new RpcException(new Status(StatusCode.InvalidArgument, $"'{request.Publisher}' is not a valid NeuronId."));
-            }
-            source = parsed;
-        }
         var ct = context.CancellationToken;
-        var subscriber = IScriptCursor.Subscriber(request.BrainId, request.Script);
         try
         {
-            var wantedAliases = request.SignalAliases.ToArray();
-            var aliases = JsonSerializer.Serialize(new { aliases = wantedAliases, from = source?.ToString() });
+            var source = IScriptCursor.Publisher(request.Publisher);
+            var subscriber = IScriptCursor.Subscriber(request.BrainId, request.Script, source);
+            var aliases = JsonSerializer.Serialize(new { aliases = request.SignalAliases.ToArray(), from = source?.ToString() });
             await surface.Call(typeof(IScriptCursor).FullName!, IScriptCursor.Key(request.BrainId, request.Script), nameof(IScriptCursor.Open), aliases, ct);
             var held = services.GetRequiredService<IHeldSynapses>();
             long read = 0, sent = 0;
             while (true)
             {
-                var page = await held.Read(subscriber, read, FollowPage, source, wantedAliases, ct);
+                var page = await held.Read(subscriber, read, FollowPage, source, ct);
                 if (page.Trimmed) { throw new RpcException(new Status(StatusCode.DataLoss, $"The signals after {page.From} were trimmed; the journal holds from {page.Floor}.")); }
                 foreach (var signal in page.Signals)
                 {
