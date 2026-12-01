@@ -366,10 +366,12 @@ public sealed class PresenceFacts
 
         using (TraceContext.Enter(trace))
         {
-            await runtime.Get<IPresenceWorker>(new NeuronId(runtime.Brain, PresenceWorker.Alias, "worker")).Work();
             var conversation = await StartListeningTurn(runtime, "main");
             try
             {
+                await Eventually(runtime, presence => presence.TraceId == trace.TraceId);
+                await runtime.Get<IPresenceWorker>(new NeuronId(runtime.Brain, PresenceWorker.Alias, "worker")).Work();
+                await conversation.Stop();
                 var presence = await Eventually(runtime, presence => presence.NeuronKind == PresenceWorker.Alias);
                 Assert.Equal(trace.TraceId, presence.TraceId);
             }
