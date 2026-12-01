@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -670,6 +671,61 @@ public sealed class SettingsControlsFacts
             Assert.Contains(Refusal, models.View.GetRawText(), StringComparison.Ordinal);
         }
         finally { RecordingDeviceLink.Reset(); }
+    }
+
+    // #698: listing the enrolled devices is the owner's read in person. Opening Devices (the owner's own navigation) and Refresh
+    // devices (their own press) read it; a re-sync inside a reaction (a sub-screen's navigation) is refused the list and keeps the
+    // rows it last read, so the Devices screen still shows the enrolled devices after a refresh.
+    [Fact]
+    public async Task TheDevicesScreenStillShowsTheEnrolledDevicesAfterARefresh()
+    {
+        RecordingEnrollment.Lists = 0;
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyKey] = IntoChat.OS.Host.Configuration.IntoChatOSNames.TopologyCloud })
+            .Build();
+        var services = new ServiceCollection().AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(configuration);
+        await using var provider = services.BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog().Register<RecordingEnrollment>();
+        var settings = await Settings(os, "general", "devices");
+
+        Assert.Contains("Ada", (await settings.ReadChildViewAsync("devices", Brain)).View.GetRawText(), StringComparison.Ordinal);
+        var listed = RecordingEnrollment.Lists;
+        Assert.True(listed > 0);
+
+        // A sub-screen's own navigation re-syncs Devices from a reaction: the list is refused there, and the rows stay.
+        await Send(settings, "devices", new SettingsNavigate("devices"));
+        Assert.Contains("Ada", (await settings.ReadChildViewAsync("devices", Brain)).View.GetRawText(), StringComparison.Ordinal);
+
+        // Refresh devices is the owner's own press: the list is read again.
+        await Send(settings, "devices", new SettingsRefreshDevices());
+        Assert.True(RecordingEnrollment.Lists > listed);
+        Assert.Contains("Ada", (await settings.ReadChildViewAsync("devices", Brain)).View.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Neuron("devices.enrollment"), StatelessNeuron]
+    private sealed class RecordingEnrollment : Neuron, IntoChat.OS.Modules.Devices.IDeviceEnrollment
+    {
+        public static int Lists { get; set; }
+
+        // The enrollment neuron's own rule (DeviceEnrollmentNeuron): the brain's owner present in this brain.
+        private void RequireOwnerPresent()
+        {
+            if (Context.Caller is not { Actor: DigitalBrain.Access.Actor.Person } caller || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
+            {
+                throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage its devices.");
+            }
+        }
+
+        public Task<Code> Mint() { RequireOwnerPresent(); return Task.FromResult(Code.New()); }
+        public Task<IntoChat.OS.Modules.Devices.EnrolledDevice[]> List()
+        {
+            RequireOwnerPresent();
+            Lists++;
+            return Task.FromResult<IntoChat.OS.Modules.Devices.EnrolledDevice[]>([new("pc-ada", "Ada's PC", "thumb", DateTimeOffset.UnixEpoch)]);
+        }
+        public Task Revoke(string machineId) { RequireOwnerPresent(); return Task.CompletedTask; }
+        public Task<IntoChat.OS.Modules.Devices.EnrollmentOutcome> Redeem(string codeHash, string machineId, string keyThumbprint, string machineName) => throw new NotSupportedException();
+        public Task<bool> IsLive(string machineId, string keyThumbprint) => Task.FromResult(true);
     }
 
     private sealed class TestClientEngineeringConsent : IClientEngineeringConsent

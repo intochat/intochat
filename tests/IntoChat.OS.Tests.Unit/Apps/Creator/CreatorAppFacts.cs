@@ -358,6 +358,56 @@ public sealed class CreatorAppFacts
         => new($"local/flow.build/{alias}", BuildFlow.Alias, $"Build {alias}", "owner", $"trace-{alias}", FlowStatus.Running,
             ["author", "draft", "verify", "deploy", "install"], done, "draft", null, null, null, 0.2, [], [], null, T0, null, null, Subject: done.Length > 0 ? alias : null);
 
+    // #698: answering a gated promotion is the owner's act in person. The inspector's Approve/Reject buttons are commands to Creator
+    // itself (its own call, and Creator is an owner surface), so the owner's press reaches the confirmations inbox present. A member,
+    // a delegated caller or a reaction pressing them is refused by the inbox; the question stays open and Creator says so.
+    [Fact]
+    public async Task OnlyTheOwnerInPersonApprovesOrRejectsInCreator()
+    {
+        await using var os = FakeOs();
+        os.Register<DigitalBrain.Confirmation.ConfirmationsNeuron>();
+        var brain = new BrainId("local");
+        var owner = TestCallers.Stand(os.Edge.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner);
+        var requests = os.Get<DigitalBrain.Confirmation.IConfirmationRequests>(DigitalBrain.Confirmation.IConfirmationRequests.Of(brain));
+        using (os.Edge.Enter(owner))
+        {
+            Assert.Null(await requests.Request(new DigitalBrain.Confirmation.ConfirmationPlan("promote-1", DigitalBrain.Confirmation.ConfirmationAction.Delete, true, "Promote", "Body", "Yes", "No", "Target")));
+            Assert.Null(await requests.Request(new DigitalBrain.Confirmation.ConfirmationPlan("promote-2", DigitalBrain.Confirmation.ConfirmationAction.Delete, true, "Promote", "Body", "Yes", "No", "Target")));
+        }
+        var creator = await os.Install<CreatorApp>();
+
+        DigitalBrain.Access.Caller[] refused =
+        [
+            TestCallers.Stand(os.Edge.Person("bob", "bob", brain), DigitalBrain.Access.Standing.Member),
+            TestCallers.With(os.Edge.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner, DigitalBrain.Access.Agency.Delegated.Undeclared("flow")),
+            // What a reaction carries: the owner's standing, delegated to the reaction.
+            TestCallers.With(os.Edge.Person("local", "local", brain), DigitalBrain.Access.Standing.Owner, DigitalBrain.Access.Agency.Delegated.Undeclared("reaction", ownerPresentOrigin: true)),
+        ];
+        foreach (var caller in refused)
+        {
+            using (os.Edge.Enter(caller))
+            {
+                await creator.Screen.Dispatch(new Command(".", "creator.approve", JsonSerializer.SerializeToElement(new CreatorApprove("promote-1"), JsonSerializerOptions.Web)));
+                Assert.StartsWith("Could not approve promote-1", creator.App.State.Status, StringComparison.Ordinal);
+                await creator.Screen.Dispatch(new Command(".", "creator.reject", JsonSerializer.SerializeToElement(new CreatorReject("promote-2"), JsonSerializerOptions.Web)));
+                Assert.StartsWith("Could not reject promote-2", creator.App.State.Status, StringComparison.Ordinal);
+            }
+        }
+        using (os.Edge.Enter(owner))
+        {
+            Assert.Null(await requests.Outcome("promote-1"));
+            Assert.Null(await requests.Outcome("promote-2"));
+        }
+
+        using (os.Edge.Enter(owner))
+        {
+            await creator.Screen.Dispatch(new Command(".", "creator.approve", JsonSerializer.SerializeToElement(new CreatorApprove("promote-1"), JsonSerializerOptions.Web)));
+            await creator.Screen.Dispatch(new Command(".", "creator.reject", JsonSerializer.SerializeToElement(new CreatorReject("promote-2"), JsonSerializerOptions.Web)));
+            Assert.Equal(DigitalBrain.Confirmation.ConfirmationOutcome.Approved, (await requests.Outcome("promote-1"))!.Outcome);
+            Assert.Equal(DigitalBrain.Confirmation.ConfirmationOutcome.Denied, (await requests.Outcome("promote-2"))!.Outcome);
+        }
+    }
+
     private static void Register(TestOS os)
     {
         os.Register<FakeFlows>();

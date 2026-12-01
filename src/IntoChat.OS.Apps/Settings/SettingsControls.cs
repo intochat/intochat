@@ -240,11 +240,12 @@ internal static class SettingsControls
 
     // A device consent row: what this PC lends the brain. Its button is the owner's own press, a command to the screen (".",
     // SettingsSetDeviceConsent) that runs as their call: a switch's Toggled reaches its screen as a reaction, which the link refuses.
-    public static Node ConsentRow(IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn)
+    public static Node ConsentRow(IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, TagPill? tag = null)
     {
         var managed = SettingsRules.IsManaged(variables, key);
         return HStack(Space.Sm)[
             Text(managed ? $"{label} (managed)" : label),
+            tag,
             FlexSpacer(),
             StatusPill(isOn ? StatusKind.Done : StatusKind.Idle, isOn ? "On" : "Off"),
             Button(isOn ? "Turn off" : "Turn on")

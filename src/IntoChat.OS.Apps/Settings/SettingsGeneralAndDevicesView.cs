@@ -202,14 +202,10 @@ internal static class SettingsGeneralAndDevicesView
                 VStack(Space.Sm)[
                     SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
                     SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
-                    HStack(Space.Sm)[
-                        SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole),
-                        new TagPill("Person only", "accent", "shield-check")
-                    ],
-                    HStack(Space.Sm)[
-                        SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering),
-                        new TagPill("Desktop only", "accent", "git-branch")
-                    ]
+                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole,
+                        new TagPill("Person only", "accent", "shield-check")),
+                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering,
+                        new TagPill("Desktop only", "accent", "git-branch"))
                 ]
             ]
         ];
@@ -263,6 +259,10 @@ internal static class SettingsGeneralAndDevicesView
                         .Key("settings:devices:mint-code")
                         .Small()
                         .Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
+                    Button("Refresh devices", "refresh-cw")
+                        .Key("settings:devices:refresh")
+                        .Small()
+                        .Sends(new SettingsRefreshDevices()),
                     !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode)
                         ? Button("Copy code", "copy")
                             .Key("settings:devices:copy-code")

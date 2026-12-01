@@ -145,6 +145,11 @@ public sealed record SettingsTeamSynced(
 
 // What this PC lends the brain (a device consent key of SettingsControls.DeviceToggleKeys), as the owner's own press: a command
 // to the screen ("."), which runs as their call, never a switch's Toggled (a reaction, which the device link refuses).
+// Reads the enrolled devices again as the owner's own press (a command to the devices screen). A refresh that runs inside a reaction
+// (a sub-screen navigation) is refused the list and keeps the rows it last read.
+[Signal("settings.refresh-devices")]
+public sealed record SettingsRefreshDevices : Signal;
+
 [Signal("settings.set-device-consent")]
 public sealed record SettingsSetDeviceConsent(string Key, bool On) : Signal;
 

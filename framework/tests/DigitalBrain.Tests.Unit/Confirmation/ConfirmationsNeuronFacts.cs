@@ -81,7 +81,17 @@ public sealed class ConfirmationsNeuronFacts
         Assert.Null(await neuron.Request(Plan("cf-owner-2")));
         await neuron.Resolve("cf-owner-2", approve: true);
         Assert.Equal(ConfirmationOutcome.Approved, (await neuron.Outcome("cf-owner-2"))!.Outcome);
+
+        // The owner pressing a button of a declared owner surface (Creator, Settings) of this brain is present too, and approves.
+        Assert.Null(await neuron.Request(Plan("cf-owner-3")));
+        context.Caller = TestCallers.Hop(owner, new NeuronId(brain, "app.surface", "default"), typeof(SurfaceScreen));
+        Assert.IsType<DigitalBrain.Access.Agency.OwnerSurface>(context.Caller.Agency);
+        await neuron.Resolve("cf-owner-3", approve: true);
+        context.Caller = owner;
+        Assert.Equal(ConfirmationOutcome.Approved, (await neuron.Outcome("cf-owner-3"))!.Outcome);
     }
+
+    [DigitalBrain.Access.OwnerSurface] private sealed class SurfaceScreen;
 
     [Fact]
     public async Task AnsweringAQuestionThatIsNoLongerOpenSaysSo()

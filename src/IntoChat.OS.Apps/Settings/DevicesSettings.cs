@@ -134,6 +134,7 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
     }
 
     [On] public Task OnSync(SettingsSubScreenSync _) => Sync();
+    [On] public Task OnRefreshDevices(SettingsRefreshDevices _) => Report(Sync());
     [On] public Task OnSetDeviceConsent(SettingsSetDeviceConsent request) => SetDeviceConsent(request);
     [On] public Task OnSetPairServer(SettingsSetPairServer request) => Show(State with { CloudLinkUrl = Blank(request.Value) ?? State.CloudLinkUrl });
     [On] public Task OnPairWithCode(SettingsPairWithCode request) => Report(PairDevice(new SettingsPairDevice(State.CloudLinkUrl, Blank(request.Value))));
@@ -479,6 +480,8 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
                     }).ToArray(),
                 };
             }
+            // A refresh inside a reaction is not the owner present, so the list is refused: the rows last read stay (Refresh devices reads
+            // them again as the owner's own press).
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping IDeviceEnrollment.List."); }
         }
 
