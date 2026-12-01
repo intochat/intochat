@@ -27,13 +27,20 @@ public sealed record RelateQueryResult(
     long RelationshipsCreated = 0,
     long RelationshipsDeleted = 0,
     long PropertiesSet = 0,
-    string? Error = null)
+    string? Error = null,
+    bool Truncated = false)
 {
     public bool Succeeded => Error is null;
 
     public static RelateQueryResult Failed(string error, double elapsedMs = 0)
         => new([], [], elapsedMs, Error: error);
 }
+
+/// <summary>
+/// The bounds of one <see cref="IRelateGraph.QueryBoundedAsync"/> statement: at most <paramref name="MaxRows"/> rows come back,
+/// and a statement the engine plans as a write, read-write or schema statement runs only when <paramref name="AllowWrites"/> is set.
+/// </summary>
+public sealed record RelateQueryBounds(int MaxRows, bool AllowWrites = false);
 
 /// <summary>A node in a RelateDB graph snapshot.</summary>
 public sealed record RelateGraphNode(
@@ -73,6 +80,17 @@ public interface IRelateGraph : IDisposable
     Task<RelateQueryResult> QueryAsync(
         string cypher,
         IReadOnlyDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Runs one statement within <paramref name="bounds"/>. The engine plans it first (<c>EXPLAIN</c>) and classifies it; a statement
+    /// it does not classify as a read is refused unless <see cref="RelateQueryBounds.AllowWrites"/>, and a read runs in a transaction
+    /// that is rolled back. The statement, its parameters and its rows are never logged or put on a trace.
+    /// </summary>
+    Task<RelateQueryResult> QueryBoundedAsync(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters,
+        RelateQueryBounds bounds,
         CancellationToken ct = default);
 
     /// <summary>Upserts a node by label and key property, merging any additional properties.</summary>
