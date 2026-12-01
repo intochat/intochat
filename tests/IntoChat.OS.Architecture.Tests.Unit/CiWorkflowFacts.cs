@@ -168,6 +168,30 @@ public sealed partial class CiWorkflowFacts
         Assert.Contains("rollback_tag", release, StringComparison.Ordinal);
     }
 
+    // The OS image's dart2js web build was OOM-killed beside its dotnet publish and its own wasm dry run (v0.25.3), and a
+    // release whose package job failed is finished from its tag by a release_tag dispatch instead of a new tag.
+    [Fact]
+    public void ThePackageJobFitsTheWebBuildInMemoryAndCanRunAgainForAnExistingTag()
+    {
+        var release = Workflow("release.yml");
+        var package = Job(release, "package");
+        var dockerfile = File.ReadAllText(Path.Combine(Repository.ProjectNamed("IntoChat.OS.Kernel").Directory, "Dockerfile"));
+
+        Assert.Contains("--no-wasm-dry-run", dockerfile, StringComparison.Ordinal);
+        Assert.Contains("max-parallelism = 1", package, StringComparison.Ordinal);
+        Assert.Contains("swapon", package, StringComparison.Ordinal);
+
+        Assert.Contains("release_tag:", release, StringComparison.Ordinal);
+        Assert.Contains("format('refs/tags/{0}', inputs.release_tag)", package, StringComparison.Ordinal);
+        Assert.Contains("[ \"${GITHUB_REF}\" = \"refs/heads/master\" ] || {", package, StringComparison.Ordinal);
+        Assert.Contains("gh release upload \"${TAG}\"", package, StringComparison.Ordinal);
+        Assert.DoesNotContain("github.sha", package, StringComparison.Ordinal);
+        foreach (var other in new[] { "package-windows", "package-linux", "package-macos", "package-android", "package-ios" })
+        {
+            Assert.Contains("&& !inputs.release_tag", Job(release, other), StringComparison.Ordinal);
+        }
+    }
+
     // A published release rolls its image digests out to test by dispatching the cloud's release workflow, which owns
     // the one Pulumi state of the test stack. Nothing here deploys, nothing names prod, and no token means a skip.
     [Fact]
