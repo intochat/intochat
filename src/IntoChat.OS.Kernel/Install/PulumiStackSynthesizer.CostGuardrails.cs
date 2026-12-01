@@ -80,6 +80,7 @@ public static partial class PulumiStackSynthesizer
     private static void AppendBudgetKillSwitchYaml(
         StringBuilder sb,
         InstallConfig c,
+        DateTimeOffset now,
         BudgetKillSwitchSpec spec,
         string rgLogical,
         IReadOnlyDictionary<string, string> tags)
@@ -96,7 +97,8 @@ public static partial class PulumiStackSynthesizer
             ? ResourceNames.For(c.Prefix, c.Env, "hard-cap-185eur")
             : spec.BudgetName;
 
-        var utcNow = DateTimeOffset.UtcNow;
+        // The budget and the breaker webhook start at the month of synthesis (the caller's clock, so golden stacks stay fixed).
+        var utcNow = now.ToUniversalTime();
         var currentMonthStartUtc = new DateTimeOffset(utcNow.Year, utcNow.Month, 1, 0, 0, 0, TimeSpan.Zero);
         var budgetStartDateUtc = currentMonthStartUtc.ToString("yyyy-MM-dd'T'00:00:00'Z'", CultureInfo.InvariantCulture);
         var budgetEndDateUtc = currentMonthStartUtc.AddYears(5).ToString("yyyy-MM-dd'T'00:00:00'Z'", CultureInfo.InvariantCulture);

@@ -122,7 +122,7 @@ public sealed partial class DeclarativeTestStackFacts
             DevSlotJob = config.DevSlotJob with { Image = images["devSlotImage"] },
         };
         var secrets = SecretConfig.ToDictionary(s => s.VaultSecret, s => s.Sentinel, StringComparer.Ordinal);
-        return PulumiStackSynthesizer.Synthesize(config, OperatingSystemModules.Modules, secrets);
+        return PulumiStackSynthesizer.Synthesize(config, OperatingSystemModules.Modules, secrets, time: PulumiAppDeltaFacts.GoldenMonth);
     }
 
     // Turns the synthesized test stack into the declarative program: images and secrets become stack config,
