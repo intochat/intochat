@@ -50,6 +50,25 @@ public sealed class ConfinedProcessAndUnitHostFacts
     }
 
     [Fact]
+    public void AnAppContainerChildGetsTheConfinedDotnetSwitches()
+    {
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("AppContainer isolation requires Windows."); return; }
+        var spec = new ConfinementSpec(
+            SandboxId: "sbx-appcontainer-dotnet",
+            ExecutablePath: "dotnet",
+            Arguments: ["build"],
+            WorkingDirectory: Path.GetTempPath(),
+            ReadOnlyPaths: [],
+            ReadWritePaths: [],
+            CleanEnvironment: new Dictionary<string, string>(StringComparer.Ordinal),
+            Network: NetworkPolicy.None);
+
+        var env = WindowsAppContainerRunner.BuildCleanEnvironmentDictionary(spec, Path.GetTempPath());
+
+        Assert.All(ConfinedDotnetEnvironment.Variables, pair => Assert.Equal(pair.Value, env[pair.Key]));
+    }
+
+    [Fact]
     public async Task ConfinedProcessRunnerStripsHostSecretsAndExecutesCleanlyWithZeroWindows()
     {
         if (!OperatingSystem.IsWindows()) { Assert.Skip("AppContainer isolation requires Windows."); return; }

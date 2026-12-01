@@ -100,9 +100,7 @@ public sealed class EngineeringCommandsFacts : IDisposable
         {
             var env = Spec(kind, "dotnet", ["build"]).CleanEnvironment;
 
-            Assert.Equal(_scratch, env["DOTNET_CLI_HOME"]);
-            Assert.Equal("0", env["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH"]);
-            Assert.Equal("0", env["DOTNET_GENERATE_ASPNET_CERTIFICATE"]);
+            Assert.All(ConfinedDotnetEnvironment.Variables, pair => Assert.Equal(pair.Value, env[pair.Key]));
         }
     }
 

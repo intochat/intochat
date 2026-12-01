@@ -97,10 +97,7 @@ public sealed partial class WindowsAppContainerRunner : IConfinedProcessRunner
         variables["USERPROFILE"] = spec.WorkingDirectory;
         variables["APPDATA"] = Path.Combine(tempDirectory, "appdata");
         variables["LOCALAPPDATA"] = Path.Combine(tempDirectory, "localappdata");
-        variables["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
-        variables["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH"] = "0";
-        variables["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "0";
-        variables["DOTNET_NOLOGO"] = "1";
+        ConfinedDotnetEnvironment.ApplyTo(variables);
         // AppContainer tokens cannot call CreateFileMapping(PAGE_EXECUTE_READWRITE) used by CoreCLR W^X double-mapping
         // (causes coreclr.dll DllMain ERROR_DLL_INIT_FAILED 0x8007045A); disable W^X double-mapping for confined .NET hosts.
         variables["DOTNET_EnableWriteXorExecute"] = "0";
