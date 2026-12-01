@@ -45,7 +45,7 @@ public static class ModelReply
     public static string Text(InferenceResult result)
         => string.Concat(result.Messages.SelectMany(static message => message.Content).OfType<AiText>().Select(static text => text.Text)).Trim();
 
-    // The one-shot plain-text ask: instructions (left out when blank) and one question, the reply's text.
+    // The one-shot plain-text ask: instructions (left out when blank) and one question, the reply's text parts joined by a newline (unlike Text, which feeds JSON parsing and joins none).
     public static async Task<string> Answer(Func<InferenceRequest, CancellationToken, Task<InferenceResult>> generate, string? instructions, string question,
         CancellationToken ct)
     {
@@ -54,7 +54,8 @@ public static class ModelReply
         AiMessage[] messages = string.IsNullOrWhiteSpace(instructions)
             ? [new("user", [new AiText(question)])]
             : [new("system", [new AiText(instructions)]), new("user", [new AiText(question)])];
-        return Text(await generate(new InferenceRequest(messages), ct).ConfigureAwait(false));
+        var result = await generate(new InferenceRequest(messages), ct).ConfigureAwait(false);
+        return string.Join('\n', result.Messages.SelectMany(static message => message.Content).OfType<AiText>().Select(static text => text.Text)).Trim();
     }
 
     public static async Task<T> Ask<T>(IModelInference inference, IReadOnlyList<AiMessage> messages, ModelSelection? model, JsonTypeInfo<T> type,
