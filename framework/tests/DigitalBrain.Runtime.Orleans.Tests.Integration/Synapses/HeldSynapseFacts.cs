@@ -214,6 +214,36 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         var signal = Assert.Single(page.Signals);
         Assert.Equal(wanted, signal.Publisher);
     }
+
+    // One script follows a signal type brain-wide and from one publisher. The filtered follower acknowledging its signals must not
+    // move the unfiltered follower past signals it has not handled: after a reconnect each still receives every signal it follows.
+    [Fact]
+    public async Task A_brain_wide_and_a_source_filtered_follower_of_one_script_each_receive_every_signal_across_a_reconnect()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var script = NeuronId.Parse("b12/script/both");
+        var wanted = NeuronId.Parse("b12/probe.counter/wanted");
+        var other = NeuronId.Parse("b12/probe.counter/other");
+        await silo.Get<ICounter>(wanted.ToString()).Add(1);
+        await silo.Get<ICounter>(other.ToString()).Add(1);
+        await Held.Hold(script, ["probe.counted"], 0, source: null, ct);
+        await Held.Hold(script, ["probe.counted"], 0, source: wanted, ct);
+
+        await silo.Get<ICounter>(wanted.ToString()).Add(1);
+        await silo.Get<ICounter>(other.ToString()).Add(1);
+        await silo.Get<ICounter>(wanted.ToString()).Add(1);
+
+        var filtered = await Held.Read(script, 0, 100, source: wanted, aliases: null, ct);
+        Assert.Equal(2, filtered.Signals.Count);
+        await Held.Advance(script, filtered.Signals[^1].Position, source: wanted, ct);
+
+        // Reconnect: each follower reads again from the cursor the brain kept for it.
+        var wide = await Held.Read(script, 0, 100, source: null, aliases: null, ct);
+        Assert.Equal(3, wide.Signals.Count);
+        var again = await Held.Read(script, 0, 100, source: wanted, aliases: null, ct);
+        Assert.Empty(again.Signals);
+    }
 }
 
 [Signal("probe.held.base")]
