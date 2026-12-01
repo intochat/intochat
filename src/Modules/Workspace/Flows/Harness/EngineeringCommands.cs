@@ -153,11 +153,9 @@ internal sealed class EngineeringCommands(IConfinedProcessRunner runner, ILogger
             ["PATH"] = BuildPath(resolvedExecutable),
             ["GIT_TERMINAL_PROMPT"] = "0",
             ["GCM_INTERACTIVE"] = "never",
-            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
-            ["DOTNET_NOLOGO"] = "1",
-            ["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1",
             ["DOTNET_CLI_HOME"] = scratchDirectory,
         };
+        ConfinedDotnetEnvironment.ApplyTo(environment);
 
         if (isCoder)
         {

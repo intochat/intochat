@@ -94,6 +94,17 @@ public sealed class EngineeringCommandsFacts : IDisposable
     }
 
     [Fact]
+    public void NoCommandLetsTheDotnetFirstRunTouchTheUsersPathOrCertificates()
+    {
+        foreach (var kind in new[] { EngineeringCommandKind.Coder, EngineeringCommandKind.Build })
+        {
+            var env = Spec(kind, "dotnet", ["build"]).CleanEnvironment;
+
+            Assert.All(ConfinedDotnetEnvironment.Variables, pair => Assert.Equal(pair.Value, env[pair.Key]));
+        }
+    }
+
+    [Fact]
     public void ACoderKeepsTheUsersHomeForItsSignInAndBuildsGetMoreRoomThanTheSpecDefault()
     {
         var coder = Spec(EngineeringCommandKind.Coder, "claude", ["-p", "goal"]);
