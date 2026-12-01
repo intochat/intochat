@@ -118,6 +118,7 @@ public sealed class AuthorityShadowFacts
             ["guest on its own brain"] = Stood(edge.Guest("try-1", "try-1", new BrainId("try-1")), Membership(new Actor.Person("try-1", "try-1"), MemberRole.Owner)),
             ["member via app.settings"] = TestCallers.Hop(Stood(edge.Person(Bob.Principal, Bob.Account, Brain), Membership(Bob, MemberRole.Member)), At("app.settings"), typeof(SettingsApp)),
             ["owner of another brain, in it"] = Stood(edge.Person(Eve.Principal, Eve.Account, Other), Membership(Eve, MemberRole.Owner)),
+            ["owner acting in another brain"] = Stood(edge.Person(Ada.Principal, Ada.Account, Other), null),
             ["owner via app.files then another brain's relay"] = TestCallers.Hop(throughFiles, new NeuronId(Other, SharedWithMeDefaults.TypeName, SharedWithMeDefaults.KeyPart), typeof(SharedWithMeNeuron)),
             ["owner relayed through the shared-with-me relay"] = edge.RelayedPerson(Ada.Principal, Ada.Account, Brain, via: At(SharedWithMeDefaults.TypeName, SharedWithMeDefaults.KeyPart)),
             ["remote verified owner through the relay"] = edge.VerifiedRemotePerson(Ada.Principal, Ada.Account, Brain, via: At(SharedWithMeDefaults.TypeName, SharedWithMeDefaults.KeyPart)),
@@ -227,6 +228,7 @@ public sealed class AuthorityShadowFacts
         new("webhooks-tunnel", "owner via app.settings, then sent on by another neuron without a hop", true, false, InsideWithoutSender),
         new("webhooks-tunnel", "guest on its own brain", false, false, null),
         new("webhooks-tunnel", "owner of another brain, in it", false, false, null),
+        new("webhooks-tunnel", "owner acting in another brain", false, false, null),
 
         // BrainDirectory.OwnedBy (members and grants): old rule is a Direct person whose principal is the Owner member's.
         new("directory", "owner direct", true, true, null),

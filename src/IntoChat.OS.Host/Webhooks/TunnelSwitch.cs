@@ -15,12 +15,17 @@ public sealed class TunnelSwitch
     private readonly string? _file;
     private bool _on;
 
-    public TunnelSwitch(bool? managed, string? file)
+    public TunnelSwitch(bool? managed, string? file, string homeBrain = Configuration.IntoChatOSNames.DefaultOwnerBrainId)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(homeBrain);
         IsManaged = managed is not null;
+        HomeBrain = homeBrain;
         _file = file;
         _on = managed ?? Read(file) ?? DefaultOn;
     }
+
+    // The install's home brain: its owner is the machine's owner, who alone flips the switch (WebhooksTunnelOwner).
+    public string HomeBrain { get; }
 
     // True when configuration fixes the switch; Settings shows it as managed and Set is refused.
     public bool IsManaged { get; }

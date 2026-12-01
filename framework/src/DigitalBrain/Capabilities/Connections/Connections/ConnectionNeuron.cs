@@ -16,6 +16,12 @@ public abstract class ConnectionNeuron<TState> : Neuron<TState>, IConnection, IC
     private const string ValueSecret = ConnectionState.ValueSecret;
     private const string AccessSecret = ConnectionState.AccessSecret;
     private const string RefreshSecret = ConnectionState.RefreshSecret;
+
+    /// <summary>The key of the sealed access token in <see cref="ConnectionState.Secrets"/>, for a connector that revokes its grant.</summary>
+    protected static string AccessSecretName => AccessSecret;
+
+    /// <summary>The key of the sealed refresh token in <see cref="ConnectionState.Secrets"/>, when there is one.</summary>
+    protected static string RefreshSecretName => RefreshSecret;
     private static readonly TimeSpan RefreshLead = TimeSpan.FromSeconds(30);
 
     private ConnectionAddress? _address;

@@ -93,6 +93,22 @@ internal sealed class LinearHooks(IServiceProvider plain, IPublicIngress ingress
             return;
         }
 
+        await EachAsync(keys, static target => target.RefreshHook(force: false), "refreshing a Linear connection's hook").ConfigureAwait(false);
+
+        // Disconnected workspaces whose grant Linear has not confirmed revoked yet: each tries again.
+        string[] revokes;
+        try { revokes = await LinearHookIndex.UseAsync(plain, ILinearHookIndex.RevokesKey, static index => index.Read()).ConfigureAwait(false) ?? []; }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogSwallowed(error, "reading the pending Linear revocations");
+            return;
+        }
+
+        await EachAsync(revokes, static target => target.RetryRevoke(), "revoking a disconnected Linear workspace's grant").ConfigureAwait(false);
+    }
+
+    private async Task EachAsync(string[] keys, Func<ILinearInbound, Task> act, string what)
+    {
         var edge = plain.GetRequiredService<EdgeAuthority>();
         foreach (var key in keys)
         {
@@ -103,12 +119,12 @@ internal sealed class LinearHooks(IServiceProvider plain, IPublicIngress ingress
                 {
                     var id = new NeuronId(new BrainId(brain), LinearModule.ManifestName, key[(brain.Length + 1)..]);
                     var target = plain.GetService<INeuronProxies>() is { } proxies ? proxies.Get<ILinearInbound>(id) : SiloNeurons.Get<ILinearInbound>(plain, id);
-                    await target.RefreshHook(force: false).ConfigureAwait(false);
+                    await act(target).ConfigureAwait(false);
                 }
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogSwallowed(error, "refreshing a Linear connection's hook");
+                logger.LogSwallowed(error, what);
             }
         }
     }

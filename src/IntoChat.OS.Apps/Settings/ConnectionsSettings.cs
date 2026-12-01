@@ -1,4 +1,4 @@
-﻿using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Host.Webhooks;
 using System.Text.Json;
@@ -147,7 +147,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     }
 
     private Task<bool> CallerOwnsMachineAsync()
-        => WebhooksTunnelOwner.IsOwner(Context.Caller, new BrainId(IntoChatOSNames.DefaultOwnerBrainId), Owners, Log);
+        => WebhooksTunnelOwner.IsOwner(Context.Caller, new BrainId(TunnelSwitch?.HomeBrain ?? IntoChatOSNames.DefaultOwnerBrainId), Owners, Log);
 
     public Task<ConnectionsSettingsState> ReadState() => Task.FromResult(State);
 

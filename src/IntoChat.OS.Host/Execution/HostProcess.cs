@@ -46,6 +46,15 @@ public sealed record HostProcessRequest(string FileName, IReadOnlyList<string>? 
     /// <summary>False keeps a long-lived child's streamed lines out of <see cref="HostProcessResult"/>, so its output never piles up in memory.</summary>
     public bool KeepOutput { get; init; } = true;
 
+    /// <summary>
+    /// True ties the child to this process: on Windows it joins a kill-on-close job, so it dies however this process ends.
+    /// Elsewhere the caller keeps its own record (a pid file) to clear a survivor on the next start.
+    /// </summary>
+    public bool KillWithParent { get; init; }
+
+    /// <summary>Called with the child's process id and start time as soon as it runs.</summary>
+    public Action<int, DateTime>? OnStarted { get; init; }
+
     public bool CreateNoWindow { get; init; } = true;
 }
 
@@ -79,6 +88,18 @@ public static class HostProcess
         {
             throw new InvalidOperationException($"'{request.FileName}' did not start.");
         }
+
+        if (request.KillWithParent && OperatingSystem.IsWindows())
+        {
+            try { KillWithParentJob.Assign(process); }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                KillTree(process);
+                throw;
+            }
+        }
+
+        request.OnStarted?.Invoke(process.Id, process.StartTime);
 
         Task<string> output, error;
         if (request.InheritConsole)

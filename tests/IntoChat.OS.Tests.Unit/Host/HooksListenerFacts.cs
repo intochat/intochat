@@ -318,6 +318,131 @@ public sealed class HooksListenerFacts
         return await client.SendAsync(request, Ct);
     }
 
+    // A cloudflared a hard-killed kernel left behind is killed on the next start: the pid record names it by id and start time,
+    // so a process that merely reuses the id is left alone.
+    [Fact]
+    public async Task AStaleTunnelRecordedByAnEarlierKernelIsKilledAndAReusedIdIsNot()
+    {
+        var folder = Directory.CreateTempSubdirectory("tunnel-stale-");
+        using var survivor = System.Diagnostics.Process.Start(LongRunning());
+        Assert.NotNull(survivor);
+        try
+        {
+            var file = CloudflaredPidFile.In(folder.FullName);
+            CloudflaredPidFile.Record(file, survivor!.Id, survivor.StartTime.AddMinutes(-5));
+            Assert.False(CloudflaredPidFile.KillStale(file));
+            Assert.False(survivor.HasExited);
+            Assert.False(File.Exists(file));
+
+            CloudflaredPidFile.Record(file, survivor.Id, survivor.StartTime);
+            Assert.True(CloudflaredPidFile.KillStale(file));
+            await survivor.WaitForExitAsync(Ct).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+            Assert.True(survivor.HasExited);
+            Assert.False(CloudflaredPidFile.KillStale(file));
+        }
+        finally
+        {
+            if (!survivor!.HasExited) { survivor.Kill(entireProcessTree: true); }
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // On Windows a long-lived child started with KillWithParent joins this process's kill-on-close job, so it cannot outlive it.
+    [Fact]
+    public async Task AChildStartedToDieWithItsParentJoinsTheKillOnCloseJob()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The kill-on-close job is Windows; elsewhere the pid record covers a survivor.");
+            return;
+        }
+
+        var started = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var info = LongRunning();
+        var run = IntoChat.OS.Host.Execution.HostProcess.RunAsync(new IntoChat.OS.Host.Execution.HostProcessRequest(info.FileName, [.. info.ArgumentList])
+        {
+            KeepOutput = false,
+            KillWithParent = true,
+            OnStarted = (id, _) => started.TrySetResult(id),
+        }, stop.Token);
+
+        var pid = await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        using (var child = System.Diagnostics.Process.GetProcessById(pid))
+        {
+            Assert.True(IntoChat.OS.Host.Execution.KillWithParentJob.Holds(child));
+        }
+
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+    }
+
+    private static System.Diagnostics.ProcessStartInfo LongRunning()
+    {
+        var info = OperatingSystem.IsWindows()
+            ? new System.Diagnostics.ProcessStartInfo("ping") { ArgumentList = { "-n", "60", "127.0.0.1" } }
+            : new System.Diagnostics.ProcessStartInfo("sleep") { ArgumentList = { "60" } };
+        info.UseShellExecute = false;
+        info.RedirectStandardOutput = true;
+        info.CreateNoWindow = true;
+        return info;
+    }
+
+    // GitHub redirects a release asset to its asset storage: the download follows at most three https redirects, and only among
+    // GitHub's hosts; whatever arrives is still checked against the pin before it is kept.
+    [Theory]
+    [InlineData("https://release-assets.githubusercontent.com/asset", 1, "pinned SHA-256")]
+    [InlineData("https://objects.githubusercontent.com/asset", 3, "pinned SHA-256")]
+    [InlineData("https://release-assets.githubusercontent.com/asset", 4, "redirected somewhere")]
+    [InlineData("https://evil.example.test/asset", 1, "redirected somewhere")]
+    [InlineData("http://release-assets.githubusercontent.com/asset", 1, "redirected somewhere")]
+    public async Task TheDownloadFollowsOnlyAFewHttpsRedirectsAmongGitHubsHosts(string target, int hops, string refusal)
+    {
+        var folder = Directory.CreateTempSubdirectory("cloudflared-redirect-");
+        try
+        {
+            var github = new RedirectingGitHub(new Uri(target), hops);
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => new CloudflaredBinary(github, folder.FullName).AcquireAsync(Ct));
+
+            Assert.Contains(refusal, error.Message, StringComparison.Ordinal);
+            Assert.Equal(new Uri($"https://github.com/cloudflare/cloudflared/releases/download/{CloudflaredBinary.Version}/{CloudflaredBinary.AssetFor()}"), github.Requested[0]);
+            Assert.True(github.Requested.Count <= 4);
+            Assert.Empty(Directory.GetFiles(Path.Combine(folder.FullName, CloudflaredBinary.Version)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    // github.com answering with a chain of redirects to the target, then bytes that are not the pinned binary.
+    private sealed class RedirectingGitHub(Uri target, int hops) : DigitalBrain.Capabilities.Http.IEgress
+    {
+        public List<Uri> Requested { get; } = [];
+
+        public Uri Target => target;
+
+        public int Hops => hops;
+
+        public HttpClient Client(string name) => new(new Answer(this));
+
+        private sealed class Answer(RedirectingGitHub owner) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                owner.Requested.Add(request.RequestUri!);
+                if (owner.Requested.Count <= owner.Hops)
+                {
+                    var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                    redirect.Headers.Location = owner.Target;
+                    return Task.FromResult(redirect);
+                }
+
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent("not the pinned binary"u8.ToArray()) });
+            }
+        }
+    }
+
     // Stands in for github.com: records each download and answers 404, so no binary ever arrives.
     private sealed class DownloadRecorder : DigitalBrain.Capabilities.Http.IEgress
     {

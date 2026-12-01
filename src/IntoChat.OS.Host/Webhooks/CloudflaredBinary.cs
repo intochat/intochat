@@ -19,6 +19,9 @@ public sealed class CloudflaredBinary(IEgress egress, string directory)
     public static readonly string[] DownloadHosts = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
     private const int MaxRedirects = 3;
 
+    // The cache folder: the binary, the owner's switch and the pid record of the running tunnel.
+    public string Folder => directory;
+
     // Asset name -> SHA-256 (hex), from the release notes of cloudflare/cloudflared 2026.11.0.
     internal static readonly IReadOnlyDictionary<string, string> Pins = new Dictionary<string, string>(StringComparer.Ordinal)
     {

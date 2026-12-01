@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Settings;
 
 // The webhooks tunnel switch is machine-wide, so it is the install owner's: a person (never an agent or app acting for them)
-// whose account owns the install's home brain, acting directly or through one of the shipped owner screens, Settings > Connections
-// among them. Everyone else is refused, and a call with no caller or no owner directory fails closed.
+// acting in the install's home brain and owning it, directly or through one of the shipped owner screens, Settings > Connections
+// among them. Everyone else is refused, the owner acting in another brain too, and a call with no caller or no owner directory
+// fails closed.
 public static class WebhooksTunnelOwner
 {
     public const string ShadowSite = "webhooks.tunnel";
@@ -30,7 +31,7 @@ public static class WebhooksTunnelOwner
 
     private static async Task<bool> Owns(Caller? caller, BrainId home, IBrainOwners? owners)
     {
-        if (owners is null || caller?.Actor is not Actor.Person person || string.IsNullOrEmpty(person.Account)) { return false; }
+        if (owners is null || caller?.Actor is not Actor.Person person || string.IsNullOrEmpty(person.Account) || caller.Brain != home) { return false; }
         if (caller.Via is { } via && (via.Brain != caller.Brain || !Surfaces.Contains(via.Type, StringComparer.Ordinal))) { return false; }
         var owner = await owners.OwnerAccount(home).ConfigureAwait(true);
         return string.Equals(owner, person.Account, StringComparison.Ordinal);

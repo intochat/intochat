@@ -30,6 +30,9 @@ public sealed class LinearWorkspaceFacts
     // An obviously fake key: the prefix Linear uses, then filler.
     private static readonly string ApiKey = "lin_api_" + new string('x', 24);
     private static readonly Uri PublicUrl = new("https://hooks.example.test");
+    // A second workspace's obviously fake token (another organization).
+    private static readonly string OtherKey = "lin_oauth_" + new string('z', 24);
+    private const string OtherOrg = "org-2";
 
     [Fact]
     public void ConnectorOffersOAuthAsTheAppWithPkceAndApiKeys()
@@ -202,6 +205,122 @@ public sealed class LinearWorkspaceFacts
         Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
     }
 
+    // Disconnecting an OAuth workspace revokes its admin-scoped grant at Linear (access and refresh token), unbinds the brain's Linear
+    // MCP tools and forgets the token: nothing of the removed workspace stays usable.
+    [Fact]
+    public async Task DisconnectingAnOAuthWorkspaceRevokesItsGrantAtLinearAndUnbindsTheMcpTools()
+    {
+        var brain = new BrainId("linear-revoke");
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-main", null, "read write admin", null, "{}"));
+        RecordingMcp.Reset();
+
+        await os.Get<IConnection>(connId).Disconnect();
+
+        Assert.Equal([(ApiKey, (string?)"refresh-main")], api.Revocations);
+        Assert.Equal(1, RecordingMcp.Disconnects);
+        Assert.Empty(RecordingMcp.ConnectCalls);
+        Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+        Assert.Equal(ConnectionStatus.Disconnected, (await os.Get<IConnection>(connId).Read()).Status);
+    }
+
+    // When Linear cannot be reached, the grant stays sealed (apart from the cleared secrets), the workspace says the revocation is
+    // pending, and a timer tries again until Linear takes it.
+    [Fact]
+    public async Task ARevocationLinearDidNotTakeIsRetriedUntilItIsAndShownMeanwhile()
+    {
+        var brain = new BrainId("linear-revoke-retry");
+        var api = new FakeLinearApi { RevokeFails = true };
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-main", null, "read write admin", null, "{}"));
+
+        await os.Get<IConnection>(connId).Disconnect();
+        Assert.True((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+        Assert.Single(api.Revocations);
+
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(1));
+        await os.Idle();
+        Assert.Equal(2, api.Revocations.Count);
+        Assert.True((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+
+        api.RevokeFails = false;
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(2));
+        await os.Idle();
+        Assert.Equal(3, api.Revocations.Count);
+        Assert.All(api.Revocations, r => Assert.Equal((ApiKey, (string?)"refresh-main"), r));
+        Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+
+        os.Clock.Advance(TimeSpan.FromHours(7));
+        await os.Idle();
+        Assert.Equal(3, api.Revocations.Count);
+    }
+
+    // With two workspaces, disconnecting one leaves the brain's Linear MCP tools bound to the other's token, never the removed one's.
+    [Fact]
+    public async Task DisconnectingOneOfTwoWorkspacesRebindsTheMcpToolsToTheOther()
+    {
+        var brain = new BrainId("linear-two");
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker: null);
+        var first = new NeuronId(brain, "linear", "connection/linear/first");
+        var second = new NeuronId(brain, "linear", "connection/linear/second");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(second).AcceptGrant(new OAuthGrant("oauth", OtherKey, "refresh-second", null, "read write admin", null, "{}"));
+        await os.Get<IConnectionInbound>(first).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-first", null, "read write admin", null, "{}"));
+        await os.Idle();
+        Assert.Contains(ApiKey, RecordingMcp.ConnectCalls[^1].Payload, StringComparison.Ordinal);
+        RecordingMcp.Reset();
+
+        await os.Get<IConnection>(first).Disconnect();
+        await os.Idle();
+
+        Assert.Equal(1, RecordingMcp.Disconnects);
+        var (_, payload) = Assert.Single(RecordingMcp.ConnectCalls);
+        Assert.Contains(OtherKey, payload, StringComparison.Ordinal);
+        Assert.DoesNotContain(ApiKey, payload, StringComparison.Ordinal);
+        Assert.Equal([(ApiKey, (string?)"refresh-first")], api.Revocations);
+    }
+
+    // A personal API key has no revocation API at Linear: the person revokes it there; nothing is attempted here.
+    [Fact]
+    public async Task DisconnectingAnApiKeyWorkspaceAttemptsNoRevocation()
+    {
+        var brain = new BrainId("linear-api-key-off");
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnection>(connId).Connect("api-key", ApiKey);
+
+        await os.Get<IConnection>(connId).Disconnect();
+
+        Assert.Empty(api.Revocations);
+        Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+    }
+
+    // The inbound face is the Linear module's: a person (or any app or agent) of the brain cannot hand a workspace a delivery,
+    // rebind its MCP tools or flip its hook.
+    [Fact]
+    public async Task OnlyTheLinearModuleReachesAWorkspacesInboundFace()
+    {
+        var brain = new BrainId("linear-inbound-gate");
+        await using var os = CreateOs(new FakeLinearApi(), broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnection>(connId).Connect("api-key", ApiKey);
+        var inbound = os.Get<ILinearInbound>(connId);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptHook(new LinearHookDelivery("hook", "d-1", "{}"u8.ToArray(), null), Ct));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(inbound.RebindMcp);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.RefreshHook(force: true));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(inbound.RetryRevoke);
+    }
+
     // The owner's choice: a linked desktop signs in to Linear through the cloud broker. The connection holds the PKCE verifier and
     // asks the cloud whether the browser came back, only while the sign-in is pending; the matching verifier gets the tokens.
     [Fact]
@@ -305,7 +424,7 @@ public sealed class LinearWorkspaceFacts
 
     private static TestOS CreateOs(FakeLinearApi api, FakeIntegrationCloudBroker? broker)
     {
-        RecordingMcp.ConnectCalls.Clear();
+        RecordingMcp.Reset();
         TestOS? osRef = null;
         var services = new ServiceCollection();
         services.AddSingleton<ILinearApi>(api);
@@ -366,9 +485,19 @@ public sealed class LinearWorkspaceFacts
         public int IssueQueries { get; private set; }
         public bool AllowWebhooks { get; set; } = true;
         public Dictionary<string, (Uri Url, string Secret)> Webhooks { get; } = new(StringComparer.Ordinal);
+        public bool RevokeFails { get; set; }
+        public List<(string Access, string? Refresh)> Revocations { get; } = [];
 
         public Task<LinearIdentity> ReadIdentityAsync(string token, CancellationToken ct)
-            => token == ApiKey ? Task.FromResult(new LinearIdentity(Org, "Acme", "acme", "Ada")) : throw new LinearAccessDeniedException("refused");
+            => token == ApiKey ? Task.FromResult(new LinearIdentity(Org, "Acme", "acme", "Ada"))
+                : token == OtherKey ? Task.FromResult(new LinearIdentity(OtherOrg, "Other Co", "other", "Ada"))
+                : throw new LinearAccessDeniedException("refused");
+
+        public Task<LinearRevocation> RevokeAsync(string accessToken, string? refreshToken, CancellationToken ct)
+        {
+            Revocations.Add((accessToken, refreshToken));
+            return Task.FromResult(RevokeFails ? LinearRevocation.Failed : LinearRevocation.Revoked);
+        }
 
         public Task<LinearIssueSnapshot[]> ListIssuesUpdatedSinceAsync(string token, DateTimeOffset since, CancellationToken ct)
         {
@@ -406,10 +535,22 @@ public sealed class LinearWorkspaceFacts
     public sealed class RecordingMcp : Neuron, IConnection
     {
         public static List<(string Method, string Payload)> ConnectCalls { get; } = [];
+        public static int Disconnects { get; private set; }
+
+        public static void Reset()
+        {
+            ConnectCalls.Clear();
+            Disconnects = 0;
+        }
+
         public Task<ConnectionView> Read() => Task.FromResult(new ConnectionView("mcp", "linear", "bearer-token", ConnectionStatus.Connected, null, null, null, null));
         public Task<ConnectionView> Connect(string authMethodId, string value) { ConnectCalls.Add((authMethodId, value)); return Read(); }
         public Task<ConnectionView> Probe() => Read();
-        public Task Disconnect() => Task.CompletedTask;
+        public Task Disconnect()
+        {
+            Disconnects++;
+            return Task.CompletedTask;
+        }
         public Task ShareInto(string brainId, string app) => Task.CompletedTask;
         public Task UnshareFrom(string brainId, string app) => Task.CompletedTask;
         public Task<bool> IsSharedInto(string brainId, string app) => Task.FromResult(false);

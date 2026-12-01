@@ -53,8 +53,8 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
 {
     public const string AppName = "linear";
     public const string ApiKeyFormKey = "linear-api-key";
-    // The kernel's own browser sign-in (OAuth, public PKCE client, loopback callback): the fallback when the cloud does not
-    // broker it. TODO(item 854): kept for local-only installs until Architecture Lead decides whether a local fallback stays.
+    // The kernel's own browser sign-in (OAuth, public PKCE client, loopback callback): what a local-only install uses, and the
+    // fallback when the cloud does not broker it.
     public const string SignInRoute = "/connections/login/" + LinearModule.ManifestName;
 
     [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? Catalog { get; }
@@ -239,6 +239,9 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
         _ => StatusKind.Idle,
     };
 
+    internal const string RevokePendingNotice =
+        "IntoChat could not revoke its access to the removed Linear workspace yet and keeps trying. To cut it now, remove IntoChat under Linear > Settings > Applications.";
+
     private NeuronId WorkspaceId(string connectionId)
         => new(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{Uri.EscapeDataString(connectionId)}");
 
@@ -250,7 +253,18 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
             var rows = (await catalog.Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
             var row = rows.FirstOrDefault(static r => r.Status == ConnectionStatus.Connected) ?? rows.FirstOrDefault();
             if (row is null) { return basis with { ConnectionId = null, Status = ConnectionStatus.Disconnected, Issues = null }; }
-            if (row.Status != ConnectionStatus.Connected) { return basis with { ConnectionId = row.ConnectionId, Status = row.Status, Issues = null }; }
+            if (row.Status != ConnectionStatus.Connected)
+            {
+                // A removed workspace whose grant Linear has not confirmed revoked yet: say so, and how to cut it by hand.
+                var pending = (await Workspaces[WorkspaceId(row.ConnectionId)].ReadWorkspace()).RevokePending;
+                return basis with
+                {
+                    ConnectionId = row.ConnectionId,
+                    Status = row.Status,
+                    Issues = null,
+                    Notice = pending ? RevokePendingNotice : basis.Notice,
+                };
+            }
             var workspace = Workspaces[WorkspaceId(row.ConnectionId)];
             var view = await workspace.ReadWorkspace();
             return basis with

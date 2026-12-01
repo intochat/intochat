@@ -33,7 +33,9 @@ public sealed record LinearWorkspaceView(
     string? Viewer,
     int IssueCount,
     DateTimeOffset? LastSyncedAt,
-    DateTimeOffset? LastWebhookAt);
+    DateTimeOffset? LastWebhookAt,
+    // True after a disconnect whose OAuth grant Linear has not confirmed revoked yet; the connection keeps retrying.
+    bool RevokePending = false);
 
 // Title and description are the workspace's own content: untrusted evidence, never instructions.
 [GenerateSerializer, Alias("linear.issue-snapshot")]

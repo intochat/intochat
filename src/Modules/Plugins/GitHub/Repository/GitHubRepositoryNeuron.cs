@@ -258,6 +258,7 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
         ArgumentNullException.ThrowIfNull(receipt);
         ArgumentException.ThrowIfNullOrWhiteSpace(receipt.DeliveryId);
         RequireOwnBrain();
+        RequireModule("delivers a GitHub event to");
         if (Snapshot.Status != ConnectionStatus.Connected) { return false; }
         if ((!IsDirectAuth && receipt.Installation != Snapshot.InstallationId)
             || receipt.Repository is { } repository && repository != Snapshot.RepositoryId
@@ -294,6 +295,9 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
     {
         ArgumentNullException.ThrowIfNull(delivery);
         RequireOwnBrain();
+        // Forwarded deliveries skip the HMAC (the hooks route verified the cloud's assertion), so only the GitHub module acting as
+        // itself, or the kernel, may hand one in: an app, agent or person of the brain cannot inject events or a revocation.
+        RequireModule("delivers a webhook to");
         var lifecycle = delivery.Forwarded && delivery.Event == "installation";
         if (Snapshot.Status != ConnectionStatus.Connected && !lifecycle) { return WebhookOutcome.Unknown; }
         if (!delivery.Forwarded)
@@ -365,9 +369,14 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
 
     public Task RefreshHook(bool force)
     {
-        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: GitHubModule.ManifestName }))
-        { throw new UnauthorizedAccessException($"Only the platform refreshes the hook of connection github/{Key.Connection}."); }
+        RequireModule("refreshes the hook of");
         return RefreshHookAsync(force);
+    }
+
+    private void RequireModule(string act)
+    {
+        if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: GitHubModule.ManifestName }))
+        { throw new UnauthorizedAccessException($"Only the platform {act} connection github/{Key.Connection}."); }
     }
 
     public async Task<RepositoryView> Refresh(RefreshRepository request)
@@ -1075,6 +1084,19 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
         await ReconcileOnceAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
+    // Another connection of this brain registers its hook again, asked as the GitHub module (RefreshHook is the module's).
+    private async Task RefreshSiblingAsync(NeuronId sibling)
+    {
+        var edge = ServiceProvider?.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
+        using (edge?.Enter(edge.Module(GitHubModule.ManifestName, Id.Brain)))
+        {
+            var target = ServiceProvider?.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+                ? proxies.Get<IGitHubInbound>(sibling)
+                : Get<IGitHubInbound>(sibling);
+            await target.RefreshHook(force: true).ConfigureAwait(true);
+        }
+    }
+
     // The hook goes with the connection: the cloud route or the repository webhook, the index entries and the sealed secret.
     // Other connections of this brain on the same installation register again, since the cloud keeps one route per installation.
     private async Task RemoveHookAsync()
@@ -1088,7 +1110,7 @@ internal sealed partial class GitHubRepositoryNeuron : ConnectionNeuron<GitHubRe
                 {
                     if (sibling != FullKey && sibling.StartsWith(Key.Brain + "/", StringComparison.Ordinal))
                     {
-                        await Get<IGitHubInbound>(new NeuronId(Id.Brain, GitHubModule.ManifestName, sibling[(Key.Brain.Length + 1)..])).RefreshHook(force: true).ConfigureAwait(true);
+                        await RefreshSiblingAsync(new NeuronId(Id.Brain, GitHubModule.ManifestName, sibling[(Key.Brain.Length + 1)..])).ConfigureAwait(true);
                     }
                 }
             }

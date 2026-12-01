@@ -570,6 +570,45 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         Assert.Equal(WebhookOutcome.Unknown, await receiver.ReceiveAsync(Delivery(hook, SignWebhook(body, secret), Guid.NewGuid().ToString()), Ct));
     }
 
+    // A forwarded delivery skips the HMAC, so the inbound face is the GitHub module's alone: a person, an app or an agent of the brain
+    // cannot inject a forged event or an installation revocation, through AcceptHook or the older AcceptRepositoryEvent.
+    [Fact]
+    public async Task OnlyTheGitHubModuleHandsAConnectionADeliveryOrAnInstallationEvent()
+    {
+        var brain = new BrainId("inbound-gate");
+        await using var os = CreateTestOs(new TestSealer(), new StubUserAccess(), new StubVerifier(), new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            configure: services => services.AddSingleton<IGitHubHookApi>(new RecordingHookApi()));
+        var connId = new NeuronId(brain, "github", "connection/github/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnection>(connId).Connect("pat", "intochat/os|github_pat_inbound_gate_token_0001");
+        }
+
+        var body = Encoding.UTF8.GetBytes("""{"action":"deleted","installation":{"id":9001}}""");
+        var forged = new GitHubHookDelivery("any", Guid.NewGuid().ToString(), "installation", body, null, Forwarded: true);
+        var receipt = new RepositoryEvent(Guid.NewGuid().ToString(), "issues", "opened", 1, "hash", Repository: 12345);
+        foreach (var caller in new[]
+        {
+            os.Edge.Person("owner", "owner", brain),
+            os.Edge.Agent(new Actor.Person("owner", "owner"), brain),
+            os.Edge.App("app.notes", new Actor.Person("owner", "owner"), brain),
+        })
+        {
+            using (os.Edge.Enter(caller))
+            {
+                var inbound = os.Get<IGitHubInbound>(connId);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptHook(forged, Ct));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptRepositoryEvent(receipt, Ct));
+            }
+        }
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            Assert.Equal(ConnectionStatus.Connected, (await os.Get<IConnection>(connId).Read()).Status);
+        }
+    }
+
     // A token that may not manage webhooks still connects: no hook is registered and nothing polls; the next refresh tries again.
     [Fact]
     public async Task ATokenWithoutWebhookPermissionConnectsWithoutAHookAndRetriesOnTheNextRefresh()

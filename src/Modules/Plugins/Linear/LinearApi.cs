@@ -32,7 +32,14 @@ internal interface ILinearApi
     Task<bool> UpdateWebhookAsync(string token, string webhookId, Uri url, string secret, CancellationToken ct);
 
     Task DeleteWebhookAsync(string token, string webhookId, CancellationToken ct);
+
+    // Revokes an OAuth grant at Linear (its access token, and its refresh token when there is one), so a disconnected workspace's
+    // admin-scoped token stops working at Linear too. Revoked when Linear took it or already holds it invalid; Failed when Linear
+    // could not be reached or answered with a server error (the caller retries).
+    Task<LinearRevocation> RevokeAsync(string accessToken, string? refreshToken, CancellationToken ct);
 }
+
+internal enum LinearRevocation { Revoked, Failed }
 
 internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options) : ILinearApi
 {
@@ -157,6 +164,39 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
             // Already gone on Linear's side: nothing is left to delete.
             DigitalBrain.Log.Swallow.LogSwallowed(OsConsoleLog.For<LinearApi>(), error, "deleting a Linear webhook that is already gone");
         }
+    }
+
+    public async Task<LinearRevocation> RevokeAsync(string accessToken, string? refreshToken, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
+        var revoke = new Uri(options.Value.ApiUrl, "/oauth/revoke");
+        var outcome = await RevokeOneAsync(revoke, accessToken, accessToken, "access_token", ct).ConfigureAwait(false);
+        if (outcome == LinearRevocation.Revoked && refreshToken is { Length: > 0 })
+        {
+            outcome = await RevokeOneAsync(revoke, accessToken, refreshToken, "refresh_token", ct).ConfigureAwait(false);
+        }
+
+        return outcome;
+    }
+
+    // RFC 7009: the token to revoke in the form body, the grant's access token as the bearer. 400 and 401 mean Linear already holds
+    // the token invalid (revoked or expired), so nothing is left to cut.
+    private async Task<LinearRevocation> RevokeOneAsync(Uri revoke, string bearer, string token, string hint, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, revoke)
+            {
+                Content = new FormUrlEncodedContent([new("token", token), new("token_type_hint", hint)]),
+            };
+            request.Headers.TryAddWithoutValidation("Authorization", AuthorizationOf(bearer));
+            using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
+            return response.IsSuccessStatusCode || response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+                ? LinearRevocation.Revoked
+                : LinearRevocation.Failed;
+        }
+        catch (HttpRequestException) { return LinearRevocation.Failed; }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return LinearRevocation.Failed; }
     }
 
     internal static LinearIssueSnapshot Issue(JsonElement node) => new(

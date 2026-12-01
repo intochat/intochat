@@ -21,6 +21,9 @@ internal interface ILinearHookIndex
 
     static string HooksKey => LinearHookKeys.Key();
 
+    // Every disconnected workspace whose grant Linear has not confirmed revoked yet, so a start retries each of them.
+    static string RevokesKey => LinearHookKeys.Revokes();
+
     const string SystemBrain = "system";
 }
 
@@ -29,6 +32,11 @@ internal static class LinearHookKeys
     public static string Key(string hook) => $"{ILinearHookIndex.SystemBrain}/linear-hook/{hook}";
 
     public static string Key() => $"{ILinearHookIndex.SystemBrain}/linear-hooks";
+
+    public static string Revokes() => Of("revokes");
+
+    // A named list in the system brain ("system/linear-{list}").
+    public static string Of(string list) => $"{ILinearHookIndex.SystemBrain}/linear-{list}";
 }
 
 [ExportableState]
@@ -60,6 +68,13 @@ internal sealed class LinearHookIndex : Neuron<LinearHookIndexState>, ILinearHoo
             return await use(proxies.Get<ILinearHookIndex>(SiloNeurons.IdOf(typeof(ILinearHookIndex), key))).ConfigureAwait(true);
         }
     }
+
+    internal static Task ChangeRevokesAsync(IServiceProvider? services, string connectionKey, bool pending)
+        => UseAsync(services, ILinearHookIndex.RevokesKey, async index =>
+        {
+            await (pending ? index.Add(connectionKey) : index.Remove(connectionKey)).ConfigureAwait(true);
+            return true;
+        });
 
     internal static Task AddHookAsync(IServiceProvider? services, string connectionKey, string hook)
         => ChangeAsync(services, connectionKey, hook, static (index, key) => index.Add(key));

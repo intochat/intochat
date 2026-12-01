@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -464,7 +464,7 @@ public sealed class SettingsControlsFacts
     public async Task TheWebhooksTunnelSwitchStartsOnAndAPersonTurnsItOffInConnections()
     {
         var folder = Directory.CreateTempSubdirectory("settings-tunnel-");
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"));
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, Path.Combine(folder.FullName, "tunnel.json"), homeBrain: Brain.Value);
         var services = new ServiceCollection();
         services.AddSingleton(tunnel);
         services.AddSingleton(InstallOwner.Is("local"));
@@ -493,7 +493,7 @@ public sealed class SettingsControlsFacts
     [Fact]
     public async Task OnlyTheInstallOwnerMayChangeTheWebhooksTunnel()
     {
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null);
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null, homeBrain: Brain.Value);
         var services = new ServiceCollection();
         services.AddSingleton(tunnel);
         services.AddSingleton(InstallOwner.Is("someone-else"));
@@ -507,11 +507,28 @@ public sealed class SettingsControlsFacts
         Assert.True(tunnel.IsOn);
     }
 
+    // The owner of the install acting in another brain does not hold the machine's switch there: it is the home brain's.
+    [Fact]
+    public async Task TheWebhooksTunnelIsReadOnlyOutsideTheInstallsHomeBrain()
+    {
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: null, file: null, homeBrain: "owner");
+        var services = new ServiceCollection();
+        services.AddSingleton(tunnel);
+        services.AddSingleton(InstallOwner.Is("local"));
+        await using var provider = services.BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = provider).RegisterCatalog();
+        var settings = await Settings(os, "connections");
+
+        await Assert.ThrowsAsync<DigitalBrain.Units.ActivationRefusedException>(() => Send(settings, $"connections/{SettingsControls.WebhooksTunnel}", new SetChecked(false)));
+
+        Assert.True(tunnel.IsOn);
+    }
+
     // When configuration fixes the tunnel, Settings shows it as managed and refuses to change it.
     [Fact]
     public async Task AConfiguredWebhooksTunnelIsManagedAndCannotBeToggled()
     {
-        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: false, file: null);
+        var tunnel = new IntoChat.OS.Host.Webhooks.TunnelSwitch(managed: false, file: null, homeBrain: Brain.Value);
         var services = new ServiceCollection();
         services.AddSingleton(tunnel);
         await using var provider = services.BuildServiceProvider();

@@ -309,6 +309,8 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
             Webhooks.TryRemove(webhookId, out _);
             return Task.CompletedTask;
         }
+
+        public Task<LinearRevocation> RevokeAsync(string accessToken, string? refreshToken, CancellationToken ct) => Task.FromResult(LinearRevocation.Revoked);
     }
 
     // GitHub's webhook administration as a direct-token connection uses it, in memory.

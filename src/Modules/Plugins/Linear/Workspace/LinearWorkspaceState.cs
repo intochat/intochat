@@ -25,4 +25,9 @@ internal sealed record LinearWorkspaceState : ConnectionState
     [Id(20)] public string? HookUrl { get; set; }
     // When the pending sign-in lapses; the connection stops asking the cloud after it.
     [Id(21)] public DateTimeOffset? PendingSignInExpiresAt { get; set; }
+    // The sealed OAuth grant of a disconnected workspace that Linear has not confirmed revoked yet (kept apart from Secrets, which
+    // a disconnect clears), and how often revoking it failed. Cleared once Linear takes the revocation.
+    [Id(22)] public DigitalBrain.Capabilities.Secrets.SealedSecret? RevokeAccess { get; set; }
+    [Id(23)] public DigitalBrain.Capabilities.Secrets.SealedSecret? RevokeRefresh { get; set; }
+    [Id(24)] public int RevokeAttempts { get; set; }
 }
