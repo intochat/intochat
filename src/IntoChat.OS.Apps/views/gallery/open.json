@@ -103,6 +103,12 @@
               "group": "Data nodes"
             },
             {
+              "id": "buttonControlView",
+              "title": "buttonControlView",
+              "subtitle": null,
+              "group": "Data nodes"
+            },
+            {
               "id": "card",
               "title": "card",
               "subtitle": null,
@@ -167,6 +173,12 @@
               "title": "comboBoxView",
               "subtitle": null,
               "group": "Data nodes"
+            },
+            {
+              "id": "control.button",
+              "title": "button",
+              "subtitle": null,
+              "group": "Controls"
             },
             {
               "id": "conversation",

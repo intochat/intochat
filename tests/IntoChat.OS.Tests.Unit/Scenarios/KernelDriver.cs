@@ -24,7 +24,7 @@ internal sealed class KernelDriver(InstalledApp<GalleryApp> app) : IScenarioDriv
 
     public static async Task<KernelDriver> Start(TestOS os)
     {
-        os.Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
+        os.Register<ButtonNeuron>().Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
             .Register<LiveChartNeuron>().Register<QueryTableNeuron>().Register<SampleTableSource>()
             .Register<KanbanNeuron>().Register<StepperNeuron>().Register<TreeNeuron>().Register<SliderNeuron>();
         return new(await os.Install<GalleryApp>());
