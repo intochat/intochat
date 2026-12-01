@@ -1612,7 +1612,7 @@ public sealed class InoAppFacts
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => throw new NotSupportedException();
 
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone)
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null)
         {
             if (FailPosts > 0) { FailPosts--; throw new InvalidOperationException("Post failed."); }
             Posts.Add((text, id));
@@ -1633,7 +1633,6 @@ public sealed class InoAppFacts
         public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
         public Task Edit(EntryId target, string text) => Task.CompletedTask;
         public Task Delete(EntryId target) => Task.CompletedTask;
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
     }
 
@@ -1768,7 +1767,7 @@ public sealed class InoAppFacts
             return Task.FromResult(runId);
         }
 
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
 
         public Task<ConversationView> Read(long? sinceRevision = null)
             => Task.FromResult(GetOrEmpty(ConvIdValue));
@@ -1781,7 +1780,6 @@ public sealed class InoAppFacts
         public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
         public Task Edit(EntryId target, string text) => Task.CompletedTask;
         public Task Delete(EntryId target) => Task.CompletedTask;
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
     }
 

@@ -120,8 +120,10 @@ public static class RelateDashboard
             return Results.Content(StudioHtml.Replace("{{NONCE}}", nonce, StringComparison.Ordinal), "text/html; charset=utf-8");
         });
 
-        group.MapGet("/api/graph", async (HttpContext http, IRelateGraph graph) =>
+        group.MapGet("/api/graph", async (HttpContext http, IRelateGraphs graphs, ICallerAmbient callers) =>
         {
+            var graph = graphs.For(callers.Current?.Brain
+                ?? throw new UnauthorizedAccessException("RelateDB answers only a stamped caller, from that caller's own brain."));
             var maxNodes = Math.Clamp(int.TryParse(http.Request.Query["maxNodes"], out var n) ? n : 250, 1, MaxSnapshotNodes);
             var maxRels = Math.Clamp(int.TryParse(http.Request.Query["maxRelationships"], out var r) ? r : 500, 1, MaxSnapshotRelationships);
             try
@@ -136,8 +138,10 @@ public static class RelateDashboard
             }
         });
 
-        group.MapPost("/api/query", async (HttpContext http, IRelateGraph graph) =>
+        group.MapPost("/api/query", async (HttpContext http, IRelateGraphs graphs, ICallerAmbient callers) =>
         {
+            var graph = graphs.For(callers.Current?.Brain
+                ?? throw new UnauthorizedAccessException("RelateDB answers only a stamped caller, from that caller's own brain."));
             if (!IsJson(http.Request))
             {
                 return Results.Json(new { error = "Content-Type must be application/json." }, statusCode: StatusCodes.Status415UnsupportedMediaType);

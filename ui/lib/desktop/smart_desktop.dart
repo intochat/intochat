@@ -997,10 +997,10 @@ class _ThemePresetRowState extends State<_ThemePresetRow> {
           decoration: BoxDecoration(
             color: widget.selected
                 ? c.accentTint
-                : (_hover ? c.surfaceSunk : const Color(0x00000000)),
+                : (_hover ? c.surfaceSunk : UiColors.transparent),
             borderRadius: BorderRadius.circular(UiTokens.of(context).sm),
             border: Border.all(
-              color: widget.selected ? c.accent : const Color(0x00000000),
+              color: widget.selected ? c.accent : UiColors.transparent,
             ),
           ),
           child: Row(

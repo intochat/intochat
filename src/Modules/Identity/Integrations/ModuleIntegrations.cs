@@ -20,7 +20,11 @@ internal sealed class OsOAuthIntegrationResolver(
         => new IntegrationHandle(integrationId, neurons, schemas, edge);
 }
 
-internal sealed class ModuleIntegrations<TModule>(IServiceProvider services, ModuleInventory inventory) : IModuleIntegrations<TModule> where TModule : class
+internal sealed class ModuleIntegrations<
+    [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(
+        System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicFields
+        | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties)]
+TModule>(IServiceProvider services, ModuleInventory inventory) : IModuleIntegrations<TModule> where TModule : class
 {
     public IIntegrationHandle Get(string integrationId)
     {

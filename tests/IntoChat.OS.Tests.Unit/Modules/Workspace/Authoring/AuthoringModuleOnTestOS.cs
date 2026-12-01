@@ -38,10 +38,12 @@ public sealed class AuthoringModuleOnTestOS : ModuleOnTestOSFacts<AuthoringModul
         Assert.Equal("IntoChat.OS.Modules.Apps.SynapseStudioState", typeof(SynapseStudioState).FullName);
         Assert.Equal("ino.synapses.changed", typeof(SynapseStudioChanged).GetCustomAttribute<DigitalBrain.SignalAttribute>()!.Alias);
         foreach (var contract in (Type[])[typeof(BuildInner), typeof(SynapseStudioState), typeof(SynapseStudioChanged), typeof(ISynapseStudio),
-            typeof(IBuildChoices), typeof(IDrafter), typeof(ICreator), typeof(IUnitVerifier), typeof(AppsOptions)])
+            typeof(IBuildChoices), typeof(IDrafter), typeof(ICreator), typeof(IUnitVerifier)])
         {
             Assert.Equal("IntoChat.OS.Modules.Workspace.Contracts", contract.Assembly.GetName().Name);
         }
+        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AppsOptions).Assembly.GetName().Name);
+        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AuthoringOptions).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Apps.ISynapseStudio", typeof(ISynapseStudio).FullName);
     }
 

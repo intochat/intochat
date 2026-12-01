@@ -241,7 +241,7 @@ internal static class SandboxEdgeEndpoints
 
         var args = argsDoc.RootElement;
 
-        if (string.Equals(request.Contract, typeof(INotifications).FullName, StringComparison.Ordinal))
+        if (string.Equals(request.Contract, typeof(IBrainNotifications).FullName, StringComparison.Ordinal))
         {
             return await DispatchNotificationsAsync(identity.BrainId, request.Method, args, services, ct).ConfigureAwait(false);
         }
@@ -278,14 +278,14 @@ internal static class SandboxEdgeEndpoints
         var inbox = SiloNeurons.Get<INotificationsInbox>(services, INotificationsInbox.Key(brainId));
         switch (method)
         {
-            case nameof(INotifications.SendAsync):
+            case nameof(IBrainNotifications.SendAsync):
                 {
                     var req = ReadArg<NotificationRequest>(args, 0)
                         ?? throw new ArgumentException("NotificationRequest is required.");
                     var receipt = await inbox.SendAsync(req, ct).WaitAsync(ct).ConfigureAwait(false);
                     return Serialize(receipt);
                 }
-            case nameof(INotifications.NotifyAsync):
+            case nameof(IBrainNotifications.NotifyAsync):
                 {
                     var title = ReadArg<string>(args, 0) ?? throw new ArgumentException("Notification title is required.");
                     var body = ReadArg<string>(args, 1) ?? string.Empty;
@@ -293,20 +293,20 @@ internal static class SandboxEdgeEndpoints
                     var receipt = await inbox.NotifyAsync(title, body, priority, ct).WaitAsync(ct).ConfigureAwait(false);
                     return Serialize(receipt);
                 }
-            case nameof(INotifications.ListAsync):
+            case nameof(IBrainNotifications.ListAsync):
                 {
                     var limit = args.GetArrayLength() > 0 ? ReadArg<int>(args, 0) : 50;
                     var unreadOnly = args.GetArrayLength() > 1 && ReadArg<bool>(args, 1);
                     var items = await inbox.ListAsync(limit, unreadOnly, ct).WaitAsync(ct).ConfigureAwait(false);
                     return Serialize(items);
                 }
-            case nameof(INotifications.MarkReadAsync):
+            case nameof(IBrainNotifications.MarkReadAsync):
                 {
                     var notificationId = ReadArg<string>(args, 0) ?? throw new ArgumentException("NotificationId is required.");
                     await inbox.MarkReadAsync(notificationId, ct).WaitAsync(ct).ConfigureAwait(false);
                     return null;
                 }
-            case nameof(INotifications.MarkAllReadAsync):
+            case nameof(IBrainNotifications.MarkAllReadAsync):
                 await inbox.MarkAllReadAsync(ct).WaitAsync(ct).ConfigureAwait(false);
                 return null;
             default:

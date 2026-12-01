@@ -24,13 +24,14 @@ public sealed class RelateGraphBrainIsolationFacts
     {
         await using var host = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(Ct, dashboard: true);
         var edge = host.Services.GetRequiredService<EdgeAuthority>();
-        var graph = host.Services.GetRequiredService<IRelateGraph>();
+        var graphs = host.Services.GetRequiredService<IRelateGraphs>();
         var alice = new BrainId("alice-relate");
         // Brain B is the brain this host serves and the kernel owner's: the one brain the studio opens.
         var bob = new BrainId(host.Scope);
 
         using (edge.Enter(Stamp.Of(edge, Who.Person, alice, principal: alice.Value)))
         {
+            var graph = graphs.For(alice);
             var created = await graph.QueryAsync("CREATE (:Leak {name: 'from-alice'}) RETURN 1 AS ok", ct: Ct);
             Assert.True(created.Succeeded, created.Error);
             Assert.Equal(1, created.NodesCreated);

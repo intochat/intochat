@@ -204,8 +204,11 @@ internal sealed class InferenceService(ModelCatalog catalog, IBrainResidencyRegi
         {
             if (request.Tools.Select(t => t.Name).Distinct(StringComparer.Ordinal).Count() != request.Tools.Count)
             { throw new ArgumentException("Tool names must be unique.", nameof(request)); }
-            options.Tools = request.Tools.Select(tool => (AITool)AIFunctionFactory.CreateDeclaration(tool.Name, tool.Description,
-                JsonSerializer.Deserialize<JsonElement>(tool.ParametersJson))).ToList();
+            options.Tools = request.Tools.Select(tool =>
+            {
+                using var doc = JsonDocument.Parse(tool.ParametersJson);
+                return (AITool)AIFunctionFactory.CreateDeclaration(tool.Name, tool.Description, doc.RootElement.Clone());
+            }).ToList();
         }
         return options;
     }

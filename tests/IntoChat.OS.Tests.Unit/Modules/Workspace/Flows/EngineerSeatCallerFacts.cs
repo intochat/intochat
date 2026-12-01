@@ -217,8 +217,7 @@ public sealed class EngineerSeatCallerFacts : IDisposable
         public Task React(EntryId target, string emoji, bool remove = false) => Task.CompletedTask;
         public Task Edit(EntryId target, string text) => Task.CompletedTask;
         public Task Delete(EntryId target) => Task.CompletedTask;
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
     }
 

@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.RelateDb;
 /// In-process RelateDB service backed by <see cref="RelateDatabase"/> (librelate_ffi).
 /// Guards gracefully if a runtime lacks native FFI support so unit tests stay portable.
 /// </summary>
-internal sealed class RelateGraphService : IRelateGraph
+internal sealed class RelateGraphService : IRelateGraphStore
 {
     private const int MaxStatementTagLength = 2048;
     private static readonly ILogger Logger = OsConsoleLog.For<RelateGraphService>();

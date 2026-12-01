@@ -18,6 +18,7 @@ internal sealed partial class ConversationNeuron
     private const string BusyMessage = "This conversation already has an active run.";
 
     private CancellationTokenSource? _active;
+    private ParkedResponder? _parkedResponder;
     // Completed when the active run's scope ends. A turn that hands off writes its closing state but keeps its scope until its
     // turn returns, so an interleaved read can already show the conversation idle while the run is still finishing. The hand-off
     // run is started only after that, and only while no other run has been admitted in between.
@@ -41,6 +42,15 @@ internal sealed partial class ConversationNeuron
     private ConversationState? _beforeWrite;
     private TaskCompletionSource? _write;
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    private sealed record ParkedResponder(
+        string RunId,
+        string AgentId,
+        string Responder,
+        TaskCompletionSource<ResponderReply> Reply,
+        TaskCompletionSource Closed);
+
+    private sealed record ResponderReply(string Text, EntryId EntryId, Visibility Visibility);
 
     private new ConversationState State => _state;
     private string Scope => BrainKey.ScopeOf(FullKey) ?? Id.Brain.Value;

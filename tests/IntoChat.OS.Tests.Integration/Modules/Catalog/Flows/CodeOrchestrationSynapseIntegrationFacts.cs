@@ -379,7 +379,7 @@ public sealed class CodeOrchestrationSynapseIntegrationFacts
                 Ct);
 
             Assert.NotNull(dispatch.Error);
-            Assert.Contains("IntoChat.Sdk.INotifications", dispatch.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("IntoChat.Sdk.IBrainNotifications", dispatch.Error, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("outside the scoped AppToken", dispatch.Error, StringComparison.OrdinalIgnoreCase);
         }
         finally

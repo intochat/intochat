@@ -350,7 +350,7 @@ public static class VisualCatalog
             "IHttpRead", "http@1", "http", "capability:http");
 
         Add(new("Notifications", "capability:notifications", "#EC4899", "System"),
-            "INotifications", "notifications", "os.notifications", "capability:notifications");
+            "INotifications", "IBrainNotifications", "notifications", "os.notifications", "capability:notifications");
 
         Add(new("Human Approval", "capability:shield", "#F97316", "Security"),
             "IConfirmations", "IApprovals", "confirmations", "os.confirmations", "approvals", "capability:shield");

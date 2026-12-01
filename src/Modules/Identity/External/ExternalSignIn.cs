@@ -50,14 +50,14 @@ internal static class ExternalSignIn
         if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
         {
             log.LogInformation("External sign-in refused: return URL not allowed");
-            return Results.Json(new { code = InvalidCode }, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
         }
 
         var claims = ExternalSignInTicket.Verify(http.Request.Query["t"].FirstOrDefault(), issuers.Of, clock);
         if (claims is null)
         {
             log.LogInformation("External sign-in refused: ticket did not verify");
-            return Results.Json(new { code = InvalidCode }, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
         }
 
         bool fresh;
@@ -69,7 +69,7 @@ internal static class ExternalSignIn
         if (!fresh)
         {
             log.LogWarning("External sign-in refused: ticket from {Issuer} was already redeemed", claims.Issuer);
-            return Results.Json(new { code = InvalidCode }, statusCode: StatusCodes.Status400BadRequest);
+            return Results.Json(new IdentityCodePayload(InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
         }
 
         var email = ExternalSignInTicket.NormalizeEmail(claims.Email)!;

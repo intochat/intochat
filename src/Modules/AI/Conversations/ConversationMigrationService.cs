@@ -40,7 +40,7 @@ internal sealed class ConversationMigrationService(
         }
 
         var rawId = conversationId.Key[ConversationsKeyPrefix.Length..];
-        var legacyId = new NeuronId(conversationId.Brain, AgentSignals.NeuronType, legacyPrefix + rawId);
+        var legacyId = new NeuronId(conversationId.Brain, "agent", legacyPrefix + rawId);
         var oldAgent = resolveLegacyAgent is not null
             ? resolveLegacyAgent(legacyId)
             : proxies?.Get<ILegacyAgent>(legacyId);

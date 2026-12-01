@@ -688,7 +688,7 @@ internal static class ModelDecisionPolicy
     }
 
     internal static string ComputeRevision(ResolvedModel resolved)
-        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(resolved with { Revision = string.Empty }))));
+        => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(resolved with { Revision = string.Empty }, AiRevisionJson.Default.ResolvedModel))));
 
     internal static void ValidateRevision(ResolvedModel resolved)
     {

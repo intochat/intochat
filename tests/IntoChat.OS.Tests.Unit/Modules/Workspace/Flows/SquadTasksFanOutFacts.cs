@@ -37,7 +37,7 @@ public sealed class SquadTasksFanOutFacts
         private readonly SemaphoreSlim _gate = new(1, 1);
 
         // IConversation.Post interleaves, so concurrent worker reports serialize here as the real conversation does with its run gate.
-        public async Task Post(string text, string id, Visibility visibility = Visibility.Everyone)
+        public async Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null)
         {
             await _gate.WaitAsync();
             try { await Save(State with { Posts = [.. State.Posts, text] }, new ConversationChanged(ConvId, State.Posts.Length + 1)); }
@@ -62,7 +62,6 @@ public sealed class SquadTasksFanOutFacts
         }
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;

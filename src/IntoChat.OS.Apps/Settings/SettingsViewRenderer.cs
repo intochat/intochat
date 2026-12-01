@@ -140,19 +140,18 @@ internal static class SettingsViewRenderer
         IReadOnlyList<IReadOnlyList<string>> rows,
         string backId,
         string backLabel) =>
-        Surface(SurfaceKind.Elevated, surfaceTitle, subtitle)
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                Heading(heading, 3, subtitle),
-                Table(heading, ["Property", "Value"], rows),
-                HStack(Space.Sm)[
-                    Button(backLabel, "arrow-left")
-                        .Key(backId)
-                        .Small()
-                        .Sends(new SettingsGoBack())
-                ]
-            ]
-        ];
+        SettingsPage(
+            $"detail-{backId}",
+            heading,
+            [
+                SettingsSection("details", surfaceTitle,
+                [
+                    Table(heading, ["Property", "Value"], rows),
+                ]),
+            ],
+            line: subtitle,
+            backLabel: backLabel,
+            back: Sends(new SettingsGoBack()));
 
     internal static SettingsSavePreferences PrefSave(
         GeneralAppearanceState state,

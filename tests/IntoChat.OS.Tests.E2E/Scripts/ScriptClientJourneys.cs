@@ -413,8 +413,8 @@ public sealed class ScriptClientJourneys
         Assert.Equal(1, first.Signal.Number);
     }
 
-    // Phase 4 Scrum Master journey: LinearIssueChanged with Blocks -> RelateDB Cypher 25 graph -> UserMessageReceived
-    // -> Scrum Master queries RelateDB + calls IAgentAsk (with Linear MCP toolSources) + replies via ReplyTurn,
+    // Phase 4 Scrum Master journey: LinearIssueChanged with Blocks -> RelateDB Cypher 25 graph -> ReplyRequested
+    // -> Scrum Master queries RelateDB + calls IAgentAsk (with Linear MCP toolSources) + replies via Post(..., runId),
     // and appears in IDebuggerReads.Topology() as script.scrum-master.
     [Fact]
     public async Task ScrumMasterJourney_SyncsLinearBlockersToRelateDb_AnswersUserMessage_AndAppearsInTopology()
@@ -444,7 +444,7 @@ public sealed class ScriptClientJourneys
             {
                 await foreach (var e in scrumBrain.On(
                     from: null,
-                    [typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(UserMessageReceived)],
+                    [typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(ReplyRequested)],
                     ct: stop.Token))
                 {
                     switch (e.Signal)
@@ -469,7 +469,7 @@ public sealed class ScriptClientJourneys
                             syncedIssue.TrySetResult();
                             break;
 
-                        case UserMessageReceived msg when msg.Text.Contains("@scrum", StringComparison.OrdinalIgnoreCase):
+                        case ReplyRequested msg when string.Equals(msg.AgentId, "scrum-master", StringComparison.OrdinalIgnoreCase):
                             var blockers = await graph.QueryAsync(
                                 "MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked",
                                 ct: stop.Token);
@@ -479,14 +479,7 @@ public sealed class ScriptClientJourneys
                             var reply = await scrumBrain.Get<IAgentAsk>($"scrum-{msg.Id.Value}-{msg.Entry.Value}")
                                 .Ask("You are a Scrum Master.", $"{msg.Text} | Blockers: {summary}", toolSources: ["connection/mcp/linear"]);
                             var conversation = scrumBrain.Get<IConversation>(IConversation.KeyOf(msg.Id));
-                            if (!string.IsNullOrWhiteSpace(msg.RunId))
-                            {
-                                await conversation.ReplyTurn(msg.RunId, reply, agentId: "scrum-master");
-                            }
-                            else
-                            {
-                                await conversation.Post(reply, $"scrum-{msg.Entry.Value}");
-                            }
+                            await conversation.Post(reply, $"scrum-{msg.RunId}", runId: msg.RunId);
                             repliedTurn.TrySetResult();
                             break;
                     }
@@ -537,8 +530,19 @@ public sealed class ScriptClientJourneys
             Assert.Equal("ENG-2", row["blocked"]?.ToString());
         }
 
-        // 3. User asks in IConversation -> emits UserMessageReceived -> Scrum Master replies via ReplyTurn.
+        // 3. Owner seats scrum-master as a responder seat -> Say emits ReplyRequested -> Scrum Master replies via Post(..., runId).
         var convId = ConversationId.New();
+        using (kernel.Runtime.Edge.Enter(kernel.Runtime.Edge.Person(kernel.Scope, kernel.Scope, kernel.Runtime.Brain)))
+        {
+            await kernel.Runtime.Get<IConversation>(new NeuronId(kernel.Runtime.Brain, IConversation.Type, IConversation.KeyOf(convId))).Seat(
+                "scrum-master",
+                new AgentDefinition
+                {
+                    DisplayName = "Scrum Master",
+                    Handle = "@scrum",
+                    Responder = "script.scrum-master",
+                });
+        }
         var conv = feeder.Get<IConversation>(IConversation.KeyOf(convId));
         await conv.Say("Hey @scrum what is blocking ENG-2?");
 
@@ -554,74 +558,6 @@ public sealed class ScriptClientJourneys
 
         stop.Cancel();
         await scrumLoop;
-    }
-
-    // Phase 5 Sandboxed Named Script Host journey: deploy + auto-start a real C# script via IScriptHost,
-    // verify script.<name> appears in IDebuggerReads.Topology(), publish a task signal and prove the
-    // sandboxed script reacts through the real brain, then StopAsync and prove it exits and is no longer held.
-    [Fact]
-    public async Task HostedScriptJourney_DeployAutoStart_ReactsToSignal_AppearsInTopology_AndStopsCleanly()
-    {
-        var model = new TestModel();
-        await using var kernel = await ScriptKernel.StartAsync(model);
-        await kernel.Approve(
-            "host-caller",
-            "workspace.scripts/{0}/*",
-            "tasks/{0}/*",
-            "creator.reads/{0}/*");
-
-        using var caller = kernel.Script("host-caller");
-        var scriptHost = caller.Get<IScriptHost>();
-        var tasks = caller.Get<ITasks>();
-        var debugger = caller.Get<IDebuggerReads>();
-
-        const string scriptName = "auto-triage";
-        var manifest = new SkillManifest(
-            Name: scriptName,
-            Title: "Auto Triage",
-            Summary: "Transitions newly queued tasks into InProgress.",
-            EntryScript: "auto-triage.cs",
-            AllowedContracts: ["script.cursor", "tasks"],
-            SubscribedSignals: ["tasks.changed"]);
-
-        const string scriptSource = """
-            using IntoChat.OS.Modules.Apps.Tasks;
-            using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
-
-            var tasks = brain.Get<ITasks>();
-            await foreach (var e in brain.On<TasksChanged>(ct: ct))
-            {
-                if (e.Signal.Status != TaskStatus.Queued) { continue; }
-                await tasks.Transition(e.Signal.TaskId, TaskStatus.InProgress, "triaged-by-hosted-script");
-            }
-            """;
-
-        // 1. Deploy and auto-start the C# script skill via IScriptHost.
-        var deployed = await scriptHost.DeployAsync(manifest, scriptSource, autoStart: true, Ct);
-        Assert.Equal(HostedScriptStatus.Running, deployed.Status);
-        Assert.Null(deployed.LastError);
-
-        // 2. Verify the script's node appears in IDebuggerReads.Topology() while running.
-        await ScriptKernel.Until(async () =>
-        {
-            var topology = await debugger.Topology();
-            return topology.Nodes.Any(n => n.Role == BrainTopologyNode.ScriptRole && BrainGraph.IsScript(n.Id, scriptName));
-        }, $"the {scriptName} script never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
-
-        // 3. Publish a TasksChanged signal by creating a task; prove the hosted script reacts.
-        var created = await tasks.Create("Triage me via hosted script");
-        await ScriptKernel.Until(async () =>
-        {
-            var current = await tasks.Read(created.TaskId);
-            return current?.Status == TaskStatus.InProgress;
-        }, "Hosted script never reacted to TasksChanged signal", TimeSpan.FromSeconds(25));
-
-        // 4. Stop the hosted script and prove it exits cleanly and is no longer held in Topology.
-        var stopped = await scriptHost.StopAsync(scriptName, Ct);
-        Assert.Equal(HostedScriptStatus.Stopped, stopped.Status);
-
-        var afterStopTopology = await debugger.Topology();
-        Assert.DoesNotContain(afterStopTopology.Nodes, n => BrainGraph.IsScript(n.Id, scriptName));
     }
 
     private static async Task<List<long>> Collect(Brain script, int count)

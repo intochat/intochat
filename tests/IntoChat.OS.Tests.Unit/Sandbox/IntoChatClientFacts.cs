@@ -205,7 +205,7 @@ public sealed class IntoChatClientFacts
             if (path == "/edge/sandbox/invoke")
             {
                 var invoke = JsonSerializer.Deserialize<SandboxInvokeRequest>(request.Body, JsonSerializerOptions.Web)!;
-                if (invoke.Contract == typeof(INotifications).FullName && invoke.Method == nameof(INotifications.NotifyAsync))
+                if (invoke.Contract == typeof(IBrainNotifications).FullName && invoke.Method == nameof(IBrainNotifications.NotifyAsync))
                 {
                     var receipt = new NotificationReceipt("notif-1", false, createdUtc);
                     return JsonResponse(new SandboxInvokeResponse(JsonSerializer.Serialize(receipt, JsonSerializerOptions.Web)));

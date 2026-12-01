@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Contracts;
@@ -5,7 +6,9 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
+using IntoChat.OS.Modules.Google.Gmail;
 using IntoChat.OS.Modules.Mcp;
+using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Tools;
@@ -27,8 +30,14 @@ public sealed class ToolCapabilitySource(
         ?? McpConsoleLog.For<ToolCapabilitySource>();
 
     // A source is a plain contract deriving IToolSource (06-06d), listed by the kernel's instance directory and reached through
-    // the plain-neuron seam. The kernel's Implements names neuron contracts only, so the plain contract is resolved by name.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Type?> PlainSources = new(StringComparer.Ordinal);
+    // the plain-neuron seam. Static registry keeps lookup AOT-safe without Assembly.GetType reflection.
+    private static readonly FrozenDictionary<string, Type> KnownPlainSources = new Dictionary<string, Type>(StringComparer.Ordinal)
+    {
+        [typeof(IToolSource).FullName!] = typeof(IToolSource),
+        [typeof(IMcpToolConnection).FullName!] = typeof(IMcpToolConnection),
+        [typeof(IGmail).FullName!] = typeof(IGmail),
+        [typeof(IPageTools).FullName!] = typeof(IPageTools),
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public async Task<IReadOnlyList<NeuronType>> Read(string brainId, CancellationToken ct)
     {
@@ -37,7 +46,7 @@ public sealed class ToolCapabilitySource(
         List<NeuronType> capabilities = [];
         foreach (var source in (await kernel.Types(ct)).Where(type => type.Kind == DigitalBrain.Kernel.TypeKind.Neuron))
         {
-            var contract = plain is null ? null : PlainSourceOf(source.Name);
+            var contract = plain is null ? null : ResolvePlainSource(source.Name);
             if (contract is null) { continue; }
             await foreach (var instance in kernel.Instances(source.Alias, ct))
             {
@@ -59,11 +68,9 @@ public sealed class ToolCapabilitySource(
         return capabilities;
     }
 
-    // The plain contract of that name when it is a tool source, else null.
-    private static Type? PlainSourceOf(string name) => PlainSources.GetOrAdd(name, static name =>
-        AppDomain.CurrentDomain.GetAssemblies().Where(assembly => !assembly.IsDynamic)
-            .Select(assembly => assembly.GetType(name, throwOnError: false))
-            .FirstOrDefault(type => type is { IsInterface: true } && typeof(IToolSource).IsAssignableFrom(type) && DigitalBrain.Contracts.PlainNeuronContracts.Is(type)));
+    // The plain contract of that name when it is a registered tool source, else null.
+    internal static Type? ResolvePlainSource(string name)
+        => KnownPlainSources.TryGetValue(name, out var type) && PlainNeuronContracts.Is(type) ? type : null;
 
     internal static NeuronType Capability(string key, string contract, string title, ToolDescriptor tool)
     {

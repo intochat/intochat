@@ -13,6 +13,7 @@ namespace IntoChat.OS.Apps.Creator;
 public static class CreatorInspector
 {
     private const string App = CreatorView.App;
+    private static readonly HashSet<string> EmptyUnits = [];
 
     public static Node Render(
         CreatorWorkspaceState state,
@@ -20,8 +21,7 @@ public static class CreatorInspector
         IReadOnlyList<TraceHop> timelineHops,
         FlowView[] flows,
         Approval[] approvals,
-        CreatorView.Children? controls = null,
-        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
+        CreatorView.Children? controls = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
@@ -56,7 +56,7 @@ public static class CreatorInspector
             "signals" => RenderSignalsTab(state, inspection, timelineHops, controls),
             "state-graph" => RenderStateGraphTab(state, inspection, flows),
             "scenarios" => RenderScenariosTab(state, inspection),
-            _ => RenderStateTab(state, inspection, timelineHops, flows, hostedScripts),
+            _ => RenderStateTab(state, inspection, timelineHops, flows),
         });
 
         RenderApprovalGates(children, state, inspection, flows, approvals);
@@ -68,52 +68,25 @@ public static class CreatorInspector
         CreatorWorkspaceState state,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        FlowView[] flows,
-        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
+        FlowView[] flows)
     {
         if (state.Selected is { Kind: Selection.Node })
         {
-            var matchedHostedScript = hostedScripts?.FirstOrDefault(s =>
-                BrainGraph.IsScript(state.Selected.Id, s.Name)
-                || string.Equals(s.Name, state.Selected.Id, StringComparison.Ordinal));
-            if (matchedHostedScript is not null)
+            var scriptName = DigitalBrain.NeuronId.TryParse(state.Selected.Id, out var selectedNeuron)
+                && BrainGraph.RoleOf(selectedNeuron, EmptyUnits) == BrainGraph.Script
+                    ? IntoChat.OS.Modules.Apps.Scripts.IScriptCursor.ScriptOf(selectedNeuron)
+                    : null;
+            if (!string.IsNullOrWhiteSpace(scriptName))
             {
-                var pillKind = matchedHostedScript.Status switch
-                {
-                    IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running => StatusKind.Done,
-                    IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted => StatusKind.Error,
-                    _ => StatusKind.Idle,
-                };
                 yield return HStack(Space.Xs)[
-                    StatusPill(pillKind, $"{matchedHostedScript.Name} · {matchedHostedScript.Status}"),
-                    MutedText($"v{matchedHostedScript.Version}")
+                    StatusPill(StatusKind.Done, $"script · {scriptName}"),
+                    MutedText(state.Selected.Id)
                 ];
-                if (!string.IsNullOrWhiteSpace(matchedHostedScript.Summary))
-                {
-                    yield return MutedText(matchedHostedScript.Summary);
-                }
-
-                yield return MutedText($"Allowed contracts: {(matchedHostedScript.AllowedContracts.Length > 0 ? string.Join(", ", matchedHostedScript.AllowedContracts) : "none")}");
-                if (matchedHostedScript.SubscribedSignals.Length > 0)
-                {
-                    yield return MutedText($"Signals: {string.Join(", ", matchedHostedScript.SubscribedSignals)}");
-                }
-
-                if (!string.IsNullOrWhiteSpace(matchedHostedScript.LastError))
-                {
-                    yield return Banner("Last Error", matchedHostedScript.LastError);
-                }
-
                 yield return HStack(Space.Xs)[
-                    matchedHostedScript.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running
-                        ? Button("Stop Script", "square")
-                            .Key($"inspector-stop-script:{matchedHostedScript.Name}")
-                            .Small()
-                            .Sends(new CreatorStopScript(matchedHostedScript.Name))
-                        : PrimaryButton("Start Script", Icons.Play)
-                            .Key($"inspector-start-script:{matchedHostedScript.Name}")
-                            .Small()
-                            .Sends(new CreatorStartScript(matchedHostedScript.Name))
+                    Button("Revoke Grants", "shield-off")
+                        .Key($"inspector-revoke-script:{scriptName}")
+                        .Small()
+                        .Sends(new CreatorRevokeScript(scriptName))
                 ];
             }
             else if (inspection.Alias is { } alias)

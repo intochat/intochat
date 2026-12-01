@@ -15,6 +15,7 @@ export 'src/preferences/local_preferences.dart';
 export 'src/theme/neuron_icon.dart';
 export 'src/runtime/models/models.dart';
 export 'src/theme/brand_visuals.dart';
+export 'src/theme/scene_palette.dart';
 export 'src/theme/ui_colors.dart';
 export 'src/theme/ui_theme.dart';
 export 'src/theme/mix_tokens.dart';

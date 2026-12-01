@@ -32,15 +32,7 @@ IntoChat.OS.Modules.AI.Agents.Context.UiStateGraphSnapshot
 IntoChat.OS.Modules.AI.Agents.IAgentAsk
 IntoChat.OS.Modules.AI.Agents.ILegacyAgent
 IntoChat.OS.Modules.AI.Agents.ISquadTasks
-IntoChat.OS.Modules.AI.Agents.Signals.AgentBlocked
-IntoChat.OS.Modules.AI.Agents.Signals.AgentConfigured
-IntoChat.OS.Modules.AI.Agents.Signals.AgentSignals
-IntoChat.OS.Modules.AI.Agents.Signals.TranscriptCleared
-IntoChat.OS.Modules.AI.Agents.Signals.TurnCompleted
-IntoChat.OS.Modules.AI.Agents.Signals.TurnFailed
-IntoChat.OS.Modules.AI.Agents.Signals.TurnProgressed
 IntoChat.OS.Modules.AI.Agents.Signals.TurnSettled
-IntoChat.OS.Modules.AI.Agents.Signals.TurnStarted
 IntoChat.OS.Modules.AI.Agents.SquadFanOut
 IntoChat.OS.Modules.AI.Agents.SquadTaskRequest
 IntoChat.OS.Modules.AI.Agents.SquadTaskStarted
@@ -218,7 +210,6 @@ IntoChat.OS.Modules.Apps.AppSettingsSection
 IntoChat.OS.Modules.Apps.AppSlot
 IntoChat.OS.Modules.Apps.AppSlotSpec
 IntoChat.OS.Modules.Apps.AppSnapshot
-IntoChat.OS.Modules.Apps.AppsOptions
 IntoChat.OS.Modules.Apps.AppSource
 IntoChat.OS.Modules.Apps.AppSourceFile
 IntoChat.OS.Modules.Apps.AppStatus
@@ -604,7 +595,7 @@ IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxFindingKind
 IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxReview
 IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxReviewResult
 IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxSource
-IntoChat.OS.Modules.Microsoft.Roslyn.WorkspaceChanged
+IntoChat.OS.Modules.Microsoft.Roslyn.CodingWorkspaceChanged
 IntoChat.OS.Modules.Microsoft.Roslyn.WorkspacePhase
 IntoChat.OS.Modules.Microsoft.Roslyn.WorkspaceReceipt
 IntoChat.OS.Modules.Microsoft.Roslyn.WorkspaceSnapshot

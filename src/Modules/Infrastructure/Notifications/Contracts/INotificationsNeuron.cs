@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Notifications;
 
 [Shared]
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-public interface INotificationsInbox : IntoChat.Sdk.INotifications
+public interface INotificationsInbox : IntoChat.Sdk.IBrainNotifications
 {
     const string TypeName = "notifications.inbox";
     const string DefaultKey = "inbox";

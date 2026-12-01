@@ -181,7 +181,10 @@ public sealed class EngineerRunLiveNotAvailableFacts : IDisposable
         // The flows index never saw this run start; its own head tells where it stands. Reading it activates the run.
         var starter = runtime.Get<IFlowStarter>(flowId);
         var head = await starter.Head();
-        for (var i = 0; i < 400 && !(head.Status is FlowStatus.Failed or FlowStatus.Completed || (head.Status == FlowStatus.Waiting && head.Done.Contains(EngineerFlow.Work))); i++)
+        for (var i = 0; i < 400 && !(head.Status is FlowStatus.Failed or FlowStatus.Completed
+            || (head.Status == FlowStatus.Waiting
+                && head.Done.Contains(EngineerFlow.Work)
+                && (await EngineerRunsKit.Inbox(runtime).Read()).Pending.Count() == 1)); i++)
         {
             await Task.Delay(50, Ct);
             head = await starter.Head();

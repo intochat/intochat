@@ -14,7 +14,7 @@ public static class RelateDbTelemetry
 // The host's RelateDB stores, one per brain: the graph of a brain is its own, never shared with another brain.
 public interface IRelateGraphs
 {
-    IRelateGraph For(BrainId brain);
+    IRelateGraphStore For(BrainId brain);
 }
 
 /// <summary>Result of executing a Cypher 25 statement against the embedded RelateDB graph engine.</summary>
@@ -64,12 +64,9 @@ public sealed record RelateGraphSnapshot(
     bool IsAvailable,
     string? UnavailableReason = null);
 
-/// <summary>Embedded Cypher 25 graph database abstraction backed in-process by Ambystech.Relate.</summary>
-[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-public interface IRelateGraph : IDisposable
+/// <summary>Per-brain embedded Cypher 25 graph store backed in-process by Ambystech.Relate.</summary>
+public interface IRelateGraphStore : IDisposable
 {
-    const string TypeName = "relate.graph";
-    const string DefaultKey = "default";
     /// <summary>True when the native embedded RelateDB engine initialized cleanly on this runtime.</summary>
     bool IsAvailable { get; }
 
@@ -118,4 +115,12 @@ public interface IRelateGraph : IDisposable
         int maxNodes = 250,
         int maxRelationships = 500,
         CancellationToken ct = default);
+}
+
+/// <summary>Neuron contract for a brain's embedded Cypher 25 graph database.</summary>
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
+public interface IRelateGraph : IRelateGraphStore
+{
+    const string TypeName = "relate.graph";
+    const string DefaultKey = "default";
 }

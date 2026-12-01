@@ -89,46 +89,33 @@ public sealed class CreatorScriptStudioFacts
     }
 
     [Fact]
-    public void CreatorView_RendersHostedScriptsWithStatusContractsErrorsAndStartStopCommands()
+    public void CreatorView_RendersLiveScriptNodesWithRevokeCommand()
     {
-        var hostedScripts = new IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]
-        {
-            new(
-                Name: "scrum-master",
-                Title: "Scrum Master",
-                Summary: "Syncs Linear into RelateDB.",
-                Version: "1.0.0",
-                AllowedContracts: ["script.cursor", "linear", "relate.graph"],
-                SubscribedSignals: ["linear.issue-changed"],
-                Status: IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running,
-                StartedAt: DateTimeOffset.UtcNow),
-            new(
-                Name: "poems",
-                Title: "Poem Writer",
-                Summary: "Writes poems.",
-                Version: "1.0.0",
-                AllowedContracts: ["script.cursor", "tasks"],
-                SubscribedSignals: ["tasks.changed"],
-                Status: IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted,
-                LastError: "CS1002: ; expected"),
-        };
+        var scriptId = IScriptCursor.Subscriber("local", "scrum-master", null).ToString();
+        var topology = new BrainTopology(
+            [
+                new BrainTopologyNode(scriptId, "scrum-master", BrainTopologyNode.ScriptRole)
+                {
+                    Status = "active",
+                    Subtitle = "12/15",
+                    Cursor = 12,
+                    Head = 15,
+                },
+            ],
+            []);
 
-        var state = new CreatorWorkspaceState().SelectNode("script.poems");
+        var state = new CreatorWorkspaceState().SelectNode(scriptId);
         var view = CreatorView.Render(
             state,
-            new BrainTopology([], []),
+            topology,
             [],
             [],
-            new Inspection(Selection.Node, "script.poems"),
-            hostedScripts: hostedScripts);
+            new Inspection(Selection.Node, scriptId));
 
         var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
-        Assert.Contains("Scrum Master", json, StringComparison.Ordinal);
-        Assert.Contains("Poem Writer", json, StringComparison.Ordinal);
-        Assert.Contains("creator.stop-script", json, StringComparison.Ordinal);
-        Assert.Contains("creator.start-script", json, StringComparison.Ordinal);
-        Assert.Contains("CS1002: ; expected", json, StringComparison.Ordinal);
-        Assert.Contains("relate.graph", json, StringComparison.Ordinal);
+        Assert.Contains("scrum-master", json, StringComparison.Ordinal);
+        Assert.Contains("12/15", json, StringComparison.Ordinal);
+        Assert.Contains("creator.revoke-script", json, StringComparison.Ordinal);
     }
 
     // A script that follows the brain and one publisher holds two synapses, and is still one node with an edge per follow.

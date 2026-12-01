@@ -198,7 +198,7 @@ internal static class IdentityEndpoints
         }
         catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
         catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message }); }
-        catch (UnauthorizedAccessException error) { return Results.Json(new { error = error.Message }, statusCode: StatusCodes.Status403Forbidden); }
+        catch (UnauthorizedAccessException error) { return Results.Json(new IdentityErrorPayload(error.Message), IdentityJsonContext.Default.IdentityErrorPayload, statusCode: StatusCodes.Status403Forbidden); }
     }
 
     private static async Task<IResult> IssueSessionAsync(Member member, HttpContext http, IReadOnlyCollection<Claim>? carried = null)

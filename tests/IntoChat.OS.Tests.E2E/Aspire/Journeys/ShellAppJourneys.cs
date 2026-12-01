@@ -412,17 +412,6 @@ public sealed class ShellAppJourneys(OsAppHostFixture host)
         }
     }
 
-    internal static string ResolveFixturePath(string app, string fixtureFile)
-    {
-        var root = OsAppHostFixture.RepoRoot();
-        var slnx = XDocument.Load(Path.Combine(root, "Intochat.OS.slnx"));
-        var appsProjectRel = slnx.Descendants("Project")
-            .Select(p => p.Attribute("Path")?.Value)
-            .First(p => p is not null && p.EndsWith("/IntoChat.OS.Apps.csproj", StringComparison.Ordinal))!;
-        var appsProjectDir = Path.GetDirectoryName(Path.Combine(root, appsProjectRel.Replace('/', Path.DirectorySeparatorChar)))!;
-        return Path.Combine(appsProjectDir, "views", app, fixtureFile);
-    }
-
     internal static string CanonicalJson(View view)
         => JsonSerializer.Serialize(view, JsonOptions).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n') + "\n";
 }

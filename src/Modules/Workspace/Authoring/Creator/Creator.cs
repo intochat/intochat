@@ -13,6 +13,7 @@ using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Modules.Authoring;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,7 +29,7 @@ namespace IntoChat.OS.Modules.Apps;
 // the unit. The build flow's author and draft steps call them (IDrafter), and Implement starts that flow for an app.
 internal sealed class Creator(
     IServiceProvider plain,
-    IOptions<AppsOptions> options,
+    IOptions<AuthoringOptions> options,
     ILogger<Creator> logger,
     ICreatorModel model,
     SynapseCompiler? compiler = null) : IDrafter, ICreator

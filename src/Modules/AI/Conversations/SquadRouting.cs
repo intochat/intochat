@@ -11,7 +11,7 @@ internal static class SquadRouting
     {
         foreach (var mention in SharedRoomAgentPolicy.ExtractMentions(text))
         {
-            var seated = state.Agents.FirstOrDefault(a => string.Equals(a.AgentId, mention, StringComparison.OrdinalIgnoreCase));
+            var seated = FindByMention(state.Agents, mention);
             if (seated is not null)
             {
                 return seated.AgentId;

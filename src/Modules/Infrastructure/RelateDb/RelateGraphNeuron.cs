@@ -9,7 +9,7 @@ namespace IntoChat.OS.Modules.RelateDb;
 [Neuron(IRelateGraph.TypeName)]
 internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateGraph
 {
-    private IRelateGraph Graph => graphs.For(Id.Brain);
+    private IRelateGraphStore Graph => graphs.For(Id.Brain);
 
     public bool IsAvailable => Graph.IsAvailable;
 

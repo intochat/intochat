@@ -416,7 +416,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             radius: 0.9,
             colors: [
               c.accent.withValues(alpha: c.isDark ? 0.16 : 0.08),
-              const Color(0x00000000),
+              UiColors.transparent,
             ],
           ),
         ),
@@ -427,7 +427,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               radius: 0.85,
               colors: [
                 c.secondaryGlow.withValues(alpha: c.isDark ? 0.12 : 0.06),
-                const Color(0x00000000),
+                UiColors.transparent,
               ],
             ),
           ),

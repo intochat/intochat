@@ -6,6 +6,8 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lottie/lottie.dart';
 import 'package:naked_ui/naked_ui.dart';
 
+import '../../theme/scene_palette.dart';
+
 /// S10 — Ino Orb v2: stateful 3D Lottie sphere (`assets/lottie/orbit.lottie`)
 /// that reacts to [PresenceState] and live voice [audioLevel] (0..1) with
 /// transparent background, spring scale, and ambient halo glow.
@@ -32,14 +34,14 @@ final class InoOrbV2 extends StatefulWidget {
   final String semanticsId;
 
   static Color haloColorFor(PresenceState state) => switch (state) {
-    PresenceState.idle => const Color(0xFF34D399),
-    PresenceState.listening => const Color(0xFF38BDF8),
-    PresenceState.working => const Color(0xFF818CF8),
-    PresenceState.searching => const Color(0xFFA78BFA),
-    PresenceState.waiting => const Color(0xFF60A5FA),
-    PresenceState.paused => const Color(0xFF94A3B8),
-    PresenceState.attention => const Color(0xFFF59E0B),
-    PresenceState.disconnected => const Color(0xFFEF4444),
+    PresenceState.idle => OrbPalette.idle,
+    PresenceState.listening => OrbPalette.listening,
+    PresenceState.working => OrbPalette.working,
+    PresenceState.searching => OrbPalette.searching,
+    PresenceState.waiting => OrbPalette.waiting,
+    PresenceState.paused => OrbPalette.paused,
+    PresenceState.attention => OrbPalette.attention,
+    PresenceState.disconnected => OrbPalette.disconnected,
   };
 
   static String labelFor(PresenceState state) => switch (state) {
@@ -217,7 +219,7 @@ final class _FallbackSphereBackdrop extends StatelessWidget {
             Colors.white.withValues(alpha: 0.85),
             color.withValues(alpha: 0.88),
             color.withValues(alpha: 0.35),
-            const Color(0xFF090D16).withValues(alpha: 0.92),
+            OrbPalette.coreBackdrop.withValues(alpha: 0.92),
           ],
           stops: const [0.0, 0.28, 0.68, 1.0],
         ),
@@ -318,7 +320,7 @@ class _InoFlyingOrbOverlayState extends State<InoFlyingOrbOverlay> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xCC0F172A),
+                        color: OrbPalette.labelPillBg,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(color: halo.withValues(alpha: 0.55)),
                       ),

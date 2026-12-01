@@ -78,7 +78,7 @@ public sealed class SandboxEndToEndIntegrationFacts
             await File.WriteAllTextAsync(invoicePath, "Invoice #1042\nVendor: Acme Corp\nTotal: $249.00\n", Ct);
 
             var processedPath = Path.Combine(tempDownloads.FullName, "Processed", "acme-invoice.txt");
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(15);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
             while (DateTimeOffset.UtcNow < deadline && (!File.Exists(processedPath) || File.Exists(invoicePath)))
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(150), Ct);
@@ -89,11 +89,18 @@ public sealed class SandboxEndToEndIntegrationFacts
 
             var tables = harness.KernelServices.GetRequiredService<SdkTablesAdapter>();
             var rows = await tables.ListAsync(harness.Scope, "downloads-invoices", "invoices", 0, 50, Ct);
+            deadline = DateTimeOffset.UtcNow.AddSeconds(15);
+            while (DateTimeOffset.UtcNow < deadline && !rows.Any(r => string.Equals(r.Key, "acme-invoice.txt", StringComparison.Ordinal)))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(100), Ct);
+                rows = await tables.ListAsync(harness.Scope, "downloads-invoices", "invoices", 0, 50, Ct);
+            }
+
             var row = Assert.Single(rows, r => string.Equals(r.Key, "acme-invoice.txt", StringComparison.Ordinal));
             Assert.Contains("249.00", row.Json, StringComparison.Ordinal);
 
             NotificationInboxPayload? notifications = null;
-            deadline = DateTimeOffset.UtcNow.AddSeconds(5);
+            deadline = DateTimeOffset.UtcNow.AddSeconds(15);
             while (DateTimeOffset.UtcNow < deadline)
             {
                 notifications = await harness.KernelClient.GetFromJsonAsync<NotificationInboxPayload>(

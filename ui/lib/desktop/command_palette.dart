@@ -154,7 +154,7 @@ class _CommandPaletteState extends State<CommandPalette> {
       behavior: HitTestBehavior.opaque,
       onTap: widget.onClose,
       child: Container(
-        color: const Color(0x55000000),
+        color: DesktopOverlayColors.paletteScrim,
         alignment: const Alignment(0, -0.35),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: GestureDetector(
@@ -253,7 +253,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                                 decoration: BoxDecoration(
                                   color: selected
                                       ? c.accentTint
-                                      : const Color(0x00000000),
+                                      : UiColors.transparent,
                                   borderRadius: BorderRadius.circular(
                                     UiTokens.of(context).sm,
                                   ),

@@ -16,16 +16,8 @@ internal sealed record RunsState(RunView[] Runs)
 
     internal RunsState Fold(DigitalBrain.Signal signal, DateTimeOffset at) => signal switch
     {
-        TurnStarted started => Put(new RunView(started.RunId, RunKind.AgentTurn, Title(started.UserText), RunState.Running, null,
-            started.AgentId, null, at, null, [], "answering", null, AgentApp(started.AgentId))),
-        TurnCompleted completed => Update(completed.RunId, run => run with { State = RunState.Succeeded, Ended = at, Current = null, Detail = Title(completed.Reply) }),
-        TurnFailed failed => Update(failed.RunId, run => run with
-        {
-            State = failed.Cancelled ? RunState.Cancelled : RunState.Failed,
-            Ended = at,
-            Current = null,
-            Detail = failed.Error,
-        }),
+        TurnSettled settled => Put(new RunView(settled.RunId, RunKind.AgentTurn, Title(settled.UserText), RunState.Succeeded, null,
+            settled.AgentId, null, at, at, [], null, Title(settled.Reply), AgentApp(settled.AgentId))),
         OperationStarted started => Put(new RunView(started.Operation.Value, RunKind.Operation, started.Kind, RunState.Running, null,
             started.Origin, null, at, null, [], null, null, started.Kind)),
         OperationAwaitingApproval awaiting => Update(awaiting.Operation.Value, run => run with { State = RunState.Waiting, Waiting = $"approval {awaiting.PlanId}" }),

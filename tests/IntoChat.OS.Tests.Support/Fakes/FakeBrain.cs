@@ -22,7 +22,7 @@ public sealed class FakeBrain(string brainId = "test-brain", string appKey = "te
     public FakeAi AiFake { get; } = new();
     public FakeTables TablesFake { get; } = new();
 
-    public INotifications Notifications => NotificationsFake;
+    public IBrainNotifications Notifications => NotificationsFake;
     public IAi Ai => AiFake;
     public ITables Tables => TablesFake;
 
@@ -53,7 +53,7 @@ public sealed class FakeBrain(string brainId = "test-brain", string appKey = "te
             return typed;
         }
 
-        if (typeof(TContract) == typeof(INotifications))
+        if (typeof(TContract) == typeof(IBrainNotifications))
         {
             return (TContract)(object)NotificationsFake;
         }
@@ -86,7 +86,7 @@ public sealed class FakeBrain(string brainId = "test-brain", string appKey = "te
         return Task.CompletedTask;
     }
 
-    public sealed class FakeNotifications(string brainId, string appKey) : INotifications
+    public sealed class FakeNotifications(string brainId, string appKey) : IBrainNotifications
     {
         private readonly List<NotificationItem> _items = [];
 

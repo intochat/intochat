@@ -86,20 +86,21 @@ internal static class SettingsConnectionsAndKeysView
                 ? conn.Account!
                 : !string.IsNullOrWhiteSpace(conn.Endpoint) ? conn.Endpoint! : conn.Key;
 
-            return (Node)HStack(Space.Sm)[
-                Text(conn.DisplayName),
-                MutedText(subtitle),
-                FlexSpacer(),
-                StatusPill(statusKind, statusLabel),
-                Button("Probe", Icons.RefreshCw)
-                    .Key($"conn:probe:{conn.ConnectorId}:{conn.ConnectionId}")
-                    .Small()
-                    .Sends(new SettingsProbeConnection(conn.ConnectorId, conn.ConnectionId)),
-                DangerButton("Disconnect", Icons.Trash2)
-                    .Key($"conn:disconnect:{conn.ConnectorId}:{conn.ConnectionId}")
-                    .Small()
-                    .Sends(new SettingsDisconnectConnection(conn.ConnectorId, conn.ConnectionId))
-            ];
+            return (Node)SettingRow(
+                $"conn:active:{conn.ConnectorId}:{conn.ConnectionId}",
+                conn.DisplayName,
+                subtitle,
+                control: HStack(Space.Sm)[
+                    StatusPill(statusKind, statusLabel),
+                    Button("Probe", Icons.RefreshCw)
+                        .Key($"conn:probe:{conn.ConnectorId}:{conn.ConnectionId}")
+                        .Small()
+                        .Sends(new SettingsProbeConnection(conn.ConnectorId, conn.ConnectionId)),
+                    DangerButton("Disconnect", Icons.Trash2)
+                        .Key($"conn:disconnect:{conn.ConnectorId}:{conn.ConnectionId}")
+                        .Small()
+                        .Sends(new SettingsDisconnectConnection(conn.ConnectorId, conn.ConnectionId))
+                ]);
         }).ToArray();
 
         var oauthOffers = offers
@@ -112,88 +113,95 @@ internal static class SettingsConnectionsAndKeysView
         {
             var existing = active.FirstOrDefault(c => string.Equals(c.ConnectorId, offer.Id, StringComparison.OrdinalIgnoreCase));
             var isConnected = existing?.Status == ConnectionStatus.Connected;
-            return (Node)HStack(Space.Sm)[
-                Text(offer.DisplayName),
-                MutedText(string.Join(", ", offer.AuthMethods)),
-                FlexSpacer(),
-                StatusPill(isConnected ? StatusKind.Done : StatusKind.Idle, isConnected ? "Connected" : "Not connected"),
-                PrimaryButton(isConnected ? "Reconnect" : "Connect OAuth", "plug")
-                    .Key($"conn:oauth:{offer.Id}")
-                    .Small()
-                    .WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}")
-            ];
+            return (Node)SettingRow(
+                $"conn:offer:{offer.Id}",
+                offer.DisplayName,
+                string.Join(", ", offer.AuthMethods),
+                control: HStack(Space.Sm)[
+                    StatusPill(isConnected ? StatusKind.Done : StatusKind.Idle, isConnected ? "Connected" : "Not connected"),
+                    PrimaryButton(isConnected ? "Reconnect" : "Connect OAuth", "plug")
+                        .Key($"conn:oauth:{offer.Id}")
+                        .Small()
+                        .WithIntent(IntentKind.OpenWindow, $"/connections/login/{offer.Id}")
+                ]);
         }).ToArray();
 
         var connectedCount = active.Count(static c => c.Status == ConnectionStatus.Connected);
 
-        return Surface(SurfaceKind.Elevated, "Connections", "Catalog-driven external accounts, GitHub, Muncly CRM, and authenticated MCP servers")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                HStack(Space.Sm)[
-                    StatusPill(connectedCount > 0 ? StatusKind.Done : StatusKind.Idle, $"{connectedCount} active connection(s)"),
-                    StatusPill(StatusKind.Done, $"{offers.Length} connector(s) available"),
-                    FlexSpacer(),
-                    Button("Refresh", Icons.RefreshCw)
-                        .Key("conn:refresh")
-                        .Small()
-                        .Sends(new SettingsRefreshConnections())
-                ],
-                Card("Active Connections", "Live connections projected from IConnectionCatalog and connected MCP tool servers")
-                    .Style(OsMixStyles.Card())[
-                    activeRows.Length > 0
-                        ? VStack(Space.Sm, activeRows).ToNode()
-                        : MutedText("No external connections yet. Connect a service below.").ToNode()
-                ],
-                Card("GitHub", "Sign in with GitHub (Device Flow) or connect a repository via Fine-Grained PAT; the brain registers its own webhook")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm)[
+        var githubRows = new List<Node>
+        {
+            SettingRow("conn:github:device-flow", "GitHub Device Flow", "Sign in with GitHub; the brain registers its own webhook.",
+                control: PrimaryButton("Sign in with GitHub (Device Flow)", "log-in")
+                    .Key("settings:github:device-flow-start")
+                    .Small()
+                    .Sends(new SettingsStartDeviceFlow("github", "main")),
+                below: !string.IsNullOrWhiteSpace(state.DeviceFlowUserCode)
+                    ? VStack(Space.Xs)[
                         HStack(Space.Sm)[
-                            PrimaryButton("Sign in with GitHub (Device Flow)", "log-in")
-                                .Key("settings:github:device-flow-start")
+                            StatusPill(StatusKind.NeedsYou, $"Code: {state.DeviceFlowUserCode}"),
+                            Button("Open github.com/login/device ↗", "external-link")
+                                .Key("settings:github:device-flow-open")
                                 .Small()
-                                .Sends(new SettingsStartDeviceFlow("github", "main"))
+                                .WithIntent(IntentKind.OpenWindow, state.DeviceFlowVerificationUri ?? "https://github.com/login/device"),
+                            PrimaryButton("Complete Sign-In", Icons.Check)
+                                .Key("settings:github:device-flow-complete")
+                                .Small()
+                                .Sends(new SettingsCompleteDeviceFlow(state.DeviceFlowId ?? ""))
                         ],
-                        !string.IsNullOrWhiteSpace(state.DeviceFlowUserCode)
-                            ? VStack(Space.Xs)[
-                                HStack(Space.Sm)[
-                                    StatusPill(StatusKind.NeedsYou, $"Code: {state.DeviceFlowUserCode}"),
-                                    Button("Open github.com/login/device ↗", "external-link")
-                                        .Key("settings:github:device-flow-open")
-                                        .Small()
-                                        .WithIntent(IntentKind.OpenWindow, state.DeviceFlowVerificationUri ?? "https://github.com/login/device"),
-                                    PrimaryButton("Complete Sign-In", Icons.Check)
-                                        .Key("settings:github:device-flow-complete")
-                                        .Small()
-                                        .Sends(new SettingsCompleteDeviceFlow(state.DeviceFlowId ?? ""))
-                                ],
-                                !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null
-                            ].ToNode()
-                            : !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null,
-                        state.WebhooksTunnelOn is { } tunnelOn ? WebhooksTunnelSwitch(children, state, tunnelOn) : null,
-                        SettingsControls.GitHubPatForm(children, state)
-                    ]
-                ],
-                Card("Muncly CRM", "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm")
-                    .Style(OsMixStyles.Card())[
-                    SettingsControls.MunclyConnectForm(children, state)
-                ],
-                oauthRows.Length > 0
-                    ? Card("Cloud Services (OAuth)", "Authorize Google Drive, Gmail, Salesforce, and other catalog connectors")
-                        .Style(OsMixStyles.Card())[
-                        VStack(Space.Sm, oauthRows)
+                        !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null
                     ].ToNode()
-                    : null,
-                RenderMcpServers(state),
-                Card("Add Authenticated MCP Server", "Connect any Streamable HTTP MCP server with an optional Bearer token sealed in your vault")
-                    .Style(OsMixStyles.Card())[
-                    SettingsControls.McpAddFormControl(children, state)
-                ]
-            ]
-        ];
+                    : !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null),
+        };
+        if (state.WebhooksTunnelOn is { } tunnelOn)
+        {
+            githubRows.Add(SettingRow("conn:github:tunnel", "Webhook tunnel",
+                below: WebhooksTunnelSwitch(children, state, tunnelOn)));
+        }
+        githubRows.Add(SettingRow("conn:github:pat", "Fine-Grained PAT",
+            below: SettingsControls.GitHubPatForm(children, state)));
+
+        var sections = new List<Node>
+        {
+            SettingsSection("active", "Active Connections",
+                activeRows.Length > 0 ? activeRows : [SettingRow("conn:none", "No external connections yet", "Connect a service below.")],
+                trailing: StatusPill(connectedCount > 0 ? StatusKind.Done : StatusKind.Idle, $"{connectedCount} active connection(s)"),
+                description: "Live connections projected from IConnectionCatalog and connected MCP tool servers"),
+            SettingsSection("github", "GitHub", [.. githubRows],
+                description: "Sign in with GitHub (Device Flow) or connect a repository via Fine-Grained PAT; the brain registers its own webhook"),
+            SettingsSection("muncly", "Muncly CRM",
+            [
+                SettingRow("conn:muncly-form", "Muncly CRM workspace", "Connect your Muncly CRM workspace and MCP tools on connection/mcp/muncly-crm",
+                    below: SettingsControls.MunclyConnectForm(children, state)),
+            ]),
+        };
+
+        if (oauthRows.Length > 0)
+        {
+            sections.Add(SettingsSection("oauth", "Cloud Services (OAuth)", oauthRows,
+                description: "Authorize Google Drive, Gmail, Salesforce, and other catalog connectors"));
+        }
+
+        sections.Add(RenderMcpServersSection(state));
+        sections.Add(SettingsSection("mcp-add", "Add Authenticated MCP Server",
+        [
+            SettingRow("conn:mcp-add-form", "Streamable HTTP MCP server", "Connect any Streamable HTTP MCP server with an optional Bearer token sealed in your vault",
+                below: SettingsControls.McpAddFormControl(children, state)),
+        ]));
+
+        return SettingsPage(
+            "connections",
+            "Connections",
+            [.. sections],
+            line: "Catalog-driven external accounts, GitHub, Muncly CRM, and authenticated MCP servers.",
+            meta: StatusPill(StatusKind.Done, $"{offers.Length} connector(s) available"),
+            trailing: Button("Refresh", Icons.RefreshCw)
+                .Key("conn:refresh")
+                .Small()
+                .Sends(new SettingsRefreshConnections()));
     }
 
     // Every MCP server this brain knows, connected or not, with its tools and last error and a way to remove it.
-    private static Node RenderMcpServers(ConnectionsSettingsState state)
+    private static Node RenderMcpServersSection(ConnectionsSettingsState state)
     {
         var servers = (state.McpServers ?? [])
             .Where(static s => !string.IsNullOrWhiteSpace(s.Name))
@@ -213,30 +221,34 @@ internal static class SettingsConnectionsAndKeysView
             ])
             .ToArray();
 
-        var actions = servers
-            .Select(static server => (Node)HStack(Space.Sm)[
-                Text(string.IsNullOrWhiteSpace(server.Title) ? server.Name : server.Title),
-                MutedText(server.Url),
-                FlexSpacer(),
-                StatusPill(
-                    server.Connected ? StatusKind.Done : !string.IsNullOrWhiteSpace(server.Error) ? StatusKind.Error : StatusKind.Idle,
-                    server.Connected ? $"Connected · {server.ToolCount} tool(s)" : !string.IsNullOrWhiteSpace(server.Error) ? server.Error! : "Disconnected"),
-                DangerButton("Remove", Icons.Trash2)
-                    .Key($"mcp:{server.Name}")
-                    .Small()
-                    .Sends(new SettingsMcpRemove(server.Name))
-            ])
-            .ToArray();
+        var sectionRows = new List<Node>();
+        if (servers.Length > 0)
+        {
+            sectionRows.Add(Table("MCP servers", ["Title", "URL", "Status", "Tools", "Error"], rows));
+            foreach (var server in servers)
+            {
+                sectionRows.Add(SettingRow(
+                    $"mcp:row:{server.Name}",
+                    string.IsNullOrWhiteSpace(server.Title) ? server.Name : server.Title,
+                    server.Url,
+                    control: HStack(Space.Sm)[
+                        StatusPill(
+                            server.Connected ? StatusKind.Done : !string.IsNullOrWhiteSpace(server.Error) ? StatusKind.Error : StatusKind.Idle,
+                            server.Connected ? $"Connected · {server.ToolCount} tool(s)" : !string.IsNullOrWhiteSpace(server.Error) ? server.Error! : "Disconnected"),
+                        DangerButton("Remove", Icons.Trash2)
+                            .Key($"mcp:{server.Name}")
+                            .Small()
+                            .Sends(new SettingsMcpRemove(server.Name))
+                    ]));
+            }
+        }
+        else
+        {
+            sectionRows.Add(SettingRow("mcp:none", "No MCP servers configured yet."));
+        }
 
-        return Card("MCP tool servers", "Streamable HTTP MCP servers whose tools reach Ino")
-            .Style(OsMixStyles.Card())[
-            VStack(Space.Sm)[
-                servers.Length > 0
-                    ? Table("MCP servers", ["Title", "URL", "Status", "Tools", "Error"], rows)
-                    : MutedText("No MCP servers configured yet.").ToNode(),
-                actions.Length > 0 ? VStack(Space.Xs, actions).ToNode() : null
-            ]
-        ];
+        return SettingsSection("mcp-servers", "MCP tool servers", [.. sectionRows],
+            description: "Streamable HTTP MCP servers whose tools reach Ino");
     }
 
     public static Node RenderFilesSection(ConnectionsSettingsState state)
@@ -249,19 +261,21 @@ internal static class SettingsConnectionsAndKeysView
             .. active.Select(static (c, idx) => (IReadOnlyList<string>)[$"Connected Mount {idx + 1}", c.Key, c.Status.ToString()]),
         ];
 
-        return Surface(SurfaceKind.Elevated, "Files", "Manage IntoChat cloud storage, connected mounts, and local disk roots")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                HStack(Space.Sm)[StatusPill(StatusKind.Done, $"{mountRows.Length} mounted root(s)")],
-                Table("Mounted file roots", ["Mount", "Address", "Status"], mountRows),
-                HStack(Space.Sm)[
-                    Button("Resolve file conflict sheet", "git-compare")
-                        .Key("files:conflict-sheet")
-                        .Small()
-                        .Sends(new SettingsNavigate("files", "", "conflict"))
-                ]
-            ]
-        ];
+        return SettingsPage(
+            "files",
+            "Files",
+            [
+                SettingsSection("mounts", "Mounted file roots",
+                [
+                    Table("Mounted file roots", ["Mount", "Address", "Status"], mountRows),
+                    SettingRow("files:conflicts", "File conflicts", "Inspect and resolve conflicted file revisions.",
+                        control: Button("Resolve file conflict sheet", "git-compare")
+                            .Key("files:conflict-sheet")
+                            .Small()
+                            .Sends(new SettingsNavigate("files", "", "conflict"))),
+                ], trailing: StatusPill(StatusKind.Done, $"{mountRows.Length} mounted root(s)")),
+            ],
+            line: "Manage IntoChat cloud storage, connected mounts, and local disk roots.");
     }
 
     public static Node RenderKeysSection(ModelsBillingSettingsState state, SettingsChildren children)
@@ -277,34 +291,36 @@ internal static class SettingsConnectionsAndKeysView
             ("Tavily", "Web search for agents · 1 000 free per month", "TAVILY_API_KEY"),
         ];
 
-        var cards = vaults.Select(v =>
+        var keyRows = vaults.Select(v =>
         {
             var isConfigured = SettingsProviderProjection.IsSecretConfigured(state, v.SecretName);
-            return (Node)VStack(Space.Xs)[
-                HStack(Space.Sm)[
-                    StatusPill(isConfigured ? StatusKind.Done : StatusKind.Idle, isConfigured ? "Configured" : "Not set"),
-                    MutedText(v.SecretName)
-                ],
-                new SecretCardNode(
+            return (Node)SettingRow(
+                $"keys:{v.SecretName}",
+                v.Provider,
+                $"{v.Detail} · {v.SecretName}",
+                control: StatusPill(isConfigured ? StatusKind.Done : StatusKind.Idle, isConfigured ? "Configured" : "Not set"),
+                below: new SecretCardNode(
                     v.Provider,
                     $"{v.Detail} · {(isConfigured ? "Configured" : "Not set")}",
                     SavedIn: $"Secure Vault · {v.SecretName}",
-                    Status: isConfigured ? "saved" : "pending")
-            ];
+                    Status: isConfigured ? "saved" : "pending"));
         }).ToArray();
 
-        return Surface(SurfaceKind.Elevated, "API keys", "Keys are sealed in your personal vault via SecretRef and never enter neuron state or journals")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                VStack(Space.Sm, cards),
-                SettingsControls.ApiKeysForm(children, state),
-                HStack(Space.Sm)[
-                    PrimaryButton("Open secure vault window", Icons.KeyRound)
-                        .Key("keys:open-vault")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, "os://window/secure")
-                ]
-            ]
-        ];
+        return SettingsPage(
+            "keys",
+            "API keys",
+            [
+                SettingsSection("vault-keys", "Provider keys", keyRows),
+                SettingsSection("update-keys", "Add or update keys",
+                [
+                    SettingRow("keys:form", "Seal keys into vault",
+                        below: SettingsControls.ApiKeysForm(children, state)),
+                ]),
+            ],
+            line: "Keys are sealed in your personal vault via SecretRef and never enter neuron state or journals.",
+            trailing: PrimaryButton("Open secure vault window", Icons.KeyRound)
+                .Key("keys:open-vault")
+                .Small()
+                .WithIntent(IntentKind.OpenWindow, "os://window/secure"));
     }
 }

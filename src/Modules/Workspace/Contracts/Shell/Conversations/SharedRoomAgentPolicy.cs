@@ -171,7 +171,12 @@ public static partial class SharedRoomAgentPolicy
     /// <see cref="OnAttribute"/> handler on <paramref name="screenClass"/> that is explicitly marked
     /// <see cref="RoomSafeAttribute"/> (on the handler or its signal type) and NOT marked <see cref="PersonOnlyAttribute"/>.
     /// </summary>
-    public static void ValidateRoomSafeScreenSignal(Type screenClass, string signalAlias)
+    public static void ValidateRoomSafeScreenSignal(
+        [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(
+            System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicMethods
+            | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicMethods)]
+        Type screenClass,
+        string signalAlias)
     {
         ArgumentNullException.ThrowIfNull(screenClass);
         if (string.IsNullOrWhiteSpace(signalAlias))
@@ -276,13 +281,8 @@ public static partial class SharedRoomAgentPolicy
             return false;
         }
 
-        if (RoomSafeContracts.Contains(contractFullName, StringComparer.Ordinal))
-        {
-            return true;
-        }
-
-        var type = typeof(IConversation).Assembly.GetType(contractFullName, throwOnError: false, ignoreCase: false);
-        return type is { IsInterface: true } && type.IsDefined(typeof(RoomSafeAttribute), inherit: false);
+        return RoomSafeContracts.Contains(contractFullName, StringComparer.Ordinal)
+            || string.Equals(contractFullName, typeof(IConversation).FullName, StringComparison.Ordinal);
     }
 
     /// <summary>Creates the default room-scoped <see cref="AgentDefinition"/> with strict private-brain isolation.</summary>

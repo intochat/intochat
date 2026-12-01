@@ -21,6 +21,6 @@ public sealed class RelateDbTopologyFacts
         RelateDbModule.ConfigureServices(services, configuration);
 
         Assert.Equal(registered, services.Any(d => d.ServiceType == typeof(IRelateGraphs)));
-        Assert.Equal(registered, services.Any(d => d.ServiceType == typeof(IRelateGraph)));
+        Assert.DoesNotContain(services, d => d.ServiceType == typeof(IRelateGraph));
     }
 }

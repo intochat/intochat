@@ -332,11 +332,7 @@ class _DockAppItemState extends State<_DockAppItem> {
               decoration: BoxDecoration(
                 color: widget.isFocused
                     ? c.accentTint
-                    : (_hover
-                          ? (c.isDark
-                                ? const Color(0x1AFBFAF7)
-                                : const Color(0x0F17140F))
-                          : const Color(0x00000000)),
+                    : (_hover ? c.barHoverOverlay : UiColors.transparent),
                 borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
               ),
               child: Stack(
@@ -617,11 +613,7 @@ class _BarButtonState extends State<_BarButton> {
           decoration: BoxDecoration(
             color: widget.selected
                 ? c.accentTint
-                : (_hover
-                      ? (c.isDark
-                            ? const Color(0x1AFBFAF7)
-                            : const Color(0x0F17140F))
-                      : const Color(0x00000000)),
+                : (_hover ? c.barHoverOverlay : UiColors.transparent),
             borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
           ),
           alignment: Alignment.center,

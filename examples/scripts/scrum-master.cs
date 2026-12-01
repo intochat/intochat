@@ -15,7 +15,7 @@ var model = Environment.GetEnvironmentVariable("SCRUM_MODEL"); // null = brain's
 using var brain = new Brain("scrum-master");
 var graph = brain.Get<IRelateGraph>();
 
-await foreach (var e in brain.On(typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(UserMessageReceived)))
+await foreach (var e in brain.On(typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(ReplyRequested)))
 {
     switch (e.Signal)
     {
@@ -29,7 +29,7 @@ await foreach (var e in brain.On(typeof(LinearIssueChanged), typeof(LinearCommen
             Console.WriteLine($"synced comment {comment.CommentId} on {comment.Identifier}");
             break;
 
-        case UserMessageReceived msg when IsAddressedToScrumMaster(msg):
+        case ReplyRequested msg when string.Equals(msg.AgentId, "scrum-master", StringComparison.OrdinalIgnoreCase):
             var context = await BuildGraphContextAsync(graph);
             var reply = await brain.Get<IAgentAsk>($"scrum-{msg.Id.Value}-{msg.Entry.Value}")
                 .Ask(
@@ -39,33 +39,10 @@ await foreach (var e in brain.On(typeof(LinearIssueChanged), typeof(LinearCommen
                     toolSources: ["connection/mcp/linear"]);
 
             var conversation = brain.Get<IConversation>(IConversation.KeyOf(msg.Id));
-            if (!string.IsNullOrWhiteSpace(msg.RunId))
-            {
-                await conversation.ReplyTurn(msg.RunId, reply, agentId: "scrum-master");
-            }
-            else
-            {
-                await conversation.Post(reply, $"scrum-{msg.Entry.Value}");
-            }
+            await conversation.Post(reply, $"scrum-{msg.RunId}", runId: msg.RunId);
             Console.WriteLine($"replied to {msg.Id.Value}/{msg.Entry.Value}");
             break;
     }
-}
-
-static bool IsAddressedToScrumMaster(UserMessageReceived msg)
-{
-    if (string.Equals(msg.TargetAgentId, "scrum-master", StringComparison.OrdinalIgnoreCase))
-    {
-        return true;
-    }
-
-    var text = msg.Text;
-    return !string.IsNullOrWhiteSpace(text)
-        && (text.Contains("@scrum", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("scrum", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("blocker", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("blocked", StringComparison.OrdinalIgnoreCase)
-            || text.Contains("sprint", StringComparison.OrdinalIgnoreCase));
 }
 
 static async Task SyncIssueAsync(IRelateGraph graph, LinearIssueChanged issue)

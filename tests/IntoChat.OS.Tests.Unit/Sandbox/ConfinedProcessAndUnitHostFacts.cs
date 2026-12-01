@@ -869,7 +869,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
                                     brainId = "brain-ssrf",
                                     appKey = "app-ssrf",
                                     appToken = "tok",
-                                    invoke = new { contract = "IntoChat.Sdk.INotifications", method = "Send", args = Array.Empty<object>() },
+                                    invoke = new { contract = "IntoChat.Sdk.IBrainNotifications", method = "Send", args = Array.Empty<object>() },
                                 };
                                 await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(cbFrame)).ConfigureAwait(false);
                             }

@@ -67,7 +67,7 @@ class _AllAppsLauncherOverlayState extends State<AllAppsLauncherOverlay> {
       behavior: HitTestBehavior.opaque,
       onTap: widget.onClose,
       child: Container(
-        color: const Color(0x66000000),
+        color: DesktopOverlayColors.launcherScrim,
         alignment: Alignment.center,
         padding: const EdgeInsets.fromLTRB(32, 28, 32, 64),
         child: GestureDetector(

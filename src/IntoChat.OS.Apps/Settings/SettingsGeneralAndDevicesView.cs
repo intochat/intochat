@@ -13,30 +13,36 @@ namespace IntoChat.OS.Apps.Settings;
 internal static class SettingsGeneralAndDevicesView
 {
     public static Node RenderGeneralSection(GeneralAppearanceState state, SettingsChildren children) =>
-        VStack(Space.Md)[
-            Grid(3, Space.Md)[
-                StatCard("stat-preset", "Active UI identity", state.StylePreset, state.BarLayout, BadgeTone.Accent, "palette"),
-                StatCard("stat-model", "Default brain model", state.DefaultModel, "Local + cloud", BadgeTone.Done, "cpu"),
-                StatCard("stat-vault", "Appearance mode", state.ThemeMode, state.DesktopTone, BadgeTone.Neutral, Icons.KeyRound)
-            ],
-            Surface(SurfaceKind.Elevated, "Appearance & Regional Preferences", "How IntoChat looks and formats dates for you")
-                .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-                VStack(Space.Md)[
-                    SettingsControls.ComboBox(children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
-                    [
-                        new ComboBoxOption("light", "Light"),
-                        new ComboBoxOption("dark", "Dark"),
-                        new ComboBoxOption("auto", "Auto (follow system)"),
-                    ]),
-                    HStack(Space.Sm)[
-                        SettingsViewRenderer.PrefButton(state, "pref-fluent-acrylic", "Fluent Acrylic", state.StylePreset == "fluent-acrylic", preset: "fluent-acrylic"),
-                        SettingsViewRenderer.PrefButton(state, "pref-spatial-glass", "Spatial Glass", state.StylePreset == "spatial-glass", preset: "spatial-glass"),
-                        SettingsViewRenderer.PrefButton(state, "pref-cyber-synaptic", "Cyber Synaptic", state.StylePreset == "cyber-synaptic", preset: "cyber-synaptic"),
-                        SettingsViewRenderer.PrefButton(state, "pref-warm-paper", "Warm Paper", state.StylePreset == "warm-paper", preset: "warm-paper"),
-                        SettingsViewRenderer.PrefButton(state, "pref-midnight", "Midnight", state.StylePreset == "midnight", preset: "midnight"),
-                        SettingsViewRenderer.PrefButton(state, "pref-nordic", "Nordic", state.StylePreset == "nordic", preset: "nordic")
-                    ],
-                    SettingsControls.RegionalForm(children, state),
+        SettingsPage(
+            "general",
+            "General",
+            [
+                SettingsSection("overview", "Overview",
+                [
+                    SettingRow("general:preset", "Active UI identity", state.BarLayout, control: Text(state.StylePreset).Muted()),
+                    SettingRow("general:model", "Default brain model", "Local + cloud", control: Text(state.DefaultModel).Muted()),
+                    SettingRow("general:mode", "Appearance mode", state.DesktopTone, control: Text(state.ThemeMode).Muted()),
+                ]),
+                SettingsSection("appearance", "Appearance & Regional Preferences",
+                [
+                    SettingRow("general:theme-mode", "Appearance mode", "Light, dark, or follow system.",
+                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.ThemeMode, "Appearance mode", state.ThemeMode,
+                        [
+                            new ComboBoxOption("light", "Light"),
+                            new ComboBoxOption("dark", "Dark"),
+                            new ComboBoxOption("auto", "Auto (follow system)"),
+                        ])),
+                    SettingRow("general:style-preset", "Style preset", "Choose how IntoChat looks.",
+                        below: HStack(Space.Sm)[
+                            SettingsViewRenderer.PrefButton(state, "pref-fluent-acrylic", "Fluent Acrylic", state.StylePreset == "fluent-acrylic", preset: "fluent-acrylic"),
+                            SettingsViewRenderer.PrefButton(state, "pref-spatial-glass", "Spatial Glass", state.StylePreset == "spatial-glass", preset: "spatial-glass"),
+                            SettingsViewRenderer.PrefButton(state, "pref-cyber-synaptic", "Cyber Synaptic", state.StylePreset == "cyber-synaptic", preset: "cyber-synaptic"),
+                            SettingsViewRenderer.PrefButton(state, "pref-warm-paper", "Warm Paper", state.StylePreset == "warm-paper", preset: "warm-paper"),
+                            SettingsViewRenderer.PrefButton(state, "pref-midnight", "Midnight", state.StylePreset == "midnight", preset: "midnight"),
+                            SettingsViewRenderer.PrefButton(state, "pref-nordic", "Nordic", state.StylePreset == "nordic", preset: "nordic")
+                        ]),
+                    SettingRow("general:regional-form", "Regional settings", "Display name, language, time zone, and date format.",
+                        below: SettingsControls.RegionalForm(children, state)),
                     Table(
                         "Regional settings",
                         ["Setting", "Active value"],
@@ -46,72 +52,73 @@ internal static class SettingsGeneralAndDevicesView
                             ["Time zone", state.TimeZone],
                             ["Date format", state.DateFormat],
                             ["Desktop tone", state.DesktopTone],
-                        ])
-                ]
+                        ]),
+                ], description: "How IntoChat looks and formats dates for you"),
+                SettingsSection("sheets", "Profile, Secure Vault & OS Sheets",
+                [
+                    SettingRow("general:quick-windows", "Security & OS windows", "Open focused security windows without leaving your current workspace",
+                        below: HStack(Space.Sm)[
+                            PrimaryButton("Open profile & 2FA", "user")
+                                .Key("intent:profile")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, "os://window/profile"),
+                            Button("Open secure vault", Icons.KeyRound)
+                                .Key("intent:vault")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, "os://window/secure"),
+                            Button("Install app by link", "package-plus")
+                                .Key("intent:install")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, "os://sheet/install"),
+                            Button("Resolve file conflict", "git-compare")
+                                .Key("intent:conflict")
+                                .Small()
+                                .WithIntent(IntentKind.OpenWindow, "os://sheet/conflict")
+                        ]),
+                ]),
             ],
-            Card("Profile, Secure Vault & OS Sheets", "Open focused security windows without leaving your current workspace")
-                .Style(OsMixStyles.Card())[
-                HStack(Space.Sm)[
-                    PrimaryButton("Open profile & 2FA", "user")
-                        .Key("intent:profile")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, "os://window/profile"),
-                    Button("Open secure vault", Icons.KeyRound)
-                        .Key("intent:vault")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, "os://window/secure"),
-                    Button("Install app by link", "package-plus")
-                        .Key("intent:install")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, "os://sheet/install"),
-                    Button("Resolve file conflict", "git-compare")
-                        .Key("intent:conflict")
-                        .Small()
-                        .WithIntent(IntentKind.OpenWindow, "os://sheet/conflict")
-                ]
-            ]
-        ];
+            line: "How IntoChat looks and formats dates for you.");
 
     public static Node RenderDesktopSection(GeneralAppearanceState state, SettingsChildren children) =>
-        Surface(SurfaceKind.Elevated, "Desktop & Dock", "Ambient canvas tone, adaptive bar layout, and status indicators")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                Heading("Desktop canvas tone", 3, "Choose the warm paper or deep ink surface behind windows."),
-                HStack(Space.Sm)[
-                    SettingsViewRenderer.PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
-                    SettingsViewRenderer.PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
-                    SettingsViewRenderer.PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
-                    SettingsViewRenderer.PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink")
-                ],
-                SettingsControls.ComboBox(children, state.Variables, SettingsControls.BarLayout, "OS bar layout", state.BarLayout,
+        SettingsPage(
+            "desktop",
+            "Desktop & Dock",
+            [
+                SettingsSection("canvas", "Desktop canvas tone",
                 [
-                    new ComboBoxOption("floating-glass", "Floating Glass"),
-                    new ComboBoxOption("compact-pill", "Compact Pill"),
-                    new ComboBoxOption("classic-bottom", "Classic Bottom"),
+                    SettingRow("desktop:tone", "Surface tone", "Choose the warm paper or deep ink surface behind windows.",
+                        below: HStack(Space.Sm)[
+                            SettingsViewRenderer.PrefButton(state, "tone-cream", "Cream", state.DesktopTone == "cream", themeMode: state.ThemeMode, desktopTone: "cream"),
+                            SettingsViewRenderer.PrefButton(state, "tone-sand", "Sand", state.DesktopTone == "sand", themeMode: state.ThemeMode, desktopTone: "sand"),
+                            SettingsViewRenderer.PrefButton(state, "tone-peat", "Peat", state.DesktopTone == "peat", themeMode: state.ThemeMode, desktopTone: "peat"),
+                            SettingsViewRenderer.PrefButton(state, "tone-ink", "Ink", state.DesktopTone == "ink", themeMode: state.ThemeMode, desktopTone: "ink")
+                        ]),
+                    SettingRow("desktop:bar-layout", "OS bar layout", "Adaptive bar placement and style.",
+                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.BarLayout, "OS bar layout", state.BarLayout,
+                        [
+                            new ComboBoxOption("floating-glass", "Floating Glass"),
+                            new ComboBoxOption("compact-pill", "Compact Pill"),
+                            new ComboBoxOption("classic-bottom", "Classic Bottom"),
+                        ])),
                 ]),
-                Divider("OS bar indicators"),
-                VStack(Space.Sm)[
-                    SettingsControls.ToggleSwitch(children, state.Variables, "bar-notifications", "Show notifications badge in OS bar", state.ShowOsBarNotifications),
-                    SettingsControls.ToggleSwitch(children, state.Variables, "bar-compute", "Show live token & compute meter in OS bar", state.ShowOsBarComputeMeter),
-                    SettingsControls.ToggleSwitch(children, state.Variables, "bar-clock", "Show clock & schedule calendar in OS bar", state.ShowOsBarClock)
-                ]
-            ]
-        ];
+                SettingsSection("indicators", "OS bar indicators",
+                [
+                    SettingRow("desktop:bar-notifications", "Notifications badge",
+                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-notifications", "Show notifications badge in OS bar", state.ShowOsBarNotifications)),
+                    SettingRow("desktop:bar-compute", "Live token & compute meter",
+                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-compute", "Show live token & compute meter in OS bar", state.ShowOsBarComputeMeter)),
+                    SettingRow("desktop:bar-clock", "Clock & schedule calendar",
+                        below: SettingsControls.ToggleSwitch(children, state.Variables, "bar-clock", "Show clock & schedule calendar in OS bar", state.ShowOsBarClock)),
+                ]),
+            ],
+            line: "Ambient canvas tone, adaptive bar layout, and status indicators.");
 
     public static Node RenderDevicesSection(DevicesSettingsState state, SettingsChildren children) =>
-        VStack(Space.Md)[
-            state.IsCloudTopology
-                ? RenderCloudConnectedDevicesCard(state)
-                : RenderDesktopCloudPairingCard(state, children),
-            HStack(Space.Sm)[
-                Button("Back to General", "arrow-left")
-                    .Key("settings:devices:back-general")
-                    .Small()
-                    .Sends(new SettingsNavigate("general"))
-            ]
-        ];
+        state.IsCloudTopology
+            ? RenderCloudConnectedDevicesPage(state)
+            : RenderDesktopCloudPairingPage(state, children);
 
-    private static Node RenderDesktopCloudPairingCard(DevicesSettingsState state, SettingsChildren children)
+    private static Node RenderDesktopCloudPairingPage(DevicesSettingsState state, SettingsChildren children)
     {
         var linked = state.DeviceLinkState == LinkState.Connected;
         var statusLabel = state.DeviceLinkState switch
@@ -137,165 +144,192 @@ internal static class SettingsGeneralAndDevicesView
             .Select(cap => (Node)new TagPill(FormatCapabilityLabel(cap), "neutral", IconForCapability(cap)))
             .ToArray();
 
-        return Card("Connect this PC to IntoChat Cloud", "Link this Windows PC to your IntoChat Cloud brain for sandboxed code execution and consented PC access.")
-            .Style(OsMixStyles.Card())[
-            VStack(Space.Md)[
-                HStack(Space.Sm)[
-                    StatusPill(statusKind, statusLabel),
-                    state.DeviceLinkLastContactedAt is { } lastSeen
-                        ? MutedText($"Last heartbeat  ·  {lastSeen.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC").Tabular().ToNode()
-                        : null
-                ],
-                HStack(Space.Sm, capabilityPills),
-                !string.IsNullOrWhiteSpace(state.PendingEnrollmentServerOrigin)
-                    ? Card("Confirm cloud link", "A browser handoff requested linking this PC. Verify the server address before confirming.")
-                        .Style(OsMixStyles.Card(elevated: true))[
-                        VStack(Space.Sm)[
-                            HStack(Space.Sm)[
-                                new TagPill(state.PendingEnrollmentServerOrigin!, "accent", "link"),
-                                state.PendingEnrollmentExpiresAt is { } pendingExp
-                                    ? MutedText($"Expires {pendingExp.UtcDateTime:HH:mm} UTC").Tabular().ToNode()
-                                    : null
-                            ],
-                            HStack(Space.Sm)[
-                                PrimaryButton("Link this PC", "link")
-                                    .Key("settings:devices:confirm-pending")
-                                    .Small()
-                                    .Sends(new SettingsConfirmPendingEnrollment()),
-                                Button("Cancel", "x")
-                                    .Key("settings:devices:cancel-pending")
-                                    .Small()
-                                    .Sends(new SettingsCancelPendingEnrollment())
-                            ]
-                        ]
-                    ].ToNode()
-                    : null,
-                !string.IsNullOrWhiteSpace(state.DevicePairingFeedback)
-                    ? Banner(
-                        state.DevicePairingFeedbackIsError ? "Pairing notice" : "Device pairing",
-                        state.DevicePairingFeedback!,
-                        tone: state.DevicePairingFeedbackIsError ? "error" : "info")
-                    : null,
-                HStack(Space.Sm)[
-                    PrimaryButton("Connect in browser", "external-link")
-                        .Key("settings:devices:connect-browser")
-                        .Small()
-                        .Sends(new SettingsLaunchBrowserPairing(state.CloudLinkUrl)),
-                    Button("Copy browser link", "copy")
-                        .Key("settings:devices:copy-browser-link")
-                        .Small()
-                        .WithIntent(IntentKind.Copy, browserLinkUrl),
-                    Button(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", Icons.KeyRound)
-                        .Key("settings:devices:toggle-manual-code")
-                        .Small()
-                        .Sends(new SettingsToggleManualPairing()),
-                    Button("Refresh devices", "refresh-cw")
-                        .Key("settings:devices:refresh")
-                        .Small()
-                        .Sends(new SettingsRefreshDevices()),
-                    linked
-                        ? DangerButton("Disconnect PC", "log-out")
-                            .Key("settings:devices:disconnect")
-                            .Small()
-                            .Sends(new SettingsDisconnectDevice())
-                            .ToNode()
-                        : null
-                ],
-                state.ShowManualPairingForm ? SettingsControls.PairDeviceForm(children, state) : null,
-                Divider("PC resource access"),
-                VStack(Space.Sm)[
-                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
-                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
-                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole, tag: "Person only"),
-                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering, tag: "Desktop only")
-                ]
-            ]
-        ];
-    }
-
-    private static Node RenderCloudConnectedDevicesCard(DevicesSettingsState state)
-    {
-        var devices = state.EnrolledDevices ?? [];
-        var rows = new List<Node>();
-        foreach (var device in devices)
+        var pairingRows = new List<Node>
         {
-            var rowItems = new List<Node?>
-            {
-                Text(device.DeviceName).ToNode(),
-                StatusPill(
-                    device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle,
-                    device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
-            };
-            foreach (var cap in device.AdvertisedCapabilities ?? [])
-            {
-                rowItems.Add(new TagPill(FormatCapabilityLabel(cap), "neutral", IconForCapability(cap)));
-            }
-            if (device.LastHeartbeatAt is { } hb)
-            {
-                rowItems.Add(MutedText($"Last seen  ·  {hb.UtcDateTime:HH:mm:ss} UTC").Tabular().ToNode());
-            }
-            rowItems.Add(FlexSpacer());
-            if (!device.Revoked)
-            {
-                rowItems.Add(DangerButton("Revoke", Icons.Trash2)
-                    .Key($"settings:devices:revoke:{device.MachineId}")
-                    .Small()
-                    .Sends(new SettingsRevokeEnrolledDevice(device.MachineId))
-                    .ToNode());
-            }
+            SettingRow("devices:status", "Cloud link status",
+                state.DeviceLinkLastContactedAt is { } lastSeen ? $"Last heartbeat  ·  {lastSeen.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC" : null,
+                control: StatusPill(statusKind, statusLabel),
+                below: HStack(Space.Sm, capabilityPills)),
+        };
 
-            rows.Add(HStack(Space.Sm, rowItems.ToArray()));
+        if (!string.IsNullOrWhiteSpace(state.PendingEnrollmentServerOrigin))
+        {
+            pairingRows.Add(SettingRow("devices:pending-enrollment", "Confirm cloud link",
+                "A browser handoff requested linking this PC. Verify the server address before confirming.",
+                below: VStack(Space.Sm)[
+                    HStack(Space.Sm)[
+                        new TagPill(state.PendingEnrollmentServerOrigin!, "accent", "link"),
+                        state.PendingEnrollmentExpiresAt is { } pendingExp
+                            ? MutedText($"Expires {pendingExp.UtcDateTime:HH:mm} UTC").Tabular().ToNode()
+                            : null
+                    ],
+                    HStack(Space.Sm)[
+                        PrimaryButton("Link this PC", "link")
+                            .Key("settings:devices:confirm-pending")
+                            .Small()
+                            .Sends(new SettingsConfirmPendingEnrollment()),
+                        Button("Cancel", "x")
+                            .Key("settings:devices:cancel-pending")
+                            .Small()
+                            .Sends(new SettingsCancelPendingEnrollment())
+                    ]
+                ]));
         }
 
-        return Card("Connected devices", "Manage paired Windows PCs enrolled in this cloud brain and inspect their live capabilities.")
-            .Style(OsMixStyles.Card())[
-            VStack(Space.Md)[
-                !string.IsNullOrWhiteSpace(state.DevicePairingFeedback)
-                    ? Banner(
-                        state.DevicePairingFeedbackIsError ? "Enrollment notice" : "Connected devices",
-                        state.DevicePairingFeedback!,
-                        tone: state.DevicePairingFeedbackIsError ? "error" : "info")
+        if (!string.IsNullOrWhiteSpace(state.DevicePairingFeedback))
+        {
+            pairingRows.Add(Banner(
+                state.DevicePairingFeedbackIsError ? "Pairing notice" : "Device pairing",
+                state.DevicePairingFeedback!,
+                tone: state.DevicePairingFeedbackIsError ? "error" : "info"));
+        }
+
+        pairingRows.Add(SettingRow("devices:actions", "Pairing actions",
+            below: HStack(Space.Sm)[
+                PrimaryButton("Connect in browser", "external-link")
+                    .Key("settings:devices:connect-browser")
+                    .Small()
+                    .Sends(new SettingsLaunchBrowserPairing(state.CloudLinkUrl)),
+                Button("Copy browser link", "copy")
+                    .Key("settings:devices:copy-browser-link")
+                    .Small()
+                    .WithIntent(IntentKind.Copy, browserLinkUrl),
+                Button(state.ShowManualPairingForm ? "Hide pairing code" : "Enter pairing code", Icons.KeyRound)
+                    .Key("settings:devices:toggle-manual-code")
+                    .Small()
+                    .Sends(new SettingsToggleManualPairing()),
+                Button("Refresh devices", "refresh-cw")
+                    .Key("settings:devices:refresh")
+                    .Small()
+                    .Sends(new SettingsRefreshDevices()),
+                linked
+                    ? DangerButton("Disconnect PC", "log-out")
+                        .Key("settings:devices:disconnect")
+                        .Small()
+                        .Sends(new SettingsDisconnectDevice())
+                        .ToNode()
+                    : null
+            ]));
+
+        if (state.ShowManualPairingForm)
+        {
+            pairingRows.Add(SettingRow("devices:manual-form", "Manual pairing code",
+                below: SettingsControls.PairDeviceForm(children, state)));
+        }
+
+        return SettingsPage(
+            "devices",
+            "Connect this PC to IntoChat Cloud",
+            [
+                SettingsSection("cloud-pairing", "Cloud pairing", [.. pairingRows]),
+                SettingsSection("pc-access", "PC resource access",
+                [
+                    SettingRow("devices:consent-code", "Run code on this PC",
+                        below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)),
+                    SettingRow("devices:consent-folders", "Shared folders",
+                        below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway)),
+                    SettingRow("devices:consent-console", "Interactive shell",
+                        below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole, tag: "Person only")),
+                    SettingRow("devices:consent-engineering", "Self-improving engineering on this PC",
+                        below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering, tag: "Desktop only")),
+                ]),
+            ],
+            line: "Link this Windows PC to your IntoChat Cloud brain for sandboxed code execution and consented PC access.",
+            backLabel: "Back to General",
+            back: Sends(new SettingsNavigate("general")));
+    }
+
+    private static Node RenderCloudConnectedDevicesPage(DevicesSettingsState state)
+    {
+        var devices = state.EnrolledDevices ?? [];
+        var sectionRows = new List<Node>();
+        if (!string.IsNullOrWhiteSpace(state.DevicePairingFeedback))
+        {
+            sectionRows.Add(Banner(
+                state.DevicePairingFeedbackIsError ? "Enrollment notice" : "Connected devices",
+                state.DevicePairingFeedback!,
+                tone: state.DevicePairingFeedbackIsError ? "error" : "info"));
+        }
+
+        sectionRows.Add(SettingRow("devices:cloud-actions", "Enrollment",
+            below: HStack(Space.Sm)[
+                PrimaryButton("Link new PC", Icons.Plus)
+                    .Key("settings:devices:mint-code")
+                    .Small()
+                    .Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
+                Button("Refresh devices", "refresh-cw")
+                    .Key("settings:devices:refresh")
+                    .Small()
+                    .Sends(new SettingsRefreshDevices()),
+                !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode)
+                    ? Button("Copy code", "copy")
+                        .Key("settings:devices:copy-code")
+                        .Small()
+                        .WithIntent(IntentKind.Copy, state.MintedEnrollmentCode!)
+                        .ToNode()
                     : null,
-                HStack(Space.Sm)[
-                    PrimaryButton("Link new PC", Icons.Plus)
-                        .Key("settings:devices:mint-code")
+                !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri)
+                    ? Button("Copy handoff link", "copy")
+                        .Key("settings:devices:copy-handoff")
                         .Small()
-                        .Sends(new SettingsMintEnrollmentCode(state.CloudLinkUrl)),
-                    Button("Refresh devices", "refresh-cw")
-                        .Key("settings:devices:refresh")
-                        .Small()
-                        .Sends(new SettingsRefreshDevices()),
-                    !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode)
-                        ? Button("Copy code", "copy")
-                            .Key("settings:devices:copy-code")
-                            .Small()
-                            .WithIntent(IntentKind.Copy, state.MintedEnrollmentCode!)
-                            .ToNode()
-                        : null,
+                        .WithIntent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!)
+                        .ToNode()
+                    : null
+            ]));
+
+        if (!string.IsNullOrWhiteSpace(state.MintedEnrollmentCode))
+        {
+            sectionRows.Add(SettingRow("devices:minted-code", "New pairing code",
+                state.MintedEnrollmentExpiresAt is { } exp ? $"Expires {exp.UtcDateTime:yyyy-MM-dd HH:mm} UTC" : "Short-lived single-use code",
+                below: VStack(Space.Xs)[
+                    Text($"Code  ·  {state.MintedEnrollmentCode}").Tabular(),
                     !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri)
-                        ? Button("Copy handoff link", "copy")
-                            .Key("settings:devices:copy-handoff")
+                        ? MutedText($"Handoff link  ·  {state.MintedEnrollmentHandoffUri}").Tabular().ToNode()
+                        : null
+                ]));
+        }
+
+        var deviceRows = new List<Node>();
+        foreach (var device in devices)
+        {
+            var caps = (device.AdvertisedCapabilities ?? [])
+                .Select(cap => (Node)new TagPill(FormatCapabilityLabel(cap), "neutral", IconForCapability(cap)))
+                .ToArray();
+            var lastSeen = device.LastHeartbeatAt is { } hb ? $"Last seen  ·  {hb.UtcDateTime:HH:mm:ss} UTC" : null;
+            deviceRows.Add(SettingRow(
+                $"devices:enrolled:{device.MachineId}",
+                device.DeviceName,
+                lastSeen,
+                control: HStack(Space.Sm)[
+                    StatusPill(
+                        device.Revoked ? StatusKind.Error : device.Online ? StatusKind.Done : StatusKind.Idle,
+                        device.Revoked ? "Revoked" : device.Online ? "Online" : "Offline"),
+                    !device.Revoked
+                        ? DangerButton("Revoke", Icons.Trash2)
+                            .Key($"settings:devices:revoke:{device.MachineId}")
                             .Small()
-                            .WithIntent(IntentKind.Copy, state.MintedEnrollmentHandoffUri!)
+                            .Sends(new SettingsRevokeEnrolledDevice(device.MachineId))
                             .ToNode()
                         : null
                 ],
-                !string.IsNullOrWhiteSpace(state.MintedEnrollmentCode)
-                    ? Card("New pairing code", state.MintedEnrollmentExpiresAt is { } exp ? $"Expires {exp.UtcDateTime:yyyy-MM-dd HH:mm} UTC" : "Short-lived single-use code")
-                        .Style(OsMixStyles.Card(elevated: true))[
-                        VStack(Space.Xs)[
-                            Text($"Code  ·  {state.MintedEnrollmentCode}").Tabular(),
-                            !string.IsNullOrWhiteSpace(state.MintedEnrollmentHandoffUri)
-                                ? MutedText($"Handoff link  ·  {state.MintedEnrollmentHandoffUri}").Tabular().ToNode()
-                                : null
-                        ]
-                    ].ToNode()
-                    : null,
-                devices.Length == 0
-                    ? Empty("No connected PCs yet", "Link your Windows PC to run code and access shared folders from this cloud brain.")
-                    : VStack(Space.Sm, rows.ToArray())
-            ]
-        ];
+                below: caps.Length > 0 ? HStack(Space.Sm, caps).ToNode() : null));
+        }
+
+        if (deviceRows.Count == 0)
+        {
+            deviceRows.Add(Empty("No connected PCs yet", "Link your Windows PC to run code and access shared folders from this cloud brain."));
+        }
+
+        return SettingsPage(
+            "devices",
+            "Connected devices",
+            [
+                SettingsSection("enrollment", "Link a device", [.. sectionRows]),
+                SettingsSection("enrolled", "Enrolled PCs", [.. deviceRows]),
+            ],
+            line: "Manage paired Windows PCs enrolled in this cloud brain and inspect their live capabilities.",
+            backLabel: "Back to General",
+            back: Sends(new SettingsNavigate("general")));
     }
 
     private static string FormatCapabilityLabel(string capability) => capability switch

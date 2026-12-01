@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Apps.Runs;
 internal sealed class RunsNeuron : DigitalBrain.Neurons.Neuron<RunsState>, IRuns
 {
     protected override async Task OnActivate(CancellationToken cancellationToken)
-        => await Context.Wires.EnsureBrainWide(typeof(TurnStarted), typeof(TurnCompleted), typeof(TurnFailed),
+        => await Context.Wires.EnsureBrainWide(typeof(TurnSettled),
             typeof(OperationStarted), typeof(OperationAwaitingApproval), typeof(OperationDone),
             typeof(WorkflowRunStarted), typeof(WorkflowRunWaiting), typeof(WorkflowRunDone),
             typeof(AppRunStarted), typeof(AppRunDone));
@@ -23,9 +23,7 @@ internal sealed class RunsNeuron : DigitalBrain.Neurons.Neuron<RunsState>, IRuns
     public async Task<RunView?> Read(string id)
         => State.Runs.FirstOrDefault(run => run.Id == id) ?? (await Flows()).FirstOrDefault(run => run.Id == id);
 
-    [DigitalBrain.Neurons.On] public Task On(TurnStarted signal) => Fold(signal);
-    [DigitalBrain.Neurons.On] public Task On(TurnCompleted signal) => Fold(signal);
-    [DigitalBrain.Neurons.On] public Task On(TurnFailed signal) => Fold(signal);
+    [DigitalBrain.Neurons.On] public Task On(TurnSettled signal) => Fold(signal);
     [DigitalBrain.Neurons.On] public Task On(OperationStarted signal) => Fold(signal);
     [DigitalBrain.Neurons.On] public Task On(OperationAwaitingApproval signal) => Fold(signal);
     [DigitalBrain.Neurons.On] public Task On(OperationDone signal) => Fold(signal);

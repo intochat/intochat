@@ -36,7 +36,7 @@ internal static class GuestSignIn
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers["Referrer-Policy"] = "no-referrer";
         var log = logs.CreateLogger(typeof(GuestSignIn));
-        var invalid = Results.Json(new { code = ExternalSignIn.InvalidCode }, statusCode: StatusCodes.Status400BadRequest);
+        var invalid = Results.Json(new IdentityCodePayload(ExternalSignIn.InvalidCode), IdentityJsonContext.Default.IdentityCodePayload, statusCode: StatusCodes.Status400BadRequest);
         var returnUrl = http.Request.Query["returnUrl"].FirstOrDefault() ?? "/";
         if (!new ReturnUrlValidator(auth.Value.ExternalReturnOrigins).IsAllowed(returnUrl))
         {

@@ -59,8 +59,7 @@ public sealed class TaskWorkerFlowFacts
 
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;
@@ -283,8 +282,7 @@ public sealed class TaskWorkerFlowFacts
         public Task Configure(ThreadTrustPosture posture, ThreadKind kind, string? title = null, string? leadAgentId = null) => Task.CompletedTask;
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => Task.FromResult(string.Empty);
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
         public Task Invite(AccountId friend, BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => Task.CompletedTask;
         public Task Pin(string screenType, string screenKey = "default") => Task.CompletedTask;

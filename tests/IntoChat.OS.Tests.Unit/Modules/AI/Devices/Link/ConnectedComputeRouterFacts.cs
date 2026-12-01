@@ -572,7 +572,7 @@ public sealed class ConnectedComputeRouterFacts
                     Handled: false,
                     ResultJson: null,
                     UpdatedStateJson: null,
-                    Error: "Contract 'IntoChat.Sdk.INotifications' is outside the scoped AppToken.",
+                    Error: "Contract 'IntoChat.Sdk.IBrainNotifications' is outside the scoped AppToken.",
                     ExecutedByMachineId: node.MachineId)));
         var router = new ConnectedComputeRouter(clock: clock, transport: transport);
 

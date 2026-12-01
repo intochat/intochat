@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
@@ -88,6 +89,8 @@ internal static class PersistedStateRules
     internal static readonly HashSet<string> UnmigratedConcreteCollections = new(StringComparer.Ordinal)
     {
         "IntoChat.OS.Modules.Identity.Integrations.IntegrationState.Settings",
+        // Legacy [Id(0)] dictionary retained readable for one release while folding into [Id(1)] Records (tracked in OWED.md).
+        "IntoChat.OS.Modules.Apps.Scripts.ScriptHostState.Scripts",
     };
 
     internal static IEnumerable<string> ConcreteCollectionMembers(Type type) => Members(type)
@@ -95,7 +98,20 @@ internal static class PersistedStateRules
         .Select(member => $"{type.FullName}.{member.Name}");
 
     private static readonly Type[] ConcreteCollections =
-        [typeof(Dictionary<,>), typeof(List<>), typeof(HashSet<>), typeof(SortedDictionary<,>), typeof(Queue<>), typeof(Stack<>)];
+    [
+        typeof(Dictionary<,>),
+        typeof(List<>),
+        typeof(HashSet<>),
+        typeof(SortedDictionary<,>),
+        typeof(Queue<>),
+        typeof(Stack<>),
+        typeof(ImmutableDictionary<,>),
+        typeof(ImmutableList<>),
+        typeof(ImmutableHashSet<>),
+        typeof(ImmutableSortedDictionary<,>),
+        typeof(ImmutableQueue<>),
+        typeof(ImmutableStack<>),
+    ];
 
     private static bool ContainsConcreteCollection(Type type) =>
         (type.IsGenericType && ConcreteCollections.Contains(type.GetGenericTypeDefinition()))

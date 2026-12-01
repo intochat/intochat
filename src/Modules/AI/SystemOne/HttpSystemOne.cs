@@ -19,7 +19,6 @@ internal sealed class HttpSystemOne(
 {
     internal const string IntegrationId = "typesafe";
     internal const string HttpClientName = nameof(HttpSystemOne);
-    private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
     public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
     {
@@ -42,16 +41,16 @@ internal sealed class HttpSystemOne(
             : ResolveFastSystemOneModel(options.Value)
             ?? options.Value.SystemOne.Model;
 
-        var questions = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var questions = new Dictionary<string, QuestionDto>(StringComparer.Ordinal);
         foreach (var (key, question) in request.Questions) { questions[key] = Body(question); }
-        var payload = new { state = request.State, model, questions };
+        var payload = new RequestDto(request.State, model, questions);
 
         var target = ProviderEndpointHttp.Require(new Uri($"{endpoint.TrimEnd('/')}/v1/systemone", UriKind.Absolute), options.Value);
         using var http = clients.CreateClient(HttpClientName);
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", released.Values[AiIntegrations.ApiKeyField]);
-        using var response = await http.PostAsJsonAsync(target, payload, Json, cancellationToken).ConfigureAwait(false);
+        using var response = await http.PostAsJsonAsync(target, payload, SystemOneJsonContext.Default.RequestDto, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        var parsed = await response.Content.ReadFromJsonAsync<Response>(Json, cancellationToken).ConfigureAwait(false)
+        var parsed = await response.Content.ReadFromJsonAsync(SystemOneJsonContext.Default.Response, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("TypeSafe returned an empty response.");
         var answers = new Dictionary<string, SystemOneAnswer>(StringComparer.Ordinal);
         foreach (var (key, answer) in parsed.Answers) { answers[key] = Answer(answer); }
@@ -74,11 +73,11 @@ internal sealed class HttpSystemOne(
         return null;
     }
 
-    private static object Body(SystemOneQuestion question) => question switch
+    private static QuestionDto Body(SystemOneQuestion question) => question switch
     {
-        SystemOneQuestion.Choice choice => new { type = "choice", instructions = choice.Instructions, criteria = choice.Criteria },
-        SystemOneQuestion.Score score => new { type = "score", instructions = score.Instructions, criteria = score.Criteria },
-        SystemOneQuestion.Noul noul => new { type = "noul", instructions = noul.Instructions },
+        SystemOneQuestion.Choice choice => new("choice", choice.Instructions, JsonSerializer.SerializeToElement(choice.Criteria, SystemOneJsonContext.Default.DictionaryStringString)),
+        SystemOneQuestion.Score score => new("score", score.Instructions, JsonSerializer.SerializeToElement(score.Criteria, SystemOneJsonContext.Default.StringArray)),
+        SystemOneQuestion.Noul noul => new("noul", noul.Instructions, null),
         _ => throw new NotSupportedException($"{question.GetType().Name} is not a TypeSafe question."),
     };
 
@@ -90,11 +89,25 @@ internal sealed class HttpSystemOne(
         _ => throw new InvalidOperationException($"TypeSafe answered an unknown question type '{answer.Type}'."),
     };
 
-    private sealed record Response(string Model, Dictionary<string, AnswerDto> Answers, UsageDto? Usage);
+    internal sealed record RequestDto(string State, string Model, Dictionary<string, QuestionDto> Questions);
 
-    private sealed record AnswerDto(string Type, string? Choice, double? Score, double? Noul, double? Confidence, Dictionary<string, double>? Probabilities);
+    internal sealed record QuestionDto(
+        string Type,
+        string Instructions,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Criteria);
 
-    private sealed record UsageDto(
+    internal sealed record Response(string Model, Dictionary<string, AnswerDto> Answers, UsageDto? Usage);
+
+    internal sealed record AnswerDto(string Type, string? Choice, double? Score, double? Noul, double? Confidence, Dictionary<string, double>? Probabilities);
+
+    internal sealed record UsageDto(
         [property: JsonPropertyName("input_tokens")] int InputTokens,
         [property: JsonPropertyName("output_tokens")] int OutputTokens);
 }
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(HttpSystemOne.RequestDto))]
+[JsonSerializable(typeof(HttpSystemOne.Response))]
+[JsonSerializable(typeof(Dictionary<string, string?>))]
+[JsonSerializable(typeof(string[]))]
+internal sealed partial class SystemOneJsonContext : JsonSerializerContext;

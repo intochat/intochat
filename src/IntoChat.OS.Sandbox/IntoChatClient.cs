@@ -53,14 +53,14 @@ public sealed class IntoChatClient : ISandboxBrain
         _neuronBrainId = DigitalBrain.BrainId.IsValid(brainId) ? new BrainId(brainId) : DigitalBrain.BrainId.Kernel;
         _sink = new SandboxInvocationSink(this);
 
-        Notifications = NeuronProxy.Create<INotifications>(new NeuronId(_neuronBrainId, "notifications", DefaultSlotKey), _sink);
+        Notifications = NeuronProxy.Create<IBrainNotifications>(new NeuronId(_neuronBrainId, "notifications", DefaultSlotKey), _sink);
         Ai = new AiProxy(_sink, _neuronBrainId);
         Tables = new TablesProxy(_sink, _neuronBrainId);
     }
 
     public string BrainId { get; }
     public string AppKey { get; }
-    public INotifications Notifications { get; }
+    public IBrainNotifications Notifications { get; }
     public IAi Ai { get; }
     public ITables Tables { get; }
 

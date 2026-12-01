@@ -43,7 +43,8 @@ internal sealed class DeploymentStorageIdentity(
         var binding = new StorageBinding(1, cluster.Value.ServiceId, keys.Wrap(Proof));
         try
         {
-            await container.GetBlobClient(MarkerName).UploadAsync(BinaryData.FromObjectAsJson(binding),
+            await container.GetBlobClient(MarkerName).UploadAsync(
+                BinaryData.FromBytes(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(binding, IdentityJsonContext.Default.StorageBinding)),
                 new BlobUploadOptions { Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All } }, ct);
         }
         catch (RequestFailedException error) when (error.Status is 409 or 412)
@@ -57,7 +58,8 @@ internal sealed class DeploymentStorageIdentity(
     {
         try
         {
-            return (await container.GetBlobClient(MarkerName).DownloadContentAsync(ct)).Value.Content.ToObjectFromJson<StorageBinding>()
+            var content = (await container.GetBlobClient(MarkerName).DownloadContentAsync(ct)).Value.Content;
+            return System.Text.Json.JsonSerializer.Deserialize(content.ToMemory().Span, IdentityJsonContext.Default.StorageBinding)
                 ?? throw new InvalidOperationException("Invalid deployment binding.");
         }
         catch (RequestFailedException error) when (error.Status == 404) { return null; }

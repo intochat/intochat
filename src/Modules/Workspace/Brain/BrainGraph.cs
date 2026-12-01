@@ -42,13 +42,9 @@ public static class BrainGraph
         return topology.Nodes.Where(node => node.Role == Unit).Select(node => AliasOf(node.Id)).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
 
-    // A hosted script that holds no follow yet has no topology node; Creator selects it by its acting-app key.
-    public static string HostedScriptKey(string script) => $"script.{script}";
-
-    // Whether a node or selection id is the named script: its topology node ({brain}/script/{name}) or its hosted key.
+    // Whether a node or selection id is the named script ({brain}/script/{name}).
     public static bool IsScript(string id, string script)
-        => id == HostedScriptKey(script)
-            || DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
+        => DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
 
     private static readonly HashSet<string> NoUnits = [];
 

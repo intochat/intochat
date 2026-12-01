@@ -23,7 +23,7 @@ public sealed record EngineerStartRequest(
 {
     public EngineerStartRequest() : this("", "os", "", 1, null, null) { }
 
-    public string ToStartJson() => System.Text.Json.JsonSerializer.Serialize(this, System.Text.Json.JsonSerializerOptions.Web);
+    public string ToStartJson() => System.Text.Json.JsonSerializer.Serialize(this, CatalogContractsJson.Default.EngineerStartRequest);
 
     public Task<string> StartOnAsync(
         IFlows flows,
