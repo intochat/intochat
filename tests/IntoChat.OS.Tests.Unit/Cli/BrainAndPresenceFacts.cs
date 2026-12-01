@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Cli;
 using IntoChat.OS.Modules.Identity.Accounts;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Microsoft.GitHub;
@@ -120,7 +121,7 @@ public sealed class BrainAndPresenceFacts
             var presenceFile = Path.Combine(tempHome, "run", "presence");
             var desktopToken = DesktopBootstrap.EnsurePresenceToken(presenceFile, createNew: true);
             var validator = new PresenceProofValidator(new ConfigurationBuilder()
-                .AddInMemoryCollection(new Dictionary<string, string?> { ["IntoChatOS:Home"] = tempHome })
+                .AddInMemoryCollection(new Dictionary<string, string?> { [PresenceFile.HomeKey] = tempHome })
                 .Build());
 
             var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
