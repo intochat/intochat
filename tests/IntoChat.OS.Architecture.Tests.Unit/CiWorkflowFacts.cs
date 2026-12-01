@@ -175,7 +175,7 @@ public sealed partial class CiWorkflowFacts
     {
         var release = Workflow("release.yml");
         var package = Job(release, "package");
-        var dockerfile = File.ReadAllText(Path.Combine(Repository.Root, "src", "IntoChat.OS.Kernel", "Dockerfile"));
+        var dockerfile = File.ReadAllText(Path.Combine(Repository.ProjectNamed("IntoChat.OS.Kernel").Directory, "Dockerfile"));
 
         Assert.Contains("--no-wasm-dry-run", dockerfile, StringComparison.Ordinal);
         Assert.Contains("max-parallelism = 1", package, StringComparison.Ordinal);
