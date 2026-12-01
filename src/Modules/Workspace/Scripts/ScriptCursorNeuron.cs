@@ -12,7 +12,7 @@ internal sealed record ScriptCursorState([property: Id(0)] long Position)
     public ScriptCursorState() : this(0) { }
 }
 
-// The script's grant target and its held synapse's shell: the cursor itself is the synapse's, kept in the journal.
+// The script's grant target and the shell of its held streams: each stream's cursor is its own, kept in the journal.
 [Neuron("script.cursor")]
 internal sealed class ScriptCursorNeuron(IHeldSynapses held) : Neuron<ScriptCursorState>, IScriptCursor
 {
@@ -20,13 +20,13 @@ internal sealed class ScriptCursorNeuron(IHeldSynapses held) : Neuron<ScriptCurs
     {
         var source = IScriptCursor.Publisher(from);
         // The position kept before held synapses was the script's brain-wide one.
-        return held.Hold(Subscriber(source), aliases, source is null ? State.Position : 0, source);
+        return held.Hold(new HeldStream(Subscriber(source), aliases, source), source is null ? State.Position : 0);
     }
 
-    public Task Ack(long position, string? from = null)
+    public Task Ack(long position, string[] aliases, string? from = null)
     {
         var source = IScriptCursor.Publisher(from);
-        return held.Advance(Subscriber(source), position, source);
+        return held.Advance(new HeldStream(Subscriber(source), aliases, source), position);
     }
 
     private NeuronId Subscriber(NeuronId? from) => IScriptCursor.Subscriber(Id.Brain.Value, Id.Key, from);

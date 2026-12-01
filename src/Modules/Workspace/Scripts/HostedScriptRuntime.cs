@@ -128,7 +128,7 @@ internal sealed class HostedScriptRuntime : IAsyncDisposable
                 .ToArray();
             if (validAliases.Length > 0)
             {
-                await _heldSynapses.Hold(subscriber, validAliases, from: 0, source: null, cancellationToken).ConfigureAwait(false);
+                await _heldSynapses.Hold(new HeldStream(subscriber, validAliases), from: 0, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -373,24 +373,25 @@ internal sealed class HostedScriptBrain : IScriptBrain
         NeuronId? source,
         [EnumeratorCancellation] CancellationToken ct)
     {
-        var subscriber = IScriptCursor.Subscriber(BrainId.Value, ScriptName, source);
-        await _heldSynapses.Hold(subscriber, aliases, from: 0, source: source, ct).ConfigureAwait(false);
+        // This follow's own stream: its cursor is never moved by another follow of the script.
+        var stream = new HeldStream(IScriptCursor.Subscriber(BrainId.Value, ScriptName, source), aliases, source);
+        await _heldSynapses.Hold(stream, from: 0, ct).ConfigureAwait(false);
 
         long read = 0;
         while (!ct.IsCancellationRequested)
         {
-            var page = await _heldSynapses.Read(subscriber, read, ReadPageSize, source, ct).ConfigureAwait(false);
+            var page = await _heldSynapses.Read(stream, read, ReadPageSize, ct).ConfigureAwait(false);
             foreach (var signal in page.Signals)
             {
                 ct.ThrowIfCancellationRequested();
                 yield return signal;
-                await _heldSynapses.Advance(subscriber, signal.Position, source, ct).ConfigureAwait(false);
+                await _heldSynapses.Advance(stream, signal.Position, ct).ConfigureAwait(false);
             }
 
             read = page.Read;
             if (!page.More)
             {
-                await _heldSynapses.Arrival(subscriber, read, ArrivalWait, ct).ConfigureAwait(false);
+                await _heldSynapses.Arrival(stream, read, ArrivalWait, ct).ConfigureAwait(false);
             }
         }
     }

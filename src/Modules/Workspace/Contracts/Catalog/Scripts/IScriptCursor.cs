@@ -32,10 +32,12 @@ public interface IScriptCursor
         => string.IsNullOrWhiteSpace(from) ? null
             : NeuronId.TryParse(from, out var id) ? id : throw new ArgumentException($"'{from}' is not a valid NeuronId.", nameof(from));
 
-    // Holds the follow's synapse for exactly these [Signal] aliases, brain-wide or from one publisher; a script's first brain-wide
-    // follow starts where its old position was, every other new follow at the brain's present.
+    // Holds the follow's stream of exactly these [Signal] aliases, brain-wide or from one publisher. Each alias set is its own stream
+    // with its own cursor, so concurrent On streams of one script never move each other's. A new stream starts where the follow's
+    // other streams stopped; a script's first brain-wide follow where its old position was, every other first follow at the present.
     Task Open(string[] aliases, string? from = null);
 
-    // Moves forward only: an older or repeated position changes nothing, so a retried acknowledgement is harmless.
-    Task Ack(long position, string? from = null);
+    // Moves the cursor of the stream Open held for the same aliases and publisher. Forward only: an older or repeated position
+    // changes nothing, so a retried acknowledgement is harmless.
+    Task Ack(long position, string[] aliases, string? from = null);
 }
