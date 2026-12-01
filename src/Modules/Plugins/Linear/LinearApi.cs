@@ -217,19 +217,20 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     internal static bool TokenNotHeld(HttpStatusCode status, string body)
     {
         string? code;
+        int properties;
         try
         {
             using var document = JsonDocument.Parse(body);
-            code = document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
-                ? error.GetString()
-                : null;
+            if (document.RootElement.ValueKind != JsonValueKind.Object) { return false; }
+            properties = document.RootElement.EnumerateObject().Count();
+            code = document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String ? error.GetString() : null;
         }
         catch (JsonException) { return false; }
 
         return code switch
         {
-            TokenNotFound => status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized,
+            // Exactly {"error":"Token not found"} (whitespace aside), as cloud#88 requires: no other property, case-sensitive.
+            TokenNotFound => properties == 1 && status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized,
             "invalid_grant" or "invalid_token" => status == HttpStatusCode.BadRequest,
             _ => false,
         };

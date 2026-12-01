@@ -336,6 +336,13 @@ public sealed class LinearWorkspaceFacts
     [InlineData(401, """{"error":"invalid_client"}""")]
     [InlineData(401, """{"error":{"message":"Token not found"}}""")]
     [InlineData(500, """{"error":"Token not found"}""")]
+    [InlineData(401, """{"error":"Token not found","error_description":"x"}""")]
+    [InlineData(401, """{"error":"Token not found","error":"Token not found"}""")]
+    [InlineData(401, """{"error":"token not found"}""")]
+    [InlineData(401, """{"error":"Token Not Found"}""")]
+    [InlineData(401, """{"error":"Token not found "}""")]
+    [InlineData(401, "Token not found")]
+    [InlineData(401, """["Token not found"]""")]
     public async Task ARefusalOtherThanTokenNotFoundIsNotARevocation(int status, string body)
     {
         using var linear = new RevokeEndpoint { Refusal = ((System.Net.HttpStatusCode)status, body) };
@@ -348,6 +355,7 @@ public sealed class LinearWorkspaceFacts
     [Theory]
     [InlineData(400, """{"error":"Token not found"}""")]
     [InlineData(401, """{"error":"Token not found"}""")]
+    [InlineData(401, " { \"error\" :\n \"Token not found\" } ")]
     [InlineData(400, """{"error":"invalid_grant"}""")]
     [InlineData(400, """{"error":"invalid_token"}""")]
     public async Task ATokenLinearNoLongerHoldsIsARevocation(int status, string body)
