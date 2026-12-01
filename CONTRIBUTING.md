@@ -33,6 +33,8 @@ flutter test --exclude-tags golden
 
 Test projects are in `tests` and `framework/tests`. The project name ends with its tier: Unit, Integration, E2E or Browser. [Testing tiers](framework/docs/testing-tiers.md) describes them.
 
+When an HTTP route, its parameters or its body types change, run `dotnet run eng/openapi.cs -- --update` and commit `openapi/openapi.json` with the change. The `openapi` CI job fails when that file drifts from the document the kernel generates at build time.
+
 When a grain, contract, state, or signal identity changes, rewrite `tests/IntoChat.OS.Architecture.Tests.Unit/ContractManifest.json` from `ContractManifest.Capture()` and commit it with the change. `ContractManifestFacts` fails when that file drifts.
 
 ### Ratchets
