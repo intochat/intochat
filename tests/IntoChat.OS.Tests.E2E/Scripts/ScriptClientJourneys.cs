@@ -16,8 +16,13 @@ using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Composition.Machine;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Debugger;
 using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.OS.Tests.Support.Fakes.GitHub;
 using DigitalBrain.Testing;
@@ -405,6 +410,153 @@ public sealed class ScriptClientJourneys
         Log($"approved script: heard #{first.Signal.Number} from {first.Publisher}");
         Assert.Empty(heard);
         Assert.Equal(1, first.Signal.Number);
+    }
+
+    // Phase 4 Scrum Master journey: LinearIssueChanged with Blocks -> RelateDB Cypher 25 graph -> UserMessageReceived
+    // -> Scrum Master queries RelateDB + calls IAgentAsk (with Linear MCP toolSources) + replies via ReplyTurn,
+    // and appears in IDebuggerReads.Topology() as script.scrum-master.
+    [Fact]
+    public async Task ScrumMasterJourney_SyncsLinearBlockersToRelateDb_AnswersUserMessage_AndAppearsInTopology()
+    {
+        var model = new TestModel();
+        await using var kernel = await ScriptKernel.StartAsync(model);
+        await kernel.Approve(
+            "scrum-master",
+            "script.cursor/{0}/scrum-master",
+            "linear/{0}/*",
+            "relate.graph/{0}/*",
+            "conversation/{0}/*",
+            "ai.ask/{0}/*");
+        await kernel.Approve("feeder", "conversation/{0}/*", "creator.reads/{0}/*");
+        await kernel.Primed("scrum-master");
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var syncedIssue = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var repliedTurn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var scrumBrain = kernel.Script("scrum-master");
+        using var feeder = kernel.Script("feeder");
+        var scrumLoop = Task.Run(async () =>
+        {
+            var graph = scrumBrain.Get<IRelateGraph>();
+            try
+            {
+                await foreach (var e in scrumBrain.On(
+                    from: (NeuronId?)null,
+                    [typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(UserMessageReceived)],
+                    ct: stop.Token))
+                {
+                    switch (e.Signal)
+                    {
+                        case LinearIssueChanged issue:
+                            await graph.QueryAsync(
+                                "MERGE (i:Issue {identifier: $identifier}) SET i.title = $title, i.state = $state RETURN i",
+                                new Dictionary<string, object?>
+                                {
+                                    ["identifier"] = issue.Identifier,
+                                    ["title"] = issue.Title,
+                                    ["state"] = issue.State ?? "",
+                                },
+                                stop.Token);
+                            foreach (var blocked in issue.Blocks ?? [])
+                            {
+                                await graph.QueryAsync(
+                                    "MERGE (a:Issue {identifier: $from}) MERGE (b:Issue {identifier: $to}) MERGE (a)-[:BLOCKS]->(b) RETURN a, b",
+                                    new Dictionary<string, object?> { ["from"] = issue.Identifier, ["to"] = blocked },
+                                    stop.Token);
+                            }
+                            syncedIssue.TrySetResult();
+                            break;
+
+                        case UserMessageReceived msg when msg.Text.Contains("@scrum", StringComparison.OrdinalIgnoreCase):
+                            var blockers = await graph.QueryAsync(
+                                "MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked",
+                                ct: stop.Token);
+                            var summary = blockers.Succeeded && blockers.Rows.Count > 0
+                                ? string.Join("; ", blockers.Rows.Select(r => $"{r.GetValueOrDefault("blocker")} blocks {r.GetValueOrDefault("blocked")}"))
+                                : "none";
+                            var reply = await scrumBrain.Get<IAgentAsk>($"scrum-{msg.Id.Value}-{msg.Entry.Value}")
+                                .Ask("You are a Scrum Master.", $"{msg.Text} | Blockers: {summary}", toolSources: ["connection/mcp/linear"]);
+                            var conversation = scrumBrain.Get<IConversation>(IConversation.KeyOf(msg.Id));
+                            if (!string.IsNullOrWhiteSpace(msg.RunId))
+                            {
+                                await conversation.ReplyTurn(msg.RunId, reply, agentId: "scrum-master");
+                            }
+                            else
+                            {
+                                await conversation.Post(reply, $"scrum-{msg.Entry.Value}");
+                            }
+                            repliedTurn.TrySetResult();
+                            break;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (RpcException error) when (error.StatusCode == StatusCode.Cancelled) { }
+        }, Ct);
+
+        // Give the Follow stream a moment to register in the brain's active script registry.
+        var debugger = feeder.Get<IDebuggerReads>();
+        await ScriptKernel.Until(async () =>
+        {
+            var topology = await debugger.Topology();
+            return topology.Nodes.Any(n => n.Id == "script.scrum-master")
+                || topology.Scripts.Any(s => s.Id == "script.scrum-master" || s.Name == "scrum-master");
+        }, "script.scrum-master never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
+
+        // 1. Publish a LinearIssueChanged signal with a [:BLOCKS] relation into the brain journal.
+        var journal = kernel.Runtime.Services.GetRequiredService<IBrainJournalWriter>();
+        var linearPublisher = new NeuronId(kernel.Runtime.Brain, "linear", "connection/linear/main");
+        var issueChanged = new LinearIssueChanged(
+            IssueId: "issue-1",
+            Identifier: "ENG-1",
+            Action: "update",
+            Version: "1",
+            SubjectKey: "linear:org-1:issue:issue-1",
+            Title: "Fix token refresh",
+            Url: "https://linear.app/acme/issue/ENG-1",
+            State: "In Progress",
+            Assignee: "Ada",
+            Team: "ENG",
+            Blocks: ["ENG-2"]);
+        var encodedSignal = new JournalSignalWrite(
+            "linear.issue-changed",
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(issueChanged, DigitalBrain.Invocation.RuntimeProtocol.Json));
+        await journal.Claim(kernel.Scope, Ct);
+        await journal.Append(kernel.Scope, null, linearPublisher.ToString(), [encodedSignal], Ct);
+
+        await syncedIssue.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+
+        // 2. Verify RelateDB now contains the [:BLOCKS] relationship via Cypher 25.
+        var relate = scrumBrain.Get<IRelateGraph>();
+        var graphCheck = await relate.QueryAsync("MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked", ct: Ct);
+        if (graphCheck.Succeeded)
+        {
+            var row = Assert.Single(graphCheck.Rows);
+            Assert.Equal("ENG-1", row["blocker"]?.ToString());
+            Assert.Equal("ENG-2", row["blocked"]?.ToString());
+        }
+
+        // 3. User asks in IConversation -> emits UserMessageReceived -> Scrum Master replies via ReplyTurn.
+        var convId = ConversationId.New();
+        var conv = feeder.Get<IConversation>(IConversation.KeyOf(convId));
+        await conv.Say("Hey @scrum what is blocking ENG-2?");
+
+        await repliedTurn.Task.WaitAsync(TimeSpan.FromSeconds(25), Ct);
+
+        var view = await conv.Read();
+        var scrumReply = Assert.Single(view.Entries.OfType<Said>(), s => s.Sender?.AccountId == "scrum-master");
+        Assert.Contains("ENG-1 blocks ENG-2", scrumReply.Text, StringComparison.Ordinal);
+
+        // 4. Confirm IDebuggerReads.Topology() exposes script.scrum-master.
+        var finalTopology = await debugger.Topology();
+        Assert.True(
+            finalTopology.Nodes.Any(n => n.Id == "script.scrum-master")
+                || finalTopology.Scripts.Any(s => s.Id == "script.scrum-master" || s.Name == "scrum-master"),
+            "Expected script.scrum-master to appear in IDebuggerReads.Topology().");
+
+        stop.Cancel();
+        await scrumLoop;
     }
 
     private static async Task<List<long>> Collect(Brain script, int count)

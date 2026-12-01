@@ -381,6 +381,7 @@ public sealed class ConversationChatClientFacts
         public Task Stop() => Task.CompletedTask;
         public Task Seat(string agentId, AgentDefinition definition) => Task.CompletedTask;
         public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
+        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string spoken, ModelId model, string id) => Task.CompletedTask;
     }
 }

@@ -8,5 +8,5 @@ namespace IntoChat.OS.Modules.AI.Agents;
 public interface IAgentAsk
 {
     [CallTimeout(600000)]
-    Task<string> Ask(string instructions, string question, string? model = null);
+    Task<string> Ask(string instructions, string question, string? model = null, string[]? toolSources = null);
 }

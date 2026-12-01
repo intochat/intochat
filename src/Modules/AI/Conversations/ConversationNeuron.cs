@@ -333,6 +333,76 @@ internal sealed partial class ConversationNeuron(
         }));
     }
 
+    public async Task ReplyTurn(string runId, string text, string? agentId = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        AuthorizeOwnerOnly();
+        await Fresh();
+        await EnsureImportedAsync();
+
+        var trimmedRunId = runId.Trim();
+        var entryId = EntryIds.Post($"reply-turn/{trimmedRunId}");
+        if (State.Log.Any(item => item.Entry.Id == entryId))
+        {
+            return;
+        }
+
+        var masked = await Runner.Mask(text);
+        var resolvedAgentId = !string.IsNullOrWhiteSpace(agentId)
+            ? agentId.Trim()
+            : State.Agents.FirstOrDefault()?.AgentId ?? DefaultAgentId;
+        var seatedAgent = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, resolvedAgentId, StringComparison.OrdinalIgnoreCase));
+        var agentDisplay = seatedAgent?.Definition.DisplayName ?? resolvedAgentId;
+
+        if (State.ActiveRun is { } open && string.Equals(open.RunId, trimmedRunId, StringComparison.Ordinal))
+        {
+            CancelActiveRun();
+        }
+
+        var now = Clock.GetUtcNow();
+        var assistant = new Participant.Assistant(resolvedAgentId);
+        var entry = new Said(
+            entryId,
+            assistant,
+            now,
+            masked,
+            Sender: new SenderIdentity(resolvedAgentId, agentDisplay, SenderKind.Agent));
+
+        await Write(state =>
+        {
+            if (state.Log.Any(item => item.Entry.Id == entryId))
+            {
+                return null;
+            }
+
+            var next = state with
+            {
+                PostureLocked = true,
+                Participants = WithParticipants(state.Participants, assistant),
+                Log = ConversationLog.Append(state.Log, state.Revision + 1, entry),
+            };
+
+            if (state.ActiveRun is { } active && string.Equals(active.RunId, trimmedRunId, StringComparison.Ordinal))
+            {
+                var completed = active with
+                {
+                    Status = AgentRunStatus.Completed,
+                    EndedAt = now,
+                    Reply = masked,
+                };
+                next = next with
+                {
+                    ActiveRun = null,
+                    Replacing = null,
+                    Runs = Keep(state.Runs, completed),
+                };
+            }
+
+            return next;
+        });
+    }
+
     public async Task Voiced(string heard, string reply, ModelId model, string id)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(heard);
@@ -362,6 +432,8 @@ internal sealed partial class ConversationNeuron(
             return;
         }
 
+        string? voicedText = null;
+        string? voicedAgentId = null;
         await Mutate(async () =>
         {
             var masked = await Runner.Mask(heard);
@@ -385,7 +457,14 @@ internal sealed partial class ConversationNeuron(
                     Log = nextLog,
                 },
                 masked);
+            voicedText = masked;
+            voicedAgentId = agentId;
         });
+
+        if (voicedText is not null)
+        {
+            await PublishUserMessageReceivedAsync(heardId, voicedText, runId: null, targetAgentId: voicedAgentId, isVoice: true);
+        }
     }
 
     public async Task<string?> Say(
@@ -478,6 +557,8 @@ internal sealed partial class ConversationNeuron(
             throw new InvalidOperationException(BusyMessage);
         }
 
+        await PublishUserMessageReceivedAsync(said.Id, masked, runId, targetAgentId, isVoice: false);
+
         try
         {
             await Context.Get<IConversationDriver>(Id).Drive(runId, model?.Value, null, targetAgentId, depth: 0, queuedAgentIds: queuedAgents);
@@ -531,6 +612,7 @@ internal sealed partial class ConversationNeuron(
                 : await Attachments.ReceiveForeign(attachments!, RequireCaller().Brain);
         }
 
+        EntryId? sharedEntryId = null;
         var written = await WriteAsModule(state =>
         {
             if (cleanMessageId is not null && ConversationLog.SaidWithMessageId(state.Log, cleanMessageId, speaker) is not null)
@@ -547,6 +629,7 @@ internal sealed partial class ConversationNeuron(
                 Attachments: sanitizedAttachments,
                 MessageId: cleanMessageId,
                 ReplyTo: replyTo);
+            sharedEntryId = said.Id;
             return state with
             {
                 PostureLocked = true,
@@ -560,13 +643,32 @@ internal sealed partial class ConversationNeuron(
         }
 
         var committedRevision = State.Revision;
+        var mentionedAgent = !string.IsNullOrEmpty(masked) ? SquadRouting.MentionedRoomAgent(State, masked) : null;
+        if (sharedEntryId is { } entryId)
+        {
+            using var module = OwnModuleIfForeign();
+            await PublishUserMessageReceivedAsync(entryId, masked, runId: null, targetAgentId: mentionedAgent, isVoice: false);
+        }
+
         await NudgeDirectoriesAsync(committedRevision);
 
         // Shared rooms enforce explicit @agentId mention trigger ONLY; normal human messages trigger 0 agent turns.
-        if (!string.IsNullOrEmpty(masked) && SquadRouting.MentionedRoomAgent(State, masked) is { } mentionedAgent)
+        if (mentionedAgent is not null)
         {
             using var module = OwnModuleIfForeign();
             _ = Context.Get<IConversationDriver>(Id).DriveSharedRoomAgent(committedRevision, mentionedAgent);
+        }
+    }
+
+    private async Task PublishUserMessageReceivedAsync(EntryId entry, string text, string? runId, string? targetAgentId, bool isVoice)
+    {
+        try
+        {
+            await Publish(new UserMessageReceived(ConvId, entry, text, runId, targetAgentId, isVoice));
+        }
+        catch (Exception error)
+        {
+            Logger.LogWarning(error, "UserMessageReceived signal delivery failed for entry {Entry}.", entry.Value);
         }
     }
 
@@ -1063,7 +1165,9 @@ internal sealed partial class ConversationNeuron(
             async updatedRun =>
             {
                 storeCount++;
-                await Write(state => state with { ActiveRun = updatedRun }, announce: false);
+                await Write(state => state.ActiveRun is { } open && string.Equals(open.RunId, runId, StringComparison.Ordinal)
+                    ? state with { ActiveRun = updatedRun }
+                    : null, announce: false);
             },
             async (delta, at) =>
             {
@@ -1077,7 +1181,9 @@ internal sealed partial class ConversationNeuron(
         Task<bool> Logged(ConversationEntry entry, TurnState turnState)
         {
             storeCount++;
-            return Write(state => state with { Log = ConversationLog.Append(state.Log, state.Revision + 1, entry), ActiveRun = turnState.Run });
+            return Write(state => state.ActiveRun is { } open && string.Equals(open.RunId, runId, StringComparison.Ordinal)
+                ? state with { Log = ConversationLog.Append(state.Log, state.Revision + 1, entry), ActiveRun = turnState.Run }
+                : null);
         }
 
         var committed = await RunTurn(
@@ -1246,14 +1352,21 @@ internal sealed partial class ConversationNeuron(
 
                             storeCount++;
                             // A turn that hands off keeps its scope until it returns; its hand-off run follows after that.
-                            await CloseRun(state => state with
+                            var closedRun = await CloseRun(state => state.ActiveRun is { } open && string.Equals(open.RunId, runId, StringComparison.Ordinal)
+                                ? state with
+                                {
+                                    Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
+                                    ActiveRun = null,
+                                    Replacing = null,
+                                    Runs = Keep(state.Runs, turnState.Run),
+                                    HandoffLimitNotice = handoffLimitNotice ?? state.HandoffLimitNotice,
+                                }
+                                : null, handoffTarget is null ? activeRun : null);
+                            if (!closedRun)
                             {
-                                Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
-                                ActiveRun = null,
-                                Replacing = null,
-                                Runs = Keep(state.Runs, turnState.Run),
-                                HandoffLimitNotice = handoffLimitNotice ?? state.HandoffLimitNotice,
-                            }, handoffTarget is null ? activeRun : null);
+                                handoffTarget = null;
+                                return true;
+                            }
                             postCommitSummary = summarized ? nextSummary : null;
                             postCommitUserText = turnState.Run.UserText;
                             postCommitVisible = turnState.Visible;
@@ -1266,6 +1379,10 @@ internal sealed partial class ConversationNeuron(
             },
             (state, closed) =>
             {
+                if (state.ActiveRun is not { } open || !string.Equals(open.RunId, runId, StringComparison.Ordinal))
+                {
+                    return null;
+                }
                 storeCount++;
                 return ClearedHandOff(state) with { Runs = Keep(state.Runs, closed.Run) };
             });

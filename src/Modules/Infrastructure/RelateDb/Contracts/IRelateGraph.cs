@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
@@ -57,8 +58,11 @@ public sealed record RelateGraphSnapshot(
     string? UnavailableReason = null);
 
 /// <summary>Embedded Cypher 25 graph database abstraction backed in-process by Ambystech.Relate.</summary>
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IRelateGraph : IDisposable
 {
+    const string TypeName = "relate.graph";
+    const string DefaultKey = "default";
     /// <summary>True when the native embedded RelateDB engine initialized cleanly on this runtime.</summary>
     bool IsAvailable { get; }
 

@@ -18,4 +18,6 @@ public sealed record LinearWebhookEvent(
     string? CommentId = null,
     string? CommentAuthor = null,
     DateTimeOffset? UpdatedAt = null,
-    int Priority = 0);
+    int Priority = 0,
+    string[]? Blocks = null,
+    string[]? BlockedBy = null);

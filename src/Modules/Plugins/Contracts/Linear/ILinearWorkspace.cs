@@ -52,4 +52,6 @@ public sealed record LinearIssueSnapshot(
     [property: Id(6)] string? Team,
     [property: Id(7)] DateTimeOffset UpdatedAt,
     [property: Id(8)] int Priority = 0,
-    [property: Id(9)] DateTimeOffset? CreatedAt = null);
+    [property: Id(9)] DateTimeOffset? CreatedAt = null,
+    [property: Id(10)] string[]? Blocks = null,
+    [property: Id(11)] string[]? BlockedBy = null);

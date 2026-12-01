@@ -6,6 +6,7 @@ A script is a small C# file that runs outside the brain, as a client of it. It w
 |---|---|
 | `write-poems.cs` | When a task whose title mentions "poem" is created, an agent writes four lines and the script saves them as a text file. |
 | `review-pull-requests.cs` | When a pull request opens or gets a new push, an agent reviews the diff and the script posts the review on the pull request. |
+| `scrum-master.cs` | Syncs Linear issues, comments, and `[:BLOCKS]` relations into RelateDB (Cypher 25) and answers voice/chat sprint and blocker questions with Linear MCP tools. |
 
 ## What a script can count on
 
@@ -44,6 +45,11 @@ A script is a small C# file that runs outside the brain, as a client of it. It w
      Approve pr-review "script.cursor/owner/pr-review","github/owner/connection/github/main","ai.ask/owner/*","policies/owner/default"
      ```
      These are its position, your GitHub repository connection, the agent, and the brain's policies. Posting a review asks the `github.review.submit` policy as the script. A script cannot retire a policy, and a new rule still needs your confirmation.
+   - `scrum-master.cs`:
+     ```
+     Approve scrum-master "script.cursor/owner/scrum-master","linear/owner/connection/linear/main","relate.graph/owner/default","conversation/owner/*","ai.ask/owner/*"
+     ```
+     These are its position, your Linear workspace connection, the embedded RelateDB graph neuron, conversations, and the agent.
 4. **Run it**, for example `dotnet run examples/scripts/write-poems.cs -- C:\poems`.
 
 ### For `review-pull-requests.cs`

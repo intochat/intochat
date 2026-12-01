@@ -13,7 +13,9 @@ public sealed record LinearIssueChanged(
     string Url = "",
     string? State = null,
     string? Assignee = null,
-    string? Team = null) : DigitalBrain.Signal;
+    string? Team = null,
+    string[]? Blocks = null,
+    string[]? BlockedBy = null) : DigitalBrain.Signal;
 
 // The comment text is untrusted workspace content and is not carried; Author is the commenter's display name.
 [DigitalBrain.Signal("linear.comment-added")]

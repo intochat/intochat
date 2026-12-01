@@ -52,6 +52,60 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
     }
 
     [Fact]
+    public async Task SayAndVoicedPublishUserMessageReceivedAndReplyTurnSettlesActiveRunIdempotently()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var modelEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseModel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new StubChatClient(async (_, _, token) =>
+        {
+            modelEntered.TrySetResult();
+            await releaseModel.Task.WaitAsync(token);
+            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "slow model reply"));
+        });
+
+        await using var runtime = await Start(client, ct);
+        using var person = runtime.As(Who.Person);
+        var convId = ConversationId.New();
+        var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
+        var conversation = runtime.Get<IConversation>(id);
+
+        await conversation.Seat("ino", new AgentDefinition { Instructions = "x" });
+        var runId = await conversation.Say("Hey @scrum what is blocking ENG-2?");
+        Assert.False(string.IsNullOrWhiteSpace(runId));
+
+        await modelEntered.Task.WaitAsync(Within, ct);
+        var received = await runtime.WaitForSignals<UserMessageReceived>(id, 1, Within, ct);
+        var userSignal = Assert.Single(received);
+        Assert.Equal(convId, userSignal.Id);
+        Assert.Equal(EntryIds.Said(runId!), userSignal.Entry);
+        Assert.Equal("Hey @scrum what is blocking ENG-2?", userSignal.Text);
+        Assert.Equal(runId, userSignal.RunId);
+        Assert.False(userSignal.IsVoice);
+
+        // External script settles the active turn via ReplyTurn while the slow model is still running.
+        await conversation.ReplyTurn(runId!, "ENG-1 is blocking ENG-2.", agentId: "scrum-master");
+        // Idempotent second call under the same runId must not duplicate the reply.
+        await conversation.ReplyTurn(runId!, "ENG-1 is blocking ENG-2.", agentId: "scrum-master");
+        releaseModel.TrySetResult();
+
+        var view = await WaitUntilIdle(conversation, minRuns: 1, ct);
+        var assistantReplies = view.Entries.OfType<Said>().Where(s => s.By is Participant.Assistant).ToArray();
+        var reply = Assert.Single(assistantReplies);
+        Assert.Equal("ENG-1 is blocking ENG-2.", reply.Text);
+        Assert.Equal("scrum-master", reply.Sender?.AccountId);
+        Assert.Equal(AgentRunStatus.Completed, Assert.Single(view.Runs).Status);
+
+        // Voiced also emits UserMessageReceived with IsVoice = true.
+        await conversation.Voiced("status update", "all clear", new ModelId("test/voice"), "v-1");
+        var afterVoice = await runtime.WaitForSignals<UserMessageReceived>(id, 2, Within, ct);
+        var voiceSignal = afterVoice[^1];
+        Assert.True(voiceSignal.IsVoice);
+        Assert.Equal("status update", voiceSignal.Text);
+        Assert.Equal(EntryIds.Heard("v-1"), voiceSignal.Entry);
+    }
+
+    [Fact]
     public async Task ToolStepsAreLoggedAndPaired()
     {
         var ct = TestContext.Current.CancellationToken;

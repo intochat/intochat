@@ -38,7 +38,9 @@ internal static class LinearWebhookPayload
                 Assignee: Nested(data, "assignee", "name"),
                 Team: Nested(data, "team", "key"),
                 UpdatedAt: data.TryGetProperty("updatedAt", out var updated) && updated.ValueKind == JsonValueKind.String && updated.TryGetDateTimeOffset(out var at) ? at : null,
-                Priority: data.TryGetProperty("priority", out var priority) && priority.ValueKind == JsonValueKind.Number ? (int)priority.GetDouble() : 0),
+                Priority: data.TryGetProperty("priority", out var priority) && priority.ValueKind == JsonValueKind.Number ? (int)priority.GetDouble() : 0,
+                Blocks: LinearApi.RelationIdentifiers(data, "relations", "relatedIssue") ?? StringList(data, "blocks"),
+                BlockedBy: LinearApi.RelationIdentifiers(data, "inverseRelations", "issue") ?? StringList(data, "blockedBy")),
             "Comment" when Text(data, "id") is { } commentId && (Text(data, "issueId") ?? Nested(data, "issue", "id")) is { } commentIssue => new LinearWebhookEvent(
                 delivery, type, action, organization,
                 IssueId: commentIssue,
@@ -56,4 +58,30 @@ internal static class LinearWebhookPayload
 
     private static string? Nested(JsonElement value, string parent, string name)
         => value.TryGetProperty(parent, out var found) && found.ValueKind == JsonValueKind.Object ? Text(found, name) : null;
+
+    private static string[]? StringList(JsonElement value, string name)
+    {
+        if (!value.TryGetProperty(name, out var found) || found.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        List<string>? items = null;
+        HashSet<string>? seen = null;
+        foreach (var element in found.EnumerateArray())
+        {
+            if (element.ValueKind != JsonValueKind.String) { continue; }
+            var text = element.GetString();
+            if (string.IsNullOrWhiteSpace(text)) { continue; }
+            var clean = text.Trim();
+            seen ??= new HashSet<string>(StringComparer.Ordinal);
+            if (seen.Add(clean))
+            {
+                items ??= [];
+                items.Add(clean);
+            }
+        }
+
+        return items is { Count: > 0 } ? [.. items] : null;
+    }
 }
