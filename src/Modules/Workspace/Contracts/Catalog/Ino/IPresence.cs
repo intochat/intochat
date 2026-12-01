@@ -36,7 +36,7 @@ public sealed record Presence(
 public sealed record PresenceChanged(long Revision) : DigitalBrain.Signal;
 
 // One per brain; the shell watches it and draws the sphere from Read.
-[NeuronAlias("ino.presence"), DefaultNeuronType("ino.presence")]
+[NeuronAlias("ino.presence"), DefaultNeuronType("ino.presence"), DefaultNeuronKey(DefaultKey)]
 public interface IPresence
 {
     const string DefaultKey = "ino/presence";

@@ -150,7 +150,7 @@ public sealed record RemotePcShellOutcome(
 /// to discover connected Windows PCs, inspect/edit user-consented folders over the Circle relay,
 /// and request durable <c>[PersonOnly]</c> human approval before running shell commands on the PC.
 /// </summary>
-[NeuronAlias("devices.pc-resource"), DefaultNeuronType("devices.pc-resource")]
+[NeuronAlias("devices.pc-resource"), DefaultNeuronType("devices.pc-resource"), DefaultNeuronKey(DefaultKey)]
 [Description("Discover connected Windows PCs, read/edit user-consented PC folders over the Circle relay, and request [PersonOnly] human approval to run confined shell commands on a connected PC.")]
 public interface IRemotePcResource
 {

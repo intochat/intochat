@@ -78,6 +78,7 @@ internal sealed partial class EngineerFlow(
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private static readonly ILogger ConsoleLogger = OsConsoleLog.For<EngineerFlow>();
+    private static readonly string MainRepository = DigitalBrain.Contracts.DefaultNeuronKeyAttribute.Of(typeof(IRepository))!;
 
     private EngineerSpecialistOptions Options => specialistOptions ?? new EngineerSpecialistOptions();
 
@@ -537,7 +538,7 @@ internal sealed partial class EngineerFlow(
             candidateKeys.Add($"connection/github/{ghRepo[(slash + 1)..]}");
         }
 
-        candidateKeys.Add("connection/github/main");
+        candidateKeys.Add(MainRepository);
 
         foreach (var key in candidateKeys.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -564,7 +565,7 @@ internal sealed partial class EngineerFlow(
                         continue;
                     }
                 }
-                else if (string.Equals(key, "connection/github/main", StringComparison.OrdinalIgnoreCase))
+                else if (string.Equals(key, MainRepository, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

@@ -320,7 +320,7 @@ public sealed class Slots
 
         var key = !string.IsNullOrWhiteSpace(need.Key)
             ? need.Key
-            : DefaultKeyOf(need.Contract);
+            : DefaultNeuronKeyAttribute.Of(need.Contract);
         if (string.IsNullOrWhiteSpace(key)) { return null; }
 
         return new BindingTarget.Local(new NeuronId(brain, neuronType, key));
@@ -358,30 +358,6 @@ public sealed class Slots
             && !string.IsNullOrWhiteSpace(alias.Alias))
         {
             return alias.Alias;
-        }
-        return null;
-    }
-
-    private static string? DefaultKeyOf(Type contract)
-    {
-        if (ReadDefaultKey(contract) is { } direct) { return direct; }
-        foreach (var inherited in contract.GetInterfaces())
-        {
-            if (ReadDefaultKey(inherited) is { } fromBase) { return fromBase; }
-        }
-        return null;
-    }
-
-    private static string? ReadDefaultKey(Type type)
-    {
-        const BindingFlags flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        if (type.GetField("DefaultKey", flags) is { } field && field.FieldType == typeof(string))
-        {
-            return field.GetValue(null) as string;
-        }
-        if (type.GetProperty("DefaultKey", flags) is { } prop && prop.PropertyType == typeof(string) && prop.GetMethod is not null)
-        {
-            return prop.GetValue(null) as string;
         }
         return null;
     }

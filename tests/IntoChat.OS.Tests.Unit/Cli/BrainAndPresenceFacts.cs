@@ -1,6 +1,8 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using DigitalBrain.Contracts;
+using DigitalBrain.Invocation;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Cli;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -15,20 +17,29 @@ public sealed class BrainAndPresenceFacts
 {
     public interface IUnattributedContract;
 
-    [DefaultNeuronKey("custom/key")]
-    public interface ICustomKeyContract;
+    [Fact]
+    public void Get_ResolvesTheContractsDefaultNeuronKey_TheSameKeySlotsBind()
+    {
+        using var brain = new Brain("facts", new Uri("http://127.0.0.1:9"), "owner");
+
+        Assert.Equal(IMemory.DefaultKey, TargetOf(brain.Get<IMemory>()).Key);
+        Assert.Equal(ITasks.DefaultKey, TargetOf(brain.Get<ITasks>()).Key);
+        Assert.Equal("connection/linear/main", TargetOf(brain.Get<ILinearWorkspace>()).Key);
+        Assert.Equal("connection/github/main", TargetOf(brain.Get<IRepository>()).Key);
+    }
 
     private static readonly string HomeVariable = CliProof.Variable(PresenceFile.HomeKey);
 
     [Fact]
-    public void DefaultKeyOf_ResolvesDefaultNeuronKeyAttribute_AndFallsBackToDefault()
+    public void Get_WithoutADefaultNeuronKey_ThrowsInsteadOfGuessing()
     {
-        Assert.Equal(ITasks.DefaultKey, Brain.DefaultKeyOf<ITasks>());
-        Assert.Equal("connection/linear/main", Brain.DefaultKeyOf<ILinearWorkspace>());
-        Assert.Equal("connection/github/main", Brain.DefaultKeyOf<IRepository>());
-        Assert.Equal("custom/key", Brain.DefaultKeyOf<ICustomKeyContract>());
-        Assert.Equal("default", Brain.DefaultKeyOf<IUnattributedContract>());
+        using var brain = new Brain("facts", new Uri("http://127.0.0.1:9"), "owner");
+
+        var error = Assert.Throws<InvalidOperationException>(brain.Get<IUnattributedContract>);
+        Assert.Contains(nameof(IUnattributedContract), error.Message, StringComparison.Ordinal);
     }
+
+    private static DigitalBrain.NeuronId TargetOf<T>(T proxy) where T : class => ((NeuronProxy)(object)proxy).Target;
 
     [Fact]
     public void FollowCall_EncodesMultipleAliasesAndOptionalPublisher_ForProtobufFollowRequest()

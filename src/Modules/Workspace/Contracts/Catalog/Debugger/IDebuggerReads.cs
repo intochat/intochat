@@ -11,15 +11,46 @@ namespace IntoChat.OS.Modules.Apps
         public const string UnitRole = "unit";
 
         public const string AppRole = "app";
+
+        public const string ScriptRole = "script";
+
+        public const string ControlRole = "control";
+
+        public const string RelateRole = "relate";
+
+        public string? Subtitle { get; init; }
+
+        public string? Status { get; init; }
     }
 
     // One reaction or gate: SourceId "*" means any publisher of SignalType (the alias); the journal tail names who published.
     public sealed record BrainTopologyEdge(string SourceId, string TargetId, string SignalType, string Kind);
 
+    public sealed record ActiveScriptTopology(
+        string Id,
+        string Name,
+        IReadOnlyList<string> Signals,
+        string? SourceFilter,
+        long Cursor,
+        long StreamHead,
+        string Status);
+
+    public sealed record RelateGraphSummary(
+        bool IsAvailable,
+        int NodeCount,
+        int RelationshipCount,
+        IReadOnlyDictionary<string, int> LabelCounts);
+
     public sealed record BrainTopology(IReadOnlyList<BrainTopologyNode> Nodes, IReadOnlyList<BrainTopologyEdge> Edges)
     {
         // Build flows under way; one past `author` whose subject has no installed unit yet is drawn as a ghost.
         public IReadOnlyList<FlowView> Flows { get; init; } = [];
+
+        public IReadOnlyList<ActiveScriptTopology> Scripts { get; init; } = [];
+
+        public RelateGraphSummary? RelateGraph { get; init; }
+
+        public int ControlNeuronCount { get; init; }
     }
 }
 
@@ -28,7 +59,7 @@ namespace IntoChat.OS.Modules.Apps.Debugger
     // The Creator's server-side reads of the running brain: a compiled app cannot address a unit's state neuron
     // ({brain}/{alias}/default) nor the journal, so this neuron proxies IStateReader, IViewReader and the signal history. Every
     // call is a read: nothing here changes the brain or runs code (the Creator app runs scenarios itself).
-    [NeuronAlias("creator.reads"), DefaultNeuronType("creator.reads")]
+    [NeuronAlias("creator.reads"), DefaultNeuronType("creator.reads"), DefaultNeuronKey(DefaultKey)]
     public interface IDebuggerReads
     {
         const string DefaultKey = "creator/reads";

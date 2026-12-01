@@ -1,3 +1,5 @@
+using System.Reflection;
+
 namespace DigitalBrain.Contracts;
 
 /// <summary>The rename-safe type name: the signal id and the type name written into persisted polymorphic payloads.</summary>
@@ -27,6 +29,18 @@ public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
     public string Key { get; } = string.IsNullOrWhiteSpace(key)
         ? throw new ArgumentException("Default neuron key must not be empty.", nameof(key))
         : key;
+
+    /// <summary>
+    /// The one rule for the key <paramref name="contract"/> resolves to when a caller omits one: its own attribute, else the first
+    /// on an interface it extends; null when none declares one.
+    /// </summary>
+    public static string? Of(Type contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+        return Declared(contract) ?? contract.GetInterfaces().Select(Declared).FirstOrDefault(static key => key is not null);
+
+        static string? Declared(Type type) => type.GetCustomAttribute<DefaultNeuronKeyAttribute>(inherit: false)?.Key;
+    }
 }
 
 /// <summary>The call may run while another turn of the same neuron is in progress.</summary>

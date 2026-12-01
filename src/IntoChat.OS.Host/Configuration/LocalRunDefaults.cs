@@ -6,7 +6,7 @@ namespace IntoChat.OS.Host.Configuration;
 
 // The module defaults of a topology: local and local+cloud have no containers, so IntoChatOSNames.LocalDisabledModules
 // default to off; cloud keeps every module on. Every process that reads module configuration (kernel, MCP, AppHost) applies
-// them itself, at the lowest precedence, so an explicit IntoChatOS:Modules:<id>:Enabled from any later source still wins.
+// them itself, only where no source has set them, so an explicit IntoChatOS:Modules:<id>:Enabled from any source still wins.
 public static class LocalRunDefaults
 {
     public static IReadOnlyDictionary<string, string?> For(string? topology)
@@ -14,12 +14,15 @@ public static class LocalRunDefaults
             ? IntoChatOSNames.LocalDisabledModules.ToDictionary(EnabledKey, static _ => (string?)"false", StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
-    // Reads the topology from the configuration as composed so far; call it after every source that may set it.
+    // Reads the topology from the configuration as composed so far; call it after every source that may set it. Appends only
+    // the defaults no source has set, so later sources still win. Inserting at the front instead would make a ConfigurationManager
+    // reload every source, and a one-shot stream source (the Aspire CLI hands the AppHost one) cannot be read twice.
     public static void Apply(IConfigurationBuilder configuration, IConfiguration composed)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(composed);
-        configuration.Sources.Insert(0, new MemoryConfigurationSource { InitialData = For(composed[IntoChatOSNames.TopologyKey]) });
+        var unset = For(composed[IntoChatOSNames.TopologyKey]).Where(setting => composed[setting.Key] is null);
+        configuration.Add(new MemoryConfigurationSource { InitialData = unset.ToDictionary(StringComparer.OrdinalIgnoreCase) });
     }
 
     public static void Apply(ConfigurationManager configuration) => Apply(configuration, configuration);

@@ -96,6 +96,7 @@ public static class OperatingSystemHosting
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/widgetbook/", DisplayText = "Widgetbook" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
+            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/relate/", DisplayText = "RelateDB Studio" });
             silo.WithSignedInPageCommands(os);
             // A local kernel may inspect this checkout as the "os" repository; a cloud one never learns where it is.
             if (!profile.Cloud)

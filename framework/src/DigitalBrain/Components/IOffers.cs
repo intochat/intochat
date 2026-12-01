@@ -7,7 +7,7 @@ namespace DigitalBrain.Components;
 /// Per-brain registry of standing <see cref="Offer"/>s granting friends access to <see cref="OfferedAttribute"/> neurons of this brain.
 /// Hosted at <c>{brain}/component.offers/default</c>.
 /// </summary>
-[NeuronAlias("component.offers"), DefaultNeuronType("component.offers")]
+[NeuronAlias("component.offers"), DefaultNeuronType("component.offers"), DefaultNeuronKey(DefaultKey)]
 public interface IOffers
 {
     /// <summary>The singleton key of a brain's offers neuron.</summary>

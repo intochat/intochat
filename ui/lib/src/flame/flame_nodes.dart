@@ -337,31 +337,132 @@ GraphEdgeVisualSpec buildGraphEdgeVisual({
   );
 }
 
-/// Builds the [SceneNode] list for a [BrainSceneNode] with 3D icon cards, circular progress
-/// rings, and 3 Accordant DDD edge styles (`accepted`, `candidate`, `refused`).
+/// Result of projecting a 3D brain coordinate `(x, y, z)` through [BrainCamera3D].
+final class ProjectedPoint3D {
+  const ProjectedPoint3D({
+    required this.x,
+    required this.y,
+    required this.depth,
+    required this.scale,
+    required this.opacity,
+  });
+
+  final double x;
+  final double y;
+
+  /// Rotated view-space Z (larger values are closer to the camera).
+  final double depth;
+
+  /// Perspective scale factor (`> 1` near camera, `< 1` far from camera).
+  final double scale;
+
+  /// Depth-based opacity attenuation (`0.35..1.0`).
+  final double opacity;
+
+  Vector2 toVector2() => Vector2(x, y);
+}
+
+/// Perspective orbit camera for 3D Brain Graph rendering.
+final class BrainCamera3D {
+  const BrainCamera3D({
+    this.yaw = 0.0,
+    this.pitch = 0.0,
+    this.focalLength = 900.0,
+    this.cameraDistance = 900.0,
+  });
+
+  static const double minPitch = -1.35;
+  static const double maxPitch = 1.35;
+  static const double minDistance = 320.0;
+  static const double maxDistance = 2200.0;
+
+  final double yaw;
+  final double pitch;
+  final double focalLength;
+  final double cameraDistance;
+
+  /// Projects a 3D world point `(x, y, z)` to 2D perspective coordinates with depth scale & opacity.
+  ProjectedPoint3D project(double x, double y, double z) {
+    final cosYaw = math.cos(yaw);
+    final sinYaw = math.sin(yaw);
+    final x1 = x * cosYaw + z * sinYaw;
+    final z1 = -x * sinYaw + z * cosYaw;
+
+    final cosPitch = math.cos(pitch);
+    final sinPitch = math.sin(pitch);
+    final y2 = y * cosPitch - z1 * sinPitch;
+    final z2 = y * sinPitch + z1 * cosPitch;
+
+    final dist = (cameraDistance - z2).clamp(140.0, 4000.0);
+    final perspective = focalLength / dist;
+    final scale = perspective.clamp(0.45, 1.75);
+    // At z2 == 0 and focalLength == cameraDistance, perspective == 1.0 -> opacity == 1.0.
+    final opacity = perspective >= 1.0
+        ? 1.0
+        : (0.35 + 0.65 * ((perspective - 0.45) / 0.55).clamp(0.0, 1.0));
+
+    return ProjectedPoint3D(
+      x: x1 * perspective,
+      y: y2 * perspective,
+      depth: z2,
+      scale: scale,
+      opacity: opacity,
+    );
+  }
+
+  BrainCamera3D orbit({double deltaYaw = 0.0, double deltaPitch = 0.0}) =>
+      BrainCamera3D(
+        yaw: yaw + deltaYaw,
+        pitch: (pitch + deltaPitch).clamp(minPitch, maxPitch),
+        focalLength: focalLength,
+        cameraDistance: cameraDistance,
+      );
+
+  BrainCamera3D zoomBy(double factor) => BrainCamera3D(
+    yaw: yaw,
+    pitch: pitch,
+    focalLength: focalLength,
+    cameraDistance: (cameraDistance * factor).clamp(minDistance, maxDistance),
+  );
+}
+
+/// Builds the [SceneNode] list for a [BrainSceneNode] with true 3D perspective projection,
+/// depth-sorted (`Z`-ordered) painting, depth-based scale & opacity attenuation, and Accordant DDD edge styles.
 List<SceneNode> buildBrainGraphSceneNodes(
   BrainSceneNode scene, {
   required Map<String, String> tints,
   required double wildcardStubOffset,
   required String replayPrefix,
+  BrainCamera3D camera = const BrainCamera3D(),
 }) {
-  final nodes = <SceneNode>[];
-  final at = {for (final n in scene.nodes) n.id: Vector2(n.x, n.y)};
+  final projected = <String, ProjectedPoint3D>{
+    for (final n in scene.nodes) n.id: camera.project(n.x, n.y, n.z),
+  };
   final nonReplayEdges = [
     for (final e in scene.synapses)
       if (!(e.signalLabel?.startsWith(replayPrefix) ?? false)) e,
   ];
   final sceneHasActiveEdges = nonReplayEdges.any((e) => e.active);
 
+  final edgeEntries = <({double depth, SceneNode node})>[];
   for (final edge in nonReplayEdges) {
-    final to = at[edge.toId];
-    if (to == null) continue;
+    final toProj = projected[edge.toId];
+    if (toProj == null) continue;
     final isWildcard = edge.fromId == '*';
-    if (!isWildcard && !at.containsKey(edge.fromId)) continue;
+    final fromProj = isWildcard ? null : projected[edge.fromId];
+    if (!isWildcard && fromProj == null) continue;
 
+    final to = toProj.toVector2();
     final start = isWildcard
-        ? to + Vector2(0, -wildcardStubOffset)
-        : at[edge.fromId]!.clone();
+        ? to + Vector2(0, -wildcardStubOffset * toProj.scale)
+        : fromProj!.toVector2();
+    final avgDepth = isWildcard
+        ? toProj.depth
+        : (fromProj!.depth + toProj.depth) * 0.5;
+    final avgOpacity = isWildcard
+        ? toProj.opacity
+        : (fromProj!.opacity + toProj.opacity) * 0.5;
+
     final rawLabel = edge.signalLabel ?? '';
     final hashIdx = rawLabel.indexOf('#');
     final alias = hashIdx < 0 ? rawLabel : rawLabel.substring(0, hashIdx);
@@ -376,15 +477,22 @@ List<SceneNode> buildBrainGraphSceneNodes(
       isWildcardOrigin: isWildcard,
     );
 
-    nodes.add(
-      SceneNode(
+    edgeEntries.add((
+      depth: avgDepth,
+      node: SceneNode(
         id: edgeKey,
         type: 'path',
-        transform: SceneTransform(x: visual.centerX, y: visual.centerY, z: -1),
+        transform: SceneTransform(
+          x: visual.centerX,
+          y: visual.centerY,
+          z: -1000.0 + avgDepth * 0.5,
+          opacity: avgOpacity,
+        ),
         style: visual.colorHex,
         parameters: {
           'd': visual.pathD,
-          'stroke': '${visual.strokeWidth}',
+          'stroke':
+              '${(visual.strokeWidth * ((toProj.scale + (fromProj?.scale ?? toProj.scale)) * 0.5)).clamp(1.0, 5.0)}',
           'alias': alias,
           'edgeStyle': visual.styleToken,
           'arrow': 'true',
@@ -393,10 +501,12 @@ List<SceneNode> buildBrainGraphSceneNodes(
         },
         inputs: const ['tap'],
       ),
-    );
+    ));
   }
 
+  final nodeEntries = <({double depth, SceneNode node})>[];
   for (final n in scene.nodes) {
+    final p = projected[n.id]!;
     final isDraft = n.kind == 'draft';
     final progress = parseGraphNodeProgress(
       status: n.status,
@@ -411,15 +521,17 @@ List<SceneNode> buildBrainGraphSceneNodes(
     );
     final isSelected = scene.selectedId != null && scene.selectedId == n.id;
 
-    nodes.add(
-      SceneNode(
+    nodeEntries.add((
+      depth: p.depth,
+      node: SceneNode(
         id: n.id,
         type: 'sphere',
         transform: SceneTransform(
-          x: n.x,
-          y: n.y,
-          z: isSelected ? 2 : 1,
-          opacity: isDraft ? .5 : 1,
+          x: p.x,
+          y: p.y,
+          z: (isSelected ? 500.0 : 0.0) + p.depth,
+          scale: p.scale,
+          opacity: (isDraft ? .5 : 1.0) * p.opacity,
         ),
         style: tints[n.kind] ?? tints['kernel'],
         parameters: {
@@ -428,15 +540,23 @@ List<SceneNode> buildBrainGraphSceneNodes(
           'kind': n.kind,
           'icon': icon,
           'nodeStatus': n.status,
+          'depthZ': n.z.toStringAsFixed(2),
           if (isSelected) 'selected': 'true',
           if (progress != null) 'progress': progress.toStringAsFixed(3),
         },
         inputs: const ['tap'],
       ),
-    );
+    ));
   }
 
-  return nodes;
+  // Painter's algorithm: draw farthest edges first, then farthest nodes to nearest nodes.
+  edgeEntries.sort((a, b) => a.depth.compareTo(b.depth));
+  nodeEntries.sort((a, b) => a.depth.compareTo(b.depth));
+
+  return [
+    for (final e in edgeEntries) e.node,
+    for (final n in nodeEntries) n.node,
+  ];
 }
 
 /// Checks whether [id] denotes an edge key (`edge:...`).

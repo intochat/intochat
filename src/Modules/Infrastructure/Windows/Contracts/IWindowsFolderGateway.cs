@@ -14,7 +14,7 @@ public sealed record WindowsFolderGrant(
     [property: Id(4)] bool Enabled = true);
 
 [Shared]
-[NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface IWindowsFolderGateway
 {
     const string TypeName = "windows.folder";

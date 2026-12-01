@@ -135,6 +135,7 @@ public static class ServiceDefaultsExtensions
                 .AddSource("Microsoft.Orleans.Application")
                 .AddSource("ClickHouse.Driver")
                 .AddSource("Npgsql")
+                .AddSource("IntoChat.RelateDb")
                 .AddSource("Experimental.ModelContextProtocol")
                 .AddAspNetCoreInstrumentation(options =>
                     options.Filter = context =>

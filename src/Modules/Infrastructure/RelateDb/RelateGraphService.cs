@@ -1,0 +1,425 @@
+using System.Collections;
+using System.Diagnostics;
+using System.Text.Json;
+using Ambystech.Relate;
+using DigitalBrain.Log;
+using IntoChat.OS.Host.Logging;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.RelateDb;
+
+/// <summary>
+/// In-process RelateDB service backed by <see cref="RelateDatabase"/> (librelate_ffi).
+/// Guards gracefully if a runtime lacks native FFI support so unit tests stay portable.
+/// </summary>
+internal sealed class RelateGraphService : IRelateGraph
+{
+    private const int MaxStatementTagLength = 2048;
+    private static readonly ILogger Logger = OsConsoleLog.For<RelateGraphService>();
+
+    private readonly object _gate = new();
+    private readonly RelateDatabase? _database;
+    private bool _disposed;
+
+    public RelateGraphService(string? storePath = null)
+    {
+        var uri = string.IsNullOrWhiteSpace(storePath) ? RelateDatabase.InMemory : storePath;
+        try
+        {
+            if (!string.Equals(uri, RelateDatabase.InMemory, StringComparison.Ordinal))
+            {
+                var directory = Path.GetDirectoryName(uri);
+                if (!string.IsNullOrWhiteSpace(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+            }
+
+            _database = RelateDatabase.Open(uri);
+            IsAvailable = true;
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or TypeInitializationException or RelateException)
+        {
+            _database = null;
+            IsAvailable = false;
+            UnavailableReason = $"{ex.GetType().Name}: {ex.Message}";
+        }
+    }
+
+    public bool IsAvailable { get; }
+    public string? UnavailableReason { get; }
+
+    public Task<RelateQueryResult> QueryAsync(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cypher);
+        return ExecuteCoreAsync("cypher.query", cypher, parameters, ct);
+    }
+
+    public Task<RelateQueryResult> UpsertNodeAsync(
+        string label,
+        string keyProperty,
+        object keyValue,
+        IReadOnlyDictionary<string, object?>? properties = null,
+        CancellationToken ct = default)
+    {
+        ValidateIdentifier(label, nameof(label));
+        ValidateIdentifier(keyProperty, nameof(keyProperty));
+        ArgumentNullException.ThrowIfNull(keyValue);
+
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (properties is not null)
+        {
+            foreach (var (k, v) in properties)
+            {
+                props[k] = NormalizeParameter(v);
+            }
+        }
+        props[keyProperty] = NormalizeParameter(keyValue);
+
+        var cypher = $"MERGE (n:{label} {{{keyProperty}: $key}}) SET n += $props RETURN n";
+        var queryParams = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["key"] = NormalizeParameter(keyValue),
+            ["props"] = props,
+        };
+        return ExecuteCoreAsync("cypher.upsert_node", cypher, queryParams, ct);
+    }
+
+    public Task<RelateQueryResult> UpsertRelationshipAsync(
+        string fromLabel,
+        string fromKeyProperty,
+        object fromKeyValue,
+        string relationshipType,
+        string toLabel,
+        string toKeyProperty,
+        object toKeyValue,
+        IReadOnlyDictionary<string, object?>? properties = null,
+        CancellationToken ct = default)
+    {
+        ValidateIdentifier(fromLabel, nameof(fromLabel));
+        ValidateIdentifier(fromKeyProperty, nameof(fromKeyProperty));
+        ValidateIdentifier(relationshipType, nameof(relationshipType));
+        ValidateIdentifier(toLabel, nameof(toLabel));
+        ValidateIdentifier(toKeyProperty, nameof(toKeyProperty));
+        ArgumentNullException.ThrowIfNull(fromKeyValue);
+        ArgumentNullException.ThrowIfNull(toKeyValue);
+
+        var props = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (properties is not null)
+        {
+            foreach (var (k, v) in properties)
+            {
+                props[k] = NormalizeParameter(v);
+            }
+        }
+
+        var cypher =
+            $"MERGE (a:{fromLabel} {{{fromKeyProperty}: $fromKey}}) " +
+            $"MERGE (b:{toLabel} {{{toKeyProperty}: $toKey}}) " +
+            $"MERGE (a)-[r:{relationshipType}]->(b) " +
+            "SET r += $props " +
+            "RETURN a, r, b";
+
+        var queryParams = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["fromKey"] = NormalizeParameter(fromKeyValue),
+            ["toKey"] = NormalizeParameter(toKeyValue),
+            ["props"] = props,
+        };
+        return ExecuteCoreAsync("cypher.upsert_relationship", cypher, queryParams, ct);
+    }
+
+    public async Task<RelateGraphSnapshot> SnapshotAsync(
+        int maxNodes = 250,
+        int maxRelationships = 500,
+        CancellationToken ct = default)
+    {
+        if (!IsAvailable || _database is null)
+        {
+            return new RelateGraphSnapshot([], [], new Dictionary<string, int>(StringComparer.Ordinal), false, UnavailableReason);
+        }
+
+        var nodeLimit = Math.Clamp(maxNodes, 1, 2000);
+        var relLimit = Math.Clamp(maxRelationships, 1, 5000);
+
+        using var activity = StartActivity("cypher.snapshot", "MATCH (n) ... MATCH (a)-[r]->(b) ...");
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            return await Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                lock (_gate)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    using var session = _database.OpenSession();
+
+                    var nodesResult = session.Run(
+                        "MATCH (n) RETURN elementId(n) AS id, labels(n) AS labels, properties(n) AS props LIMIT $limit",
+                        new Dictionary<string, object?> { ["limit"] = nodeLimit });
+
+                    var nodes = new List<RelateGraphNode>(nodesResult.Count);
+                    var labelCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+                    foreach (var row in nodesResult)
+                    {
+                        var id = Convert.ToString(row["id"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var labels = ExtractStringList(row["labels"]);
+                        var props = ExtractDictionary(row["props"]);
+                        nodes.Add(new RelateGraphNode(id, labels, props));
+                        foreach (var lbl in labels)
+                        {
+                            labelCounts[lbl] = labelCounts.GetValueOrDefault(lbl) + 1;
+                        }
+                    }
+
+                    var relsResult = session.Run(
+                        "MATCH (a)-[r]->(b) RETURN elementId(r) AS id, type(r) AS type, elementId(a) AS startId, elementId(b) AS endId, properties(r) AS props LIMIT $limit",
+                        new Dictionary<string, object?> { ["limit"] = relLimit });
+
+                    var relationships = new List<RelateGraphRelationship>(relsResult.Count);
+                    foreach (var row in relsResult)
+                    {
+                        var id = Convert.ToString(row["id"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var type = Convert.ToString(row["type"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var startId = Convert.ToString(row["startId"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var endId = Convert.ToString(row["endId"], System.Globalization.CultureInfo.InvariantCulture) ?? "";
+                        var props = ExtractDictionary(row["props"]);
+                        relationships.Add(new RelateGraphRelationship(id, type, startId, endId, props));
+                    }
+
+                    sw.Stop();
+                    activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
+                    activity?.SetTag("db.relatedb.nodes_count", nodes.Count);
+                    activity?.SetTag("db.relatedb.relationships_count", relationships.Count);
+                    return new RelateGraphSnapshot(nodes, relationships, labelCounts, true);
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            sw.Stop();
+            Logger.LogSwallowed(ex, "RelateDB snapshot query failed.");
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
+            return new RelateGraphSnapshot([], [], new Dictionary<string, int>(StringComparer.Ordinal), false, ex.Message);
+        }
+    }
+
+    private async Task<RelateQueryResult> ExecuteCoreAsync(
+        string operationName,
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters,
+        CancellationToken ct)
+    {
+        using var activity = StartActivity(operationName, cypher);
+        var sw = Stopwatch.StartNew();
+
+        if (!IsAvailable || _database is null)
+        {
+            sw.Stop();
+            var reason = UnavailableReason ?? "Embedded RelateDB native library is unavailable on this platform.";
+            activity?.SetStatus(ActivityStatusCode.Error, reason);
+            activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
+            return RelateQueryResult.Failed(reason, sw.Elapsed.TotalMilliseconds);
+        }
+
+        try
+        {
+            var normalizedParams = NormalizeParameters(parameters);
+            return await Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                lock (_gate)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    using var session = _database.OpenSession();
+                    var result = normalizedParams is { Count: > 0 }
+                        ? session.Run(cypher, normalizedParams)
+                        : session.Run(cypher);
+
+                    var columns = result.Keys.ToArray();
+                    var rows = new List<IReadOnlyDictionary<string, object?>>(result.Count);
+                    foreach (var record in result.Records)
+                    {
+                        var dict = new Dictionary<string, object?>(columns.Length, StringComparer.Ordinal);
+                        for (var i = 0; i < columns.Length; i++)
+                        {
+                            dict[columns[i]] = NormalizeValue(record[i]);
+                        }
+                        rows.Add(dict);
+                    }
+
+                    sw.Stop();
+                    var elapsed = result.Summary.ElapsedMilliseconds > 0
+                        ? result.Summary.ElapsedMilliseconds
+                        : sw.Elapsed.TotalMilliseconds;
+                    var counters = result.Summary.Counters;
+
+                    activity?.SetTag("db.relatedb.elapsed_ms", elapsed);
+                    activity?.SetTag("db.relatedb.rows_returned", rows.Count);
+                    return new RelateQueryResult(
+                        Columns: columns,
+                        Rows: rows,
+                        ElapsedMs: elapsed,
+                        NodesCreated: counters.NodesCreated,
+                        NodesDeleted: counters.NodesDeleted,
+                        RelationshipsCreated: counters.RelationshipsCreated,
+                        RelationshipsDeleted: counters.RelationshipsDeleted,
+                        PropertiesSet: counters.PropertiesSet);
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            sw.Stop();
+            Logger.LogSwallowed(ex, "RelateDB Cypher query failed.");
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            activity?.SetTag("db.relatedb.elapsed_ms", sw.Elapsed.TotalMilliseconds);
+            return RelateQueryResult.Failed(ex.Message, sw.Elapsed.TotalMilliseconds);
+        }
+    }
+
+    private static Activity? StartActivity(string operationName, string statement)
+    {
+        var activity = RelateDbTelemetry.Source.StartActivity(operationName, ActivityKind.Client);
+        if (activity is null)
+        {
+            return null;
+        }
+        activity.SetTag("db.system", "relatedb");
+        activity.SetTag("db.operation.name", operationName);
+        activity.SetTag("db.statement", statement.Length <= MaxStatementTagLength ? statement : statement[..MaxStatementTagLength]);
+        return activity;
+    }
+
+    private static Dictionary<string, object?>? NormalizeParameters(IReadOnlyDictionary<string, object?>? parameters)
+    {
+        if (parameters is null || parameters.Count == 0)
+        {
+            return null;
+        }
+        var copy = new Dictionary<string, object?>(parameters.Count, StringComparer.Ordinal);
+        foreach (var (key, value) in parameters)
+        {
+            copy[key] = NormalizeParameter(value);
+        }
+        return copy;
+    }
+
+    private static object? NormalizeParameter(object? value) => value switch
+    {
+        null => null,
+        JsonElement element => ConvertJsonElement(element),
+        _ => value,
+    };
+
+    private static object? ConvertJsonElement(JsonElement element) => element.ValueKind switch
+    {
+        JsonValueKind.Null or JsonValueKind.Undefined => null,
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.String => element.GetString(),
+        JsonValueKind.Number => element.TryGetInt64(out var i64) ? i64 : element.GetDouble(),
+        JsonValueKind.Array => element.EnumerateArray().Select(ConvertJsonElement).ToList(),
+        JsonValueKind.Object => element.EnumerateObject().ToDictionary(p => p.Name, p => ConvertJsonElement(p.Value), StringComparer.Ordinal),
+        _ => element.GetRawText(),
+    };
+
+    private static object? NormalizeValue(object? value) => value switch
+    {
+        null => null,
+        string or bool or int or long or double or float or decimal => value,
+        RelateNode node => new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["elementId"] = node.ElementId,
+            ["labels"] = node.Labels.ToArray(),
+            ["properties"] = node.Properties.ToDictionary(kv => kv.Key, kv => NormalizeValue(kv.Value), StringComparer.Ordinal),
+        },
+        RelateRelationship rel => new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["elementId"] = rel.ElementId,
+            ["type"] = rel.Type,
+            ["startNodeElementId"] = rel.StartElementId,
+            ["endNodeElementId"] = rel.EndElementId,
+            ["properties"] = rel.Properties.ToDictionary(kv => kv.Key, kv => NormalizeValue(kv.Value), StringComparer.Ordinal),
+        },
+        RelatePath path => new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["length"] = path.Length,
+            ["nodes"] = path.Nodes.Select(NormalizeValue).ToArray(),
+            ["relationships"] = path.Relationships.Select(NormalizeValue).ToArray(),
+        },
+        RelateVector { IsInteger: true, Integers: { } ints } => ints.ToArray(),
+        RelateVector { Floats: { } floats } => floats.ToArray(),
+        RelateVector => null,
+        RelatePoint pt => new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["srid"] = pt.Srid,
+            ["x"] = pt.X,
+            ["y"] = pt.Y,
+            ["z"] = pt.Z,
+        },
+        RelateDuration dur => dur.ToString(),
+        RelateTemporal temp => temp.ToString(),
+        IReadOnlyDictionary<string, object?> map => map.ToDictionary(kv => kv.Key, kv => NormalizeValue(kv.Value), StringComparer.Ordinal),
+        IDictionary dict => dict.Keys.Cast<object>()
+            .ToDictionary(k => Convert.ToString(k, System.Globalization.CultureInfo.InvariantCulture) ?? "", k => NormalizeValue(dict[k]), StringComparer.Ordinal),
+        IEnumerable list => list.Cast<object?>().Select(NormalizeValue).ToArray(),
+        _ => value.ToString(),
+    };
+
+    private static string[] ExtractStringList(object? value) => value switch
+    {
+        IEnumerable<string> strings => strings.ToArray(),
+        IEnumerable enumerable => enumerable.Cast<object?>()
+            .Select(item => Convert.ToString(item, System.Globalization.CultureInfo.InvariantCulture) ?? "")
+            .Where(s => s.Length > 0)
+            .ToArray(),
+        _ => [],
+    };
+
+    private static IReadOnlyDictionary<string, object?> ExtractDictionary(object? value) => value switch
+    {
+        IReadOnlyDictionary<string, object?> map => map.ToDictionary(kv => kv.Key, kv => NormalizeValue(kv.Value), StringComparer.Ordinal),
+        IDictionary dict => dict.Keys.Cast<object>()
+            .ToDictionary(k => Convert.ToString(k, System.Globalization.CultureInfo.InvariantCulture) ?? "", k => NormalizeValue(dict[k]), StringComparer.Ordinal),
+        _ => new Dictionary<string, object?>(StringComparer.Ordinal),
+    };
+
+    private static void ValidateIdentifier(string value, string paramName)
+    {
+        if (!IsValidCypherIdentifier(value))
+        {
+            throw new ArgumentException($"Invalid Cypher identifier '{value}'.", paramName);
+        }
+    }
+
+    private static bool IsValidCypherIdentifier(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) { return false; }
+        var first = value[0];
+        if (!char.IsAsciiLetter(first) && first != '_') { return false; }
+        for (var i = 1; i < value.Length; i++)
+        {
+            var ch = value[i];
+            if (!char.IsAsciiLetterOrDigit(ch) && ch != '_') { return false; }
+        }
+        return true;
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            _disposed = true;
+            _database?.Dispose();
+        }
+    }
+}

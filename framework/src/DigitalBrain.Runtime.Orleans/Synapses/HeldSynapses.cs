@@ -20,6 +20,7 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
     internal const string OwnerPrefix = "synapse.held/";
 
     private readonly ConcurrentDictionary<NeuronId, TaskCompletionSource> _arrivals = new();
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<NeuronId, byte>> _subscribers = new(StringComparer.Ordinal);
     private long _retries;
 
     /// <summary>Record writes that found the cursor changed since they read it and read again.</summary>
@@ -36,6 +37,7 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
     public async Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(aliases);
+        TrackSubscriber(subscriber);
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await Change(log, subscriber, held =>
@@ -53,6 +55,7 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
 
     public async Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, IReadOnlyCollection<string>? aliases, CancellationToken ct = default)
     {
+        TrackSubscriber(subscriber);
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         var synapse = Resolve(Of(log, subscriber), source) ?? throw new InvalidOperationException($"{subscriber} holds no synapse.");
         var from = Math.Max(after, synapse.Cursor.Value);
@@ -110,6 +113,42 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
         try { await arrived.Task.WaitAsync(wait, time, ct).ConfigureAwait(false); }
         catch (TimeoutException) { }
     }
+
+    public async Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
+    {
+        if (!_subscribers.TryGetValue(brain.Value, out var subscribers) || subscribers.IsEmpty)
+        {
+            return [];
+        }
+
+        var log = await logs.For(brain.Value).WaitAsync(ct).ConfigureAwait(false);
+        var head = log.Last.Value;
+        var now = time.GetUtcNow();
+        var staleAfter = retention.Value.StaleCursorAfter;
+        var results = new List<HeldSynapseSummary>();
+
+        foreach (var subscriber in subscribers.Keys.OrderBy(static id => id.ToString(), StringComparer.Ordinal))
+        {
+            var held = Of(log, subscriber);
+            foreach (var entry in held.Entries)
+            {
+                var status = (now - entry.At) <= staleAfter ? "active" : "stale";
+                results.Add(new HeldSynapseSummary(
+                    Subscriber: subscriber,
+                    Source: entry.Source,
+                    Aliases: entry.Aliases.ToArray(),
+                    Cursor: entry.Cursor.Value,
+                    StreamHead: head,
+                    LastActiveAt: entry.At,
+                    Status: status));
+            }
+        }
+
+        return results;
+    }
+
+    private void TrackSubscriber(NeuronId subscriber)
+        => _subscribers.GetOrAdd(subscriber.Brain.Value, static _ => new ConcurrentDictionary<NeuronId, byte>())[subscriber] = 0;
 
     /// <summary>Wakes the readers of <paramref name="subscriber"/> when it is held here; false for any other subscriber.</summary>
     internal bool Wake(NeuronId subscriber)

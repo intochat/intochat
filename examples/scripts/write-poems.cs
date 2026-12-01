@@ -8,7 +8,7 @@ using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 // When a task whose title mentions "poem" is created, an agent writes a short poem and this script saves it as a text file.
 using var brain = new Brain("poems");
 var folder = Directory.CreateDirectory(args.FirstOrDefault() ?? "poems").FullName;
-var tasks = brain.Get<ITasks>(ITasks.DefaultKey);
+var tasks = brain.Get<ITasks>();
 
 await foreach (var e in brain.On<TasksChanged>())
 {

@@ -2,7 +2,7 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps;
 
-[NeuronAlias("studio", Formerly = ["ino.studio", "IntoChat.OS.Modules.Apps.IInoStudio"]), DefaultNeuronType("ino.studio")]
+[NeuronAlias("studio", Formerly = ["ino.studio", "IntoChat.OS.Modules.Apps.IInoStudio"]), DefaultNeuronType("ino.studio"), DefaultNeuronKey(DefaultKey)]
 public interface IStudio
 {
     const string DefaultKey = "ino/studio";

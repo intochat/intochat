@@ -16,7 +16,7 @@ public sealed record SquadFanOut(string ConversationId, SquadTaskStarted[] Start
 /// <c>ITasks</c> board, and each worker posts its result back into that conversation when it ends. The conversation is the
 /// kernel-stamped one of the calling turn, never an argument, and must be an owner-trusted thread of the caller's brain.
 /// </summary>
-[NeuronAlias("squad.tasks"), DefaultNeuronType("squad.tasks")]
+[NeuronAlias("squad.tasks"), DefaultNeuronType("squad.tasks"), DefaultNeuronKey(DefaultKey)]
 [Description("Starts parallel background task workers for the current owner-trusted conversation and reports each result back into it.")]
 public interface ISquadTasks
 {

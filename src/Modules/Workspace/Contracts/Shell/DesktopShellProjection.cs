@@ -49,7 +49,7 @@ public sealed record DesktopShellProjection(
 /// <summary>
 /// Read-only projection contract implemented by <c>app.desktop</c> (<c>DesktopApp</c>).
 /// </summary>
-[NeuronAlias("ui.desktop-shell"), DefaultNeuronType("app.desktop")]
+[NeuronAlias("ui.desktop-shell"), DefaultNeuronType("app.desktop"), DefaultNeuronKey(DefaultKey)]
 public interface IDesktopShell
 {
     const string Type = "ui.desktop-shell";
