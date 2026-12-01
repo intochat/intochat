@@ -40,10 +40,7 @@ PageViews _galleryPage({
       },
     },
     {
-      childKey: {
-        'root': childRoot,
-        'acts': 'act',
-      },
+      childKey: {'root': childRoot, 'acts': 'act'},
     },
   );
 }
@@ -168,7 +165,8 @@ void main() {
       expect(
         neuronKinds,
         contains(kind),
-        reason: 'UI Control Neuron "$kind" must remain in showcase_catalog.json',
+        reason:
+            'UI Control Neuron "$kind" must remain in showcase_catalog.json',
       );
     }
   });

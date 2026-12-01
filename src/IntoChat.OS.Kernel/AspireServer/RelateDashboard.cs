@@ -33,6 +33,7 @@ public static class RelateDashboard
         ArgumentNullException.ThrowIfNull(endpoints);
 
         var group = endpoints.MapGroup(Path)
+            .ExcludeFromDescription()
             .AddEndpointFilter(async (context, next) =>
             {
                 var isAuthenticated = context.HttpContext.RequestServices.GetService<ICallerAmbient>()?.Current is not null;

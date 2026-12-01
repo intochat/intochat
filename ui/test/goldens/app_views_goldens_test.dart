@@ -1,4 +1,4 @@
-﻿@Tags(['golden'])
+@Tags(['golden'])
 library;
 
 import 'dart:io';
@@ -25,70 +25,85 @@ Directory _findRepositoryRoot() {
 void main() {
   final repoRoot = _findRepositoryRoot();
 
-  test('no static app view JSON dumps remain under src/IntoChat.OS.Apps/views', () {
-    final viewsDir = Directory('${repoRoot.path}/src/IntoChat.OS.Apps/views');
-    final files = viewsDir.existsSync()
-        ? viewsDir
-              .listSync(recursive: true)
-              .whereType<File>()
-              .where((f) => f.path.endsWith('.json'))
-              .toList()
-        : const <File>[];
-    expect(files, isEmpty);
-  });
+  test(
+    'no static app view JSON dumps remain under src/IntoChat.OS.Apps/views',
+    () {
+      final viewsDir = Directory('${repoRoot.path}/src/IntoChat.OS.Apps/views');
+      final files = viewsDir.existsSync()
+          ? viewsDir
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((f) => f.path.endsWith('.json'))
+                .toList()
+          : const <File>[];
+      expect(files, isEmpty);
+    },
+  );
 
-  testWidgets('code-first ApplicationSurface renders cleanly in light and dark themes', (
-    tester,
-  ) async {
-    const size = Size(900, 600);
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'code-first ApplicationSurface renders cleanly in light and dark themes',
+    (tester) async {
+      const size = Size(900, 600);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final fixture = <String, dynamic>{
-      'appId': 'creator',
-      'main': {
-        'title': 'Creator',
-        'acts': 'act',
-        'root': {
-          'kind': 'column',
-          'gap': 12,
-          'children': [
-            {'kind': 'heading', 'value': 'Live 3D Brain & Script Studio', 'level': 1},
-            {'kind': 'text', 'value': 'Code-first application surface', 'tone': 'neutral'},
-          ],
+      final fixture = <String, dynamic>{
+        'appId': 'creator',
+        'main': {
+          'title': 'Creator',
+          'acts': 'act',
+          'root': {
+            'kind': 'column',
+            'gap': 12,
+            'children': [
+              {
+                'kind': 'heading',
+                'value': 'Live 3D Brain & Script Studio',
+                'level': 1,
+              },
+              {
+                'kind': 'text',
+                'value': 'Code-first application surface',
+                'tone': 'neutral',
+              },
+            ],
+          },
         },
-      },
-    };
+      };
 
-    for (final theme in [UiTheme.light('intochat'), UiTheme.dark('intochat')]) {
-      final (:client, :surface) = surfaceClientFromFixture(fixture);
-      addTearDown(client.close);
-      await tester.pumpWidget(
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: theme,
-          home: Material(
-            child: SizedBox(
-              width: size.width,
-              height: size.height,
-              child: ApplicationSurface(
-                knowsApp: (_) => false,
-                client: client,
-                workspace: 'local',
-                application: 'creator',
-                start: () async => surface,
+      for (final theme in [
+        UiTheme.light('intochat'),
+        UiTheme.dark('intochat'),
+      ]) {
+        final (:client, :surface) = surfaceClientFromFixture(fixture);
+        addTearDown(client.close);
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: theme,
+            home: Material(
+              child: SizedBox(
+                width: size.width,
+                height: size.height,
+                child: ApplicationSurface(
+                  knowsApp: (_) => false,
+                  client: client,
+                  workspace: 'local',
+                  application: 'creator',
+                  start: () async => surface,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('Live 3D Brain & Script Studio'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump();
-    }
-  });
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Live 3D Brain & Script Studio'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+      }
+    },
+  );
 }

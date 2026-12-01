@@ -456,8 +456,12 @@ List<SceneNode> buildBrainGraphSceneNodes(
     final start = isWildcard
         ? to + Vector2(0, -wildcardStubOffset * toProj.scale)
         : fromProj!.toVector2();
-    final avgDepth = isWildcard ? toProj.depth : (fromProj!.depth + toProj.depth) * 0.5;
-    final avgOpacity = isWildcard ? toProj.opacity : (fromProj!.opacity + toProj.opacity) * 0.5;
+    final avgDepth = isWildcard
+        ? toProj.depth
+        : (fromProj!.depth + toProj.depth) * 0.5;
+    final avgOpacity = isWildcard
+        ? toProj.opacity
+        : (fromProj!.opacity + toProj.opacity) * 0.5;
 
     final rawLabel = edge.signalLabel ?? '';
     final hashIdx = rawLabel.indexOf('#');
@@ -487,7 +491,8 @@ List<SceneNode> buildBrainGraphSceneNodes(
         style: visual.colorHex,
         parameters: {
           'd': visual.pathD,
-          'stroke': '${(visual.strokeWidth * ((toProj.scale + (fromProj?.scale ?? toProj.scale)) * 0.5)).clamp(1.0, 5.0)}',
+          'stroke':
+              '${(visual.strokeWidth * ((toProj.scale + (fromProj?.scale ?? toProj.scale)) * 0.5)).clamp(1.0, 5.0)}',
           'alias': alias,
           'edgeStyle': visual.styleToken,
           'arrow': 'true',

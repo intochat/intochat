@@ -84,9 +84,7 @@ List<PulseEdge> brainEdges(
   BrainSceneNode node, {
   BrainCamera3D camera = const BrainCamera3D(),
 }) {
-  final at = {
-    for (final n in node.nodes) n.id: camera.project(n.x, n.y, n.z),
-  };
+  final at = {for (final n in node.nodes) n.id: camera.project(n.x, n.y, n.z)};
   return [
     for (final edge in node.synapses)
       if (!_isReplay(edge))
@@ -246,11 +244,7 @@ class BrainSceneViewState extends State<BrainSceneView> {
     game.world.children.whereType<SignalPulseComponent>().toList().forEach(
       (c) => c.removeFromParent(),
     );
-    _state = brainSceneState(
-      widget.node,
-      revision: _revision,
-      camera: _camera,
-    );
+    _state = brainSceneState(widget.node, revision: _revision, camera: _camera);
     pulses.layout(brainEdges(widget.node, camera: _camera), {
       for (final n in widget.node.nodes)
         n.id: _camera.project(n.x, n.y, n.z).toVector2(),
