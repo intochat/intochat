@@ -103,7 +103,6 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         await FollowSubScreen<DevicesSettings>("devices");
         await FollowSubScreen<ConnectionsSettings>("connections");
         await FollowSubScreen<ModelsBillingSettings>("models");
-        await FollowChild<ModelsBillingSettings, SettingsClientComputeConsentChanged>("models");
         await FollowSubScreen<WorkspacePrivacySettings>("workspace");
         await FollowChild<WorkspacePrivacySettings, SettingsRedeemFriendCode>("workspace");
         await FollowSubScreen<AppsSettings>("apps");
@@ -224,13 +223,6 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         };
         if (moved) { await SyncActiveSubScreenAsync(next.Section, next.SubPage); }
         await UpdateAsync(next);
-    }
-
-    [On]
-    public Task OnClientComputeConsentChanged(SettingsClientComputeConsentChanged changed)
-    {
-        ArgumentNullException.ThrowIfNull(changed);
-        return ForwardAsync("devices", changed);
     }
 
     [On]

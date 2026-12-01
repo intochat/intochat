@@ -143,8 +143,17 @@ public sealed record SettingsTeamSynced(
     string? RemovedAccount = null,
     string? TeamError = null) : Signal;
 
-[Signal("settings.client-compute-consent")]
-public sealed record SettingsClientComputeConsentChanged(bool AllowClientCodeSandbox) : Signal;
+// What this PC lends the brain (a device consent key of SettingsControls.DeviceToggleKeys), as the owner's own press: a command
+// to the screen ("."), which runs as their call, never a switch's Toggled (a reaction, which the device link refuses).
+[Signal("settings.set-device-consent")]
+public sealed record SettingsSetDeviceConsent(string Key, bool On) : Signal;
+
+// The manual pairing fields: each Enter is the owner's own command to the devices screen. Value is the typed text.
+[Signal("settings.set-pair-server")]
+public sealed record SettingsSetPairServer(string? Value = null) : Signal;
+
+[Signal("settings.pair-with-code")]
+public sealed record SettingsPairWithCode(string? Value = null) : Signal;
 
 // Danger zone · Stop Ino. The first click arms a confirmation; Confirmed writes the owner's interrupt into the security posture,
 // with cancel-flows when CancelFlows (those flows stay cancelled after Resume).

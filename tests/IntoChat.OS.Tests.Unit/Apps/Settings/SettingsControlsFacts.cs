@@ -31,6 +31,33 @@ public sealed class SettingsControlsFacts
     private static async Task Send(InstalledApp<SettingsApp> settings, string targetPath, Signal command)
         => await settings.SendChildCommandAsync(targetPath, command, Brain);
 
+    // The same press as Send, by another caller (a member, a delegated caller).
+    private static async Task SendAs(InstalledApp<SettingsApp> settings, DigitalBrain.Access.Caller caller, string targetPath, Signal command)
+    {
+        var alias = command.GetType().GetCustomAttributes(typeof(SignalAttribute), false).Cast<SignalAttribute>().Single().Alias;
+        using (settings.OS.Edge.Enter(caller))
+        {
+            await settings.Screen.Dispatch(new Command(targetPath, alias, JsonSerializer.SerializeToElement(command, command.GetType(), JsonSerializerOptions.Web)));
+        }
+        await settings.OS.Idle();
+    }
+
+    // The refusal the devices screens show, as it appears in a view's JSON (the apostrophe is escaped there).
+    private static readonly string Refusal = DevicesSettings.ConsentRefused[(DevicesSettings.ConsentRefused.IndexOf("'s", StringComparison.Ordinal) + 3)..];
+
+    // A consent row's button: its label says what a press does ("Turn off" while on).
+    private static bool ConsentIsOn(JsonElement view, string key)
+    {
+        static IEnumerable<JsonElement> All(JsonElement json) => json.ValueKind switch
+        {
+            JsonValueKind.Object => new[] { json }.Concat(json.EnumerateObject().SelectMany(property => All(property.Value))),
+            JsonValueKind.Array => json.EnumerateArray().SelectMany(All),
+            _ => [],
+        };
+        var button = All(view).Single(node => node.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == $"settings:consent:{key}");
+        return button.GetProperty("label").GetString() == "Turn off";
+    }
+
     // Who owns the install's home brain, as Settings reads it (IBrainOwners): this account, for every brain.
     private sealed class InstallOwner(string account) : IntoChat.OS.Modules.Apps.IBrainOwners
     {
@@ -108,9 +135,7 @@ public sealed class SettingsControlsFacts
             await settings.Request("set-variable", new SettingsSetVariable(ClientComputeConsentPolicy.SettingsVariableKey, allow ? "true" : "false"));
             await settings.Request("navigate", new SettingsNavigate("models"));
             var view = await settings.ReadChildViewAsync("models", Brain);
-            var toggle = Slots(view.View).Single(node =>
-                node.GetProperty("neuronUri").GetString()!.EndsWith("/" + ClientComputeConsentPolicy.SettingsToggleKey, StringComparison.Ordinal));
-            Assert.Equal(allow, toggle.GetProperty("props").GetProperty("isOn").GetBoolean());
+            Assert.Equal(allow, ConsentIsOn(view.View, ClientComputeConsentPolicy.SettingsToggleKey));
         }
     }
 
@@ -124,10 +149,10 @@ public sealed class SettingsControlsFacts
             var settings = await Settings(os, "general", "devices");
             var current = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
 
-            await Send(settings, $"devices/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(current));
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, current));
             Assert.Empty(RecordingDeviceLink.Calls);
 
-            await Send(settings, $"devices/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(!current));
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, !current));
             Assert.Equal([!current], RecordingDeviceLink.Calls);
         }
         finally
@@ -415,10 +440,8 @@ public sealed class SettingsControlsFacts
 
         var expectedDefault = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
         var view = await settings.ReadChildViewAsync("models", Brain);
-        var toggleSlot = Slots(view.View).Single(node =>
-            node.GetProperty("neuronUri").GetString()!.EndsWith("/" + ClientComputeConsentPolicy.SettingsToggleKey, StringComparison.Ordinal));
 
-        Assert.Equal(expectedDefault, toggleSlot.GetProperty("props").GetProperty("isOn").GetBoolean());
+        Assert.Equal(expectedDefault, ConsentIsOn(view.View, ClientComputeConsentPolicy.SettingsToggleKey));
         Assert.Contains(IWorkspaceSandbox.CapabilityId, view.View.GetRawText(), StringComparison.Ordinal);
     }
 
@@ -438,17 +461,20 @@ public sealed class SettingsControlsFacts
                 .Register<RecordingDeviceLink>();
             var settings = await Settings(os, "models");
 
-            await Send(settings, $"models/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(false));
+            await Send(settings, "models", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, false));
 
             Assert.False(consentStore.AllowClientCodeSandbox);
             Assert.Equal([false], RecordingDeviceLink.Calls);
+            // F-1: the press from Models & Billing changed what the link advertises.
+            Assert.DoesNotContain(IWorkspaceSandbox.CapabilityId, RecordingDeviceLink.LastAdvertised ?? []);
             var storedOff = await ReadUserSettingsAsync(os);
             Assert.Equal("false", storedOff.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
 
-            await Send(settings, $"models/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(true));
+            await Send(settings, "models", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, true));
 
             Assert.True(consentStore.AllowClientCodeSandbox);
             Assert.Equal([false, true], RecordingDeviceLink.Calls);
+            Assert.Contains(IWorkspaceSandbox.CapabilityId, RecordingDeviceLink.LastAdvertised ?? []);
             var storedOn = await ReadUserSettingsAsync(os);
             Assert.Equal("true", storedOn.Variables!.Single(v => v.Key == ClientComputeConsentPolicy.SettingsVariableKey).Value);
         }
@@ -560,7 +586,7 @@ public sealed class SettingsControlsFacts
 
             Assert.False(engineeringConsent.AllowConnectedEngineering);
 
-            await Send(settings, $"devices/{ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey}", new SetChecked(true));
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey, true));
 
             Assert.True(engineeringConsent.AllowConnectedEngineering);
             Assert.Equal([true], RecordingDeviceLink.EngineeringCalls);
@@ -573,6 +599,77 @@ public sealed class SettingsControlsFacts
         {
             RecordingDeviceLink.Reset();
         }
+    }
+
+    // #698 F-1: every device consent is the owner's own press, a command to the screen that runs as their call, so the device link
+    // (which admits only the owner present) takes it. Each of the four Devices consents and the Models & Billing one reaches it.
+    [Fact]
+    public async Task EachDeviceConsentReachesTheLinkForTheOwnerInPerson()
+    {
+        RecordingDeviceLink.Reset();
+        try
+        {
+            await using var os = TestOS.Local().RegisterCatalog().Register<RecordingDeviceLink>();
+            var settings = await Settings(os, "general", "devices");
+            var sandbox = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
+
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, !sandbox));
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowWindowsFolderGatewayToggleKey, true));
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConsoleToggleKey, true));
+            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey, true));
+
+            Assert.Equal([!sandbox], RecordingDeviceLink.Calls);
+            Assert.Equal([true], RecordingDeviceLink.FolderCalls);
+            Assert.Equal([true], RecordingDeviceLink.ConsoleCalls);
+            Assert.Equal([true], RecordingDeviceLink.EngineeringCalls);
+            var view = await settings.ReadChildViewAsync("devices", Brain);
+            Assert.True(ConsentIsOn(view.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
+            Assert.DoesNotContain(Refusal, view.View.GetRawText(), StringComparison.Ordinal);
+        }
+        finally { RecordingDeviceLink.Reset(); }
+    }
+
+    // #698 F-1: a member the brain was shared with, or a delegated caller, pressing the same button is refused by the link; the screen
+    // keeps the old value and says so (a banner), instead of logging it at Debug. A Toggled alone (a reaction) changes nothing.
+    [Fact]
+    public async Task AMemberOrADelegatedCallerIsRefusedAndShownTheRefusal()
+    {
+        RecordingDeviceLink.Reset();
+        try
+        {
+            await using var os = TestOS.Local().RegisterCatalog().Register<RecordingDeviceLink>();
+            var settings = await Settings(os, "general", "devices");
+            var sandbox = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
+            DigitalBrain.Access.Caller[] refused =
+            [
+                TestCallers.Stand(os.Edge.Person("bob", "bob", Brain), DigitalBrain.Access.Standing.Member),
+                TestCallers.With(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner, DigitalBrain.Access.Agency.Delegated.Undeclared("flow")),
+            ];
+
+            foreach (var caller in refused)
+            {
+                await SendAs(settings, caller, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConsoleToggleKey, true));
+            }
+            Assert.Empty(RecordingDeviceLink.ConsoleCalls);
+            var devices = await settings.ReadChildViewAsync("devices", Brain);
+            Assert.False(ConsentIsOn(devices.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
+            Assert.Contains(Refusal, devices.View.GetRawText(), StringComparison.Ordinal);
+
+            // No screen reacts to a switch's Toggled any more: a Toggled delivered alone is not a consent change.
+            await Assert.ThrowsAnyAsync<ArgumentException>(() => Send(settings, "devices", new Toggled(true)));
+            Assert.Empty(RecordingDeviceLink.ConsoleCalls);
+
+            await settings.Request("navigate", new SettingsNavigate("models"));
+            foreach (var caller in refused)
+            {
+                await SendAs(settings, caller, "models", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, !sandbox));
+            }
+            Assert.Empty(RecordingDeviceLink.Calls);
+            var models = await settings.ReadChildViewAsync("models", Brain);
+            Assert.Equal(sandbox, ConsentIsOn(models.View, ClientComputeConsentPolicy.SettingsToggleKey));
+            Assert.Contains(Refusal, models.View.GetRawText(), StringComparison.Ordinal);
+        }
+        finally { RecordingDeviceLink.Reset(); }
     }
 
     private sealed class TestClientEngineeringConsent : IClientEngineeringConsent
@@ -598,11 +695,32 @@ public sealed class SettingsControlsFacts
     {
         public static List<bool> Calls { get; } = [];
         public static List<bool> EngineeringCalls { get; } = [];
-        public static void Reset() { Calls.Clear(); EngineeringCalls.Clear(); }
+        public static List<bool> FolderCalls { get; } = [];
+        public static List<bool> ConsoleCalls { get; } = [];
+        public static string[]? LastAdvertised { get; private set; }
+        public static void Reset() { Calls.Clear(); EngineeringCalls.Clear(); FolderCalls.Clear(); ConsoleCalls.Clear(); LastAdvertised = null; }
         public Task<LinkStatus> Join(Uri server, Code code) => Task.FromResult(new LinkStatus(LinkState.Connected, server, "test-pc", null, AllowClientCodeSandbox: true));
         public Task<LinkStatus> Status() => Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: true));
-        public Task<LinkStatus> SetAllowClientCodeSandbox(bool allow) { Calls.Add(allow); return Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: allow, AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(allow))); }
-        public Task<LinkStatus> SetAllowConnectedEngineering(bool allow) { EngineeringCalls.Add(allow); return Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: true, AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(true, false, false, allow), AllowConnectedEngineering: allow)); }
+        // The device link's own rule (DeviceLinkNeuron): the brain's owner present in this brain, in person or through a declared
+        // owner surface. A toggle that reaches the link any other way (a reaction, an app) is refused, as the real link refuses it.
+        private void RequireOwnerPresent()
+        {
+            if (Context.Caller is not { Actor: DigitalBrain.Access.Actor.Person } caller || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
+            {
+                throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
+            }
+        }
+
+        public Task<LinkStatus> SetAllowClientCodeSandbox(bool allow)
+        {
+            RequireOwnerPresent();
+            Calls.Add(allow);
+            LastAdvertised = [.. ClientComputeConsentPolicy.CapabilitiesFor(allow)];
+            return Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: allow, AdvertisedCapabilities: LastAdvertised));
+        }
+        public Task<LinkStatus> SetAllowWindowsFolderGateway(bool allow) { RequireOwnerPresent(); FolderCalls.Add(allow); return Status(); }
+        public Task<LinkStatus> SetAllowConsole(bool allow) { RequireOwnerPresent(); ConsoleCalls.Add(allow); return Status(); }
+        public Task<LinkStatus> SetAllowConnectedEngineering(bool allow) { RequireOwnerPresent(); EngineeringCalls.Add(allow); return Task.FromResult(new LinkStatus(LinkState.Connected, new Uri("https://cloud.test"), "test-pc", null, AllowClientCodeSandbox: true, AdvertisedCapabilities: ClientComputeConsentPolicy.CapabilitiesFor(true, false, false, allow), AllowConnectedEngineering: allow)); }
         public Task Leave() => Task.CompletedTask;
     }
 

@@ -42,7 +42,8 @@ public sealed record ModelsBillingSettingsState(
     bool ComputeBudgetExceeded = false,
     string ComputeRowsSummary = "0 model(s) metered",
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
-    IReadOnlyList<UserVariableEntry>? Variables = null)
+    IReadOnlyList<UserVariableEntry>? Variables = null,
+    string? ComputeConsentNotice = null)
 {
     public ModelsBillingSettingsState()
         : this(
@@ -77,12 +78,16 @@ public sealed record ModelsBillingSettingsState(
 /// Local Installs, Web Search, API Keys Vault, and Compute Billing.
 /// </summary>
 [Neuron("settings.models")]
+// The owner sets what this PC lends the brain from here too (Run code on this PC): the device link admits only the owner present,
+// so this screen is an owner surface and calls the link itself, as the devices screen does.
+[DigitalBrain.Access.OwnerSurface]
 public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillingSettingsState>
 {
     [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
     [Slot(Key = "main", Required = false)] private partial IModelCatalog? ModelCatalog { get; }
     [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
     [Slot(Required = false)] private partial SlotCollection<IDevice> Devices { get; }
+    [Slot(Key = "device-link", Required = false)] private partial IntoChat.OS.Modules.Devices.Link.IDeviceLink? DeviceLink { get; }
 
     private MachineId? ThisMachine { get; }
     public ISecretVaultPort? SecretVaultPort { get; }
@@ -124,7 +129,6 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await base.OnActivate(cancellationToken);
-        await FollowChild<IToggleSwitchControl, Toggled>(SettingsControls.AllowClientCodeSandbox);
         foreach (var role in Enum.GetValues<ModelRole>()) { await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.RoleKey(role)); }
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.WebSearchProvider);
         await FollowChild<IComboBoxControl, SelectionChanged>(SettingsControls.ReasoningEffort);
@@ -199,6 +203,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
     [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
     [On] public Task OnSetBudget(SettingsSetBudget req) => Report(SetBudget(req));
+    [On] public Task OnSetDeviceConsent(SettingsSetDeviceConsent req) => SetClientCodeSandboxAsync(req);
 
     // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
     private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
@@ -224,20 +229,34 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         return new SettingsActionResult($"Updated monthly compute cap to {next.ComputeBudgetUsd}.", NavigateSection: "billing");
     }
 
-    [On]
-    public async Task OnToggled(Toggled toggled)
+    // Run code on this PC, as the owner's own press (a command to this screen, so their call): the device link decides first; only a
+    // change it accepted is kept in the consent store and the variable. A refusal is shown on this screen, never only logged.
+    private async Task SetClientCodeSandboxAsync(SettingsSetDeviceConsent request)
     {
-        ArgumentNullException.ThrowIfNull(toggled);
-        if (!string.Equals(SignalChild, SettingsControls.AllowClientCodeSandbox, StringComparison.Ordinal) || State.AllowClientCodeSandbox == toggled.IsOn)
+        ArgumentNullException.ThrowIfNull(request);
+        if (!string.Equals(request.Key, SettingsControls.AllowClientCodeSandbox, StringComparison.Ordinal) || State.AllowClientCodeSandbox == request.On
+            || SettingsRules.IsManaged(State.Variables, request.Key))
         {
             return;
         }
 
-        try { await UserSettings.SetVariable(ClientComputeConsentPolicy.SettingsVariableKey, toggled.IsOn ? "true" : "false"); }
+        if (DeviceLink is { } link)
+        {
+            try { await link.SetAllowClientCodeSandbox(request.On); }
+            catch (UnauthorizedAccessException refused)
+            {
+                Log.LogWarning(refused, "The device link refused a change from Settings.");
+                await Show(State with { ComputeConsentNotice = DevicesSettings.ConsentRefused });
+                return;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping IDeviceLink call in minimal host."); }
+        }
+
+        try { await UserSettings.SetVariable(ClientComputeConsentPolicy.SettingsVariableKey, request.On ? "true" : "false"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping compute toggle persistence."); }
 
-        ClientComputeConsent?.Set(toggled.IsOn);
-        await Show(State with { AllowClientCodeSandbox = toggled.IsOn }, new SettingsClientComputeConsentChanged(toggled.IsOn));
+        ClientComputeConsent?.Set(request.On);
+        await Show(State with { AllowClientCodeSandbox = request.On, ComputeConsentNotice = null });
     }
 
     [On]

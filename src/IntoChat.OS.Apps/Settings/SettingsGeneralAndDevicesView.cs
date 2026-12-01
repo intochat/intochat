@@ -98,11 +98,11 @@ internal static class SettingsGeneralAndDevicesView
             ]
         ];
 
-    public static Node RenderDevicesSection(DevicesSettingsState state, SettingsChildren children) =>
+    public static Node RenderDevicesSection(DevicesSettingsState state) =>
         VStack(Space.Md)[
             state.IsCloudTopology
                 ? RenderCloudConnectedDevicesCard(state)
-                : RenderDesktopCloudPairingCard(state, children),
+                : RenderDesktopCloudPairingCard(state),
             HStack(Space.Sm)[
                 Button("Back to General", "arrow-left")
                     .Key("settings:devices:back-general")
@@ -111,7 +111,7 @@ internal static class SettingsGeneralAndDevicesView
             ]
         ];
 
-    private static Node RenderDesktopCloudPairingCard(DevicesSettingsState state, SettingsChildren children)
+    private static Node RenderDesktopCloudPairingCard(DevicesSettingsState state)
     {
         var linked = state.DeviceLinkState == LinkState.Connected;
         var statusLabel = state.DeviceLinkState switch
@@ -197,17 +197,17 @@ internal static class SettingsGeneralAndDevicesView
                             .ToNode()
                         : null
                 ],
-                state.ShowManualPairingForm ? SettingsControls.PairDeviceForm(children, state) : null,
+                state.ShowManualPairingForm ? SettingsControls.PairDeviceFields(state) : null,
                 Divider("PC resource access"),
                 VStack(Space.Sm)[
-                    SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
-                    SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
+                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
+                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
                     HStack(Space.Sm)[
-                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole),
+                        SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole),
                         new TagPill("Person only", "accent", "shield-check")
                     ],
                     HStack(Space.Sm)[
-                        SettingsControls.ToggleSwitch(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering),
+                        SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering),
                         new TagPill("Desktop only", "accent", "git-branch")
                     ]
                 ]

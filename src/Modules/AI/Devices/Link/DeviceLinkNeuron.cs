@@ -465,18 +465,4 @@ internal sealed class DeviceLinkNeuron(
         }
         return Task.CompletedTask;
     }
-
-    private async Task<string?> OwnerAccountAsync()
-    {
-        if (services.GetService<IIdentityClient>() is { } identity)
-        {
-            return (await identity.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
-        }
-        if (services.GetService<ICapabilityBroker>() is { } broker)
-        {
-            var id = await broker.Identity().ConfigureAwait(true);
-            return (await id.OwnerOfBrain(Id.Brain.Value).ConfigureAwait(true))?.AccountId;
-        }
-        return null;
-    }
 }
