@@ -117,8 +117,9 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         }
     }
 
-    // A named script's signals: the synapse the brain holds for this follow (IHeldSynapses), brain-wide or from one publisher, after
-    // the position it acknowledged.
+    // A named script's signals: the held stream of exactly these aliases the brain keeps for this follow (IHeldSynapses), brain-wide or
+    // from one publisher, after the position the stream acknowledged. Each stream of a script has its own cursor, so this stream's
+    // acks and skips never pass a signal another stream of the script has not read.
     // The journal is the buffer and the synapse pins it: the stream waits on the client (gRPC flow control) instead of dropping,
     // and a reconnect continues from the cursor. Opening goes through the gate, so a script the person has not granted its cursor
     // is refused before any signal; the synapse hears a publisher only when its AdmitSynapse and the gate admit the script.
@@ -132,14 +133,14 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         try
         {
             var source = IScriptCursor.Publisher(request.Publisher);
-            var subscriber = IScriptCursor.Subscriber(request.BrainId, request.Script, source);
+            var stream = new HeldStream(IScriptCursor.Subscriber(request.BrainId, request.Script, source), request.SignalAliases.ToArray(), source);
             var aliases = JsonSerializer.Serialize(new { aliases = request.SignalAliases.ToArray(), from = source?.ToString() });
             await surface.Call(typeof(IScriptCursor).FullName!, IScriptCursor.Key(request.BrainId, request.Script), nameof(IScriptCursor.Open), aliases, ct);
             var held = services.GetRequiredService<IHeldSynapses>();
             long read = 0, sent = 0;
             while (true)
             {
-                var page = await held.Read(subscriber, read, FollowPage, source, ct);
+                var page = await held.Read(stream, read, FollowPage, ct);
                 if (page.Trimmed) { throw new RpcException(new Status(StatusCode.DataLoss, $"The signals after {page.From} were trimmed; the journal holds from {page.Floor}.")); }
                 foreach (var signal in page.Signals)
                 {
@@ -155,10 +156,10 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
                     sent = signal.Position;
                 }
                 read = page.Read;
-                // Everything sent is acknowledged and only signals the script does not hear follow: the cursor passes them, so
-                // the synapse stops pinning history the script will never read.
-                if (page.Cursor >= sent && read - page.Cursor >= FollowPage) { await held.Advance(subscriber, read, source, ct); }
-                if (!page.More) { await held.Arrival(subscriber, read, FollowIdle, ct); }
+                // Everything sent is acknowledged and only signals this stream does not hear follow: its cursor (this stream's
+                // alone) passes them, so the stream stops pinning history it will never read.
+                if (page.Cursor >= sent && read - page.Cursor >= FollowPage) { await held.Advance(stream, read, ct); }
+                if (!page.More) { await held.Arrival(stream, read, FollowIdle, ct); }
             }
         }
         catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }

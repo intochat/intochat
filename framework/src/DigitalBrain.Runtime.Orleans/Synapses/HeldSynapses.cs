@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 using DigitalBrain.Access;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
@@ -9,18 +12,20 @@ using Orleans.Storage;
 namespace DigitalBrain.Runtime.Orleans.Synapses;
 
 /// <summary>
-/// <see cref="IHeldSynapses"/> over the brain's log. The cursor is the subscriber's <c>subscriptions</c> record, written under
-/// <see cref="OwnerPrefix"/> so no neuron host loads it: the journal pins retention for it like for any subscriber, and a nudge
-/// for it wakes its readers (<see cref="Wake"/>) instead of activating a neuron. A reader renews the cursor's liveness as it reads,
+/// <see cref="IHeldSynapses"/> over the brain's log. Each stream's cursor is a <c>subscriptions</c> record of its own subscriber
+/// (<see cref="JournalId"/>), written under <see cref="OwnerPrefix"/> so no neuron host loads it: the journal pins retention for it
+/// like for any subscriber, and a nudge for it wakes its readers (<see cref="Wake"/>) instead of activating a neuron. A reader renews the cursor's liveness as it reads,
 /// at least every half <see cref="RetentionOptions.StaleCursorAfter"/>, so only a subscriber that stopped reading stops pinning.
 /// </summary>
 internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission admission, TimeProvider time, IOptions<RetentionOptions> retention)
     : IHeldSynapses
 {
     internal const string OwnerPrefix = "synapse.held/";
+    private const int HashBytes = 8;
 
     private readonly ConcurrentDictionary<NeuronId, TaskCompletionSource> _arrivals = new();
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<NeuronId, byte>> _subscribers = new(StringComparer.Ordinal);
+    // The streams this silo held or read, per brain: the journal record that keeps each stream's cursor, and its subscriber.
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<NeuronId, NeuronId>> _streams = new(StringComparer.Ordinal);
     private long _retries;
 
     /// <summary>Record writes that found the cursor changed since they read it and read again.</summary>
@@ -31,33 +36,42 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
 
     private TimeSpan RenewEvery => retention.Value.StaleCursorAfter / 2;
 
-    public async Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
+    public async Task Hold(HeldStream stream, long from, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(aliases);
-        TrackSubscriber(subscriber);
-        var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(stream);
+        var aliases = Named(stream.Aliases);
+        Track(stream);
+        var log = await logs.For(stream.Subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         var now = time.GetUtcNow();
-        await Change(log, subscriber, held =>
+        Position? start = null;
+        if (Of(log, JournalId(stream)).Of(stream.Source) is null)
         {
-            var start = from > 0 ? new Position(from) : log.Last;
-            var updated = source is { } publisher
-                ? held.Add(publisher, aliases, start, now, exact: true)
-                : held.AddBrainWide(aliases, start, now, exact: true);
-            return updated.Of(source) is { } synapse ? updated.Renew(synapse, now) : updated;
+            var floor = (await log.BrainSignals(log.Last.Value, 1, ct).ConfigureAwait(false)).Floor;
+            start = Resume(log, stream, floor) ?? (from > 0 ? new Position(from) : log.Last);
+        }
+        await Change(log, stream, held =>
+        {
+            if (held.Of(stream.Source) is { } kept) { return held.Renew(kept, now); }
+            return stream.Source is { } publisher
+                ? held.Add(publisher, aliases, start ?? log.Last, now, exact: true)
+                : held.AddBrainWide(aliases, start ?? log.Last, now, exact: true);
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default)
+    public async Task<HeldPage> Read(HeldStream stream, long after, int limit, CancellationToken ct = default)
     {
-        TrackSubscriber(subscriber);
+        ArgumentNullException.ThrowIfNull(stream);
+        var subscriber = stream.Subscriber;
+        Track(stream);
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
-        var synapse = Of(log, subscriber).Of(source) ?? throw new InvalidOperationException($"{subscriber} holds no synapse on {source?.ToString() ?? "the brain"}.");
+        var synapse = Of(log, JournalId(stream)).Of(stream.Source)
+            ?? throw new InvalidOperationException($"{subscriber} holds no stream of {string.Join(", ", stream.Aliases)}.");
         var from = Math.Max(after, synapse.Cursor.Value);
         var slice = await log.BrainSignals(from, limit, ct).ConfigureAwait(false);
         var now = time.GetUtcNow();
         if (now - synapse.At >= RenewEvery)
         {
-            await Change(log, subscriber, held => held.Of(source) is { } live ? held.Renew(live, now) : held, ct).ConfigureAwait(false);
+            await Change(log, stream, held => held.Of(stream.Source) is { } live ? held.Renew(live, now) : held, ct).ConfigureAwait(false);
         }
         // Hearing is asked once per publisher and alias in a page, never across pages: a grant revoked while a reader streams
         // stops the next page, at the cost of one gate check and one interleaved AdmitSynapse call per publisher per page.
@@ -79,18 +93,20 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
         return new HeldPage(synapse.Cursor.Value, from, slice.Floor, read, slice.Held.Length == limit, signals);
     }
 
-    public async Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default)
+    public async Task Advance(HeldStream stream, long position, CancellationToken ct = default)
     {
-        var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(stream);
+        var log = await logs.For(stream.Subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         var to = new Position(Math.Min(position, log.Last.Value));
-        await Change(log, subscriber, held => held.Of(source) is { } synapse && to.Value > synapse.Cursor.Value
+        await Change(log, stream, held => held.Of(stream.Source) is { } synapse && to.Value > synapse.Cursor.Value
             ? held.Advance(synapse, to, time.GetUtcNow()) : held, ct).ConfigureAwait(false);
     }
 
-    public async Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default)
+    public async Task Arrival(HeldStream stream, long after, TimeSpan wait, CancellationToken ct = default)
     {
-        var arrived = _arrivals.GetOrAdd(subscriber, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
+        ArgumentNullException.ThrowIfNull(stream);
+        var arrived = _arrivals.GetOrAdd(JournalId(stream), _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        var log = await logs.For(stream.Subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         if (log.Last.Value > after) { return; }
         try { await arrived.Task.WaitAsync(wait, time, ct).ConfigureAwait(false); }
         catch (TimeoutException) { }
@@ -98,7 +114,7 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
 
     public async Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
     {
-        if (!_subscribers.TryGetValue(brain.Value, out var subscribers) || subscribers.IsEmpty)
+        if (!_streams.TryGetValue(brain.Value, out var streams) || streams.IsEmpty)
         {
             return [];
         }
@@ -109,10 +125,10 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
         var staleAfter = retention.Value.StaleCursorAfter;
         var results = new List<HeldSynapseSummary>();
 
-        foreach (var subscriber in subscribers.Keys.OrderBy(static id => id.ToString(), StringComparer.Ordinal))
+        // One row per stream, named by the stream's subscriber (the script), not the journal record that keeps its cursor.
+        foreach (var (record, subscriber) in streams.OrderBy(static pair => pair.Key.ToString(), StringComparer.Ordinal))
         {
-            var held = Of(log, subscriber);
-            foreach (var entry in held.Entries)
+            foreach (var entry in Of(log, record).Entries)
             {
                 var status = (now - entry.At) <= staleAfter ? "active" : "stale";
                 results.Add(new HeldSynapseSummary(
@@ -131,24 +147,65 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
 
     public async Task Release(NeuronId subscriber, CancellationToken ct = default)
     {
-        if (_subscribers.TryGetValue(subscriber.Brain.Value, out var subscribers))
-        {
-            subscribers.TryRemove(subscriber, out _);
-        }
-
-        if (_arrivals.TryRemove(subscriber, out var arrived))
-        {
-            arrived.TrySetResult();
-        }
-
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
-        await Change(log, subscriber, _ => Subscriptions.None(subscriber), ct).ConfigureAwait(false);
+        // Every stream of the subscriber, and its record from before streams had cursors of their own.
+        NeuronId[] records = [.. StreamsOf(log, subscriber).Select(held => held.Subscriber), subscriber];
+        _streams.TryGetValue(subscriber.Brain.Value, out var tracked);
+        foreach (var record in records)
+        {
+            tracked?.TryRemove(record, out _);
+            if (_arrivals.TryRemove(record, out var arrived)) { arrived.TrySetResult(); }
+            await Change(log, record, subscriber, held => held.Entries.IsEmpty ? held : Subscriptions.None(record), ct).ConfigureAwait(false);
+        }
     }
 
-    private void TrackSubscriber(NeuronId subscriber)
-        => _subscribers.GetOrAdd(subscriber.Brain.Value, static _ => new ConcurrentDictionary<NeuronId, byte>())[subscriber] = 0;
+    private void Track(HeldStream stream)
+        => _streams.GetOrAdd(stream.Subscriber.Brain.Value, static _ => new ConcurrentDictionary<NeuronId, NeuronId>())[JournalId(stream)] = stream.Subscriber;
 
-    /// <summary>Wakes the readers of <paramref name="subscriber"/> when it is held here; false for any other subscriber.</summary>
+    /// <summary>
+    /// The subscriber the journal keeps <paramref name="stream"/>'s cursor under: the stream's subscriber with its source and alias
+    /// set folded into the key, so each stream is its own subscriber record and pins, wakes and advances on its own.
+    /// </summary>
+    internal static NeuronId JournalId(HeldStream stream)
+    {
+        var shape = string.Join('\n', [stream.Source?.ToString() ?? "*", .. Named(stream.Aliases)]);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(shape)).AsSpan(0, HashBytes));
+        return new NeuronId(stream.Subscriber.Brain, stream.Subscriber.Type, $"{stream.Subscriber.Key}#{hash}");
+    }
+
+    // Where a new stream starts: the subscriber's position, the lowest cursor among its other streams and its own record from before
+    // streams had cursors of their own. A stream with another alias set or publisher so continues where the subscriber stopped; a
+    // cursor whose history was trimmed is passed over, so a new stream never starts behind the floor.
+    private static Position? Resume(BrainLog log, HeldStream stream, long floor)
+    {
+        var subscriber = stream.Subscriber;
+        var self = JournalId(stream);
+        var siblings = StreamsOf(log, subscriber).Where(held => held.Subscriber != self);
+        var cursors = siblings.Append(Of(log, subscriber))
+            .SelectMany(held => held.Entries)
+            .Where(entry => entry.Cursor.Value >= floor)
+            .Select(entry => entry.Cursor.Value)
+            .ToArray();
+        return cursors.Length == 0 ? null : new Position(cursors.Min());
+    }
+
+    // The stream records of a subscriber: the held records whose key is its key, '#' and a stream hash.
+    private static IEnumerable<Subscriptions> StreamsOf(BrainLog log, NeuronId subscriber)
+    {
+        var prefix = subscriber.Key + "#";
+        return log.Subscriptions.All.Where(held => held.Subscriber.Brain == subscriber.Brain && held.Subscriber.Type == subscriber.Type
+            && held.Subscriber.Key.Length == prefix.Length + HashBytes * 2 && held.Subscriber.Key.StartsWith(prefix, StringComparison.Ordinal)
+            && log.Subscriptions.OwnerOf(held.Subscriber) is { } owner && owner.StartsWith(OwnerPrefix, StringComparison.Ordinal));
+    }
+
+    private static ImmutableSortedSet<string> Named(IReadOnlyCollection<string> aliases)
+    {
+        ArgumentNullException.ThrowIfNull(aliases);
+        var named = ImmutableSortedSet.CreateRange(StringComparer.Ordinal, aliases.Where(alias => !string.IsNullOrWhiteSpace(alias)));
+        return named.IsEmpty ? throw new ArgumentException("A held stream names at least one signal alias.", nameof(aliases)) : named;
+    }
+
+    /// <summary>Wakes the readers of the stream <paramref name="subscriber"/> keeps (<see cref="JournalId"/>) when it is held here; false for any other subscriber.</summary>
     internal bool Wake(NeuronId subscriber)
     {
         if (logs.TryOpen(subscriber.Brain.Value)?.Subscriptions.OwnerOf(subscriber) is not { } owner
@@ -176,8 +233,12 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
 
     private static Func<string, Type?> TypeOf(BrainLog log) => alias => log.Payloads.Types.TryResolve(alias, out var type) ? type : null;
 
-    // Read, change and write the record; a concurrent writer (another reader of the same subscriber) makes it read again.
-    private async Task Change(BrainLog log, NeuronId subscriber, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
+    // Read, change and write the stream's record; a concurrent writer (another reader of the same stream) makes it read again.
+    private Task Change(BrainLog log, HeldStream stream, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
+        => Change(log, JournalId(stream), stream.Subscriber, change, ct);
+
+    // Read, change and write the record kept under subscriber; owner is the subscriber facts see in BeforeWrite.
+    private async Task Change(BrainLog log, NeuronId subscriber, NeuronId owner, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
     {
         while (true)
         {
@@ -186,7 +247,7 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
             var changed = change(held);
             if (ReferenceEquals(changed, held)) { return; }
             var write = new RecordWrite(Subscriptions.RecordName, StateChange.Write, changed.Encode(), record?.Version);
-            if (BeforeWrite is { } before) { await before(subscriber).ConfigureAwait(false); }
+            if (BeforeWrite is { } before) { await before(owner).ConfigureAwait(false); }
             try
             {
                 await log.Append(Owner(subscriber), null, write, "", [], ct).ConfigureAwait(false);

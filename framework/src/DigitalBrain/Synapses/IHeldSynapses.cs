@@ -1,40 +1,38 @@
 namespace DigitalBrain.Kernel;
 
 /// <summary>
-/// Synapses, brain-wide or on one publisher, whose subscriber runs outside the brain and pulls its signals instead of being handed them. A held synapse
-/// is an ordinary durable subscription: its cursor is kept in the journal beside every other subscriber's, so it pins the journal's
-/// retention like theirs, and it is heard by the same rule (the synapse's aliases, the publisher's <c>AdmitSynapse</c> for the
+/// Synapses whose subscriber runs outside the brain and pulls its signals instead of being handed them. A held synapse is an
+/// ordinary durable subscription: its cursor is kept in the journal beside every other subscriber's, so it pins the journal's
+/// retention like theirs, and it is heard by the same rule (the stream's aliases, the publisher's <c>AdmitSynapse</c> for the
 /// subscriber and the access gate for the reading caller). Like every subscription, an alias also hears the signals whose type
-/// derives from its type. The cursor moves only when the subscriber says it handled a signal; <see cref="Hold"/> and every
-/// <see cref="Read"/> keep it live, so a subscriber that keeps reading pins its history even when nothing arrives.
+/// derives from its type. Each <see cref="HeldStream"/> of a subscriber has its own cursor, so streams a subscriber reads at the
+/// same time never move each other's. The cursor moves only when the subscriber says it handled a signal; <see cref="Hold"/> and
+/// every <see cref="Read"/> keep it live, so a subscriber that keeps reading pins its history even when nothing arrives.
 /// </summary>
 public interface IHeldSynapses
 {
     /// <summary>
-    /// Holds the synapse of <paramref name="subscriber"/> on <paramref name="source"/> (brain-wide when null) for exactly
-    /// <paramref name="aliases"/>: holding again replaces its aliases. A new synapse starts after <paramref name="from"/>, or at the
-    /// brain's present when it is 0; an existing one keeps its cursor. A subscriber's brain-wide synapse already hears every
-    /// publisher, so a synapse on <paramref name="source"/> keeps only the aliases the brain-wide one does not hold: when that leaves
-    /// none, the subscriber holds no synapse on <paramref name="source"/> and <see cref="Read"/> on it throws. Give a follow that must
-    /// keep its own cursor beside a brain-wide one its own subscriber.
+    /// Holds <paramref name="stream"/>. A new stream starts at the subscriber's position: the lowest cursor, still within the
+    /// journal's history, of its other streams, so a stream with another alias set or publisher continues where the subscriber
+    /// stopped; for a subscriber with none, after <paramref name="from"/>, or at the brain's present when it is 0. An existing
+    /// stream keeps its cursor.
     /// </summary>
-    Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default);
+    Task Hold(HeldStream stream, long from, CancellationToken ct = default);
 
     /// <summary>
-    /// The signals the synapse of <paramref name="subscriber"/> on <paramref name="source"/> hears after its cursor, or after
-    /// <paramref name="after"/> when that is later, read by the current caller. A signal the caller or the subscriber may not hear is
-    /// passed over.
+    /// The signals <paramref name="stream"/> hears after its cursor, or after <paramref name="after"/> when that is later, read by
+    /// the current caller. A signal the caller or the subscriber may not hear is passed over.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The subscriber holds no synapse on <paramref name="source"/>.</exception>
-    Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default);
+    /// <exception cref="InvalidOperationException">The stream is not held.</exception>
+    Task<HeldPage> Read(HeldStream stream, long after, int limit, CancellationToken ct = default);
 
-    /// <summary>Moves the cursor of the synapse of <paramref name="subscriber"/> on <paramref name="source"/> to <paramref name="position"/>; an older position changes nothing.</summary>
-    Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default);
+    /// <summary>Moves the cursor of <paramref name="stream"/> to <paramref name="position"/>; an older position changes nothing.</summary>
+    Task Advance(HeldStream stream, long position, CancellationToken ct = default);
 
-    /// <summary>Completes when a signal the synapse hears is appended after <paramref name="after"/>, or after <paramref name="wait"/>.</summary>
-    Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default);
+    /// <summary>Completes when a signal <paramref name="stream"/> hears is appended after <paramref name="after"/>, or after <paramref name="wait"/>.</summary>
+    Task Arrival(HeldStream stream, long after, TimeSpan wait, CancellationToken ct = default);
 
-    /// <summary>Lists active held synapses (e.g., C# scripts) currently registered in <paramref name="brain"/>.</summary>
+    /// <summary>Lists the held streams (e.g., C# scripts) this silo has seen in <paramref name="brain"/>, one row per stream.</summary>
     Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<HeldSynapseSummary>>([]);
 
@@ -43,7 +41,13 @@ public interface IHeldSynapses
         => Task.CompletedTask;
 }
 
-/// <summary>Metadata for an active held synapse (such as a running C# script) in a brain.</summary>
+/// <summary>
+/// One stream of a held subscriber: exactly <paramref name="Aliases"/>, from one <paramref name="Source"/> publisher or, when it
+/// is null, from the whole brain. Two streams with the same subscriber, alias set and source are the same stream.
+/// </summary>
+public sealed record HeldStream(NeuronId Subscriber, IReadOnlyCollection<string> Aliases, NeuronId? Source = null);
+
+/// <summary>Metadata for an active held stream (such as a running C# script's <c>On</c>) in a brain.</summary>
 public sealed record HeldSynapseSummary(
     NeuronId Subscriber,
     NeuronId? Source,

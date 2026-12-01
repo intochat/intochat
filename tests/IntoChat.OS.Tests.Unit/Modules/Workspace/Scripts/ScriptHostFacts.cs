@@ -216,19 +216,19 @@ public sealed class ScriptHostFacts
     {
         private readonly ConcurrentDictionary<NeuronId, HeldSynapseSummary> _held = new();
 
-        public Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
+        public Task Hold(HeldStream stream, long from, CancellationToken ct = default)
         {
-            _held[subscriber] = new HeldSynapseSummary(subscriber, source, [.. aliases], from, from, DateTimeOffset.UtcNow, "active");
+            _held[stream.Subscriber] = new HeldSynapseSummary(stream.Subscriber, stream.Source, [.. stream.Aliases], from, from, DateTimeOffset.UtcNow, "active");
             return Task.CompletedTask;
         }
 
-        public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, CancellationToken ct = default)
+        public Task<HeldPage> Read(HeldStream stream, long after, int limit, CancellationToken ct = default)
             => Task.FromResult(new HeldPage(after, after, 0, after, false, []));
 
-        public Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default)
+        public Task Advance(HeldStream stream, long position, CancellationToken ct = default)
             => Task.CompletedTask;
 
-        public async Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default)
+        public async Task Arrival(HeldStream stream, long after, TimeSpan wait, CancellationToken ct = default)
             => await Task.Delay(wait, ct);
 
         public Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
