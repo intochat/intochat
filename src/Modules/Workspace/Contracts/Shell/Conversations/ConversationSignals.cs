@@ -21,11 +21,10 @@ public sealed record TextDelta(ConversationId Id, EntryId Entry, string Delta) :
     public int At { get; init; }
 }
 
-[Signal("conversation.user-message-received")]
-public sealed record UserMessageReceived(
+[Signal("conversation.reply-requested")]
+public sealed record ReplyRequested(
     ConversationId Id,
     EntryId Entry,
     string Text,
-    string? RunId = null,
-    string? TargetAgentId = null,
-    bool IsVoice = false) : Signal;
+    string RunId,
+    string AgentId) : Signal;

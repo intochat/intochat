@@ -13,12 +13,12 @@ public sealed class RunsStateFacts
     private static readonly DateTimeOffset T0 = DateTimeOffset.UnixEpoch;
 
     [Fact]
-    public void ATurnRunsThenSucceeds()
+    public void ASettledTurnIsRecordedAsSucceeded()
     {
-        var state = new RunsState().Fold(new TurnStarted("owner/ino/conversations/main", "r1", "create a file"), T0)
-            .Fold(new TurnCompleted("owner/ino/conversations/main", "r1", "asked for approval"), T0.AddSeconds(5));
+        var state = new RunsState().Fold(new TurnSettled("main", "r1", "owner/ino/conversations/main", "create a file", "asked for approval"), T0.AddSeconds(5));
         var run = Assert.Single(state.Runs);
         Assert.Equal((RunKind.AgentTurn, RunState.Succeeded, "create a file"), (run.Kind, run.State, run.Title));
+        Assert.Equal("asked for approval", run.Detail);
         Assert.Equal(T0.AddSeconds(5), run.Ended);
     }
 
@@ -71,7 +71,7 @@ public sealed class RunsStateFacts
     public void AnEndForAnUnknownRunChangesNothing()
     {
         var state = new RunsState();
-        Assert.Same(state, state.Fold(new TurnCompleted("a", "unknown", "x"), T0));
+        Assert.Same(state, state.Fold(new AppRunDone("unknown", true, null, null), T0));
     }
 
     [Fact]

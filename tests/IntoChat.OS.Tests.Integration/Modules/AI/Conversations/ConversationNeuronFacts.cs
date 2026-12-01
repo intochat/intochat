@@ -51,18 +51,93 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         Assert.Equal(AgentRunStatus.Completed, Assert.Single(view.Runs).Status);
     }
 
+    // R1 + R2 + R3 + R4: Responder seat parks run with zero model calls, publishes ReplyRequested, refuses wrong callers,
+    // settles through Post(..., runId) idempotently, and model-backed seats never publish ReplyRequested.
     [Fact]
-    public async Task SayAndVoicedPublishUserMessageReceivedAndReplyTurnSettlesActiveRunIdempotently()
+    public async Task ResponderSeatParksWithoutModelCallAndSettlesThroughAuthorizedPost()
     {
         var ct = TestContext.Current.CancellationToken;
-        var modelEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseModel = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new StubChatClient(async (_, _, token) =>
+        var modelCalls = 0;
+        var client = new StubChatClient((_, _, _) =>
         {
-            modelEntered.TrySetResult();
-            await releaseModel.Task.WaitAsync(token);
-            return new ChatResponse(new ChatMessage(ChatRole.Assistant, "slow model reply"));
+            Interlocked.Increment(ref modelCalls);
+            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "model reply")));
         });
+
+        await using var runtime = await Start(client, ct);
+        var convId = ConversationId.New();
+        var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
+        var conversation = runtime.Get<IConversation>(id);
+
+        // R2: Model-backed seat does not publish ReplyRequested.
+        using (runtime.As(Who.Person))
+        {
+            await conversation.Seat("ino", new AgentDefinition { DisplayName = "Ino", Instructions = "x" });
+            await conversation.Say("normal question");
+            await WaitUntilIdle(conversation, minRuns: 1, ct);
+        }
+        Assert.Equal(1, Volatile.Read(ref modelCalls));
+        Assert.Empty(await runtime.Signals<ReplyRequested>(id, ct));
+
+        // R1: Responder seat parks run with zero model calls and publishes ReplyRequested.
+        string? runId;
+        using (runtime.As(Who.Person))
+        {
+            await conversation.Seat("scrum-master", new AgentDefinition
+            {
+                DisplayName = "Scrum Master",
+                Handle = "@scrum",
+                Responder = "script.scrum-master",
+            });
+            runId = await conversation.Say("Hey @scrum what is blocking ENG-2?");
+            Assert.False(string.IsNullOrWhiteSpace(runId));
+        }
+
+        var requested = await runtime.WaitForSignals<ReplyRequested>(id, 1, Within, ct);
+        var req = Assert.Single(requested);
+        Assert.Equal(convId, req.Id);
+        Assert.Equal(EntryIds.Said(runId!), req.Entry);
+        Assert.Equal("Hey @scrum what is blocking ENG-2?", req.Text);
+        Assert.Equal(runId, req.RunId);
+        Assert.Equal("scrum-master", req.AgentId);
+        Assert.Equal(1, Volatile.Read(ref modelCalls)); // Still zero model calls for responder seat.
+
+        // R3: Wrong caller (different script or person) is refused with UnauthorizedAccessException.
+        using (runtime.As(Who.App, app: "script.impostor"))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                conversation.Post("spoofed", $"reply-{runId}", runId: runId));
+        }
+        using (runtime.As(Who.Person))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                conversation.Post("person spoof", $"reply-{runId}", runId: runId));
+        }
+
+        // Authorized responder settles the run cleanly.
+        using (runtime.As(Who.App, app: "script.scrum-master"))
+        {
+            await conversation.Post("ENG-1 is blocking ENG-2.", $"reply-{runId}", runId: runId);
+            // R4: Duplicate/late Post with same runId is a no-op.
+            await conversation.Post("duplicate reply", $"reply-dup-{runId}", runId: runId);
+        }
+
+        using (runtime.As(Who.Person))
+        {
+            var view = await WaitUntilIdle(conversation, minRuns: 2, ct);
+            var scrumReplies = view.Entries.OfType<Said>().Where(s => s.Sender?.AccountId == "scrum-master").ToArray();
+            var reply = Assert.Single(scrumReplies);
+            Assert.Equal("ENG-1 is blocking ENG-2.", reply.Text);
+            Assert.Equal(AgentRunStatus.Completed, view.Runs[^1].Status);
+        }
+    }
+
+    // R5: Unanswered responder seat times out and closes the run as Failed with a notice line.
+    [Fact]
+    public async Task ResponderSeatTimeoutClosesRunAsFailedWithNotice()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = new StubChatClient((_, _, _) => throw new InvalidOperationException("Model must not be called for responder seat."));
 
         await using var runtime = await Start(client, ct);
         using var person = runtime.As(Who.Person);
@@ -70,39 +145,124 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
         var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
         var conversation = runtime.Get<IConversation>(id);
 
-        await conversation.Seat("ino", new AgentDefinition { Instructions = "x" });
-        var runId = await conversation.Say("Hey @scrum what is blocking ENG-2?");
-        Assert.False(string.IsNullOrWhiteSpace(runId));
+        await conversation.Seat("slow-bot", new AgentDefinition
+        {
+            DisplayName = "Slow Bot",
+            Responder = "script.slow-bot",
+            Timeout = TimeSpan.FromMilliseconds(300),
+        });
 
-        await modelEntered.Task.WaitAsync(Within, ct);
-        var received = await runtime.WaitForSignals<UserMessageReceived>(id, 1, Within, ct);
-        var userSignal = Assert.Single(received);
-        Assert.Equal(convId, userSignal.Id);
-        Assert.Equal(EntryIds.Said(runId!), userSignal.Entry);
-        Assert.Equal("Hey @scrum what is blocking ENG-2?", userSignal.Text);
-        Assert.Equal(runId, userSignal.RunId);
-        Assert.False(userSignal.IsVoice);
-
-        // External script settles the active turn via ReplyTurn while the slow model is still running.
-        await conversation.ReplyTurn(runId!, "ENG-1 is blocking ENG-2.", agentId: "scrum-master");
-        // Idempotent second call under the same runId must not duplicate the reply.
-        await conversation.ReplyTurn(runId!, "ENG-1 is blocking ENG-2.", agentId: "scrum-master");
-        releaseModel.TrySetResult();
-
+        await conversation.Say("are you there?");
         var view = await WaitUntilIdle(conversation, minRuns: 1, ct);
-        var assistantReplies = view.Entries.OfType<Said>().Where(s => s.By is Participant.Assistant).ToArray();
-        var reply = Assert.Single(assistantReplies);
-        Assert.Equal("ENG-1 is blocking ENG-2.", reply.Text);
-        Assert.Equal("scrum-master", reply.Sender?.AccountId);
-        Assert.Equal(AgentRunStatus.Completed, Assert.Single(view.Runs).Status);
 
-        // Voiced also emits UserMessageReceived with IsVoice = true.
-        await conversation.Voiced("status update", "all clear", new ModelId("test/voice"), "v-1");
-        var afterVoice = await runtime.WaitForSignals<UserMessageReceived>(id, 2, Within, ct);
-        var voiceSignal = afterVoice[^1];
-        Assert.True(voiceSignal.IsVoice);
-        Assert.Equal("status update", voiceSignal.Text);
-        Assert.Equal(EntryIds.Heard("v-1"), voiceSignal.Entry);
+        var run = Assert.Single(view.Runs);
+        Assert.Equal(AgentRunStatus.Failed, run.Status);
+        Assert.Equal(AgentFailure.TimedOut, run.Failure);
+        var notice = Assert.Single(view.Entries.OfType<Said>(), s => s.By is Participant.Assistant);
+        Assert.Contains("did not reply in time", notice.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // R6: Only a person in person may seat a responder (scripts and agents are refused).
+    [Fact]
+    public async Task SeatingAResponderRefusesNonPersonCallers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = new StubChatClient((_, _, _) => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok"))));
+
+        await using var runtime = await Start(client, ct);
+        var convId = ConversationId.New();
+        var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
+        var conversation = runtime.Get<IConversation>(id);
+
+        using (runtime.As(Who.App, app: "script.rogue"))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                conversation.Seat("rogue", new AgentDefinition { DisplayName = "Rogue", Responder = "script.rogue" }));
+        }
+
+        using (runtime.As(Who.Agent))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                conversation.Seat("rogue", new AgentDefinition { DisplayName = "Rogue", Responder = "script.rogue" }));
+        }
+    }
+
+    // R7: Hand-off from a model-backed seat to a responder seat is refused.
+    [Fact]
+    public async Task HandoffToAResponderSeatIsRefused()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = new StubChatClient((_, _, _) =>
+            Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Passing this to @scrum."))));
+
+        await using var runtime = await Start(client, ct);
+        using var person = runtime.As(Who.Person);
+        var convId = ConversationId.New();
+        var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
+        var conversation = runtime.Get<IConversation>(id);
+
+        await conversation.Seat("ino", new AgentDefinition { DisplayName = "Ino", Instructions = "x" });
+        await conversation.Seat("scrum-master", new AgentDefinition
+        {
+            DisplayName = "Scrum Master",
+            Handle = "@scrum",
+            Responder = "script.scrum-master",
+        });
+
+        await conversation.Say("hello ino");
+        var view = await WaitUntilIdle(conversation, minRuns: 1, ct);
+
+        Assert.Single(view.Runs);
+        Assert.Empty(await runtime.Signals<ReplyRequested>(id, ct));
+    }
+
+    // R8: Shared room publishes ReplyRequested only when a responder seat is @mentioned, never on normal messages.
+    [Fact]
+    public async Task SharedRoomPublishesReplyRequestedOnlyWhenResponderSeatIsMentioned()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = new StubChatClient((_, _, _) => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "room model reply"))));
+
+        await using var runtime = await Start(client, ct);
+        var convId = ConversationId.New();
+        var id = runtime.Id(IConversation.Type, IConversation.KeyOf(convId));
+        var conversation = runtime.Get<IConversation>(id);
+
+        using (runtime.As(Who.Person))
+        {
+            await conversation.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Sprint Room");
+            await conversation.Seat("scrum-master", new AgentDefinition
+            {
+                DisplayName = "Scrum Master",
+                Handle = "@scrum",
+                Responder = "script.scrum-master",
+            });
+
+            // Normal message without @mention triggers no ReplyRequested.
+            await conversation.Say("just chatting with teammates");
+        }
+        Assert.Empty(await runtime.Signals<ReplyRequested>(id, ct));
+
+        // Explicit @scrum mention publishes ReplyRequested and parks the room run for script.scrum-master.
+        using (runtime.As(Who.Person))
+        {
+            await conversation.Say("Hey @scrum what is blocked?");
+        }
+
+        var requested = await runtime.WaitForSignals<ReplyRequested>(id, 1, Within, ct);
+        var req = Assert.Single(requested);
+        Assert.Equal("scrum-master", req.AgentId);
+
+        using (runtime.As(Who.App, app: "script.scrum-master"))
+        {
+            await conversation.Post("Nothing is blocked.", $"room-{req.RunId}", runId: req.RunId);
+        }
+
+        using (runtime.As(Who.Person))
+        {
+            var view = await WaitUntilIdle(conversation, minRuns: 1, ct);
+            Assert.Contains(view.Entries.OfType<Said>(), s => s.Sender?.AccountId == "scrum-master" && s.Text == "Nothing is blocked.");
+        }
     }
 
     [Fact]

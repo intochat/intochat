@@ -60,7 +60,6 @@ internal sealed class PresenceNeuron(
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         await Context.Wires.EnsureBrainWide([
-            .. AgentSignals.All,
             typeof(ConversationChanged),
             typeof(ThreadDirectoryChanged),
             typeof(ContextUpdated),
@@ -151,70 +150,6 @@ internal sealed class PresenceNeuron(
             ApplyConversationView(view);
         }, "conversation");
         await Recompute();
-    }
-
-    [On]
-    public Task OnTurnStarted(TurnStarted started)
-    {
-        ArgumentNullException.ThrowIfNull(started);
-        if (!IsCurrent(started.AgentId)) { return Task.CompletedTask; }
-        var now = Context.Time.GetUtcNow();
-        _run = new Run(started.RunId, now, started.TraceId ?? DigitalBrain.Capabilities.Compute.TraceContext.Current?.TraceId, null, null);
-        _lastTrace = _run.TraceId ?? _lastTrace;
-        _turnStarted = now;
-        return Recompute();
-    }
-
-    [On]
-    public Task OnTurnProgressed(TurnProgressed progressed)
-    {
-        ArgumentNullException.ThrowIfNull(progressed);
-        if (!IsCurrent(progressed.AgentId) || _run is not { } run || run.RunId != progressed.RunId) { return Task.CompletedTask; }
-        _run = progressed.Kind switch
-        {
-            "tool-call" => run with { Tool = progressed.Tool ?? "", Arguments = progressed.Payload },
-            "tool-result" => run with { Tool = null, Arguments = null },
-            _ => run,
-        };
-        return Recompute();
-    }
-
-    [On]
-    public Task OnTurnCompleted(TurnCompleted completed)
-    {
-        ArgumentNullException.ThrowIfNull(completed);
-        return Ended(completed.AgentId, completed.RunId);
-    }
-
-    [On]
-    public Task OnTurnFailed(TurnFailed failed)
-    {
-        ArgumentNullException.ThrowIfNull(failed);
-        return Ended(failed.AgentId, failed.RunId);
-    }
-
-    [On]
-    public Task OnAgentBlocked(AgentBlocked blocked)
-    {
-        ArgumentNullException.ThrowIfNull(blocked);
-        if (!IsCurrent(blocked.Agent)) { return Task.CompletedTask; }
-        _blocked = blocked.Blocked;
-        return Recompute();
-    }
-
-    // Part of the agent's signal set; nothing the sphere shows.
-    [On]
-    public Task OnAgentConfigured(AgentConfigured configured)
-    {
-        ArgumentNullException.ThrowIfNull(configured);
-        return Task.CompletedTask;
-    }
-
-    [On]
-    public Task OnTranscriptCleared(TranscriptCleared cleared)
-    {
-        ArgumentNullException.ThrowIfNull(cleared);
-        return Task.CompletedTask;
     }
 
     [On]
@@ -373,22 +308,6 @@ internal sealed class PresenceNeuron(
         }
     }
 
-    private Task Ended(string agentId, string runId)
-    {
-        if (!IsCurrent(agentId) || _run is not { } run || run.RunId != runId) { return Task.CompletedTask; }
-        _lastTrace = run.TraceId ?? _lastTrace;
-        _run = null;
-        return Recompute();
-    }
-
-    private bool IsCurrent(string agentOrConversationKey)
-    {
-        if (string.IsNullOrWhiteSpace(_conversationId)) { return false; }
-        return string.Equals(agentOrConversationKey, _conversationId, StringComparison.Ordinal)
-            || string.Equals(agentOrConversationKey, "ino/conversations/" + _conversationId, StringComparison.Ordinal)
-            || string.Equals(agentOrConversationKey, "conversations/" + _conversationId, StringComparison.Ordinal);
-    }
-
     private static bool IsInoOwned(FlowView flow) => flow.App == AssistantApp;
 
     private bool IsCurrentConversation(FlowView flow)
@@ -525,7 +444,7 @@ internal sealed class PresenceNeuron(
     }
 
     private static bool IsTurnSignal(Signal signal)
-        => signal is ConversationChanged || Array.IndexOf(AgentSignals.All, signal.GetType()) >= 0;
+        => signal is ConversationChanged;
 
     private async Task Quietly(Func<Task> read, string what)
     {

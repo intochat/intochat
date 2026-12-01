@@ -44,9 +44,8 @@ public static class CreatorView
         IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
         string transition = "",
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
-        Children? children = null,
-        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
-        => new("Creator", RenderNode(state, topology, flows, approvals, inspection, timelineHops ?? inspection.Hops, synapses, transition, deployedUnits, children, hostedScripts));
+        Children? children = null)
+        => new("Creator", RenderNode(state, topology, flows, approvals, inspection, timelineHops ?? inspection.Hops, synapses, transition, deployedUnits, children));
 
     public static Node RenderNode(
         CreatorWorkspaceState state,
@@ -58,8 +57,7 @@ public static class CreatorView
         IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
         string transition = "",
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
-        Children? children = null,
-        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
+        Children? children = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(topology);
@@ -69,9 +67,9 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(timelineHops);
 
         var toolbar = TopToolbar(state, timelineHops, children);
-        var left = LeftPane(state, topology, flows, approvals, synapses, deployedUnits, hostedScripts);
+        var left = LeftPane(state, topology, flows, approvals, synapses, deployedUnits);
         var center = CenterPane(state, topology, inspection, timelineHops, flows, children);
-        var right = CreatorInspector.Render(state, inspection, timelineHops, flows, approvals, children, hostedScripts);
+        var right = CreatorInspector.Render(state, inspection, timelineHops, flows, approvals, children);
 
         return AppShell(
             key: "creator-shell",
@@ -177,8 +175,7 @@ public static class CreatorView
         FlowView[] flows,
         Approval[] approvals,
         IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
-        DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
-        IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]? hostedScripts = null)
+        DigitalBrain.Units.DeployedSource[]? deployedUnits = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(topology);
@@ -217,55 +214,12 @@ public static class CreatorView
             children.Add(MutedText("No external apps installed."));
         }
 
-        // 2. Active C# Scripts (Hosted IScriptHost Skills + Live Held Synapses)
+        // 2. Active C# Scripts (Live Held Synapses)
         children.Add(SectionHeader("Scripts"));
-        var deployedScripts = hostedScripts ?? [];
-        // Every live script node, so a hosted script finds its own past the list's cap.
         var scriptNodes = topology.Nodes.Where(n => n.Role == BrainGraph.Script).ToArray();
-        var shownScripts = new HashSet<string>(StringComparer.Ordinal);
-        if (deployedScripts.Length > 0 || scriptNodes.Length > 0)
+        if (scriptNodes.Length > 0)
         {
-            foreach (var hosted in deployedScripts.Take(16))
-            {
-                // A running hosted script is its live topology node; a stopped one has none and keeps its app key.
-                var liveTopology = scriptNodes.FirstOrDefault(n => BrainGraph.IsScript(n.Id, hosted.Name));
-                var nodeId = liveTopology?.Id ?? BrainGraph.HostedScriptKey(hosted.Name);
-                shownScripts.Add(nodeId);
-                var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == nodeId;
-                var badge = liveTopology is not null && hosted.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running
-                    ? $"{hosted.Status} · {liveTopology.Cursor}/{liveTopology.Head}"
-                    : hosted.Status.ToString();
-                children.Add(NavItem(
-                    key: $"hosted-script:{hosted.Name}",
-                    label: string.IsNullOrWhiteSpace(hosted.Title) ? hosted.Name : hosted.Title,
-                    icon: "terminal",
-                    action: BrainGraph.NodeKey(nodeId),
-                    selected: isSelected,
-                    badge: badge,
-                    command: Sends(new CreatorSelect(BrainGraph.NodeKey(nodeId)))));
-
-                children.Add(HStack(Space.Xs)[
-                    hosted.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running
-                        ? Button("Stop", "square")
-                            .Key($"stop-script:{hosted.Name}")
-                            .Small()
-                            .Sends(new CreatorStopScript(hosted.Name))
-                        : PrimaryButton("Start", Icons.Play)
-                            .Key($"start-script:{hosted.Name}")
-                            .Small()
-                            .Sends(new CreatorStartScript(hosted.Name)),
-                    MutedText(hosted.AllowedContracts.Length > 0
-                        ? string.Join(", ", hosted.AllowedContracts)
-                        : "no contracts")
-                ]);
-
-                if (hosted.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted && !string.IsNullOrWhiteSpace(hosted.LastError))
-                {
-                    children.Add(MutedText($"Error: {hosted.LastError}"));
-                }
-            }
-
-            foreach (var script in scriptNodes.Where(n => !shownScripts.Contains(n.Id)).Take(16))
+            foreach (var script in scriptNodes.Take(16))
             {
                 var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == script.Id;
                 children.Add(NavItem(
@@ -276,6 +230,12 @@ public static class CreatorView
                     selected: isSelected,
                     badge: $"{script.Cursor}/{script.Head}",
                     command: Sends(new CreatorSelect(BrainGraph.NodeKey(script.Id)))));
+                children.Add(HStack(Space.Xs)[
+                    Button("Revoke", "shield-off")
+                        .Key($"revoke-script:{script.Label}")
+                        .Small()
+                        .Sends(new CreatorRevokeScript(script.Label))
+                ]);
             }
         }
         else

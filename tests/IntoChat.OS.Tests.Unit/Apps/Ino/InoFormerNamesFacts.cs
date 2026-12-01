@@ -70,8 +70,7 @@ public sealed class InoFormerNamesFacts
         public Task<string?> Say(string text, ModelId? model = null, AttachmentRef[]? attachments = null, string? messageId = null, EntryId? replyTo = null) => throw new NotSupportedException();
         public Task Stop() => Task.CompletedTask;
         public Task<string> Regenerate(EntryId reply) => throw new NotSupportedException();
-        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
-        public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
+        public Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null) => Task.CompletedTask;
         public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
         public Task<ConversationView> Read(long? sinceRevision = null) => Task.FromResult(new ConversationView(ConversationId.Parse("main"), 0, [], [], null, [], false, []));
         public Task Invite(AccountId friend, DigitalBrain.BrainId? friendBrain = null, DigitalBrain.Components.Role role = DigitalBrain.Components.Role.Editor) => throw new NotSupportedException();

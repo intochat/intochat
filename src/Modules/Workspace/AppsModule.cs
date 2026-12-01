@@ -50,8 +50,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.ScriptHostJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
-        services.TryAddSingleton<Scripts.HostedScriptCompiler>();
-        services.TryAddSingleton<Scripts.HostedScriptRuntime>();
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
         services.AddSingleton(new CompiledAppsRegistration(typeof(AppsModule).Assembly));
         services.TryAddSingleton(FeatureCatalog.From);

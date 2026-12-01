@@ -34,27 +34,6 @@ using IntoChat.OS.Tests;
 
 namespace IntoChat.OS.Modules.Apps.Tests.Integration.Ino;
 
-// Publishes an agent's turn signals as the agent neuron does, for the conversation agent the facts name.
-public interface IAgentSignalPump
-{
-    Task Started(string agentId, string runId, string? traceId);
-
-    Task Tool(string agentId, string runId, string tool, string arguments, int sequence);
-}
-
-[DigitalBrain.Neurons.Neuron(Alias)]
-public sealed class AgentSignalPump : DigitalBrain.Neurons.Neuron<PumpState>, IAgentSignalPump
-{
-    public const string Alias = "test.agent-pump";
-
-    public Task Started(string agentId, string runId, string? traceId) => Send(new TurnStarted(agentId, runId, "hi") { TraceId = traceId });
-
-    public Task Tool(string agentId, string runId, string tool, string arguments, int sequence)
-        => Send(new TurnProgressed(agentId, runId, "tool-call", null, tool, arguments, sequence));
-
-    private Task Send(Signal signal) => Save(State with { Sent = State.Sent + 1 }, signal);
-}
-
 [DigitalBrain.Signal("test.presence.worked")]
 public sealed record Worked(int Count) : Signal;
 
@@ -89,7 +68,6 @@ public sealed class PresenceFacts
             services.AddJournalPayloads(typeof(AppsModule).Assembly);
             services.AddJournalPayloads(typeof(FlowStarted).Assembly);
             services.AddJournalPayloads(typeof(TestFlow).Assembly);
-            services.AddJournalPayloads(typeof(TurnStarted).Assembly);
             services.AddJournalPayloads(typeof(ConversationChanged).Assembly);
             services.TryAddSingleton(TimeProvider.System);
             services.OwnedBy();
@@ -98,7 +76,34 @@ public sealed class PresenceFacts
 
     private static IPresence Presence(INeuronRuntime runtime) => runtime.Get<IPresence>(IPresence.Key(runtime.Brain.Value));
 
-    private static IAgentSignalPump Pump(INeuronRuntime runtime) => runtime.Get<IAgentSignalPump>(new NeuronId(runtime.Brain, AgentSignalPump.Alias, "pump"));
+    private static IConversation ConversationOf(INeuronRuntime runtime, string id = "main")
+        => runtime.Get<IConversation>(new NeuronId(runtime.Brain, IConversation.Type, IConversation.KeyOf(ConversationId.Parse(id))));
+
+    private static async Task<IConversation> StartListeningTurn(INeuronRuntime runtime, string conversationId = "main", string text = "hi")
+    {
+        var conversation = ConversationOf(runtime, conversationId);
+        await conversation.Seat("ino", new AgentDefinition
+        {
+            DisplayName = "Ino",
+            Responder = "script.test-presence",
+        });
+        await conversation.Say(text);
+        return conversation;
+    }
+
+    private static void ConfigureToolSilo(IServiceCollection services, IChatClient client, HoldingBrainObserver observer)
+    {
+        services.AddSingleton<IChatClient>(client);
+        services.AddSingleton(sp => new NeuronSurface(
+            sp.GetRequiredService<INeuronProxies>(),
+            observer,
+            new NeuronTypeSearch(observer, [], null),
+            callers: sp.GetService<ICallerAmbient>()));
+        services.AddSingleton<IAiCredentials, NoProviders>();
+        services.AddSingleton<ISecretRedactor, NoSecrets>();
+        services.AddOptions<AIOptions>();
+        services.AddSingleton<ModelCatalog>();
+    }
 
     private static IAgentContext ContextOf(INeuronRuntime runtime, string name) => runtime.Get<IAgentContext>(new NeuronId(runtime.Brain, "agent-context", "context/" + name));
 
@@ -141,43 +146,78 @@ public sealed class PresenceFacts
     [Fact]
     public async Task InterruptBeatsApprovalBeatsToolCall()
     {
+        var compiled = new CompiledTypes([typeof(IAgentContext).Assembly]);
+        var observer = new HoldingBrainObserver(compiled.Entries);
+        var client = new ToolStubChatClient();
+
         await using var fixture = new PresenceFixture();
-        await using var runtime = await Started(fixture);
+        await using var runtime = await Started(fixture, siloServices: services => ConfigureToolSilo(services, client, observer));
         using var person = runtime.As(Who.Person);
 
-        await Pump(runtime).Started(Agent, "run-1", null);
-        await Pump(runtime).Tool(Agent, "run-1", "neuron_call", """{"method":"Write"}""", 1);
-        await Eventually(runtime, presence => presence.State == PresenceState.Working);
-
-        string flowId;
-        using (AsInoTool(runtime))
+        var conversation = ConversationOf(runtime);
+        await conversation.Seat("ino", new AgentDefinition
         {
-            flowId = await runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value)).Start(TestFlow.Alias, "Report", null, Inner(new TestInner { WaitApproval = true }), Ct);
+            Instructions = "list available neurons",
+            Contracts = [typeof(IAgentContext).FullName!],
+        });
+        await conversation.Say("list neurons");
+        await observer.Entered.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        try
+        {
+            await Eventually(runtime, presence => presence.State == PresenceState.Working);
+
+            string flowId;
+            using (AsInoTool(runtime))
+            {
+                flowId = await runtime.Get<IFlows>(IFlows.Key(runtime.Brain.Value)).Start(TestFlow.Alias, "Report", null, Inner(new TestInner { WaitApproval = true }), Ct);
+            }
+            var waiting = await Eventually(runtime, presence => presence.State == PresenceState.Waiting);
+            Assert.Equal(flowId, waiting.FlowId);
+            Assert.Equal("second", waiting.Step);
+            Assert.Equal(TestFlow.Alias, waiting.FlowType);
+
+            using (As(runtime, Who.Person)) { await ContextOf(runtime, "security.posture").Set(new ContextEntry("stop", "Stop now.", [], [ContextTags.Interrupt])); }
+            var paused = await Eventually(runtime, presence => presence.State == PresenceState.Paused);
+            Assert.Equal("Stop now.", paused.Reason);
+
+            using (As(runtime, Who.Kernel)) { await ContextOf(runtime, "security.posture").Remove("stop"); }
+            await Eventually(runtime, presence => presence.State == PresenceState.Waiting);
         }
-        var waiting = await Eventually(runtime, presence => presence.State == PresenceState.Waiting);
-        Assert.Equal(flowId, waiting.FlowId);
-        Assert.Equal("second", waiting.Step);
-        Assert.Equal(TestFlow.Alias, waiting.FlowType);
-
-        using (As(runtime, Who.Person)) { await ContextOf(runtime, "security.posture").Set(new ContextEntry("stop", "Stop now.", [], [ContextTags.Interrupt])); }
-        var paused = await Eventually(runtime, presence => presence.State == PresenceState.Paused);
-        Assert.Equal("Stop now.", paused.Reason);
-
-        using (As(runtime, Who.Kernel)) { await ContextOf(runtime, "security.posture").Remove("stop"); }
-        await Eventually(runtime, presence => presence.State == PresenceState.Waiting);
+        finally
+        {
+            observer.Release();
+        }
     }
 
     [Fact]
     public async Task SearchToolIsSearching()
     {
+        var compiled = new CompiledTypes([typeof(IAgentContext).Assembly]);
+        var client = new ToolStubChatClient("neurons_search", new Dictionary<string, object?> { ["query"] = "data" });
+        var observer = new HoldingBrainObserver(compiled.Entries, holdOnTypes: () => client.Called);
+
         await using var fixture = new PresenceFixture();
-        await using var runtime = await Started(fixture);
+        await using var runtime = await Started(fixture, siloServices: services => ConfigureToolSilo(services, client, observer));
         using var person = runtime.As(Who.Person);
 
-        await Pump(runtime).Started(Agent, "run-1", null);
-        await Pump(runtime).Tool(Agent, "run-1", "neuron_call", """{"contract":"IntoChat.OS.Modules.Apps.IData","method":"Search"}""", 1);
+        var conversation = ConversationOf(runtime);
+        await conversation.Seat("ino", new AgentDefinition
+        {
+            Instructions = "search neurons",
+            Contracts = [typeof(IAgentContext).FullName!],
+        });
+        await conversation.Say("search data");
+        await observer.Entered.WaitAsync(TimeSpan.FromSeconds(10), Ct);
 
-        await Eventually(runtime, presence => presence.State == PresenceState.Searching);
+        try
+        {
+            await Eventually(runtime, presence => presence.State == PresenceState.Searching);
+        }
+        finally
+        {
+            observer.Release();
+        }
     }
 
     [Fact]
@@ -187,11 +227,18 @@ public sealed class PresenceFacts
         await using var runtime = await Started(fixture);
         using var person = runtime.As(Who.Person);
 
-        await Pump(runtime).Started("ino/conversations/other", "run-0", null);
-        await Pump(runtime).Started(Agent, "run-1", null);
-
-        var presence = await Eventually(runtime, presence => presence.State != PresenceState.Idle);
-        Assert.Equal(PresenceState.Listening, presence.State);
+        var other = await StartListeningTurn(runtime, "other");
+        var main = await StartListeningTurn(runtime, "main");
+        try
+        {
+            var presence = await Eventually(runtime, presence => presence.State != PresenceState.Idle);
+            Assert.Equal(PresenceState.Listening, presence.State);
+        }
+        finally
+        {
+            await other.Stop();
+            await main.Stop();
+        }
     }
 
     [Fact]
@@ -263,7 +310,7 @@ public sealed class PresenceFacts
         await using var fixture = new PresenceFixture();
         await using var runtime = await Started(fixture);
         using var person = runtime.As(Who.Person);
-        await Pump(runtime).Started(Agent, "run-1", null);
+        var conversation = await StartListeningTurn(runtime, "main", "first");
         await Eventually(runtime, presence => presence.State == PresenceState.Listening);
 
         var result = await FocusTool(runtime).Point("kind:files.picker", FocusTone.Info, "Pick the report.", new FocusAction("open", "files"));
@@ -280,10 +327,18 @@ public sealed class PresenceFacts
         var focused = await Eventually(runtime, presence => presence.Focus is not null);
         Assert.Equal(new Focus("kind:files.picker", FocusTone.Info, "Pick the report.", new FocusAction("open", "files")), focused.Focus);
 
-        await Pump(runtime).Started(Agent, "run-2", null);
-
-        await Eventually(runtime, presence => presence.Focus is null);
-        Assert.Single((await ContextOf(runtime, "ui.focus").Read()).Entries);
+        await conversation.Stop();
+        await Eventually(runtime, presence => presence.State == PresenceState.Idle);
+        await conversation.Say("second");
+        try
+        {
+            await Eventually(runtime, presence => presence.Focus is null);
+            Assert.Single((await ContextOf(runtime, "ui.focus").Read()).Entries);
+        }
+        finally
+        {
+            await conversation.Stop();
+        }
     }
 
     [Fact]
@@ -311,13 +366,18 @@ public sealed class PresenceFacts
 
         using (TraceContext.Enter(trace))
         {
-            await Pump(runtime).Started(Agent, "run-1", trace.TraceId);
             await runtime.Get<IPresenceWorker>(new NeuronId(runtime.Brain, PresenceWorker.Alias, "worker")).Work();
-            await Pump(runtime).Tool(Agent, "run-1", "neuron_call", "{}", 1);
+            var conversation = await StartListeningTurn(runtime, "main");
+            try
+            {
+                var presence = await Eventually(runtime, presence => presence.NeuronKind == PresenceWorker.Alias);
+                Assert.Equal(trace.TraceId, presence.TraceId);
+            }
+            finally
+            {
+                await conversation.Stop();
+            }
         }
-
-        var presence = await Eventually(runtime, presence => presence.NeuronKind == PresenceWorker.Alias);
-        Assert.Equal(trace.TraceId, presence.TraceId);
     }
 
     [Fact]
@@ -367,15 +427,17 @@ public sealed class PresenceFacts
         await Eventually(runtime, presence => presence.State == PresenceState.Idle);
     }
 
-    private sealed class ToolStubChatClient : IChatClient
+    private sealed class ToolStubChatClient(string toolName = "neurons_list", IDictionary<string, object?>? arguments = null) : IChatClient
     {
         private int _step;
+
+        public bool Called => Volatile.Read(ref _step) > 0;
 
         public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
         {
             if (Interlocked.Increment(ref _step) == 1)
             {
-                var call = new FunctionCallContent("c-1", "neurons_list", new Dictionary<string, object?>());
+                var call = new FunctionCallContent("c-1", toolName, arguments ?? new Dictionary<string, object?>());
                 return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [call])));
             }
             return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "done")));
@@ -389,7 +451,7 @@ public sealed class PresenceFacts
             await Task.Yield();
             if (Interlocked.Increment(ref _step) == 1)
             {
-                yield return new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent("c-1", "neurons_list", new Dictionary<string, object?>())]);
+                yield return new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent("c-1", toolName, arguments ?? new Dictionary<string, object?>())]);
                 yield break;
             }
             yield return new ChatResponseUpdate(ChatRole.Assistant, "done");
@@ -400,7 +462,7 @@ public sealed class PresenceFacts
         public void Dispose() { }
     }
 
-    private sealed class HoldingBrainObserver(BrainType[] types) : IBrainObserver
+    private sealed class HoldingBrainObserver(BrainType[] types, Func<bool>? holdOnTypes = null) : IBrainObserver
     {
         private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -414,12 +476,23 @@ public sealed class PresenceFacts
 
         public async IAsyncEnumerable<BrainInstance> Instances(string? type, [EnumeratorCancellation] CancellationToken cancellationToken = default)
         {
-            _entered.TrySetResult();
-            await _release.Task.WaitAsync(cancellationToken);
+            if (holdOnTypes is null)
+            {
+                _entered.TrySetResult();
+                await _release.Task.WaitAsync(cancellationToken);
+            }
             yield break;
         }
 
-        public Task<BrainType[]> Types(CancellationToken cancellationToken = default) => Task.FromResult(types);
+        public async Task<BrainType[]> Types(CancellationToken cancellationToken = default)
+        {
+            if (holdOnTypes is not null && holdOnTypes())
+            {
+                _entered.TrySetResult();
+                await _release.Task.WaitAsync(cancellationToken);
+            }
+            return types;
+        }
 
         public Task<string[]> Brains(CancellationToken cancellationToken = default) => Task.FromResult<string[]>([]);
 

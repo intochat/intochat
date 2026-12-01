@@ -33,7 +33,7 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
     {
         if (State.Writes.Length > 0)
         {
-            await Context.Wires.EnsureBrainWide(typeof(OperationDone), typeof(ConversationChanged), typeof(TurnCompleted));
+            await Context.Wires.EnsureBrainWide(typeof(OperationDone), typeof(ConversationChanged));
         }
     }
 
@@ -156,7 +156,7 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
             with
         { RequiresPerson = true };
 
-        await Context.Wires.EnsureBrainWide(typeof(OperationDone), typeof(ConversationChanged), typeof(TurnCompleted));
+        await Context.Wires.EnsureBrainWide(typeof(OperationDone), typeof(ConversationChanged));
         var operation = await operations.Start(plan, CancellationToken.None);
         var write = new InoFileWrite(operation.Id.Value, conversation, name, root.Name);
         await Save(State with { Writes = [.. State.Writes.TakeLast(KeptWrites - 1), write] },
@@ -172,12 +172,9 @@ internal sealed class InoFilesNeuron(ICapabilityBroker? broker = null, IServiceP
         await Report();
     }
 
-    // A post fails while the conversation is answering; the next ConversationChanged (or legacy TurnCompleted) retries every unposted outcome.
+    // A post fails while the conversation is answering; the next ConversationChanged retries every unposted outcome.
     [DigitalBrain.Neurons.On]
     public Task OnConversationChanged(ConversationChanged changed) => changed is null ? Task.CompletedTask : Report();
-
-    [DigitalBrain.Neurons.On]
-    public Task OnTurnCompleted(TurnCompleted completed) => completed is null ? Task.CompletedTask : Report();
 
     private async Task Report()
     {

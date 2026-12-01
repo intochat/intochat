@@ -42,6 +42,5 @@ public sealed class RelateDbModule : DigitalBrain.Modules.Module
                 ? null
                 : new BrainWorkspaceRoots(StateHome.Resolve(config, options).Path, Path.GetTempPath()));
         });
-        services.TryAddSingleton<IRelateGraph, CallerRelateGraph>();
     }
 }

@@ -427,7 +427,7 @@ public sealed class RelateStudioFacts
 
         // topology null maps the endpoints directly (the map condition has its own facts); otherwise MapRelateDashboard decides.
         public static async Task<StudioHost> StartAsync(
-            IRelateGraph graph, Caller? caller, string? topology = null, bool dashboard = true, bool allowWrites = false,
+            IRelateGraphStore graph, Caller? caller, string? topology = null, bool dashboard = true, bool allowWrites = false,
             TimeSpan? timeout = null, CancellationToken ct = default)
         {
             var builder = WebApplication.CreateBuilder();
@@ -435,7 +435,7 @@ public sealed class RelateStudioFacts
             builder.Services.AddSingleton<ICallerAmbient>(new FixedCaller(caller));
             builder.Services.AddSingleton(Edge);
             builder.Services.AddSingleton<IBrainAccess>(new FixedMembers());
-            builder.Services.AddSingleton(graph);
+            builder.Services.AddSingleton<IRelateGraphs>(new FixedGraphs(graph));
             if (topology is not null)
             {
                 builder.Configuration[IntoChatOSNames.TopologyKey] = topology;
@@ -482,7 +482,12 @@ public sealed class RelateStudioFacts
         public IDisposable Enter(Caller next) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingGraph : IRelateGraph
+    private sealed class FixedGraphs(IRelateGraphStore graph) : IRelateGraphs
+    {
+        public IRelateGraphStore For(BrainId brain) => graph;
+    }
+
+    private sealed class RecordingGraph : IRelateGraphStore
     {
         public TimeSpan Delay { get; init; }
         public (int Nodes, int Relationships) LastSnapshot { get; private set; }

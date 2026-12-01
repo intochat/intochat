@@ -47,4 +47,9 @@ public sealed record AgentDefinition
     /// every contract in <see cref="Contracts"/> stays callable.
     /// </summary>
     public string[]? PreferredContracts { get; init; }
+    /// <summary>
+    /// Optional acting-app identity (e.g. <c>script.scrum-master</c>) that answers turns for this seat externally
+    /// instead of calling an LLM. Validated via <c>ActingApp</c>; seating a responder requires an in-person owner call.
+    /// </summary>
+    public string? Responder { get; init; }
 }

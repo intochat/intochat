@@ -1,3 +1,5 @@
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+
 namespace IntoChat.OS.Modules.AI.Agents;
 
 // Shared validation, defensive array normalization, and structural equality rules for AgentDefinition
@@ -35,6 +37,10 @@ internal static class AgentDefinitionRules
         {
             throw new ArgumentException("Instructions, contracts, preferred contracts, operation apps, tool sources, memory scope or contexts are invalid.", nameof(definition));
         }
+        if (definition.Responder is { } responder && !ActingApp.IsEdgeApp(responder.Trim()))
+        {
+            throw new ArgumentException($"Responder '{responder}' must be a valid acting-app identity.", nameof(definition));
+        }
     }
 
     public static AgentDefinition Normalize(AgentDefinition definition) => definition with
@@ -48,6 +54,7 @@ internal static class AgentDefinitionRules
         PreferredContracts = definition.PreferredContracts is null ? null : [.. definition.PreferredContracts],
         MemoryScopeKey = definition.MemoryScopeKey?.Trim(),
         Handle = string.IsNullOrWhiteSpace(definition.Handle) ? null : definition.Handle.Trim(),
+        Responder = string.IsNullOrWhiteSpace(definition.Responder) ? null : definition.Responder.Trim(),
     };
 
     public static bool AreEqual(AgentDefinition a, AgentDefinition b)
@@ -55,6 +62,7 @@ internal static class AgentDefinitionRules
             && string.Equals(a.Description, b.Description, StringComparison.Ordinal)
             && string.Equals(a.Instructions, b.Instructions, StringComparison.Ordinal)
             && string.Equals(a.Handle, b.Handle, StringComparison.Ordinal)
+            && string.Equals(a.Responder, b.Responder, StringComparison.Ordinal)
             && Equals(a.Model, b.Model)
             && Equals(a.Options, b.Options)
             && a.MaxModelCalls == b.MaxModelCalls

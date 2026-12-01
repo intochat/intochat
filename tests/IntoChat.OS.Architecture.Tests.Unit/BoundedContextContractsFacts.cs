@@ -183,7 +183,7 @@ public sealed class BoundedContextContractsFacts
             .Select(type => type.FullName!).Order(StringComparer.Ordinal).ToArray();
 
         // 620 at the split; OS-63 removed IClientGrants and ClientStep, and AppsOptions moved back into Workspace.
-        Assert.Equal(617, listed.Length);
+        Assert.Equal(609, listed.Length);
         Assert.Equal(listed, forwarded);
         Assert.All(listed, name => Assert.Equal(name, Type.GetType($"{name}, {Shared}", throwOnError: true)!.FullName));
     }

@@ -32,15 +32,7 @@ IntoChat.OS.Modules.AI.Agents.Context.UiStateGraphSnapshot
 IntoChat.OS.Modules.AI.Agents.IAgentAsk
 IntoChat.OS.Modules.AI.Agents.ILegacyAgent
 IntoChat.OS.Modules.AI.Agents.ISquadTasks
-IntoChat.OS.Modules.AI.Agents.Signals.AgentBlocked
-IntoChat.OS.Modules.AI.Agents.Signals.AgentConfigured
-IntoChat.OS.Modules.AI.Agents.Signals.AgentSignals
-IntoChat.OS.Modules.AI.Agents.Signals.TranscriptCleared
-IntoChat.OS.Modules.AI.Agents.Signals.TurnCompleted
-IntoChat.OS.Modules.AI.Agents.Signals.TurnFailed
-IntoChat.OS.Modules.AI.Agents.Signals.TurnProgressed
 IntoChat.OS.Modules.AI.Agents.Signals.TurnSettled
-IntoChat.OS.Modules.AI.Agents.Signals.TurnStarted
 IntoChat.OS.Modules.AI.Agents.SquadFanOut
 IntoChat.OS.Modules.AI.Agents.SquadTaskRequest
 IntoChat.OS.Modules.AI.Agents.SquadTaskStarted

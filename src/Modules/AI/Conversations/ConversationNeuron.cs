@@ -271,6 +271,10 @@ internal sealed partial class ConversationNeuron(
 
         var trimmedId = agentId.Trim();
         var normalized = AgentDefinitionRules.Normalize(definition);
+        if (normalized.Responder is not null && !RequireCaller().HumanPresent)
+        {
+            throw new UnauthorizedAccessException("Only a person in person may seat an external responder.");
+        }
         if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared)
         {
             normalized = SharedRoomAgentPolicy.Confine(normalized, State.Title);
@@ -305,7 +309,7 @@ internal sealed partial class ConversationNeuron(
         await Reconsider();
     }
 
-    public async Task Post(string text, string id, Visibility visibility = Visibility.Everyone)
+    public async Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
@@ -314,8 +318,33 @@ internal sealed partial class ConversationNeuron(
         await EnsureImportedAsync();
 
         var entryId = EntryIds.Post(id);
-        if (_mutating) { throw new InvalidOperationException("The conversation is answering; post again when the run ends."); }
         if (State.Log.Any(item => item.Entry.Id == entryId)) { return; }
+
+        if (!string.IsNullOrWhiteSpace(runId))
+        {
+            var trimmedRunId = runId.Trim();
+            if (State.ActiveRun is not { } open || !string.Equals(open.RunId, trimmedRunId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var parked = _parkedResponder;
+            if (parked is null || !string.Equals(parked.RunId, trimmedRunId, StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException("Only the seated responder for a parked run may reply to it.");
+            }
+
+            if (!CallerMatchesResponder(RequireCaller(), parked.Responder))
+            {
+                throw new UnauthorizedAccessException($"Caller is not authorized to reply for responder seat '{parked.AgentId}'.");
+            }
+
+            parked.Reply.TrySetResult(new ResponderReply(text, entryId, visibility));
+            await parked.Closed.Task;
+            return;
+        }
+
+        if (_mutating) { throw new InvalidOperationException("The conversation is answering; post again when the run ends."); }
         EnsureIdle("The conversation is answering; post again when the run ends.");
 
         var masked = await Runner.Mask(text);
@@ -333,75 +362,8 @@ internal sealed partial class ConversationNeuron(
         }));
     }
 
-    public async Task ReplyTurn(string runId, string text, string? agentId = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(runId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(text);
-        AuthorizeOwnerOnly();
-        await Fresh();
-        await EnsureImportedAsync();
-
-        var trimmedRunId = runId.Trim();
-        var entryId = EntryIds.Post($"reply-turn/{trimmedRunId}");
-        if (State.Log.Any(item => item.Entry.Id == entryId))
-        {
-            return;
-        }
-
-        var masked = await Runner.Mask(text);
-        var resolvedAgentId = !string.IsNullOrWhiteSpace(agentId)
-            ? agentId.Trim()
-            : State.Agents.FirstOrDefault()?.AgentId ?? DefaultAgentId;
-        var seatedAgent = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, resolvedAgentId, StringComparison.OrdinalIgnoreCase));
-        var agentDisplay = seatedAgent?.Definition.DisplayName ?? resolvedAgentId;
-
-        if (State.ActiveRun is { } open && string.Equals(open.RunId, trimmedRunId, StringComparison.Ordinal))
-        {
-            CancelActiveRun();
-        }
-
-        var now = Clock.GetUtcNow();
-        var assistant = new Participant.Assistant(resolvedAgentId);
-        var entry = new Said(
-            entryId,
-            assistant,
-            now,
-            masked,
-            Sender: new SenderIdentity(resolvedAgentId, agentDisplay, SenderKind.Agent));
-
-        await Write(state =>
-        {
-            if (state.Log.Any(item => item.Entry.Id == entryId))
-            {
-                return null;
-            }
-
-            var next = state with
-            {
-                PostureLocked = true,
-                Participants = WithParticipants(state.Participants, assistant),
-                Log = ConversationLog.Append(state.Log, state.Revision + 1, entry),
-            };
-
-            if (state.ActiveRun is { } active && string.Equals(active.RunId, trimmedRunId, StringComparison.Ordinal))
-            {
-                var completed = active with
-                {
-                    Status = AgentRunStatus.Completed,
-                    EndedAt = now,
-                    Reply = masked,
-                };
-                next = next with
-                {
-                    ActiveRun = null,
-                    Replacing = null,
-                    Runs = Keep(state.Runs, completed),
-                };
-            }
-
-            return next;
-        });
-    }
+    private static bool CallerMatchesResponder(Caller caller, string responder)
+        => caller.Actor is Actor.App app && string.Equals(app.Key, responder, StringComparison.Ordinal);
 
     public async Task Voiced(string heard, string reply, ModelId model, string id)
     {
@@ -432,8 +394,6 @@ internal sealed partial class ConversationNeuron(
             return;
         }
 
-        string? voicedText = null;
-        string? voicedAgentId = null;
         await Mutate(async () =>
         {
             var masked = await Runner.Mask(heard);
@@ -457,14 +417,7 @@ internal sealed partial class ConversationNeuron(
                     Log = nextLog,
                 },
                 masked);
-            voicedText = masked;
-            voicedAgentId = agentId;
         });
-
-        if (voicedText is not null)
-        {
-            await PublishUserMessageReceivedAsync(heardId, voicedText, runId: null, targetAgentId: voicedAgentId, isVoice: true);
-        }
     }
 
     public async Task<string?> Say(
@@ -557,8 +510,6 @@ internal sealed partial class ConversationNeuron(
             throw new InvalidOperationException(BusyMessage);
         }
 
-        await PublishUserMessageReceivedAsync(said.Id, masked, runId, targetAgentId, isVoice: false);
-
         try
         {
             await Context.Get<IConversationDriver>(Id).Drive(runId, model?.Value, null, targetAgentId, depth: 0, queuedAgentIds: queuedAgents);
@@ -612,7 +563,6 @@ internal sealed partial class ConversationNeuron(
                 : await Attachments.ReceiveForeign(attachments!, RequireCaller().Brain);
         }
 
-        EntryId? sharedEntryId = null;
         var written = await WriteAsModule(state =>
         {
             if (cleanMessageId is not null && ConversationLog.SaidWithMessageId(state.Log, cleanMessageId, speaker) is not null)
@@ -629,7 +579,6 @@ internal sealed partial class ConversationNeuron(
                 Attachments: sanitizedAttachments,
                 MessageId: cleanMessageId,
                 ReplyTo: replyTo);
-            sharedEntryId = said.Id;
             return state with
             {
                 PostureLocked = true,
@@ -643,32 +592,25 @@ internal sealed partial class ConversationNeuron(
         }
 
         var committedRevision = State.Revision;
-        var mentionedAgent = !string.IsNullOrEmpty(masked) ? SquadRouting.MentionedRoomAgent(State, masked) : null;
-        if (sharedEntryId is { } entryId)
-        {
-            using var module = OwnModuleIfForeign();
-            await PublishUserMessageReceivedAsync(entryId, masked, runId: null, targetAgentId: mentionedAgent, isVoice: false);
-        }
-
         await NudgeDirectoriesAsync(committedRevision);
 
         // Shared rooms enforce explicit @agentId mention trigger ONLY; normal human messages trigger 0 agent turns.
-        if (mentionedAgent is not null)
+        if (!string.IsNullOrEmpty(masked) && SquadRouting.MentionedRoomAgent(State, masked) is { } mentionedAgent)
         {
             using var module = OwnModuleIfForeign();
             _ = Context.Get<IConversationDriver>(Id).DriveSharedRoomAgent(committedRevision, mentionedAgent);
         }
     }
 
-    private async Task PublishUserMessageReceivedAsync(EntryId entry, string text, string? runId, string? targetAgentId, bool isVoice)
+    private async Task PublishReplyRequestedAsync(EntryId entry, string text, string runId, string agentId)
     {
         try
         {
-            await Publish(new UserMessageReceived(ConvId, entry, text, runId, targetAgentId, isVoice));
+            await Publish(new ReplyRequested(ConvId, entry, text, runId, agentId));
         }
         catch (Exception error)
         {
-            Logger.LogWarning(error, "UserMessageReceived signal delivery failed for entry {Entry}.", entry.Value);
+            Logger.LogWarning(error, "ReplyRequested signal delivery failed for entry {Entry}.", entry.Value);
         }
     }
 
@@ -1028,6 +970,29 @@ internal sealed partial class ConversationNeuron(
         }
 
         var seated = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, agentId, StringComparison.OrdinalIgnoreCase));
+        if (seated?.Definition.Responder is { } responder)
+        {
+            var latestHuman = State.Log
+                .Select(static l => l.Entry)
+                .OfType<Said>()
+                .LastOrDefault(static s => !s.Deleted && s.Visible == Visibility.Everyone && s.By is Participant.Human);
+            if (latestHuman is null) { return; }
+
+            var responderRunId = Guid.NewGuid().ToString("N");
+            var responderRun = new AgentRun(responderRunId, AgentRunStatus.Running, latestHuman.Text, Clock.GetUtcNow())
+            {
+                TraceId = TraceContext.Current?.TraceId,
+            };
+            var admitted = await WriteAsModule(state => _active is null && state.ActiveRun is null
+                ? state with { ActiveRun = responderRun }
+                : null);
+            if (!admitted) { return; }
+
+            await DriveResponderAsync(responderRun, seated, responder, asModule: true);
+            await NudgeDirectoriesAsync(State.Revision);
+            return;
+        }
+
         var definition = seated is not null
             ? SharedRoomAgentPolicy.Confine(seated.Definition, State.Title)
             : SharedRoomAgentPolicy.CreateRoomAgent(State.Title);
@@ -1122,6 +1087,122 @@ internal sealed partial class ConversationNeuron(
                 Participants = WithParticipants(state.Participants, reply.By),
             };
 
+    private async Task DriveResponderAsync(AgentRun run, SeatedAgent seated, string responder, bool asModule)
+    {
+        var definition = seated.Definition;
+        var agentParticipant = new Participant.Assistant(seated.AgentId);
+        var sender = asModule
+            ? new SenderIdentity(seated.AgentId, definition.DisplayName, SenderKind.Agent, RoomScoped: true)
+            : new SenderIdentity(seated.AgentId, definition.DisplayName, SenderKind.Agent);
+        var replyTcs = new TaskCompletionSource<ResponderReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var parked = new ParkedResponder(run.RunId, seated.AgentId, responder, replyTcs, closedTcs);
+        var latestSaid = State.Log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(static s => !s.Deleted && s.By is Participant.Human);
+        var requestEntryId = latestSaid?.Id ?? EntryIds.Said(run.RunId);
+        var requestText = latestSaid?.Text ?? run.UserText;
+        var committed = false;
+        string? committedReply = null;
+        var squadScopeKey = SquadScopeKey();
+
+        using var scope = BeginRun(run.RunId, definition.Timeout);
+        _parkedResponder = parked;
+        try
+        {
+            await PublishReplyRequestedAsync(requestEntryId, requestText, run.RunId, seated.AgentId);
+
+            using var reg = scope.Token.Register(static state => ((TaskCompletionSource<ResponderReply>)state!).TrySetCanceled(), replyTcs);
+            ResponderReply? answer = null;
+            try
+            {
+                answer = await replyTcs.Task;
+            }
+            catch (OperationCanceledException)
+            {
+                // Handled in finally below (timed out vs stopped).
+            }
+
+            if (answer is not null)
+            {
+                var masked = await Runner.Mask(answer.Text);
+                var now = Clock.GetUtcNow();
+                var replyEntry = new Said(
+                    answer.EntryId,
+                    agentParticipant,
+                    now,
+                    masked,
+                    Sender: sender,
+                    Visible: answer.Visibility);
+                var completed = run with
+                {
+                    Status = AgentRunStatus.Completed,
+                    EndedAt = now,
+                    Reply = masked,
+                };
+                await CloseRun(state => state with
+                {
+                    PostureLocked = true,
+                    Participants = WithParticipants(state.Participants, agentParticipant),
+                    Log = ConversationLog.Append(state.Log, state.Revision + 1, replyEntry),
+                    ActiveRun = null,
+                    Replacing = null,
+                    Runs = Keep(state.Runs, completed),
+                }, scope, asModule);
+                committed = true;
+                committedReply = masked;
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_parkedResponder, parked))
+            {
+                _parkedResponder = null;
+            }
+
+            if (!committed)
+            {
+                var expired = scope.IsTimedOut;
+                var now = Clock.GetUtcNow();
+                var closedRun = Close(
+                    run,
+                    expired ? AgentRunStatus.Failed : AgentRunStatus.Cancelled,
+                    expired ? scope.TimedOutMessage : "Execution cancelled before responder answered.") with
+                {
+                    Failure = expired ? AgentFailure.TimedOut : AgentFailure.Unknown,
+                };
+                Said? timeoutNotice = expired
+                    ? new Said(EntryIds.Reply(run.RunId), agentParticipant, now, $"{definition.DisplayName} did not reply in time.", Sender: sender)
+                    : null;
+                await CloseRunOrAbandon(run.RunId, state =>
+                {
+                    var next = state with
+                    {
+                        ActiveRun = null,
+                        Replacing = null,
+                        Runs = Keep(state.Runs, closedRun),
+                    };
+                    if (timeoutNotice is not null)
+                    {
+                        next = next with
+                        {
+                            PostureLocked = true,
+                            Participants = WithParticipants(state.Participants, agentParticipant),
+                            Log = ConversationLog.Append(state.Log, state.Revision + 1, timeoutNotice),
+                        };
+                    }
+                    return next;
+                }, scope, asModule);
+            }
+
+            closedTcs.TrySetResult();
+        }
+
+        if (committed && !asModule)
+        {
+            await Runner.RecordMilestone(definition.Contexts, requestText, committedReply ?? string.Empty, definition.MemoryScopeKey);
+            await PublishTurnSettledAsync(run.RunId, seated.AgentId, definition.MemoryScopeKey, squadScopeKey, requestText, committedReply, singleTool: null);
+        }
+    }
+
     private static ConversationState ClearedHandOff(ConversationState state) => state with { ActiveRun = null, Replacing = null };
 
     public async Task Drive(string runId, string? model, string? replaces, string? targetAgentId = null, int depth = 0, string[]? queuedAgentIds = null)
@@ -1138,6 +1219,11 @@ internal sealed partial class ConversationNeuron(
             ?? State.Agents.FirstOrDefault()
             ?? new SeatedAgent(DefaultAgentId, new AgentDefinition());
         var definition = seated.Definition;
+        if (definition.Responder is { } responder)
+        {
+            await DriveResponderAsync(run, seated, responder, asModule: false);
+            return;
+        }
         var agentParticipant = new Participant.Assistant(seated.AgentId);
         EntryId? replacingId = string.IsNullOrWhiteSpace(replaces) ? null : new EntryId(replaces);
 
@@ -1165,9 +1251,7 @@ internal sealed partial class ConversationNeuron(
             async updatedRun =>
             {
                 storeCount++;
-                await Write(state => state.ActiveRun is { } open && string.Equals(open.RunId, runId, StringComparison.Ordinal)
-                    ? state with { ActiveRun = updatedRun }
-                    : null, announce: false);
+                await Write(state => state with { ActiveRun = updatedRun }, announce: false);
             },
             async (delta, at) =>
             {
@@ -1181,9 +1265,7 @@ internal sealed partial class ConversationNeuron(
         Task<bool> Logged(ConversationEntry entry, TurnState turnState)
         {
             storeCount++;
-            return Write(state => state.ActiveRun is { } open && string.Equals(open.RunId, runId, StringComparison.Ordinal)
-                ? state with { Log = ConversationLog.Append(state.Log, state.Revision + 1, entry), ActiveRun = turnState.Run }
-                : null);
+            return Write(state => state with { Log = ConversationLog.Append(state.Log, state.Revision + 1, entry), ActiveRun = turnState.Run });
         }
 
         var committed = await RunTurn(
@@ -1305,9 +1387,10 @@ internal sealed partial class ConversationNeuron(
                             newEntries.Add(new Said(replyId, agentParticipant, now, turnState.Visible, usedModel, replacingId, new SenderIdentity(seated.AgentId, definition.DisplayName, SenderKind.Agent)));
 
                             // Multi-agent Squad handoff with strict cumulative maxDepth = 3 budget across both multi-mentions and handoffs.
+                            // Never hand off to an external responder seat.
                             string? handoffLimitNotice = null;
                             var requestedHandoff = SquadRouting.Handoff(State, turnState.Visible, seated.AgentId);
-                            if (requestedHandoff is not null)
+                            if (requestedHandoff is not null && requestedHandoff.Definition.Responder is null)
                             {
                                 if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
                                 {
@@ -1329,44 +1412,43 @@ internal sealed partial class ConversationNeuron(
                             }
                             else if (queuedAgentIds is { Length: > 0 })
                             {
-                                if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
+                                var eligibleQueue = queuedAgentIds
+                                    .Where(id => State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, id, StringComparison.OrdinalIgnoreCase))?.Definition.Responder is null)
+                                    .ToArray();
+                                if (eligibleQueue.Length > 0)
                                 {
-                                    handoffTarget = queuedAgentIds[0];
-                                    handoffText = latestHumanSaid?.Text ?? turnState.Run.UserText;
-                                    handoffDepth = depth + 1;
-                                    nextQueue = queuedAgentIds.Length > 1 ? queuedAgentIds[1..] : null;
-                                }
-                                else
-                                {
-                                    var haltedNext = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, queuedAgentIds[0], StringComparison.OrdinalIgnoreCase));
-                                    var haltedToken = haltedNext is not null ? SquadRouting.HandleToken(haltedNext) : queuedAgentIds[0];
-                                    handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted queued turn for @{haltedToken}. Reply or @mention a seated agent to continue.";
-                                    newEntries.Add(new Summarized(
-                                        EntryIds.Summary(runId + "-handoff-limit"),
-                                        agentParticipant,
-                                        now,
-                                        handoffLimitNotice,
-                                        replyId));
+                                    if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
+                                    {
+                                        handoffTarget = eligibleQueue[0];
+                                        handoffText = latestHumanSaid?.Text ?? turnState.Run.UserText;
+                                        handoffDepth = depth + 1;
+                                        nextQueue = eligibleQueue.Length > 1 ? eligibleQueue[1..] : null;
+                                    }
+                                    else
+                                    {
+                                        var haltedNext = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, eligibleQueue[0], StringComparison.OrdinalIgnoreCase));
+                                        var haltedToken = haltedNext is not null ? SquadRouting.HandleToken(haltedNext) : eligibleQueue[0];
+                                        handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted queued turn for @{haltedToken}. Reply or @mention a seated agent to continue.";
+                                        newEntries.Add(new Summarized(
+                                            EntryIds.Summary(runId + "-handoff-limit"),
+                                            agentParticipant,
+                                            now,
+                                            handoffLimitNotice,
+                                            replyId));
+                                    }
                                 }
                             }
 
                             storeCount++;
                             // A turn that hands off keeps its scope until it returns; its hand-off run follows after that.
-                            var closedRun = await CloseRun(state => state.ActiveRun is { } open && string.Equals(open.RunId, runId, StringComparison.Ordinal)
-                                ? state with
-                                {
-                                    Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
-                                    ActiveRun = null,
-                                    Replacing = null,
-                                    Runs = Keep(state.Runs, turnState.Run),
-                                    HandoffLimitNotice = handoffLimitNotice ?? state.HandoffLimitNotice,
-                                }
-                                : null, handoffTarget is null ? activeRun : null);
-                            if (!closedRun)
+                            await CloseRun(state => state with
                             {
-                                handoffTarget = null;
-                                return true;
-                            }
+                                Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
+                                ActiveRun = null,
+                                Replacing = null,
+                                Runs = Keep(state.Runs, turnState.Run),
+                                HandoffLimitNotice = handoffLimitNotice ?? state.HandoffLimitNotice,
+                            }, handoffTarget is null ? activeRun : null);
                             postCommitSummary = summarized ? nextSummary : null;
                             postCommitUserText = turnState.Run.UserText;
                             postCommitVisible = turnState.Visible;
@@ -1379,10 +1461,6 @@ internal sealed partial class ConversationNeuron(
             },
             (state, closed) =>
             {
-                if (state.ActiveRun is not { } open || !string.Equals(open.RunId, runId, StringComparison.Ordinal))
-                {
-                    return null;
-                }
                 storeCount++;
                 return ClearedHandOff(state) with { Runs = Keep(state.Runs, closed.Run) };
             });
