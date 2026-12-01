@@ -22,7 +22,8 @@ public static partial class PulumiStackSynthesizer
         InstallConfig config,
         IEnumerable<OsModule> modules,
         IReadOnlyDictionary<string, string>? providedSecrets = null,
-        IReadOnlySet<string>? existingVaultSecrets = null)
+        IReadOnlySet<string>? existingVaultSecrets = null,
+        TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(modules);
@@ -200,7 +201,7 @@ public static partial class PulumiStackSynthesizer
             osAppSpec,
             variables,
             secrets,
-            RenderPulumiYaml(validated, foundationSpecs, secretSpecs, osAppSpec, cloudAppSpec, sandboxAppSpec, devSlotJobSpec),
+            RenderPulumiYaml(validated, (time ?? TimeProvider.System).GetUtcNow(), foundationSpecs, secretSpecs, osAppSpec, cloudAppSpec, sandboxAppSpec, devSlotJobSpec),
             RenderStackConfigYaml(validated));
     }
 

@@ -182,7 +182,15 @@ public sealed partial class PulumiAppDeltaFacts
             [InstallPlan.MasterKeySecret] = "sentinel-master-key",
             [InstallPlan.PostgresPasswordSecret] = "sentinel-postgres-admin-password",
             [InstallPlan.SandboxEnrollKeySecret] = "sentinel-sandbox-enroll-key",
-        });
+        }, time: GoldenMonth);
+
+    // Golden stacks are synthesized in one fixed month, so the budget start and webhook expiry do not change with the calendar.
+    internal static readonly TimeProvider GoldenMonth = new FixedClock(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 
     internal static void AssertGolden(string relative, string actual)
     {

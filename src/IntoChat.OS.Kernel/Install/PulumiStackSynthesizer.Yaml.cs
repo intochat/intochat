@@ -25,6 +25,7 @@ public static partial class PulumiStackSynthesizer
 
     private static string RenderPulumiYaml(
         InstallConfig c,
+        DateTimeOffset now,
         IReadOnlyList<ResourceSpec> foundationSpecs,
         IReadOnlyList<SecretSpec> moduleSecretSpecs,
         ContainerAppSpec osApp,
@@ -56,12 +57,12 @@ public static partial class PulumiStackSynthesizer
                     : LogicalResourceName(new FoundrySpec { Name = foundryDeployment.Account });
                 previousFoundryDeploymentByAccount[foundryDeployment.Account] = LogicalResourceName(foundryDeployment);
             }
-            AppendResourceYaml(resources, c, spec, secretValuesByName, foundryDependencyLogical);
+            AppendResourceYaml(resources, c, now, spec, secretValuesByName, foundryDependencyLogical);
         }
 
         foreach (var secretSpec in moduleSecretSpecs.Where(s => !s.External && !string.IsNullOrEmpty(s.Value)))
         {
-            AppendResourceYaml(resources, c, secretSpec, secretValuesByName);
+            AppendResourceYaml(resources, c, now, secretSpec, secretValuesByName);
         }
 
         var roleGrantSpecs = foundationSpecs.OfType<RoleGrantSpec>().ToArray();
@@ -103,7 +104,7 @@ public static partial class PulumiStackSynthesizer
     private static string FoundationSection(string marker)
         => PulumiAssets.ExtractYamlSection(PulumiAssets.FoundationYamlTemplate, marker);
 
-    private static void AppendResourceYaml(StringBuilder sb, InstallConfig c, ResourceSpec spec, IReadOnlyDictionary<string, string> secretValuesByName, string? foundryDependencyLogical = null)
+    private static void AppendResourceYaml(StringBuilder sb, InstallConfig c, DateTimeOffset now, ResourceSpec spec, IReadOnlyDictionary<string, string> secretValuesByName, string? foundryDependencyLogical = null)
     {
         var logical = LogicalResourceName(spec);
         var rgLogical = LogicalResourceName(new ResourceGroupSpec { Name = c.GroupName });
@@ -329,7 +330,7 @@ public static partial class PulumiStackSynthesizer
                 break;
 
             case BudgetKillSwitchSpec killSwitch:
-                AppendBudgetKillSwitchYaml(sb, c, killSwitch, rgLogical, AzureTags.Merge(spec));
+                AppendBudgetKillSwitchYaml(sb, c, now, killSwitch, rgLogical, AzureTags.Merge(spec));
                 break;
         }
     }
