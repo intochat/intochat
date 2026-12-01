@@ -425,7 +425,7 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
         public int GatewayPort { get; }
 
         // configure runs last on the host builder: a fact replaces a host service there (the model, for one).
-        public static async Task<EdgeKernelHarness> StartAsync(CancellationToken ct, Action<WebApplicationBuilder>? configure = null, bool openGateway = false)
+        public static async Task<EdgeKernelHarness> StartAsync(CancellationToken ct, Action<WebApplicationBuilder>? configure = null, bool openGateway = false, bool dashboard = false)
         {
             var homeDir = Path.Combine(Path.GetTempPath(), "intochat-gate20-it-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(homeDir, "run"));
@@ -462,7 +462,12 @@ public sealed class Gate20EdgeApprovalWallFacts(Gate20EdgeApprovalWallFacts.Edge
                 }
 
                 LocalRunDefaults.Apply(builder.Configuration);
-                builder.AddIntoChatOSServer(server => server.AddOperatingSystem(OperatingSystemModules.InProcessModules));
+                builder.AddIntoChatOSServer(server =>
+                {
+                    // The Orleans dashboard and, beside it, the RelateDB studio (RelateStudioEdgeFacts).
+                    if (dashboard) { server.UseOrleansDashboard(); }
+                    server.AddOperatingSystem(OperatingSystemModules.InProcessModules);
+                });
                 builder.Services.AddIntoChatOSMcp();
                 configure?.Invoke(builder);
 

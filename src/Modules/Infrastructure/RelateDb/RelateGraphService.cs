@@ -58,6 +58,132 @@ internal sealed class RelateGraphService : IRelateGraph
         return ExecuteCoreAsync("cypher.query", cypher, parameters, ct);
     }
 
+    public async Task<RelateQueryResult> QueryBoundedAsync(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters,
+        RelateQueryBounds bounds,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cypher);
+        ArgumentNullException.ThrowIfNull(bounds);
+        ArgumentOutOfRangeException.ThrowIfLessThan(bounds.MaxRows, 1);
+
+        // No db.statement tag and no exception logging here: the statement, its parameters and its rows stay off traces and logs.
+        using var activity = RelateDbTelemetry.Source.StartActivity("cypher.bounded_query", ActivityKind.Client);
+        activity?.SetTag("db.system", "relatedb");
+        activity?.SetTag("db.operation.name", "cypher.bounded_query");
+        var sw = Stopwatch.StartNew();
+
+        if (!IsAvailable || _database is null)
+        {
+            var reason = UnavailableReason ?? "Embedded RelateDB native library is unavailable on this platform.";
+            activity?.SetStatus(ActivityStatusCode.Error, "unavailable");
+            return RelateQueryResult.Failed(reason, sw.Elapsed.TotalMilliseconds);
+        }
+
+        try
+        {
+            // Typed as the dictionary overload: the generic Run<T> overload would bind an object's public properties instead.
+            IReadOnlyDictionary<string, object?> normalizedParams =
+                NormalizeParameters(parameters) ?? new Dictionary<string, object?>(StringComparer.Ordinal);
+            return await Task.Run(() =>
+            {
+                ct.ThrowIfCancellationRequested();
+                lock (_gate)
+                {
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    using var session = _database.OpenSession();
+
+                    // The engine's own planner classifies the statement: EXPLAIN plans it without running it.
+                    var queryType = session.Run("EXPLAIN " + cypher, normalizedParams).Summary.QueryType;
+                    activity?.SetTag("db.relatedb.query_type", queryType.ToString());
+                    var isRead = queryType == RelateQueryType.Read;
+                    if (!isRead && !bounds.AllowWrites)
+                    {
+                        activity?.SetStatus(ActivityStatusCode.Error, "write refused");
+                        return RelateQueryResult.Failed(
+                            $"Read-only: the engine plans this statement as {queryType}, and write, read-write and schema statements are refused.",
+                            sw.Elapsed.TotalMilliseconds);
+                    }
+
+                    if (isRead)
+                    {
+                        return RunRolledBack(session, cypher, normalizedParams, bounds.MaxRows, sw, activity);
+                    }
+                    var result = session.ExecuteWrite(tx => tx.Run(cypher, normalizedParams), maxRetries: 0);
+                    return Materialize(result, bounds.MaxRows, sw, activity);
+                }
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            sw.Stop();
+            activity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
+            // Only the exception type is logged: the engine's message can quote the statement, so it goes back to the caller alone.
+            Logger.LogDebug("RelateDB bounded query failed with {ExceptionType}.", ex.GetType().Name);
+            return RelateQueryResult.Failed(ex is RelateException ? ex.Message : "The statement failed.", sw.Elapsed.TotalMilliseconds);
+        }
+    }
+
+    // A read runs in an explicit transaction that is rolled back once its rows are read, so a write the classifier let through
+    // (a mis-classified procedure, say) leaves nothing behind. Schema statements are not transactional: the classifier refuses them.
+    private static RelateQueryResult RunRolledBack(
+        RelateSession session, string cypher, IReadOnlyDictionary<string, object?> parameters, int maxRows, Stopwatch sw, Activity? activity)
+    {
+        using var tx = session.BeginTransaction();
+        try
+        {
+            return Materialize(tx.Run(cypher, parameters), maxRows, sw, activity);
+        }
+        finally
+        {
+            if (tx.IsOpen) { tx.Rollback(); }
+        }
+    }
+
+    // The read path alone, without classification: facts use it to prove a smuggled write is rolled back.
+    internal RelateQueryResult ReadRolledBack(string cypher, int maxRows)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_database is null) { return RelateQueryResult.Failed(UnavailableReason ?? "unavailable"); }
+            using var session = _database.OpenSession();
+            return RunRolledBack(session, cypher, new Dictionary<string, object?>(StringComparer.Ordinal), maxRows, Stopwatch.StartNew(), null);
+        }
+    }
+
+    private static RelateQueryResult Materialize(RelateResult result, int maxRows, Stopwatch sw, Activity? activity)
+    {
+        var columns = result.Keys.ToArray();
+        var rows = new List<IReadOnlyDictionary<string, object?>>(Math.Min(result.Count, maxRows));
+        foreach (var record in result.Records)
+        {
+            if (rows.Count == maxRows) { break; }
+            var dict = new Dictionary<string, object?>(columns.Length, StringComparer.Ordinal);
+            for (var i = 0; i < columns.Length; i++)
+            {
+                dict[columns[i]] = NormalizeValue(record[i]);
+            }
+            rows.Add(dict);
+        }
+        sw.Stop();
+        var elapsed = result.Summary.ElapsedMilliseconds > 0 ? result.Summary.ElapsedMilliseconds : sw.Elapsed.TotalMilliseconds;
+        var counters = result.Summary.Counters;
+        activity?.SetTag("db.relatedb.elapsed_ms", elapsed);
+        activity?.SetTag("db.relatedb.rows_returned", rows.Count);
+        return new RelateQueryResult(
+            Columns: columns,
+            Rows: rows,
+            ElapsedMs: elapsed,
+            NodesCreated: counters.NodesCreated,
+            NodesDeleted: counters.NodesDeleted,
+            RelationshipsCreated: counters.RelationshipsCreated,
+            RelationshipsDeleted: counters.RelationshipsDeleted,
+            PropertiesSet: counters.PropertiesSet,
+            Truncated: result.Count > rows.Count);
+    }
+
     public Task<RelateQueryResult> UpsertNodeAsync(
         string label,
         string keyProperty,
