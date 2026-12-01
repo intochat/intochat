@@ -61,5 +61,8 @@ internal static class LinearHooks
                 new(ILinearHookIndex.HooksKey, static target => target.RefreshHook(force: false), "refreshing a Linear connection's hook"),
                 new(ILinearHookIndex.RevokesKey, static target => target.RetryRevoke(), "revoking a disconnected Linear workspace's grant"),
             ],
-            plain.GetRequiredService<ILogger<ConnectorHooks<ILinearInbound>>>()));
+            plain.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory)));
+
+    // The log category the refresher had before it moved onto the kit, so log filters keep matching.
+    internal const string LogCategory = "IntoChat.OS.Modules.Linear.Webhook.LinearHooks";
 }

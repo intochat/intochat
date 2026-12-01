@@ -56,9 +56,15 @@ internal abstract class HookOwners(string module)
     public IDisposable? AsModule(IServiceProvider? services, string brain)
         => services?.GetService(typeof(EdgeAuthority)) is EdgeAuthority edge ? edge.Enter(edge.Module(module, new BrainId(brain))) : null;
 
-    // A typed proxy to a neuron through the host's proxies (a silo registers them); null when this host reaches no neurons.
+    // A typed proxy to a neuron: through the host's proxies (a silo registers them), else straight into the silo; null when
+    // this host reaches no neurons (it is neither).
     public static T? Neuron<T>(IServiceProvider? services, NeuronId id) where T : class
-        => services?.GetService(typeof(INeuronProxies)) is INeuronProxies proxies ? proxies.Get<T>(id) : null;
+    {
+        if (services is null) { return null; }
+        if (services.GetService(typeof(INeuronProxies)) is INeuronProxies proxies) { return proxies.Get<T>(id); }
+        try { return SiloNeurons.Get<T>(services, id); }
+        catch (InvalidOperationException) { return null; }
+    }
 
     protected abstract Task<string[]>? ReadIndexAsync(IServiceProvider? services, string key);
 

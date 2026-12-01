@@ -11,7 +11,7 @@ internal sealed record HookWalk<TInbound>(string Key, Func<TInbound, Task> Act, 
 // Keeps every hooked connection of one connector pointed at this kernel's public URL: once after start (each registers again if
 // its URL changed, then catches up once on what it missed) and again whenever the URL changes (a quick tunnel restarted). Each
 // walk reads one list as the module in the system brain and asks every connection on it, as the module in that connection's
-// brain; one failure never stops the rest. Nothing here polls.
+// brain; a failed list or connection never stops the rest. Nothing here polls.
 internal class ConnectorHooks<TInbound>(
     IServiceProvider plain,
     IPublicIngress ingress,
@@ -66,7 +66,7 @@ internal class ConnectorHooks<TInbound>(
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 logger.LogSwallowed(error, $"reading the {owners.Module} list {walk.Key}");
-                return;
+                continue;
             }
 
             foreach (var key in keys)
@@ -76,7 +76,13 @@ internal class ConnectorHooks<TInbound>(
                     var connection = owners.ConnectionOf(key);
                     using (owners.AsModule(plain, connection.Brain.Value))
                     {
-                        if (HookOwners.Neuron<TInbound>(plain, connection) is { } target) { await walk.Act(target).ConfigureAwait(false); }
+                        if (HookOwners.Neuron<TInbound>(plain, connection) is not { } target)
+                        {
+                            logger.LogWarning("This host reaches no neurons, so {Connection} on {List} was skipped.", key, walk.Key);
+                            continue;
+                        }
+
+                        await walk.Act(target).ConfigureAwait(false);
                     }
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
