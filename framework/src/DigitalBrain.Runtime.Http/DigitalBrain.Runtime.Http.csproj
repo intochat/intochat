@@ -3,10 +3,13 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>DigitalBrain.Runtime.Http</PackageId>
-    <Description>The HTTP edge seam for DigitalBrain modules on ASP.NET Core: module HTTP surfaces, brain route groups and the session cookie issuer. No Orleans.</Description>
+    <Description>The HTTP edge seam for DigitalBrain modules on ASP.NET Core: module HTTP surfaces, brain route groups, the session cookie issuer and the webhook gate. No Orleans.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Webhooks/WebhookGoldenVectors.json" LogicalName="DigitalBrain.Runtime.Http.Webhooks.WebhookGoldenVectors.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />

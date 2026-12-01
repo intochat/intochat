@@ -113,6 +113,33 @@ public sealed class HttpHostsSsrfFacts
         Assert.Equal(expectedPublic, isPublic);
     }
 
+    [Theory]
+    [InlineData("https://crm.example.test/", true, true)]
+    [InlineData("http://crm.example.test/", false, true)]
+    [InlineData("http://crm.example.test/", true, false)]
+    [InlineData("http://localhost:5050/", true, true)]
+    [InlineData("http://127.0.0.1:8080/", true, true)]
+    [InlineData("http://[::1]/", true, true)]
+    [InlineData("https://169.254.169.254/", false, false)]
+    [InlineData("https://[::ffff:169.254.169.254]/", false, false)]
+    [InlineData("https://10.0.0.5/", false, false)]
+    [InlineData("https://100.64.0.1/", false, false)]
+    [InlineData("https://[fd00::1]/", false, false)]
+    [InlineData("https://user:secret@crm.example.test/", false, false)]
+    [InlineData("ftp://crm.example.test/", false, false)]
+    public void AnEndpointIsAllowedOnlyAsHttpOrHttpsWithAPublicOrLoopbackLiteralAndNoCredentials(string url, bool requireHttps, bool allowed)
+        => Assert.Equal(allowed, HttpHosts.IsAllowedEndpoint(new Uri(url), requireHttps));
+
+    [Fact]
+    public void VettedAddressesKeepLoopbackOnlyWhenAllowed()
+    {
+        IPAddress[] addresses = [IPAddress.Loopback, IPAddress.Parse("::ffff:127.0.0.1"), IPAddress.Parse("10.0.0.5"), IPAddress.Parse("169.254.169.254")];
+
+        Assert.Throws<HostNotAllowedException>(() => VettedConnect.Allowed("crm.example.test", addresses, allowLoopback: false));
+        Assert.Equal([IPAddress.Loopback, IPAddress.Parse("::ffff:127.0.0.1")], VettedConnect.Allowed("crm.example.test", addresses, allowLoopback: true));
+        Assert.Equal([IPAddress.Parse("8.8.8.8")], VettedConnect.Allowed("dns.example.test", [IPAddress.Parse("10.0.0.5"), IPAddress.Parse("8.8.8.8")], allowLoopback: true));
+    }
+
     private static bool IsPublicAddress(IPAddress address)
     {
         if (address.IsIPv4MappedToIPv6) { address = address.MapToIPv4(); }

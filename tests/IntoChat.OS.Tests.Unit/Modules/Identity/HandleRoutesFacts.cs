@@ -98,8 +98,8 @@ public sealed class HandleRoutesFacts
     {
         public bool AllowAccess { get; set; }
 
-        public ValueTask<bool> CanAccessAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(AllowAccess);
+        public ValueTask<DigitalBrain.Capabilities.Identity.Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<DigitalBrain.Capabilities.Identity.Member?>(AllowAccess ? new DigitalBrain.Capabilities.Identity.Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner, DisplayName = principalId } : null);
     }
 
     private sealed class FakeHandleDirectory(string? brainId) : IHandleDirectory

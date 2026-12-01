@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
@@ -321,6 +324,10 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (w.appStatus.status.isNotEmpty) ...[
+                WindowStatusDot(window: w),
+                const SizedBox(width: 7),
+              ],
               IcAppIcon(appId: w.appId, accentHex: w.accentHex, size: 16),
               const SizedBox(width: 7),
               Flexible(
@@ -430,6 +437,10 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (w.appStatus.status.isNotEmpty) ...[
+                    WindowStatusDot(window: w),
+                    const SizedBox(width: 6),
+                  ],
                   IcAppIcon(appId: w.appId, accentHex: w.accentHex, size: 19),
                   const SizedBox(width: 8),
                   Text(
@@ -747,6 +758,12 @@ class WindowTestingMenuHost extends StatelessWidget {
                       actions.openAppSettings();
                     }
                   : null,
+              onOpenInBrowser: w.appStatus.externalUrl.isEmpty
+                  ? null
+                  : () {
+                      onDismiss();
+                      unawaited(openInBrowser(w.appStatus.externalUrl));
+                    },
             ),
           ),
       ],
@@ -765,7 +782,9 @@ class AppTestingMenuPopover extends StatelessWidget {
     required this.onResetSandbox,
     required this.onInspectSandbox,
     this.onOpenAppSettings,
+    this.onOpenInBrowser,
     this.onRunTests,
+    this.showDeveloperSections = kDebugMode,
   });
 
   final DesktopWindowState window;
@@ -775,7 +794,12 @@ class AppTestingMenuPopover extends StatelessWidget {
   final VoidCallback onResetSandbox;
   final VoidCallback onInspectSandbox;
   final VoidCallback? onOpenAppSettings;
+  final VoidCallback? onOpenInBrowser;
   final VoidCallback? onRunTests;
+
+  /// The execution-mode switcher and the testing and sandbox controls are developer tools: shown in debug builds only.
+  /// Everyone gets the app's own items (open in browser, app settings).
+  final bool showDeveloperSections;
 
   static const _modes = [
     ('wasm-ui', 'WASM Web UI', LucideIcons.globe),
@@ -819,7 +843,7 @@ class AppTestingMenuPopover extends StatelessWidget {
                     Text(
                       window.neuronUri,
                       style: UiType.textStyle(
-                        11,
+                        12,
                         color: c.textMuted,
                         tnum: true,
                       ),
@@ -834,126 +858,168 @@ class AppTestingMenuPopover extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Divider(height: 1, color: c.borderHairline),
-          const SizedBox(height: 8),
-
-          // Execution Mode Switcher
-          Text(
-            'EXECUTION MODE',
-            style: UiType.textStyle(
-              10.5,
-              weight: FontWeight.w700,
-              color: c.textMuted,
+          // What the app itself offers: its page in the browser, and its settings.
+          if (onOpenInBrowser != null) ...[
+            UiMixButton.preset(
+              key: const ValueKey('window-open-in-browser-btn'),
+              label: 'Open in browser',
+              style: UiMixButtonStyle.secondary,
+              compact: true,
+              iconData: LucideIcons.externalLink,
+              onPressed: onOpenInBrowser,
             ),
-          ),
-          const SizedBox(height: 6),
-          for (final (id, label, icon) in _modes)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: GestureDetector(
-                key: ValueKey('exec-mode-$id'),
-                onTap: () => onSelectMode(id),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: executionMode == id
-                          ? c.accentTint
-                          : c.surfaceSunk.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(
-                        UiTokens.of(context).xs,
-                      ),
-                      border: Border.all(
-                        color: executionMode == id
-                            ? c.accent
-                            : c.borderHairline,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          icon,
-                          size: 13,
-                          color: executionMode == id ? c.accent : c.textMuted,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: UiType.textStyle(
-                              12,
-                              weight: executionMode == id
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: executionMode == id
-                                  ? c.textStrong
-                                  : c.textBody,
-                            ),
-                          ),
-                        ),
-                        if (executionMode == id)
-                          Icon(LucideIcons.check, size: 13, color: c.accent),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          const SizedBox(height: 8),
-          Divider(height: 1, color: c.borderHairline),
-          const SizedBox(height: 8),
-
-          // Testing & Sandbox Actions
-          Text(
-            'TESTING & SANDBOX CONTROLS',
-            style: UiType.textStyle(
-              10.5,
-              weight: FontWeight.w700,
-              color: c.textMuted,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: UiMixButton.preset(
-                  key: const ValueKey('window-sandbox-reset-btn'),
-                  label: 'Reset Sandbox',
-                  style: UiMixButtonStyle.secondary,
-                  compact: true,
-                  iconData: LucideIcons.rotateCcw,
-                  onPressed: onResetSandbox,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: UiMixButton.preset(
-                  key: const ValueKey('window-sandbox-inspect-btn'),
-                  label: '3D Creator',
-                  style: UiMixButtonStyle.primary,
-                  compact: true,
-                  iconData: LucideIcons.brainCircuit,
-                  onPressed: onInspectSandbox,
-                ),
-              ),
-            ],
-          ),
-          if (onOpenAppSettings != null) ...[
             const SizedBox(height: 6),
+          ],
+          if (onOpenAppSettings != null) ...[
             UiMixButton.preset(
               key: const ValueKey('window-open-app-settings-btn'),
-              label: 'App Settings…',
+              label: 'App settings',
               style: UiMixButtonStyle.secondary,
               compact: true,
               iconData: LucideIcons.slidersHorizontal,
               onPressed: onOpenAppSettings,
             ),
+            const SizedBox(height: 6),
+          ],
+          if (showDeveloperSections) ...[
+            Divider(height: 1, color: c.borderHairline),
+            const SizedBox(height: 8),
+
+            // Execution Mode Switcher
+            Text(
+              'EXECUTION MODE',
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final (id, label, icon) in _modes)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: GestureDetector(
+                  key: ValueKey('exec-mode-$id'),
+                  onTap: () => onSelectMode(id),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: executionMode == id
+                            ? c.accentTint
+                            : c.surfaceSunk.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(
+                          UiTokens.of(context).xs,
+                        ),
+                        border: Border.all(
+                          color: executionMode == id
+                              ? c.accent
+                              : c.borderHairline,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            icon,
+                            size: 13,
+                            color: executionMode == id ? c.accent : c.textMuted,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: UiType.textStyle(
+                                12,
+                                weight: executionMode == id
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: executionMode == id
+                                    ? c.textStrong
+                                    : c.textBody,
+                              ),
+                            ),
+                          ),
+                          if (executionMode == id)
+                            Icon(LucideIcons.check, size: 13, color: c.accent),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Divider(height: 1, color: c.borderHairline),
+            const SizedBox(height: 8),
+
+            // Testing & Sandbox Actions
+            Text(
+              'TESTING & SANDBOX CONTROLS',
+              style: UiType.textStyle(
+                12,
+                weight: FontWeight.w700,
+                color: c.textMuted,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: UiMixButton.preset(
+                    key: const ValueKey('window-sandbox-reset-btn'),
+                    label: 'Reset Sandbox',
+                    style: UiMixButtonStyle.secondary,
+                    compact: true,
+                    iconData: LucideIcons.rotateCcw,
+                    onPressed: onResetSandbox,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: UiMixButton.preset(
+                    key: const ValueKey('window-sandbox-inspect-btn'),
+                    label: '3D Creator',
+                    style: UiMixButtonStyle.primary,
+                    compact: true,
+                    iconData: LucideIcons.brainCircuit,
+                    onPressed: onInspectSandbox,
+                  ),
+                ),
+              ],
+            ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// The title bar's status: an icon (connected, working, failing), never a
+/// coloured dot; hovering says why.
+class WindowStatusDot extends StatelessWidget {
+  const WindowStatusDot({super.key, required this.window});
+
+  final DesktopWindowState window;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final status = window.appStatus;
+    final (icon, color) = uiStatusLook(nodeToneOf(status.status), c);
+    return Tooltip(
+      message: status.label,
+      child: Semantics(
+        identifier: 'window-status-${window.id}',
+        label: status.label.isEmpty ? status.status : status.label,
+        child: Icon(
+          icon,
+          key: ValueKey('window-status-dot-${window.id}'),
+          size: 14,
+          color: color,
+        ),
       ),
     );
   }
@@ -996,7 +1062,11 @@ class _TrafficLight extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: showGlyph
-                ? Icon(glyph, size: 8, color: const Color(0xB317140F))
+                ? Icon(
+                    glyph,
+                    size: 8,
+                    color: UiColors.of(context).ink.withValues(alpha: 0.7),
+                  )
                 : null,
           ),
         ),

@@ -1,268 +1,6 @@
 {
   "appId": "settings",
   "scenario": "open",
-  "side": {
-    "title": "Settings Sections",
-    "root": {
-      "kind": "column",
-      "children": [
-        {
-          "kind": "surface",
-          "children": [
-            {
-              "kind": "tagPill",
-              "label": "fluent-acrylic · floating-glass",
-              "tone": "accent",
-              "icon": "palette"
-            },
-            {
-              "kind": "text",
-              "value": "User · qwen3.5:4b",
-              "tone": "muted",
-              "tabular": true,
-              "mono": false
-            }
-          ],
-          "surfaceKind": "acrylic",
-          "title": "DigitalBrain Settings (13 Sections)",
-          "subtitle": null,
-          "padding": 18
-        },
-        {
-          "kind": "field",
-          "key": "settings-search",
-          "name": "apps/settings/settings-search",
-          "fieldKind": "Search",
-          "placeholder": "Search settings...",
-          "onSubmit": {
-            "target": ".",
-            "signal": "settings.navigate",
-            "args": {
-              "section": "general",
-              "subPage": "",
-              "sheet": ""
-            }
-          },
-          "automationName": "settings-search"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-general",
-          "label": "General",
-          "icon": "sliders-horizontal",
-          "action": "navigate:general",
-          "selected": true,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-general"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-desktop",
-          "label": "Desktop & Dock",
-          "icon": "monitor",
-          "action": "navigate:desktop",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-desktop"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-apps",
-          "label": "Apps",
-          "icon": "layout-grid",
-          "action": "navigate:apps",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-apps"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-connections",
-          "label": "Connections",
-          "icon": "plug",
-          "action": "navigate:connections",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-connections"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-files",
-          "label": "Files",
-          "icon": "folder",
-          "action": "navigate:files",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-files"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-models",
-          "label": "AI models",
-          "icon": "sparkles",
-          "action": "navigate:models",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-models"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-keys",
-          "label": "API keys",
-          "icon": "key-round",
-          "action": "navigate:keys",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-keys"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-variables",
-          "label": "Variables and secrets",
-          "icon": "braces",
-          "action": "navigate:variables",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-variables"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-billing",
-          "label": "Billing",
-          "icon": "credit-card",
-          "action": "navigate:billing",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-billing"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-team",
-          "label": "Team and permissions",
-          "icon": "users",
-          "action": "navigate:team",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-team"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-notifications",
-          "label": "Notifications",
-          "icon": "bell",
-          "action": "navigate:notifications",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-notifications"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-keyboard",
-          "label": "Keyboard",
-          "icon": "keyboard",
-          "action": "navigate:keyboard",
-          "selected": false,
-          "badge": null,
-          "command": null,
-          "automationName": "nav-keyboard"
-        },
-        {
-          "kind": "navItem",
-          "key": "nav-danger",
-          "label": "Danger zone",
-          "icon": "triangle-alert",
-          "action": "navigate:danger",
-          "selected": false,
-          "badge": "!",
-          "command": null,
-          "automationName": "nav-danger"
-        },
-        {
-          "kind": "collection",
-          "entries": [
-            {
-              "id": "general",
-              "title": "General",
-              "subtitle": "appearance theme dark light auto glass acrylic spatial cyber synaptic warm paper midnight nordic language timezone date format"
-            },
-            {
-              "id": "desktop",
-              "title": "Desktop & Dock",
-              "subtitle": "dock pinned apps bar widgets notifications tokens clock background tone cream sand peat ink"
-            },
-            {
-              "id": "apps",
-              "title": "Apps",
-              "subtitle": "installed apps store link install sideload git permissions capabilities memory ino"
-            },
-            {
-              "id": "connections",
-              "title": "Connections",
-              "subtitle": "postgres salesforce google drive github slack integrations webhook oauth reconnect"
-            },
-            {
-              "id": "files",
-              "title": "Files",
-              "subtitle": "storage drive local computer root desktop mode synced folders conflict naming"
-            },
-            {
-              "id": "models",
-              "title": "AI models",
-              "subtitle": "ollama lm studio claude gpt gemini local inference reasoning effort default model"
-            },
-            {
-              "id": "keys",
-              "title": "API keys",
-              "subtitle": "personal api key secrets token encryption vault anthropic openai groq mistral google"
-            },
-            {
-              "id": "variables",
-              "title": "Variables and secrets",
-              "subtitle": "environment variables key value table sealed secret vault scope local brain system"
-            },
-            {
-              "id": "billing",
-              "title": "Billing",
-              "subtitle": "tokens consumption credits balance auto top-up monthly spend limit payment invoices compute"
-            },
-            {
-              "id": "team",
-              "title": "Team and permissions",
-              "subtitle": "teammates roster owner member guest invite person capability grants lfp circles"
-            },
-            {
-              "id": "notifications",
-              "title": "Notifications",
-              "subtitle": "alerts approvals failed jobs mentions quiet hours schedule"
-            },
-            {
-              "id": "keyboard",
-              "title": "Keyboard",
-              "subtitle": "shortcuts hotkeys desktop conversation editor command palette"
-            },
-            {
-              "id": "danger",
-              "title": "Danger zone",
-              "subtitle": "export archive zip delete account reset brain"
-            }
-          ]
-        }
-      ],
-      "gap": 8,
-      "padding": 0
-    }
-  },
   "main": {
     "title": "Settings",
     "root": {
@@ -272,32 +10,26 @@
         "kind": "column",
         "children": [
           {
-            "kind": "neuronRef",
-            "refKind": "child",
-            "neuronUri": "search",
-            "props": {
-              "fields": [
-                {
-                  "key": "query",
-                  "label": "Search settings",
-                  "kind": "Text",
-                  "value": "",
-                  "placeholder": "Search settings…",
-                  "maxLength": 80,
-                  "isReadOnly": false
-                }
-              ],
-              "submitLabel": "Search",
-              "isEnabled": true,
-              "automationName": "Search settings"
-            }
+            "kind": "field",
+            "key": "search",
+            "name": "Search",
+            "fieldKind": "Search",
+            "placeholder": "Search settings",
+            "onSubmit": {
+              "target": ".",
+              "signal": "settings.filter",
+              "args": {
+                "uiLabel": "",
+                "uiValue": "",
+                "uiLive": true
+              }
+            },
+            "automationName": "Search settings"
           },
           {
-            "kind": "divider",
-            "label": "Preferences"
-          },
-          {
-            "kind": "column",
+            "kind": "settingsSection",
+            "key": "nav-group-Preferences",
+            "label": "Preferences",
             "children": [
               {
                 "kind": "navItem",
@@ -334,15 +66,15 @@
                 "automationName": "Desktop & Dock"
               }
             ],
-            "gap": 2,
-            "padding": 0
+            "trailing": null,
+            "description": null,
+            "flat": true,
+            "automationName": "Preferences"
           },
           {
-            "kind": "divider",
-            "label": "Capabilities & Data"
-          },
-          {
-            "kind": "column",
+            "kind": "settingsSection",
+            "key": "nav-group-Capabilities & Data",
+            "label": "Capabilities & Data",
             "children": [
               {
                 "kind": "navItem",
@@ -447,15 +179,15 @@
                 "automationName": "Variables and secrets"
               }
             ],
-            "gap": 2,
-            "padding": 0
+            "trailing": null,
+            "description": null,
+            "flat": true,
+            "automationName": "Capabilities & Data"
           },
           {
-            "kind": "divider",
-            "label": "Organization & System"
-          },
-          {
-            "kind": "column",
+            "kind": "settingsSection",
+            "key": "nav-group-Organization & System",
+            "label": "Organization & System",
             "children": [
               {
                 "kind": "navItem",
@@ -526,12 +258,10 @@
                 "automationName": "Keyboard"
               }
             ],
-            "gap": 2,
-            "padding": 0
-          },
-          {
-            "kind": "divider",
-            "label": null
+            "trailing": null,
+            "description": null,
+            "flat": true,
+            "automationName": "Organization & System"
           },
           {
             "kind": "navItem",
@@ -566,43 +296,13 @@
         "gap": 12,
         "padding": 0
       },
-      "toolbar": {
-        "kind": "column",
-        "children": [
-          {
-            "kind": "row",
-            "children": [
-              {
-                "kind": "heading",
-                "value": "General",
-                "level": 2,
-                "subtitle": "Settings"
-              },
-              {
-                "kind": "spacer",
-                "size": 0
-              },
-              {
-                "kind": "tagPill",
-                "label": "Preferences",
-                "tone": "neutral",
-                "icon": null
-              }
-            ],
-            "gap": 8,
-            "padding": 0
-          },
-          {
-            "kind": "divider",
-            "label": null
-          }
-        ],
-        "gap": 4,
-        "padding": 0
-      },
+      "toolbar": null,
       "inspector": null,
       "transition": "",
       "edgeToEdge": false,
+      "windowStatus": "",
+      "windowStatusLabel": "",
+      "externalUrl": "",
       "automationName": "settings-shell"
     }
   }

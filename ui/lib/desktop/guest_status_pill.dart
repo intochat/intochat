@@ -426,7 +426,7 @@ class _DownloadAppModalState extends State<DownloadAppModal> {
                                     Text(
                                       'Download IntoChat OS',
                                       style: UiType.textStyle(
-                                        16,
+                                        15,
                                         weight: FontWeight.w700,
                                         color: c.textStrong,
                                       ),
@@ -607,7 +607,7 @@ class _PlatformDownloadCard extends StatelessWidget {
                   child: Text(
                     'This device',
                     style: UiType.textStyle(
-                      11,
+                      12,
                       weight: FontWeight.w600,
                       color: c.done,
                     ),
@@ -646,7 +646,7 @@ class _PlatformDownloadCard extends StatelessWidget {
                         Text(
                           platform.commandLabel ?? 'Install command',
                           style: UiType.textStyle(
-                            10.5,
+                            12,
                             weight: FontWeight.w600,
                             color: c.textMuted,
                           ),
@@ -749,7 +749,7 @@ class _AssetChipState extends State<_AssetChip> {
               Text(
                 widget.asset.label,
                 style: UiType.textStyle(
-                  10.5,
+                  12,
                   color: fg.withValues(
                     alpha: widget.asset.primary ? 0.85 : 0.7,
                   ),

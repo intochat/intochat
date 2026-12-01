@@ -39,6 +39,21 @@
         "default": false
       },
       {
+        "name": "windowStatus",
+        "type": "String",
+        "default": ""
+      },
+      {
+        "name": "windowStatusLabel",
+        "type": "String",
+        "default": ""
+      },
+      {
+        "name": "externalUrl",
+        "type": "String",
+        "default": ""
+      },
+      {
         "name": "automationName",
         "type": "String",
         "default": ""
@@ -240,12 +255,24 @@
         "name": "icon",
         "type": "String?",
         "default": null
+      },
+      {
+        "name": "word",
+        "type": "bool",
+        "default": null
       }
     ],
     "state": [],
     "commands": [],
     "signals": [],
-    "examples": []
+    "examples": [
+      {
+        "kind": "badge",
+        "label": "Connected",
+        "tone": "done",
+        "word": true
+      }
+    ]
   },
   {
     "kind": "brainScene",
@@ -612,6 +639,21 @@
       {
         "name": "waiting",
         "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "presence",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "avatarKind",
+        "type": "String?",
         "default": null
       }
     ],
@@ -2590,6 +2632,11 @@
         "default": null
       },
       {
+        "name": "subtitle",
+        "type": "String?",
+        "default": null
+      },
+      {
         "name": "automationName",
         "type": "String",
         "default": ""
@@ -3117,6 +3164,211 @@
     "commands": [],
     "signals": [],
     "examples": []
+  },
+  {
+    "kind": "settingRow",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "label",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "help",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "control",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "below",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "icon",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "tag",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "settingRow",
+        "key": "ask",
+        "label": "Ask before changes",
+        "help": "Creating, updating or deleting waits for your OK.",
+        "automationName": "Ask before changes"
+      }
+    ]
+  },
+  {
+    "kind": "settingsPage",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "sections",
+        "type": "List<Node>",
+        "default": null
+      },
+      {
+        "name": "line",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "backLabel",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "back",
+        "type": "Map<String, Object?>",
+        "default": null
+      },
+      {
+        "name": "meta",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "trailing",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "danger",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "settingsPage",
+        "key": "apps-notes",
+        "title": "Notes",
+        "line": "Pages and lists you keep.",
+        "backLabel": "Apps",
+        "automationName": "Notes",
+        "sections": [
+          {
+            "kind": "settingsSection",
+            "key": "assistant",
+            "label": "Assistant access",
+            "automationName": "Assistant access",
+            "children": [
+              {
+                "kind": "settingRow",
+                "key": "assistant-use",
+                "label": "The assistant can use this app",
+                "help": "It reads your notes when you ask about them.",
+                "automationName": "The assistant can use this app"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "settingsSection",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "label",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "children",
+        "type": "List<Node>",
+        "default": null
+      },
+      {
+        "name": "trailing",
+        "type": "Node?",
+        "default": null
+      },
+      {
+        "name": "description",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "flat",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "settingsSection",
+        "key": "connection",
+        "label": "Connection",
+        "automationName": "Connection",
+        "children": [
+          {
+            "kind": "settingRow",
+            "key": "url",
+            "label": "URL",
+            "help": "https://notes.example.com",
+            "automationName": "URL"
+          }
+        ]
+      }
+    ]
   },
   {
     "kind": "slider",
@@ -3695,6 +3947,77 @@
     "examples": []
   },
   {
+    "kind": "threadRow",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "title",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "icon",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "command",
+        "type": "Map<String, Object?>",
+        "default": null
+      },
+      {
+        "name": "preview",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "active",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "unread",
+        "type": "int",
+        "default": 0
+      },
+      {
+        "name": "working",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "pinned",
+        "type": "bool",
+        "default": false
+      },
+      {
+        "name": "automationName",
+        "type": "String",
+        "default": ""
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": [
+      {
+        "kind": "threadRow",
+        "key": "assistant",
+        "title": "Assistant",
+        "icon": "messages-square",
+        "preview": "Here are your three open tasks.",
+        "active": true,
+        "pinned": true,
+        "automationName": "Assistant"
+      }
+    ]
+  },
+  {
     "kind": "toast",
     "isNeuron": false,
     "props": [
@@ -4016,6 +4339,11 @@
         "name": "chrome",
         "type": "String",
         "default": "full"
+      },
+      {
+        "name": "embedBlocked",
+        "type": "bool",
+        "default": false
       },
       {
         "name": "automationName",

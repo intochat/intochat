@@ -29,7 +29,6 @@ internal static class IdentityEndpoints
     {
         routes.MapGet(AccountSession.CheckPath, static () => Results.NoContent()).WithMetadata(GuestSurface.Door.Instance);
         routes.MapPost(PresenceProof.ExchangePath, ExchangeLocalPresence);
-        routes.MapGet(PresenceProof.EnterPath, EnterLocalPresence);
         if (routes.ServiceProvider.GetRequiredService<IOptions<IdentityHostOptions>>().Value.BuiltInPasswordEndpoints)
         {
             // Registration gives a visitor an owner account of their own, so it exists on loopback only (NetworkSignIn).
@@ -312,41 +311,6 @@ internal static class IdentityEndpoints
                 IsEssential = true,
             });
         return Results.Ok(new { ok = true });
-    }
-
-    // A link from outside the shell (the Aspire dashboard's DevUI and Orleans Dashboard) arrives with no session. The token rides
-    // the fragment, so it never reaches a server log; the page posts it to the exchange (same origin), drops it from the
-    // address bar and history, and opens the target, which the exchanged cookie now admits. Open posture only.
-    private static IResult EnterLocalPresence(HttpContext http, IOptions<AuthOptions> auth)
-    {
-        http.Response.Headers.CacheControl = "no-store";
-        if (auth.Value.Posture != IdentityPosture.Open) { return Results.NotFound(); }
-        var target = http.Request.Query[PresenceProof.TargetQueryKey].ToString();
-        if (!LocalTarget.IsSafe(target)) { return Results.BadRequest(); }
-        var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-        http.Response.Headers.ContentSecurityPolicy =
-            $"default-src 'none'; script-src 'nonce-{nonce}'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
-        http.Response.Headers["Referrer-Policy"] = "no-referrer";
-        var js = System.Text.Encodings.Web.JavaScriptEncoder.Default;
-        var html = $$"""
-            <!doctype html>
-            <html><head><meta charset="utf-8"><title>IntoChat OS</title></head>
-            <body style="font-family:system-ui,sans-serif;margin:2rem"><p id="status">Signing in...</p>
-            <script nonce="{{nonce}}">
-            (async () => {
-              const target = "{{js.Encode(target)}}";
-              const token = new URLSearchParams(location.hash.slice(1)).get("{{PresenceProof.FragmentKey}}");
-              history.replaceState(null, "", location.pathname + location.search);
-              const status = document.getElementById("status");
-              if (!token) { status.textContent = "This link carries no presence token. Open it from the Aspire dashboard."; return; }
-              const res = await fetch("{{PresenceProof.ExchangePath}}", { method: "POST", credentials: "same-origin",
-                headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
-              if (res.ok) { location.replace(target); return; }
-              status.textContent = "Sign-in failed (" + res.status + "). Restart the AppHost and open the link again.";
-            })();
-            </script></body></html>
-            """;
-        return Results.Content(html, "text/html; charset=utf-8");
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext http, [FromServices] ISessionIssuer issuer)

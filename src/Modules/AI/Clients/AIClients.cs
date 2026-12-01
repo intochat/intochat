@@ -1,5 +1,6 @@
 using DigitalBrain.Capabilities.Compute;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.AI.Media;
 using IntoChat.OS.Modules.AI.Metering;
 using IntoChat.OS.Modules.AI.Models;
@@ -96,7 +97,15 @@ internal static class AIClients
     private sealed class TopologyAiOptionsPostConfigure(IServiceProvider services) : IPostConfigureOptions<AIOptions>
     {
         public void PostConfigure(string? name, AIOptions options)
-            => ModelCatalog.ApplyTopologyDefaults(options, services.GetService<IConfiguration>());
+        {
+            var configuration = services.GetService<IConfiguration>();
+            ModelCatalog.ApplyTopologyDefaults(options, configuration);
+            // Without a configuration the flag keeps its value: false unless the host set it.
+            if (configuration is not null)
+            {
+                options.EgressHost = EgressHosting.HostOf(configuration);
+            }
+        }
     }
 
     internal static ILlmProviderFactory Factory(AiProvider provider)

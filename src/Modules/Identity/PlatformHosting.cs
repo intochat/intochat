@@ -78,6 +78,7 @@ public static class PlatformHosting
             options.MeteredHttpClientName = "IntoChat.OS.Connections.OAuth.Metered";
             options.DeviceHttpClientName = "IntoChat.OS.Connections.OAuthDevice";
         });
+        IntoChat.OS.Host.ServiceDefaults.EgressHosting.AddOsEgressHost(services, silo.Configuration);
         services.PostConfigure<OAuthConnectionsOptions>(options =>
         {
             if (options.PublicOrigin is { Host: "localhost" } origin

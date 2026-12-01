@@ -288,6 +288,7 @@ void main() {
                     automationName: 'Search controls',
                   ),
                   NavItemNode(
+                    subtitle: null,
                     key: 'nav-overview',
                     label: 'Overview',
                     icon: 'house',

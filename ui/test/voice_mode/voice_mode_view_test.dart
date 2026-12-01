@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -153,7 +152,7 @@ class _FakeOut implements AudioOut {
 Widget _host(Widget child, {Brightness brightness = Brightness.light}) =>
     MaterialApp(
       theme: UiTheme.intochat(brightness),
-      home: Scaffold(body: Center(child: child)),
+      home: Scaffold(body: child),
     );
 
 Future<
@@ -165,10 +164,9 @@ Future<
     int Function() connectCount,
   })
 >
-_pumpDockedHud(
+_pumpCall(
   WidgetTester tester, {
-  Key? hudKey,
-  bool initialExpanded = false,
+  Key? callKey,
   Brightness brightness = Brightness.light,
 }) async {
   final server = _FakeServer();
@@ -185,14 +183,14 @@ _pumpDockedHud(
         builder: (context, isOpen, _) {
           if (!isOpen) return const Text('Closed');
           return VoiceModeView(
-            key: hudKey,
+            key: callKey,
             connect: () async {
               connects++;
               return socket;
             },
             mic: mic,
             out: out,
-            initialExpanded: initialExpanded,
+            callTitle: 'Ino',
             onClose: () => open.value = false,
           );
         },
@@ -214,52 +212,35 @@ void main() {
   testWidgets(
     'mic frames reach the socket and reply audio reaches the speaker',
     (t) async {
-      final server = _FakeServer();
-      final socket = server.createSocket();
-      final mic = _FakeMic();
-      final out = _FakeOut();
-
-      await t.pumpWidget(
-        MaterialApp(
-          theme: UiTheme.intochat(Brightness.light),
-          home: VoiceModeView(connect: () async => socket, mic: mic, out: out),
-        ),
-      );
-      mic.emit(Uint8List(640));
-      server.audio(Uint8List(960));
+      final h = await _pumpCall(t);
+      h.mic.emit(Uint8List(640));
+      h.server.audio(Uint8List(960));
       await t.pump();
 
-      expect(out.startedSampleRate, 24000);
-      expect(server.sentBinary.single.length, 640);
-      expect(out.pushed.single.length, 960);
+      expect(h.out.startedSampleRate, 24000);
+      expect(h.server.sentBinary.single.length, 640);
+      expect(h.out.pushed.single.length, 960);
+      expect(h.connectCount(), 1);
     },
   );
 
   testWidgets('cancel from the Kernel drops queued audio', (t) async {
-    final h = await _pumpDockedHud(t);
+    final h = await _pumpCall(t);
     h.server.event({'type': 'cancel'});
     await t.pump();
     expect(h.out.flushes, 1);
   });
 
-  testWidgets('tapping the orb interrupts', (t) async {
-    final h = await _pumpDockedHud(t);
-    await t.tap(find.byKey(const ValueKey('voice-orb')));
-    await t.pump();
-    expect(h.server.sentJson.last, {'type': 'interrupt'});
-    expect(h.out.flushes, 1);
-  });
-
-  testWidgets('close button and Escape key end the session cleanly', (t) async {
-    final h = await _pumpDockedHud(t);
-    await t.tap(find.byKey(const ValueKey('voice-close')));
+  testWidgets('End button and Escape key end the call cleanly', (t) async {
+    final h = await _pumpCall(t);
+    await t.tap(find.byKey(const ValueKey('voice-call-end')));
     await t.pump();
     expect(h.server.sentJson.last, {'type': 'end'});
     expect(h.mic.stopped, isTrue);
     expect(h.out.stops, greaterThanOrEqualTo(1));
     expect(find.byType(VoiceModeView), findsNothing);
 
-    final h2 = await _pumpDockedHud(t);
+    final h2 = await _pumpCall(t);
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     expect(h2.server.sentJson.last, {'type': 'end'});
@@ -267,47 +248,36 @@ void main() {
     expect(find.byType(VoiceModeView), findsNothing);
   });
 
-  testWidgets(
-    'expand/compact toggle switches layout smoothly without reconnecting WebSocket',
-    (t) async {
-      final h = await _pumpDockedHud(t);
-      expect(h.connectCount(), 1);
-      expect(find.byKey(const ValueKey('voice-hud-compact')), findsOneWidget);
-      expect(find.byKey(const ValueKey('voice-hud-expanded')), findsNothing);
+  testWidgets('Mute gates mic frames and Speaker off drops reply audio', (
+    t,
+  ) async {
+    final h = await _pumpCall(t);
 
-      h.server.event({'type': 'heard', 'text': 'Show quarterly sales'});
-      h.server.event({'type': 'reply', 'text': 'Opening the sales report.'});
-      await t.pump();
+    await t.tap(find.byKey(const ValueKey('voice-call-mute')));
+    await t.pump();
+    expect(find.text('Unmute'), findsOneWidget);
+    h.mic.emit(Uint8List(320));
+    await t.pump();
+    expect(h.server.sentBinary, isEmpty);
 
-      await t.tap(find.byKey(const ValueKey('voice-expand-toggle')));
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 250));
+    await t.tap(find.byKey(const ValueKey('voice-call-mute')));
+    await t.pump();
+    h.mic.emit(Uint8List(320));
+    await t.pump();
+    expect(h.server.sentBinary, hasLength(1));
 
-      expect(find.byKey(const ValueKey('voice-hud-expanded')), findsOneWidget);
-      expect(find.byKey(const ValueKey('voice-hud-compact')), findsNothing);
-      expect(h.connectCount(), 1);
-      expect(h.server.sentJson.where((e) => e['type'] == 'end'), isEmpty);
-      expect(find.text('Show quarterly sales'), findsOneWidget);
-      expect(find.text('Opening the sales report.'), findsOneWidget);
-
-      // Audio/mic still flow on the same socket after expanding.
-      h.mic.emit(Uint8List(320));
-      await t.pump();
-      expect(h.server.sentBinary, hasLength(1));
-
-      // Collapse back to compact without reconnecting.
-      await t.tap(find.byKey(const ValueKey('voice-expand-toggle')));
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 250));
-      expect(find.byKey(const ValueKey('voice-hud-compact')), findsOneWidget);
-      expect(h.connectCount(), 1);
-    },
-  );
+    await t.tap(find.byKey(const ValueKey('voice-call-speaker')));
+    await t.pump();
+    expect(h.out.flushes, 1);
+    h.server.audio(Uint8List(960));
+    await t.pump();
+    expect(h.out.pushed, isEmpty);
+  });
 
   testWidgets(
     'live tool chips render and transition running -> done / failed and reset on new turn',
     (t) async {
-      final h = await _pumpDockedHud(t);
+      final h = await _pumpCall(t);
 
       h.server.event({
         'type': 'tool',
@@ -375,81 +345,58 @@ void main() {
     },
   );
 
-  testWidgets('PTT toggle and Speaker safe toggle gate mic frames', (t) async {
-    final h = await _pumpDockedHud(t);
-
-    // Enable PTT -> frames gated until orb is long-pressed.
-    await t.tap(find.byKey(const ValueKey('voice-ptt-toggle')));
-    await t.pump();
-    expect(find.text('Push-to-talk'), findsOneWidget);
-    expect(find.text('Hold orb to speak'), findsOneWidget);
-
-    h.mic.emit(Uint8List(320));
-    await t.pump();
-    expect(h.server.sentBinary, isEmpty);
-
-    // Disable PTT and enable Speaker safe -> gated while speaking.
-    await t.tap(find.byKey(const ValueKey('voice-ptt-toggle')));
-    await t.tap(find.byKey(const ValueKey('voice-echo-gate-toggle')));
-    h.server.event({'type': 'state', 'state': 'speaking'});
-    await t.pump();
-
-    h.mic.emit(Uint8List(320));
-    await t.pump();
-    expect(h.server.sentBinary, isEmpty);
-
-    h.server.event({'type': 'state', 'state': 'listening'});
-    await t.pump();
-    h.mic.emit(Uint8List(320));
-    await t.pump();
-    expect(h.server.sentBinary, hasLength(1));
-  });
-
   testWidgets(
-    'orb shows state text, last heard line, streaming reply, and scales with mic level',
+    'status follows the phase; caption and transcript carry both sides',
     (t) async {
-      final h = await _pumpDockedHud(t);
-      expect(find.text('Listening'), findsOneWidget);
+      final h = await _pumpCall(t);
+      final status = find.byKey(const ValueKey('voice-call-status'));
+      String statusText() => t.widget<Text>(status).data!;
+      expect(statusText(), contains('Listening'));
 
       h.server.event({'type': 'state', 'state': 'thinking'});
       h.server.event({'type': 'heard', 'text': 'What is the weather?'});
       await t.pump();
-      expect(find.text('Thinking'), findsOneWidget);
-      expect(find.text('What is the weather?'), findsOneWidget);
+      expect(statusText(), contains('Thinking'));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('voice-call-caption')),
+          matching: find.text('What is the weather?'),
+        ),
+        findsOneWidget,
+      );
 
       h.server.event({'type': 'state', 'state': 'speaking'});
       h.server.event({'type': 'reply', 'text': 'Sunny '});
       h.server.event({'type': 'reply', 'text': 'and clear.'});
       await t.pump();
-      expect(find.text('Speaking'), findsOneWidget);
-      expect(find.text('Sunny and clear.'), findsOneWidget);
-
-      // Emit a loud PCM16 frame and confirm the orb scales up smoothly.
-      final loud = ByteData(640);
-      for (var i = 0; i < 640; i += 2) {
-        loud.setInt16(i, 24000, Endian.little);
-      }
-      h.mic.emit(loud.buffer.asUint8List());
-      await t.pump();
-      final scaleWidget = t.widget<AnimatedScale>(
+      expect(statusText(), contains('Speaking'));
+      expect(
         find.descendant(
-          of: find.byKey(const ValueKey('voice-orb')),
-          matching: find.byType(AnimatedScale),
+          of: find.byKey(const ValueKey('voice-call-caption')),
+          matching: find.text('Sunny and clear.'),
         ),
+        findsOneWidget,
       );
-      expect(scaleWidget.scale, greaterThan(1.0));
+      final transcript = find.byKey(const ValueKey('voice-call-transcript'));
+      for (final line in ['What is the weather?', 'Sunny and clear.']) {
+        expect(
+          find.descendant(
+            of: transcript,
+            matching: find.textContaining(line, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+      }
     },
   );
 
-  testWidgets('error event shows the error message and Close button', (
-    t,
-  ) async {
-    final h = await _pumpDockedHud(t);
+  testWidgets('error event shows the trouble and keeps End', (t) async {
+    final h = await _pumpCall(t);
     h.server.event({'type': 'error', 'message': 'Voice is not configured.'});
     await t.pump();
 
-    expect(find.text('Voice is not configured.'), findsOneWidget);
-    expect(find.byKey(const ValueKey('voice-close')), findsOneWidget);
+    expect(find.text('Call trouble: Voice is not configured.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('voice-call-end')), findsOneWidget);
   });
 
   testWidgets(
@@ -470,9 +417,9 @@ void main() {
           await t.pumpWidget(const SizedBox.shrink());
           await t.pump();
 
-          final h = await _pumpDockedHud(
+          final h = await _pumpCall(
             t,
-            hudKey: ValueKey('hud-$brightness-${size.width}x${size.height}'),
+            callKey: ValueKey('call-$brightness-${size.width}x${size.height}'),
             brightness: brightness,
           );
           h.server.event({
@@ -494,11 +441,6 @@ void main() {
             'label': 'Showing chart',
           });
           await t.pump();
-          expect(t.takeException(), isNull);
-
-          await t.tap(find.byKey(const ValueKey('voice-expand-toggle')));
-          await t.pump();
-          await t.pump(const Duration(milliseconds: 250));
           expect(t.takeException(), isNull);
         }
       }

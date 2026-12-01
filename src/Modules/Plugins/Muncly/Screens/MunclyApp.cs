@@ -2,14 +2,16 @@
 # Muncly CRM
 Role: Operator
 Shipped: true
-Operations: open, connect, reload, probe, disconnect, toggle-inspector, ui.navigate-to, ui.navigate-from
+Operations: open, connect, reload, ui.navigate-to, ui.navigate-from
 
 Built-in Muncly CRM workspace app (`app.muncly`) bound directly to `{brain}/connection/mcp/muncly-crm`
-with server-side FormControl onboarding, live MCP tool inspection, and iframe-safe browser launch.
+with server-side FormControl onboarding. Once connected the window is the embedded CRM alone; its connection, MCP tools,
+re-probe, disconnect and Ino access live in Settings > Apps > Muncly CRM (`MunclySettings`) and Settings > Connections.
 */
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Components;
 using DigitalBrain.Contracts;
@@ -46,17 +48,20 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
     private ISecretVaultPort? SecretVaultPort { get; }
     private IConnectionSecretBinder? ConnectionSecretBinder { get; }
     private ILogger<MunclyApp>? InjectedLogger { get; }
+    private IEgress? Egress { get; }
     private ILogger Log => InjectedLogger ?? ConsoleLog;
 
-    public MunclyApp() : this(null, null, null, null) { }
+    public MunclyApp() : this(null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public MunclyApp(
         IConfiguration? configuration = null,
         ISecretVaultPort? secretVaultPort = null,
         ILogger<MunclyApp>? logger = null,
-        IConnectionSecretBinder? connectionSecretBinder = null)
+        IConnectionSecretBinder? connectionSecretBinder = null,
+        IEgress? egress = null)
     {
+        Egress = egress;
         Configuration = configuration;
         SecretVaultPort = secretVaultPort;
         InjectedLogger = logger;
@@ -72,9 +77,6 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             new("open", "Open Muncly CRM at the root or a specific object/record deep-link."),
             new("connect", "Connect to a Muncly CRM https endpoint."),
             new("reload", "Reload the active Muncly CRM frame."),
-            new("probe", "Probe the live Muncly CRM MCP connection."),
-            new("disconnect", "Disconnect Muncly CRM from this brain."),
-            new("toggle-inspector", "Toggle the live MCP tools inspector panel."),
             new(UiNavigateTo.SignalAlias, "Navigate into Muncly CRM with typed BrowserNavArgs."),
             new(UiNavigateFrom.SignalAlias, "Evaluate departure rules before leaving Muncly CRM."),
         ]);
@@ -89,7 +91,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         await base.OnActivate(cancellationToken);
         await FollowChild<IMunclyFormControl, Submitted>(ConnectFormKey);
         Log.LogDebug("Activated MunclyApp screen.");
-        var hydrated = await HydrateFromConnectionAsync(State, cancellationToken);
+        var hydrated = await CheckEmbedAsync(await HydrateFromConnectionAsync(State, cancellationToken), cancellationToken);
         if (hydrated != State)
         {
             await Show(hydrated);
@@ -163,78 +165,6 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
     public Task Reload(MunclyReload _)
         => ApplyDecisionAsync(State.Reload());
 
-    [On]
-    public async Task Probe(MunclyProbe _)
-    {
-        if (TryConnectionId() is { } connId)
-        {
-            try
-            {
-                var probed = await Connections[connId].Probe();
-                var hydrated = await HydrateFromConnectionAsync(State with
-                {
-                    ConnectionStatus = probed.Status,
-                    ConnectionDetail = probed.Detail,
-                    Status = $"Muncly CRM · {probed.Status}",
-                }, CancellationToken.None);
-                await Show(hydrated);
-                return;
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "IConnection.Probe failed for Muncly CRM.");
-                await Show(State with
-                {
-                    ConnectionStatus = ConnectionStatus.Failing,
-                    ConnectionDetail = error.Message,
-                    Status = $"Muncly CRM probe failed: {error.Message}",
-                });
-                return;
-            }
-        }
-
-        await Show(State with { Status = "Muncly CRM · Probe unavailable in detached preview." });
-    }
-
-    [On]
-    public async Task Disconnect(MunclyDisconnect _)
-    {
-        if (TryConnectionId() is { } connId)
-        {
-            try
-            {
-                await Connections[connId].Disconnect();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "IConnection.Disconnect failed for Muncly CRM.");
-            }
-
-            try
-            {
-                await McpServers[connId].DisconnectServer();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "IMcpToolConnection.DisconnectServer failed for Muncly CRM.");
-            }
-        }
-
-        await Show(State with
-        {
-            IsConfiguredEndpoint = false,
-            ConnectionStatus = ConnectionStatus.Disconnected,
-            DiscoveredTools = [],
-            ConnectionDetail = null,
-            ShowToolsInspector = false,
-            Status = "Muncly CRM disconnected.",
-        });
-    }
-
-    [On]
-    public Task ToggleInspector(MunclyToggleInspector _)
-        => Show(State with { ShowToolsInspector = !State.ShowToolsInspector });
-
     protected override Node Render(MunclyAppState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -276,48 +206,16 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 transition: state.LastTransition);
         }
 
-        var statusKind = state.ConnectionStatus switch
+        var (windowStatus, windowStatusLabel) = state.ConnectionStatus switch
         {
-            ConnectionStatus.Connected => StatusKind.Done,
-            ConnectionStatus.Expired => StatusKind.NeedsYou,
-            ConnectionStatus.Failing => StatusKind.Error,
-            _ => StatusKind.Idle,
-        };
-        var statusLabel = state.ConnectionStatus switch
-        {
-            ConnectionStatus.Connected => $"Connected · {state.DiscoveredTools.Length} MCP tool(s)",
-            ConnectionStatus.Expired => "Expired",
-            ConnectionStatus.Failing => "Failing",
-            _ => "Configured",
+            ConnectionStatus.Connected => ("ok", $"Connected · {state.ToolCount} MCP tool(s)"),
+            ConnectionStatus.Expired => ("error", "Sign-in expired · open App settings"),
+            ConnectionStatus.Failing => ("error", string.IsNullOrWhiteSpace(state.ConnectionDetail) ? "Unreachable · open App settings" : $"Unreachable: {state.ConnectionDetail}"),
+            _ => ("working", "Connecting…"),
         };
 
-        var toolbar = HStack(Space.Sm)[
-            StatusPill(statusKind, statusLabel),
-            MutedText(state.CurrentUrl),
-            FlexSpacer(),
-            PrimaryButton("Copy Muncly CRM link", "copy")
-                .Key("muncly:open-browser")
-                .Small()
-                .WithIntent(IntentKind.Copy, state.CurrentUrl),
-            Button(state.ShowToolsInspector ? "Hide MCP Tools" : $"MCP Tools ({state.DiscoveredTools.Length})", "wrench")
-                .Key("muncly:toggle-inspector")
-                .Small()
-                .Sends(new MunclyToggleInspector()),
-            Button("Re-probe", Icons.RefreshCw)
-                .Key("muncly:probe")
-                .Small()
-                .Sends(new MunclyProbe()),
-            DangerButton("Disconnect", Icons.Trash2)
-                .Key("muncly:disconnect")
-                .Small()
-                .Sends(new MunclyDisconnect())
-        ];
-
-        Node? inspector = state.ShowToolsInspector
-            ? RenderToolsInspector(state, statusKind, statusLabel)
-            : null;
-
-        var dashboard = RenderWorkspaceDashboard(state, statusKind, statusLabel);
+        // The window is the CRM alone. Connection, tools, re-probe and disconnect live in Settings > Apps > Muncly CRM; a CRM that
+        // refuses to be framed is drawn by the client as one "Open in browser" card.
         var browser = WebBrowser(
             state.CurrentUrl,
             "Muncly CRM",
@@ -325,75 +223,24 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             height: 920,
             executionMode: "wasm-ui",
             automationName: "Muncly CRM",
-            chrome: "frameless");
-
-        // The workspace card leads, so a browser that refuses the embedded CRM (X-Frame-Options) still shows a working app.
-        var body = new Column([dashboard, browser]) { Gap = 12, Padding = 12, Extents = [0, 1.0] };
+            chrome: "frameless",
+            embedBlocked: state.EmbedBlocked);
 
         return AppShell(
             "muncly-shell",
             sidebar: null,
-            body: body,
-            toolbar: toolbar,
-            inspector: inspector,
+            body: browser,
+            toolbar: null,
+            inspector: null,
             automationName: "Muncly CRM",
             transition: state.LastTransition,
-            edgeToEdge: true);
+            edgeToEdge: true,
+            windowStatus: windowStatus,
+            windowStatusLabel: windowStatusLabel,
+            externalUrl: state.CurrentUrl);
     }
 
     public const double ConnectCardWidth = 520;
-
-    private static Node RenderWorkspaceDashboard(MunclyAppState state, StatusKind statusKind, string statusLabel)
-    {
-        var tools = state.DiscoveredTools;
-        return Card("Muncly CRM workspace", state.CurrentUrl)
-            .Style(OsMixStyles.Card())[
-            VStack(Space.Sm)[
-                HStack(Space.Sm)[
-                    StatusPill(statusKind, statusLabel),
-                    FlexSpacer(),
-                    PrimaryButton("Copy Muncly CRM link", "copy")
-                        .Key("muncly:dashboard-open")
-                        .Small()
-                        .WithIntent(IntentKind.Copy, state.CurrentUrl)
-                ],
-                tools.Length > 0
-                    ? HStack(Space.Xs, [.. tools.Take(12).Select(static tool => (Node)StatusPill(StatusKind.Idle, tool))])
-                    : MutedText("No tools discovered yet. Re-probe once the CRM answers."),
-                MutedText("@Ino and your apps can use these tools in any chat. If the CRM below stays blank, your browser blocks embedding it: copy its link and open it in a new tab.")
-            ]
-        ];
-    }
-
-    private static Node RenderToolsInspector(MunclyAppState state, StatusKind statusKind, string statusLabel)
-    {
-        var toolRows = state.DiscoveredTools.Length > 0
-            ? state.DiscoveredTools.Select(static t => (IReadOnlyList<string>)[t]).ToArray()
-            : [["No MCP tools discovered yet"]];
-
-        return Card("Connected CRM & Live MCP Tools Inspector", "If your browser blocks embedding the CRM, copy its link and open it in a new tab.")
-            .Style(OsMixStyles.Card())[
-            VStack(Space.Sm)[
-                HStack(Space.Sm)[
-                    StatusPill(statusKind, statusLabel),
-                    PrimaryButton("Copy Muncly CRM link", "copy")
-                        .Key("muncly:inspector-open-browser")
-                        .Small()
-                        .WithIntent(IntentKind.Copy, state.CurrentUrl)
-                ],
-                Table(
-                    "Connection details",
-                    ["Field", "Value"],
-                    [
-                        ["CRM URL", state.CurrentUrl],
-                        ["Connection", $"connection/mcp/{MunclyOptions.DefaultMcpServerName}"],
-                        ["Status", statusLabel],
-                    ]),
-                Table("Discovered MCP tools", ["Tool"], toolRows)
-            ]
-        ];
-    }
-
     private async Task ConnectViaMcpConnectionAsync(string? rawUrl, string? tokenRef, CancellationToken ct)
     {
         var decision = State.ConnectEndpoint(rawUrl);
@@ -406,13 +253,16 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
         var next = decision.Next!;
         var mcpUrl = MunclyAppState.BuildMcpEndpointUrl(rawUrl!);
         var connStatus = ConnectionStatus.Connected;
-        string[] tools = next.DiscoveredTools;
+        var toolCount = next.ToolCount;
         string? detail = null;
 
         if (TryConnectionId() is { } connId)
         {
             try
             {
+                // A reconnect keeps what the person chose in Settings > Apps > Muncly CRM: the tool selection (none while Ino is
+                // off) and "Ask before changes". Disconnect leaves both on the connection; only a first connection gets defaults.
+                var prior = await ReadPriorConfigurationAsync(connId, ct);
                 McpServerState? serverState = null;
                 if (ConnectionSecretBinder is { } binder && !string.IsNullOrWhiteSpace(tokenRef))
                 {
@@ -469,14 +319,28 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 }
                 else
                 {
-                    serverState = await McpServers[connId].ConnectServer(new McpConnectionConfig(mcpUrl, "Muncly CRM"), ct);
+                    serverState = await McpServers[connId].ConnectServer(
+                        new McpConnectionConfig(
+                            mcpUrl,
+                            "Muncly CRM",
+                            AllowedTools: prior?.AllowedTools,
+                            ConfirmationMode: prior?.ConfirmationMode ?? McpConfirmationMode.Changes),
+                        ct);
                     connStatus = serverState.Connected ? ConnectionStatus.Connected : ConnectionStatus.Failing;
                     detail = serverState.Error;
                 }
 
+                // A new connection starts with "Ask before changes" on: Ino asks before every call that creates, updates or deletes.
+                if (prior is null && serverState is { Connected: true, ConfirmationMode: McpConfirmationMode.None })
+                {
+                    serverState = await McpServers[connId].Configure(
+                        new McpConnectionConfig(serverState.Url, serverState.Title, serverState.HeaderName, serverState.HeaderPrefix, serverState.AllowedTools, McpConfirmationMode.Changes),
+                        ct);
+                }
+
                 if (serverState is not null)
                 {
-                    tools = (serverState.Tools ?? []).Select(static t => t.Name).Where(static n => !string.IsNullOrWhiteSpace(n)).ToArray();
+                    toolCount = CountTools(serverState);
                     if (serverState.Connected)
                     {
                         connStatus = ConnectionStatus.Connected;
@@ -491,13 +355,14 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             }
         }
 
+        next = await CheckEmbedAsync(next, ct);
         await Show(next with
         {
             ConnectionStatus = connStatus,
-            DiscoveredTools = tools,
+            ToolCount = toolCount,
             ConnectionDetail = detail,
             Status = connStatus == ConnectionStatus.Connected
-                ? $"Muncly CRM · Connected ({tools.Length} tool(s))"
+                ? $"Muncly CRM · Connected ({toolCount} tool(s))"
                 : $"Muncly CRM · {connStatus}",
         });
     }
@@ -512,10 +377,7 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                 if (!string.IsNullOrWhiteSpace(mcpState.Url) && MunclyAppState.IsValidEndpoint(mcpState.Url))
                 {
                     var normalizedOrigin = MunclyAppState.NormalizeBaseUrlOrFallback(mcpState.Url);
-                    var tools = (mcpState.Tools ?? [])
-                        .Select(static t => t.Name)
-                        .Where(static n => !string.IsNullOrWhiteSpace(n))
-                        .ToArray();
+                    var toolCount = CountTools(mcpState);
                     var status = mcpState.Connected
                         ? ConnectionStatus.Connected
                         : !string.IsNullOrWhiteSpace(mcpState.Error)
@@ -527,10 +389,10 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
                         BaseUrl = normalizedOrigin,
                         IsConfiguredEndpoint = mcpState.Connected || state.IsConfiguredEndpoint,
                         ConnectionStatus = status,
-                        DiscoveredTools = tools,
+                        ToolCount = toolCount,
                         ConnectionDetail = mcpState.Error,
                         Status = mcpState.Connected
-                            ? $"Muncly CRM · Connected ({tools.Length} tool(s))"
+                            ? $"Muncly CRM · Connected ({toolCount} tool(s))"
                             : $"Muncly CRM · {new Uri(normalizedOrigin).Host}",
                     };
                 }
@@ -558,6 +420,9 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
 
         return state;
     }
+
+    private static int CountTools(McpServerState state)
+        => (state.Tools ?? []).Count(static t => !string.IsNullOrWhiteSpace(t.Name));
 
     private async Task<string?> TryResolveSecretRefAsync(string? secretRef, CancellationToken ct)
     {
@@ -591,6 +456,27 @@ public sealed partial class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigat
             ["prefix"] = "Bearer ",
             ["token"] = token,
         });
+
+    // Asks the CRM once per address whether it lets IntoChat frame it; the answer decides between the frame and the card.
+    private async Task<MunclyAppState> CheckEmbedAsync(MunclyAppState state, CancellationToken ct)
+    {
+        if (!state.IsConfiguredEndpoint || Egress is null || string.Equals(state.EmbedCheckedFor, state.BaseUrl, StringComparison.Ordinal))
+        {
+            return state;
+        }
+
+        var blocked = await EmbedPolicy.CheckAsync(Egress.Client(EmbedPolicy.HttpClientName), state.BaseUrl, Log, ct);
+        Log.LogDebug("Muncly CRM at {Url} {Verdict} framing.", state.BaseUrl, blocked ? "refuses" : "allows");
+        return state with { EmbedBlocked = blocked, EmbedCheckedFor = state.BaseUrl };
+    }
+
+    // The connection's configuration from before this connect, or null when Muncly CRM was never connected in this brain. A
+    // failed read fails the connect rather than falling back to defaults that would hand Ino every tool.
+    private async Task<McpServerState?> ReadPriorConfigurationAsync(NeuronId connId, CancellationToken ct)
+    {
+        var state = await McpServers[connId].ReadState(ct);
+        return string.IsNullOrWhiteSpace(state.Url) ? null : state;
+    }
 
     private NeuronId? TryConnectionId()
     {

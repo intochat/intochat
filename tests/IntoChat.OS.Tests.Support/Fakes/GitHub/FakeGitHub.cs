@@ -48,6 +48,9 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     private string _webhookSecret = DefaultWebhookSecret;
 
     /// <summary>Reviews submitted through <see cref="IRepository.SubmitReview"/>.</summary>
+    /// <summary>The next this-many reviews are recorded as posted, then the call fails as if GitHub's response was lost.</summary>
+    public int LoseReviewResponses { get; set; }
+
     public IReadOnlyList<SubmitReviewRequest> SubmittedReviews
     {
         get
@@ -345,6 +348,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     {
         cancellationToken.ThrowIfCancellationRequested();
         string diffText = string.Empty;
+        GitHubReviewComment[] reviews;
         lock (_gate)
         {
             var repo = FindRepositoryLocked(repository);
@@ -352,12 +356,15 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
             {
                 diffText = seededDiff;
             }
+            // Submitted reviews come back as the real source returns them: body, no path.
+            reviews = [.. _submittedReviews.Select((review, i) => (review, i)).Where(r => r.review.Number == snapshot.Number)
+                .Select(r => new GitHubReviewComment(r.i + 1, "intochat", r.review.Body))];
         }
 
         var hash = string.IsNullOrEmpty(diffText)
             ? "empty"
             : Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(diffText)));
-        return Task.FromResult(new GitHubReviewEvidence(snapshot.HeadSha, snapshot.BaseSha, diffText, hash, Complete: true, ReviewComments: []));
+        return Task.FromResult(new GitHubReviewEvidence(snapshot.HeadSha, snapshot.BaseSha, diffText, hash, Complete: true, ReviewComments: reviews));
     }
 
     Task IGitHubRepositorySource.PushBranchAsync(GitHubRepository repository, PushBranchRequest request, CancellationToken cancellationToken)
@@ -448,6 +455,11 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         {
             var id = (++_nextReviewId).ToString(CultureInfo.InvariantCulture);
             _submittedReviews.Add(request);
+            if (LoseReviewResponses > 0)
+            {
+                LoseReviewResponses--;
+                throw new IOException("The review was posted, but the connection closed before GitHub's answer arrived.");
+            }
             return Task.FromResult(new ReviewSubmitted(id, request.Number, request.HeadSha, request.Verdict));
         }
     }

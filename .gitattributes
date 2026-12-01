@@ -26,3 +26,5 @@ pubspec.lock text eol=lf
 
 # Declarative IaC assets under deploy/ (YAML, Policy JSON, CostBreaker Runbook) must stay LF across OSes.
 deploy/** text eol=lf
+# Captured Orleans state fixtures are byte-exact.
+*.bin binary

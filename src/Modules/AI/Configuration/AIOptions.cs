@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules.Options;
 using IntoChat.OS.Modules.AI.Models;
 
@@ -19,6 +20,15 @@ public sealed class AIOptions : IModuleOptions
     public OllamaOptions Ollama { get; set; } = new();
     public SystemOneOptions SystemOne { get; set; } = new();
     public AIHostingOptions Hosting { get; set; } = new();
+
+    // Set from the topology, never from settings: true only when the kernel runs on the person's own machine, so a provider
+    // endpoint on loopback (a local OpenAI-compatible server) may be called. A hosted kernel never reaches its own loopback.
+    // The host is the bind policy's (EgressHosting.HostOf), so the provider client's loopback reach is never picked here.
+    [JsonIgnore]
+    internal EgressHost EgressHost { get; set; } = EgressHost.Hosted;
+
+    [JsonIgnore]
+    internal bool LoopbackReachable => EgressHost.LoopbackReachable;
     [JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
     public Dictionary<string, AIModelProfileOptions> ModelProfiles { get; } = new(StringComparer.OrdinalIgnoreCase);
 

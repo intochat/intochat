@@ -172,6 +172,10 @@ void main() {
         ],
       };
 
+      tester.view.physicalSize = const Size(1400, 1800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: UiTheme.dark('fluent-acrylic'),
@@ -194,16 +198,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Assistant message chip & composer active model chip render 'Sonnet 4.6' + Anthropic SVG
+      // 1. The assistant message chip renders 'Sonnet 4.6' + Anthropic SVG
+      // (the model menu lives behind the thread header's "…").
       expect(
         find.byKey(const ValueKey('msg-model:m-assistant')),
         findsOneWidget,
       );
-      expect(
-        find.byKey(const ValueKey('composer-active-model')),
-        findsOneWidget,
-      );
-      expect(find.text('Sonnet 4.6'), findsNWidgets(2));
+      expect(find.text('Sonnet 4.6'), findsOneWidget);
 
       final svgs = tester.widgetList<SvgPicture>(find.byType(SvgPicture));
       expect(
@@ -215,7 +216,11 @@ void main() {
         isTrue,
       );
 
-      // 2. IAspire ActivityNode renders with aspire.png & label 'Aspire'
+      // 2. IAspire ActivityNode renders with aspire.png & label 'Aspire' once
+      // the reply's folded tool line is opened.
+      expect(find.text('Used 2 tools'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('msg-tools-toggle')));
+      await tester.pumpAndSettle();
       expect(find.text('Aspire'), findsOneWidget);
       expect(find.text('· Resources'), findsOneWidget);
 

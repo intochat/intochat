@@ -30,16 +30,12 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.AI.Conversations;
 
 [Neuron(IConversation.Type)]
-internal sealed class ConversationNeuron(
+internal sealed partial class ConversationNeuron(
     IServiceProvider services,
     ISecretRedactor? redactor = null,
     TimeProvider? clock = null,
     ILogger<ConversationNeuron>? logger = null)
-    : InterleavingRunHost<ConversationState>(
-        redactor ?? (services is not null ? new SecretRedactor(services) : NoOpRedactor.Instance),
-        clock ?? services?.GetService<TimeProvider>() ?? DefaultConversationClock.Instance,
-        services!,
-        (ILogger?)logger ?? OsConsoleLog.For<ConversationNeuron>()), IConversation, IConversationDriver
+    : AiNeuron<ConversationState>, IConversation, IConversationDriver
 {
     private sealed class NoOpRedactor : ISecretRedactor
     {
@@ -58,6 +54,11 @@ internal sealed class ConversationNeuron(
     private Task? _importing;
     private (long Revision, string Text)? _pendingActivity;
 
+    private IServiceProvider Services { get; } = services!;
+    private ISecretRedactor Redactor { get; } = redactor ?? (services is not null ? new SecretRedactor(services) : NoOpRedactor.Instance);
+    private TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? DefaultConversationClock.Instance;
+    private ILogger Logger { get; } = (ILogger?)logger ?? OsConsoleLog.For<ConversationNeuron>();
+
     private SharedThreadAttachments Attachments
         => _attachments ??= new(Services, Context, Id, ConvId, Runner.Mask, OwnModuleIfForeign, Logger);
     private ConversationDefaults Defaults => Services.GetService<ConversationDefaults>() ?? ConversationDefaults.Generic;
@@ -66,47 +67,19 @@ internal sealed class ConversationNeuron(
     private IConversationMigrationService? MigrationService
         => Services.GetService<IConversationMigrationService>();
 
-    protected override string HostKind => "Conversation";
-    protected override string BusyMessage => "This conversation already has an active run.";
-
-    protected override AgentRun? ActiveRunOf(ConversationState state) => state.ActiveRun;
-    protected override bool BlockedOf(ConversationState state) => state.Blocked;
-    protected override string[] ContextsOf(ConversationState state) => AllContexts(state);
-
-    protected override ConversationState WithInterruptedRun(ConversationState state, AgentRun closedRun)
-        => state with { ActiveRun = null, Replacing = null, Runs = Keep(state.Runs, closedRun) };
-
-    protected override ConversationState PrepareWrite(ConversationState previous, ConversationState next, bool blocked, bool bumpRevision)
-        => next with { Revision = bumpRevision ? previous.Revision + 1 : previous.Revision, Blocked = blocked };
-
-    protected override async Task OnStateLoaded(CancellationToken cancellationToken)
-    {
-        if (State.Members.Length > 0)
-        {
-            await HearTheRosterAsync();
-        }
-        await SyncPersistedOffersAsync(cancellationToken);
-    }
-
-    protected override async Task AfterCommit(ConversationState committed, bool announce)
-    {
-        var activityText = _pendingActivity is { } pending && pending.Revision == committed.Revision ? pending.Text : null;
-        if (activityText is not null) { _pendingActivity = null; }
-        if (!announce) { return; }
-        try { await Publish(new ConversationChanged(ConvId, committed.Revision) { ActivityText = activityText }); }
-        catch (Exception error) { Logger.LogWarning(error, "ConversationChanged signal delivery failed; consumers can reconcile through Read."); }
-    }
-
     private async Task PersistWithActivityAsync(ConversationState next, string activityText)
     {
         var nextRevision = State.Revision + 1;
-        _pendingActivity = (nextRevision, activityText.Length <= MaxActivityPreviewCharacters ? activityText : activityText[..MaxActivityPreviewCharacters]);
+        _pendingActivity = (nextRevision, ActivityPreview(activityText));
         try { await Persist(next); }
         finally
         {
             if (_pendingActivity is { } pending && pending.Revision == nextRevision) { _pendingActivity = null; }
         }
     }
+
+    private static string ActivityPreview(string activityText)
+        => activityText.Length <= MaxActivityPreviewCharacters ? activityText : activityText[..MaxActivityPreviewCharacters];
 
     // The base write barrier, under the host module's authority when a friend's call made the write.
     private async Task<bool> WriteAsModule(Func<ConversationState, ConversationState?> change, bool announce = true, ActiveRunScope? ends = null)
@@ -264,7 +237,7 @@ internal sealed class ConversationNeuron(
             var migrationService = MigrationService;
             if (migrationService is null)
             {
-                UpdateLocalState(static s => s with { Imported = true });
+                _state = _state with { Imported = true };
                 return;
             }
 
@@ -273,7 +246,7 @@ internal sealed class ConversationNeuron(
             if (migrated.Status == ConversationMigrationStatus.Failed) { return; }
             if (migrated.Status == ConversationMigrationStatus.NothingToMigrate)
             {
-                UpdateLocalState(static s => s with { Imported = true });
+                _state = _state with { Imported = true };
                 return;
             }
 
@@ -282,7 +255,7 @@ internal sealed class ConversationNeuron(
                 PostureLocked = true,
             };
             await EnsureContextWires(AllContexts(nextState));
-            SetBlockedCache(migrated.Blocked);
+            _blocked = migrated.Blocked;
             await Persist(nextState);
             await Reconsider();
         }
@@ -341,7 +314,7 @@ internal sealed class ConversationNeuron(
         await EnsureImportedAsync();
 
         var entryId = EntryIds.Post(id);
-        if (IsMutating) { throw new InvalidOperationException("The conversation is answering; post again when the run ends."); }
+        if (_mutating) { throw new InvalidOperationException("The conversation is answering; post again when the run ends."); }
         if (State.Log.Any(item => item.Entry.Id == entryId)) { return; }
         EnsureIdle("The conversation is answering; post again when the run ends.");
 
@@ -479,8 +452,6 @@ internal sealed class ConversationNeuron(
             Attachments: sanitizedAttachments,
             MessageId: cleanMessageId,
             ReplyTo: replyTo);
-        var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, said);
-        var participants = WithParticipants(State.Participants, speaker);
         var runSummaryText = SummarizePromptText(masked, sanitizedAttachments);
         var activeRun = new AgentRun(runId, AgentRunStatus.Running, runSummaryText, now)
         {
@@ -491,17 +462,21 @@ internal sealed class ConversationNeuron(
         var targetAgentId = targetAgents[0];
         var queuedAgents = targetAgents.Length > 1 ? targetAgents[1..] : null;
 
-        await PersistWithActivityAsync(
-            State with
+        // The checks above awaited; a run admitted meanwhile (another message, a hand-off) is refused as busy, never overwritten.
+        if (!await AdmitRun(
+            state => state with
             {
                 PostureLocked = true,
-                Participants = participants,
-                Log = nextLog,
+                Participants = WithParticipants(state.Participants, speaker),
+                Log = ConversationLog.Append(state.Log, state.Revision + 1, said),
                 ActiveRun = activeRun,
                 Replacing = null,
                 HandoffLimitNotice = null,
             },
-            runSummaryText);
+            runSummaryText))
+        {
+            throw new InvalidOperationException(BusyMessage);
+        }
 
         try
         {
@@ -509,7 +484,7 @@ internal sealed class ConversationNeuron(
         }
         catch
         {
-            await UndoHandOffAsync(State with { ActiveRun = null, Replacing = null }, runId);
+            await CloseRunOrAbandon(runId, ClearedHandOff);
             throw;
         }
 
@@ -838,11 +813,13 @@ internal sealed class ConversationNeuron(
             TraceId = TraceContext.Current?.TraceId,
         };
 
-        await Persist(State with
+        // The policy check awaited; a run admitted meanwhile, or a newer run that answered, refuses the regenerate.
+        if (!await AdmitRun(state => state.Runs.LastOrDefault(static r => !r.Posted)?.RunId == targetRunId && !ConversationLog.IsSuperseded(state.Log, reply)
+            ? state with { ActiveRun = activeRun, Replacing = reply }
+            : null))
         {
-            ActiveRun = activeRun,
-            Replacing = reply,
-        });
+            throw new InvalidOperationException(BusyMessage);
+        }
 
         var modelOverride = latestRun.Status != AgentRunStatus.Failed
             && latestRun.Model is { Provider: not AiProvider.Host, Model.Length: > 0 } prevModel
@@ -854,7 +831,7 @@ internal sealed class ConversationNeuron(
         }
         catch
         {
-            await UndoHandOffAsync(State with { ActiveRun = null, Replacing = null }, newRunId);
+            await CloseRunOrAbandon(newRunId, ClearedHandOff);
             throw;
         }
 
@@ -873,7 +850,9 @@ internal sealed class ConversationNeuron(
                 throw new UnauthorizedAccessException("Personal OwnerTrusted conversations refuse foreign callers.");
             }
             var viewerAccount = await RequireSeat(requireEditor: false);
-            var committed = await ReadCommittedAsync();
+            await Fresh();
+            await AwaitPendingWrite();
+            var committed = _beforeWrite ?? _state;
             var shared = ConversationLog.Visible(committed.Log, sinceRevision, owner: false)
                 .Select(e => ResolveSenderForViewer(e, viewerAccount))
                 .ToArray();
@@ -892,7 +871,7 @@ internal sealed class ConversationNeuron(
 
         await EnsureImportedAsync();
         await AwaitPendingWrite();
-        var state = Committed;
+        var state = _beforeWrite ?? _state;
         var ownerAccount = CallerAccount().Value;
         var visible = ConversationLog.Visible(state.Log, sinceRevision, owner: true);
         if (state.TrustPosture == ThreadTrustPosture.CrossBrainShared)
@@ -907,11 +886,11 @@ internal sealed class ConversationNeuron(
             visible,
             state.ActiveRun,
             [.. state.Runs],
-            IsBlocked,
+            _blocked,
             AllContexts(state))
         {
             Replacing = state.Replacing,
-            BlockedReason = IsBlocked ? InterruptReason : null,
+            BlockedReason = _blocked ? _interrupt : null,
             TrustPosture = state.TrustPosture,
             Kind = state.Kind,
             Title = state.Title,
@@ -940,7 +919,7 @@ internal sealed class ConversationNeuron(
             return;
         }
 
-        if (IsActive || State.ActiveRun is not null)
+        if (_active is not null || State.ActiveRun is not null)
         {
             Logger.LogInformation("Room agent {AgentId} was not started for revision {Revision}: another run is active.", agentId, triggerRevision);
             return;
@@ -978,16 +957,15 @@ internal sealed class ConversationNeuron(
             TraceId = TraceContext.Current?.TraceId,
         };
 
-        var posted = false;
-        using (var activeRun = BeginRun(runId, definition.Timeout))
-        {
-            var turnState = new TurnState(run);
-            var sink = new RoomTurnSink(updated => WriteAsModule(state => state with { ActiveRun = updated }, announce: false));
-            var committed = false;
-            try
+        var sink = new RoomTurnSink(updated => WriteAsModule(state => state with { ActiveRun = updated }, announce: false));
+        await RunTurn(
+            run,
+            definition.Timeout,
+            sink,
+            async (_, _) =>
             {
                 await WriteAsModule(state => state with { ActiveRun = run });
-                var plan = new TurnPlan(
+                return new TurnPlan(
                     Scope,
                     FullKey,
                     runId,
@@ -1005,55 +983,25 @@ internal sealed class ConversationNeuron(
                     AgentName = resolvedAgentId,
                     OnlyTools = tools,
                 };
-
-                await foreach (var ev in Runner.Stream(plan, turnState, sink, activeRun.Token))
-                {
-                    switch (ev)
-                    {
-                        case AgentTurnEvent.Completed:
-                            {
-                                var reply = string.IsNullOrWhiteSpace(turnState.Visible)
-                                    ? null
-                                    : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), turnState.Visible.Trim(), turnState.Run.Model is { Model.Length: > 0 } used ? new ModelId(used.Model) : null, Sender: sender);
-                                await WriteAsModule(state => ClosedRoomRun(state, turnState.Run, reply), ends: activeRun);
-                                committed = true;
-                                posted = reply is not null;
-                                break;
-                            }
-                        case AgentTurnEvent.TurnFailed failed:
-                            turnState.Failure = activeRun.NormalizeFailure(failed);
-                            break;
-                    }
-                }
-            }
-            catch (Exception error)
+            },
+            async (ev, scope, turnState) =>
             {
-                Logger.LogWarning(error, "Room agent turn {RunId} ended with an error.", runId);
-            }
-            finally
-            {
-                if (!committed)
-                {
-                    var closed = await FinalizeFailedRunAsync(activeRun, turnState, sink, runId);
-                    // A turn that failed or ran out of time still answers the room; one that was stopped does not.
-                    var notice = closed.Cancelled
-                        ? null
-                        : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), RoomAgentUnavailable, Sender: sender);
-                    try
-                    {
-                        await WriteAsModule(state => ClosedRoomRun(state, closed.Run, notice), ends: activeRun);
-                        posted = notice is not null;
-                    }
-                    catch (Exception persistError)
-                    {
-                        Logger.LogWarning(persistError, "Failed to persist the closed room agent run {RunId}.", runId);
-                        Abandon(persistError, runId);
-                    }
-                }
-            }
-        }
+                if (ev is not AgentTurnEvent.Completed) { return false; }
+                var reply = string.IsNullOrWhiteSpace(turnState.Visible)
+                    ? null
+                    : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), turnState.Visible.Trim(), turnState.Run.Model is { Model.Length: > 0 } used ? new ModelId(used.Model) : null, Sender: sender);
+                await CloseRun(state => ClosedRoomRun(state, turnState.Run, reply), scope, asModule: true);
+                return true;
+            },
+            // A turn that failed or ran out of time still answers the room; one that was stopped does not.
+            (state, closed) => ClosedRoomRun(state, closed.Run, closed.Cancelled
+                ? null
+                : new Said(EntryIds.Reply(runId), agentParticipant, Clock.GetUtcNow(), RoomAgentUnavailable, Sender: sender)),
+            asModule: true);
 
-        if (posted)
+        // The run's closing write posted to the room: a reply, or the notice that no model answered.
+        var replyId = EntryIds.Reply(runId);
+        if (State.Log.Any(item => item.Entry.Id == replyId))
         {
             await NudgeDirectoriesAsync(State.Revision);
         }
@@ -1072,9 +1020,11 @@ internal sealed class ConversationNeuron(
                 Participants = WithParticipants(state.Participants, reply.By),
             };
 
+    private static ConversationState ClearedHandOff(ConversationState state) => state with { ActiveRun = null, Replacing = null };
+
     public async Task Drive(string runId, string? model, string? replaces, string? targetAgentId = null, int depth = 0, string[]? queuedAgentIds = null)
     {
-        if (State.ActiveRun?.RunId != runId || IsActive)
+        if (State.ActiveRun is not { } run || run.RunId != runId || _active is not null)
         {
             Logger.LogWarning("Conversation run {RunId} was no longer active when its driver arrived.", runId);
             return;
@@ -1089,7 +1039,6 @@ internal sealed class ConversationNeuron(
         var agentParticipant = new Participant.Assistant(seated.AgentId);
         EntryId? replacingId = string.IsNullOrWhiteSpace(replaces) ? null : new EntryId(replaces);
 
-        var committed = false;
         string? handoffTarget = null;
         string? handoffText = null;
         var handoffDepth = depth + 1;
@@ -1100,37 +1049,48 @@ internal sealed class ConversationNeuron(
         string? postCommitSingleTool = null;
         var squadScopeKey = SquadScopeKey();
 
-        using (var activeRun = BeginRun(runId, definition.Timeout))
+        var deltaCount = 0;
+        var storeCount = 0;
+        double? firstTokenMs = null;
+        TurnState? streamed = null;
+        var streamStart = 0L;
+        var replyEntry = EntryIds.Reply(runId);
+        ModelWindow? window = null;
+        AiMessage? input = null;
+        Said? latestHumanSaid = null;
+
+        var sink = new ConversationTurnSink(
+            async updatedRun =>
+            {
+                storeCount++;
+                await Write(state => state with { ActiveRun = updatedRun }, announce: false);
+            },
+            async (delta, at) =>
+            {
+                deltaCount++;
+                firstTokenMs ??= Math.Round(Clock.GetElapsedTime(streamStart).TotalMilliseconds, 1);
+                try { await PublishEphemeral(new TextDelta(ConvId, replyEntry, delta) { At = at }); }
+                catch (Exception error) { Logger.LogDebug(error, "TextDelta ephemeral offer failed for run {RunId}; clients heal through Read.", runId); }
+            });
+
+        // A tool's call or result is appended to the log with the run as it stands.
+        Task<bool> Logged(ConversationEntry entry, TurnState turnState)
         {
-            var turnState = new TurnState(State.ActiveRun);
-            var deltaCount = 0;
-            var storeCount = 0;
-            double? firstTokenMs = null;
-            var streamStarted = false;
-            var streamStart = 0L;
-            var replyEntry = EntryIds.Reply(runId);
+            storeCount++;
+            return Write(state => state with { Log = ConversationLog.Append(state.Log, state.Revision + 1, entry), ActiveRun = turnState.Run });
+        }
 
-            var sink = new ConversationTurnSink(
-                async updatedRun =>
-                {
-                    storeCount++;
-                    await Persist(State with { ActiveRun = updatedRun }, announce: false);
-                },
-                async (delta, at) =>
-                {
-                    deltaCount++;
-                    firstTokenMs ??= Math.Round(Clock.GetElapsedTime(streamStart).TotalMilliseconds, 1);
-                    try { await PublishEphemeral(new TextDelta(ConvId, replyEntry, delta) { At = at }); }
-                    catch (Exception error) { Logger.LogDebug(error, "TextDelta ephemeral offer failed for run {RunId}; clients heal through Read.", runId); }
-                });
-
-            try
+        var committed = await RunTurn(
+            run,
+            definition.Timeout,
+            sink,
+            async (activeRun, turnState) =>
             {
                 var priorLog = PriorLogForTurn(State.Log);
-                var window = ModelContext.From(priorLog);
+                window = ModelContext.From(priorLog);
                 var latestHumanSender = LatestHumanSender(State.Log);
-                var latestHumanSaid = LatestHumanSaidForTurn(State.Log);
-                var input = depth == 0 && latestHumanSaid is { Attachments.Length: > 0 }
+                latestHumanSaid = LatestHumanSaidForTurn(State.Log);
+                input = depth == 0 && latestHumanSaid is { Attachments.Length: > 0 }
                     ? (await BuildMultimodalInputAsync(latestHumanSaid, activeRun.Token)) with { Sender = latestHumanSender }
                     : new AiMessage("user", [new AiText(turnState.Run.UserText)]) { Sender = latestHumanSender };
 
@@ -1152,18 +1112,16 @@ internal sealed class ConversationNeuron(
                     }
                     entriesToAppend.Add(new Said(EntryIds.Reply(runId), agentParticipant, now, maskedReply, Replaces: replacingId));
 
-                    var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, [.. entriesToAppend]);
-                    await Persist(State with
+                    await CloseRun(state => state with
                     {
-                        Log = nextLog,
+                        Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. entriesToAppend]),
                         ActiveRun = null,
                         Replacing = null,
-                        Runs = Keep(State.Runs, turnState.Run),
-                    }, ends: activeRun);
+                        Runs = Keep(state.Runs, turnState.Run),
+                    }, activeRun);
                     if (maskedSummary.Length > 0) { await Runner.WriteSummary(definition.Contexts, maskedSummary); }
                     await Runner.RecordMilestone(definition.Contexts, null, $"Decision: Compacted {compacted.EvictedCount} message(s) into conversation summary.", definition.MemoryScopeKey);
-                    committed = true;
-                    return;
+                    return null;
                 }
 
                 await Runner.Hydrate(definition.Contexts, turnState.Run.UserText, definition.MemoryScopeKey, squadScopeKey);
@@ -1196,158 +1154,128 @@ internal sealed class ConversationNeuron(
                 };
 
                 streamStart = Clock.GetTimestamp();
-                streamStarted = true;
-                await foreach (var ev in Runner.Stream(plan, turnState, sink, activeRun.Token))
-                {
-                    switch (ev)
-                    {
-                        case AgentTurnEvent.ToolStarted tool:
-                            {
-                                var called = new Called(EntryIds.Call(runId, tool.CallId), agentParticipant, Clock.GetUtcNow(), tool.Name, tool.Arguments);
-                                var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, called);
-                                storeCount++;
-                                await Persist(State with { Log = nextLog, ActiveRun = turnState.Run });
-                                break;
-                            }
-                        case AgentTurnEvent.ToolCompleted tool:
-                            {
-                                var refusal = TurnRunner.ToolRefusal(tool.Result);
-                                var ok = refusal is null;
-                                var card = ok ? ConversationCards.FromResult(tool.Result) : null;
-                                var compactedResult = TurnRunner.CompactToolResult(tool.Result);
-                                var returned = new Returned(EntryIds.Result(runId, tool.CallId), agentParticipant, Clock.GetUtcNow(), tool.Name, compactedResult, ok, card);
-                                var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, returned);
-                                storeCount++;
-                                await Persist(State with { Log = nextLog, ActiveRun = turnState.Run });
-                                break;
-                            }
-                        case AgentTurnEvent.ToolFailed tool:
-                            {
-                                var errorJson = TurnRunner.SerializeToolError(tool.Code, tool.Message);
-                                var returned = new Returned(EntryIds.Result(runId, tool.CallId), agentParticipant, Clock.GetUtcNow(), tool.Name, errorJson, Ok: false, Card: null);
-                                var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, returned);
-                                storeCount++;
-                                await Persist(State with { Log = nextLog, ActiveRun = turnState.Run });
-                                break;
-                            }
-                        case AgentTurnEvent.Completed done:
-                            {
-                                var combinedWindow = (AiMessage[])[.. window.Messages, input, .. done.Messages];
-                                var compacted = await CompactHistoryAsync(combinedWindow, definition, window.Summary, focusInstructions: null, force: false, activeRun.Token);
-                                var nextSummary = string.IsNullOrWhiteSpace(compacted.Summary)
-                                    ? window.Summary
-                                    : (compacted.Summary == window.Summary ? window.Summary : await Runner.Mask(compacted.Summary));
-                                var summarized = nextSummary != window.Summary && nextSummary is { Length: > 0 };
-
-                                var now = Clock.GetUtcNow();
-                                var newEntries = new List<ConversationEntry>(3);
-                                if (summarized)
-                                {
-                                    var upTo = UpToEntryId(window, compacted.EvictedCount, runId);
-                                    newEntries.Add(new Summarized(EntryIds.Summary(runId), agentParticipant, now, nextSummary!, upTo));
-                                }
-                                ModelId? usedModel = turnState.Run.Model is { Model.Length: > 0 } resolved ? new ModelId(resolved.Model) : null;
-                                var replyId = EntryIds.Reply(runId);
-                                newEntries.Add(new Said(replyId, agentParticipant, now, turnState.Visible, usedModel, replacingId, new SenderIdentity(seated.AgentId, definition.DisplayName, SenderKind.Agent)));
-
-                                // Multi-agent Squad handoff with strict cumulative maxDepth = 3 budget across both multi-mentions and handoffs.
-                                string? handoffLimitNotice = null;
-                                var requestedHandoff = SquadRouting.Handoff(State, turnState.Visible, seated.AgentId);
-                                if (requestedHandoff is not null)
-                                {
-                                    if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
-                                    {
-                                        handoffTarget = requestedHandoff.AgentId;
-                                        handoffText = turnState.Visible;
-                                        handoffDepth = depth + 1;
-                                        nextQueue = queuedAgentIds;
-                                    }
-                                    else
-                                    {
-                                        handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted handoff from @{SquadRouting.HandleToken(seated)} to @{SquadRouting.HandleToken(requestedHandoff)}. Reply or @mention a seated agent to continue.";
-                                        newEntries.Add(new Summarized(
-                                            EntryIds.Summary(runId + "-handoff-limit"),
-                                            agentParticipant,
-                                            now,
-                                            handoffLimitNotice,
-                                            replyId));
-                                    }
-                                }
-                                else if (queuedAgentIds is { Length: > 0 })
-                                {
-                                    if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
-                                    {
-                                        handoffTarget = queuedAgentIds[0];
-                                        handoffText = latestHumanSaid?.Text ?? turnState.Run.UserText;
-                                        handoffDepth = depth + 1;
-                                        nextQueue = queuedAgentIds.Length > 1 ? queuedAgentIds[1..] : null;
-                                    }
-                                    else
-                                    {
-                                        var haltedNext = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, queuedAgentIds[0], StringComparison.OrdinalIgnoreCase));
-                                        var haltedToken = haltedNext is not null ? SquadRouting.HandleToken(haltedNext) : queuedAgentIds[0];
-                                        handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted queued turn for @{haltedToken}. Reply or @mention a seated agent to continue.";
-                                        newEntries.Add(new Summarized(
-                                            EntryIds.Summary(runId + "-handoff-limit"),
-                                            agentParticipant,
-                                            now,
-                                            handoffLimitNotice,
-                                            replyId));
-                                    }
-                                }
-
-                                var nextLog = ConversationLog.Append(State.Log, State.Revision + 1, [.. newEntries]);
-                                storeCount++;
-                                // A turn that hands off does not end here: its hand-off run follows it on this conversation.
-                                await Persist(State with
-                                {
-                                    Log = nextLog,
-                                    ActiveRun = null,
-                                    Replacing = null,
-                                    Runs = Keep(State.Runs, turnState.Run),
-                                    HandoffLimitNotice = handoffLimitNotice ?? State.HandoffLimitNotice,
-                                }, ends: handoffTarget is null ? activeRun : null);
-                                postCommitSummary = summarized ? nextSummary : null;
-                                postCommitUserText = turnState.Run.UserText;
-                                postCommitVisible = turnState.Visible;
-                                postCommitSingleTool = turnState.Run.ToolCalls is [{ Error: null, Code: null } only] ? only.Name : null;
-                                committed = true;
-                                break;
-                            }
-                        case AgentTurnEvent.TurnFailed failed:
-                            turnState.Failure = activeRun.NormalizeFailure(failed);
-                            break;
-                    }
-                }
-            }
-            catch (Exception error)
+                streamed = turnState;
+                return plan;
+            },
+            async (ev, activeRun, turnState) =>
             {
-                Logger.LogWarning(error, "Conversation turn {RunId} ended with an error.", runId);
-            }
-            finally
-            {
-                if (!committed)
+                switch (ev)
                 {
-                    var closed = await FinalizeFailedRunAsync(activeRun, turnState, sink, runId);
-                    storeCount++;
-                    await TryPersistClosedRunAsync(
-                        State with
+                    case AgentTurnEvent.ToolStarted tool:
+                        await Logged(new Called(EntryIds.Call(runId, tool.CallId), agentParticipant, Clock.GetUtcNow(), tool.Name, tool.Arguments), turnState);
+                        return false;
+                    case AgentTurnEvent.ToolCompleted tool:
                         {
-                            ActiveRun = null,
-                            Replacing = null,
-                            Runs = Keep(State.Runs, closed.Run),
-                        },
-                        runId,
-                        activeRun);
+                            var ok = TurnRunner.ToolRefusal(tool.Result) is null;
+                            var card = ok ? ConversationCards.FromResult(tool.Result) : null;
+                            var compactedResult = TurnRunner.CompactToolResult(tool.Result);
+                            await Logged(new Returned(EntryIds.Result(runId, tool.CallId), agentParticipant, Clock.GetUtcNow(), tool.Name, compactedResult, ok, card), turnState);
+                            return false;
+                        }
+                    case AgentTurnEvent.ToolFailed tool:
+                        {
+                            var errorJson = TurnRunner.SerializeToolError(tool.Code, tool.Message);
+                            await Logged(new Returned(EntryIds.Result(runId, tool.CallId), agentParticipant, Clock.GetUtcNow(), tool.Name, errorJson, Ok: false, Card: null), turnState);
+                            return false;
+                        }
+                    case AgentTurnEvent.Completed done:
+                        {
+                            var combinedWindow = (AiMessage[])[.. window!.Messages, input!, .. done.Messages];
+                            var compacted = await CompactHistoryAsync(combinedWindow, definition, window.Summary, focusInstructions: null, force: false, activeRun.Token);
+                            var nextSummary = string.IsNullOrWhiteSpace(compacted.Summary)
+                                ? window.Summary
+                                : (compacted.Summary == window.Summary ? window.Summary : await Runner.Mask(compacted.Summary));
+                            var summarized = nextSummary != window.Summary && nextSummary is { Length: > 0 };
+
+                            var now = Clock.GetUtcNow();
+                            var newEntries = new List<ConversationEntry>(3);
+                            if (summarized)
+                            {
+                                var upTo = UpToEntryId(window, compacted.EvictedCount, runId);
+                                newEntries.Add(new Summarized(EntryIds.Summary(runId), agentParticipant, now, nextSummary!, upTo));
+                            }
+                            ModelId? usedModel = turnState.Run.Model is { Model.Length: > 0 } resolved ? new ModelId(resolved.Model) : null;
+                            var replyId = EntryIds.Reply(runId);
+                            newEntries.Add(new Said(replyId, agentParticipant, now, turnState.Visible, usedModel, replacingId, new SenderIdentity(seated.AgentId, definition.DisplayName, SenderKind.Agent)));
+
+                            // Multi-agent Squad handoff with strict cumulative maxDepth = 3 budget across both multi-mentions and handoffs.
+                            string? handoffLimitNotice = null;
+                            var requestedHandoff = SquadRouting.Handoff(State, turnState.Visible, seated.AgentId);
+                            if (requestedHandoff is not null)
+                            {
+                                if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
+                                {
+                                    handoffTarget = requestedHandoff.AgentId;
+                                    handoffText = turnState.Visible;
+                                    handoffDepth = depth + 1;
+                                    nextQueue = queuedAgentIds;
+                                }
+                                else
+                                {
+                                    handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted handoff from @{SquadRouting.HandleToken(seated)} to @{SquadRouting.HandleToken(requestedHandoff)}. Reply or @mention a seated agent to continue.";
+                                    newEntries.Add(new Summarized(
+                                        EntryIds.Summary(runId + "-handoff-limit"),
+                                        agentParticipant,
+                                        now,
+                                        handoffLimitNotice,
+                                        replyId));
+                                }
+                            }
+                            else if (queuedAgentIds is { Length: > 0 })
+                            {
+                                if (depth + 1 < SharedRoomAgentPolicy.MaxSquadHandoffDepth)
+                                {
+                                    handoffTarget = queuedAgentIds[0];
+                                    handoffText = latestHumanSaid?.Text ?? turnState.Run.UserText;
+                                    handoffDepth = depth + 1;
+                                    nextQueue = queuedAgentIds.Length > 1 ? queuedAgentIds[1..] : null;
+                                }
+                                else
+                                {
+                                    var haltedNext = State.Agents.FirstOrDefault(a => string.Equals(a.AgentId, queuedAgentIds[0], StringComparison.OrdinalIgnoreCase));
+                                    var haltedToken = haltedNext is not null ? SquadRouting.HandleToken(haltedNext) : queuedAgentIds[0];
+                                    handoffLimitNotice = $"Squad delegation limit reached (maxDepth = {SharedRoomAgentPolicy.MaxSquadHandoffDepth}): halted queued turn for @{haltedToken}. Reply or @mention a seated agent to continue.";
+                                    newEntries.Add(new Summarized(
+                                        EntryIds.Summary(runId + "-handoff-limit"),
+                                        agentParticipant,
+                                        now,
+                                        handoffLimitNotice,
+                                        replyId));
+                                }
+                            }
+
+                            storeCount++;
+                            // A turn that hands off keeps its scope until it returns; its hand-off run follows after that.
+                            await CloseRun(state => state with
+                            {
+                                Log = ConversationLog.Append(state.Log, state.Revision + 1, [.. newEntries]),
+                                ActiveRun = null,
+                                Replacing = null,
+                                Runs = Keep(state.Runs, turnState.Run),
+                                HandoffLimitNotice = handoffLimitNotice ?? state.HandoffLimitNotice,
+                            }, handoffTarget is null ? activeRun : null);
+                            postCommitSummary = summarized ? nextSummary : null;
+                            postCommitUserText = turnState.Run.UserText;
+                            postCommitVisible = turnState.Visible;
+                            postCommitSingleTool = turnState.Run.ToolCalls is [{ Error: null, Code: null } only] ? only.Name : null;
+                            return true;
+                        }
+                    default:
+                        return false;
                 }
-                if (streamStarted)
-                {
-                    var maskMs = Math.Round(Stopwatch.GetElapsedTime(0, turnState.MaskTicks).TotalMilliseconds, 1);
-                    Logger.LogInformation(
-                        "Run {RunId} streamed {Deltas} deltas in {Stores} stores; first token {FirstTokenMs} ms; masking {MaskMs} ms",
-                        runId, deltaCount, storeCount, firstTokenMs ?? 0d, maskMs);
-                }
-            }
+            },
+            (state, closed) =>
+            {
+                storeCount++;
+                return ClearedHandOff(state) with { Runs = Keep(state.Runs, closed.Run) };
+            });
+
+        if (streamed is not null)
+        {
+            var maskMs = Math.Round(Stopwatch.GetElapsedTime(0, streamed.MaskTicks).TotalMilliseconds, 1);
+            Logger.LogInformation(
+                "Run {RunId} streamed {Deltas} deltas in {Stores} stores; first token {FirstTokenMs} ms; masking {MaskMs} ms",
+                runId, deltaCount, storeCount, firstTokenMs ?? 0d, maskMs);
         }
 
         if (committed)
@@ -1357,14 +1285,22 @@ internal sealed class ConversationNeuron(
             await PublishTurnSettledAsync(runId, seated.AgentId, definition.MemoryScopeKey, squadScopeKey, postCommitUserText, postCommitVisible, postCommitSingleTool);
         }
 
-        if (committed && handoffTarget is not null && handoffText is not null && !IsBlocked)
+        if (committed && handoffTarget is not null && handoffText is not null && !_blocked)
         {
             var nextRunId = Guid.NewGuid().ToString("N");
             var handoffRun = new AgentRun(nextRunId, AgentRunStatus.Running, handoffText, Clock.GetUtcNow())
             {
                 TraceId = TraceContext.Current?.TraceId,
             };
-            await Persist(State with { ActiveRun = handoffRun, Replacing = null });
+            // The turn's scope has ended, so a run can be admitted before this write. The hand-off follows only while this turn's run
+            // is still the latest: it never replaces a run that is active and never follows one that has already answered.
+            if (!await AdmitRun(state => state.Runs is [.., var latest] && latest.RunId == runId
+                ? state with { ActiveRun = handoffRun, Replacing = null }
+                : null))
+            {
+                Logger.LogInformation("Run {RunId} did not hand off to {Agent}: another run started after it.", runId, handoffTarget);
+                return;
+            }
             try
             {
                 await Context.Get<IConversationDriver>(Id).Drive(nextRunId, model, null, handoffTarget, handoffDepth, nextQueue);
@@ -1372,7 +1308,7 @@ internal sealed class ConversationNeuron(
             catch (Exception error)
             {
                 Logger.LogSwallowed(error, "squad handoff dispatch failed");
-                await UndoHandOffAsync(State with { ActiveRun = null, Replacing = null }, nextRunId);
+                await CloseRunOrAbandon(nextRunId, ClearedHandOff);
             }
         }
     }
@@ -1518,13 +1454,28 @@ internal sealed class ConversationNeuron(
             ? Context.Get<IThreadDirectory>(new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey))
             : Context.Get<IThreadDirectory>(new BindingTarget.Offered(brain, new NeuronId(brain, Threads.Type, IThreadDirectory.DefaultKey)));
 
+    // The latest line everyone in the thread may read: what the sidebar shows under its title. An edit shows its new text; a deleted
+    // line gives way to the one before it, and "" (nothing left to show) clears the preview.
+    private string LatestPreview()
+    {
+        for (var at = State.Log.Length - 1; at >= 0; at--)
+        {
+            if (State.Log[at].Entry is Said { Visible: Visibility.Everyone, Deleted: false } said && !string.IsNullOrWhiteSpace(said.Text))
+            {
+                return Threads.PreviewFrom(said.Text) ?? "";
+            }
+        }
+        return "";
+    }
+
     private async Task NudgeDirectoriesAsync(long revision)
     {
+        var preview = LatestPreview();
         if (Context.ClassOf(Threads.Type) is not null)
         {
             try
             {
-                await DirectoryOf(Id.Brain).Changed(Id, revision);
+                await DirectoryOf(Id.Brain).Changed(Id, revision, preview);
             }
             catch (UnauthorizedAccessException refused)
             {
@@ -1556,7 +1507,7 @@ internal sealed class ConversationNeuron(
             {
                 try
                 {
-                    await DirectoryOf(member.Brain).Changed(Id, revision);
+                    await DirectoryOf(member.Brain).Changed(Id, revision, preview);
                 }
                 catch (UnauthorizedAccessException refused)
                 {

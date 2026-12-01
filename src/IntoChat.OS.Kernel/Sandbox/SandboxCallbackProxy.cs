@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Sandbox.Wire;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -237,9 +238,9 @@ internal sealed class SandboxCallbackProxy(
 
         var created = remoteCallbackClientFactory is not null
             ? remoteCallbackClientFactory()
-            : new HttpClient(
-                SandboxCallbackUrlPolicy.CreateRemoteCallbackHandler(options.Value.AllowLoopbackKernelCallback),
-                disposeHandler: true);
+            : Egress.OwnedClient(
+                SandboxCallbackUrlPolicy.Reach(options.Value.AllowLoopbackKernelCallback),
+                services.GetService<EgressHost>() ?? EgressHost.Hosted);
         var prior = Interlocked.CompareExchange(ref _remoteCallbackClient, created, null);
         if (prior is not null)
         {

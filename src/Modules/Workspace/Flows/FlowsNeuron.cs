@@ -166,6 +166,14 @@ internal sealed class FlowsNeuron(
                 : entry with { App = starterApp, Conversation = conversation }, skipHead: true);
         }
         await Context.Get<IFlowStarter>(id).StartFromJson(title, Owner(), parentFlowId, innerJson);
+        // A flow Start returned is listed at once (#840): the index no longer waits for the flow's FlowStarted signal, which
+        // arrives later and folds the same entry (the head is read then).
+        await Fold(id.ToString(), entry => entry.Title.Length > 0 ? entry : entry with
+        {
+            Type = type,
+            Title = title,
+            Status = entry.Status == FlowStatus.Pending ? FlowStatus.Running : entry.Status,
+        }, skipHead: true);
         return id.ToString();
     }
 

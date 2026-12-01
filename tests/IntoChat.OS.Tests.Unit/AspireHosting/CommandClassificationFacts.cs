@@ -8,6 +8,8 @@ public sealed class CommandClassificationFacts
     private static readonly HashSet<string> PersonOnly = new(StringComparer.Ordinal)
     {
         "reset-state",
+        "open-devui",
+        "open-orleans-dashboard",
     };
 
     private static readonly HashSet<string> SafeToRequest = new(StringComparer.Ordinal)

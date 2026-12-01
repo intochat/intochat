@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
@@ -12,7 +13,6 @@ import '../design/keys.dart';
 import '../primitives/button.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
-import '../theme/ui_shadows.dart';
 import '../theme/ui_tokens.dart';
 import '../nodes/action_nodes.dart';
 import '../nodes/feedback_nodes.dart';
@@ -27,6 +27,8 @@ import '../widgets/voice/voice_mode_view.dart';
 import 'conversation_controller.dart';
 import 'model_label.dart';
 import 'model_picker.dart';
+import 'thread_header.dart';
+import '../design/patterns/patterns.dart';
 import 'ui_copyable_message.dart';
 import 'voice_clip_card.dart';
 
@@ -49,7 +51,20 @@ class ConversationView extends StatefulWidget {
     this.talkConversation,
     this.deltas,
     this.readConversation,
+    this.title,
+    this.presence,
+    this.avatarKind,
   });
+
+  /// Who the thread is with, drawn in its header and on a call; null or blank
+  /// draws "Chat".
+  final String? title;
+
+  /// The line under [title] (for example "online").
+  final String? presence;
+
+  /// How the header avatar is drawn: `agent`, `person`, `room` or `squad`.
+  final String? avatarKind;
 
   final ConversationNode node;
   final NodeContext ctx;
@@ -58,7 +73,7 @@ class ConversationView extends StatefulWidget {
   /// the child's parent decided, which the thread's view does not hold).
   final VoidCallback? onErrorAction;
 
-  /// Model choices shown in the composer's model picker popover.
+  /// Model choices shown in the header's model picker.
   final List<ModelChoice>? models;
 
   /// Wire id of the currently selected model for highlighting in the picker.
@@ -79,7 +94,7 @@ class ConversationView extends StatefulWidget {
   final String? conversationKey;
 
   /// Conversation id that can open full-duplex voice mode when [NodeContext.talk]
-  /// is available; null hides the voice-mode button.
+  /// is available; null hides the header's call button.
   final String? talkConversation;
 
   /// Ephemeral `TextDelta` signal payloads (`{id, entry, delta, at}`).
@@ -266,6 +281,37 @@ class _ConversationViewState extends State<ConversationView> {
       widget.ctx.interactive &&
       !_submitting &&
       !_uploadingAttachment;
+
+  // The composer's paperclip: one file from the person's device, uploaded and staged above the field.
+  Future<void> _pickAttachment() async {
+    final uploader = widget.ctx.uploadAttachment;
+    if (uploader == null || _uploadingAttachment) return;
+    final picked = await FilePicker.pickFile();
+    if (picked == null || !mounted) return;
+    setState(() => _uploadingAttachment = true);
+    try {
+      final bytes = await picked.readAsBytes();
+      final uploaded = await uploader(
+        bytes,
+        picked.name,
+        mediaType: mediaTypeForFileName(picked.name),
+      );
+      if (mounted) setState(() => _stagedAttachments.add(uploaded));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not attach: $error')));
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingAttachment = false);
+    }
+  }
+
+  // A held mic: the clip is staged and sent at once, the way a messenger sends a voice note.
+  Future<void> _sendVoiceNote(Uint8List audio, String mimeType) async {
+    await _stageVoiceNoteClip(audio, mimeType);
+    if (mounted && _stagedAttachments.isNotEmpty) await _submit();
+  }
 
   Future<void> _stageVoiceNoteClip(Uint8List audio, String mimeType) async {
     final uploader = widget.ctx.uploadAttachment;
@@ -464,6 +510,7 @@ class _ConversationViewState extends State<ConversationView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildHeader(context),
           Expanded(
             child: hasTimelineEntries
                 ? _buildTimeline(context, messages, error)
@@ -476,14 +523,93 @@ class _ConversationViewState extends State<ConversationView> {
       ),
     );
 
+    // A call with the thread's agent covers the thread; its turns land in it.
+    final call = _conversation.voiceSession;
+    final framed = call == null
+        ? content
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              content,
+              Positioned.fill(
+                child: VoiceModeView(
+                  key: ValueKey('voice-call:${call.conversation}'),
+                  connect: call.connect,
+                  mic: call.mic,
+                  out: call.out,
+                  callTitle: _title,
+                  onClose: _conversation.closeVoiceMode,
+                ),
+              ),
+            ],
+          );
+
     return Focus(
       autofocus: waiting == null,
       onKeyEvent: _handleConversationKey,
       child: LayoutBuilder(
         builder: (context, constraints) => constraints.hasBoundedHeight
-            ? content
-            : SizedBox(height: 460, child: content),
+            ? framed
+            : SizedBox(height: 460, child: framed),
       ),
+    );
+  }
+
+  String get _title {
+    final title = widget.title?.trim();
+    return title == null || title.isEmpty ? 'Chat' : title;
+  }
+
+  String? get _talkConversation {
+    final raw = widget.talkConversation?.trim();
+    return raw != null && raw.isNotEmpty && widget.ctx.talk != null
+        ? raw
+        : null;
+  }
+
+  // The thread header: avatar, name and presence; a call button only where the
+  // thread can be called (Ino), and the model picker behind "…".
+  Widget _buildHeader(BuildContext context) {
+    final composer = widget.node.composer;
+    final models = widget.models ?? const <ModelChoice>[];
+    final talk = _talkConversation;
+    final inCall = _conversation.voiceSession != null;
+    final avatar = parseAvatarKind(widget.avatarKind);
+    return UiThreadHeader(
+      title: _title,
+      leading: threadLeading(avatar, _title),
+      status: widget.presence,
+      statusIcon: presenceIcon(widget.presence),
+      actions: [
+        if (talk != null && widget.ctx.enabled)
+          UiIconBtn(
+            key: const ValueKey('thread-header-call'),
+            icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
+            hint: inCall ? 'End call' : 'Call $_title',
+            onTap: () => _conversation.toggleVoiceMode(talk),
+          ),
+        if (models.isNotEmpty)
+          ModelPickerButton(
+            key: const ValueKey('thread-header-menu'),
+            models: models,
+            activeModelId: widget.activeModelId,
+            activeModelLabel: composer.activeModelLabel,
+            activeProviderIcon: composer.activeProviderIcon,
+            enabled: widget.ctx.interactive,
+            trigger: (context, open) => UiIconBtn(
+              icon: LucideIcons.ellipsis,
+              hint: 'More',
+              active: open,
+              onTap: null,
+            ),
+            onSelect: widget.selectModel == null
+                ? null
+                : (id) => unawaited(_selectModel(widget.selectModel!, id)),
+            onPin: widget.pinModel == null
+                ? null
+                : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+          ),
+      ],
     );
   }
 
@@ -601,19 +727,8 @@ class _ConversationViewState extends State<ConversationView> {
     final canSend =
         _composerEnabled &&
         (_controller.text.trim().isNotEmpty || _stagedAttachments.isNotEmpty);
-    final hasActiveModel =
-        (composer.activeModelLabel != null &&
-            composer.activeModelLabel!.trim().isNotEmpty) ||
-        (composer.activeProviderIcon != null &&
-            composer.activeProviderIcon!.trim().isNotEmpty);
-    final models = widget.models ?? const <ModelChoice>[];
-    final showModelChip = hasActiveModel || models.isNotEmpty;
-    final rawTalkConversation = widget.talkConversation?.trim();
-    final talkConversation =
-        rawTalkConversation != null && rawTalkConversation.isNotEmpty
-        ? rawTalkConversation
-        : null;
-    final showVoiceMode = talkConversation != null && widget.ctx.talk != null;
+    // Calling and the model live in the header; the composer keeps attach, text and mic.
+    final canHoldVoiceNote = widget.ctx.uploadAttachment != null;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
@@ -628,17 +743,6 @@ class _ConversationViewState extends State<ConversationView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_conversation.voiceSession case final voice?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: VoiceModeView(
-                    key: ValueKey('voice-hud:${voice.conversation}'),
-                    connect: voice.connect,
-                    mic: voice.mic,
-                    out: voice.out,
-                    onClose: _conversation.closeVoiceMode,
-                  ),
-                ),
               if (waiting != null && !_chattingAboutWaiting)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 380),
@@ -799,26 +903,28 @@ class _ConversationViewState extends State<ConversationView> {
                           ],
                         ),
                       ),
-                    AnimatedContainer(
-                      duration: UiTokens.of(context).fast,
+                    UiComposerFrame(
+                      focused: focused,
                       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-                      decoration: BoxDecoration(
-                        color: c.surfaceCard,
-                        borderRadius: BorderRadius.circular(
-                          UiTokens.of(context).panel,
-                        ),
-                        border: Border.all(
-                          color: focused ? c.accent : c.borderInput,
-                        ),
-                        boxShadow: [
-                          if (focused)
-                            BoxShadow(color: c.ring, spreadRadius: 3),
-                          ...UiShadows.sm(c),
-                        ],
-                      ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
+                          if (canHoldVoiceNote) ...[
+                            IconButton(
+                              key: const ValueKey('composer-attach'),
+                              tooltip: 'Attach a file',
+                              onPressed:
+                                  _composerEnabled && !_uploadingAttachment
+                                  ? () => unawaited(_pickAttachment())
+                                  : null,
+                              icon: Icon(
+                                LucideIcons.paperclip,
+                                size: 18,
+                                color: c.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                          ],
                           Expanded(
                             child: Focus(
                               onKeyEvent: _handleComposerKey,
@@ -856,33 +962,6 @@ class _ConversationViewState extends State<ConversationView> {
                               ),
                             ),
                           ),
-                          if (showModelChip) ...[
-                            const SizedBox(width: 8),
-                            SizedBox(
-                              height: 34,
-                              child: Center(
-                                child: ModelPickerButton(
-                                  key: const ValueKey('composer-active-model'),
-                                  models: models,
-                                  activeModelId: widget.activeModelId,
-                                  activeModelLabel: composer.activeModelLabel,
-                                  activeProviderIcon:
-                                      composer.activeProviderIcon,
-                                  enabled: widget.ctx.interactive,
-                                  onSelect: widget.selectModel == null
-                                      ? null
-                                      : (id) => unawaited(
-                                          _selectModel(widget.selectModel!, id),
-                                        ),
-                                  onPin: widget.pinModel == null
-                                      ? null
-                                      : (id) => unawaited(
-                                          _selectModel(widget.pinModel!, id),
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
                           if (composer.dictation) ...[
                             const SizedBox(width: 8),
                             UiVoiceInput(
@@ -891,33 +970,24 @@ class _ConversationViewState extends State<ConversationView> {
                               onDraft: _appendDictationDraft,
                             ),
                           ],
-                          if (widget.ctx.uploadAttachment != null) ...[
-                            const SizedBox(width: 4),
+                          const SizedBox(width: 8),
+                          // Messenger composer: the mic stands where Send will be until there is
+                          // something to send; holding it records and sends a voice note.
+                          if (canHoldVoiceNote && !canSend && !_submitting)
                             UiVoiceInput(
                               key: const ValueKey('composer-voice-note'),
                               enabled: _composerEnabled,
-                              label: 'Record a voice-note clip',
-                              onAudio: _stageVoiceNoteClip,
+                              holdToRecord: true,
+                              label: 'Hold to record a voice note',
+                              onAudio: _sendVoiceNote,
+                            )
+                          else
+                            _SendIconButton(
+                              key: const ValueKey('composer-send'),
+                              enabled: canSend,
+                              busy: _submitting,
+                              onTap: _submit,
                             ),
-                          ],
-                          if (showVoiceMode) ...[
-                            const SizedBox(width: 8),
-                            _VoiceModeIconButton(
-                              key: const ValueKey('composer-voice-mode'),
-                              enabled: widget.ctx.enabled,
-                              active: _conversation.voiceSession != null,
-                              onTap: () => _conversation.toggleVoiceMode(
-                                talkConversation,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(width: 8),
-                          _SendIconButton(
-                            key: const ValueKey('composer-send'),
-                            enabled: canSend,
-                            busy: _submitting,
-                            onTap: _submit,
-                          ),
                         ],
                       ),
                     ),
@@ -939,11 +1009,8 @@ class _UserMessageItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = UiColors.of(context);
     final sending =
         parseMessageStatus(message.status) == WireMessageStatus.sending;
-    final bubbleBg = c.bubbleMine;
-    final bubbleFg = c.onBubbleMine;
     final cards = message.cards ?? const <Node>[];
     final attachments = message.attachments ?? const <AttachmentNode>[];
 
@@ -978,35 +1045,9 @@ class _UserMessageItem extends StatelessWidget {
                   if (message.text.isNotEmpty) const SizedBox(height: 8),
                 ],
                 if (message.text.isNotEmpty)
-                  UiCopyableMessage(
-                    copyText: (_) => message.text,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: bubbleBg,
-                        borderRadius: BorderRadius.only(
-                          topLeft: Radius.circular(UiTokens.of(context).bubble),
-                          topRight: Radius.circular(
-                            UiTokens.of(context).bubble,
-                          ),
-                          bottomLeft: Radius.circular(
-                            UiTokens.of(context).bubble,
-                          ),
-                          bottomRight: const Radius.circular(6),
-                        ),
-                      ),
-                      child: Text(
-                        message.text,
-                        style: UiType.textStyle(
-                          14,
-                          color: bubbleFg,
-                          height: 1.5,
-                        ),
-                      ),
-                    ),
+                  UiUserBubble(
+                    key: ValueKey('msg-user-bubble:${message.id}'),
+                    child: Text(message.text),
                   ),
                 if (cards.isNotEmpty) ...[
                   if (message.text.isNotEmpty) const SizedBox(height: 8),
@@ -1081,7 +1122,7 @@ class _OtherHumanMessageItem extends StatelessWidget {
                   child: Text(
                     _initials(displayName),
                     style: UiType.textStyle(
-                      11,
+                      12,
                       weight: FontWeight.w600,
                       color: c.accent,
                     ),
@@ -1170,6 +1211,12 @@ class _AssistantMessageItem extends StatelessWidget {
   final bool reading;
   final ValueChanged<String>? onReadAloud;
 
+  // The provider's mark before the model's name, when the wire names a known one.
+  static Widget? _modelIcon(String? providerIcon, String? label) {
+    final spec = BrandVisuals.tryForIconKey(providerIcon, label: label);
+    return spec == null ? null : IcBrandIcon(spec: spec, size: 13);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = UiColors.of(context);
@@ -1181,11 +1228,6 @@ class _AssistantMessageItem extends StatelessWidget {
         parseMessageStatus(message.status) == WireMessageStatus.running;
     final model = message.model;
     final explicitModelLabel = message.modelLabel;
-    final providerIcon = message.providerIcon;
-    final hasModelInfo =
-        (model != null && model.trim().isNotEmpty) ||
-        (explicitModelLabel != null && explicitModelLabel.trim().isNotEmpty) ||
-        (providerIcon != null && providerIcon.trim().isNotEmpty);
     final rawChipModel =
         (explicitModelLabel != null && explicitModelLabel.trim().isNotEmpty)
         ? explicitModelLabel
@@ -1194,6 +1236,10 @@ class _AssistantMessageItem extends StatelessWidget {
         ? modelLabel(rawChipModel, modelNames)
         : null;
     final retry = message.retry;
+    final regenerate = retry != null && isRegenerateRetryKey(retry.key)
+        ? retry
+        : null;
+    final failedRetry = regenerate == null ? retry : null;
     final sender = message.sender;
     final showRoomAgentBadge =
         sender != null && sender.kind == SenderKind.agent && sender.roomScoped;
@@ -1202,165 +1248,204 @@ class _AssistantMessageItem extends StatelessWidget {
         ? sender.displayName.trim()
         : '@Ino · Room only';
 
+    final modelName = displayModelName(formattedChipLabel);
+    final copyText = text.trim();
     return Align(
       alignment: Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      child: UiAssistantMessage(
+        keepActionsVisible: reading,
+        model: modelName,
+        modelKey: ValueKey('msg-model:${message.id}'),
+        modelIcon: _modelIcon(message.providerIcon, formattedChipLabel),
+        actions: [
+          if (copyText.isNotEmpty && !isRunning)
+            UiMessageAction(
+              key: const Key('ui_copy_message'),
+              icon: LucideIcons.copy,
+              hint: 'Copy',
+              onTap: () =>
+                  unawaited(Clipboard.setData(ClipboardData(text: copyText))),
+            ),
+          if (regenerate != null && regenerate.enabled && ctx.interactive)
+            UiMessageAction(
+              key: ValueKey(regenerate.key),
+              icon: LucideIcons.refreshCw,
+              hint: regenerate.label,
+              onTap: () => unawaited(
+                pressCommand(regenerate.key, regenerate.command, ctx, context),
+              ),
+            ),
+          if (readAloud &&
+              ctx.speak != null &&
+              !isRunning &&
+              copyText.isNotEmpty)
+            UiMessageAction(
+              key: ValueKey('message-read-aloud:${message.id}'),
+              icon: reading ? LucideIcons.square : LucideIcons.volume2,
+              hint: reading ? 'Stop reading' : 'Read aloud',
+              onTap: () => onReadAloud?.call(text),
+            ),
+        ],
+        above: [
+          if (showRoomAgentBadge)
+            UiTag(
+              agentBadgeLabel,
+              key: ValueKey('msg-agent-badge:${message.id}'),
+              tone: UiNodeTone.accent,
+              icon: LucideIcons.sparkles,
+            ),
+          if (activities.isNotEmpty)
+            _ToolsSummary(
+              key: ValueKey('msg-tools:${message.id}'),
+              activities: activities,
+            ),
+        ],
+        body: Column(
+          key: ValueKey('msg-text:${message.id}'),
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (showRoomAgentBadge) ...[
-              Container(
-                key: ValueKey('msg-agent-badge:${message.id}'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.accentTint,
-                  borderRadius: BorderRadius.circular(UiTokens.of(context).xs),
-                  border: Border.all(color: c.accentBorder),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(LucideIcons.sparkles, size: 12, color: c.accent),
-                    const SizedBox(width: 5),
-                    Text(
-                      agentBadgeLabel,
-                      style: UiType.textStyle(
-                        12.0,
-                        weight: FontWeight.w600,
-                        color: c.accent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-            ],
-            if (activities.isNotEmpty) ...[
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final act in activities) _ActivityPill(activity: act),
-                ],
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (text.isNotEmpty || isRunning)
-              UiCopyableMessage(
-                copyText: (_) => text,
-                keepActionsVisible: reading,
-                actions: [
-                  if (readAloud &&
-                      ctx.speak != null &&
-                      !isRunning &&
-                      text.trim().isNotEmpty)
-                    _ReadAloudActionButton(
-                      key: ValueKey('message-read-aloud:${message.id}'),
-                      playing: reading,
-                      onTap: () => onReadAloud?.call(text),
-                    ),
-                ],
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if (text.isNotEmpty)
-                      Flexible(
-                        child: GptMarkdown(
-                          text,
-                          style: UiType.textStyle(
-                            14,
-                            color: c.textBody,
-                            height: 1.6,
-                          ),
-                        ),
-                      ),
-                    if (isRunning) ...[
-                      if (text.isNotEmpty) const SizedBox(width: 8),
-                      WorkingSpinner(size: 14, color: c.working),
-                    ],
-                  ],
-                ),
-              ),
-            if (attachments.isNotEmpty) ...[
-              if (text.isNotEmpty || isRunning) const SizedBox(height: 10),
-              for (var i = 0; i < attachments.length; i++) ...[
-                if (i > 0) const SizedBox(height: 8),
-                parseAttachmentKind(attachments[i].kind) ==
-                        WireAttachmentKind.voiceNote
-                    ? VoiceClipCard(attachment: attachments[i], ctx: ctx)
-                    : AttachmentPreviewCard(
-                        attachment: attachments[i],
-                        ctx: ctx,
-                      ),
-              ],
-            ],
-            if (cards.isNotEmpty) ...[
-              if (text.isNotEmpty || isRunning) const SizedBox(height: 10),
-              for (var i = 0; i < cards.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
-                NodeRenderer.render(cards[i], ctx),
-              ],
-            ],
-            if (message.error case final error?) ...[
-              if (text.isNotEmpty || cards.isNotEmpty)
-                const SizedBox(height: 8),
-              // Why the reply failed; the retry below asks for this turn again.
-              ErrorLineView(
-                key: ValueKey('msg-error:${message.id}'),
-                node: ErrorLineNode(
-                  what: error.what,
-                  detail: error.detail,
-                  action: null,
-                ),
-                ctx: ctx,
-              ),
-            ],
-            if (hasModelInfo || retry != null) ...[
-              const SizedBox(height: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (hasModelInfo)
-                    Flexible(
-                      child: IcBrandChip(
-                        key: ValueKey('msg-model:${message.id}'),
-                        spec: BrandVisuals.fromNode(
-                          label: formattedChipLabel,
-                          iconKey: providerIcon,
-                        ),
-                      ),
-                    ),
-                  if (retry != null) ...[
-                    if (hasModelInfo) const SizedBox(width: 10),
-                    keyedControl(
-                      retry.key,
-                      UiMixButton.preset(
-                        label: retry.label,
-                        style: UiMixButtonStyle.secondary,
-                        iconData: isRegenerateRetryKey(retry.key)
-                            ? LucideIcons.refreshCw
-                            : LucideIcons.rotateCcw,
-                        compact: true,
-                        onPressed: retry.enabled && ctx.interactive
-                            ? () => pressCommand(
-                                retry.key,
-                                retry.command,
-                                ctx,
-                                context,
-                              )
-                            : null,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+            if (text.isNotEmpty)
+              GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
+            if (isRunning) ...[
+              if (text.isNotEmpty) const SizedBox(height: 6),
+              WorkingSpinner(size: 14, color: c.working),
             ],
           ],
         ),
+        below: [
+          for (final a in attachments)
+            parseAttachmentKind(a.kind) == WireAttachmentKind.voiceNote
+                ? VoiceClipCard(attachment: a, ctx: ctx)
+                : AttachmentPreviewCard(attachment: a, ctx: ctx),
+          for (final card in cards) NodeRenderer.render(card, ctx),
+          if (message.error case final error?)
+            // Why the reply failed; the retry below asks for this turn again.
+            ErrorLineView(
+              key: ValueKey('msg-error:${message.id}'),
+              node: ErrorLineNode(
+                what: error.what,
+                detail: error.detail,
+                action: null,
+              ),
+              ctx: ctx,
+            ),
+          if (failedRetry != null)
+            keyedControl(
+              failedRetry.key,
+              UiMixButton.preset(
+                label: failedRetry.label,
+                style: UiMixButtonStyle.secondary,
+                iconData: LucideIcons.rotateCcw,
+                compact: true,
+                onPressed: failedRetry.enabled && ctx.interactive
+                    ? () => pressCommand(
+                        failedRetry.key,
+                        failedRetry.command,
+                        ctx,
+                        context,
+                      )
+                    : null,
+              ),
+            ),
+        ],
       ),
+    );
+  }
+}
+
+/// A reply's tool calls folded to one "Used N tools" line; a tap lists them.
+/// While a tool still runs, the line shows it running.
+class _ToolsSummary extends StatefulWidget {
+  const _ToolsSummary({super.key, required this.activities});
+
+  final List<ActivityNode> activities;
+
+  @override
+  State<_ToolsSummary> createState() => _ToolsSummaryState();
+}
+
+class _ToolsSummaryState extends State<_ToolsSummary> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = UiColors.of(context);
+    final activities = widget.activities;
+    final running = activities.any(
+      (a) => parseActivityStatus(a.status) == WireActivityStatus.running,
+    );
+    final failed = activities.any(
+      (a) => parseActivityStatus(a.status) == WireActivityStatus.failed,
+    );
+    final count = activities.length;
+    final label = running
+        ? 'Using ${count == 1 ? '1 tool' : '$count tools'}…'
+        : 'Used ${count == 1 ? '1 tool' : '$count tools'}';
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          button: true,
+          expanded: _open,
+          label: label,
+          child: InkWell(
+            key: const ValueKey('msg-tools-toggle'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _open = !_open),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: c.surfaceSunk,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (running)
+                    WorkingSpinner(size: 11, color: c.working)
+                  else
+                    Icon(
+                      failed ? LucideIcons.circleAlert : LucideIcons.wrench,
+                      size: 12,
+                      color: failed ? c.error : c.textMuted,
+                    ),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: UiType.textStyle(
+                      12,
+                      weight: FontWeight.w500,
+                      color: c.textBody,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _open ? LucideIcons.chevronDown : LucideIcons.chevronRight,
+                    size: 12,
+                    color: c.textSubtle,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_open || running) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final act in activities)
+                if (_open ||
+                    parseActivityStatus(act.status) ==
+                        WireActivityStatus.running)
+                  _ActivityPill(activity: act),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1561,103 +1646,6 @@ class _StopHintBar extends StatelessWidget {
                   ),
                 ),
               ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReadAloudActionButton extends StatelessWidget {
-  const _ReadAloudActionButton({
-    super.key,
-    required this.playing,
-    required this.onTap,
-  });
-
-  final bool playing;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      container: true,
-      button: true,
-      label: playing ? 'Stop reading aloud' : 'Read aloud',
-      child: Material(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.92),
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Tooltip(
-            message: playing ? 'Stop reading' : 'Read aloud',
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(
-                playing ? LucideIcons.square : LucideIcons.volume2,
-                size: 14,
-                color: playing ? colors.primary : colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VoiceModeIconButton extends StatelessWidget {
-  const _VoiceModeIconButton({
-    super.key,
-    required this.enabled,
-    required this.onTap,
-    this.active = false,
-  });
-
-  final bool enabled;
-  final bool active;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = UiColors.of(context);
-    return Semantics(
-      container: true,
-      button: true,
-      enabled: enabled,
-      toggled: active,
-      label: active ? 'Close voice mode' : 'Voice mode',
-      child: Tooltip(
-        message: active ? 'Close voice mode' : 'Voice mode',
-        child: MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-          child: GestureDetector(
-            onTap: enabled ? onTap : null,
-            child: AnimatedContainer(
-              duration: UiTokens.of(context).fast,
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: active ? c.accentTint : c.surfaceSunk,
-                borderRadius: BorderRadius.circular(
-                  UiTokens.of(context).button,
-                ),
-                border: Border.all(
-                  color: active ? c.accentBorder : c.borderHairline,
-                ),
-              ),
-              child: Center(
-                child: Icon(
-                  LucideIcons.audioLines,
-                  size: 16,
-                  color: active
-                      ? c.accent
-                      : (enabled ? c.textStrong : c.textSubtle),
-                ),
-              ),
             ),
           ),
         ),

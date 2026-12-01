@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Tests;
 using System.Text;
 using System.Text.Json;
@@ -12,6 +13,7 @@ using IntoChat.OS.Modules.Tools;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 
@@ -27,7 +29,11 @@ public sealed class McpPolicyFacts
     private static Task<(TestOS Os, IMcpToolConnection Neuron, string Brain)> CreateHarnessAsync(Uri endpoint)
     {
         var brain = Guid.NewGuid().ToString("N");
-        var os = TestOS.Local().Register(typeof(McpModule).Assembly);
+        // The fake MCP server is on loopback, so the kernel is one on the person's own machine.
+        var services = new ServiceCollection()
+            .AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine))
+            .BuildServiceProvider();
+        var os = TestOS.Local(o => o.Services = services).Register(typeof(McpModule).Assembly);
         var id = IMcpToolConnection.NeuronIdOf(new BrainId(brain), Guid.NewGuid().ToString("N"));
         var tool = new ToolDescriptor("echo", "Echo", "", "{\"type\":\"object\"}", false);
         os.SeedStoredState(

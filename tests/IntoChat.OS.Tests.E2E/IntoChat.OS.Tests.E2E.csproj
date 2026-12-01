@@ -29,5 +29,6 @@
     <ProjectReference Include="../../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS.Tests.Support/IntoChat.OS.Tests.Support.csproj" />
+    <ProjectReference Include="../../src/IntoChat.OS.Cli/IntoChat.OS.Cli.csproj" />
   </ItemGroup>
 </Project>

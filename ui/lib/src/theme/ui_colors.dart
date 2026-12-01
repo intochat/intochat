@@ -12,6 +12,9 @@ import 'ui_tokens.dart';
 /// (`fluent-acrylic`, `spatial-glass`, `cyber-synaptic`, `warm-paper`,
 /// `fluent-warm-mica`, `linear-carbon`, `nordic-tactical`).
 final class UiColors extends ThemeExtension<UiColors> {
+  /// Nothing drawn: the fill of a row that is neither hovered nor selected.
+  static const transparent = Color(0x00000000);
+
   const UiColors({
     required this.page,
     required this.elevated,

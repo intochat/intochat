@@ -144,6 +144,34 @@ jobs:
             "$RUNNER_TEMP/gitleaks-bin/gitleaks" git . --redact --verbose --config .gitleaks.toml --baseline-path .gitleaks-baseline.json
           fi
 
+      # #642: a contract file moved inside IntoChat.OS.Contracts or into a context's Contracts folder keeps its content byte for byte (namespaces and attributes are
+      # wire identity). Every commit is checked on its own, so a move and an edit go in separate commits. It runs on pull requests
+      # only: a squash merge folds a PR's move commits and edit commits into one commit on master, which this check would refuse.
+      - name: Moved contract files have zero content edits
+        if: github.event_name == 'pull_request'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_SHA" ]; then
+            range="$BASE_SHA..HEAD"
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            range="$BEFORE_SHA..HEAD"
+          else
+            range="HEAD~1..HEAD"
+          fi
+          status=0
+          for commit in $(git rev-list --no-merges "$range"); do
+            edited=$(git diff-tree -r -M --no-commit-id --name-status --diff-filter=R "$commit" -- src/IntoChat.OS.Contracts 'src/Modules/*/Contracts/**' | awk '$1 != "R100"')
+            if [ -n "$edited" ]; then
+              echo "::error::$commit moves contract files and edits them in the same commit:"
+              echo "$edited"
+              status=1
+            fi
+          done
+          exit $status
+
       - if: needs.changes.outputs.dotnet == 'true'
         uses: actions/setup-dotnet@v6
         with:

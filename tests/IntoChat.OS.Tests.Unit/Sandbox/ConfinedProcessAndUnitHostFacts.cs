@@ -663,9 +663,10 @@ public sealed class ConfinedProcessAndUnitHostFacts
         var ct = TestContext.Current.CancellationToken;
 
         // Public-only handler refuses DNS rebinding to 169.254.169.254, 10.0.0.1, or 127.0.0.1.
-        using var publicHandler = SandboxCallbackUrlPolicy.CreateRemoteCallbackHandler(
-            allowLoopback: false,
-            resolver: static (_, _) => Task.FromResult(new[]
+        using var publicHandler = Egress.Handler(
+            SandboxCallbackUrlPolicy.Reach(allowLoopback: false),
+            EgressHost.OwnMachine,
+            static (_, _) => Task.FromResult(new[]
             {
                 IPAddress.Parse("169.254.169.254"),
                 IPAddress.Parse("127.0.0.1"),
@@ -679,9 +680,10 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.IsType<HostNotAllowedException>(publicEx.InnerException);
 
         // Even with allowLoopback=true, DNS rebinding to link-local metadata / RFC1918 is refused.
-        using var loopbackHandler = SandboxCallbackUrlPolicy.CreateRemoteCallbackHandler(
-            allowLoopback: true,
-            resolver: static (_, _) => Task.FromResult(new[]
+        using var loopbackHandler = Egress.Handler(
+            SandboxCallbackUrlPolicy.Reach(allowLoopback: true),
+            EgressHost.OwnMachine,
+            static (_, _) => Task.FromResult(new[]
             {
                 IPAddress.Parse("169.254.169.254"),
                 IPAddress.Parse("192.168.1.10"),

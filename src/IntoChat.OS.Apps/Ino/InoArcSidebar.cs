@@ -36,20 +36,17 @@ public static class InoArcSidebar
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(shelf);
 
+        // A flush column (DESIGN.md Ino sidebar): icon actions on top, 32 px thread rows under UPPERCASE labels.
         var items = new List<Node>
         {
             HStack(Space.Xs)[
-                GhostButton("Hide", "panel-left-close")
-                    .Small()
+                FlexSpacer(),
+                IconButton("panel-left-close", "Hide sidebar")
                     .Key(SidebarToggleKey)
-                    .Sends(new InoToggleSidebar())
-                    .ToNode(),
-                PrimaryButton("+ New", Icons.Plus)
-                    .Small()
-                    .Style(OsMixStyles.PrimaryButton(small: true))
+                    .Sends(new InoToggleSidebar()),
+                IconButton("square-pen", "New")
                     .Key(NewSplitMenuKey)
                     .Sends(new InoToggleNewMenu())
-                    .ToNode()
             ],
         };
 
@@ -58,153 +55,91 @@ public static class InoArcSidebar
             items.Add(RenderNewSplitMenu());
         }
 
-        // 1. Favourites 4-tile grid (@Ino / top Bots / close Friends)
-        items.Add(RenderFavouritesGrid(shelf, currentId));
+        // 1. @Ino, pinned first: the one thread with the OS agent.
+        items.Add(RenderInoRow(shelf, currentId));
 
-        // 2. Pinned (non-foldered pinned threads)
+        // 2. Friends & rooms, newest first: always shown, so adding a friend is one tap away.
+        var peopleAndRooms = shelf.Entries
+            .Where(static e => e.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom && string.IsNullOrWhiteSpace(e.Folder))
+            .OrderByDescending(static e => e.UpdatedAt)
+            .ToArray();
+        Node[] friends = peopleAndRooms.Length == 0
+            ? [MutedText(IsGuestBrain(hostBrainId)
+                ? "Friends live on a saved brain. Save yours to add friends."
+                : "Share your friend code to start a chat.").ToNode()]
+            : [.. peopleAndRooms.Select(room => RenderThreadRow(room, currentId, "room"))];
+        items.Add(SettingsSection("friends", FriendsSectionTitle, friends, trailing: RenderFriendsAction(hostBrainId), flat: true));
+
+        // 3. Other pinned threads (agents and squads; people and rooms are listed above).
         var pinnedLoose = shelf.Pinned
-            .Where(static e => string.IsNullOrWhiteSpace(e.Folder) && !e.IsFavourite)
+            .Where(static e => string.IsNullOrWhiteSpace(e.Folder) && e.Kind is not (ThreadKind.DirectPerson or ThreadKind.SharedRoom))
             .ToArray();
         if (pinnedLoose.Length > 0)
         {
-            items.Add(MutedText("Pinned"));
-            foreach (var entry in pinnedLoose)
-            {
-                items.Add(RenderThreadRow(entry, currentId, "pinned"));
-            }
+            items.Add(SettingsSection("pinned", "Pinned", [.. pinnedLoose.Select(entry => RenderThreadRow(entry, currentId, "pinned"))], flat: true));
         }
 
-        // 3. Squads & Projects folders
+        // 4. Squads & projects.
         var folderedEntries = shelf.Entries
             .Where(static e => !string.IsNullOrWhiteSpace(e.Folder))
             .GroupBy(static e => e.Folder!, StringComparer.Ordinal)
             .OrderBy(static g => g.Key, StringComparer.Ordinal)
             .ToArray();
         var unfolderedSquads = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.Squad && string.IsNullOrWhiteSpace(e.Folder) && !e.IsFavourite && !e.IsPinned)
+            .Where(static e => e.Kind == ThreadKind.Squad && string.IsNullOrWhiteSpace(e.Folder) && !e.IsPinned)
             .ToArray();
-
-        if (folderedEntries.Length > 0 || unfolderedSquads.Length > 0)
+        foreach (var group in folderedEntries)
         {
-            items.Add(MutedText("Squads & Projects"));
-            foreach (var group in folderedEntries)
-            {
-                items.Add(HStack(Space.Xs)[
-                    Text(group.Key).Strong(),
-                    MutedText($"{group.Count()}")
-                ]);
-                foreach (var entry in group)
-                {
-                    items.Add(RenderThreadRow(entry, currentId, "folder"));
-                }
-            }
-
-            foreach (var squad in unfolderedSquads)
-            {
-                items.Add(RenderThreadRow(squad, currentId, "squad"));
-            }
+            items.Add(SettingsSection($"folder-{group.Key}", group.Key, [.. group.Select(entry => RenderThreadRow(entry, currentId, "folder"))],
+                trailing: Text($"{group.Count()}").Muted().Tabular(), flat: true));
+        }
+        if (unfolderedSquads.Length > 0)
+        {
+            items.Add(SettingsSection("squads", "Squads", [.. unfolderedSquads.Select(squad => RenderThreadRow(squad, currentId, "squad"))], flat: true));
         }
 
-        // 4. Friends & Rooms (CrossBrainShared DMs & Rooms): always shown, so adding a friend is one tap away.
-        var peopleAndRooms = shelf.Entries
-            .Where(static e => e.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom && !e.IsFavourite && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
-            .ToArray();
-        items.Add(RenderFriendsHeader(hostBrainId));
-        if (peopleAndRooms.Length == 0)
-        {
-            items.Add(MutedText(IsGuestBrain(hostBrainId)
-                ? "Friends live on a saved brain. Save yours to add friends and start encrypted DMs."
-                : "No friends or rooms yet. Share your friend code or redeem one to start a DM."));
-        }
-        foreach (var room in peopleAndRooms)
-        {
-            items.Add(RenderThreadRow(room, currentId, "room"));
-        }
-
-        items.Add(Divider());
-
-        // 5. Today (unpinned DirectAssistant sessions + Clear)
+        // 5. Today.
         var today = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsFavourite && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder))
+            .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder)
+                && !string.Equals(e.Id, "main", StringComparison.Ordinal))
             .ToArray();
-        items.Add(HStack(Space.Xs)[
-            MutedText("Today"),
-            today.Length > 0
-                ? GhostButton("Clear")
-                    .Small()
-                    .Key(ClearTodayKey)
-                    .Sends(new InoClearToday())
-                    .ToNode()
-                : null
-        ]);
-        if (today.Length == 0)
-        {
-            items.Add(MutedText("No open chats today."));
-        }
-        else
-        {
-            foreach (var entry in today.Take(20))
-            {
-                items.Add(RenderThreadRow(entry, currentId, "today"));
-            }
-        }
+        Node[] todayRows = today.Length == 0
+            ? [MutedText("No other chats today.").ToNode()]
+            : [.. today.Take(20).Select(entry => RenderThreadRow(entry, currentId, "today"))];
+        // Clear archives today's sessions but spares favourites, so it shows only when it has something to archive.
+        items.Add(SettingsSection("today", "Today", todayRows,
+            trailing: today.Any(static e => !e.IsFavourite) ? GhostButton("Clear").Small().Key(ClearTodayKey).Sends(new InoClearToday()).ToNode() : null,
+            flat: true));
 
-        items.Add(Divider());
-
-        // 6. History footer
+        // 6. History.
         var archivedCount = archived?.Total ?? 0;
-        items.Add(NavItem(
-            HistoryToggleKey,
-            archivedCount > 0 ? $"History ({archivedCount})" : "History",
-            "archive",
-            "toggle-history",
-            selected: s.HistoryOpen,
-            badge: archivedCount > 0 ? archivedCount.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
-            command: Sends(new InoToggleHistory())));
-
+        var history = new List<Node>
+        {
+            ThreadRow(HistoryToggleKey, "History", "archive", Sends(new InoToggleHistory()), active: s.HistoryOpen,
+                unread: 0, preview: archivedCount > 0 ? $"{archivedCount} archived" : null),
+        };
         if (s.HistoryOpen && archived is { Entries.Length: > 0 })
         {
             foreach (var entry in archived.Entries.Take(12))
             {
-                items.Add(HStack(Space.Xs)[
-                    MutedText(DisplayTitle(entry)),
-                    GhostButton("Restore", "rotate-ccw")
-                        .Small()
-                        .Key($"ino:restore:{entry.Id}")
-                        .Sends(new InoRestoreThread(entry.Id))
-                        .ToNode()
-                ]);
+                history.Add(SettingRow($"ino:archived:{entry.Id}", DisplayTitle(entry),
+                    control: GhostButton("Restore", "rotate-ccw").Key($"ino:restore:{entry.Id}").Small().Sends(new InoRestoreThread(entry.Id))));
             }
         }
+        items.Add(SettingsSection("history", "Earlier", [.. history], flat: true));
 
-        return Surface(SurfaceKind.Acrylic)
-            .Style(Mix.Style()
-                .Tone(UiTone.Subtle)
-                .Padding(10)
-                .Radius(14))[
-            VStack(Space.Xs, [.. items])
-        ];
+        return new Column([.. items]) { Gap = 2, Padding = 10 };
     }
-
     internal static bool IsGuestBrain(string? hostBrainId) => GuestSurface.IsGuestPrincipal(hostBrainId?.Trim());
 
     // A guest brain has no cross-brain identity: its one action is saving the brain; otherwise friends live in Settings > Team.
-    private static Node RenderFriendsHeader(string? hostBrainId) =>
-        HStack(Space.Xs)[
-            MutedText(FriendsSectionTitle),
-            IsGuestBrain(hostBrainId)
-                ? GhostButton("Save Brain to add friends", "save")
-                    .Small()
-                    .Key(SaveBrainForFriendsKey)
-                    .WithIntent(IntentKind.OpenWindow, "os://window/save-brain")
-                    .ToNode()
-                : GhostButton("+ Add Friend", "user-plus")
-                    .Small()
-                    .Key(AddFriendKey)
-                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("settings", "friends").Arg)
-                    .ToNode()
-        ];
-
+    private static Node RenderFriendsAction(string? hostBrainId) => IsGuestBrain(hostBrainId)
+        ? IconButton("save", "Save your brain to add friends")
+            .Key(SaveBrainForFriendsKey)
+            .WithIntent(IntentKind.OpenWindow, "os://window/save-brain")
+        : IconButton("user-plus", "Add a friend")
+            .Key(AddFriendKey)
+            .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("settings", "friends").Arg);
     private static Node RenderNewSplitMenu() =>
         Surface(SurfaceKind.Elevated)
             .Style(Mix.Style().Tone(UiTone.Elevated).Padding(8).Radius(12))[
@@ -242,56 +177,34 @@ public static class InoArcSidebar
             ]
         ];
 
-    private static Node RenderFavouritesGrid(ThreadShelf shelf, string currentId)
+    public const string InoRowKey = "ino:pinned-ino";
+
+    // @Ino, pinned first, with its latest line.
+    private static Node RenderInoRow(ThreadShelf shelf, string currentId)
     {
-        var favs = shelf.Favourites.Take(4).ToList();
-        var tiles = new List<Node>(4);
-        foreach (var fav in favs)
-        {
-            var isCurrent = string.Equals(fav.Id, currentId, StringComparison.Ordinal);
-            var tileLabel = CompactTileLabel(DisplayTitle(fav));
-            tiles.Add((isCurrent ? PrimaryButton(tileLabel, IconFor(fav)) : Button(tileLabel, IconFor(fav)))
-                .Small()
-                .Key($"fav-{fav.Id}")
-                .Style(OsMixStyles.FilterPill(selected: isCurrent))
-                .Sends(new InoSwitchConversation(fav.Id))
-                .ToNode());
-        }
-
-        if (tiles.Count == 0)
-        {
-            tiles.Add(Button("@Ino", Icons.Sparkles)
-                .Small()
-                .Key("fav-ino-default")
-                .Style(OsMixStyles.FilterPill(selected: string.Equals(currentId, "main", StringComparison.Ordinal)))
-                .Sends(new InoSwitchConversation("main"))
-                .ToNode());
-        }
-
-        return VStack(Space.Xxs)[
-            MutedText("Favourites"),
-            new Grid(2, [.. tiles], Gap: 6)
-        ];
+        const string main = "main";
+        var entry = shelf.Entries.Concat(shelf.Pinned).Concat(shelf.Favourites)
+            .FirstOrDefault(static e => string.Equals(e.Id, main, StringComparison.Ordinal));
+        return ThreadRow(
+            InoRowKey,
+            "Ino",
+            "messages-square",
+            Sends(new InoSwitchConversation(main)),
+            preview: entry?.Preview,
+            active: string.Equals(currentId, main, StringComparison.Ordinal),
+            unread: entry?.UnreadCount ?? 0,
+            pinned: true);
     }
 
-    private static Node RenderThreadRow(ThreadEntry entry, string currentId, string section)
-    {
-        var isCurrent = string.Equals(entry.Id, currentId, StringComparison.Ordinal);
-        var badge = entry.UnreadCount > 0
-            ? entry.UnreadCount.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : isCurrent
-                ? "Current"
-                : null;
-        return NavItem(
-            $"session-{section}-{entry.Id}",
-            DisplayTitle(entry),
-            IconFor(entry),
-            "switch-conversation",
-            selected: isCurrent,
-            badge: badge,
-            command: Sends(new InoSwitchConversation(entry.Id)));
-    }
-
+    private static Node RenderThreadRow(ThreadEntry entry, string currentId, string section) => ThreadRow(
+        $"session-{section}-{entry.Id}",
+        DisplayTitle(entry),
+        IconFor(entry),
+        Sends(new InoSwitchConversation(entry.Id)),
+        preview: entry.Preview,
+        active: string.Equals(entry.Id, currentId, StringComparison.Ordinal),
+        unread: entry.UnreadCount,
+        pinned: entry.IsPinned);
     public static Node RenderTrustHeader(InoAppState s, ConversationView? view)
         => RenderTrustHeader(s, view is not null ? InoConversationHeader.FromView(view) : s.ActiveThreadHeader);
 
@@ -310,28 +223,16 @@ public static class InoArcSidebar
         }
 
         var isShared = header is { TrustPosture: ThreadTrustPosture.CrossBrainShared };
-        var isSquad = header is { Kind: ThreadKind.Squad };
-
         if (isShared)
         {
-            items.Add(StatusPill(StatusKind.Done, "CrossBrainShared · E2EE"));
-            items.Add(StatusPill(StatusKind.Idle, SharedRoomAgentPolicy.DefaultRoomDisplayName));
+            items.Add(StatusWord(StatusKind.Done, "End-to-end encrypted"));
             var pinnedCount = header?.PinnedScreens?.Length ?? 0;
-            items.Add(Button(pinnedCount > 0 ? $"Pinned Apps ({pinnedCount})" : "Pinned Apps", "pin")
+            items.Add(GhostButton(pinnedCount > 0 ? $"Pinned apps ({pinnedCount})" : "Pinned apps", "pin")
                 .Small()
                 .Key(OpenPinnedAppsKey)
                 .Sends(new InoOpenPinnedApps())
                 .ToNode());
         }
-        else if (isSquad)
-        {
-            items.Add(StatusPill(StatusKind.Done, "OwnerTrusted · Squad"));
-        }
-        else
-        {
-            items.Add(StatusPill(StatusKind.Idle, "OwnerTrusted · Private"));
-        }
-
         return HStack(Space.Xs, [.. items]);
     }
 
@@ -393,8 +294,6 @@ public static class InoArcSidebar
             ? $"Chat · {entry.Id[..Math.Min(8, entry.Id.Length)]}"
             : entry.Title.Trim();
 
-    private static string CompactTileLabel(string title)
-        => title.Length <= 14 ? title : title[..13] + "…";
 
     private static string IconFor(ThreadEntry entry) => entry.Kind switch
     {

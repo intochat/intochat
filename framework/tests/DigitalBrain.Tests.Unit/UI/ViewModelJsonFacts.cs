@@ -11,7 +11,7 @@ public sealed class ViewModelJsonFacts
 {
     private static readonly string[] ActionMembers = ["Command", "Intent", "Resolve", "OnSubmit"];
 
-    private static readonly Type[] ActionCarriers = [typeof(Button), typeof(IconButton), typeof(InfoBar), typeof(Field), typeof(ApprovalCardNode), typeof(AppTileNode), typeof(NavItemNode), typeof(ComposerNode), typeof(ModelSelectNode)];
+    private static readonly Type[] ActionCarriers = [typeof(Button), typeof(IconButton), typeof(InfoBar), typeof(Field), typeof(ApprovalCardNode), typeof(AppTileNode), typeof(NavItemNode), typeof(ComposerNode), typeof(ModelSelectNode), typeof(SettingsPageNode), typeof(ThreadRowNode)];
 
     // Data nodes whose pick sends a command with the picked item (a point's label, a row's first cell, an edge's key) as its value:
     // the command is a member of the node, not found by a key.
@@ -123,6 +123,20 @@ public sealed class ViewModelJsonFacts
         Assert.NotNull(bar);
         Assert.Equal(new Command(".", "dismissed"), ViewNodes.CommandOf(bar.Value));
         Assert.Equal("paused", bar.Value.GetProperty("automationName").GetString());
+    }
+
+    [Fact]
+    public void A_status_word_is_a_badge_drawn_as_a_word()
+    {
+        var options = RuntimeProtocol.OptionsFor(typeof(View));
+        var word = JsonSerializer.SerializeToElement<Node>(new Badge("Connected", "done") { Word = true }, options);
+        var pill = JsonSerializer.SerializeToElement<Node>(new Badge("Staging"), options);
+
+        Assert.Equal("badge", word.GetProperty("kind").GetString());
+        Assert.True(word.GetProperty("word").GetBoolean());
+        Assert.False(pill.TryGetProperty("word", out _));
+        Assert.Equal(new Badge("Connected", "done") { Word = true }, JsonSerializer.Deserialize<Node>(word.GetRawText(), options));
+        Assert.DoesNotContain("statusWord", ViewNodeAttribute.DiscoverAll().Keys);
     }
 
     [Fact]

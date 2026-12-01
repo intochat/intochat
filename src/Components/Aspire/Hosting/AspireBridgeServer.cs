@@ -19,6 +19,7 @@ internal sealed class AspireBridgeServer(
     ResourceNotificationService notifications,
     ResourceCommandService commands,
     ResourceLoggerService loggers,
+    AspireBridgeSecrets secrets,
     ILogger<AspireBridgeServer>? logger = null)
     : BackgroundService
 {
@@ -27,8 +28,13 @@ internal sealed class AspireBridgeServer(
     private readonly ConcurrentDictionary<string, BridgeSnapshot> _latest = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Guid, Channel<BridgeSnapshot>> _subscribers = new();
 
+    // Fails closed: without the AppHost's secrets the bridge is never constructed, and if a secret source cannot be read it does
+    // not start (or drops that kernel's session) rather than send an unmasked line.
+    private readonly AspireBridgeSecrets _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        _secrets.Resolve();
         TryDeleteSocket(endpoint.SocketPath);
 
         using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -99,6 +105,8 @@ internal sealed class AspireBridgeServer(
         {
             try
             {
+                // A token may appear after the bridge started (a token file written later): read the sources again.
+                _secrets.Resolve();
                 await using var stream = new NetworkStream(client, ownsSocket: false);
                 using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
                 await using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
@@ -123,12 +131,12 @@ internal sealed class AspireBridgeServer(
 
                     case "command":
                         var cmdReply = await RunCommandAsync(call.InstanceId ?? "", call.Command ?? "", ct).ConfigureAwait(false);
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(cmdReply, JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                        await SendAsync(writer, cmdReply, ct).ConfigureAwait(false);
                         break;
 
                     case "console":
                         var lines = await ReadConsoleTailAsync(call.InstanceId ?? "", call.Tail, ct).ConfigureAwait(false);
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(new BridgeConsoleReply(lines), JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                        await SendAsync(writer, new BridgeConsoleReply(lines), ct).ConfigureAwait(false);
                         break;
                 }
             }
@@ -153,12 +161,12 @@ internal sealed class AspireBridgeServer(
         {
             foreach (var snapshot in _latest.Values)
             {
-                await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                await SendAsync(writer, snapshot, ct).ConfigureAwait(false);
             }
 
             await foreach (var snapshot in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                await writer.WriteLineAsync(JsonSerializer.Serialize(snapshot, JsonOptions).AsMemory(), ct).ConfigureAwait(false);
+                await SendAsync(writer, snapshot, ct).ConfigureAwait(false);
             }
         }
         finally
@@ -166,6 +174,13 @@ internal sealed class AspireBridgeServer(
             _subscribers.TryRemove(id, out _);
             channel.Writer.TryComplete();
         }
+    }
+
+    // The only write to the socket: every reply leaves as JSON with each literal secret this AppHost holds replaced.
+    private Task SendAsync<T>(StreamWriter writer, T reply, CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(reply, JsonOptions);
+        return writer.WriteLineAsync(_secrets.Mask(json).AsMemory(), ct);
     }
 
     private async Task<BridgeCommandReply> RunCommandAsync(string instanceId, string commandName, CancellationToken ct)
@@ -180,17 +195,18 @@ internal sealed class AspireBridgeServer(
             var result = await commands.ExecuteCommandAsync(instanceId, commandName, ct).ConfigureAwait(false);
             return result.Success
                 ? new BridgeCommandReply(true)
-                : new BridgeCommandReply(false, result.Message ?? "Command failed.");
+                : AspireRedaction.Reply(new BridgeCommandReply(false, result.Message ?? "Command failed."));
         }
 #pragma warning disable CA1031
         catch (Exception error)
 #pragma warning restore CA1031
         {
             logger?.LogWarning(error, "Aspire bridge command '{Command}' failed for '{InstanceId}'.", commandName, instanceId);
-            return new BridgeCommandReply(false, error.Message);
+            return AspireRedaction.Reply(new BridgeCommandReply(false, error.Message));
         }
     }
 
+    // A console line is redacted before it leaves the AppHost: DCP's "Starting process" line echoes a resource's arguments.
     private async Task<string[]> ReadConsoleTailAsync(string instanceId, int tail, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(instanceId))
@@ -206,7 +222,7 @@ internal sealed class AspireBridgeServer(
             {
                 foreach (var entry in batch)
                 {
-                    queue.Enqueue(entry.Content);
+                    queue.Enqueue(AspireRedaction.Text(entry.Content) ?? string.Empty);
                     if (queue.Count > count)
                     {
                         queue.Dequeue();

@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -13,8 +12,13 @@ namespace IntoChat.OS.Modules.Mcp;
 
 // Owns one cached MCP HTTP streaming session: SSRF endpoint validation, header assembly, retry-once recovery,
 // tool descriptor mapping, AllowedTools enforcement, 128 KB result truncation, and client disposal.
-internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) : IAsyncDisposable
+// A person names the MCP server, so the kernel's own request must not reach its network: every session sends through the
+// loopback-allowed egress client (McpModule), which follows no redirect, uses no proxy and vets every connection at connect
+// time. Loopback only when the kernel runs on the person's own machine; a session built without the container gets a public one.
+internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposable
 {
+    internal const string HttpClientName = "IntoChat.OS.Modules.Mcp";
+    internal static readonly EgressPolicy Reach = EgressPolicy.LoopbackAllowed;
     internal const int MaxText = 128 * 1024;
     private static readonly TimeSpan CallBudget = TimeSpan.FromMinutes(5);
     // The SDK's source-generated contracts, so the wire reads below stay trim- and AOT-safe.
@@ -38,22 +42,8 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
         return endpoint;
     }
 
-    public static bool IsAllowedEndpoint(Uri endpoint)
-    {
-        if (endpoint.Scheme is not ("http" or "https")
-            || !string.IsNullOrEmpty(endpoint.UserInfo)
-            || string.IsNullOrWhiteSpace(endpoint.Host))
-        {
-            return false;
-        }
-
-        if (IPAddress.TryParse(endpoint.DnsSafeHost, out var ip) && !HttpHosts.IsPublicOrLoopback(ip))
-        {
-            return false;
-        }
-
-        return true;
-    }
+    // The shared outbound-endpoint rule; MCP servers may still be plain http on a public host.
+    public static bool IsAllowedEndpoint(Uri endpoint) => HttpHosts.IsAllowedEndpoint(endpoint, requireHttps: false);
 
     public static Dictionary<string, string>? BuildHeaders(string? headerName, string? headerPrefix, string? token)
     {
@@ -115,26 +105,25 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
             AdditionalHeaders = headers,
         };
 
-        var transport = httpHandler is not null
-            ? new HttpClientTransport(transportOptions, new HttpClient(httpHandler, disposeHandler: false), ownsHttpClient: true)
-            : new HttpClientTransport(transportOptions);
-
-        return await McpClient.CreateAsync(transport, cancellationToken: ct).ConfigureAwait(false);
+        // Never the SDK's default handler: that one follows redirects and connects to whatever the host name resolves to.
+        var http = (egress ?? Egress.PublicOnly).Client(HttpClientName);
+        var client = new HttpClientTransport(transportOptions, http, ownsHttpClient: true);
+        return await McpClient.CreateAsync(client, cancellationToken: ct).ConfigureAwait(false);
     }
 
     public async Task<ToolDescriptor[]> ListToolsAsync(
         Uri endpoint,
         Func<Uri, CancellationToken, Task<McpClient>> createClient,
-        string[]? allowedTools,
         CancellationToken ct)
     {
+        // Every tool the server offers: the allow list filters what agents see and run, not what the connection knows.
         var tools = await RunWithSessionAsync(
             endpoint,
             createClient,
             async (client, token) => Describe(await client.ListToolsAsync(cancellationToken: token).ConfigureAwait(false)),
             ct).ConfigureAwait(false);
 
-        return FilterAllowedTools(tools, allowedTools);
+        return tools;
     }
 
     public async Task<ToolResult> CallToolAsync(
@@ -157,14 +146,12 @@ internal sealed class McpClientSession(HttpMessageHandler? httpHandler = null) :
     public async Task<ToolDescriptor[]> ProbeAsync(
         Uri endpoint,
         Dictionary<string, string>? headers,
-        string[]? allowedTools,
         CancellationToken ct)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(CallBudget);
         await using var client = await CreateClientAsync(endpoint, headers, budget.Token).ConfigureAwait(false);
-        var tools = Describe(await client.ListToolsAsync(cancellationToken: budget.Token).ConfigureAwait(false));
-        return FilterAllowedTools(tools, allowedTools);
+        return Describe(await client.ListToolsAsync(cancellationToken: budget.Token).ConfigureAwait(false));
     }
 
     // Runs a single one-shot SSRF-validated MCP HTTP session (used by Salesforce and other plugin connectors).

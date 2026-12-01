@@ -17,6 +17,20 @@ public sealed class StoredUnitBuildFacts
 {
     private static readonly BrainId Owner = new("owner");
 
+    // Compiled at 0aca5ca4a against IntoChat.OS.Modules.Catalog.Contracts (before #464).
+    private const string PreMerge = "btcalert.build.json";
+
+    // The same source compiled at 98de34fd1 against IntoChat.OS.Contracts, before that assembly split into one Contracts
+    // assembly per context (#642 stage 2): it binds to IntoChat.OS.Contracts, which now forwards every type it names.
+    private const string PreSplit = "btcalert.contracts.build.json";
+
+    // btcalert with one more helper, compiled on master (fbd5488b3), before the contracts split: its alert body names an AI
+    // contract (ModelRole) and a Plugins contract (ToolDescriptor) through IntoChat.OS.Contracts. Master's load gate refuses it,
+    // because a unit may name a contract only as a [Capability] slot interface, and the one such contract is the Workspace
+    // context's INotifications (TheOnlyContractAUnitCanNameIsTheNotificationsSlot). So no stored build can name an AI or
+    // Plugins contract; the PreMerge and PreSplit builds above cover every contract type a stored build can name.
+    private const string MasterProbe = "btcalert.master.build.json";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private sealed record Stored(string SourceKey, string Hash, string AssemblyName, byte[] Assembly, byte[] Symbols, string Source);
@@ -34,35 +48,40 @@ public sealed class StoredUnitBuildFacts
         }
         """;
 
-    private static Stored Read()
+    private static Stored Read(string file = PreMerge)
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "StoredBuild", "btcalert.build.json");
+        var path = Path.Combine(AppContext.BaseDirectory, "StoredBuild", file);
         return JsonSerializer.Deserialize<Stored>(File.ReadAllText(path), JsonSerializerOptions.Web)!;
     }
 
     private static BuildImage Image(Stored stored)
         => new(new BuildRef(stored.SourceKey, stored.Hash), stored.AssemblyName, stored.Assembly, stored.Symbols);
 
-    [Fact]
-    public void TheStoredBuildBindsToTheCatalogContractsByAssemblyNameAndToNoImplementation()
+    [Theory]
+    [InlineData(PreMerge, "IntoChat.OS.Modules.Catalog.Contracts")]
+    [InlineData(PreSplit, "IntoChat.OS.Contracts")]
+    [InlineData(MasterProbe, "IntoChat.OS.Contracts")]
+    public void TheStoredBuildBindsToTheCatalogContractsByAssemblyNameAndToNoImplementation(string file, string contracts)
     {
-        var stored = Read();
+        var stored = Read(file);
         using var pe = new PEReader(new MemoryStream(stored.Assembly, writable: false));
         var metadata = pe.GetMetadataReader();
         var references = metadata.AssemblyReferences.Select(handle => metadata.GetString(metadata.GetAssemblyReference(handle).Name)).ToArray();
 
-        Assert.Contains("IntoChat.OS.Modules.Catalog.Contracts", references);
+        Assert.Contains(contracts, references);
         Assert.DoesNotContain("IntoChat.OS.Modules.Catalog", references);
         Assert.DoesNotContain("IntoChat.OS.Modules.Authoring", references);
-        // The contract the build names now lives in IntoChat.OS.Contracts and resolves via DigitalBrain.ReplacesAssembly.
-        Assert.Equal("IntoChat.OS.Contracts", typeof(Notifications.INotifications).Assembly.GetName().Name);
+        // The contract the build names now lives in the Workspace context's Contracts assembly and resolves via DigitalBrain.ReplacesAssembly.
+        Assert.Equal("IntoChat.OS.Modules.Workspace.Contracts", typeof(Notifications.INotifications).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Apps.Notifications.INotifications", typeof(Notifications.INotifications).FullName);
     }
 
-    [Fact]
-    public async Task TheStoredBuildLoadsDeploysWithoutACompileAndReactsToATick()
+    [Theory]
+    [InlineData(PreMerge)]
+    [InlineData(PreSplit)]
+    public async Task TheStoredBuildLoadsDeploysWithoutACompileAndReactsToATick(string file)
     {
-        var stored = Read();
+        var stored = Read(file);
         var notifications = new CountingNotifications();
         string[] slots = ["market", "notify"];
 
@@ -106,6 +125,33 @@ public sealed class StoredUnitBuildFacts
         Assert.Empty(os.Failures);
     }
 
+    // The split changes nothing about what a unit may name: the master build that names AI and Plugins contracts is refused at
+    // the load gate now exactly as master refused it.
+    [Fact]
+    public async Task ABuildNamingAiAndPluginsContractsIsRefusedAsOnMaster()
+    {
+        var stored = Read(MasterProbe);
+        await using var os = TestOS.Local();
+
+        var refused = Assert.Throws<UnitRefusedException>(() => { using var handle = os.Loader.Acquire(Image(stored)); });
+
+        Assert.Equal($"Build 'btcalert' ({stored.Hash}) was refused: 'IntoChat.OS.Modules.AI.Models.ModelRole' is not allowed.", refused.Message);
+    }
+
+    // A unit names a contract only as a [Capability] slot interface; INotifications is the one such contract in the context
+    // assemblies. A new capability contract needs a stored-build fixture of its own, which this fact asks for.
+    [Fact]
+    public void TheOnlyContractAUnitCanNameIsTheNotificationsSlot()
+    {
+        string[] contracts = ["IntoChat.OS.Contracts", "IntoChat.OS.Modules.AI.Contracts", "IntoChat.OS.Modules.Workspace.Contracts", "IntoChat.OS.Modules.Roslyn.Contracts", "IntoChat.OS.Modules.Plugins.Contracts", "IntoChat.OS.Modules.Identity.Contracts"];
+        var capabilities = contracts.Select(System.Reflection.Assembly.Load)
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => type.IsInterface && type.IsDefined(typeof(DigitalBrain.CapabilityAttribute), inherit: false))
+            .Select(type => type.FullName)
+            .ToArray();
+
+        Assert.Equal([typeof(Notifications.INotifications).FullName], capabilities);
+    }
     [Fact]
     public async Task TheSourceOfTheStoredBuildPassesTheDeployGateOfTheAuthoringModule()
     {
@@ -141,6 +187,7 @@ public sealed class StoredUnitBuildFacts
         private int _sent;
 
         public int Sent => _sent;
+
 
         public Task<JsonElement> Notify(string title, string body, string priority, CancellationToken ct)
         {

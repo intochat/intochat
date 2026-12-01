@@ -170,7 +170,12 @@ void main() {
                           mono: false,
                           tabular: false,
                         ),
-                        BadgeNode(label: 'Done', tone: 'done', icon: 'check'),
+                        BadgeNode(
+                          label: 'Done',
+                          tone: 'done',
+                          icon: 'check',
+                          word: false,
+                        ),
                       ],
                     ),
                     RowNode(

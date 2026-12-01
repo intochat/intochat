@@ -701,7 +701,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
               child: Text(
                 item.badgeCount! > 99 ? '99+' : '${item.badgeCount}',
                 style: type.meta.copyWith(
-                  fontSize: 9,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   color: c.onAccent,
                   height: 1.1,
@@ -775,7 +775,7 @@ final class UiAdaptiveNavBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: type.meta.copyWith(
-                      fontSize: 10.5,
+                      fontSize: 12,
                       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                       color: fg,
                     ),
@@ -874,7 +874,7 @@ final class UiSheet extends StatelessWidget {
                             Text(
                               title!,
                               style: type.body.copyWith(
-                                fontSize: 16,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w600,
                                 color: c.strong,
                               ),

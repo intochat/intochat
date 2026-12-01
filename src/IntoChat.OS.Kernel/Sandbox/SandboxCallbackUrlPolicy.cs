@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using DigitalBrain.Capabilities.Http;
 
 namespace IntoChat.OS.Kernel.Sandbox;
@@ -87,74 +86,10 @@ internal static class SandboxCallbackUrlPolicy
         return true;
     }
 
-    /// <summary>
-    /// Creates a <see cref="SocketsHttpHandler"/> that disables redirects and vets every resolved IP address
-    /// at TCP connect time to prevent DNS rebinding into loopback, link-local/metadata, or RFC1918/ULA ranges.
-    /// </summary>
-    public static SocketsHttpHandler CreateRemoteCallbackHandler(
-        bool allowLoopback,
-        VettedConnect.Resolver? resolver = null)
-    {
-        var dnsResolver = resolver ?? VettedConnect.Dns;
-        var publicConnect = new VettedConnect(dnsResolver);
-
-        return new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            ConnectCallback = allowLoopback
-                ? (context, ct) => ConnectAllowingLoopbackAsync(context, dnsResolver, ct)
-                : publicConnect.Connect,
-        };
-    }
-
-    internal static IPAddress[] FilterAllowedAddresses(string host, IReadOnlyList<IPAddress> addresses, bool allowLoopback)
-    {
-        ArgumentNullException.ThrowIfNull(addresses);
-        if (!allowLoopback)
-        {
-            return VettedConnect.Public(host, addresses);
-        }
-
-        var vetted = addresses
-            .Where(static ip => HttpHosts.IsPublic(ip) || IsLoopbackAddress(ip))
-            .ToArray();
-        return vetted.Length > 0 ? vetted : throw new HostNotAllowedException(host);
-    }
-
-    private static async ValueTask<Stream> ConnectAllowingLoopbackAsync(
-        SocketsHttpConnectionContext context,
-        VettedConnect.Resolver resolver,
-        CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        var host = context.DnsEndPoint.Host;
-        var addresses = IPAddress.TryParse(host.Trim('[', ']'), out var literal)
-            ? [literal]
-            : await resolver(host, ct).ConfigureAwait(false);
-
-        Exception? last = null;
-        foreach (var address in FilterAllowedAddresses(host, addresses, allowLoopback: true))
-        {
-            var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            try
-            {
-                await socket.ConnectAsync(new IPEndPoint(address, context.DnsEndPoint.Port), ct).ConfigureAwait(false);
-                return new NetworkStream(socket, ownsSocket: true);
-            }
-            catch (SocketException error)
-            {
-                socket.Dispose();
-                last = error;
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
-            }
-        }
-
-        throw new HttpRequestException($"Could not connect to {host}.", last);
-    }
+    // The egress policy of the remote callback client: loopback only when the options allow a loopback callback, and then only
+    // on a kernel on the person's own machine (EgressHost); every connection is vetted at connect time, which also refuses DNS
+    // rebinding into link-local/metadata or RFC1918/ULA ranges.
+    public static EgressPolicy Reach(bool allowLoopback) => allowLoopback ? EgressPolicy.LoopbackAllowed : EgressPolicy.Public;
 
     private static bool IsLoopbackHost(string cleanHost)
     {

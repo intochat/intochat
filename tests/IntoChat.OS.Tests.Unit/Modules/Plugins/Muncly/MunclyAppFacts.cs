@@ -112,7 +112,8 @@ public sealed class MunclyAppFacts
         Assert.NotNull(opened);
         var wire = opened!.View.GetRawText();
         Assert.Contains("https://acme.munc.ly", wire, StringComparison.Ordinal);
-        Assert.Contains("muncly:open-browser", wire, StringComparison.Ordinal);
+        Assert.Contains("muncly-browser", wire, StringComparison.Ordinal);
+        Assert.DoesNotContain("muncly:open-browser", wire, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -183,20 +184,16 @@ public sealed class MunclyAppFacts
 
             Assert.True(muncly.App.State.IsConfiguredEndpoint);
             Assert.Equal(ConnectionStatus.Connected, muncly.App.State.ConnectionStatus);
-            Assert.Equal(["list_contacts", "create_deal"], muncly.App.State.DiscoveredTools);
+            Assert.Equal(2, muncly.App.State.ToolCount);
 
-            // Toggle live MCP tools inspector and verify toolbar + external launch + tools list
-            await muncly.Screen.Click("muncly:toggle-inspector");
-            await os.Idle();
-            Assert.True(muncly.App.State.ShowToolsInspector);
-
+            // The window is the embedded CRM alone: its title bar shows the status dot and offers "Open in browser".
             var connectedWire = JsonSerializer.Serialize(muncly.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
-            Assert.Contains("Copy Muncly CRM link", connectedWire, StringComparison.Ordinal);
-            // The shell never follows an external URL from an OpenWindow intent; the link is copied instead.
+            Assert.Contains("muncly-browser", connectedWire, StringComparison.Ordinal);
+            Assert.Contains("\"windowStatus\":\"ok\"", connectedWire, StringComparison.Ordinal);
+            Assert.Contains("\"externalUrl\":\"https://mcpdemo-crm.munc.ly\"", connectedWire, StringComparison.Ordinal);
+            Assert.DoesNotContain("Live MCP Tools Inspector", connectedWire, StringComparison.Ordinal);
+            Assert.DoesNotContain("muncly:disconnect", connectedWire, StringComparison.Ordinal);
             Assert.DoesNotContain("\"OpenWindow\"", connectedWire, StringComparison.Ordinal);
-            Assert.Contains("Connected CRM \\u0026 Live MCP Tools Inspector", connectedWire, StringComparison.Ordinal);
-            Assert.Contains("list_contacts", connectedWire, StringComparison.Ordinal);
-            Assert.Contains("create_deal", connectedWire, StringComparison.Ordinal);
 
             // Prove Settings -> Connections sees the SAME connection/mcp/muncly-crm as Connected (2 tools)!
             var settings = await os.Install<SettingsApp>();
@@ -213,22 +210,71 @@ public sealed class MunclyAppFacts
             Assert.DoesNotContain(rawToken, serializedState, StringComparison.Ordinal);
             Assert.DoesNotContain(rawToken, connectedWire, StringComparison.Ordinal);
 
-            // Re-probe and Disconnect
-            await muncly.Screen.Click("muncly:probe");
-            await os.Idle();
-            Assert.True(FakeMunclyMcpConnectionNeuron.ProbeCount >= 2);
+            // The window is not a door for the connection lifecycle: re-probe and disconnect belong to Settings.
+            Assert.DoesNotContain(MunclyApp.Bundle.Manifest.Operations, o => o.Name is "probe" or "disconnect");
 
-            await muncly.Screen.Click("muncly:disconnect");
+            // A disconnect from Settings > Connections reaches the window through the live connection on its next open.
+            await settings.Request("connection-disconnect", new SettingsDisconnectConnection("mcp", MunclyOptions.DefaultMcpServerName));
             await os.Idle();
-            Assert.False(muncly.App.State.IsConfiguredEndpoint);
+            await muncly.Request("open", new MunclyOpen());
+            await os.Idle();
             Assert.Equal(ConnectionStatus.Disconnected, muncly.App.State.ConnectionStatus);
-            Assert.Empty(muncly.App.State.DiscoveredTools);
+            Assert.Equal(0, muncly.App.State.ToolCount);
+            var disconnectedWire = JsonSerializer.Serialize(muncly.App.Render(), RuntimeProtocol.OptionsFor(typeof(View)));
+            Assert.DoesNotContain("\"windowStatus\":\"ok\"", disconnectedWire, StringComparison.Ordinal);
         }
         finally
         {
             FakeMunclyMcpConnectionNeuron.Reset();
         }
     }
+
+    [Fact]
+    public async Task AReconnectAfterDisconnectKeepsInoOffAndAskBeforeChangesAsThePersonLeftThem()
+    {
+        FakeMunclyMcpConnectionNeuron.Reset();
+        try
+        {
+            var brain = new BrainId("local");
+            await using var os = TestOS.Local()
+                .RegisterCatalog()
+                .Register<FakeMunclyMcpConnectionNeuron>()
+                .Register<MunclySettings>();
+            os.Register<MunclyApp>();
+
+            using var person = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+            var muncly = await os.Install<MunclyApp>();
+            await muncly.Screen.Open();
+            var connection = os.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, MunclyOptions.DefaultMcpServerName));
+            var page = os.Get<IAppSettings>(IAppSettings.NeuronIdOf(brain, "muncly"));
+
+            await muncly.Request("connect", new MunclyConnect("https://mcpdemo-crm.munc.ly"));
+            await os.Idle();
+            Assert.Equal(McpConfirmationMode.Changes, (await connection.ReadState(Ct)).ConfirmationMode);
+            Assert.NotEmpty((await connection.Tools(Ct)).Tools);
+
+            await page.Apply(new AppSettingChange(MunclySettings.AskChangesRow, false), Ct);
+            await page.Apply(new AppSettingChange(MunclySettings.InoUseRow, false), Ct);
+            await page.Apply(new AppSettingChange(MunclySettings.DisconnectRow), Ct);
+
+            await muncly.Request("connect", new MunclyConnect("https://mcpdemo-crm.munc.ly"));
+            await os.Idle();
+
+            var reconnected = await connection.ReadState(Ct);
+            Assert.True(reconnected.Connected);
+            Assert.Empty((await connection.Tools(Ct)).Tools);
+            Assert.Equal(McpConfirmationMode.None, reconnected.ConfirmationMode);
+            var ino = (await page.Read(Ct)).Sections.Single(s => s.Id == "ino").Rows;
+            Assert.Contains(ino, r => r.Id == MunclySettings.InoUseRow && !r.On);
+            Assert.Contains(ino, r => r.Id == MunclySettings.AskChangesRow && !r.On);
+        }
+        finally
+        {
+            FakeMunclyMcpConnectionNeuron.Reset();
+        }
+    }
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task MunclyAppWithConnectionSecretBinder_UsesCanonicalConnectionKeyWithoutEagerUnseal()
@@ -343,6 +389,8 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
     public static int ProbeCount { get; private set; }
     public static bool IsConnected { get; private set; }
     public static string CurrentUrl { get; private set; } = string.Empty;
+    public static string[]? AllowedTools { get; private set; }
+    public static McpConfirmationMode ConfirmationMode { get; private set; }
 
     public static void Reset()
     {
@@ -352,6 +400,8 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
         ProbeCount = 0;
         IsConnected = false;
         CurrentUrl = string.Empty;
+        AllowedTools = null;
+        ConfirmationMode = McpConfirmationMode.None;
     }
 
     Task<ConnectionView> IConnection.Read()
@@ -405,6 +455,8 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
     {
         LastConnectedKey = Id.Key;
         CurrentUrl = config.Url;
+        AllowedTools = config.AllowedTools;
+        ConfirmationMode = config.ConfirmationMode;
         IsConnected = true;
         return ReadState(ct);
     }
@@ -429,10 +481,16 @@ public sealed class FakeMunclyMcpConnectionNeuron : Neuron, IConnection, IMcpToo
                   ]
                 : [],
             null,
-            DateTimeOffset.UtcNow));
+            DateTimeOffset.UtcNow,
+            AllowedTools: AllowedTools,
+            ConfirmationMode: ConfirmationMode));
 
     public Task<IReadOnlyList<string>> List() => Task.FromResult<IReadOnlyList<string>>([]);
-    public Task<ToolSet> Tools(CancellationToken ct = default) => Task.FromResult(new ToolSet("Muncly CRM", []));
+    public async Task<ToolSet> Tools(CancellationToken ct = default)
+    {
+        var tools = (await ReadState(ct)).Tools;
+        return new("Muncly CRM", AllowedTools is null ? tools : [.. tools.Where(t => AllowedTools.Contains(t.Name, StringComparer.Ordinal))]);
+    }
     public Task<IReadOnlyList<ToolDescriptor>> Search(string query, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ToolDescriptor>>([]);
     public Task<bool> Validate(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(true);
     public Task<JsonElement> Run(string tool, JsonElement args, CancellationToken ct = default) => Task.FromResult(JsonDocument.Parse("{}").RootElement.Clone());

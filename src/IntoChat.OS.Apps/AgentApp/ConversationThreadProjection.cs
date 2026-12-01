@@ -46,6 +46,11 @@ public sealed record ConversationThreadPropsOptions
     public string? TalkConversation { get; init; }
     public string? ActiveContextLabel { get; init; }
     public Node? Waiting { get; init; }
+
+    // The thread header: who it is with, the line under the name, and how the avatar is drawn.
+    public string? Title { get; init; }
+    public string? Presence { get; init; }
+    public string? AvatarKind { get; init; }
     public bool IsEnabled { get; init; } = true;
     public string? AutomationName { get; init; }
 }
@@ -364,7 +369,10 @@ public static class ConversationThreadProjection
             ReadAloud: opts.ReadAloud,
             TalkConversation: opts.TalkConversation,
             ActiveContextLabel: opts.ActiveContextLabel,
-            Waiting: opts.Waiting);
+            Waiting: opts.Waiting,
+            Title: opts.Title,
+            Presence: opts.Presence,
+            AvatarKind: opts.AvatarKind);
     }
 
     /// <summary>Formats a raw model identifier or device-qualified model reference into display label and provider icon.</summary>

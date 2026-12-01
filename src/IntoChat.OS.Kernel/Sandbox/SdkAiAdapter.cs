@@ -20,19 +20,8 @@ internal sealed class SdkAiAdapter(IServiceProvider services)
         var edge = services.GetService<EdgeAuthority>();
         using (edge?.Enter(edge.Module("sandbox.ai", new BrainId(brainId))))
         {
-            var messages = new List<AiMessage>();
-            if (!string.IsNullOrWhiteSpace(systemPrompt))
-            {
-                messages.Add(new AiMessage("system", [new AiText(systemPrompt)]));
-            }
-
-            messages.Add(new AiMessage("user", [new AiText(prompt)]));
-
             var llm = SiloNeurons.Get<ILLM>(services, ModelAddress.Key(brainId));
-            var result = await llm.Generate(new InferenceRequest(messages), cancellationToken).ConfigureAwait(false);
-            return string.Join(
-                Environment.NewLine,
-                result.Messages.SelectMany(m => m.Content).OfType<AiText>().Select(t => t.Text)).Trim();
+            return await ModelReply.Answer(llm.Generate, systemPrompt, prompt, cancellationToken).ConfigureAwait(false);
         }
     }
 

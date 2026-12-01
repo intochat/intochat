@@ -129,6 +129,10 @@ sealed class Node {
     'stepperView' => StepperViewNode.fromJson(json),
     'treeView' => TreeViewNode.fromJson(json),
     'sliderView' => SliderViewNode.fromJson(json),
+    'settingsPage' => SettingsPageNode.fromJson(json),
+    'settingsSection' => SettingsSectionNode.fromJson(json),
+    'settingRow' => SettingRowNode.fromJson(json),
+    'threadRow' => ThreadRowNode.fromJson(json),
     final kind => UnknownNode(kind is String ? kind : '', json),
   };
 }
@@ -177,6 +181,9 @@ final class AppShellNode extends Node {
     required this.inspector,
     required this.transition,
     required this.edgeToEdge,
+    required this.windowStatus,
+    required this.windowStatusLabel,
+    required this.externalUrl,
     required this.automationName,
   });
 
@@ -190,6 +197,9 @@ final class AppShellNode extends Node {
   final Node? inspector;
   final String transition;
   final bool edgeToEdge;
+  final String windowStatus;
+  final String windowStatusLabel;
+  final String externalUrl;
   final String automationName;
 
   factory AppShellNode.fromJson(Map<String, dynamic> json) => AppShellNode(
@@ -206,6 +216,9 @@ final class AppShellNode extends Node {
         : null,
     transition: _string(json['transition']),
     edgeToEdge: _bool(json['edgeToEdge']),
+    windowStatus: _string(json['windowStatus']),
+    windowStatusLabel: _string(json['windowStatusLabel']),
+    externalUrl: _string(json['externalUrl']),
     automationName: _string(json['automationName']),
   );
 }
@@ -389,6 +402,7 @@ final class BadgeNode extends Node {
     required this.label,
     required this.tone,
     required this.icon,
+    required this.word,
   });
 
   @override
@@ -397,11 +411,13 @@ final class BadgeNode extends Node {
   final String label;
   final String tone;
   final String? icon;
+  final bool word;
 
   factory BadgeNode.fromJson(Map<String, dynamic> json) => BadgeNode(
     label: _string(json['label']),
     tone: _string(json['tone'], 'neutral'),
     icon: _stringOrNull(json['icon']),
+    word: _bool(json['word']),
   );
 }
 
@@ -699,6 +715,9 @@ final class ChatThreadProps {
     required this.talkConversation,
     required this.activeContextLabel,
     required this.waiting,
+    required this.title,
+    required this.presence,
+    required this.avatarKind,
   });
 
   final bool isEnabled;
@@ -719,6 +738,9 @@ final class ChatThreadProps {
   final String? talkConversation;
   final String? activeContextLabel;
   final Node? waiting;
+  final String? title;
+  final String? presence;
+  final String? avatarKind;
 
   factory ChatThreadProps.fromJson(Map<String, dynamic> json) =>
       ChatThreadProps(
@@ -749,6 +771,9 @@ final class ChatThreadProps {
         waiting: json['waiting'] is Map
             ? Node.fromJson(_map(json['waiting']))
             : null,
+        title: _stringOrNull(json['title']),
+        presence: _stringOrNull(json['presence']),
+        avatarKind: _stringOrNull(json['avatarKind']),
       );
 }
 
@@ -2104,6 +2129,7 @@ final class NavItemNode extends Node {
     required this.selected,
     required this.badge,
     required this.command,
+    required this.subtitle,
     required this.automationName,
   });
 
@@ -2117,6 +2143,7 @@ final class NavItemNode extends Node {
   final bool selected;
   final String? badge;
   final Command? command;
+  final String? subtitle;
   final String automationName;
 
   factory NavItemNode.fromJson(Map<String, dynamic> json) => NavItemNode(
@@ -2129,6 +2156,7 @@ final class NavItemNode extends Node {
     command: json['command'] is Map
         ? Command.fromJson(_map(json['command']))
         : null,
+    subtitle: _stringOrNull(json['subtitle']),
     automationName: _string(json['automationName']),
   );
 }
@@ -2437,6 +2465,129 @@ final class SenderIdentity {
     kind: _enum(SenderKind.values, json['kind']),
     roomScoped: _bool(json['roomScoped']),
   );
+}
+
+final class SettingRowNode extends Node {
+  const SettingRowNode({
+    required this.key,
+    required this.label,
+    required this.help,
+    required this.control,
+    required this.below,
+    required this.icon,
+    required this.tag,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'settingRow';
+
+  final String key;
+  final String label;
+  final String? help;
+  final Node? control;
+  final Node? below;
+  final String? icon;
+  final String? tag;
+  final String automationName;
+
+  factory SettingRowNode.fromJson(Map<String, dynamic> json) => SettingRowNode(
+    key: _string(json['key']),
+    label: _string(json['label']),
+    help: _stringOrNull(json['help']),
+    control: json['control'] is Map
+        ? Node.fromJson(_map(json['control']))
+        : null,
+    below: json['below'] is Map ? Node.fromJson(_map(json['below'])) : null,
+    icon: _stringOrNull(json['icon']),
+    tag: _stringOrNull(json['tag']),
+    automationName: _string(json['automationName']),
+  );
+}
+
+final class SettingsPageNode extends Node {
+  const SettingsPageNode({
+    required this.key,
+    required this.title,
+    required this.sections,
+    required this.line,
+    required this.backLabel,
+    required this.back,
+    required this.meta,
+    required this.trailing,
+    required this.danger,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'settingsPage';
+
+  final String key;
+  final String title;
+  final List<Node> sections;
+  final String? line;
+  final String? backLabel;
+  final Command? back;
+  final Node? meta;
+  final Node? trailing;
+  final bool danger;
+  final String automationName;
+
+  factory SettingsPageNode.fromJson(Map<String, dynamic> json) =>
+      SettingsPageNode(
+        key: _string(json['key']),
+        title: _string(json['title']),
+        sections: [
+          for (final item in _list(json['sections'])) Node.fromJson(_map(item)),
+        ],
+        line: _stringOrNull(json['line']),
+        backLabel: _stringOrNull(json['backLabel']),
+        back: json['back'] is Map ? Command.fromJson(_map(json['back'])) : null,
+        meta: json['meta'] is Map ? Node.fromJson(_map(json['meta'])) : null,
+        trailing: json['trailing'] is Map
+            ? Node.fromJson(_map(json['trailing']))
+            : null,
+        danger: _bool(json['danger']),
+        automationName: _string(json['automationName']),
+      );
+}
+
+final class SettingsSectionNode extends Node {
+  const SettingsSectionNode({
+    required this.key,
+    required this.label,
+    required this.children,
+    required this.trailing,
+    required this.description,
+    required this.flat,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'settingsSection';
+
+  final String key;
+  final String label;
+  final List<Node> children;
+  final Node? trailing;
+  final String? description;
+  final bool flat;
+  final String automationName;
+
+  factory SettingsSectionNode.fromJson(Map<String, dynamic> json) =>
+      SettingsSectionNode(
+        key: _string(json['key']),
+        label: _string(json['label']),
+        children: [
+          for (final item in _list(json['children'])) Node.fromJson(_map(item)),
+        ],
+        trailing: json['trailing'] is Map
+            ? Node.fromJson(_map(json['trailing']))
+            : null,
+        description: _stringOrNull(json['description']),
+        flat: _bool(json['flat']),
+        automationName: _string(json['automationName']),
+      );
 }
 
 final class SliderProps {
@@ -2766,6 +2917,50 @@ final class TextNode extends Node {
   );
 }
 
+final class ThreadRowNode extends Node {
+  const ThreadRowNode({
+    required this.key,
+    required this.title,
+    required this.icon,
+    required this.command,
+    required this.preview,
+    required this.active,
+    required this.unread,
+    required this.working,
+    required this.pinned,
+    required this.automationName,
+  });
+
+  @override
+  String get kind => 'threadRow';
+
+  final String key;
+  final String title;
+  final String icon;
+  final Command? command;
+  final String? preview;
+  final bool active;
+  final int unread;
+  final bool working;
+  final bool pinned;
+  final String automationName;
+
+  factory ThreadRowNode.fromJson(Map<String, dynamic> json) => ThreadRowNode(
+    key: _string(json['key']),
+    title: _string(json['title']),
+    icon: _string(json['icon']),
+    command: json['command'] is Map
+        ? Command.fromJson(_map(json['command']))
+        : null,
+    preview: _stringOrNull(json['preview']),
+    active: _bool(json['active']),
+    unread: _int(json['unread']),
+    working: _bool(json['working']),
+    pinned: _bool(json['pinned']),
+    automationName: _string(json['automationName']),
+  );
+}
+
 final class ToastNode extends Node {
   const ToastNode({required this.message});
 
@@ -2903,6 +3098,7 @@ final class WebBrowserNode extends Node {
     required this.height,
     required this.executionMode,
     required this.chrome,
+    required this.embedBlocked,
     required this.automationName,
   });
 
@@ -2915,6 +3111,7 @@ final class WebBrowserNode extends Node {
   final double height;
   final String executionMode;
   final String chrome;
+  final bool embedBlocked;
   final String automationName;
 
   factory WebBrowserNode.fromJson(Map<String, dynamic> json) => WebBrowserNode(
@@ -2924,6 +3121,7 @@ final class WebBrowserNode extends Node {
     height: _double(json['height'], 520.0),
     executionMode: _string(json['executionMode'], 'wasm-ui'),
     chrome: _string(json['chrome'], 'full'),
+    embedBlocked: _bool(json['embedBlocked']),
     automationName: _string(json['automationName']),
   );
 }

@@ -30,6 +30,8 @@ internal sealed class ProviderClientBuilder
     private readonly ILoggerFactory? _loggerFactory;
     private readonly AzureFoundryProviderFactory _foundryFactory;
     private readonly LocalRuntimeInventory _inventory;
+    // How a realtime endpoint's host is resolved before the SDK dials it; DNS unless a fact supplies one.
+    private readonly DigitalBrain.Capabilities.Http.VettedConnect.Resolver? _realtimeResolve;
 
     internal ProviderClientBuilder(
         IServiceProvider services,
@@ -53,7 +55,8 @@ internal sealed class ProviderClientBuilder
         LocalRuntimeInventory inventory,
         ProviderPublicEndpoints? publicEndpoints = null,
         ILoggerFactory? loggerFactory = null,
-        AzureFoundryProviderFactory? foundryFactory = null)
+        AzureFoundryProviderFactory? foundryFactory = null,
+        DigitalBrain.Capabilities.Http.VettedConnect.Resolver? realtimeResolve = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -65,6 +68,7 @@ internal sealed class ProviderClientBuilder
         _publicEndpoints = publicEndpoints;
         _loggerFactory = loggerFactory;
         _foundryFactory = foundryFactory ?? (AzureFoundryProviderFactory)AIClients.Factory(AiProvider.AzureFoundry);
+        _realtimeResolve = realtimeResolve;
     }
 
     private IAiCredentials DeploymentCredentials
@@ -135,7 +139,7 @@ internal sealed class ProviderClientBuilder
         }
         else
         {
-            var configuration = new AIOptions();
+            var configuration = new AIOptions { EgressHost = CurrentOptions().EgressHost };
             configuration.Provider(resolved.Provider).Endpoint = resolved.Endpoint;
             if (resolved.Provider == AiProvider.AzureFoundry)
             {
@@ -352,7 +356,7 @@ internal sealed class ProviderClientBuilder
                 : _services!.GetRequiredService<ProviderPublicEndpoints>().Of(resolved.Provider);
             return await factory.CreateChatClient(
                 resolved.Model,
-                new AIOptions(),
+                new AIOptions { EgressHost = configuration.EgressHost },
                 new BrainKeyCredentials(AiIntegrations.IdOf(resolved.Provider), key),
                 publicEndpoint,
                 ct).ConfigureAwait(false);
@@ -377,7 +381,7 @@ internal sealed class ProviderClientBuilder
                     pinnedEndpoint: null,
                     brainId: BrainScope.IsValidId(brain) ? brain : null,
                     ct).ConfigureAwait(false);
-                var clientOptions = new OpenAIClientOptions { NetworkTimeout = AudioTimeout, Endpoint = endpoint };
+                var clientOptions = ProviderEndpointHttp.OpenAI(CurrentOptions(), endpoint, AudioTimeout);
 #pragma warning disable OPENAI001 // OpenAIClient(AuthenticationPolicy, OpenAIClientOptions) for Entra ID BearerTokenPolicy.
                 var client = apiKey is not null
                     ? new OpenAIClient(new ApiKeyCredential(apiKey), clientOptions)
@@ -397,10 +401,15 @@ internal sealed class ProviderClientBuilder
             return (null, null, openAiError);
         }
 
-        var options = new OpenAIClientOptions { NetworkTimeout = AudioTimeout };
-        if (openAiEndpoint is { Length: > 0 })
+        // Hear and Speak go through the vetted transport, like every provider call (#839).
+        OpenAIClientOptions options;
+        try
         {
-            options.Endpoint = new Uri(openAiEndpoint);
+            options = ProviderEndpointHttp.OpenAI(CurrentOptions(), openAiEndpoint is { Length: > 0 } ? new Uri(openAiEndpoint) : null, AudioTimeout);
+        }
+        catch (Exception error) when (error is ArgumentException or UriFormatException)
+        {
+            return (null, null, $"{card.Name} cannot use the OpenAI endpoint for the {role} role: {error.Message}");
         }
 
         return (new OpenAIClient(new ApiKeyCredential(openAiKey), options), card.Id.Value, null);
@@ -424,7 +433,7 @@ internal sealed class ProviderClientBuilder
                     ct).ConfigureAwait(false);
                 var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
                 {
-                    Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(endpoint),
+                    Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(await ProviderEndpointHttp.RequireRealtime(endpoint, CurrentOptions(), _realtimeResolve, ct).ConfigureAwait(false)),
                 };
                 var rawClient = apiKey is not null
                     ? new global::OpenAI.Realtime.RealtimeClient(new ApiKeyCredential(apiKey), realtimeOptions)
@@ -447,6 +456,16 @@ internal sealed class ProviderClientBuilder
             && Uri.TryCreate(openAiEndpoint, UriKind.Absolute, out var customUri)
             && !string.Equals(customUri.Host, "api.openai.com", StringComparison.OrdinalIgnoreCase))
         {
+            // The SDK dials the websocket itself with no connect hook: the endpoint and every address it resolves to are checked first.
+            try
+            {
+                await ProviderEndpointHttp.RequireRealtime(customUri, CurrentOptions(), _realtimeResolve, ct).ConfigureAwait(false);
+            }
+            catch (ArgumentException error)
+            {
+                return (null, $"{card.Name} cannot use the OpenAI endpoint for the {ModelRole.Talk} role: {error.Message}");
+            }
+
             var realtimeOptions = new global::OpenAI.Realtime.RealtimeClientOptions
             {
                 Endpoint = AzureFoundryProviderFactory.RealtimeEndpointOf(customUri),

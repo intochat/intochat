@@ -807,7 +807,7 @@ final class PlaceholderNode extends NodeComponent {
     _label = TextPainter(
       text: TextSpan(
         text: typeName,
-        style: const TextStyle(color: Color(0xFF9AA4B2), fontSize: 11),
+        style: const TextStyle(color: Color(0xFF9AA4B2), fontSize: 12),
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: size.x);
@@ -1018,7 +1018,7 @@ final class PathNode extends NodeComponent {
           text: _badgeLabel,
           style: const TextStyle(
             color: Color(0xFFFFE4E6),
-            fontSize: 9.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),

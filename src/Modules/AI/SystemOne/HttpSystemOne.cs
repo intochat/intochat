@@ -18,6 +18,7 @@ internal sealed class HttpSystemOne(
     IHttpClientFactory clients)
 {
     internal const string IntegrationId = "typesafe";
+    internal const string HttpClientName = nameof(HttpSystemOne);
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
     public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
@@ -45,9 +46,10 @@ internal sealed class HttpSystemOne(
         foreach (var (key, question) in request.Questions) { questions[key] = Body(question); }
         var payload = new { state = request.State, model, questions };
 
-        using var http = clients.CreateClient(nameof(HttpSystemOne));
+        var target = ProviderEndpointHttp.Require(new Uri($"{endpoint.TrimEnd('/')}/v1/systemone", UriKind.Absolute), options.Value);
+        using var http = clients.CreateClient(HttpClientName);
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", released.Values[AiIntegrations.ApiKeyField]);
-        using var response = await http.PostAsJsonAsync($"{endpoint.TrimEnd('/')}/v1/systemone", payload, Json, cancellationToken).ConfigureAwait(false);
+        using var response = await http.PostAsJsonAsync(target, payload, Json, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var parsed = await response.Content.ReadFromJsonAsync<Response>(Json, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("TypeSafe returned an empty response.");

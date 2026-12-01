@@ -125,8 +125,24 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var requires = bundle.Manifest.Requires ?? new AppRequirements();
         if ((consent ?? AppConsent.Of(null)) != AppConsent.Of(requires)) { return AppInstallOutcome.NeedsConsent(requires); }
         if (requires.SemanticTypes is { Length: > 0 } && !await IsOwner(scope, Caller)) { return AppInstallOutcome.Refused(OwnerOnly); }
+        await Precompile(bundle, ct);
         await AppIn(scope, bundle.Name).Import(bundle).WaitAsync(ct);
         return AppInstallOutcome.Installed(bundle.Name);
+    }
+
+    // A sandbox package is compiled here, at the edge, before the app's turn (#805). Roslyn with the shipped analyzers is
+    // CPU-bound for seconds on a cold host (25s on a CI runner), which inside the app's call ran into the 30-second grain
+    // response timeout; the compiler caches builds by source hash, so the app's own compile is then a cache hit. A package
+    // that does not compile is left for the app to refuse with its errors.
+    private async Task Precompile(AppBundle bundle, CancellationToken ct)
+    {
+        if (plain.GetService(typeof(AppPackageCompiler)) is not AppPackageCompiler compiler
+            || AppPackageExtensions.TryFromFiles(bundle.Name, bundle.Version, bundle.Files, bundle.Manifest.Title, bundle.Manifest.Description) is not { } package)
+        {
+            return;
+        }
+
+        _ = await Task.Run(() => compiler.Compile(package), ct).ConfigureAwait(true);
     }
 
     // The one uninstall path, for DELETE /apps/{name} and IAppStore.Remove alike: the stamped caller is a person and a root

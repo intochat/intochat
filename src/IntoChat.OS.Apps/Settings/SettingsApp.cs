@@ -2,7 +2,7 @@
 # Settings
 Role: Shell
 Shipped: true
-Operations: open, read, refresh-connections, save-preferences, reload-preferences, reconcile-preferences, navigate, go-back, export-brain, import-brain, set-variable, set-budget, connection-probe, connection-disconnect, device-flow-start, device-flow-complete, mcp-add, mcp-remove, mint-friend-code, redeem-friend-code, unfriend, lookup-handle, set-friend-permission
+Operations: open, read, refresh-connections, save-preferences, reload-preferences, reconcile-preferences, navigate, go-back, export-brain, import-brain, set-variable, set-budget, connection-probe, connection-disconnect, device-flow-start, device-flow-complete, mcp-add, mcp-remove, app-setting, mint-friend-code, redeem-friend-code, unfriend, lookup-handle, set-friend-permission
 
 Thin declarative System Settings navigation shell for IntoChat OS (`Item #642` Wave 1A).
 Composes 5 bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettings`, `DevicesSettings`,
@@ -25,6 +25,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Apps.Settings;
 
 [Neuron("app.settings")]
+[DigitalBrain.Access.OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
 public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {
@@ -82,6 +83,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             new("device-flow-complete", "Complete a pending RFC 8628 OAuth 2.0 Device Flow authorization."),
             new("mcp-add", "Connect an MCP tool server to this brain."),
             new("mcp-remove", "Disconnect an MCP tool server from this brain."),
+            new("app-setting", "Change one setting on an app's page under Settings > Apps: a toggle's new value, or an action pressed."),
         ]);
 
     public static string NormalizeSection(string? section) => SettingsAppState.NormalizeSection(section);
@@ -98,7 +100,6 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
     {
         AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
-        await FollowChild<IFormControl, Submitted>(SettingsControls.Search);
         await FollowSubScreen<GeneralAppearanceSettings>("general");
         await FollowSubScreen<DevicesSettings>("devices");
         await FollowSubScreen<ConnectionsSettings>("connections");
@@ -106,6 +107,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         await FollowChild<ModelsBillingSettings, SettingsClientComputeConsentChanged>("models");
         await FollowSubScreen<WorkspacePrivacySettings>("workspace");
         await FollowChild<WorkspacePrivacySettings, SettingsRedeemFriendCode>("workspace");
+        await FollowSubScreen<AppsSettings>("apps");
     }
 
     private async Task FollowSubScreen<TChild>(string key) where TChild : class
@@ -142,8 +144,10 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
     public async Task Open(SettingsOpen request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var section = string.IsNullOrWhiteSpace(request.Section) ? State.Section : NormalizeSection(request.Section);
-        var next = State with { Section = section, SubPage = null, Sheet = null, Title = "Settings", Status = "Settings" };
+        // "apps/muncly" opens one app's page: a window's "App settings" lands there.
+        var (requested, subPage) = SplitSectionPath(request.Section);
+        var section = string.IsNullOrWhiteSpace(requested) ? State.Section : NormalizeSection(requested);
+        var next = State with { Section = section, SubPage = subPage, Sheet = null, Title = "Settings", Status = "Settings" };
         await SyncActiveSubScreenAsync(next.Section, next.SubPage, resolveAutomaticModel: true);
         await UpdateAsync(next);
     }
@@ -181,13 +185,12 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         return UpdateAsync(State.Filter(""));
     }
 
+    // The nav search filters as the person types.
     [On]
-    public Task OnSubmitted(Submitted submitted)
+    public Task Filter(SettingsFilter filter)
     {
-        ArgumentNullException.ThrowIfNull(submitted);
-        if (!string.Equals(SignalChild, SettingsControls.Search, StringComparison.Ordinal)) { return Task.CompletedTask; }
-        var query = submitted.Values.TryGetValue("query", out var v) ? v?.Trim() ?? "" : "";
-        return UpdateAsync(State.Filter(query));
+        ArgumentNullException.ThrowIfNull(filter);
+        return UpdateAsync(State.Filter(filter.Value?.Trim() ?? ""));
     }
 
     [On]
@@ -404,6 +407,8 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         await UpdateAsync(State with { Section = "team", Status = error });
     }
 
+    [On] public Task ApplyAppSetting(SettingsAppSettingApply req) => ForwardAsync("apps", req);
+
     [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("workspace", req);
     [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("workspace", req);
 
@@ -415,10 +420,11 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
             "general" => Child<GeneralAppearanceSettings>("general"),
             "connections" => Child<ConnectionsSettings>("connections"),
             "models" => Child<ModelsBillingSettings>("models"),
+            "apps" => Child<AppsSettings>("apps"),
             _ => Child<WorkspacePrivacySettings>("workspace"),
         };
 
-        return SettingsViewRenderer.RenderRoot(state, Child<IFormControl, FormProps>, activeChild, state.LastRejection ?? base.LastRejection);
+        return SettingsViewRenderer.RenderRoot(state, activeChild, state.LastRejection ?? base.LastRejection);
     }
 
     // The child key of the sub-screen that draws a section; its neuron type is "settings.<key>".
@@ -428,8 +434,16 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         "general" or "desktop" or "danger" => "general",
         "connections" or "files" => "connections",
         "models" or "billing" or "keys" => "models",
+        "apps" => "apps",
         _ => "workspace",
     };
+
+    internal static (string? Section, string? SubPage) SplitSectionPath(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) { return (raw, null); }
+        var slash = raw.IndexOf('/', StringComparison.Ordinal);
+        return slash <= 0 ? (raw, null) : (raw[..slash], raw[(slash + 1)..].Trim() is { Length: > 0 } page ? page : null);
+    }
 
     private async Task SyncActiveSubScreenAsync(string section, string? subPage, bool resolveAutomaticModel = false)
     {

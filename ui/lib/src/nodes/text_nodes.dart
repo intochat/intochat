@@ -8,6 +8,7 @@ import '../components/json/ui_json_tree.dart';
 import '../primitives/display_primitives.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
+import '../design/patterns/conversation_patterns.dart' show UiStatusWord;
 import '../theme/wire_node_values.dart';
 import 'node_common.dart';
 import 'node_context.dart';
@@ -66,7 +67,7 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
     // (never crushed by hairline dividers inside narrow sidebars).
     if (node.level >= 6) {
       final eyebrowStyle = UiType.textStyle(
-        11,
+        12,
         weight: FontWeight.w700,
         color: c.muted,
         height: 1.3,
@@ -103,7 +104,7 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
 
     final style = switch (node.level) {
       <= 1 => UiType.displayStyle(
-        26,
+        28,
         weight: FontWeight.w700,
         color: c.strong,
       ).copyWith(letterSpacing: -0.55, height: 1.14),
@@ -113,7 +114,7 @@ Widget renderHeading(HeadingNode node, NodeContext ctx) => Builder(
         color: c.strong,
       ).copyWith(letterSpacing: -0.40, height: 1.18),
       3 => UiType.displayStyle(
-        16,
+        15,
         weight: FontWeight.w600,
         color: c.strong,
       ).copyWith(letterSpacing: -0.25, height: 1.22),
@@ -167,12 +168,14 @@ Widget renderMarkdown(MarkdownNode node, NodeContext ctx) => Builder(
 );
 
 // --- src/nodes/badge.dart ---
-Widget renderBadge(BadgeNode node, NodeContext ctx) => UiBadge.fromWire(
-  label: node.label,
-  tone: node.tone,
-  icon: node.icon,
-  statusBadge: true,
-);
+Widget renderBadge(BadgeNode node, NodeContext ctx) => node.word
+    ? UiStatusWord(tone: nodeToneOf(node.tone), label: node.label)
+    : UiBadge.fromWire(
+        label: node.label,
+        tone: node.tone,
+        icon: node.icon,
+        statusBadge: true,
+      );
 
 // --- src/nodes/tag_pill.dart ---
 Widget renderTagPill(TagPillNode node, NodeContext ctx) => UiBadge.fromWire(
@@ -216,6 +219,7 @@ Widget renderWebBrowser(WebBrowserNode node, NodeContext ctx) => Semantics(
         ),
         height: effectiveHeight,
         chrome: node.chrome,
+        embedBlocked: node.embedBlocked,
       );
     },
   ),

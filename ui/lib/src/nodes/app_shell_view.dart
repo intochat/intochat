@@ -12,6 +12,7 @@ import '../theme/wire_node_values.dart';
 import 'layout_nodes.dart';
 import 'node_context.dart';
 import 'node_renderer.dart';
+import 'window_status_scope.dart';
 
 const double kShellSidebarDefaultWidth = 248;
 const double kShellSidebarMinWidth = 180;
@@ -53,6 +54,36 @@ class _AppShellViewState extends State<AppShellView> {
   double _inspectorWidth = kShellInspectorDefaultWidth;
   bool _sidebarCollapsed = false;
   bool _inspectorCollapsed = false;
+  WindowStatusScope? _windowScope;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _windowScope = WindowStatusScope.maybeOf(context);
+  }
+
+  @override
+  void dispose() {
+    final scope = _windowScope;
+    if (scope != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => scope.onStatus(WindowAppStatus.none),
+      );
+    }
+    super.dispose();
+  }
+
+  // The hosting window draws the status dot and the "Open in browser" item.
+  void _reportWindowStatus() {
+    final scope = _windowScope;
+    if (scope == null) return;
+    final status = WindowAppStatus(
+      status: widget.node.windowStatus,
+      label: widget.node.windowStatusLabel,
+      externalUrl: widget.node.externalUrl,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => scope.onStatus(status));
+  }
 
   Widget _buildPaneToggle({
     required UiColors c,
@@ -115,6 +146,7 @@ class _AppShellViewState extends State<AppShellView> {
     final node = widget.node;
     final ctx = widget.ctx;
     final inner = ctx.deeper();
+    _reportWindowStatus();
 
     return LayoutBuilder(
       builder: (context, constraints) {

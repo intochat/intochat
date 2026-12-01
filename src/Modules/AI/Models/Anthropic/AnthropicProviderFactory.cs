@@ -13,7 +13,8 @@ internal sealed class AnthropicProviderFactory : ApiKeyProviderFactory
         return new AnthropicClient
         {
             ApiKey = material.Values[AiIntegrations.ApiKeyField],
-            BaseUrl = EndpointOf(configuration, material.Snapshot, endpoint).OriginalString,
+            BaseUrl = ProviderEndpointHttp.Require(EndpointOf(configuration, material.Snapshot, endpoint), configuration).OriginalString,
+            HttpClient = ProviderEndpointHttp.Client(configuration),
             Timeout = TimeSpan.FromMinutes(5),
         }.AsIChatClient(model);
     }

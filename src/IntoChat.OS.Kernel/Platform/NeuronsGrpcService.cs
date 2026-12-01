@@ -9,6 +9,7 @@ using DigitalBrain.Signals.Watch;
 using Google.Protobuf;
 using Grpc.Core;
 using IntoChat.OS.Kernel.Platform.Proto;
+using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using CallRequest = IntoChat.OS.Kernel.Platform.Proto.CallRequest;
@@ -115,6 +116,56 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
             try { await Task.WhenAll(pumps); } catch (Exception error) when (error is not OperationCanceledException) { logger.LogDebug(error, "A watch pump ended with an error after the stream closed"); }
         }
     }
+
+    // A named script's signals: the brain-wide synapse the brain holds for it (IHeldSynapses), after the position it acknowledged.
+    // The journal is the buffer and the synapse pins it: the stream waits on the client (gRPC flow control) instead of dropping,
+    // and a reconnect continues from the cursor. Opening goes through the gate, so a script the person has not granted its cursor
+    // is refused before any signal; the synapse hears a publisher only when its AdmitSynapse and the gate admit the script.
+    public override async Task Follow(FollowRequest request, IServerStreamWriter<SignalEnvelope> responseStream, ServerCallContext context)
+    {
+        var caller = await BrainCall.Enter(context, request.BrainId);
+        using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
+        if (string.IsNullOrWhiteSpace(request.Script) || request.SignalAliases.Count == 0)
+        { throw new RpcException(new Status(StatusCode.InvalidArgument, "Name the script and at least one signal alias.")); }
+        var ct = context.CancellationToken;
+        var subscriber = IScriptCursor.Subscriber(request.BrainId, request.Script);
+        try
+        {
+            var aliases = JsonSerializer.Serialize(new { aliases = request.SignalAliases.ToArray() });
+            await surface.Call(typeof(IScriptCursor).FullName!, IScriptCursor.Key(request.BrainId, request.Script), nameof(IScriptCursor.Open), aliases, ct);
+            var held = services.GetRequiredService<IHeldSynapses>();
+            long read = 0, sent = 0;
+            while (true)
+            {
+                var page = await held.Read(subscriber, read, FollowPage, ct);
+                if (page.Trimmed) { throw new RpcException(new Status(StatusCode.DataLoss, $"The signals after {page.From} were trimmed; the journal holds from {page.Floor}.")); }
+                foreach (var signal in page.Signals)
+                {
+                    await responseStream.WriteAsync(new SignalEnvelope
+                    {
+                        Source = request.Script,
+                        Type = signal.Alias,
+                        Publisher = signal.Publisher.ToString(),
+                        Sequence = signal.Position,
+                        Payload = ByteString.CopyFrom(signal.Json.Span),
+                        ServerTimeMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    }, ct);
+                    sent = signal.Position;
+                }
+                read = page.Read;
+                // Everything sent is acknowledged and only signals the script does not hear follow: the cursor passes them, so
+                // the synapse stops pinning history the script will never read.
+                if (page.Cursor >= sent && read - page.Cursor >= FollowPage) { await held.Advance(subscriber, read, ct); }
+                if (!page.More) { await held.Arrival(subscriber, read, FollowIdle, ct); }
+            }
+        }
+        catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    private const int FollowPage = 256;
+    // A missed wake costs at most this long; a held synapse is woken by every append it hears. Each pass reads, and a read
+    // keeps the synapse live, so a quiet script that is still following keeps its history pinned.
+    private static readonly TimeSpan FollowIdle = TimeSpan.FromSeconds(5);
 
     // The retained last signal of each type first, then live ones. Only [Signal] records are
     // published by a plain neuron; a gap is sent as nothing, because a change signal only tells the view to read again.

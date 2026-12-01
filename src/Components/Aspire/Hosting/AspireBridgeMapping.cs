@@ -21,7 +21,8 @@ internal static class AspireBridgeMapping
         var commands = snapshot.Commands
             .Where(static c =>
                 c.State != ResourceCommandState.Hidden
-                && c.Visibility != ResourceCommandVisibility.None
+                // An agent is an API client: a UI-only command (a sign-in link for the person at the dashboard) is not offered.
+                && c.Visibility.HasFlag(ResourceCommandVisibility.Api)
                 && (c.Arguments is null || c.Arguments.Count == 0))
             .Select(static c => new AspireCommand(
                 c.Name,
@@ -31,7 +32,8 @@ internal static class AspireBridgeMapping
                 string.IsNullOrWhiteSpace(c.ConfirmationMessage) ? null : c.ConfirmationMessage))
             .ToArray();
 
-        return new BridgeSnapshot(
+        // Redacted here, before the snapshot reaches the socket: a resource URL may carry a browser secret in its fragment.
+        return AspireRedaction.Snapshot(new BridgeSnapshot(
             Name: e.Resource.Name,
             InstanceId: e.ResourceId,
             Type: snapshot.ResourceType ?? "",
@@ -41,6 +43,6 @@ internal static class AspireBridgeMapping
             Urls: urls,
             StartedAt: snapshot.StartTimeStamp.HasValue ? new DateTimeOffset(snapshot.StartTimeStamp.Value, TimeSpan.Zero) : null,
             StoppedAt: snapshot.StopTimeStamp.HasValue ? new DateTimeOffset(snapshot.StopTimeStamp.Value, TimeSpan.Zero) : null,
-            Commands: commands);
+            Commands: commands));
     }
 }

@@ -156,3 +156,19 @@ public sealed record SettingsDismissStopIno : Signal;
 
 [Signal("settings.resume-ino")]
 public sealed record SettingsResumeIno : Signal;
+
+// A change on an app's page under Settings > Apps: a toggle's new value, or an action pressed (On is null).
+[Signal("settings.app-setting")]
+public sealed record SettingsAppSettingApply(string App = "", string RowId = "", bool? On = null) : Signal;
+
+// What the person typed in an app page's tool search; the list filters as they type.
+[Signal("settings.app-filter")]
+public sealed record SettingsAppFilter(string? Value = null) : Signal;
+
+// Shows or hides one tool's input schema under its row.
+[Signal("settings.app-schema")]
+public sealed record SettingsAppToggleSchema(string RowId = "") : Signal;
+
+// What the person typed in Settings' own search; the sections filter as they type.
+[Signal("settings.filter")]
+public sealed record SettingsFilter(string? Value = null) : Signal;

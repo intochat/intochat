@@ -34,7 +34,7 @@ internal sealed class AgentContextNeuron(IServiceProvider services)
         if (tags is not null && (tags.Length > 8 || tags.Any(string.IsNullOrWhiteSpace))) { throw new ArgumentException("A context entry carries at most 8 non-empty tags.", nameof(entry)); }
         var caller = Context.Caller;
         var trust = ContextTrust.Of(caller);
-        await Check("Set", HeldInterrupt(entry.Name, caller), await PostureByOwner(PostureInterruptByOwner.Raises(entry) || PostureInterruptByOwner.Holds(HeldEntry(entry.Name)), caller));
+        await Check("Set", HeldInterrupt(entry.Name, caller), await ByOwner(InterruptByOwner.Raises(entry) || InterruptByOwner.Holds(HeldEntry(entry.Name)), caller));
         var provenance = new EntryProvenance(CallerRules.IsApp(caller, out var app) ? app : CallerRules.ActsFor(caller) ?? "", Context.Time.GetUtcNow(), trust);
         var kept = entry with { Contracts = entry.Contracts.ToArray(), Tags = tags?.ToArray(), Provenance = provenance };
         // An interrupt is the user's or the platform's to raise; a model or app still gets its entry stored, just not acted on.
@@ -49,7 +49,7 @@ internal sealed class AgentContextNeuron(IServiceProvider services)
     {
         var index = Array.FindIndex(Snapshot.Entries, item => item.Name == name);
         if (index < 0) { return; }
-        await Check("Remove", HeldInterrupt(name, Context.Caller), await PostureByOwner(PostureInterruptByOwner.Holds(Snapshot.Entries[index]), Context.Caller));
+        await Check("Remove", HeldInterrupt(name, Context.Caller), await ByOwner(InterruptByOwner.Holds(Snapshot.Entries[index]), Context.Caller));
         var revision = Snapshot.Revision + 1;
         ContextEntry[] entries = [.. Snapshot.Entries[..index], .. Snapshot.Entries[(index + 1)..]];
         await Save(Snapshot with { Revision = revision, Entries = entries }, new ContextRemoved(FullKey, revision, name));
@@ -78,14 +78,17 @@ internal sealed class AgentContextNeuron(IServiceProvider services)
     private InterruptClearedByTrust HeldInterrupt(string name, DigitalBrain.Access.Caller? caller)
         => new(HeldEntry(name), ContextTrust.Of(caller));
 
-    // Only the security posture is guarded; the owner is resolved only when the call raises or displaces its interrupt.
-    private async Task<PostureInterruptByOwner> PostureByOwner(bool touchesInterrupt, DigitalBrain.Access.Caller? caller)
+    // A person's interrupt is guarded in every context (#809), since user trust is what makes it stop a turn; the security posture
+    // refuses every non-owner caller outright. Elsewhere a model's or an app's interrupt is still stored and never acted on, and
+    // InterruptClearedByTrust keeps it from displacing a trusted one. The owner is resolved only when the call raises or displaces
+    // an interrupt.
+    private async Task<InterruptByOwner> ByOwner(bool touchesInterrupt, DigitalBrain.Access.Caller? caller)
     {
-        var guarded = touchesInterrupt && Id.Key == SecurityPosture.Key;
         var trust = ContextTrust.Of(caller);
+        var guarded = touchesInterrupt && (Id.Key == SecurityPosture.Key || trust == ContextTrust.User);
         var owner = guarded && trust is not ContextTrust.Platform
             // GetService, not GetRequiredService: IBrainOwners is optional, and without it the rule fails closed (no person owns).
-            && await PostureInterruptByOwner.IsOwner(caller, Id.Brain, services.GetService<IntoChat.OS.Modules.Apps.IBrainOwners>());
+            && await InterruptByOwner.IsOwner(caller, Id.Brain, services.GetService<IntoChat.OS.Modules.Apps.IBrainOwners>(), GetLogger());
         return new(guarded, trust, owner);
     }
 

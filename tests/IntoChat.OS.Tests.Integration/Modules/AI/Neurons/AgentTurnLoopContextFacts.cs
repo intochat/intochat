@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Tests;
 using System.ClientModel;
 using System.Runtime.CompilerServices;
@@ -353,6 +354,8 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
             services.AddSingleton<IAiCredentials, NoProviders>();
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
+            // The Learn MCP server is on loopback, so the kernel is one on the person's own machine.
+            services.AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine));
         });
 
         using var person = runtime.As(Who.Person);
@@ -414,6 +417,8 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
                 callers: sp.GetService<ICallerAmbient>()));
             services.AddSingleton<IAiCredentials>(new FakeAnthropicCredentials());
             services.AddOptions<AIOptions>();
+            // The fake Anthropic endpoint is on loopback, so the kernel is one on the person's own machine.
+            services.PostConfigure<AIOptions>(o => o.EgressHost = EgressHost.OwnMachine);
             services.Configure<AIOptions>(o => o.ModelProfiles["claude-native"] = new()
             {
                 Provider = "Anthropic",
@@ -494,6 +499,8 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
             services.AddSingleton<IAiCredentials, NoProviders>();
             services.AddOptions<AIOptions>();
             services.AddSingleton<ModelCatalog>();
+            // The Learn MCP server is on loopback, so the kernel is one on the person's own machine.
+            services.AddSingleton(Egress.Standalone(EgressPolicy.LoopbackAllowed, EgressHost.OwnMachine));
             if (configure is not null) { services.Configure(configure); }
             configureServices?.Invoke(services);
         });

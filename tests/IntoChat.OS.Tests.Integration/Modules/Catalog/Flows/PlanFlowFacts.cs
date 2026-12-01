@@ -90,6 +90,43 @@ public sealed class PlanFlowFacts
         Assert.Contains(await runtime.Signals<FlowDone>(Id(id), Ct), done => done is { Outcome: FlowOutcome.Failed } && done.Detail!.StartsWith("plan:", StringComparison.Ordinal));
     }
 
+    // An ask interrupted after its Say and before its Read replays with the same message id on the next activation and
+    // gets back the run it started: one run, and the step completes.
+    [Fact]
+    public async Task AskInterruptedBetweenSayAndReadReplaysIntoTheSameRun()
+    {
+        var goal = "Interrupted " + Guid.NewGuid().ToString("N");
+        var prompt = "Plan this goal as subtasks: " + goal;
+        ScriptedConversation.Replies[prompt] = Plan;
+        ScriptedConversation.InterruptReadAfter[prompt] = true;
+        await using var fixture = new FlowTypesFixture();
+        await using var runtime = await fixture.Start(NeuronRuntimeKind.Silo, Ct);
+        using var person = runtime.As(Who.Person);
+        var flows = Index(runtime);
+
+        var id = await flows.Start(PlanFlow.Alias, "Interrupted", null, JsonSerializer.Serialize(new PlanInner { Goal = goal }, PlanFlow.Json), Ct);
+        await Interruption(runtime, id, "draft");
+
+        // The interrupted step runs again on the flow's next activation.
+        await runtime.Deactivate(Id(id));
+        await runtime.Get<IFlowStarter>(Id(id)).Head();
+
+        var waiting = await Eventually(() => flows.Read(id, Ct), v => v.Status is FlowStatus.Failed || v.WaitingStep == "approve");
+        Assert.Equal(FlowStatus.Waiting, waiting.Status);
+        Assert.Equal(["draft"], waiting.Done);
+        Assert.Equal(1, ScriptedConversation.Started[Id(id).Key]);
+    }
+
+    private static async Task Interruption(INeuronRuntime runtime, string flowId, string step)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if ((await runtime.Signals<FlowStep>(Id(flowId), Ct)).Any(s => s is { Outcome: StepOutcome.Interrupted } && s.Step == step)) { return; }
+            await Task.Delay(50, Ct);
+        }
+        Assert.Fail($"Flow {flowId} did not interrupt {step}.");
+    }
+
     [Fact]
     public async Task FailedConversationRunFailsTheFlowCleanly()
     {

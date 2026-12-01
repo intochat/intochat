@@ -77,6 +77,8 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             .ValidateOnStart();
 
         DigitalBrain.Invocation.RuntimeProtocol.Register(DevicesJson.Default);
+        // The engineering wire records left DevicesJson with their move to the Workspace context; same metadata, same place.
+        DigitalBrain.Invocation.RuntimeProtocol.Register(IntoChat.OS.Modules.Apps.Flows.EngineeringJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceEnrollmentJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceWireJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(DeviceLinkJson.Default);

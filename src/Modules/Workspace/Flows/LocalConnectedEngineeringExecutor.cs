@@ -19,6 +19,9 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 /// <see cref="ConnectedEngineeringChangeSet"/> and receipt: pushing and the Draft PR stay with the person in Cloud. It fails
 /// closed unless the commit passed build-and-test and live verification on this PC.
 /// </summary>
+// Runs connected engineering on a Paired PC for the brain's owner, while they are away (owner decision (a), 30 Nov 2026). It
+// declares no owner act: none of the existing owner checks admits its caller today.
+[DigitalBrain.Access.OwnerDelegate(DelegateName, Acts = [])]
 internal sealed class LocalConnectedEngineeringExecutor(
     INeuronProxies proxies,
     IWorkTree workTree,
@@ -30,6 +33,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
 {
     // The Paired-PC lane's calls carry the devices module as their caller, as the device worker's own calls do: the run's start
     // is stamped as coming from that lane, and a host without an edge authority makes uncalled calls the kernel refuses.
+    internal const string DelegateName = "devices.connected-engineering";
     private const string PairedPcLane = "devices";
 
     private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(15);
@@ -284,7 +288,7 @@ internal sealed class LocalConnectedEngineeringExecutor(
             : await IntoChat.OS.Modules.Identity.Contracts.Accounts.BrainOwners.VerifiedOwnerAsync(identity, brain.Value, ct).ConfigureAwait(false);
         return owner is null
             ? throw new UnauthorizedAccessException($"Brain '{brain.Value}' has no verified owner on this PC to run engineering for.")
-            : authority.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brain, via: link);
+            : authority.OnBehalfOf(new DigitalBrain.Access.Actor.Person(owner.OwnerPrincipalId, owner.AccountId), brain, typeof(LocalConnectedEngineeringExecutor), via: link);
     }
 
     // Best effort and bounded: the run is cancelled for its person (it stops at the next step), then every worktree lease it holds

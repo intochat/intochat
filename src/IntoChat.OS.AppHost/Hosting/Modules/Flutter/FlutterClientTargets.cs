@@ -31,13 +31,15 @@ internal static class FlutterClientTargets
 
     private const int DefaultKernelPort = 5080;
 
-    internal static void AddExplicitClientTargets(
+    // Returns the explicit-start web target when this call registered one, so the kernel can admit its origin.
+    internal static IResourceBuilder<ExecutableResource>? AddExplicitClientTargets(
         IDistributedApplicationBuilder appHost,
         string uiDir,
         IResource parentResource,
         string? primaryResourceName = null,
         FlutterHostOptions? options = null,
-        string? presenceToken = null,
+        // The --dart-define-from-file argument naming the presence defines file; never the token itself.
+        string? presenceDefines = null,
         Func<EndpointReference?>? getKernelEndpoint = null)
     {
         ArgumentNullException.ThrowIfNull(appHost);
@@ -46,7 +48,7 @@ internal static class FlutterClientTargets
 
         if (!appHost.ExecutionContext.IsRunMode)
         {
-            return;
+            return null;
         }
 
         var effectiveOptions = options ?? new FlutterHostOptions();
@@ -58,7 +60,7 @@ internal static class FlutterClientTargets
 
         if (!HasTarget(WindowsResourceName))
         {
-            AddSimpleFlutterTarget(appHost, WindowsResourceName, "windows", uiDir, parentResource, flutterCommand, effectiveOptions, presenceToken, getKernelEndpoint);
+            AddSimpleFlutterTarget(appHost, WindowsResourceName, "windows", uiDir, parentResource, flutterCommand, effectiveOptions, presenceDefines, getKernelEndpoint);
         }
 
         if (!HasTarget(LinuxResourceName))
@@ -82,18 +84,19 @@ internal static class FlutterClientTargets
             }
             else
             {
-                AddSimpleFlutterTarget(appHost, LinuxResourceName, "linux", uiDir, parentResource, flutterCommand, effectiveOptions, presenceToken, getKernelEndpoint);
+                AddSimpleFlutterTarget(appHost, LinuxResourceName, "linux", uiDir, parentResource, flutterCommand, effectiveOptions, presenceDefines, getKernelEndpoint);
             }
         }
 
         if (!HasTarget(MacOsResourceName))
         {
-            AddSimpleFlutterTarget(appHost, MacOsResourceName, "macos", uiDir, parentResource, flutterCommand, effectiveOptions, presenceToken, getKernelEndpoint);
+            AddSimpleFlutterTarget(appHost, MacOsResourceName, "macos", uiDir, parentResource, flutterCommand, effectiveOptions, presenceDefines, getKernelEndpoint);
         }
 
+        IResourceBuilder<ExecutableResource>? web = null;
         if (!HasTarget(WebResourceName))
         {
-            AddSimpleFlutterTarget(appHost, WebResourceName, ShellNames.DefaultWebDeviceTarget, uiDir, parentResource, flutterCommand, effectiveOptions, presenceToken, getKernelEndpoint);
+            web = AddWebClientTarget(appHost, uiDir, parentResource, flutterCommand, effectiveOptions, getKernelEndpoint);
         }
 
         string? resolvedDevice = null;
@@ -138,9 +141,9 @@ internal static class FlutterClientTargets
                     context.Args.Add($"--dart-define={ShellNames.ShellEnvironmentVariable}={shell}");
                     context.Args.Add($"--dart-define={ShellNames.ChatEnvironmentVariable}={chat}");
 
-                    if (!string.IsNullOrWhiteSpace(presenceToken))
+                    if (!string.IsNullOrWhiteSpace(presenceDefines))
                     {
-                        context.Args.Add($"{ShellHostingExtensions.PresenceDartDefinePrefix}{presenceToken}");
+                        context.Args.Add(presenceDefines);
                     }
                 })
                 .WithCommand(
@@ -181,8 +184,60 @@ internal static class FlutterClientTargets
 
         if (!HasTarget(IosResourceName))
         {
-            AddIosClientTarget(appHost, uiDir, parentResource, flutterCommand, effectiveOptions, presenceToken, getKernelEndpoint);
+            AddIosClientTarget(appHost, uiDir, parentResource, flutterCommand, effectiveOptions, presenceDefines, getKernelEndpoint);
         }
+
+        return web;
+    }
+
+    // A browser reads no process environment, so the web target gets what RunWebApp gives its host: a fixed
+    // Aspire endpoint the server binds, and web/config.json carrying the kernel URL, written before each start.
+    // The kernel's CORS origin for this endpoint is added by ShellHostingExtensions. It never gets the presence defines: a
+    // web build compiles every define into main.dart.js, which any local process can read from the loopback port. The
+    // person signs in through the kernel instead, as on any browser.
+    private static IResourceBuilder<ExecutableResource> AddWebClientTarget(
+        IDistributedApplicationBuilder appHost,
+        string uiDir,
+        IResource parentResource,
+        string flutterCommand,
+        FlutterHostOptions options,
+        Func<EndpointReference?>? getKernelEndpoint)
+    {
+        var webDirectory = FlutterHostLaunch.ResolveWebPackageDirectory(uiDir) ?? uiDir;
+        var configPath = Path.Combine(webDirectory, ShellNames.WebPlatformDirectoryName, "config.json");
+        var shell = string.IsNullOrWhiteSpace(options.ShellName) ? ShellNames.DefaultShellName : options.ShellName;
+        var chat = string.IsNullOrWhiteSpace(options.ChatName) ? ShellNames.DefaultChatName : options.ChatName;
+
+        var target = appHost
+            .AddExecutable(WebResourceName, flutterCommand, webDirectory)
+            .WithEnvironment(static context => ChildEnvironmentPolicy.ScrubObjects(context.EnvironmentVariables))
+            .WithExplicitStart()
+            .ExcludeFromManifest()
+            .WithParentRelationship(parentResource)
+            .WithHttpEndpoint(name: ShellNames.HttpEndpointName, isProxied: false)
+            .WithEndpoint(
+                ShellNames.HttpEndpointName,
+                static endpoint => endpoint.TargetHost = ShellNames.FlutterWebHostname,
+                createIfNotExists: false);
+
+        var endpoint = target.GetEndpoint(ShellNames.HttpEndpointName);
+        target
+            .WithArgs(context =>
+            {
+                context.Args.Add("run");
+                context.Args.Add("-d");
+                context.Args.Add(ShellNames.DefaultWebDeviceTarget);
+                // The headless web-server device runs --release; see FlutterHostLaunch.ResolveWeb.
+                context.Args.Add("--release");
+                context.Args.Add($"--web-hostname={ShellNames.FlutterWebHostname}");
+                context.Args.Add(ReferenceExpression.Create($"--web-port={endpoint.Property(EndpointProperty.TargetPort)}"));
+            })
+            .OnBeforeResourceStarted((_, _, ct) => File.WriteAllTextAsync(
+                configPath,
+                ShellServedConfig.Payload(getKernelEndpoint?.Invoke()?.Url ?? $"http://127.0.0.1:{DefaultKernelPort}", shell, chat),
+                ct));
+
+        return target;
     }
 
     private static void AddSimpleFlutterTarget(
@@ -193,7 +248,7 @@ internal static class FlutterClientTargets
         IResource parentResource,
         string flutterCommand,
         FlutterHostOptions options,
-        string? presenceToken,
+        string? presenceDefines,
         Func<EndpointReference?>? getKernelEndpoint)
     {
         var target = appHost
@@ -207,14 +262,14 @@ internal static class FlutterClientTargets
                 context.Args.Add("run");
                 context.Args.Add("-d");
                 context.Args.Add(deviceTarget);
-                if (options.ReleaseBuild || string.Equals(deviceTarget, ShellNames.DefaultWebDeviceTarget, StringComparison.OrdinalIgnoreCase))
+                if (options.ReleaseBuild)
                 {
                     context.Args.Add("--release");
                 }
 
-                if (!string.IsNullOrWhiteSpace(presenceToken))
+                if (!string.IsNullOrWhiteSpace(presenceDefines))
                 {
-                    context.Args.Add($"{ShellHostingExtensions.PresenceDartDefinePrefix}{presenceToken}");
+                    context.Args.Add(presenceDefines);
                 }
             });
 
@@ -236,7 +291,7 @@ internal static class FlutterClientTargets
         IResource parentResource,
         string flutterCommand,
         FlutterHostOptions options,
-        string? presenceToken,
+        string? presenceDefines,
         Func<EndpointReference?>? getKernelEndpoint)
     {
         IosDeviceCandidate? resolvedIosDevice = null;
@@ -281,9 +336,9 @@ internal static class FlutterClientTargets
                 context.Args.Add($"--dart-define={ShellNames.ShellEnvironmentVariable}={shell}");
                 context.Args.Add($"--dart-define={ShellNames.ChatEnvironmentVariable}={chat}");
 
-                if (!string.IsNullOrWhiteSpace(presenceToken))
+                if (!string.IsNullOrWhiteSpace(presenceDefines))
                 {
-                    context.Args.Add($"{ShellHostingExtensions.PresenceDartDefinePrefix}{presenceToken}");
+                    context.Args.Add(presenceDefines);
                 }
             })
             .WithCommand(

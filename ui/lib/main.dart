@@ -1,6 +1,8 @@
 ﻿import 'dart:convert';
 
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
+import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
+    show openExternalUrl;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -8,9 +10,6 @@ import 'package:flutter/semantics.dart';
 import 'auth/brain_session_gate.dart';
 import 'workspace/workspace_app.dart';
 import 'workspace/workspace_store.dart';
-import 'open_url_io.dart'
-    if (dart.library.js_interop) 'open_url_web.dart'
-    as open_url;
 
 // Kept for the application lifetime so the test opt-in remains active.
 // ignore: unused_element
@@ -90,5 +89,3 @@ Widget buildShell({
     onOpenUrl: openExternalUrl,
   );
 }
-
-Future<void> openExternalUrl(Uri url) => open_url.openExternalUrl(url);

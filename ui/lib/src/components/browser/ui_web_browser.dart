@@ -1,12 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart'
     show resolveArtCraftWebUrl;
 
+import '../../primitives/button.dart';
+import '../../theme/ui_colors.dart';
 import '../../theme/ui_theme.dart';
 import '../../theme/ui_tokens.dart';
+import 'open_in_browser.dart';
 import 'embedded_browser_stub.dart'
     if (dart.library.io) 'embedded_browser_windows.dart'
     if (dart.library.js_interop) 'embedded_browser_web.dart';
@@ -18,6 +22,7 @@ final class UiWebBrowser extends StatefulWidget {
     this.height = 160,
     this.frameless = false,
     this.chrome = 'full',
+    this.embedBlocked = false,
     this.onConnect,
     this.onDisconnect,
     this.onUnavailable,
@@ -30,6 +35,11 @@ final class UiWebBrowser extends StatefulWidget {
   final double? height;
   final bool frameless;
   final String chrome;
+
+  /// The site refuses to be framed. Where the page would sit in a frame (the
+  /// web shell) one "Open in browser" card stands in for it; a native web
+  /// view still shows the page.
+  final bool embedBlocked;
   bool get isFrameless =>
       frameless || chrome.trim().toLowerCase() == 'frameless';
   final Future<void> Function(int, String)? onConnect;
@@ -76,6 +86,15 @@ class _UiWebBrowserState extends State<UiWebBrowser> {
         : connection == 'waiting'
         ? 'Waiting for the page...'
         : null;
+
+    if (widget.embedBlocked && kIsWeb) {
+      return BlockedEmbedCard(
+        key: Key('ui_webbrowser_blocked_${widget.part.name}'),
+        title: widget.part.title,
+        url: widget.part.uri,
+        height: widget.height,
+      );
+    }
 
     final viewport = Stack(
       fit: StackFit.expand,
@@ -237,4 +256,95 @@ String resolveEmbeddedBrowserWebUrl(
     }
   }
   return rawUrl;
+}
+
+/// The one card a window shows instead of a site that refuses to be framed.
+final class BlockedEmbedCard extends StatelessWidget {
+  const BlockedEmbedCard({
+    super.key,
+    required this.title,
+    required this.url,
+    this.height,
+  });
+
+  final String title;
+  final String url;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    // On the kit (DESIGN 2, 8.2, 11.1): page and card surfaces, a hairline, the initial on an ink tile (the accent is for
+    // action only), and the kit's primary button.
+    final c = UiColors.of(context);
+    final tokens = UiTokens.of(context);
+    final initial = title.trim().isEmpty ? '?' : title.trim()[0].toUpperCase();
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: ColoredBox(
+        color: c.surfacePage,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: c.surfaceCard,
+                borderRadius: BorderRadius.circular(tokens.card),
+                border: Border.all(color: c.borderHairline),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: c.surfaceInk,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        initial,
+                        style: UiType.textStyle(
+                          20,
+                          weight: FontWeight.w700,
+                          color: c.onInk,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      "$title can't open inside IntoChat",
+                      textAlign: TextAlign.center,
+                      style: UiType.textStyle(
+                        15,
+                        weight: FontWeight.w600,
+                        color: c.textStrong,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'The site blocks embedding. It opens in your browser instead.',
+                      textAlign: TextAlign.center,
+                      style: UiType.textStyle(13.5, color: c.textMuted),
+                    ),
+                    const SizedBox(height: 16),
+                    UiMixButton.preset(
+                      key: const ValueKey('blocked-embed-open-in-browser'),
+                      label: 'Open in browser',
+                      style: UiMixButtonStyle.primary,
+                      iconData: LucideIcons.externalLink,
+                      onPressed: () => openInBrowser(url),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

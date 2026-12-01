@@ -46,6 +46,38 @@ public sealed class SessionListFacts
     }
 
     [Fact]
+    public async Task AChangeCarriesTheLatestLineAsTheEntrysPreviewAndKeepsItWhenNoneComes()
+    {
+        await using var os = CreateOs();
+        using var person = AsPerson(os);
+        var directory = os.Get<IThreadDirectory>(ListId);
+        var id = "c-" + new string('p', 32);
+        await directory.Create(id, "Marcus Reid", ThreadTrustPosture.OwnerTrusted, ThreadKind.DirectAssistant);
+        var thread = new NeuronId(Brain, IConversation.Type, "conversations/" + id);
+
+        await directory.Changed(thread, 1, "sounds good,\n  send the deck");
+        Assert.Equal("sounds good, send the deck", (await directory.Get(id))!.Preview);
+
+        await directory.Changed(thread, 2);
+        Assert.Equal("sounds good, send the deck", (await directory.Get(id))!.Preview);
+
+        // The last visible line was deleted and nothing is left to show.
+        await directory.Changed(thread, 3, "");
+        Assert.Null((await directory.Get(id))!.Preview);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("   ", null)]
+    [InlineData("a\tb\r\nc", "a b c")]
+    public void PreviewFoldsWhitespaceAndSaysNothingForBlank(string? message, string? preview)
+        => Assert.Equal(preview, Threads.PreviewFrom(message));
+
+    [Fact]
+    public void APreviewIsClipped()
+        => Assert.True(Threads.PreviewFrom(new string('x', 500))!.Length <= Threads.PreviewClip + 1);
+
+    [Fact]
     public async Task ShelfTracksFavouritesPinnedFoldersAndUnreadCounts()
     {
         await using var os = CreateOs();

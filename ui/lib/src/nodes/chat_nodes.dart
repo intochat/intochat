@@ -10,7 +10,7 @@ Widget renderConversation(ConversationNode node, NodeContext ctx) => Semantics(
   container: true,
   explicitChildNodes: true,
   label: controlNameOf(node.automationName, node.key, node.key),
-  child: ConversationView(node: node, ctx: ctx),
+  child: ConversationView(node: node, ctx: ctx, title: node.automationName),
 );
 
 // --- src/nodes/chat_thread_view.dart ---
@@ -144,6 +144,9 @@ class _ChatThreadSurfaceState extends State<_ChatThreadSurface> {
       readAloud: props.readAloud,
       conversationKey: conversation,
       talkConversation: props.talkConversation,
+      title: props.title ?? props.automationName,
+      presence: props.presence,
+      avatarKind: props.avatarKind,
       deltas: _deltas,
       readConversation: conversation != null && callNeuron != null
           ? () => callNeuron(

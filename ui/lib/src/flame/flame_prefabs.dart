@@ -187,7 +187,7 @@ final class RingItem extends PositionComponent with TapCallbacks {
       text: TextSpan(
         text: '${_glyphs[entry.kind] ?? '·'} ${entry.label}',
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           color: const ui.Color(0xFF263934).withValues(alpha: alpha),
         ),
       ),
@@ -699,7 +699,7 @@ final class SphereVisual extends PositionComponent
           text: pctText,
           style: const TextStyle(
             color: Color(0xFFF1F5F9),
-            fontSize: 9.5,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),

@@ -2,14 +2,15 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Modules.Mcp;
 
 namespace IntoChat.OS.Modules.Salesforce;
 
-internal sealed class SalesforceMcpProvider(Uri? endpoint, HttpMessageHandler? httpHandler = null) : ISalesforceProvider
+internal sealed class SalesforceMcpProvider(Uri? endpoint, IEgress? egress = null) : ISalesforceProvider
 {
     internal static readonly string[] AdmittedTools = ["getUserInfo", "getObjectSchema", "soqlQuery", "createRecord", "updateRecord"];
-    private readonly McpClientSession _session = new(httpHandler);
+    private readonly McpClientSession _session = new(egress);
 
     public async Task<JsonElement> InvokeAsync(string tool, JsonElement arguments,
         string accessToken, CancellationToken cancellationToken)

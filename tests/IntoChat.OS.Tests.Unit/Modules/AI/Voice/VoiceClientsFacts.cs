@@ -363,7 +363,9 @@ public sealed class VoiceClientsFacts
             chatFactory: chatClient is null
                 ? null
                 : (_, _, _) => Task.FromResult<IChatClient?>(chatClient),
-            foundryFactory: foundryFactory);
+            foundryFactory: foundryFactory,
+            // Realtime hosts are resolved before the SDK dials them; these facts' hosts resolve to a public address.
+            realtimeResolve: static (_, _) => Task.FromResult(new[] { System.Net.IPAddress.Parse("93.184.216.34") }));
 
         return (os, clients);
     }

@@ -1,3 +1,4 @@
+using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http.Surface;
@@ -39,7 +40,8 @@ public static class BrainRouteGroups
     /// <c>/brains/{brainId}</c> plus <paramref name="suffix"/>, with brain id validation (400) and the membership check
     /// (<see cref="Decide"/>). Marks the group with <see cref="GuestBrainDoor.Instance"/>; add
     /// <see cref="GuestClosed.Instance"/> to close a brain-scoped group to guest sessions.
-    /// When admitted through identity@1, the checked member is available via <see cref="MemberOf"/>.
+    /// When admitted, the checked member is available via <see cref="MemberOf"/> and the endpoint runs under the caller with the
+    /// standing it proves (<see cref="Stood(HttpContext, string, bool)"/>).
     /// </summary>
     public static RouteGroupBuilder Brain(IEndpointRouteBuilder endpoints, string suffix = "")
     {
@@ -73,7 +75,7 @@ public static class BrainRouteGroups
     /// <summary>
     /// Enforces brain membership for a request addressing <paramref name="brainId"/> (used by <see cref="Brain"/> as well as
     /// gRPC and body-carried-brain edges). Returns <c>null</c> when admitted, or a 401/403 <see cref="IResult"/> when denied.
-    /// Uses <see cref="IBrainAccess"/> when registered, falling back to fail-closed identity@1 <see cref="IIdentity.Membership"/>.
+    /// Uses <see cref="IBrainAccess"/> when registered (its membership is kept for <see cref="MemberOf"/>), falling back to fail-closed identity@1 <see cref="IIdentity.Membership"/>.
     /// Invokes an optional <see cref="IBrainRouteInitializer"/> after admission.
     /// </summary>
     public static async ValueTask<IResult?> Decide(HttpContext http, string brainId)
@@ -103,10 +105,11 @@ public static class BrainRouteGroups
 
         if (http.RequestServices.GetService<IBrainAccess>() is { } access)
         {
-            if (!await access.CanAccessAsync(principalId, accountId, brainId, http.RequestAborted).ConfigureAwait(false))
+            if (await access.MemberAsync(principalId, accountId, brainId, http.RequestAborted).ConfigureAwait(false) is not { } admitted)
             {
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
+            http.Items[MemberKey] = admitted;
         }
         else
         {
@@ -131,6 +134,51 @@ public static class BrainRouteGroups
         var http = context.HttpContext;
         var brainId = http.Request.RouteValues["brainId"] as string;
         if (string.IsNullOrWhiteSpace(brainId)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
-        return await Decide(http, brainId).ConfigureAwait(false) is { } denied ? denied : await next(context).ConfigureAwait(false);
+        if (await Decide(http, brainId).ConfigureAwait(false) is { } denied) { return denied; }
+        // The admitted caller, standing proven: entered around the endpoint, since an ambient entered in a helper does not flow back.
+        using (Stood(http, brainId) is { } stood ? http.RequestServices.GetService<EdgeAuthority>()?.Enter(stood) : null)
+        {
+            return await next(context).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The request's caller in <paramref name="brainId"/> with the standing <see cref="Decide"/> proved for it, or null when the request
+    /// has no stamped caller in that brain. Every edge recomputes it; nothing a request carries is read as standing.
+    /// </summary>
+    public static Caller? Stood(HttpContext http, string brainId, bool presentEdgeApp = false)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        return Stood(http, HttpCaller.Current(http), brainId, presentEdgeApp);
+    }
+
+    /// <summary>As <see cref="Stood(HttpContext, string, bool)"/>, for a caller the edge minted in the brain itself (the gRPC channel).</summary>
+    public static Caller? Stood(HttpContext http, Caller? caller, string brainId, bool presentEdgeApp = false)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+        if (caller is null || !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal)) { return null; }
+        var edge = http.RequestServices.GetService<EdgeAuthority>();
+        return edge?.Stand(caller, StandingOf(caller, MemberOf(http)), presentEdgeApp);
+    }
+
+    /// <summary>
+    /// The one map from the membership the edge read to a standing: the member must be <paramref name="caller"/>'s own person.
+    /// Identity reads the membership (<see cref="IBrainAccess"/>); this only names it.
+    /// </summary>
+    public static Standing StandingOf(Caller caller, Member? member)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        if (member is null || caller.For is not { } person || !string.Equals(member.PrincipalId, person.Principal, StringComparison.Ordinal))
+        {
+            return Standing.None;
+        }
+
+        if (CallerRules.IsGuest(caller)) { return Standing.Guest; }
+        return member.Role switch
+        {
+            MemberRole.Owner => Standing.Owner,
+            MemberRole.Member => Standing.Member,
+            _ => Standing.None,
+        };
     }
 }

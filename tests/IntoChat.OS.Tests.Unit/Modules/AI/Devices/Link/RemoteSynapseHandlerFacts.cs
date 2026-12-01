@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Apps.Flows;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Identity.Local.Machine;
@@ -116,7 +117,7 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
         var expected = "Local Plane 2 engineering job exceeded 15s execution cap.";
         if (streaming)
         {
-            var terminal = Deserialize(json, DeviceWireJson.Default.EngineeringStreamChunk);
+            var terminal = Deserialize(json, EngineeringWireJson.Default.EngineeringStreamChunk);
             Assert.True(terminal.Done);
             Assert.Equal(expected, terminal.Error);
             Assert.False(terminal.Result!.Ok);
@@ -125,7 +126,7 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
         }
         else
         {
-            var response = Deserialize(json, DeviceWireJson.Default.ConnectedEngineeringResponse);
+            var response = Deserialize(json, EngineeringWireJson.Default.ConnectedEngineeringResponse);
             Assert.False(response.Ok);
             Assert.Equal("timeout: " + expected, response.Error);
             Assert.Equal(Machine.Value, response.ExecutedByMachineId);
@@ -139,13 +140,13 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
         var handler = Engineering(new HangingEngineering(started), allow: false);
         var payload = Payload(new ConnectedEngineeringRequest("eng-2", "owner", "run-2", "intochat/intochat", "fix"));
 
-        var unary = Deserialize(await handler.CallAsync(payload, Ct), DeviceWireJson.Default.ConnectedEngineeringResponse);
+        var unary = Deserialize(await handler.CallAsync(payload, Ct), EngineeringWireJson.Default.ConnectedEngineeringResponse);
         var frame = Assert.Single(await Collect(handler.StreamAsync(payload, Ct)));
 
         const string refusal = "consent-disabled: AllowConnectedEngineering is disabled on this PC.";
         Assert.Equal(refusal, unary.Error);
         Assert.True(frame.Done);
-        Assert.Equal(refusal, Deserialize(frame.PayloadJson, DeviceWireJson.Default.EngineeringStreamChunk).Result!.Error);
+        Assert.Equal(refusal, Deserialize(frame.PayloadJson, EngineeringWireJson.Default.EngineeringStreamChunk).Result!.Error);
         Assert.False(started.Task.IsCompleted);
     }
 
@@ -184,7 +185,7 @@ public sealed class RemoteSynapseHandlerFacts : IDisposable
 
     private static string Payload(ConnectedSandboxRequest job) => JsonSerializer.Serialize(job, DeviceWireJson.Default.ConnectedSandboxRequest);
 
-    private static string Payload(ConnectedEngineeringRequest job) => JsonSerializer.Serialize(job, DeviceWireJson.Default.ConnectedEngineeringRequest);
+    private static string Payload(ConnectedEngineeringRequest job) => JsonSerializer.Serialize(job, EngineeringWireJson.Default.ConnectedEngineeringRequest);
 
     private static T Deserialize<T>(string json, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo) => JsonSerializer.Deserialize(json, typeInfo)!;
 

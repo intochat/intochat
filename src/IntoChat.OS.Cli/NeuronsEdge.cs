@@ -30,7 +30,11 @@ public sealed class NeuronsEdge : IDisposable
     private readonly Metadata _headers;
     private readonly string _brain;
 
-    public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null)
+    private static readonly Method<FollowCall, Envelope> FollowMethod = new(MethodType.ServerStreaming, "intochat.os.Neurons", "Follow",
+        Marshallers.Create<FollowCall>(request => request.Encode(), _ => throw new NotSupportedException()),
+        Marshallers.Create(_ => throw new NotSupportedException(), Envelope.Decode));
+
+    public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null, string app = ShippedGrants.CliApp)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
@@ -42,7 +46,7 @@ public sealed class NeuronsEdge : IDisposable
             DisposeHttpClient = true,
         });
         _invoker = _channel.CreateCallInvoker();
-        _headers = new Metadata { { ActingApp.HeaderName, ShippedGrants.CliApp } };
+        _headers = new Metadata { { ActingApp.HeaderName, app } };
         foreach (var (name, value) in proof?.Headers() ?? []) { _headers.Add(name, value); }
     }
 
@@ -65,7 +69,61 @@ public sealed class NeuronsEdge : IDisposable
         return reply.Length == 0 ? default : JsonSerializer.Deserialize(reply, replyTypeInfo);
     }
 
+    // One neuron method with its positional arguments as a JSON array; the JSON reply, empty when the method returned nothing.
+    public async Task<byte[]> Call(string contract, string key, string method, byte[] arguments, CancellationToken ct = default)
+        => await _invoker.AsyncUnaryCall(CallMethod, null, new CallOptions(_headers, cancellationToken: ct), new NeuronCall(_brain, contract, key, method, arguments));
+
+    // A named script's signals of the given aliases from where the brain says it stopped (intochat.os.Neurons/Follow).
+    public AsyncServerStreamingCall<Envelope> Follow(string script, string[] aliases, CancellationToken ct = default)
+        => _invoker.AsyncServerStreamingCall(FollowMethod, null, new CallOptions(_headers, cancellationToken: ct), new FollowCall(_brain, script, aliases));
+
     public void Dispose() => _channel.Dispose();
+
+    internal sealed record FollowCall(string BrainId, string Script, string[] Aliases)
+    {
+        // Fields 1 to 3 of intochat.os.FollowRequest, each length-delimited; field 3 repeats.
+        internal byte[] Encode()
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            NeuronCall.Field(buffer, 1, Encoding.UTF8.GetBytes(BrainId));
+            NeuronCall.Field(buffer, 2, Encoding.UTF8.GetBytes(Script));
+            foreach (var alias in Aliases) { NeuronCall.Field(buffer, 3, Encoding.UTF8.GetBytes(alias)); }
+            return buffer.WrittenSpan.ToArray();
+        }
+    }
+
+    // intochat.os.SignalEnvelope as Follow fills it: type, publisher, the brain position and the JSON payload.
+    public sealed record Envelope(string Type, string Publisher, long Sequence, byte[] Payload)
+    {
+        internal static Envelope Decode(byte[] message)
+        {
+            string type = "", publisher = "";
+            long sequence = 0;
+            var payload = Array.Empty<byte>();
+            var at = 0;
+            while (at < message.Length)
+            {
+                var tag = NeuronCall.Varint(message, ref at);
+                if ((tag & 7) == 0)
+                {
+                    var value = NeuronCall.Varint(message, ref at);
+                    if (tag >> 3 == 4) { sequence = (long)value; }
+                    continue;
+                }
+                if ((tag & 7) != 2) { throw new InvalidDataException($"SignalEnvelope carries an unexpected wire type {tag & 7}."); }
+                var length = checked((int)NeuronCall.Varint(message, ref at));
+                var field = message[at..(at + length)];
+                at += length;
+                switch (tag >> 3)
+                {
+                    case 2: type = Encoding.UTF8.GetString(field); break;
+                    case 3: publisher = Encoding.UTF8.GetString(field); break;
+                    case 5: payload = field; break;
+                }
+            }
+            return new Envelope(type, publisher, sequence, payload);
+        }
+    }
 
     internal sealed record NeuronCall(string BrainId, string Contract, string Key, string Method, byte[] Arguments)
     {
@@ -106,7 +164,7 @@ public sealed class NeuronsEdge : IDisposable
             return result;
         }
 
-        private static void Field(ArrayBufferWriter<byte> buffer, int number, byte[] value)
+        internal static void Field(ArrayBufferWriter<byte> buffer, int number, byte[] value)
         {
             if (value.Length == 0) { return; }
             Write(buffer, (ulong)((number << 3) | 2));
@@ -124,7 +182,7 @@ public sealed class NeuronsEdge : IDisposable
             buffer.Write([(byte)value]);
         }
 
-        private static ulong Varint(byte[] message, ref int at)
+        internal static ulong Varint(byte[] message, ref int at)
         {
             ulong value = 0;
             for (var shift = 0; shift < 64; shift += 7)

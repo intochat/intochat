@@ -131,6 +131,9 @@ public sealed record Spacer(double Size = 12) : Node;
 /// <summary>A list of entries.</summary>
 
 /// <summary>Studio-grade desktop application shell with optional Acrylic sidebar, top toolbar, main body, and right-hand inspector.</summary>
+/// <param name="WindowStatus">The status dot the hosting window shows in its title bar: <c>ok</c>, <c>working</c>, <c>error</c>, or empty for none.</param>
+/// <param name="WindowStatusLabel">What the status dot says on hover.</param>
+/// <param name="ExternalUrl">An address the hosting window's menu offers as "Open in browser"; empty for none.</param>
 [ViewNode("appShell")]
 public sealed record AppShellNode(
     string Key,
@@ -140,13 +143,17 @@ public sealed record AppShellNode(
     Node? Inspector = null,
     string AutomationName = "",
     string Transition = "",
-    bool EdgeToEdge = false) : Node
+    bool EdgeToEdge = false,
+    string WindowStatus = "",
+    string WindowStatusLabel = "",
+    string ExternalUrl = "") : Node
 {
     /// <summary>The accessible name: the given one, or <see cref="Key"/> when none was given.</summary>
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : Key ?? "";
 }
 
 /// <summary>Navigation rail / sidebar item with icon, active indicator, and optional count/status badge.</summary>
+/// <param name="Subtitle">A second line under the label (a thread's latest message); null draws one line.</param>
 [ViewNode("navItem")]
 public sealed record NavItemNode(
     string Key,
@@ -156,12 +163,13 @@ public sealed record NavItemNode(
     bool Selected = false,
     string? Badge = null,
     Command? Command = null,
-    string AutomationName = "") : Node
+    string AutomationName = "",
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subtitle = null) : Node
 {
     // Reads stored views and fixtures written before nav items carried commands: a legacy "emit" reads as a command to ".".
     [JsonConstructor]
-    private NavItemNode(string key, string label, string icon, string action, bool selected, string? badge, Command? command, string automationName, Command? legacyEmit)
-        : this(key, label, icon, action, selected, badge, command ?? legacyEmit, automationName ?? "")
+    private NavItemNode(string key, string label, string icon, string action, bool selected, string? badge, Command? command, string automationName, Command? legacyEmit, string? subtitle)
+        : this(key, label, icon, action, selected, badge, command ?? legacyEmit, automationName ?? "", subtitle)
     {
     }
 

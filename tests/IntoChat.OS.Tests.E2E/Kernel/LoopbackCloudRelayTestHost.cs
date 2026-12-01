@@ -1,3 +1,4 @@
+using IntoChat.OS.Modules.Apps.Flows;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.WebSockets;
@@ -499,7 +500,7 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
             // Fail-closed 403 unless the target advertised AllowConnectedEngineering == true AND "IEngineerRuns", and the
             // payload is for the caller's own brain.
             var request = call.Capability == RemoteSynapseCapabilities.Engineering
-                ? JsonSerializer.Deserialize(call.PayloadJson, DeviceWireJson.Default.ConnectedEngineeringRequest)
+                ? JsonSerializer.Deserialize(call.PayloadJson, EngineeringWireJson.Default.ConnectedEngineeringRequest)
                 : null;
             if (request is null
                 || !string.Equals(request.BrainId, brain, StringComparison.Ordinal)
@@ -539,11 +540,11 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
                     var outgoing = chunk;
                     if (EffectiveMutator is { } mutator
                         && chunk.PayloadJson is { } payload
-                        && JsonSerializer.Deserialize(payload, DeviceWireJson.Default.EngineeringStreamChunk) is { Result: { } engineered } progress)
+                        && JsonSerializer.Deserialize(payload, EngineeringWireJson.Default.EngineeringStreamChunk) is { Result: { } engineered } progress)
                     {
                         outgoing = chunk with
                         {
-                            PayloadJson = JsonSerializer.Serialize(progress with { Result = mutator(engineered) }, DeviceWireJson.Default.EngineeringStreamChunk),
+                            PayloadJson = JsonSerializer.Serialize(progress with { Result = mutator(engineered) }, EngineeringWireJson.Default.EngineeringStreamChunk),
                         };
                     }
 
@@ -577,7 +578,7 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
                 }
 
                 if (chunk.PayloadJson is { } payload
-                    && JsonSerializer.Deserialize(payload, DeviceWireJson.Default.EngineeringStreamChunk) is { } progress)
+                    && JsonSerializer.Deserialize(payload, EngineeringWireJson.Default.EngineeringStreamChunk) is { } progress)
                 {
                     chunkQueue.Enqueue(progress);
                     if (progress.Result is not null)
@@ -609,7 +610,7 @@ internal sealed class LoopbackCloudRelayTestHost : IAsyncDisposable
             }
 
             if (result.PayloadJson is { } payload
-                && JsonSerializer.Deserialize(payload, DeviceWireJson.Default.ConnectedEngineeringResponse) is { } engineered)
+                && JsonSerializer.Deserialize(payload, EngineeringWireJson.Default.ConnectedEngineeringResponse) is { } engineered)
             {
                 CapturedEngineeringResults[callId] = engineered;
             }

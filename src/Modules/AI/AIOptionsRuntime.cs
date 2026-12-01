@@ -16,6 +16,8 @@ internal static class AIOptionsRuntime
     {
         var options = configuration.GetModuleOptions<AIOptions>("ai");
         LegacyDefaultsAlias.Apply(options, configuration);
+        // The same rule the options' post-configure applies: from the topology, never from settings.
+        options.EgressHost = IntoChat.OS.Host.ServiceDefaults.EgressHosting.HostOf(configuration);
         return options;
     }
 }

@@ -79,6 +79,10 @@ An app is a DigitalBrain app that runs in a brain. There are two kinds:
 
 Apps can declare their neuron dependencies as `[Slot]` partial properties (for example `CustomerResearcherApp` in `src/IntoChat.OS.Apps/CustomerResearcher/CustomerResearcherApp.cs`). Each installation binds its slots through `IInstalls` using typed `Binding` targets (`BindingTarget.Local` for a neuron in the same brain, or `BindingTarget.Offered` for a neuron offered by a friend via `IOffers`). An app's connection slots (`BindingTarget.Connection`) are recorded in the same `IInstalls` record, which is the only place they are kept: the app's view reads them from it, the runtime resolves the app's slots from it, and deleting the app removes the record.
 
+## Script
+
+A script is a small C# file that runs outside the brain as its client: it follows signals with `await foreach` and calls neurons and agents over the kernel's gRPC edge (`Brain` in `src/IntoChat.OS.Cli`). The brain keeps each script's position as a held synapse (`IScriptCursor` over `IHeldSynapses`), and the journal keeps what the script has not read, so a script that stops continues where it left off; an event can come again after a crash, so a script keys its effects by the event. A script acts as the app `script.<name>` and hears and calls only what its person granted it. Examples and how to approve and run them: `examples/scripts/README.md`.
+
 ## Ino
 
 Ino is the agent that does work for you. It lives in Chat, the messenger for friends, DMs, rooms, squads and agents: the system app `InoApp` in `src/IntoChat.OS.Apps/Ino`, shown as **Chat** with Ino pinned first (its screen id stays `app.ino`, alias `ino`). `InoAgentDefinition` holds its persona, the contracts it may act on and the contexts it reads each turn.

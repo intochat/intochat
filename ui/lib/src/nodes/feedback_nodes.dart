@@ -208,7 +208,7 @@ class EmptyStateView extends StatelessWidget {
                 node.title,
                 textAlign: TextAlign.center,
                 style: UiType.displayStyle(
-                  26,
+                  28,
                   weight: FontWeight.w800,
                   color: c.textStrong,
                 ),

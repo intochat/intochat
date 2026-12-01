@@ -1,3 +1,4 @@
+using DigitalBrain.Capabilities.Http;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -487,8 +488,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             await os.Idle();
 
             Assert.Equal(ConnectionStatus.Connected, munclyApp.State.ConnectionStatus);
-            Assert.Contains("list_records", munclyApp.State.DiscoveredTools);
-            Assert.Contains("describe_object", munclyApp.State.DiscoveredTools);
+            Assert.True(munclyApp.State.ToolCount >= 2);
             Assert.Contains(mcpHandler.CapturedAuthHeaders, h => string.Equals(h, $"Bearer {munclyToken}", StringComparison.Ordinal));
 
             // Immediately reflects as Connected in Settings -> Connections via real IConnectionCatalog!
@@ -527,7 +527,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
 
             await munclyApp.Open(new MunclyOpen(null, null, null, null, null));
             Assert.Equal(ConnectionStatus.Connected, munclyApp.State.ConnectionStatus);
-            Assert.Contains("list_records", munclyApp.State.DiscoveredTools);
+            Assert.True(munclyApp.State.ToolCount >= 1);
 
             // Re-verify zero raw token in both app states and MCP server state.
             Assert.DoesNotContain(munclyToken, JsonSerializer.Serialize(munclyApp.State), StringComparison.Ordinal);
@@ -553,7 +553,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
         services.AddSingleton(userAccess);
         services.AddSingleton(verifier);
         services.AddSingleton(source);
-        services.AddSingleton<HttpMessageHandler>(mcpHandler);
+        services.AddSingleton<IEgress>(new HandlerEgress(mcpHandler));
         services.AddSingleton<IModuleIntegrations<GitHubModule>>(new UnconfiguredGitHubIntegrations());
         services.AddSingleton<IOptions<GitHubModuleOptions>>(Options.Create(new GitHubModuleOptions { PollInterval = pollInterval }));
         services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([GitHubModule.Connector, McpModule.Connector, MunclyModule.Connector]);
@@ -604,6 +604,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             .Register<ConnectionsSettings>()
             .Register<ModelsBillingSettings>()
             .Register<WorkspacePrivacySettings>()
+            .Register<AppsSettings>()
             .Register<MunclyApp>();
 
         osRef = os;
@@ -963,8 +964,8 @@ public sealed class Item345ConnectionsCrossSliceFacts
 
     private sealed class AllowAllBrainAccess : IBrainAccess
     {
-        public ValueTask<bool> CanAccessAsync(string brainId, string principalId, string accountId, CancellationToken ct)
-            => ValueTask.FromResult(true);
+        public ValueTask<DigitalBrain.Capabilities.Identity.Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<DigitalBrain.Capabilities.Identity.Member?>(new DigitalBrain.Capabilities.Identity.Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner, DisplayName = principalId });
     }
 
     private sealed class InMemorySecretVaultPort(Dictionary<string, string> secrets) : ISecretVaultPort

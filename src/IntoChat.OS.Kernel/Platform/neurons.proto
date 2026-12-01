@@ -8,6 +8,14 @@ service Neurons {
   rpc Call (CallRequest) returns (CallReply);
   rpc Watch (WatchRequest) returns (stream SignalEnvelope);
   rpc ReadState (NeuronStateRequest) returns (NeuronStateReply);
+  // A named script's signals, brain-wide by type, from the position the brain keeps for it (IScriptCursor); nothing dropped.
+  rpc Follow (FollowRequest) returns (stream SignalEnvelope);
+}
+
+message FollowRequest {
+  string brain_id = 1;
+  string script = 2;                  // the script's name: its cursor is IScriptCursor at this key
+  repeated string signal_aliases = 3; // [Signal] aliases, e.g. "tasks.changed"
 }
 
 message CallRequest {
@@ -37,7 +45,7 @@ message SignalEnvelope {
   string source = 1;        // the WatchSource key this came from
   string type = 2;          // short signal type name
   string publisher = 3;
-  int64 sequence = 4;       // retained sequence, 0 for a live signal
+  int64 sequence = 4;       // retained sequence, 0 for a live signal; Follow: the brain position (the event's id)
   bytes payload = 5;        // JSON of the signal
   int64 server_time_ms = 6; // unix ms when the envelope was written; the client measures delivery with it
 }

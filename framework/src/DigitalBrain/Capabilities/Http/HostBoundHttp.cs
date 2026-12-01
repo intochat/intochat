@@ -22,11 +22,13 @@ public sealed class HostBoundHttp(HttpClient client)
 
     public long TotalBytesRead => Interlocked.Read(ref _totalBytesRead);
 
-    internal static HttpClient Shared { get; } = new(Handler(VettedConnect.Dns)) { Timeout = Timeout };
-
-    // No redirect followed by the client, no proxy (the vetted address is the one connected to), and every connection vetted.
-    public static SocketsHttpHandler Handler(VettedConnect.Resolver resolve)
-        => new() { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = new VettedConnect(resolve).Connect };
+    // A public client of a hosted process, for a read made without the service container.
+    public static HttpClient Fallback()
+    {
+        var client = Egress.PublicOnly.Client(nameof(HostBoundHttp));
+        client.Timeout = Timeout;
+        return client;
+    }
 
     public async Task<JsonElement> GetJson(Uri url, IReadOnlyList<string> allowed, CancellationToken ct)
     {
@@ -58,35 +60,19 @@ public sealed class HostBoundHttp(HttpClient client)
         return Fetch(url, HttpHosts.RequirePublic, ct);
     }
 
-    private async Task<FetchedText> Fetch(Uri url, Action<Uri> validateHop, CancellationToken ct)
-    {
-        validateHop(url);
-        var asked = url.Host;
-        for (var hop = 0; ; hop++)
+    private Task<FetchedText> Fetch(Uri url, Action<Uri> validateHop, CancellationToken ct)
+        => Egress.Follow(client, url, hop =>
         {
-            if (hop > 0)
-            {
-                validateHop(url);
-            }
-
+            validateHop(hop);
+            // A hop that passes is asked.
             Interlocked.Increment(ref _totalRequests);
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-            if (IsRedirect(response.StatusCode) && response.Headers.Location is { } location)
-            {
-                if (hop >= MaxRedirects)
-                {
-                    throw new HttpRequestException($"More than {MaxRedirects} redirects from {asked}.");
-                }
-                url = location.IsAbsoluteUri ? location : new Uri(url, location);
-                continue;
-            }
+            return true;
+        }, MaxRedirects, async (final, response) =>
+        {
             response.EnsureSuccessStatusCode();
             var text = await Read(response, ct).ConfigureAwait(false);
-            var mediaType = response.Content.Headers.ContentType?.MediaType;
-            return new FetchedText(url, mediaType, text);
-        }
-    }
+            return new FetchedText(final, response.Content.Headers.ContentType?.MediaType, text);
+        }, ct);
 
     // An IP in the url passes only when the allow-list names exactly that IP; a host pattern never covers one.
     private static void RequireNamedIfLiteral(Uri url, IReadOnlyList<string> allowed)
@@ -101,9 +87,6 @@ public sealed class HostBoundHttp(HttpClient client)
             throw new HostNotAllowedException(url.Host);
         }
     }
-
-    private static bool IsRedirect(HttpStatusCode status)
-        => status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
 
     private async Task<string> Read(HttpResponseMessage response, CancellationToken ct)
     {

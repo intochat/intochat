@@ -128,6 +128,8 @@ public sealed record BrainSceneNode(
 }
 
 /// <summary>Declarative WASM / web studio viewport embedded inside an app view.</summary>
+/// <param name="EmbedBlocked">The site refuses to be framed (X-Frame-Options or CSP frame-ancestors): a client that would host it
+/// in a frame shows one "Open in browser" card instead, while a client with a top-level web view still embeds it.</param>
 [ViewNode("webBrowser")]
 public sealed record WebBrowser(
     string Key,
@@ -136,7 +138,8 @@ public sealed record WebBrowser(
     double Height = 520,
     string ExecutionMode = "wasm-ui",
     string AutomationName = "",
-    string Chrome = "full") : Node
+    string Chrome = "full",
+    bool EmbedBlocked = false) : Node
 {
     /// <summary>The accessible name: the given one, or <see cref="Title"/> / <see cref="Key"/> when none was given.</summary>
     public string AutomationName { get; init; } = !string.IsNullOrWhiteSpace(AutomationName) ? AutomationName : !string.IsNullOrWhiteSpace(Title) ? Title! : Key ?? "";

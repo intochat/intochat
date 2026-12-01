@@ -193,6 +193,8 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
                 Expanded(
                   child: Text(
                     '${widget.title} · live brain',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: UiType.textStyle(
                       13,
                       weight: FontWeight.w600,
@@ -214,7 +216,7 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
               '${brain.nodes.length} neurons · ${brain.synapses.length} synapses · ${children.length} UI children',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: UiType.textStyle(11, color: c.textMuted),
+              style: UiType.textStyle(12, color: c.textMuted),
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -251,7 +253,7 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
         child: Text(
           label,
           style: UiType.textStyle(
-            11,
+            12,
             weight: selected ? FontWeight.w600 : FontWeight.w400,
             color: selected ? c.textStrong : c.textMuted,
           ),
@@ -286,7 +288,7 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
                 Expanded(
                   child: Text(
                     rule.rule,
-                    style: UiType.textStyle(11, color: c.textStrong),
+                    style: UiType.textStyle(12, color: c.textStrong),
                   ),
                 ),
               ],
@@ -304,7 +306,7 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
         '$label: $value',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: UiType.textStyle(11, color: c.textMuted),
+        style: UiType.textStyle(12, color: c.textMuted),
       ),
     );
   }

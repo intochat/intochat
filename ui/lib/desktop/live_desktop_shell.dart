@@ -265,6 +265,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     openInput: 'node:${_session.brainId}/apps/$appId',
   );
 
+  // A window's "App settings" lands on that app's page under Settings > Apps.
+  void _openAppSettings(String appId) =>
+      _launchOrFocusApp('settings', settingsSection: 'apps/$appId');
+
   void _inspectSandbox(String appId) {
     unawaited(
       _router.launchOrFocusApp(
@@ -376,16 +380,19 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   Widget _buildWindowViewHost(
     DesktopWindowProjection spec, {
     required String keyPrefix,
-  }) => ViewHost(
-    key: ValueKey(
-      '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
-    ),
-    kind: 'viewport',
-    name: spec.viewportUri,
-    signals: _session.journalFor(spec.viewportUri),
-    overrides: ViewHostOverrides(
-      onActivate: (activation) =>
-          unawaited(_router.activate(activation, sourceAppId: spec.appId)),
+  }) => WindowStatusScope(
+    onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+    child: ViewHost(
+      key: ValueKey(
+        '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
+      ),
+      kind: 'viewport',
+      name: spec.viewportUri,
+      signals: _session.journalFor(spec.viewportUri),
+      overrides: ViewHostOverrides(
+        onActivate: (activation) =>
+            unawaited(_router.activate(activation, sourceAppId: spec.appId)),
+      ),
     ),
   );
 
@@ -478,7 +485,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
           spec,
           pinnedAppIds: pinnedAppIds,
           onInspectSandbox: _inspectSandbox,
-          onOpenAppSettings: _openAppGraph,
+          onOpenAppSettings: _openAppSettings,
         ),
     };
 

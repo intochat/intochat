@@ -6,17 +6,17 @@
     <IsIntoChatOSModule>false</IsIntoChatOSModule>
     <IntoChatOSContractsHost>false</IntoChatOSContractsHost>
     <PackageId>IntoChat.OS.Modules.AI.Contracts</PackageId>
-    <NoWarn>$(NoWarn);MEAI001</NoWarn>
-    <Description>The AI module's published contracts: devices, device link, enrollment, connected-compute routing and the model seam other modules call.</Description>
+    <NoWarn>$(NoWarn);MEAI001;CS1591;ORLEANSEXP005</NoWarn>
+    <Description>The AI context's published contracts: agents, memory, models, inference, media, voice, devices, device link, enrollment and connected-compute routing.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
     <PackageReference Include="Microsoft.Orleans.Sdk" PrivateAssets="all" />
-    <!-- Forwards the AI contracts this assembly held before #464 to IntoChat.OS.Contracts (ContractForwardsGenerator). -->
+    <!-- KnownModels is generated from the one model catalog (ModelsGenerator). -->
+    <AdditionalFiles Include="../Models/models.json" />
     <ProjectReference Include="../Generators/IntoChat.OS.Modules.AI.Generators.csproj" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
     <ProjectReference Include="../../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../../IntoChat.OS/IntoChat.OS.csproj" />
-    <ProjectReference Include="../../../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
   </ItemGroup>
 </Project>

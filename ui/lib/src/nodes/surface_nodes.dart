@@ -408,7 +408,7 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
                   child: Text(
                     widget.language.toUpperCase(),
                     style: UiType.textStyle(
-                      10,
+                      12,
                       weight: FontWeight.w600,
                       color: c.muted,
                     ),
@@ -460,12 +460,12 @@ class _CodeSurfaceViewState extends State<_CodeSurfaceView> {
                     for (var i = 0; i < lines.length; i++)
                       '${'${i + 1}'.padLeft(3)}  ${lines[i]}',
                   ].join('\n'),
-                  style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
-                    fontFamilyFallback: const ['monospace'],
-                    fontSize: 12,
-                    height: 1.45,
+                  // DESIGN 3.1: no monospace, not even for code; tabular figures keep the line numbers aligned.
+                  style: UiType.textStyle(
+                    12,
                     color: c.textBody,
+                    height: 1.45,
+                    tnum: true,
                   ),
                 ),
               ),
@@ -518,6 +518,7 @@ class _NavItemPillState extends State<_NavItemPill> {
     final iconData =
         (node.icon.isNotEmpty ? uiIcon(node.icon) : null) ??
         LucideIcons.circleDot;
+    final hasSubtitle = node.subtitle?.trim().isNotEmpty ?? false;
 
     return Semantics(
       button: true,
@@ -563,7 +564,7 @@ class _NavItemPillState extends State<_NavItemPill> {
               AnimatedContainer(
                 duration: duration,
                 curve: tokens.ease,
-                height: tokens.rowHeight,
+                height: hasSubtitle ? tokens.rowHeight + 18 : tokens.rowHeight,
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(tokens.sm),
@@ -589,15 +590,32 @@ class _NavItemPillState extends State<_NavItemPill> {
                     ),
                     SizedBox(width: tokens.p6),
                     Expanded(
-                      child: Text(
-                        node.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UiType.textStyle(
-                          13,
-                          weight: selected ? FontWeight.w600 : FontWeight.w500,
-                          color: fg,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            node.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UiType.textStyle(
+                              13,
+                              weight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: fg,
+                            ),
+                          ),
+                          if (hasSubtitle)
+                            Text(
+                              node.subtitle!.trim(),
+                              key: ValueKey('nav_subtitle:${node.key}'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: UiType.textStyle(12, color: c.muted),
+                            ),
+                        ],
                       ),
                     ),
                     if (node.badge case final badge? when badge.isNotEmpty) ...[
@@ -616,7 +634,7 @@ class _NavItemPillState extends State<_NavItemPill> {
                         child: Text(
                           badge,
                           style: UiType.tabularStyle(
-                            11,
+                            12,
                             weight: FontWeight.w600,
                             color: selected ? c.accent : c.muted,
                           ),
@@ -733,7 +751,7 @@ class _AppTileCardState extends State<_AppTileCard> {
                           category,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: UiType.textStyle(11, color: c.muted),
+                          style: UiType.textStyle(12, color: c.muted),
                         ),
                     ],
                   ),

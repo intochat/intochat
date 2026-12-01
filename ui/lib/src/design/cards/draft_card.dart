@@ -427,7 +427,7 @@ class _LineState extends State<_Line> {
                   ? c.accentTint
                   : (_hover && !widget.readOnly && !_editing
                         ? c.surfaceSunk
-                        : const Color(0x00000000)),
+                        : UiColors.transparent),
               border: widget.last
                   ? null
                   : Border(bottom: BorderSide(color: c.borderHairline)),

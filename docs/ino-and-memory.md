@@ -4,7 +4,7 @@ Ino is the agent that does work for you. It is a system app, `InoApp`, in `src/I
 
 ## The app and the conversation
 
-`InoApp` is the chat window, titled **Chat** on the dock. Its sidebar always shows **Friends & Rooms** with an **Add Friend** action (Settings > Team); a guest brain is asked to save itself first, since friends need a durable brain. It does not call a model and stores no copy of the transcript. Each conversation is a `ConversationNeuron`, addressed through the `IConversation` contract under the key `InoModel.ConversationKeyOf` (`conversations/{id}`), with `IThreadDirectory` (`ThreadDirectoryNeuron`) tracking the list of threads and the active conversation.
+`InoApp` is the chat window, titled **Chat** on the dock. Its sidebar always shows **Friends & Rooms** with an **Add a friend** button (Settings > Team); a guest brain is asked to save itself first, since friends need a durable brain. It does not call a model and stores no copy of the transcript. Each conversation is a `ConversationNeuron`, addressed through the `IConversation` contract under the key `InoModel.ConversationKeyOf` (`conversations/{id}`), with `IThreadDirectory` (`ThreadDirectoryNeuron`) tracking the list of threads and the active conversation.
 
 `InoAgentDefinition` builds the `AgentDefinition` that the app seats on the conversation (`IConversation.Seat`). It holds three things:
 
@@ -12,7 +12,7 @@ Ino is the agent that does work for you. It is a system app, `InoApp`, in `src/I
 - **Contracts.** The neuron contracts the model may act on, for example `IStudio`, `IData`, `IFocus`, `ISynapseStudio`, `IMemory`, `IFlows` and `ICodeGraph`.
 - **Contexts.** The context neurons the agent reads at the start of every turn.
 
-Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `ModelRole` (`Chat`, `Think`, `Fast`, `Hear`, `Speak`, `Talk`, `Embed`, `Image`) through `IModelCatalog` (`List`, `Pick`, `SetRole`, `Roles`, `Availability`) and one `ILLM` neuron per model (`{brain}/llm/{modelId}`). Choosing a model in the composer switches that conversation; pinning it or choosing a role in Settings → AI updates the person's role override read by `ModelCatalog.Decide` ahead of the deployment `RoleMap` defaults.
+Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `ModelRole` (`Chat`, `Think`, `Fast`, `Hear`, `Speak`, `Talk`, `Embed`, `Image`) through `IModelCatalog` (`List`, `Pick`, `SetRole`, `Roles`, `Availability`) and one `ILLM` neuron per model (`{brain}/llm/{modelId}`). Choosing a model in the chat thread header's model menu switches that conversation; pinning it or choosing a role in Settings → AI updates the person's role override read by `ModelCatalog.Decide` ahead of the deployment `RoleMap` defaults.
 
 ## A turn
 
@@ -48,7 +48,7 @@ Ino lists ten contexts, each under the key `context/` plus a name. Besides `work
 
 Before each turn the agent reads every listed context. A context that is missing or fails is skipped; the turn still runs. Untagged entries reach the model as knowledge.
 
-An entry tagged as an interrupt stops the turn before it starts, but only when you or the platform wrote it. An interrupt written by an app or by the model is stored and not acted on; in `security.posture` it is refused.
+An entry tagged as an interrupt stops the turn before it starts, but only when the brain's owner or the platform wrote it. In every context, a person who does not own the brain (someone who shares a room with you, or your own account from another brain) is refused when they raise, overwrite or clear one. An interrupt written by an app or by the model is stored and not acted on; in `security.posture` it is refused.
 
 ## Specialists and squads
 

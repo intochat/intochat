@@ -1,6 +1,9 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.Muncly.Screens;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,7 +34,7 @@ public sealed class MunclyModule : Module
     public static ConnectorDefinition Connector => new(ManifestName, "Muncly CRM", ["bearer-token"], [])
     {
         Neurons = [],
-        Signals = [typeof(MunclyOpen), typeof(MunclyConnect), typeof(MunclyReload), typeof(MunclyProbe), typeof(MunclyDisconnect), typeof(MunclyToggleInspector)],
+        Signals = [typeof(MunclyOpen), typeof(MunclyConnect), typeof(MunclyReload)],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -39,5 +42,9 @@ public sealed class MunclyModule : Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         services.AddSingleton(new CompiledAppsRegistration(typeof(MunclyModule).Assembly));
+        // Loopback is reachable only from a kernel on the person's own machine, never from a hosted one.
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(EmbedPolicy.HttpClientName, EmbedPolicy.Reach)
+            .ConfigureHttpClient(static client => client.Timeout = EmbedPolicy.CheckBudget);
     }
 }

@@ -1,7 +1,9 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
+using IntoChat.OS.Host.ServiceDefaults;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -35,6 +37,9 @@ public sealed class McpModule : DigitalBrain.Modules.Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        // Loopback is reachable only from a kernel on the person's own machine, never from a hosted one.
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(McpClientSession.HttpClientName, McpClientSession.Reach);
         services.TryAddSingleton<McpServersBootstrap>();
         services.AddHostedService(static sp => sp.GetRequiredService<McpServersBootstrap>());
     }

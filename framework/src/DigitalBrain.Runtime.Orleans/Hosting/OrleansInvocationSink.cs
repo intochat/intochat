@@ -93,6 +93,6 @@ internal sealed class OrleansInvocationSink(
         var inside = caller is not null || (current?.Inside ?? false) || (current?.Actor is Actor.Kernel or Actor.Scheduler or Actor.Module);
         var resolvedClass = callerClass ?? (caller is { } id && types is not null && types.TryGet(id.Type, out var c) ? c : null);
         var component = resolvedClass is not null ? ComponentRegistry.Of(resolvedClass) : null;
-        _ = _callers.Enter(current?.Hop(via: caller ?? current.Via, inside: inside, component: component));
+        _ = _callers.Enter(current?.Hop(via: caller ?? current.Via, inside: inside, component: component, from: caller, fromClass: resolvedClass));
     }
 }

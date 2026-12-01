@@ -13,6 +13,9 @@ using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Mcp;
+using DigitalBrain.Runtime.Orleans.Hosting;
+using global::Microsoft.AspNetCore.Http;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
@@ -494,6 +497,169 @@ public sealed class TalkSocketFacts(VoiceHostFixture fixture)
             Query = $"conversation={Uri.EscapeDataString(conversation)}",
         };
         return builder.Uri;
+    }
+
+    // The redesign's call journey: a spoken question goes through the call, Ino reads Muncly CRM (list_records over MCP),
+    // the reply is spoken back with the tool shown live, and the call leaves its transcript in the Ino thread.
+    [Fact]
+    public async Task ASpokenQuestionReadsMunclyRecordsAndTheCallLeavesItsTranscriptInTheThread()
+    {
+        await using var crm = await FakeMunclyMcp.StartAsync(Ct);
+        var script = IntoChat.OS.Tests.Support.Fakes.AI.LlmScript.New()
+            .Turn(t => t.CallsTool("muncly_crm_list_records", new { type = "lead" }))
+            .Turn(t => t.Says("You have four open leads: Aiko, Priya, Olena and Tom."));
+        var offered = new List<string>();
+        using var chat = fixture.UseChat(new OfferedToolsRecorder(new IntoChat.OS.Tests.Support.Fakes.AI.ScriptedChatClient(script), offered));
+
+        var spoken = "You have four open leads.";
+        var realtime = new ScriptedRealtimeClient(
+            onFirstAudio: session =>
+            {
+                session.Emit(new InputAudioTranscriptionRealtimeServerMessage(RealtimeServerMessageType.InputAudioTranscriptionCompleted)
+                {
+                    Transcription = "Which of my leads are still open?",
+                });
+                session.Emit(new ResponseOutputItemRealtimeServerMessage(RealtimeServerMessageType.ResponseOutputItemDone)
+                {
+                    ResponseId = "resp_call_1",
+                    Item = new RealtimeConversationItem(
+                    [
+                        new FunctionCallContent("call_leads", TalkEndpoint.BrainTurnToolName, new Dictionary<string, object?> { ["request"] = "Which of my leads are still open in Muncly?" }),
+                    ]),
+                });
+                session.Emit(new ResponseCreatedRealtimeServerMessage(RealtimeServerMessageType.ResponseDone) { ResponseId = "resp_call_1", Status = RealtimeResponseStatus.Completed });
+            },
+            onClientMessage: (session, message) =>
+            {
+                if (message is CreateResponseRealtimeClientMessage)
+                {
+                    session.Emit(new OutputTextAudioRealtimeServerMessage(RealtimeServerMessageType.OutputAudioTranscriptionDelta) { ResponseId = "resp_call_2", Text = spoken });
+                    session.Emit(new OutputTextAudioRealtimeServerMessage(RealtimeServerMessageType.OutputAudioDelta) { ResponseId = "resp_call_2", Audio = Convert.ToBase64String(new byte[480]) });
+                    session.Emit(new ResponseCreatedRealtimeServerMessage(RealtimeServerMessageType.ResponseDone) { ResponseId = "resp_call_2", Status = RealtimeResponseStatus.Completed });
+                }
+            });
+
+        string? brain = null;
+        var host = fixture.Host;
+        var stub = new StubVoiceClients(talk: async (b, callConversation, ct) =>
+        {
+            brain = b;
+            // The person connected Muncly CRM before calling.
+            var edge = host.Services.GetRequiredService<EdgeAuthority>();
+            using (edge.Enter(edge.Person("owner", "owner", new BrainId(b))))
+            {
+                var connection = SiloNeurons.Get<IMcpToolConnection>(host.Services, IMcpToolConnection.NeuronIdOf(new BrainId(b), "muncly-crm"));
+                await connection.ConnectServer(new McpConnectionConfig(crm.Endpoint, "Muncly CRM"), ct);
+
+                // The call is with Ino, seated as the Chat app seats it.
+                var thread = SiloNeurons.Get<IConversation>(host.Services, new NeuronId(new BrainId(b), IConversation.Type, IConversation.KeyOf(callConversation)));
+                await thread.Seat("ino", IntoChat.OS.Apps.Ino.InoAgentDefinition.For(new IntoChat.OS.Modules.Apps.UserSettingsState { DisplayName = "Owner" }));
+            }
+            return new TalkVoice(realtime, KnownModels.GptRealtime.Id, RecordsItself: false, InputRate: 24_000, Unavailable: null);
+        });
+        using var clients = fixture.UseClients(stub);
+
+        var conversation = ConversationId.New();
+        using var ws = await ConnectTalkAsync(host, conversation.Value, Ct);
+        await ws.SendAsync(new byte[320], WebSocketMessageType.Binary, endOfMessage: true, Ct);
+
+        var frames = await ReadUntilAsync(ws, f => f is TalkReply reply && reply.Text.Contains("four open leads", StringComparison.Ordinal), Ct);
+        frames.AddRange(await ReadUntilAsync(ws, static f => f is TalkState { State: "listening" }, Ct));
+
+        // Heard, the Muncly tool live while Ino worked, and the spoken reply.
+        Assert.Equal("Which of my leads are still open?", Assert.Single(frames.OfType<TalkHeard>()).Text);
+        Assert.Contains("list_records", crm.Calls);
+        Assert.Contains(frames, static f => f is TalkTool { Name: "muncly_crm_list_records", Status: "done" });
+        Assert.Contains(frames, static f => f is byte[] { Length: > 0 });
+        Assert.Contains(spoken, string.Concat(frames.OfType<TalkReply>().Select(static r => r.Text)), StringComparison.Ordinal);
+        Assert.Contains(script.Calls, static c => c.Name == "muncly_crm_list_records" && c.ResultText.Contains("Aiko", StringComparison.Ordinal));
+
+        await SendEventAsync(ws, new TalkEnd(), Ct);
+        await ReadUntilClosedAsync(ws, Ct);
+
+        // The call's summary lands in the Ino thread with its transcript.
+        Assert.NotNull(brain);
+        ConversationView view = null!;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            view = await ReadOwnerConversationAsync(host, brain!, conversation);
+            if (view.Entries.OfType<Said>().Any(static s => s.Text.StartsWith("📞 Voice call", StringComparison.Ordinal))) { break; }
+            await Task.Delay(100, Ct);
+        }
+
+        var summary = Assert.Single(view.Entries.OfType<Said>(), static s => s.Text.StartsWith("📞 Voice call", StringComparison.Ordinal));
+        Assert.IsType<Participant.Assistant>(summary.By);
+        Assert.Contains("- **You**: Which of my leads are still open?", summary.Text, StringComparison.Ordinal);
+        Assert.Contains("four open leads", summary.Text, StringComparison.Ordinal);
+    }
+
+    // Records the tool names a turn offers the model.
+    private sealed class OfferedToolsRecorder(IChatClient inner, List<string> offered) : global::Microsoft.Extensions.AI.DelegatingChatClient(inner)
+    {
+        public override Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            lock (offered) { offered.AddRange(options?.Tools?.Select(static t => t.Name) ?? []); }
+            return base.GetResponseAsync(messages, options, cancellationToken);
+        }
+
+        public override IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+        {
+            lock (offered) { offered.AddRange(options?.Tools?.Select(static t => t.Name) ?? []); }
+            return base.GetStreamingResponseAsync(messages, options, cancellationToken);
+        }
+    }
+
+    // A Muncly CRM MCP endpoint with one read-only tool, list_records, answering four open leads.
+    private sealed class FakeMunclyMcp : IAsyncDisposable
+    {
+        private readonly global::Microsoft.AspNetCore.Builder.WebApplication _app;
+
+        private FakeMunclyMcp(global::Microsoft.AspNetCore.Builder.WebApplication app) => _app = app;
+
+        public List<string> Calls { get; } = [];
+
+        public string Endpoint => _app.Urls.Single() + "/api/mcp";
+
+        public static async Task<FakeMunclyMcp> StartAsync(CancellationToken ct)
+        {
+            var app = global::Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder().Build();
+            app.Urls.Add("http://127.0.0.1:0");
+            var server = new FakeMunclyMcp(app);
+            global::Microsoft.AspNetCore.Builder.EndpointRouteBuilderExtensions.MapPost(app, "/api/mcp", async context =>
+            {
+                using var request = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
+                var root = request.RootElement;
+                if (!root.TryGetProperty("id", out var id)) { context.Response.StatusCode = 202; return; }
+                var method = root.GetProperty("method").GetString();
+                if (method is not ("initialize" or "tools/list" or "tools/call"))
+                {
+                    context.Response.ContentType = "text/event-stream";
+                    await context.Response.WriteAsync("event: message\ndata: " + JsonSerializer.Serialize(new { jsonrpc = "2.0", id, error = new { code = -32601, message = "method not found" } }) + "\n\n", context.RequestAborted);
+                    return;
+                }
+
+                object result = method switch
+                {
+                    "initialize" => new { protocolVersion = root.GetProperty("params").GetProperty("protocolVersion").GetString(), capabilities = new { tools = new { } }, serverInfo = new { name = "muncly", version = "1" } },
+                    "tools/list" => new { tools = new[] { new { name = "list_records", description = "List records of a type", inputSchema = new { type = "object" }, annotations = new { readOnlyHint = true } } } },
+                    "tools/call" => server.Call(root.GetProperty("params")),
+                    _ => new { },
+                };
+                context.Response.ContentType = "text/event-stream";
+                await context.Response.WriteAsync("event: message\ndata: " + JsonSerializer.Serialize(new { jsonrpc = "2.0", id, result }) + "\n\n", context.RequestAborted);
+            });
+            await app.StartAsync(ct);
+            return server;
+        }
+
+        private object Call(JsonElement parameters)
+        {
+            lock (Calls) { Calls.Add(parameters.GetProperty("name").GetString()!); }
+            const string leads = """[{"name":"Aiko Tanaka","stage":"Lead"},{"name":"Priya Nair","stage":"Lead"},{"name":"Olena Kovalenko","stage":"Qualified"},{"name":"Tom Becker","stage":"Negotiation"}]""";
+            return new { content = new[] { new { type = "text", text = leads } }, isError = false };
+        }
+
+        public ValueTask DisposeAsync() => _app.DisposeAsync();
     }
 
     private static async Task<ClientWebSocket> ConnectTalkAsync(VoiceHostHarness host, string conversation, CancellationToken ct)

@@ -101,7 +101,8 @@ public sealed class HttpReadConnectionFacts
         Assert.Empty(IConnectionHosts.Parse("  "));
         Assert.ThrowsAny<System.Text.Json.JsonException>(() => IConnectionHosts.Parse("[\"api.x.com\""));
         Assert.Throws<InvalidOperationException>(() => IConnectionHosts.Parse("[1]"));
-        Assert.True(IConnectionHosts.Covers(["*.x.com"], "api.x.com"));
-        Assert.False(IConnectionHosts.Covers(["*.x.com"], "x.com"));
+        Assert.True(HttpHosts.Covers(["*.x.com"], "api.x.com"));
+        Assert.False(HttpHosts.Covers(["*.x.com"], "x.com"));
+        Assert.True(HttpHosts.Covers(["*.bücher.example"], "shop.xn--bcher-kva.example"));
     }
 }

@@ -24,9 +24,14 @@ internal sealed class TalkSessionBridge(
 
     private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger);
     private readonly TurnAccumulator _turnState = new();
+    private readonly CallRecord _call = new();
+
+    // What the call did, for the summary posted into the thread when it ends.
+    internal CallRecord Call => _call;
 
     public async Task RunAsync(CancellationToken sessionLimitCt)
     {
+        _call.Started = clock.GetTimestamp();
         using var pumpCts = CancellationTokenSource.CreateLinkedTokenSource(sessionLimitCt);
         var lastAudioTimestamp = clock.GetTimestamp();
 
@@ -47,6 +52,26 @@ internal sealed class TalkSessionBridge(
         }
 
         await transport.CloseSafelyAsync(WebSocketCloseStatus.NormalClosure, "Session ended.").ConfigureAwait(false);
+        await PostSummaryAsync().ConfigureAwait(false);
+    }
+
+    // One assistant line in the thread when a call ends: how long it lasted, the tools it used, and what was said, under the
+    // name the thread's assistant speaks with.
+    private async Task PostSummaryAsync()
+    {
+        var elapsed = clock.GetElapsedTime(_call.Started);
+        try
+        {
+            var view = await conversation.Read().ConfigureAwait(false);
+            var agent = view.Entries.OfType<Said>().LastOrDefault(static s => s.By is Participant.Assistant)?.Sender?.DisplayName;
+            var summary = _call.Summary(elapsed, string.IsNullOrWhiteSpace(agent) ? "Assistant" : agent);
+            if (summary is null) { return; }
+            await conversation.Post(summary, $"voice-call-{_call.Started}").ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogSwallowed(error, "posting the voice call summary into the conversation");
+        }
     }
 
     private async Task PumpClientToSessionAsync(Action markAudio, Func<long> readLastAudio, CancellationTokenSource pumpCts)
@@ -158,6 +183,7 @@ internal sealed class TalkSessionBridge(
                 {
                     var heard = transcription.Transcription.Trim();
                     _turnState.SetHeard(heard);
+                    _call.Heard(heard);
                     await transport.SendEventAsync(new TalkHeard(heard), pumpCts.Token).ConfigureAwait(false);
                     await transport.SendEventAsync(new TalkState("thinking"), pumpCts.Token).ConfigureAwait(false);
                     continue;
@@ -242,11 +268,13 @@ internal sealed class TalkSessionBridge(
 
         if (allCalls.Count > 0)
         {
+            _call.UsedTools(allCalls.Select(static c => c.Name));
             _tools.DispatchInBackground(allCalls.ToArray(), _turnState.PeekHeard, _turnState.MarkDelegatedToBrain, ct);
             return;
         }
 
         var (heard, reply, delegated) = _turnState.Complete();
+        _call.Replied(reply);
         if (!talk.RecordsItself
             && !delegated
             && done?.Status != RealtimeResponseStatus.Cancelled
@@ -328,6 +356,64 @@ internal sealed class TalkSessionBridge(
             _transcriptReply.Clear();
             _speaking = false;
             _delegatedToBrain = false;
+        }
+    }
+}
+
+// What one call said and did. The summary is null for a call where nothing was said.
+internal sealed class CallRecord
+{
+    public const int MaxLines = 40;
+
+    private readonly List<(string Speaker, string Text)> _lines = [];
+    private readonly List<string> _tools = [];
+    private readonly Lock _gate = new();
+
+    public long Started { get; set; }
+
+    public void Heard(string text) => Add("You", text);
+
+    public void Replied(string? text) => Add(Assistant, text);
+
+    public void UsedTools(IEnumerable<string> names)
+    {
+        lock (_gate)
+        {
+            foreach (var name in names)
+            {
+                if (!string.IsNullOrWhiteSpace(name) && !_tools.Contains(name, StringComparer.Ordinal)) { _tools.Add(name); }
+            }
+        }
+    }
+
+    // The assistant's lines are kept under this mark until the summary names the agent that spoke them.
+    private const string Assistant = "\u0001assistant";
+
+    public string? Summary(TimeSpan duration, string assistantName = "Assistant")
+    {
+        lock (_gate)
+        {
+            if (_lines.Count == 0) { return null; }
+            var minutes = (int)duration.TotalMinutes;
+            var length = minutes > 0 ? $"{minutes} min {duration.Seconds:00} s" : $"{Math.Max(1, duration.Seconds)} s";
+            var text = new System.Text.StringBuilder();
+            text.Append("📞 Voice call · ").Append(length).AppendLine();
+            if (_tools.Count > 0) { text.Append("Used ").Append(string.Join(", ", _tools)).AppendLine(); }
+            text.AppendLine().Append("Transcript (").Append(_lines.Count).Append(_lines.Count == 1 ? " line)" : " lines)").AppendLine();
+            foreach (var (speaker, line) in _lines)
+            {
+                text.Append("- **").Append(speaker == Assistant ? assistantName : speaker).Append("**: ").Append(line).AppendLine();
+            }
+            return text.ToString().TrimEnd();
+        }
+    }
+
+    private void Add(string speaker, string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return; }
+        lock (_gate)
+        {
+            if (_lines.Count < MaxLines) { _lines.Add((speaker, text.Trim())); }
         }
     }
 }

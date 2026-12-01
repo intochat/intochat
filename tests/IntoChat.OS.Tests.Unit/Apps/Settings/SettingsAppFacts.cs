@@ -140,8 +140,8 @@ public sealed class SettingsAppFacts
 
         (string Section, string SubPage, string ChildKey, string ExpectedMarker)[] subPages =
         [
-            ("apps", "ino", "workspace", "AppPage \\u00B7 ino"),
-            ("apps", "memory", "workspace", "Ino Memory Store"),
+            ("apps", "ino", "apps", "apps:open-ino"),
+            ("apps", "memory", "apps", "apps-memory"),
             ("connections", "google_drive", "connections", "ConnectionPage \\u00B7 google_drive"),
             ("team", "astrid", "workspace", "PersonPage \\u00B7 astrid"),
             ("models", "local-server", "models", "Ollama Local Server"),
@@ -631,7 +631,7 @@ public sealed class SettingsAppFacts
         Assert.Equal("English", general.Language);
         Assert.Equal("UTC", general.TimeZone);
         Assert.Equal("17 Oct 2026", general.DateFormat);
-        Assert.Equal("fluent-acrylic", general.StylePreset);
+        Assert.Equal("warm-paper", general.StylePreset);
         Assert.Equal("dark", general.Theme);
     }
 
@@ -799,7 +799,7 @@ public sealed class SettingsAppFacts
         Assert.Contains("only the brain's owner or the platform", string.Join(" ", settings.App.LastRejection!.Messages), StringComparison.Ordinal);
         Assert.Empty((await PostureOf(os)).Entries);
         // The rejection banner over the page carries the posture's refusal.
-        Assert.Contains("or the platform sets or clears the security posture interrupt", JsonSerializer.Serialize(settings.App.Render()), StringComparison.Ordinal);
+        Assert.Contains("or the platform sets or clears an agent context interrupt", JsonSerializer.Serialize(settings.App.Render()), StringComparison.Ordinal);
         Assert.Contains("danger:stop-ino", await settings.ReadChildJsonAsync("general", Brain), StringComparison.Ordinal);
     }
 

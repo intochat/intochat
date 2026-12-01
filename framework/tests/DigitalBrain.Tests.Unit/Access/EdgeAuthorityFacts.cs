@@ -77,27 +77,24 @@ public sealed class EdgeAuthorityFacts
         Assert.Throws<ArgumentException>(() => edge.RelayedPerson("alice", "acct-1", AliceBrain, via: null, inside: false));
     }
 
+    [OwnerDelegate("test.delegate")]
+    private sealed class TestDelegate;
+
     [Fact]
     public void OnBehalfOf_NeverMintsDirectHumanAuthority()
     {
         var edge = EdgeAuthority.CreateInternal();
         var forPerson = new Actor.Person("alice", "acct-1");
 
-        var delegatedPerson = edge.OnBehalfOf(forPerson, AliceBrain);
+        var delegatedPerson = edge.OnBehalfOf(forPerson, AliceBrain, typeof(TestDelegate), via: RelayNeuron, conversation: "conv-2");
         Assert.Equal(forPerson, delegatedPerson.Actor);
         Assert.Equal(forPerson, delegatedPerson.For);
+        Assert.Equal(RelayNeuron, delegatedPerson.Via);
         Assert.True(delegatedPerson.Inside);
         Assert.False(delegatedPerson.Direct);
+        Assert.False(delegatedPerson.IsOwnerPresent);
+        Assert.Equal(new Agency.Delegated("test.delegate", false, []), delegatedPerson.Agency);
         Assert.False(Answerer.Of(delegatedPerson, AliceBrain).IsPerson);
-
-        var delegatedApp = edge.OnBehalfOf(forPerson, AliceBrain, viaApp: "assistant-proxy", via: RelayNeuron, conversation: "conv-2");
-        var appActor = Assert.IsType<Actor.App>(delegatedApp.Actor);
-        Assert.Equal("assistant-proxy", appActor.Key);
-        Assert.Equal(forPerson, appActor.For);
-        Assert.Equal(RelayNeuron, delegatedApp.Via);
-        Assert.True(delegatedApp.Inside);
-        Assert.False(delegatedApp.Direct);
-        Assert.False(Answerer.Of(delegatedApp, AliceBrain).IsPerson);
     }
 
     [Fact]

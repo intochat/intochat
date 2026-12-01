@@ -196,6 +196,7 @@ void main() {
               extents: null,
               children: [
                 NavItemNode(
+                  subtitle: null,
                   key: 'nav_overview',
                   label: 'Overview',
                   icon: 'house',
@@ -206,6 +207,7 @@ void main() {
                   automationName: 'Overview',
                 ),
                 NavItemNode(
+                  subtitle: null,
                   key: 'nav_vault',
                   label: 'Vault',
                   icon: 'landmark',

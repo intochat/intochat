@@ -507,7 +507,9 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
             var flows = SiloNeurons.Get<IFlows>(host.Services, new NeuronId(brainId, "flows", "flows/index"));
             var activeFlows = await flows.List(new FlowQuery(), Ct);
-            Assert.Contains(activeFlows, f => f.Title.Contains("Fix #302", StringComparison.Ordinal));
+            // The engineer run's flow ("Fix GitHub issue #302 ...") when it is still running, or the Tasks fallback flow
+            // ("Fix #302: ...") when the run already failed; either is listed as soon as Start returns (#840).
+            Assert.Contains(activeFlows, f => f.Title.Contains("#302", StringComparison.Ordinal));
 
             var viewAfterEscalate = await tasksScreen.Read();
             Assert.NotNull(viewAfterEscalate);
@@ -903,8 +905,8 @@ public sealed class GitHubIssueWebhookTriageJourneys
 
     private sealed class AllowAllBrainAccess : IBrainAccess
     {
-        public ValueTask<bool> CanAccessAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult(string.Equals(accountId, brainId, StringComparison.Ordinal));
+        public ValueTask<DigitalBrain.Capabilities.Identity.Member?> MemberAsync(string principalId, string accountId, string brainId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<DigitalBrain.Capabilities.Identity.Member?>(string.Equals(accountId, brainId, StringComparison.Ordinal) ? new DigitalBrain.Capabilities.Identity.Member { PrincipalId = principalId, AccountId = accountId, BrainId = brainId, Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner, DisplayName = principalId } : null);
     }
 
     private sealed class GitHubTriageCapabilityConnections(Func<IServiceProvider> servicesAccessor) : ICapabilityConnections

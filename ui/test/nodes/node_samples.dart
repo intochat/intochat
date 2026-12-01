@@ -429,4 +429,62 @@ const nodeSamples = <String, Map<String, dynamic>>{
       },
     ],
   },
+  'settingsPage': {
+    'kind': 'settingsPage',
+    'key': 'apps-muncly',
+    'title': 'Muncly CRM',
+    'line': 'Contacts, deals and tasks.',
+    'backLabel': 'Apps',
+    'back': _command,
+    'automationName': 'Muncly CRM',
+    'sections': [
+      {
+        'kind': 'settingsSection',
+        'key': 'ino',
+        'label': 'Ino access',
+        'automationName': 'Ino access',
+        'children': [
+          {
+            'kind': 'settingRow',
+            'key': 'ino-use',
+            'label': 'Ino can use this app',
+            'automationName': 'Ino can use this app',
+          },
+        ],
+      },
+    ],
+  },
+  'settingsSection': {
+    'kind': 'settingsSection',
+    'key': 'connection',
+    'label': 'Connection',
+    'automationName': 'Connection',
+    'children': [
+      {
+        'kind': 'settingRow',
+        'key': 'url',
+        'label': 'URL',
+        'help': 'https://mcpdemo-crm.munc.ly',
+        'automationName': 'URL',
+      },
+    ],
+  },
+  'settingRow': {
+    'kind': 'settingRow',
+    'key': 'ask',
+    'label': 'Ask before changes',
+    'help': 'Creating, updating or deleting waits for your OK.',
+    'tag': 'Changes',
+    'automationName': 'Ask before changes',
+  },
+  'threadRow': {
+    'kind': 'threadRow',
+    'key': 'ino',
+    'title': 'Ino',
+    'icon': 'messages-square',
+    'preview': 'Here are your 4 open leads.',
+    'command': _command,
+    'active': true,
+    'automationName': 'Ino',
+  },
 };

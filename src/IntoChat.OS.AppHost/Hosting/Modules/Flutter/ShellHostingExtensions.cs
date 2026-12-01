@@ -1,5 +1,6 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Log;
@@ -20,7 +21,10 @@ namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
 
 public static class ShellHostingExtensions
 {
-    internal const string PresenceDartDefinePrefix = "--dart-define=INTOCHAT_PRESENCE_TOKEN=";
+    // The shell's presence token reaches flutter as a defines file, never as an argument: DCP echoes a resource's arguments
+    // into its console log, which the dashboard and every Aspire MCP client read.
+    internal const string PresenceDefinesArgPrefix = "--dart-define-from-file=";
+    internal const string PresenceDefineName = "INTOCHAT_PRESENCE_TOKEN";
 
     public static IntoChatOSModuleBuilder<IntoChat.OS.Modules.Flutter.Aspire.Hosting.FlutterModuleHosting> RunDesktopApp(
         this IntoChatOSModuleBuilder<IntoChat.OS.Modules.Flutter.Aspire.Hosting.FlutterModuleHosting> module,
@@ -83,7 +87,9 @@ public static class ShellHostingExtensions
         internal string PresenceToken => _presenceToken;
         internal bool HasShellHost => _flutterHost is not null || _shellContainer is not null;
         private string? _presenceTokenHash;
+        private string? _presenceDefinesArg;
         private IResourceBuilder<ExecutableResource>? _flutterHost;
+        private IResourceBuilder<ExecutableResource>? _webClientTarget;
         private IResourceBuilder<ContainerResource>? _shellContainer;
         private string? _servedConfigPath;
         private string? _flutterWebDirectory;
@@ -165,9 +171,9 @@ public static class ShellHostingExtensions
                 .WithEnvironment(ShellNames.ChatEnvironmentVariable, chat)
                 .WithParentRelationship(flutterNode);
 
-            if (kind == FlutterHostKind.Window)
+            if (kind == FlutterHostKind.Window && PresenceDefinesArg(appHost) is { } presenceDefines)
             {
-                host.WithArgs($"{PresenceDartDefinePrefix}{_presenceToken}");
+                host.WithArgs(presenceDefines);
             }
 
             if (kind == FlutterHostKind.Web)
@@ -215,17 +221,41 @@ public static class ShellHostingExtensions
 
             if (appHost.ExecutionContext.IsRunMode)
             {
-                FlutterClientTargets.AddExplicitClientTargets(
+                _webClientTarget = FlutterClientTargets.AddExplicitClientTargets(
                     appHost,
                     packageRoot,
                     flutterNode.Resource,
                     resourceName,
                     options,
-                    _presenceToken,
+                    PresenceDefinesArg(appHost),
                     () => _front?.GetEndpoint(ShellNames.HttpEndpointName) ?? _firstKernel);
             }
 
             _flutterHost = host;
+        }
+
+        // One JSON file per run holding {"INTOCHAT_PRESENCE_TOKEN": token}, in a fresh directory under the user's temp folder,
+        // removed when the AppHost stops. Run mode only: a manifest carries no token. On Unix the directory is 0700 and the
+        // file 0600. On Windows nothing is set here: the file relies on the per-user %TEMP% ACL (the user, SYSTEM and
+        // Administrators only), which the new directory and file inherit.
+        private string? PresenceDefinesArg(IDistributedApplicationBuilder appHost)
+        {
+            if (!appHost.ExecutionContext.IsRunMode) { return null; }
+            if (_presenceDefinesArg is not null) { return _presenceDefinesArg; }
+
+            var directory = Directory.CreateTempSubdirectory("intochat-os-presence-").FullName;
+            RegisterTempDirectoryCleanup(appHost, directory);
+            var path = Path.Combine(directory, "presence-defines.json");
+            var create = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+            if (!OperatingSystem.IsWindows())
+            {
+                create.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+            using (var stream = new FileStream(path, create))
+            {
+                JsonSerializer.Serialize(stream, new Dictionary<string, string> { [PresenceDefineName] = _presenceToken });
+            }
+            return _presenceDefinesArg = PresenceDefinesArgPrefix + path;
         }
 
         // Compile once per source change, serve per session: the image bakes the release
@@ -252,7 +282,7 @@ public static class ShellHostingExtensions
             // The bind-mount source must exist when docker creates the container; the real
             // content lands in Apply right before start, once the kernel endpoint is allocated.
             var servedConfigDirectory = Directory.CreateTempSubdirectory("intochat-os-shell-").FullName;
-            RegisterServedConfigCleanup(appHost, servedConfigDirectory);
+            RegisterTempDirectoryCleanup(appHost, servedConfigDirectory);
             _servedConfigPath = Path.Combine(servedConfigDirectory, "config.json");
             File.WriteAllText(_servedConfigPath, "{}");
 
@@ -268,20 +298,20 @@ public static class ShellHostingExtensions
                 .AsBrainBrowser(path: $"/?semantics=true#presence={_presenceToken}", readySelector: "flt-semantics");
         }
 
-        private static void RegisterServedConfigCleanup(IDistributedApplicationBuilder builder, string servedConfigDirectory)
+        private static void RegisterTempDirectoryCleanup(IDistributedApplicationBuilder builder, string directory)
         {
             void Cleanup()
             {
                 try
                 {
-                    if (Directory.Exists(servedConfigDirectory))
+                    if (Directory.Exists(directory))
                     {
-                        Directory.Delete(servedConfigDirectory, recursive: true);
+                        Directory.Delete(directory, recursive: true);
                     }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    OsConsoleLog.For(typeof(ShellHostingExtensions)).LogSwallowed(error, "cleaning up temporary shell config directory");
+                    OsConsoleLog.For(typeof(ShellHostingExtensions)).LogSwallowed(error, "cleaning up a temporary shell directory");
                 }
             }
 
@@ -411,9 +441,14 @@ public static class ShellHostingExtensions
                 return;
             }
 
+            // The kernel admits one web origin: the web host's, or, beside a desktop host, the explicit-start web target's.
             if (_flutterKind == FlutterHostKind.Web)
             {
                 builder.WithEnvironment(corsOrigin, _flutterHost.GetEndpoint(ShellNames.HttpEndpointName));
+            }
+            else if (_webClientTarget is not null)
+            {
+                builder.WithEnvironment(corsOrigin, _webClientTarget.GetEndpoint(ShellNames.HttpEndpointName));
             }
             if (_firstKernel is not null) { return; }
             _firstKernel = builder.GetEndpoint(ShellNames.HttpEndpointName);

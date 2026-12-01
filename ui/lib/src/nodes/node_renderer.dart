@@ -22,6 +22,7 @@ import 'feedback_nodes.dart';
 import 'kanban_view.dart';
 
 import 'neuron_ref.dart';
+import 'pattern_nodes.dart';
 import 'node_context.dart';
 
 import 'stepper_view.dart';
@@ -100,6 +101,10 @@ abstract final class NodeRenderer {
     NavItemNode(:final key) ||
     StatCardNode(:final key) ||
     ToggleSwitchViewNode(:final key) ||
+    SettingsPageNode(:final key) ||
+    SettingsSectionNode(:final key) ||
+    SettingRowNode(:final key) ||
+    ThreadRowNode(:final key) ||
     WebBrowserNode(:final key) => key,
     _ => null,
   };
@@ -163,6 +168,10 @@ abstract final class NodeRenderer {
       StepperViewNode() => renderStepperView(node, ctx),
       TreeViewNode() => renderTreeView(node, ctx),
       SliderViewNode() => renderSliderView(node, ctx),
+      SettingsPageNode() => renderSettingsPage(node, ctx),
+      SettingsSectionNode() => renderSettingsSection(node, ctx),
+      SettingRowNode() => renderSettingRow(node, ctx),
+      ThreadRowNode() => renderThreadRow(node, ctx),
       UnknownNode() => const _Unsupported(),
     };
   }

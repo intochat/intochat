@@ -44,7 +44,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
     public async Task ResolveAllowsTheAssistantAppStampedByMcp()
     {
         var secret = await Stored();
-        using var _ = Edge.Enter(Edge.OnBehalfOf(Alice, Brain, viaApp: "assistant", via: Relay));
+        using var _ = Edge.Enter(TestCallers.Hop(Edge.App("assistant", Alice, Brain), Relay, fromClass: null));
         Assert.Equal("s3cret", await Vault.Resolve(secret));
     }
 
@@ -63,7 +63,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
         using (Edge.EnterKernel(Brain)) { Assert.Equal(["s3cret"], await Vault.Values()); }
         using (Edge.Enter(Edge.Person("alice", "acc-1", Brain))) { await Assert.ThrowsAsync<UnauthorizedAccessException>(Vault.Values); }
         using (Edge.Enter(Edge.RelayedPerson("alice", "acc-1", Brain))) { await Assert.ThrowsAsync<UnauthorizedAccessException>(Vault.Values); }
-        using (Edge.Enter(Edge.OnBehalfOf(Alice, Brain, viaApp: "assistant", via: Relay))) { await Assert.ThrowsAsync<UnauthorizedAccessException>(Vault.Values); }
+        using (Edge.Enter(TestCallers.Hop(Edge.App("assistant", Alice, Brain), Relay, fromClass: null))) { await Assert.ThrowsAsync<UnauthorizedAccessException>(Vault.Values); }
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class OsVaultCallerFacts : IAsyncLifetime
     public async Task AnAppActingForAnotherPersonCannotResolveOrStore()
     {
         var secret = await Stored();
-        using var _ = Edge.Enter(Edge.OnBehalfOf(new Actor.Person("bob", "acc-2"), Brain, viaApp: "assistant", via: Relay));
+        using var _ = Edge.Enter(TestCallers.Hop(Edge.App("assistant", new Actor.Person("bob", "acc-2"), Brain), Relay, fromClass: null));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Vault.Resolve(secret));
         await Assert.ThrowsAnyAsync<Exception>(() => Vault.Set("pat", "PAT", "x"));
     }

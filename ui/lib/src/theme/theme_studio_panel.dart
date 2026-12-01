@@ -86,7 +86,7 @@ final class ThemeStudioPanel extends StatelessWidget {
                         '${ratio.toStringAsFixed(1)}:1 · $grade',
                         style: TextStyle(
                           color: seeds.onAccent,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           fontFamily: 'JetBrains Mono',
                         ),
@@ -232,7 +232,7 @@ final class _SectionLabel extends StatelessWidget {
       label.toUpperCase(),
       style: TextStyle(
         color: color,
-        fontSize: 10.5,
+        fontSize: 12,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.7,
       ),

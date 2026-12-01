@@ -8,14 +8,22 @@ namespace IntoChat.OS.UI;
 /// <summary>
 /// Canonical 4px spacing scale tokens from <c>DESIGN.md</c> §4.1.
 /// </summary>
+// The DESIGN.md spacing scale: 2-6 inside controls, 8-12 between related items, 14-18 inside cards and rows, 24-28 between
+// blocks, 32-56 page margins.
 public static class Space
 {
     public const double Xxs = 2;
     public const double Xs = 4;
+    public const double S6 = 6;
     public const double Sm = 8;
+    public const double S10 = 10;
     public const double Md = 12;
+    public const double S14 = 14;
     public const double Lg = 16;
+    public const double S18 = 18;
+    public const double S20 = 20;
     public const double Xl = 24;
+    public const double S28 = 28;
     public const double Xxl = 32;
     public const double Xxxl = 48;
 }
@@ -214,16 +222,18 @@ public static class Kit
     public static TagPill StatusPill(StatusKind status, string label)
     {
         ArgumentNullException.ThrowIfNull(label);
-        (string tone, string? icon) = status switch
-        {
-            StatusKind.Done => ("done", Icons.Check),
-            StatusKind.Working => ("working", Icons.LoaderCircle),
-            StatusKind.Error => ("error", Icons.TriangleAlert),
-            StatusKind.NeedsYou => ("accent", Icons.Hand),
-            _ => ("neutral", null),
-        };
+        var (tone, icon) = StatusLook(status);
         return new TagPill(label, tone, icon);
     }
+
+    private static (string Tone, string? Icon) StatusLook(StatusKind status) => status switch
+    {
+        StatusKind.Done => ("done", Icons.Check),
+        StatusKind.Working => ("working", Icons.LoaderCircle),
+        StatusKind.Error => ("error", Icons.TriangleAlert),
+        StatusKind.NeedsYou => ("accent", Icons.Hand),
+        _ => ("neutral", null),
+    };
 
     /// <summary>Alias for <see cref="StatusPill(StatusKind, string)"/> aligned with the UI Kit component catalogue.</summary>
     public static TagPill StatusChip(StatusKind status, string label)
@@ -260,8 +270,11 @@ public static class Kit
         Node? inspector = null,
         string automationName = "",
         string transition = "",
-        bool edgeToEdge = false)
-        => Ui.AppShell(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge);
+        bool edgeToEdge = false,
+        string windowStatus = "",
+        string windowStatusLabel = "",
+        string externalUrl = "")
+        => Ui.AppShell(key, sidebar, body, toolbar, inspector, automationName, transition, edgeToEdge, windowStatus, windowStatusLabel, externalUrl);
 
     /// <summary>Builds the <see cref="Command"/> that sends typed <see cref="UiNavigateTo"/> arrival arguments to <paramref name="target"/>.</summary>
     public static Command NavigateToCommand<TArgs>(
@@ -299,8 +312,32 @@ public static class Kit
         bool selected = false,
         string? badge = null,
         Command? command = null,
-        string automationName = "")
-        => Ui.NavItem(key, label, icon, action, selected, badge, command, string.IsNullOrWhiteSpace(automationName) ? label : automationName);
+        string automationName = "",
+        string? subtitle = null)
+        => Ui.NavItem(key, label, icon, action, selected, badge, command, string.IsNullOrWhiteSpace(automationName) ? label : automationName, subtitle);
+
+    /// <summary>A settings or app page: the page anatomy every Settings and app page uses.</summary>
+    public static SettingsPageNode SettingsPage(string key, string title, IReadOnlyList<Node> sections, string? line = null,
+        string? backLabel = null, Command? back = null, Node? meta = null, Node? trailing = null, bool danger = false)
+        => Ui.SettingsPage(key, title, sections, line, backLabel, back, meta, trailing, danger);
+
+    /// <summary>A group label over a hairline panel of rows.</summary>
+    public static SettingsSectionNode SettingsSection(string key, string label, IReadOnlyList<Node> children, Node? trailing = null,
+        string? description = null, bool flat = false)
+        => Ui.SettingsSection(key, label, children, trailing, description, flat);
+
+    /// <summary>One setting: label and help at the left, the control at the right.</summary>
+    public static SettingRowNode SettingRow(string key, string label, string? help = null, Node? control = null, Node? below = null,
+        string? icon = null, string? tag = null)
+        => Ui.SettingRow(key, label, help, control, below, icon, tag);
+
+    /// <summary>One thread in a chat sidebar.</summary>
+    public static ThreadRowNode ThreadRow(string key, string title, string icon, Command? command = null, string? preview = null,
+        bool active = false, int unread = 0, bool working = false, bool pinned = false)
+        => Ui.ThreadRow(key, title, icon, command, preview, active, unread, working, pinned);
+
+    /// <summary>A status as an icon and a word (a <see cref="Badge"/> drawn as a word), never a coloured dot; the tone picks the icon.</summary>
+    public static Badge StatusWord(StatusKind kind, string label) => new(label, StatusLook(kind).Tone) { Word = true };
 
     /// <summary>The command that brings <paramref name="signal"/> to the <c>[On]</c> reaction of the view's own neuron ("."), for a node that takes a <see cref="Command"/>.</summary>
     public static Command Sends<TSignal>(TSignal signal) where TSignal : DigitalBrain.Signal => DigitalBrain.ScreenCommands.Sends(signal);
@@ -328,8 +365,9 @@ public static class Kit
         double height = 520,
         string executionMode = "wasm-ui",
         string automationName = "",
-        string chrome = "full")
-        => Ui.WebBrowser(url, title, key, height, executionMode, automationName, chrome);
+        string chrome = "full",
+        bool embedBlocked = false)
+        => Ui.WebBrowser(url, title, key, height, executionMode, automationName, chrome, embedBlocked);
 
     /// <summary>Honest empty-state prompt (<see cref="EmptyStateNode"/>) with optional suggestion buttons.</summary>
     public static EmptyStateNode Empty(string title, string? body = null, params Button[] suggestions)
