@@ -44,8 +44,8 @@ public sealed class AspireOptions : IModuleOptions
     public TimeSpan CommandConfirmationExpiry { get; set; } = TimeSpan.FromMinutes(5);
 
     // Commands that a non-person may never request (refused as "person-only" with no confirmation card created).
-    // open-devui and open-orleans-dashboard show a single-use sign-in link (KernelPageCommands); only a person runs them.
-    public string[] PersonOnlyCommands { get; set; } = ["reset-state", "open-devui", "open-orleans-dashboard"];
+    // open-devui, open-orleans-dashboard, and open-relate-dashboard show a single-use sign-in link (KernelPageCommands); only a person runs them.
+    public string[] PersonOnlyCommands { get; set; } = ["reset-state", "open-devui", "open-orleans-dashboard", "open-relate-dashboard"];
 
     // Bounded wait for a command executed on the AppHost bridge.
     public TimeSpan CommandTimeout { get; set; } = TimeSpan.FromMinutes(2);

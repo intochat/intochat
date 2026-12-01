@@ -26,6 +26,7 @@
     <PackageReference Include="Azure.Storage.Blobs" />
     <PackageReference Include="ClickHouse.Driver" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="Ambystech.Relate" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../framework/src/DigitalBrain/DigitalBrain.csproj" />

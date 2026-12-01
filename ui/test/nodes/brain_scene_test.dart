@@ -156,4 +156,55 @@ void main() {
       await tail.close();
     },
   );
+
+  test('3D perspective projects Z depth with scale, opacity attenuation, and Z-sorted order', () {
+    final scene3d = BrainSceneNode.fromJson({
+      'kind': 'brainScene',
+      'nodes': [
+        {
+          'id': 'near',
+          'label': 'near-script',
+          'uri': 'neuron://local/script/near',
+          'kind': 'script',
+          'x': 120,
+          'y': 0,
+          'z': 300,
+        },
+        {
+          'id': 'far',
+          'label': 'far-control',
+          'uri': 'neuron://local/control.button/far',
+          'kind': 'control',
+          'x': 120,
+          'y': 0,
+          'z': -300,
+        },
+      ],
+      'synapses': [
+        {'fromId': 'far', 'toId': 'near', 'signalLabel': 'control.clicked'},
+      ],
+    });
+
+    final nodes = brainSceneState(scene3d).definition.nodes;
+    final spheres = nodes.where((n) => n.type == 'sphere').toList();
+
+    // Painter's algorithm: far node is drawn before near node.
+    expect(spheres.map((n) => n.id), ['far', 'near']);
+    final far = spheres.first;
+    final near = spheres.last;
+
+    // Near node has larger perspective scale, higher z-order, greater screen X spread, and full opacity.
+    expect(near.transform.scale, greaterThan(far.transform.scale));
+    expect(near.transform.z, greaterThan(far.transform.z));
+    expect(near.transform.x, greaterThan(far.transform.x));
+    expect(near.transform.opacity, greaterThan(far.transform.opacity));
+
+    // Orbiting by 180 degrees (pi radians yaw) swaps which node is closer to the camera!
+    final orbited = const BrainCamera3D().orbit(deltaYaw: 3.141592653589793);
+    final orbitedSpheres = brainSceneState(
+      scene3d,
+      camera: orbited,
+    ).definition.nodes.where((n) => n.type == 'sphere').toList();
+    expect(orbitedSpheres.map((n) => n.id), ['near', 'far']);
+  });
 }

@@ -91,7 +91,7 @@ jobs:
                     ;;
                 esac
                 case "$f" in
-                  ui/lib/*|ui/test/scenarios/views/*)
+                  ui/lib/*)
                     architecture=true
                     ;;
                 esac
@@ -317,7 +317,7 @@ jobs:
           rm -rf artifacts/bin/*.Architecture.Tests.Unit
           dotnet test --test-modules "artifacts/bin/*.Tests.Unit/release/*.Tests.Unit.dll" --max-parallel-test-modules 8
 
-  # Runs IntoChat.OS.Architecture.Tests.Unit on structural UI-only PRs (ui/lib/*, ui/test/scenarios/views/*)
+  # Runs IntoChat.OS.Architecture.Tests.Unit on structural UI-only PRs (ui/lib/*)
   # when the full .NET build/test-unit fan-out is skipped.
   test-architecture:
     name: test-architecture

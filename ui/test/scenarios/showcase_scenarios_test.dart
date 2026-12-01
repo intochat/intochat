@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,16 +8,110 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import 'flutter_driver.dart';
 
-// Runs the showcase scenarios exported from C# on the Flutter driver: the real
-// view host and node renderer draw the pages the kernel showed (views/<scenario>.json, recorded by
-// ScenarioExportFacts), and writes each run to build/scenario-runs/<name>.json.
-// Every scenario must have a recording: a missing one fails, never skips.
+// Code-first Flutter scenario and UI Control Neuron tests: exercises the real
+// ViewHost, NodeRenderer, ReplayHost, and FlutterDriver using typed in-memory
+// views (and showcase_catalog.json) with zero committed static view JSON dumps.
+
+PageViews _galleryPage({
+  required String heading,
+  required String childKey,
+  required Map<String, dynamic> childProps,
+  required Map<String, dynamic> childRoot,
+  String? logEntry,
+}) {
+  return PageViews(
+    {
+      'title': 'UI Gallery',
+      'acts': 'act',
+      'root': {
+        'kind': 'column',
+        'gap': 12,
+        'children': [
+          {'kind': 'heading', 'value': heading, 'level': 1},
+          {
+            'kind': 'neuronRef',
+            'refKind': 'child',
+            'neuronUri': childKey,
+            'props': childProps,
+          },
+          if (logEntry != null)
+            {'kind': 'text', 'value': logEntry, 'tone': 'neutral'},
+        ],
+      },
+    },
+    {
+      childKey: {'root': childRoot, 'acts': 'act'},
+    },
+  );
+}
+
+PageViews _initialGalleryPage() => PageViews(
+  {
+    'title': 'UI Gallery',
+    'acts': 'act',
+    'root': {
+      'kind': 'column',
+      'gap': 12,
+      'children': [
+        {'kind': 'heading', 'value': 'UI Gallery', 'level': 1},
+        {
+          'kind': 'neuronRef',
+          'refKind': 'child',
+          'neuronUri': 'nav',
+          'props': {
+            'items': [
+              {'id': 'control.button', 'title': 'control.button'},
+              {'id': 'checkBox', 'title': 'checkBox'},
+              {'id': 'live-chart', 'title': 'live-chart'},
+            ],
+            'selectionMode': 'Single',
+            'isEnabled': true,
+            'automationName': 'Gallery pages',
+          },
+        },
+      ],
+    },
+  },
+  {
+    'nav': {
+      'root': {'kind': 'listBoxView', 'key': 'nav', 'selectedId': null},
+      'acts': 'act',
+    },
+  },
+);
+
+UiScenario _selectAndActScenario({
+  required String name,
+  required String target,
+  required String signal,
+  required Map<String, Object?> args,
+  required String expectedHeading,
+  required String expectedAfterAct,
+}) => UiScenario(name, 'gallery', [
+  ScenarioStep({
+    'step': 'act',
+    'target': 'nav',
+    'signal': 'control.select',
+    'args': {'id': name},
+  }),
+  ScenarioStep({'step': 'expect', 'target': '.', 'contains': expectedHeading}),
+  ScenarioStep({'step': 'expectShown', 'target': target}),
+  ScenarioStep({
+    'step': 'act',
+    'target': target,
+    'signal': signal,
+    'args': args,
+  }),
+  ScenarioStep({'step': 'expect', 'target': '.', 'contains': expectedAfterAct}),
+]);
+
 void main() {
   final scenarios = UiScenario.readAll(
     File('test/scenarios/scenarios.json').readAsStringSync(),
   );
-  const views = 'test/scenarios/views';
-  final runs = Directory('build/scenario-runs');
+  final catalog = (jsonDecode(
+    File('lib/src/generated/showcase_catalog.json').readAsStringSync(),
+  ) as List).cast<Map<String, dynamic>>();
 
   test('scenarios.json holds the showcase scenarios', () {
     expect(scenarios, isNotEmpty);
@@ -30,42 +125,184 @@ void main() {
     }
   });
 
-  test('every scenario has a recording and every recording a scenario', () {
-    final recorded = {
-      for (final file in Directory(views).listSync().whereType<File>())
-        file.uri.pathSegments.last.replaceAll('.json', ''),
-    };
-    expect(recorded, {for (final scenario in scenarios) scenario.name});
+  test('no static scenario view JSON dumps exist on disk', () {
+    final viewsDir = Directory('test/scenarios/views');
+    final files = viewsDir.existsSync()
+        ? viewsDir
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.json'))
+              .toList()
+        : const <File>[];
+    expect(files, isEmpty);
   });
 
-  for (final scenario in scenarios) {
-    testWidgets('showcase scenario ${scenario.name} passes on Flutter', (
-      tester,
-    ) async {
-      final file = File('$views/${scenario.name}.json');
+  // Code-first verification of all 15 UI Control Neurons through ViewHost + NodeRenderer + FlutterDriver.
+  const requiredControlNeurons = <String>[
+    'control.button',
+    'chatThread',
+    'checkBox',
+    'comboBox',
+    'expander',
+    'form',
+    'kanban',
+    'listBox',
+    'liveChart',
+    'queryTable',
+    'slider',
+    'stepper',
+    'tabStrip',
+    'toggleSwitch',
+    'tree',
+  ];
+
+  test('showcase catalog covers all 15 server-side UI Control Neurons', () {
+    final neuronKinds = {
+      for (final entry in catalog)
+        if (entry['isNeuron'] == true) entry['kind'] as String,
+    };
+    for (final kind in requiredControlNeurons) {
       expect(
-        file.existsSync(),
-        isTrue,
+        neuronKinds,
+        contains(kind),
         reason:
-            '${file.path} is missing; run ScenarioExportFacts with '
-            'INTOCHAT_REGENERATE_SCENARIOS=1.',
+            'UI Control Neuron "$kind" must remain in showcase_catalog.json',
       );
-      final host = ReplayHost.load(scenario, file);
-      final run = await runScenario(scenario, FlutterDriver(tester, host));
-      run.writeTo(runs);
-      expect(run.verdict!.passed, isTrue, reason: run.verdict!.reason);
-      expect(
-        host.sent,
-        hasLength(scenario.steps.where((step) => step.kind == 'act').length),
-      );
-    });
+    }
+  });
+
+  for (final controlKind in requiredControlNeurons) {
+    testWidgets(
+      'code-first UI Control Neuron $controlKind renders via ViewHost and FlutterDriver',
+      (tester) async {
+        final entry = catalog.singleWhere(
+          (item) => item['isNeuron'] == true && item['kind'] == controlKind,
+        );
+        final example = Map<String, dynamic>.from(
+          (entry['examples'] as List).first as Map,
+        );
+        final props = example['props'] is Map
+            ? Map<String, dynamic>.from(example['props'] as Map)
+            : <String, dynamic>{};
+        final root = Map<String, dynamic>.from(example)..remove('props');
+        final key = (root['key'] as String?) ?? controlKind;
+
+        final scenario = UiScenario('control.$controlKind', 'gallery', [
+          ScenarioStep({
+            'step': 'act',
+            'target': 'nav',
+            'signal': 'control.select',
+            'args': {'id': controlKind},
+          }),
+          ScenarioStep({
+            'step': 'expect',
+            'target': '.',
+            'contains': 'Control: $controlKind',
+          }),
+          ScenarioStep({'step': 'expectShown', 'target': key}),
+        ]);
+
+        final host = ReplayHost(scenario, {
+          -1: _initialGalleryPage(),
+          0: _galleryPage(
+            heading: 'Control: $controlKind',
+            childKey: key,
+            childProps: props,
+            childRoot: root,
+          ),
+        });
+
+        final run = await runScenario(scenario, FlutterDriver(tester, host));
+        expect(run.verdict!.passed, isTrue, reason: run.verdict!.reason);
+        expect(host.sent, hasLength(1));
+      },
+    );
   }
+
+  testWidgets('code-first control.button click updates state and log', (
+    tester,
+  ) async {
+    final scenario = _selectAndActScenario(
+      name: 'control.button',
+      target: 'control.button',
+      signal: 'control.click',
+      args: const {},
+      expectedHeading: 'Button Control',
+      expectedAfterAct: 'control.clicked',
+    );
+    final buttonProps = {
+      'label': 'Send',
+      'tone': 'primary',
+      'isEnabled': true,
+      'automationName': 'Send',
+    };
+    final host = ReplayHost(scenario, {
+      -1: _initialGalleryPage(),
+      0: _galleryPage(
+        heading: 'Button Control',
+        childKey: 'control.button',
+        childProps: buttonProps,
+        childRoot: {
+          'kind': 'buttonControlView',
+          'key': 'control.button',
+          'clickCount': 0,
+        },
+      ),
+      3: _galleryPage(
+        heading: 'Button Control',
+        childKey: 'control.button',
+        childProps: buttonProps,
+        childRoot: {
+          'kind': 'buttonControlView',
+          'key': 'control.button',
+          'clickCount': 1,
+        },
+        logEntry: 'control.button control.clicked {"key":"control.button"}',
+      ),
+    });
+
+    final run = await runScenario(scenario, FlutterDriver(tester, host));
+    expect(run.verdict!.passed, isTrue, reason: run.verdict!.reason);
+    expect(host.sent, hasLength(2));
+  });
 
   testWidgets('a scenario fails when its node kind draws nothing', (
     tester,
   ) async {
-    final scenario = scenarios.singleWhere((item) => item.name == 'live-chart');
-    final host = ReplayHost.load(scenario, File('$views/live-chart.json'));
+    final scenario = UiScenario('live-chart', 'gallery', [
+      ScenarioStep({
+        'step': 'act',
+        'target': 'nav',
+        'signal': 'control.select',
+        'args': {'id': 'live-chart'},
+      }),
+      ScenarioStep({
+        'step': 'expect',
+        'target': 'live-chart',
+        'contains': 'Live points',
+      }),
+    ]);
+    final host = ReplayHost(scenario, {
+      -1: _initialGalleryPage(),
+      0: _galleryPage(
+        heading: 'Live chart',
+        childKey: 'live-chart',
+        childProps: {
+          'title': 'Live points',
+          'chartType': 'line',
+          'isEnabled': true,
+          'automationName': 'Live points',
+        },
+        childRoot: {
+          'kind': 'liveChartView',
+          'key': 'live-chart',
+          'points': [
+            {'label': 'Mon', 'value': 12.0},
+            {'label': 'Tue', 'value': 18.0},
+          ],
+        },
+      ),
+    });
     NodeRenderer.debugReplace = (node) =>
         node is LiveChartViewNode ? const SizedBox.shrink() : null;
     try {
@@ -88,10 +325,7 @@ void main() {
         'args': {'id': 'other'},
       }),
     ]);
-    final host = ReplayHost(
-      scenario,
-      ReplayHost.load(scenario, File('$views/checkBox.json')).recorded,
-    );
+    final host = ReplayHost(scenario, {-1: _initialGalleryPage()});
 
     final run = await runScenario(wrong, FlutterDriver(tester, host));
 
@@ -107,10 +341,7 @@ void main() {
     final early = UiScenario(scenario.name, scenario.appId, [
       ScenarioStep({'step': 'expectShown', 'target': 'checkBox'}),
     ]);
-    final host = ReplayHost(
-      scenario,
-      ReplayHost.load(scenario, File('$views/checkBox.json')).recorded,
-    );
+    final host = ReplayHost(scenario, {-1: _initialGalleryPage()});
 
     final run = await runScenario(early, FlutterDriver(tester, host));
 

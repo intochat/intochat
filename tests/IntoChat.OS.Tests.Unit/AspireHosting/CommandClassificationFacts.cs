@@ -10,6 +10,7 @@ public sealed class CommandClassificationFacts
         "reset-state",
         "open-devui",
         "open-orleans-dashboard",
+        "open-relate-dashboard",
     };
 
     private static readonly HashSet<string> SafeToRequest = new(StringComparer.Ordinal)

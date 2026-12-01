@@ -50,7 +50,21 @@ public interface IHeldSynapses
 
     /// <summary>Completes when a signal the synapse hears is appended after <paramref name="after"/>, or after <paramref name="wait"/>.</summary>
     Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default);
+
+    /// <summary>Lists active held synapses (e.g., C# scripts) currently registered in <paramref name="brain"/>.</summary>
+    Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<HeldSynapseSummary>>([]);
 }
+
+/// <summary>Metadata for an active held synapse (such as a running C# script) in a brain.</summary>
+public sealed record HeldSynapseSummary(
+    NeuronId Subscriber,
+    NeuronId? Source,
+    IReadOnlyList<string> Aliases,
+    long Cursor,
+    long StreamHead,
+    DateTimeOffset LastActiveAt,
+    string Status);
 
 /// <summary>One held signal: its brain position, publisher, <c>[Signal]</c> alias and JSON payload as journaled.</summary>
 public sealed record HeldSignal(long Position, NeuronId Publisher, string Alias, ReadOnlyMemory<byte> Json);

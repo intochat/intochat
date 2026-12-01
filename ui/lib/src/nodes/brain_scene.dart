@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flame/components.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
@@ -28,6 +29,9 @@ class BrainSignals extends InheritedWidget {
 const _tints = {
   'unit': '#4FC3F7',
   'app': '#81C784',
+  'script': '#F59E0B',
+  'control': '#EC4899',
+  'relate': '#14B8A6',
   'initial': '#34D399',
   'state': '#60A5FA',
   'worktree': '#38BDF8',
@@ -74,9 +78,13 @@ bool _isReplay(BrainGraphSynapse edge) =>
 String brainEdgeKey(BrainGraphSynapse edge) =>
     'edge:${edge.fromId}→${edge.toId}:${edge.signalLabel ?? ''}';
 
-/// The drawable edges of [node]: those whose target is a drawn node, from the source node or, for `*`, from a stub above it.
-List<PulseEdge> brainEdges(BrainSceneNode node) {
-  final at = {for (final n in node.nodes) n.id: Vector2(n.x, n.y)};
+/// The drawable edges of [node] projected through [camera]: those whose target is a drawn node,
+/// from the source node or, for `*`, from a stub above it.
+List<PulseEdge> brainEdges(
+  BrainSceneNode node, {
+  BrainCamera3D camera = const BrainCamera3D(),
+}) {
+  final at = {for (final n in node.nodes) n.id: camera.project(n.x, n.y, n.z)};
   return [
     for (final edge in node.synapses)
       if (!_isReplay(edge))
@@ -88,28 +96,32 @@ List<PulseEdge> brainEdges(BrainSceneNode node) {
               toId: edge.toId,
               alias: stripSignalAliasHash(edge.signalLabel),
               start: isWildcardEdgeOrigin(edge.fromId)
-                  ? to + Vector2(0, -_stub)
-                  : at[edge.fromId]!.clone(),
-              end: to.clone(),
+                  ? to.toVector2() + Vector2(0, -_stub * to.scale)
+                  : at[edge.fromId]!.toVector2(),
+              end: to.toVector2(),
             ),
   ];
 }
 
-/// The scene of [node]: 3D icon-badged cards with circular progress rings and 3 Accordant DDD edge styles.
-SceneState brainSceneState(BrainSceneNode node, {int revision = 1}) =>
-    SceneState(
-      name: 'brain',
-      revision: revision,
-      definition: SceneDefinition(
-        nodes: buildBrainGraphSceneNodes(
-          node,
-          tints: _tints,
-          wildcardStubOffset: _stub,
-          replayPrefix: brainReplayPrefix,
-        ),
-        camera: const SceneCamera(zoom: .5),
-      ),
-    );
+/// The scene of [node]: true 3D perspective-projected icon-badged cards with depth sorting and Accordant DDD edge styles.
+SceneState brainSceneState(
+  BrainSceneNode node, {
+  int revision = 1,
+  BrainCamera3D camera = const BrainCamera3D(),
+}) => SceneState(
+  name: 'brain',
+  revision: revision,
+  definition: SceneDefinition(
+    nodes: buildBrainGraphSceneNodes(
+      node,
+      tints: _tints,
+      wildcardStubOffset: _stub,
+      replayPrefix: brainReplayPrefix,
+      camera: camera,
+    ),
+    camera: const SceneCamera(zoom: .5),
+  ),
+);
 
 /// The brain as a full-bleed graph with live pulses, `Follow Live` camera, and corner minimap.
 Widget renderBrainScene(BrainSceneNode node, NodeContext ctx) => LayoutBuilder(
@@ -144,10 +156,41 @@ class BrainSceneViewState extends State<BrainSceneView> {
   final pulses = SignalPulses();
   late final _clock = SignalPulseClock(pulses);
   late SceneState _state;
+  BrainCamera3D _camera = const BrainCamera3D();
   int _revision = 1;
   String _structure = '';
   String? _lastZoomTarget;
   var _nodes = <String, BrainGraphNode>{};
+
+  /// Current 3D orbit camera state.
+  BrainCamera3D get camera3D => _camera;
+
+  /// Orbits the 3D perspective camera by [deltaYaw] and [deltaPitch] radians and re-projects the scene.
+  void orbitCamera({double deltaYaw = 0.0, double deltaPitch = 0.0}) {
+    setState(() {
+      _camera = _camera.orbit(deltaYaw: deltaYaw, deltaPitch: deltaPitch);
+      _revision++;
+      _layout();
+    });
+  }
+
+  /// Zooms the 3D perspective camera distance by [factor] and re-projects the scene.
+  void zoomCamera(double factor) {
+    setState(() {
+      _camera = _camera.zoomBy(factor);
+      _revision++;
+      _layout();
+    });
+  }
+
+  /// Resets the 3D orbit camera to its neutral frontal angle.
+  void resetCamera() {
+    setState(() {
+      _camera = const BrainCamera3D();
+      _revision++;
+      _layout();
+    });
+  }
 
   /// How many times the scene was laid out.
   @visibleForTesting
@@ -189,7 +232,7 @@ class BrainSceneViewState extends State<BrainSceneView> {
     node.selectedId ?? '',
     node.zoomTargetId ?? '',
     for (final n in node.nodes)
-      '${n.id}|${n.kind}|${n.label}|${n.subtitle}|${n.status}|${n.x}|${n.y}|${n.select?.key}',
+      '${n.id}|${n.kind}|${n.label}|${n.subtitle}|${n.status}|${n.x}|${n.y}|${n.z}|${n.select?.key}',
     for (final e in node.synapses)
       if (!_isReplay(e)) '${e.fromId}|${e.toId}|${e.signalLabel}|${e.active}',
   ].join(';');
@@ -201,9 +244,10 @@ class BrainSceneViewState extends State<BrainSceneView> {
     game.world.children.whereType<SignalPulseComponent>().toList().forEach(
       (c) => c.removeFromParent(),
     );
-    _state = brainSceneState(widget.node, revision: _revision);
-    pulses.layout(brainEdges(widget.node), {
-      for (final n in widget.node.nodes) n.id: Vector2(n.x, n.y),
+    _state = brainSceneState(widget.node, revision: _revision, camera: _camera);
+    pulses.layout(brainEdges(widget.node, camera: _camera), {
+      for (final n in widget.node.nodes)
+        n.id: _camera.project(n.x, n.y, n.z).toVector2(),
     });
     final zoomTarget = resolveSceneZoomTarget(widget.node);
     if (zoomTarget != null && zoomTarget != _lastZoomTarget) {
@@ -269,22 +313,39 @@ class BrainSceneViewState extends State<BrainSceneView> {
   }
 
   @override
-  Widget build(BuildContext context) => SceneView(
-    sceneKey: 'brain',
-    state: _state,
-    game: game,
-    onInput: _input,
-    onReplayKey: (key, cursor) => unawaited(
-      pressCommand(
-        key,
-        Command(
-          target: '.',
-          signal: 'creator.replay',
-          args: {'cursor': cursor},
-          props: null,
+  Widget build(BuildContext context) => Listener(
+    onPointerMove: (event) {
+      // Right-click or middle-click drag orbits the 3D perspective camera smoothly.
+      if ((event.buttons & kSecondaryMouseButton) != 0 ||
+          (event.buttons & kMiddleMouseButton) != 0) {
+        orbitCamera(
+          deltaYaw: event.delta.dx * 0.008,
+          deltaPitch: event.delta.dy * 0.008,
+        );
+      }
+    },
+    onPointerSignal: (event) {
+      if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+        zoomCamera(event.scrollDelta.dy > 0 ? 1.08 : 0.92);
+      }
+    },
+    child: SceneView(
+      sceneKey: 'brain',
+      state: _state,
+      game: game,
+      onInput: _input,
+      onReplayKey: (key, cursor) => unawaited(
+        pressCommand(
+          key,
+          Command(
+            target: '.',
+            signal: 'creator.replay',
+            args: {'cursor': cursor},
+            props: null,
+          ),
+          widget.ctx,
+          context,
         ),
-        widget.ctx,
-        context,
       ),
     ),
   );

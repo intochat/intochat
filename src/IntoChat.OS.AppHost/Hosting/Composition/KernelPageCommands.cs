@@ -24,6 +24,7 @@ internal static class KernelPageCommands
     [
         ("open-devui", "Open DevUI", "/devui/"),
         ("open-orleans-dashboard", "Open Orleans Dashboard", "/orleans/"),
+        ("open-relate-dashboard", "Open RelateDB Studio", "/relate/"),
     ];
 
     public static IResourceBuilder<T> WithSignedInPageCommands<T>(this IResourceBuilder<T> silo, IntoChatOSBuilder os)

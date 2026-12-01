@@ -30,43 +30,58 @@ public sealed class ScenarioExportFacts
 
     public static TheoryData<string> Names => [.. ShowcaseScenarios.All.Select(scenario => scenario.Name)];
 
-    // The Flutter driver replays what the kernel showed: ui/test/scenarios/views/<scenario>.json holds the page (view and
-    // children) before step 0 (afterIndex -1) and after every act that changed it, unindented. With INTOCHAT_REGENERATE_SCENARIOS=1 the fact rewrites it.
+    // Code-first verification: runs every showcase scenario directly in-memory against the real C# GalleryApp and
+    // UI Control Neurons via KernelDriver without reading or writing static view JSON dumps on disk.
     [Theory]
     [MemberData(nameof(Names))]
-    public async Task The_recorded_views_are_what_the_kernel_shows(string name)
+    public async Task Every_showcase_scenario_passes_in_memory_on_the_kernel(string name)
     {
         var ct = TestContext.Current.CancellationToken;
         var scenario = ShowcaseScenarios.All.Single(item => item.Name == name);
         await using var os = TestOS.Local().RegisterCatalog();
         var driver = await KernelDriver.Start(os);
-        var last = await driver.Snapshot();
-        var steps = new List<object> { new { afterIndex = -1, view = last } };
-        for (var index = 0; index < scenario.Steps.Count; index++)
-        {
-            if (scenario.Steps[index] is not Act act) { continue; }
-            await driver.Act(act, ct);
-            var view = await driver.Snapshot();
-            if (JsonElement.DeepEquals(view, last)) { continue; }
-            steps.Add(new { afterIndex = index, view });
-            last = view;
-        }
-        var generated = JsonSerializer.Serialize(new { steps }) + "\n";
-        var target = Path.Combine(Root(), "ui", "test", "scenarios", "views", name + ".json");
-        if (Environment.GetEnvironmentVariable("INTOCHAT_REGENERATE_SCENARIOS") == "1")
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            await File.WriteAllTextAsync(target, generated, ct);
-            return;
-        }
-        Assert.True(File.Exists(target), $"{target} is missing; run this fact with INTOCHAT_REGENERATE_SCENARIOS=1.");
-        Assert.True((await File.ReadAllTextAsync(target, ct)).ReplaceLineEndings("\n") == generated,
-            $"{target} differs from what the kernel shows; run this fact with INTOCHAT_REGENERATE_SCENARIOS=1.");
+        var verdict = await ScenarioRunner.Run(scenario, driver, new InMemoryRun(), ct);
+        Assert.True(verdict.Passed, $"Scenario '{name}' failed at step {verdict.FailedStep}: {verdict.Reason}");
+        var snapshot = await driver.Snapshot();
+        Assert.Equal(JsonValueKind.Object, snapshot.ValueKind);
+    }
+
+    [Fact]
+    public void No_committed_static_view_json_dumps_exist()
+    {
+        var scenarioViewsDir = Path.Combine(Root(), "ui", "test", "scenarios", "views");
+        Assert.False(Directory.Exists(scenarioViewsDir) && Directory.EnumerateFiles(scenarioViewsDir, "*.json", SearchOption.AllDirectories).Any(),
+            $"Static scenario view JSON dumps must not be committed under {scenarioViewsDir}.");
     }
 
     [Fact]
     public void Every_gallery_page_has_one_scenario()
         => Assert.Equal(GalleryPages.All.Select(page => page.Id), ShowcaseScenarios.All.Select(scenario => scenario.Name));
+
+    private sealed class InMemoryRun : IRun
+    {
+        private ScenarioRunState _state = new("", "", 0, null);
+
+        public Task Start(string scenario, string driver)
+        {
+            _state = new(scenario, driver, 0, null);
+            return Task.CompletedTask;
+        }
+
+        public Task Step(int index, ScenarioStep step, string outcome, string? shown, string? evidenceRef)
+        {
+            _state = _state with { Steps = _state.Steps + 1 };
+            return Task.CompletedTask;
+        }
+
+        public Task Finish(RunVerdict verdict)
+        {
+            _state = _state with { Verdict = verdict };
+            return Task.CompletedTask;
+        }
+
+        public Task<ScenarioRunState> Read() => Task.FromResult(_state);
+    }
 
     private static string Root()
     {

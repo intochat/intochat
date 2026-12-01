@@ -9,7 +9,7 @@ namespace IntoChat.OS.Modules.Apps;
 // and `pulse:<traceId>`. Edges and pulses are not nodes of the view: the renderer sends the scene's Select with their key as the value.
 public static class BrainGraph
 {
-    public const string Unit = BrainTopologyNode.UnitRole, App = BrainTopologyNode.AppRole, Kernel = "kernel", Draft = "draft";
+    public const string Unit = BrainTopologyNode.UnitRole, App = BrainTopologyNode.AppRole, Script = BrainTopologyNode.ScriptRole, Control = BrainTopologyNode.ControlRole, Relate = BrainTopologyNode.RelateRole, Kernel = "kernel", Draft = "draft";
     // Mean centre-to-centre spacing between neighbouring spheres; the sphere grows with sqrt(n) to keep it.
     public const double Spacing = 150, MinRadius = 160;
 
@@ -52,24 +52,32 @@ public static class BrainGraph
     {
         ArgumentNullException.ThrowIfNull(topology);
         ArgumentNullException.ThrowIfNull(select);
-        List<(string Id, string Label, string Kind, string? Subtitle)> members = [];
+        List<(string Id, string Label, string Kind, string? Subtitle, string? Status)> members = [];
         HashSet<string> seen = new(StringComparer.Ordinal);
         HashSet<string> units = new(StringComparer.Ordinal);
         foreach (var node in topology.Nodes)
         {
             if (!seen.Add(node.Id)) { continue; }
-            var kind = node.Role switch { Unit => Unit, App => App, _ => Kernel };
+            var kind = node.Role switch
+            {
+                Unit => Unit,
+                App => App,
+                Script => Script,
+                Control => Control,
+                Relate => Relate,
+                _ => Kernel,
+            };
             if (kind == Unit && AliasOf(node.Id) is { } installed) { units.Add(installed); }
-            members.Add((node.Id, node.Label, kind, null));
+            members.Add((node.Id, node.Label, kind, node.Subtitle, node.Status));
         }
         foreach (var flow in topology.Flows)
         {
             if (flow.Type != BuildInner.Flow || flow.Subject is not { Length: > 0 } alias || !flow.Done.Contains("author")) { continue; }
             if (flow.Status is FlowStatus.Failed or FlowStatus.Cancelled || units.Contains(alias)) { continue; }
             var id = DraftId(alias);
-            if (seen.Add(id)) { members.Add((id, alias, Draft, flow.Current)); }
+            if (seen.Add(id)) { members.Add((id, alias, Draft, flow.Current, "building")); }
         }
-        // Communities (kernel, apps, units, drafts) sit in neighbouring latitude bands of one Fibonacci sphere.
+        // Communities (kernel, apps, scripts, controls, relate, units, drafts) sit in neighbouring latitude bands of one Fibonacci sphere.
         var placed = members
             .Select((member, order) => (Member: member, Order: order))
             .OrderBy(static m => Community(m.Member.Kind))
@@ -79,10 +87,10 @@ public static class BrainGraph
         var nodes = new BrainGraphNode[members.Count];
         for (var i = 0; i < placed.Length; i++)
         {
-            var (id, label, kind, subtitle) = placed[i].Member;
+            var (id, label, kind, subtitle, status) = placed[i].Member;
             var (x, y, z) = layout[i];
             nodes[placed[i].Order] = new BrainGraphNode(id, label, $"neuron://{id}", kind, x, y, z,
-                Status: kind == Draft ? "building" : "idle", Subtitle: subtitle,
+                Status: status ?? (kind == Draft ? "building" : "idle"), Subtitle: subtitle,
                 Select: new Button(NodeKey(id), label, select(NodeKey(id))));
         }
         var synapses = topology.Edges
@@ -112,5 +120,14 @@ public static class BrainGraph
         return points;
     }
 
-    private static int Community(string kind) => kind switch { Kernel => 0, App => 1, Unit => 2, _ => 3 };
+    private static int Community(string kind) => kind switch
+    {
+        Kernel => 0,
+        Relate => 1,
+        App => 2,
+        Control => 3,
+        Script => 4,
+        Unit => 5,
+        _ => 6,
+    };
 }

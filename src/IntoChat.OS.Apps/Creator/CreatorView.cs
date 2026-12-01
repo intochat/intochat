@@ -214,9 +214,65 @@ public static class CreatorView
             children.Add(MutedText("No external apps installed."));
         }
 
-        // 2. Catalog & Deployed Runtime Units (Clean vertical NavItems)
+        // 2. Active C# Scripts (Held Synapses)
+        children.Add(SectionHeader("Scripts"));
+        if (topology.Scripts.Count > 0)
+        {
+            foreach (var script in topology.Scripts.Take(16))
+            {
+                var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == script.Id;
+                children.Add(NavItem(
+                    key: $"script:{script.Id}",
+                    label: script.Id,
+                    icon: "terminal",
+                    action: BrainGraph.NodeKey(script.Id),
+                    selected: isSelected,
+                    badge: $"{script.Cursor}/{script.StreamHead}",
+                    command: Sends(new CreatorSelect(BrainGraph.NodeKey(script.Id)))));
+            }
+        }
+        else
+        {
+            children.Add(MutedText("No active C# scripts connected."));
+        }
+
+        // 3. RelateDB & UI Control Neurons
+        var controlNodes = topology.Nodes
+            .Where(n => n.Role == BrainGraph.Control)
+            .Take(16)
+            .ToArray();
+        if (topology.RelateGraph is not null || controlNodes.Length > 0)
+        {
+            children.Add(SectionHeader("Graph & Controls"));
+            if (topology.RelateGraph is { } relate)
+            {
+                var relateBadge = relate.IsAvailable ? $"{relate.NodeCount}N · {relate.RelationshipCount}R" : "offline";
+                children.Add(NavItem(
+                    key: "relate:db",
+                    label: "RelateDB",
+                    icon: "database",
+                    action: BrainGraph.NodeKey("relate.db"),
+                    selected: state.Selected is { Kind: Selection.Node } sel && sel.Id == "relate.db",
+                    badge: relateBadge,
+                    command: Sends(new CreatorSelect(BrainGraph.NodeKey("relate.db")))));
+            }
+            foreach (var ctrl in controlNodes)
+            {
+                var isSelected = state.Selected is { Kind: Selection.Node } sel && sel.Id == ctrl.Id;
+                children.Add(NavItem(
+                    key: $"control:{ctrl.Id}",
+                    label: ctrl.Label,
+                    icon: "sliders",
+                    action: BrainGraph.NodeKey(ctrl.Id),
+                    selected: isSelected,
+                    badge: "control",
+                    command: Sends(new CreatorSelect(BrainGraph.NodeKey(ctrl.Id)))));
+            }
+        }
+
+        // 4. Catalog & Deployed Runtime Units (Clean vertical NavItems)
         var unitNodes = topology.Nodes
-            .Where(n => n.Role == BrainGraph.Unit || (!n.Id.StartsWith("draft:", StringComparison.Ordinal) && !AppRef.TryParse(n.Id, out _)))
+            .Where(n => n.Role == BrainGraph.Unit || (n.Role is not (BrainGraph.App or BrainGraph.Script or BrainGraph.Control or BrainGraph.Relate) && !n.Id.StartsWith("draft:", StringComparison.Ordinal) && !AppRef.TryParse(n.Id, out _)))
             .Take(16)
             .ToArray();
 
