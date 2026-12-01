@@ -205,7 +205,7 @@ internal sealed partial class ConversationNeuron
         ITurnSink sink,
         Func<ActiveRunScope, TurnState, Task<TurnPlan?>> prepare,
         Func<AgentTurnEvent, ActiveRunScope, TurnState, Task<bool>> onEvent,
-        Func<ConversationState, ClosedRunFailure, ConversationState> closeFailed,
+        Func<ConversationState, ClosedRunFailure, ConversationState?> closeFailed,
         bool asModule = false)
     {
         var committed = false;

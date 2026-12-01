@@ -10,4 +10,5 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 [JsonSerializable(typeof(ConversationEntry))]
 [JsonSerializable(typeof(ConversationChanged))]
 [JsonSerializable(typeof(TextDelta))]
+[JsonSerializable(typeof(UserMessageReceived))]
 internal sealed partial class ConversationJsonContext : JsonSerializerContext;

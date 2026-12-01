@@ -126,6 +126,8 @@ public sealed class ScriptedConversation : DigitalBrain.Neurons.Neuron<ScriptedC
 
     public Task Post(string text, string id, Visibility visibility = Visibility.Everyone) => Task.CompletedTask;
 
+    public Task ReplyTurn(string runId, string text, string? agentId = null) => Task.CompletedTask;
+
     public Task Voiced(string heard, string reply, ModelId model, string id) => Task.CompletedTask;
 }
 

@@ -129,6 +129,126 @@ public sealed class LinearWorkspaceFacts
         Assert.Equal(WebhookOutcome.Unknown, await receiver.ReceiveAsync(Delivery(hook, issue, "del-4", Sign(issue, secret)), Ct));
     }
 
+    [Fact]
+    public void LinearApiParsesBlocksAndBlockedByRelationsAndWebhookPayload()
+    {
+        using var doc = JsonDocument.Parse("""
+            {
+              "id": "issue-10",
+              "identifier": "ENG-10",
+              "title": "Fix auth race",
+              "url": "https://linear.app/acme/issue/ENG-10",
+              "priority": 1,
+              "createdAt": "2026-11-29T10:00:00Z",
+              "updatedAt": "2026-11-30T12:00:00Z",
+              "state": { "name": "In Progress" },
+              "assignee": { "name": "Ada" },
+              "team": { "key": "ENG" },
+              "relations": {
+                "nodes": [
+                  { "type": "blocks", "relatedIssue": { "identifier": "ENG-11" } },
+                  { "type": "blocks", "relatedIssue": { "identifier": "ENG-12" } },
+                  { "type": "related", "relatedIssue": { "identifier": "ENG-99" } }
+                ]
+              },
+              "inverseRelations": {
+                "nodes": [
+                  { "type": "blocks", "issue": { "identifier": "ENG-09" } },
+                  { "type": "duplicate", "issue": { "identifier": "ENG-08" } }
+                ]
+              }
+            }
+            """);
+
+        var snapshot = LinearApi.Issue(doc.RootElement);
+        Assert.Equal("ENG-10", snapshot.Identifier);
+        Assert.Equal(["ENG-11", "ENG-12"], snapshot.Blocks!);
+        Assert.Equal(["ENG-09"], snapshot.BlockedBy!);
+
+        using var webhookDoc = JsonDocument.Parse("""
+            {
+              "action": "update",
+              "type": "Issue",
+              "organizationId": "org-1",
+              "webhookTimestamp": 1764504000000,
+              "url": "https://linear.app/acme/issue/ENG-10",
+              "data": {
+                "id": "issue-10",
+                "identifier": "ENG-10",
+                "title": "Fix auth race",
+                "state": { "name": "In Progress" },
+                "assignee": { "name": "Ada" },
+                "team": { "key": "ENG" },
+                "updatedAt": "2026-11-30T12:05:00Z",
+                "relations": {
+                  "nodes": [
+                    { "type": "blocks", "relatedIssue": { "identifier": "ENG-11" } }
+                  ]
+                },
+                "inverseRelations": {
+                  "nodes": [
+                    { "type": "blocks", "issue": { "identifier": "ENG-09" } }
+                  ]
+                }
+              }
+            }
+            """);
+
+        var evt = LinearWebhookPayload.Parse("del-rel-1", webhookDoc.RootElement);
+        Assert.NotNull(evt);
+        Assert.Equal(["ENG-11"], evt!.Blocks!);
+        Assert.Equal(["ENG-09"], evt.BlockedBy!);
+    }
+
+    [Fact]
+    public async Task LinearWorkspaceSyncPropagatesBlocksAndBlockedByOnLinearIssueChanged()
+    {
+        var brain = new BrainId("linear-blockers");
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, new FakeIntegrationCloudBroker());
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnection>(connId).Connect("api-key", ApiKey);
+        }
+
+        await os.Idle();
+
+        var updatedAt = os.Clock.GetUtcNow().AddMinutes(2);
+        api.Issues =
+        [
+            .. api.Issues,
+            new LinearIssueSnapshot(
+                "issue-20",
+                "ENG-20",
+                "Database migration",
+                "https://linear.app/acme/issue/ENG-20",
+                "In Progress",
+                "Ada",
+                "ENG",
+                updatedAt,
+                Priority: 1,
+                CreatedAt: updatedAt,
+                Blocks: ["ENG-21"],
+                BlockedBy: ["ENG-19"]),
+        ];
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<ILinearWorkspace>(connId).Sync(Ct);
+            var issues = await os.Get<ILinearWorkspace>(connId).ReadIssues();
+            var stored = Assert.Single(issues);
+            Assert.Equal(["ENG-21"], stored.Blocks!);
+            Assert.Equal(["ENG-19"], stored.BlockedBy!);
+        }
+
+        var signal = Assert.Single(os.Journal(brain).Signals(connId).Select(e => e.Signal).OfType<LinearIssueChanged>());
+        Assert.Equal("ENG-20", signal.Identifier);
+        Assert.Equal(["ENG-21"], signal.Blocks!);
+        Assert.Equal(["ENG-19"], signal.BlockedBy!);
+    }
+
     // Catch-up is a one-shot since-query: the connect seeds quietly, a Sync (or a hook refresh) announces what changed since the
     // cursor, and time passing alone asks Linear nothing.
     [Fact]

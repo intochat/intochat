@@ -595,14 +595,26 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             return ([.. issues.Where(i => i.Id != issueId)], IssueSignal(removed ?? new LinearIssueSnapshot(issueId, receipt.Identifier ?? "", receipt.Title ?? "", receipt.Url ?? "", receipt.State ?? "", null, receipt.Team, now), "remove"));
         }
 
-        var snapshot = new LinearIssueSnapshot(issueId, receipt.Identifier ?? "", receipt.Title ?? "", receipt.Url ?? "", receipt.State ?? "",
-            receipt.Assignee, receipt.Team, receipt.UpdatedAt ?? now, receipt.Priority);
+        var existing = issues.FirstOrDefault(i => i.Id == issueId);
+        var snapshot = new LinearIssueSnapshot(
+            issueId,
+            receipt.Identifier ?? "",
+            receipt.Title ?? "",
+            receipt.Url ?? "",
+            receipt.State ?? "",
+            receipt.Assignee,
+            receipt.Team,
+            receipt.UpdatedAt ?? now,
+            receipt.Priority,
+            existing?.CreatedAt,
+            receipt.Blocks ?? existing?.Blocks,
+            receipt.BlockedBy ?? existing?.BlockedBy);
         return (Upsert(issues, snapshot), IssueSignal(snapshot, receipt.Action));
     }
 
     private LinearIssueChanged IssueSignal(LinearIssueSnapshot issue, string action)
         => new(issue.Id, issue.Identifier, action, issue.UpdatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
-            SubjectOf(issue.Id), issue.Title, issue.Url, issue.State, issue.Assignee, issue.Team);
+            SubjectOf(issue.Id), issue.Title, issue.Url, issue.State, issue.Assignee, issue.Team, issue.Blocks, issue.BlockedBy);
 
     // The newest MaxIssues issues by update time.
     private static LinearIssueSnapshot[] Upsert(LinearIssueSnapshot[] issues, LinearIssueSnapshot issue)

@@ -77,5 +77,7 @@ public interface IConversation
 
     [Interleaves] Task Post(string text, string id, Visibility visibility = Visibility.Everyone);
 
+    [Interleaves] Task ReplyTurn(string runId, string text, string? agentId = null);
+
     [Interleaves] Task Voiced(string heard, string reply, ModelId model, string id);
 }

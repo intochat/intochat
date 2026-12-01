@@ -59,7 +59,14 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     private const string IssuesQuery = """
         query($since: DateTimeOrDuration!) {
           issues(first: 50, orderBy: updatedAt, filter: { updatedAt: { gt: $since } }) {
-            nodes { id identifier title url priority createdAt updatedAt state { name } assignee { name } team { key } }
+            nodes {
+              id identifier title url priority createdAt updatedAt
+              state { name }
+              assignee { name }
+              team { key }
+              relations { nodes { type relatedIssue { identifier } } }
+              inverseRelations { nodes { type issue { identifier } } }
+            }
           }
         }
         """;
@@ -248,7 +255,53 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         Nested(node, "team", "key"),
         node.TryGetProperty("updatedAt", out var updated) && updated.ValueKind == JsonValueKind.String ? updated.GetDateTimeOffset() : DateTimeOffset.MinValue,
         node.TryGetProperty("priority", out var priority) && priority.ValueKind == JsonValueKind.Number ? (int)priority.GetDouble() : 0,
-        node.TryGetProperty("createdAt", out var created) && created.ValueKind == JsonValueKind.String ? created.GetDateTimeOffset() : null);
+        node.TryGetProperty("createdAt", out var created) && created.ValueKind == JsonValueKind.String ? created.GetDateTimeOffset() : null,
+        RelationIdentifiers(node, "relations", "relatedIssue"),
+        RelationIdentifiers(node, "inverseRelations", "issue"));
+
+    internal static string[]? RelationIdentifiers(JsonElement node, string relationField, string targetIssueField)
+    {
+        if (node.ValueKind != JsonValueKind.Object || !node.TryGetProperty(relationField, out var container))
+        {
+            return null;
+        }
+
+        JsonElement items;
+        if (container.ValueKind == JsonValueKind.Object
+            && container.TryGetProperty("nodes", out var nodes)
+            && nodes.ValueKind == JsonValueKind.Array)
+        {
+            items = nodes;
+        }
+        else if (container.ValueKind == JsonValueKind.Array)
+        {
+            items = container;
+        }
+        else
+        {
+            return null;
+        }
+
+        List<string>? identifiers = null;
+        HashSet<string>? seen = null;
+        foreach (var item in items.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) { continue; }
+            var type = Text(item, "type");
+            if (!string.Equals(type, "blocks", StringComparison.OrdinalIgnoreCase)) { continue; }
+            var identifier = Nested(item, targetIssueField, "identifier");
+            if (string.IsNullOrWhiteSpace(identifier)) { continue; }
+            var clean = identifier.Trim();
+            seen ??= new HashSet<string>(StringComparer.Ordinal);
+            if (seen.Add(clean))
+            {
+                identifiers ??= [];
+                identifiers.Add(clean);
+            }
+        }
+
+        return identifiers is { Count: > 0 } ? [.. identifiers] : null;
+    }
 
     internal static string AuthorizationOf(string token)
         => token.StartsWith("lin_api_", StringComparison.Ordinal) ? token : "Bearer " + token;
