@@ -31,7 +31,9 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Components/Aspire/Hosting/**/*.cs" LinkBase="Hosting/Components/Aspire" />
-    <None Include="Hosting/Modules/Web/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Build inputs an AppHost needs at run time; packed as content so a downstream AppHost gets them in its output too. -->
+    <None Include="Hosting/Modules/Web/searxng/settings.yml" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/Web/searxng/" PackageCopyToOutput="true" />
+    <None Include="Hosting/Modules/ArtCraft/docker/*.Dockerfile" CopyToOutputDirectory="PreserveNewest" Pack="true" PackagePath="contentFiles/any/any/Hosting/Modules/ArtCraft/docker/" PackageCopyToOutput="true" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />

@@ -194,6 +194,45 @@ public sealed class ResourceNameFacts
         return os;
     }
 
+    // An AppHost may host a second brain (the cloud's control plane beside the OS). The first brain keeps the short run-mode
+    // names; every later brain keeps its brain-qualified names, so the two never collide.
+    [Fact]
+    public void ASecondBrainKeepsItsBrainQualifiedNamesBesideTheFirst()
+    {
+        var builder = DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+        {
+            Args = ["--IntoChatOS:Shell:Enabled=true", "--IntoChatOS:Ollama:AutoContainer=false"],
+            DisableDashboard = true,
+        });
+        var os = builder.AddIntoChatOS("Modules")
+            .WithAI(ai => ai.Web(w => w.SearXng()))
+            .WithInfrastructure(infra => infra.Sandbox(ResourceBacking.LocalContainer));
+        os.AddKernelContainer();
+        var hosting = IntoChatOSHostingOptions.Named(builder.Configuration, "os");
+        var cloud = builder.AddIntoChatOS("Cloud", hosting with { ServiceId = hosting.ServiceId + "-cloud" });
+        cloud.AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+
+        var resources = builder.Resources;
+        Assert.Equal("intochat", os.Resource.Resource.Name);
+        Assert.Equal("Cloud", cloud.Resource.Resource.Name);
+        Assert.Contains(resources, static r => r.Name == "orleans");
+        Assert.Contains(resources, static r => r.Name == "flutter-windows");
+        Assert.Contains(resources, static r => r.Name == "Cloud-orleans");
+        Assert.DoesNotContain(resources, static r => r.Name.StartsWith("Cloud-flutter", StringComparison.Ordinal));
+        foreach (var node in resources.OfType<IntoChatOSModuleResource>().Where(node => ParentOf(node) == cloud.Resource.Resource))
+        {
+            Assert.StartsWith("Cloud-", node.Name, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(
+            resources.Count,
+            resources.Select(static r => r.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        // Each brain's store is sealed with its own master key, so the later brain gets a home of its own.
+        Assert.Equal(os.Profile!.Home, OperatingSystemHosting.KernelHome(os, os.Profile));
+        Assert.Equal(Path.Combine(cloud.Profile!.Home, "Cloud"), OperatingSystemHosting.KernelHome(cloud, cloud.Profile));
+    }
+
     // The aspire module's KernelNames accepts exactly these strings (AspireFacts.TheKernelRuleNamesTheSameStringsAsTheAppHost).
     [Fact]
     public void OneKernelInstanceIsOsAndSeveralAreOsDashLetter()

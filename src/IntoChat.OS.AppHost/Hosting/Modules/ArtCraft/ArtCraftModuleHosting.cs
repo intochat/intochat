@@ -85,6 +85,13 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
             }
         }
 
+        // A downstream AppHost gets the Dockerfiles from the package, copied next to its own output.
+        var shipped = Path.Combine(AppContext.BaseDirectory, "Hosting", "Modules", "ArtCraft", "docker");
+        if (Directory.Exists(shipped))
+        {
+            return shipped;
+        }
+
         return Path.GetFullPath(Path.Combine(
             appHostDirectory,
             "Hosting",

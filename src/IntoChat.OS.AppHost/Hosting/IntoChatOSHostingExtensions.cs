@@ -54,7 +54,8 @@ public static class IntoChatOSHostingExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(resolvedServiceId);
         var environment = builder.Configuration[IntoChatOSHostingOptions.EnvironmentKey] is { Length: > 0 } configured ? configured : options.Environment;
 
-        var resource = builder.AddResource(new IntoChatOSResource(ResourceNames.RootFor(builder, name)))
+        var showsShortNames = !builder.Resources.OfType<IntoChatOSResource>().Any();
+        var resource = builder.AddResource(new IntoChatOSResource(showsShortNames ? ResourceNames.RootFor(builder, name) : name))
             .ExcludeFromManifest()
             .WithIconName(ResourceNames.RootIcon)
             .WithInitialState(new CustomResourceSnapshot
@@ -80,7 +81,7 @@ public static class IntoChatOSHostingExtensions
             .WithClusterId(clusterId)
             .WithServiceId(resolvedServiceId)
             .WithDevelopmentClustering();
-        var brain = new IntoChatOSBuilder(builder, name, resource, orleans) { ServiceId = resolvedServiceId, ClusterId = clusterId, GrainStateContainer = grainStateContainer, Environment = environment };
+        var brain = new IntoChatOSBuilder(builder, name, resource, orleans) { ShowsShortNames = showsShortNames, ServiceId = resolvedServiceId, ClusterId = clusterId, GrainStateContainer = grainStateContainer, Environment = environment };
         brain.AddProjection(MasterKey.Provision(builder, name));
         if (AuthPosture.Provision(builder) is { } posture) { brain.AddProjection(posture); }
         return brain;
