@@ -13,7 +13,10 @@ public interface IHeldSynapses
     /// <summary>
     /// Holds the synapse of <paramref name="subscriber"/> on <paramref name="source"/> (brain-wide when null) for exactly
     /// <paramref name="aliases"/>: holding again replaces its aliases. A new synapse starts after <paramref name="from"/>, or at the
-    /// brain's present when it is 0; an existing one keeps its cursor.
+    /// brain's present when it is 0; an existing one keeps its cursor. A subscriber's brain-wide synapse already hears every
+    /// publisher, so a synapse on <paramref name="source"/> keeps only the aliases the brain-wide one does not hold: when that leaves
+    /// none, the subscriber holds no synapse on <paramref name="source"/> and <see cref="Read"/> on it throws. Give a follow that must
+    /// keep its own cursor beside a brain-wide one its own subscriber.
     /// </summary>
     Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default);
 

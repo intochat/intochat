@@ -135,6 +135,17 @@ public sealed class CliOverTheEdgeFacts(CliOverTheEdgeFacts.Kernel kernel) : ICl
         }
     }
 
+    // A script name has no '@': it separates a script from the publisher in a follow's subscriber key, so the edge refuses such a
+    // name before it opens any cursor.
+    [Fact]
+    public async Task Follow_OfAScriptNamedWithAnAtSign_IsRefusedAsInvalid()
+    {
+        using var asCli = new NeuronsEdge(kernel.Harness.BaseAddress, kernel.Harness.Scope, new CliProof(CliProofKind.Presence, kernel.Harness.PresenceToken));
+        using var follow = asCli.Follow($"poems@{kernel.Harness.Scope}/control.button/send", ["tasks.changed"], null, Ct);
+        var refused = await Assert.ThrowsAsync<RpcException>(() => follow.ResponseStream.MoveNext(Ct));
+        Assert.Equal(StatusCode.InvalidArgument, refused.StatusCode);
+    }
+
     [Fact]
     public async Task Cancel_OfARunThatIsNotCancellable_SaysSo_WithoutCallingTheKernel()
     {

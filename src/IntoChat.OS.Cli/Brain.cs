@@ -26,9 +26,8 @@ public sealed class Brain : IDisposable
     /// <summary>Connects as the script <paramref name="script"/>: its position in the brain and its grants are kept under that name.</summary>
     public Brain(string script, Uri? address = null, string? brain = null, CliProof? proof = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(script);
+        _script = IScriptCursor.Name(script);
         static string? Env(string name) => Environment.GetEnvironmentVariable(name);
-        _script = script;
         _brain = brain ?? Env("INTOCHAT_BRAIN") ?? "owner";
         _edge = new NeuronsEdge(address ?? new Uri(Env("INTOCHAT_BASE") ?? CliOptions.DefaultBase), _brain, proof ?? CliProof.From(Env), app: "script." + script);
     }
@@ -76,7 +75,8 @@ public sealed class Brain : IDisposable
         var publisher = from?.ToString();
         await foreach (var envelope in FollowEnvelopes(aliases, publisher, ct))
         {
-            var signalType = typesByAlias.GetValueOrDefault(envelope.Type) ?? signalTypes[0];
+            // A subtype's signal carries its own alias; one followed type takes it, several cannot tell which, so it is skipped.
+            if ((typesByAlias.GetValueOrDefault(envelope.Type) ?? (typesByAlias.Count == 1 ? typesByAlias.Values.Single() : null)) is not { } signalType) { continue; }
             var signal = (Signal)RuntimeProtocol.Deserialize(envelope.Payload, signalType)!;
             yield return new BrainEvent<Signal>(envelope.Sequence, envelope.Publisher, signal);
         }

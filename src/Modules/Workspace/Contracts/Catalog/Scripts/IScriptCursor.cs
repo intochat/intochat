@@ -11,12 +11,20 @@ public interface IScriptCursor
     // The plain neuron key of a script's cursor, as the edge addresses it.
     static string Key(string brain, string script) => $"{brain}/{script}";
 
-    // The subscriber a follow reads: script/{name} brain-wide, script/{name}@{publisher} from one publisher, so the two follows of
-    // one script never share a cursor.
-    static NeuronId Subscriber(string brain, string script, NeuronId? from)
-        => new(new BrainId(brain), "script", from is { } publisher ? $"{script}@{publisher}" : script);
+    // A script's name: non-blank and without '@', which separates the name from the publisher in a follow's subscriber key.
+    static string Name(string script)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(script);
+        return script.Contains('@', StringComparison.Ordinal)
+            ? throw new ArgumentException($"A script name has no '@': '{script}'.", nameof(script)) : script;
+    }
 
-    // The script a follow's subscriber belongs to: the inverse of Subscriber.
+    // The subscriber a follow reads: script/{name} brain-wide, script/{name}@{publisher} from one publisher, so the two follows of
+    // one script never share a cursor, and no two scripts share one.
+    static NeuronId Subscriber(string brain, string script, NeuronId? from)
+        => new(new BrainId(brain), "script", from is { } publisher ? $"{Name(script)}@{publisher}" : Name(script));
+
+    // The script a follow's subscriber belongs to: the exact inverse of Subscriber, since a name has no '@'.
     static string ScriptOf(NeuronId subscriber) => subscriber.Key.Split('@', 2)[0];
 
     // The publisher a follow is scoped to, from its wire form; null or blank follows brain-wide.
