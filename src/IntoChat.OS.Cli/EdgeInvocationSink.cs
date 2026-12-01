@@ -5,7 +5,8 @@ using DigitalBrain.Invocation;
 namespace IntoChat.OS.Cli;
 
 // The framework proxy's sink over the kernel's gRPC edge: one Call per invocation, the positional arguments as a JSON array.
-// It names the contract by its full type name, the name the kernel's capability gate classifies.
+// It names the contract by its full type name, the name the kernel's capability gate classifies. Post waits for the unary
+// call: the gRPC edge has no one-way.
 internal sealed class EdgeInvocationSink(NeuronsEdge edge, Type contract) : IInvocationSink
 {
     private readonly string _contract = contract.FullName!;

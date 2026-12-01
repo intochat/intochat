@@ -69,7 +69,7 @@ public sealed class NeuronsEdge : IDisposable
         return reply.Length == 0 ? default : JsonSerializer.Deserialize(reply, replyTypeInfo);
     }
 
-    // One neuron method with its named arguments as JSON; the JSON reply, empty when the method returned nothing.
+    // One neuron method with its positional arguments as a JSON array; the JSON reply, empty when the method returned nothing.
     public async Task<byte[]> Call(string contract, string key, string method, byte[] arguments, CancellationToken ct = default)
         => await _invoker.AsyncUnaryCall(CallMethod, null, new CallOptions(_headers, cancellationToken: ct), new NeuronCall(_brain, contract, key, method, arguments));
 

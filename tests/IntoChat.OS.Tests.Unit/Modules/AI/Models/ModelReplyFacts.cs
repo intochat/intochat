@@ -152,4 +152,13 @@ public sealed class ModelReplyFacts
         Assert.Equal(["system", "user"], model.Requests[0].Messages.Select(static message => message.Role));
         Assert.Equal(["user"], model.Requests[1].Messages.Select(static message => message.Role));
     }
+
+    [Fact]
+    public async Task Answer_joins_the_reply_text_parts_with_a_newline()
+    {
+        static Task<InferenceResult> Generate(InferenceRequest request, CancellationToken ct)
+            => Task.FromResult(new InferenceResult([new AiMessage("assistant", [new AiText("first "), new AiText("second")])], "stop", null, null, "m"));
+
+        Assert.Equal("first \nsecond", await ModelReply.Answer(Generate, null, "Rain?", Ct));
+    }
 }
