@@ -72,7 +72,8 @@ public sealed class EdgeAuthority
 
     /// <summary>
     /// Mints a human person caller authenticated through a cryptographically verified remote sealed brain envelope,
-    /// optionally carrying a cryptographically verified <paramref name="via"/> relay neuron in <paramref name="brain"/>.
+    /// optionally carrying a cryptographically verified <paramref name="via"/> relay neuron in <paramref name="brain"/>. The sender
+    /// brain names the person, so they are never in person here: their agency is delegated to the relay, whatever the position.
     /// </summary>
     public Caller VerifiedRemotePerson(string principal, string account, BrainId brain, NeuronId? via = null, string? conversation = null)
     {
@@ -82,8 +83,12 @@ public sealed class EdgeAuthority
         {
             throw new ArgumentException("Verified remote Via neuron must belong to the authenticated sender brain.", nameof(via));
         }
-        return new(new Actor.Person(principal, account), brain, conversation, via, inside: via is not null, remoteVerified: true);
+        return new(new Actor.Person(principal, account), brain, conversation, via, inside: via is not null, remoteVerified: true,
+            agency: Agency.Delegated.Undeclared(via?.Type ?? RemoteDelegate));
     }
+
+    // The delegate a person the cross-cloud relay verified acts through when no relay neuron is named.
+    private const string RemoteDelegate = "remote";
 
     /// <summary>
     /// Mints a caller for <paramref name="delegate"/>, a declared <see cref="OwnerDelegateAttribute"/>, acting for <paramref name="forPerson"/>
@@ -111,10 +116,25 @@ public sealed class EdgeAuthority
     {
         ArgumentNullException.ThrowIfNull(caller);
         var direct = caller.Via is null && !caller.Inside;
-        var agency = presentEdgeApp && direct && standing == Standing.Owner && caller.Actor is Actor.App app
+        // Standing is proven here; agency is not: the caller keeps the agency it carries (a relayed, delegated or remote person moved
+        // into this brain stays so), and only the edge app the edge proved its owner present on rises to its owner surface.
+        var agency = presentEdgeApp && direct && standing == Standing.Owner && caller.Actor is Actor.App app && caller.Agency is Agency.App
             ? new Agency.OwnerSurface(Caller.EdgeSurface(app.Key))
-            : Agency.Of(caller.Actor, caller.Via, caller.Inside);
+            : caller.Actor is Actor.App edgeApp && caller.Agency is Agency.OwnerSurface
+                ? new Agency.App(edgeApp.Key)
+                : caller.Agency;
         return caller.WithAuthority(caller.For is null ? Standing.None : standing, agency);
+    }
+
+    /// <summary>
+    /// <paramref name="caller"/>, the edge's caller, acting in <paramref name="brain"/> (a route or a message names it): the same actor,
+    /// conversation, position, agency and remote provenance, so a relayed, delegated or remote person is never upgraded to a person
+    /// in person by the move. Standing carries only within the same brain; another brain's edge proves its own.
+    /// </summary>
+    public Caller ActingIn(Caller caller, BrainId brain)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        return caller.ActingIn(brain);
     }
 
     /// <summary>Mints an internal module caller.</summary>

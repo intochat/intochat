@@ -149,23 +149,16 @@ internal sealed class DeviceEnrollmentNeuron(IServiceProvider services) : Neuron
         => Context.Caller is { Actor: Actor.Module { Id: DevicesModule.ManifestName }, Brain: var callerBrain }
             && callerBrain == Id.Brain;
 
-    private async Task<string> RequireOwnerAsPersonAsync()
+    // The brain's owner, present in this brain: in person, or through a declared owner surface (Settings). A member it was shared
+    // with, a relayed, delegated or remote person, and another brain's person are refused. Standing is what the edge proved.
+    private Task<string> RequireOwnerAsPersonAsync()
     {
         var caller = Context.Caller;
-        if (caller is not { Actor: Actor.Person person }
-            || string.IsNullOrEmpty(person.Account)
-            || caller.Brain != Id.Brain)
+        if (caller is not { Actor: Actor.Person { Account: { Length: > 0 } account } } || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
         {
             throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage its devices.");
         }
-
-        var owner = await OwnerAccountAsync();
-        if (string.IsNullOrEmpty(owner) || !string.Equals(owner, person.Account, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner, acting as a person, may manage its devices.");
-        }
-
-        return owner;
+        return Task.FromResult(account);
     }
 
     private async Task<string?> OwnerAccountAsync()

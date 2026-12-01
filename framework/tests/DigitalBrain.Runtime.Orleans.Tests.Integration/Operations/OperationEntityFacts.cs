@@ -373,7 +373,7 @@ public sealed class OperationEntityFacts(OperationSilo silo) : IClassFixture<Ope
         var state = (await silo.Entity("op-gate", operation.Id).Get())!;
         var inbox = NeuronHosting.Get<IConfirmationInbox>(silo.Services, IConfirmationRequests.Of(new BrainId("op-gate")));
         var edge = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(silo.Services);
-        using (edge.Enter(edge.Person("person", "person", new BrainId("op-gate"))))
+        using (edge.Enter(edge.Stand(edge.Person("person", "person", new BrainId("op-gate")), DigitalBrain.Access.Standing.Owner)))
         {
             await inbox.Resolve(state.ApprovalPlanId!, approve: false);
         }

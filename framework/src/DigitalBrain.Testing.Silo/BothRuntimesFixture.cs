@@ -208,7 +208,8 @@ public abstract class BothRuntimesFixture : IAsyncLifetime
             var inbox = SiloNeurons.Get<DigitalBrain.Confirmation.IConfirmationInbox>(host.Services,
                 new NeuronId(brain, "runtime.confirmations", DigitalBrain.Confirmation.IConfirmations.ConfirmationsNeuronKey));
             var edge = host.Services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>();
-            using var stamp = edge.Enter(edge.Person("person", "person", brain));
+            // Only the brain's owner, in person, answers a question: the approver is stood as the edge stands the owner.
+            using var stamp = edge.Enter(edge.Stand(edge.Person("person", "person", brain), DigitalBrain.Access.Standing.Owner));
             await inbox.Resolve(planId, approve: true).WaitAsync(ct).ConfigureAwait(false);
         }
 

@@ -21,7 +21,7 @@ public static class ConfirmationTestExtensions
     public static async Task ApprovePlan(this TestOS os, BrainId brain, string planId)
     {
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
-        using (os.Edge.Enter(os.Edge.Person("person", "person", brain)))
+        using (os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("person", "person", brain), DigitalBrain.Access.Standing.Owner)))
         {
             await inbox.Resolve(planId, approve: true);
         }
@@ -32,7 +32,7 @@ public static class ConfirmationTestExtensions
     public static async Task DeclinePlan(this TestOS os, BrainId brain, string planId)
     {
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
-        using (os.Edge.Enter(os.Edge.Person("person", "person", brain)))
+        using (os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("person", "person", brain), DigitalBrain.Access.Standing.Owner)))
         {
             await inbox.Resolve(planId, approve: false);
         }

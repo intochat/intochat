@@ -48,7 +48,7 @@ public static class VaultPolicy
 
     /// <summary>
     /// Fail-closed allowlist for mutating a vault via <c>Set</c>:
-    /// allows <see cref="Actor.Kernel"/>, a direct <see cref="Actor.Person"/> owning the vault (<c>Direct == true</c>),
+    /// allows <see cref="Actor.Kernel"/>, the <see cref="Actor.Person"/> owning the vault, in person (<see cref="Caller.IsPersonInPerson"/>),
     /// an <see cref="Actor.Agent"/> acting for the owner, or an <see cref="Actor.Module"/> storing into its own vault.
     /// Apps, relayed persons, schedulers, other principals, and unstamped callers are refused.
     /// </summary>
@@ -59,10 +59,11 @@ public static class VaultPolicy
             return false;
         }
 
+        // A vault belongs to a principal, not to a brain: the person in person in the brain they act in (never a remote person).
         return caller.Actor switch
         {
             Actor.Kernel => true,
-            Actor.Person person => caller.Direct && string.Equals(person.Principal, owner, StringComparison.Ordinal),
+            Actor.Person person => caller.IsPersonInPerson(caller.Brain) && string.Equals(person.Principal, owner, StringComparison.Ordinal),
             Actor.Agent agent => string.Equals(agent.For.Principal, owner, StringComparison.Ordinal),
             Actor.Module module => string.Equals(module.Id, owner, StringComparison.Ordinal),
             _ => false,
@@ -71,7 +72,7 @@ public static class VaultPolicy
 
     /// <summary>
     /// Fail-closed allowlist for removing a secret from a vault via <c>Remove</c>:
-    /// allows <see cref="Actor.Kernel"/>, a direct <see cref="Actor.Person"/> owning the vault (<c>Direct == true</c>),
+    /// allows <see cref="Actor.Kernel"/>, the <see cref="Actor.Person"/> owning the vault, in person (<see cref="Caller.IsPersonInPerson"/>),
     /// or an <see cref="Actor.Module"/> removing from its own vault.
     /// </summary>
     public static bool CanRemove(Caller? caller, string owner)
@@ -81,10 +82,11 @@ public static class VaultPolicy
             return false;
         }
 
+        // A vault belongs to a principal, not to a brain: the person in person in the brain they act in (never a remote person).
         return caller.Actor switch
         {
             Actor.Kernel => true,
-            Actor.Person person => caller.Direct && string.Equals(person.Principal, owner, StringComparison.Ordinal),
+            Actor.Person person => caller.IsPersonInPerson(caller.Brain) && string.Equals(person.Principal, owner, StringComparison.Ordinal),
             Actor.Module module => string.Equals(module.Id, owner, StringComparison.Ordinal),
             _ => false,
         };

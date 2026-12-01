@@ -1,4 +1,6 @@
 using DigitalBrain.UI;
+using IntoChat.OS.UI;
+using static IntoChat.OS.UI.Kit;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
@@ -222,6 +224,8 @@ internal static class SettingsControls
             IsEnabled: !state.IsManaged(GitHubPat),
             AutomationName: "Connect GitHub repository"));
 
+    // Manual pairing: the server and the code, stacked with labels and a visible submit (Enter submits too). The form carries the
+    // devices screen's command, so a submit is the owner's own call to the screen (SettingsSubmitPairing), never a Submitted reaction.
     public static Node PairDeviceForm(SettingsChildren children, DevicesSettingsState state)
     {
         var managed = SettingsRules.IsManaged(state.Variables, PairDevice);
@@ -232,7 +236,23 @@ internal static class SettingsControls
             ],
             "Link this PC",
             IsEnabled: !managed,
-            AutomationName: "Enter pairing code"));
+            AutomationName: "Enter pairing code",
+            OnSubmit: Sends(new SettingsSubmitPairing())));
+    }
+
+    // A device consent: what this PC lends the brain, as a setting row (label, tag, the switch at the trailing edge). The switch carries
+    // the screen's command (SettingsSetDeviceConsent), so a change is the owner's own call to the screen; the value drawn is the
+    // screen's (IsOn), so a refused change shows the server's value again.
+    public static Node ConsentRow(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, string? tag = null)
+    {
+        var managed = SettingsRules.IsManaged(variables, key);
+        var name = managed ? $"{label} (managed)" : label;
+        return SettingRow($"consent:{key}", name, control: children.ToggleSwitch(key, new ToggleSwitchProps(
+            "",
+            IsEnabled: !managed,
+            AutomationName: label,
+            IsOn: isOn,
+            OnChange: Sends(new SettingsSetDeviceConsent(key, isOn)))), tag: tag);
     }
 
     public static Node MunclyConnectForm(SettingsChildren children, ConnectionsSettingsState state)

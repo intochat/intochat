@@ -76,6 +76,11 @@ public sealed class AppPrincipalFacts
             harness.Os.Edge.Module("apps.catalog", brainId),
             harness.Os.Edge.Scheduler(brainId),
             harness.Os.Edge.Person("bob", "acct-bob", brainId),
+            // #690 review N3: a member the brain was shared with, in person, does not grant an app principal.
+            TestCallers.Stand(harness.Os.Edge.Person("bob", "acct-bob", brainId), Standing.Member),
+            // The owner's person with no standing proven at an edge, and (N1) the owner's principal sent over the cross-cloud relay.
+            harness.Os.Edge.Person("alice", "acct-alice", brainId),
+            harness.Os.Edge.VerifiedRemotePerson("alice", "acct-alice", brainId),
         ];
 
         var index = 0;
@@ -108,7 +113,7 @@ public sealed class AppPrincipalFacts
         var appKey = $"{brainScope}/apps/notes";
         var appPrincipal = AppPrincipal.Id(appKey);
 
-        using (harness.Os.Edge.Enter(harness.Os.Edge.Person("alice", "acct-alice", brainId)))
+        using (harness.Os.Edge.Enter(TestCallers.Stand(harness.Os.Edge.Person("alice", "acct-alice", brainId), Standing.Owner)))
         {
             var app = harness.Os.Get<IApp>(new NeuronId(brainId, IntoChat.OS.Host.Primitives.AppGrainType.Name, "apps/notes"));
             await app.Import(Bundle(), Shipped);

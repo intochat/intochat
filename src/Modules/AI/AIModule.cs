@@ -181,7 +181,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
             return Results.Unauthorized();
         }
 
-        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
+        if (!caller.IsPersonInPerson(caller.Brain) || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

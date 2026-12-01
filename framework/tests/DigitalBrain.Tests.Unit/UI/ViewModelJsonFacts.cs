@@ -17,6 +17,10 @@ public sealed class ViewModelJsonFacts
     // the command is a member of the node, not found by a key.
     private static readonly Type[] PickCarriers = [typeof(Chart), typeof(DataTable), typeof(BrainSceneNode)];
 
+    // Control props that carry their parent's own command (ICommandRedirect): the parent answers the child's change itself, in the same
+    // call. They are keyed by the child node they sit on, so they have no Key of their own.
+    private static readonly Type[] RedirectCarriers = [typeof(ToggleSwitchProps), typeof(FormProps)];
+
     private static bool CarriesAction(Type type) => type.GetProperties().Any(p => ActionMembers.Contains(p.Name)
         || p.PropertyType == typeof(Command) || p.PropertyType == typeof(Intent) || p.PropertyType == typeof(Resolve));
 
@@ -35,7 +39,16 @@ public sealed class ViewModelJsonFacts
     {
         var model = typeof(Node).Assembly.GetTypes().Where(t => t.Namespace == typeof(Node).Namespace && t.IsPublic && t != typeof(Command) && t != typeof(Resolve) && t != typeof(Intent));
 
-        Assert.Equal(ActionCarriers.Concat(PickCarriers).Select(t => t.Name).Order(StringComparer.Ordinal), model.Where(CarriesAction).Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(ActionCarriers.Concat(PickCarriers).Concat(RedirectCarriers).Select(t => t.Name).Order(StringComparer.Ordinal), model.Where(CarriesAction).Select(t => t.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void EveryPropsThatCarriesItsParentsCommandRedirectsIt()
+    {
+        foreach (var type in RedirectCarriers)
+        {
+            Assert.True(typeof(ICommandRedirect).IsAssignableFrom(type), $"{type.Name} carries a command but does not redirect it to its parent.");
+        }
     }
 
     [Fact]

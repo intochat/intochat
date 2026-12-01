@@ -281,7 +281,8 @@ public sealed class TestConfirmations : IConfirmationRequests, IConfirmationInbo
 
     private Caller CallerFor(ConfirmationPrincipal principal, BrainId brain) => principal.Kind switch
     {
-        PrincipalKind.Person => _os.Edge.Person(principal.Id, principal.Id, brain),
+        // The test approver answers as the brain's owner, stood as the edge stands them: only the owner answers a question.
+        PrincipalKind.Person => _os.Edge.Stand(_os.Edge.Person(principal.Id, principal.Id, brain), Standing.Owner),
         PrincipalKind.App => _os.Edge.App(principal.Id, new Actor.Person("owner", "owner"), brain),
         _ => _os.Edge.Agent(new Actor.Person(principal.Id, principal.Id), brain),
     };

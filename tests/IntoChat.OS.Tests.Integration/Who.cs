@@ -22,7 +22,8 @@ internal static class Stamp
         var person = new Actor.Person(principal, account ?? principal);
         return who switch
         {
-            Who.Person => edge.Person(person.Principal, person.Account, brain, conversation),
+            // The product's edge stands the person of the brain as its owner (BrainRouteGroups.Stood).
+            Who.Person => TestCallers.Stand(edge.Person(person.Principal, person.Account, brain, conversation), Standing.Owner),
             Who.App => edge.App(app ?? $"{brain.Value}/apps/test-app", person, brain, conversation),
             Who.Agent => edge.Agent(person, brain, conversation),
             Who.Scheduler => edge.Scheduler(brain),

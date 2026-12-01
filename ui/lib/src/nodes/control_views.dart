@@ -67,7 +67,7 @@ Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
       if (labelled) Expanded(child: Text(props.label)),
       if (content != null && content.isNotEmpty)
         Padding(padding: const EdgeInsets.only(right: 8), child: Text(content)),
-      UiMixToggle(
+      InFlightToggle(
         value: isOn,
         enabled: props.isEnabled && ctx.interactive,
         semanticLabel: controlNameOf(
@@ -75,12 +75,54 @@ Widget renderToggleSwitchView(ToggleSwitchViewNode node, NodeContext ctx) {
           props.label,
           node.key,
         ),
-        onChanged: props.isEnabled && ctx.interactive
-            ? (on) => actToggleSwitchSetChecked(ctx, '.', isOn: on)
-            : null,
+        onChanged: (on) => actToggleSwitchSetChecked(ctx, '.', isOn: on),
       ),
     ],
   );
+}
+
+/// A switch that is disabled while its change is in flight. It always draws [value], the server's: a controlled switch's value comes
+/// from its parent's props, so a refused change draws the value it had once the change settles.
+class InFlightToggle extends StatefulWidget {
+  const InFlightToggle({
+    super.key,
+    required this.value,
+    required this.enabled,
+    required this.semanticLabel,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final bool enabled;
+  final String semanticLabel;
+  final Future<Object?> Function(bool on) onChanged;
+
+  @override
+  State<InFlightToggle> createState() => _InFlightToggleState();
+}
+
+class _InFlightToggleState extends State<InFlightToggle> {
+  bool _inFlight = false;
+
+  Future<void> _change(bool on) async {
+    setState(() => _inFlight = true);
+    try {
+      await widget.onChanged(on);
+    } finally {
+      if (mounted) setState(() => _inFlight = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled && !_inFlight;
+    return UiMixToggle(
+      value: widget.value,
+      enabled: enabled,
+      semanticLabel: widget.semanticLabel,
+      onChanged: enabled ? _change : null,
+    );
+  }
 }
 
 // --- src/nodes/expander_view.dart ---

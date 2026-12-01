@@ -153,7 +153,8 @@ internal static class BrainCall
         var caller = HttpCaller.Current(http) switch
         {
             { Actor: Actor.Person person } current when asApp is not null => edge.App(asApp, person, brain, current.Conversation),
-            { Actor: Actor.Person person } current => edge.Person(person.Principal, person.Account, brain, current.Conversation),
+            // The same caller moved into the message's brain, never re-minted: a relayed, delegated or remote person stays what it was.
+            { Actor: Actor.Person } current => edge.ActingIn(current, brain),
             { Actor: Actor.App { Key: GuestSurface.AppId } app } current => edge.Guest(app.For.Principal, app.For.Account, brain, current.Conversation),
             null => throw new RpcException(new Status(StatusCode.Unauthenticated, "The call carries no caller.")),
             _ => throw new RpcException(new Status(StatusCode.PermissionDenied, "Only a person's session reaches a brain over this channel.")),

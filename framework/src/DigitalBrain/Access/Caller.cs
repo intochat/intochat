@@ -85,11 +85,14 @@ public sealed record Caller
     };
 
     /// <summary>
-    /// A person, in person: a signed-in person (not an app principal) whose stamped agency is <see cref="Agency.Direct"/>, calling
-    /// outside any model conversation. Stricter than <see cref="HumanPresent"/>: no owner surface, no edge app, no relay. The one
-    /// place to audit what counts as a person acting for themselves.
+    /// A person, in person, in <paramref name="brain"/>: a signed-in person (not an app principal) whose stamped agency is
+    /// <see cref="Agency.Direct"/>, calling outside any model conversation, acting in <paramref name="brain"/> itself. Stricter than
+    /// <see cref="HumanPresent"/>: no owner surface, no edge app, no relay, and never a person of another brain (a person the
+    /// cross-cloud relay verified, or one acting in a brain other than the one the gate guards). It says nothing about standing:
+    /// an owner-only gate also reads <see cref="IsOwnerPresent"/>. The one place to audit what counts as a person acting for themselves.
     /// </summary>
-    public bool PersonInPerson => Actor is Actor.Person { Principal: { Length: > 0 } principal }
+    public bool IsPersonInPerson(BrainId brain) => Brain == brain && !RemoteVerified
+        && Actor is Actor.Person { Principal: { Length: > 0 } principal }
         && !AppPrincipal.IsApp(principal) && Agency is Agency.Direct && Conversation is null;
 
     /// <summary>The brain's owner, present, in person or through a declared owner surface.</summary>
@@ -125,9 +128,10 @@ public sealed record Caller
 
     internal static Caller OfScheduler(BrainId brain) => new(new Actor.Scheduler(), brain, inside: true);
 
+    // The same caller acting in another brain: actor, position, agency and provenance (RemoteVerified) carry over, never upgraded.
     // Standing is relative to the brain: in another brain it is unproven until that brain's edge proves it.
     internal Caller ActingIn(BrainId brain)
-        => new(Actor, brain, Conversation, Via, Inside, Component, standing: brain == Brain ? Standing : Standing.None, agency: Agency);
+        => new(Actor, brain, Conversation, Via, Inside, Component, RemoteVerified, standing: brain == Brain ? Standing : Standing.None, agency: Agency);
 
     internal Caller Through(string appKey)
         => Actor is Actor.Person or Actor.App ? new(new Actor.App(appKey, For!), Brain, Conversation, Via, Inside, Component, standing: Standing, agency: new Agency.App(appKey)) : this;

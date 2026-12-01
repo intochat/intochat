@@ -85,7 +85,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
 
     public async Task Resolve(string planId, bool approve)
     {
-        var answerer = Answerer.Of(RequireOwnBrainCaller(), Id.Brain);
+        var answerer = AnswererOf(RequireAnswerer());
         await Expire().ConfigureAwait(true);
         switch (State.Answer(planId, approve, answerer, Clock.GetUtcNow()))
         {
@@ -102,7 +102,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
 
     public async Task ResolveOption(string planId, int optionIndex)
     {
-        var answerer = Answerer.Of(RequireOwnBrainCaller(), Id.Brain);
+        var answerer = AnswererOf(RequireAnswerer());
         await Expire().ConfigureAwait(true);
         switch (State.AnswerOption(planId, optionIndex, answerer, Clock.GetUtcNow()))
         {
@@ -116,6 +116,32 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
                 break;
         }
     }
+
+    // Answering a question is the brain's owner's act, present in this brain (owner ruling, item 906): in person, or through a
+    // declared owner surface (a screen such as Creator or Settings whose button the owner pressed). A person who is not that (a
+    // member it was shared with, a relayed, delegated or remote person, a reaction, another brain's person) is refused outright;
+    // an agent or an app may still answer, which only ever denies (Answerer.IsPerson is false for them).
+    private Access.Caller RequireAnswerer()
+    {
+        var caller = RequireOwnBrainCaller();
+        if (caller.Actor is Access.Actor.Person && !IsOwnerHere(caller))
+        {
+            throw new UnauthorizedAccessException("Only the brain's owner, in person, answers its questions.");
+        }
+        return caller;
+    }
+
+    // The owner present in this brain, acting for themselves: a signed-in person (not an app principal), outside any model conversation
+    // (an agent's turn carries one: an owner-standing caller in a conversation would let an agent self-approve), not sent by another
+    // brain, whose standing is Owner and whose agency is Direct or a declared owner surface of this brain (Caller.IsOwnerPresent).
+    private bool IsOwnerHere(Access.Caller caller)
+        => caller is { Actor: Access.Actor.Person { Principal: { Length: > 0 } principal }, Conversation: null }
+            && !Capabilities.AppPrincipal.IsApp(principal)
+            && caller.Brain == Id.Brain && !caller.RemoteVerified && caller.IsOwnerPresent;
+
+    // The owner present answers as the person (through an owner surface too); anyone else as Answerer.Of says.
+    private Answerer AnswererOf(Access.Caller caller)
+        => IsOwnerHere(caller) && caller.Actor is Access.Actor.Person person ? Answerer.Person(person.Principal) : Answerer.Of(caller, Id.Brain);
 
     protected override async Task OnReminder(string name, CancellationToken cancellationToken)
     {

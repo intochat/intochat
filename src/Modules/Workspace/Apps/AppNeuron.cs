@@ -315,9 +315,9 @@ internal sealed partial class AppNeuron(
             var changesConnections = connections.Any(pair =>
                 !bound.TryGetValue(pair.Key, out var existing)
                 || !string.Equals(existing, pair.Value, StringComparison.Ordinal));
-            if (changesConnections && !(Context.Caller is { PersonInPerson: true, Brain.Value: var callerBrain } && string.Equals(callerBrain, BrainId(), StringComparison.Ordinal)))
+            if (changesConnections && !IsOwnerInPerson())
             {
-                throw new UnauthorizedAccessException("Only a person can change app connection bindings; use BindSlots to request approval.");
+                throw new UnauthorizedAccessException("Only the brain's owner, in person, can change app connection bindings; use BindSlots to request approval.");
             }
 
             var (resolved, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, connections, CancellationToken.None);
@@ -360,7 +360,7 @@ internal sealed partial class AppNeuron(
         var canonical = resolved!;
         await RequireRebindable(canonical, ct);
 
-        if (Context.Caller is { PersonInPerson: true, Brain.Value: var callerBrain } && string.Equals(callerBrain, BrainId(), StringComparison.Ordinal))
+        if (IsOwnerInPerson())
         {
             await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
             return SlotBindingOutcome.Bound(await Snapshot());

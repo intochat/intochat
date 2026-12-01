@@ -29,7 +29,7 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
             screenType,
             key,
             runtime.Brain,
-            runtime.Edge.Person("app-session", "app-session-account", runtime.Brain))
+            runtime.Edge.Stand(runtime.Edge.Person("app-session", "app-session-account", runtime.Brain), Standing.Owner))
     {
     }
 
@@ -73,7 +73,8 @@ public sealed class DirectNeuronSessionDriver : IAppSessionDriver
         _screen = os.Get<IScreen>(screenId);
         _idle = () => os.Idle();
         _edge = os.Edge;
-        _person = _edge.Person("app-session", "app-session-account", brainId);
+        // The shell session of the brain's owner, stood as the edge stands them.
+        _person = _edge.Stand(_edge.Person("app-session", "app-session-account", brainId), Standing.Owner);
     }
 
     /// <inheritdoc />

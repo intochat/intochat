@@ -31,7 +31,7 @@ public sealed class WindowsWriteGateFacts : IDisposable
         await using var os = Host();
         os.Confirmations.Policy = ConfirmationPolicy.Always;
 
-        using (os.Edge.Enter(os.Edge.Person("alice", "alice", Brain)))
+        using (os.Edge.Enter(Owner(os)))
         {
             await os.Get<IWindows>(WindowsNeuronId).AllowRoot(_root);
             var storage = os.Get<IStorage>(WindowsNeuronId);
@@ -60,7 +60,7 @@ public sealed class WindowsWriteGateFacts : IDisposable
         await using var os = Host(authorizer);
         os.Confirmations.Policy = ConfirmationPolicy.Always;
 
-        using (os.Edge.Enter(os.Edge.Person("alice", "alice", Brain)))
+        using (os.Edge.Enter(Owner(os)))
         {
             await os.Get<IWindows>(WindowsNeuronId).AllowRoot(_root);
             var storage = os.Get<IStorage>(WindowsNeuronId);
@@ -81,6 +81,68 @@ public sealed class WindowsWriteGateFacts : IDisposable
             await Eventually(() => Task.FromResult(File.Exists(Path.Combine(_root, "permitted.txt"))));
         }
     }
+
+    // #690 review: granting or revoking a folder root of this PC is the brain's owner's act in person, or the host's. A member it
+    // was shared with, an agent, an app, a person of another brain, a person the cross-cloud relay verified, and the owner's person
+    // with no standing proven at an edge are refused.
+    [Fact]
+    public async Task OnlyTheOwnerOfTheBrainInPersonOrTheHostChangesTheRoots()
+    {
+        await using var os = Host();
+        var windows = os.Get<IWindows>(WindowsNeuronId);
+        var alice = new Actor.Person("alice", "alice");
+        Caller[] refused =
+        [
+            TestCallers.Stand(os.Edge.Person("bob", "bob", Brain), Standing.Member),
+            os.Edge.Agent(alice, Brain),
+            os.Edge.App("app.files", alice, Brain),
+            TestCallers.Stand(os.Edge.Person("alice", "alice", new BrainId("mallory")), Standing.Owner),
+            os.Edge.VerifiedRemotePerson("alice", "alice", Brain),
+            os.Edge.Person("alice", "alice", Brain),
+            os.Edge.Module("apps.files", new BrainId("mallory")),
+        ];
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => windows.AllowRoot(_root));
+        foreach (var caller in refused)
+        {
+            using (os.Edge.Enter(caller))
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => windows.AllowRoot(_root));
+            }
+        }
+
+        using (os.Edge.Enter(Owner(os)))
+        {
+            Assert.Empty(await windows.Roots());
+            await windows.AllowRoot(_root);
+            Assert.Equal([_root], await windows.Roots());
+        }
+
+        foreach (var caller in refused)
+        {
+            using (os.Edge.Enter(caller))
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => windows.RevokeRoot(_root));
+            }
+        }
+        using (os.Edge.Enter(Owner(os)))
+        {
+            Assert.Equal([_root], await windows.Roots());
+            await windows.RevokeRoot(_root);
+            Assert.Empty(await windows.Roots());
+        }
+
+        // The host of this brain (a module or the kernel) changes them too.
+        using (os.Edge.Enter(os.Edge.Module("apps.files", Brain))) { await windows.AllowRoot(_root); }
+        using (os.Edge.Enter(os.Edge.Kernel(Brain)))
+        {
+            await windows.RevokeRoot(_root);
+            Assert.Empty(await windows.Roots());
+        }
+    }
+
+    // The brain's owner as the edge stands them after its membership decision.
+    private static Caller Owner(TestOS os) => TestCallers.Stand(os.Edge.Person("alice", "alice", Brain), Standing.Owner);
 
     [Fact]
     public async Task DirectWindowsNeuronFailsClosedWhenConfirmationsAreNull()

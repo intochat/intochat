@@ -33,7 +33,7 @@ public sealed class CircleRoomInstallFacts
     }
 
     // The creator, at birth and when answering the approval.
-    private static IDisposable AsCreator(INeuronRuntime runtime) => runtime.Edge.Enter(runtime.Edge.Person("person", "person", runtime.Brain));
+    private static IDisposable AsCreator(INeuronRuntime runtime) => runtime.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(runtime.Edge.Person("person", "person", runtime.Brain), DigitalBrain.Access.Standing.Owner));
 
     [Fact]
     public async Task AShippedUnitWaitsForThePersonsConsent()

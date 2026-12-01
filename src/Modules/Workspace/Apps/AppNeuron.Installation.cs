@@ -348,19 +348,22 @@ internal sealed partial class AppNeuron
 
     // Phase F: an installed app is a principal of its brain. Its membership (role App, under the brain owner's account)
     // exists from the moment the copy is created or lands until it is deleted. A host without the identity
-    // authority, a brain nobody owns yet, or a non-owner caller (e.g. Kernel during ephemeral birth, App, Agent,
-    // Module, Scheduler, or non-owner Person) records none; the app proxy still stamps the app principal.
+    // authority, a brain nobody owns yet, or a caller that is not the owner in person in this brain (e.g. Kernel during
+    // ephemeral birth, App, Agent, Module, Scheduler, a member, or a person of another brain) records none; the app proxy
+    // still stamps the app principal. The owner is the standing the edge proved (Standing.Owner), not a directory lookup.
+    // Rebinding an app's connections is the owner's act in person too (owner ruling, item 906).
+    private bool IsOwnerInPerson()
+        => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private async Task EnsureAppPrincipal()
     {
         if (services?.GetService<ICapabilityBroker>() is not { } broker || State.Manifest is not { } manifest) { return; }
-        if (Context.Caller is not { PersonInPerson: true, Actor: Actor.Person person }) { return; }
         var brain = BrainId();
+        if (!IsOwnerInPerson()) { return; }
         try
         {
             var directory = await broker.Identity();
             var account = await directory.OwnerOfBrain(brain);
             if (account is null) { return; }
-            if (await directory.Membership(brain, person.Principal) is not { Role: MemberRole.Owner }) { return; }
             var principalId = AppPrincipal.Id(Key);
             if (await directory.Membership(brain, principalId) is { Role: MemberRole.App }) { return; }
             using (Edge?.EnterInProcess())
@@ -387,15 +390,14 @@ internal sealed partial class AppNeuron
     private async Task RemoveAppPrincipal()
     {
         if (services?.GetService<ICapabilityBroker>() is not { } broker) { return; }
-        if (Context.Caller is not { PersonInPerson: true, Actor: Actor.Person person }) { return; }
         var brain = BrainId();
+        if (!IsOwnerInPerson()) { return; }
         var principal = AppPrincipal.Id(Key);
         try
         {
             var directory = await broker.Identity();
             var account = await directory.OwnerOfBrain(brain);
             if (account is null) { return; }
-            if (await directory.Membership(brain, person.Principal) is not { Role: MemberRole.Owner }) { return; }
             if (await directory.Membership(brain, principal) is not { Role: MemberRole.App }) { return; }
             using (Edge?.EnterInProcess())
             {

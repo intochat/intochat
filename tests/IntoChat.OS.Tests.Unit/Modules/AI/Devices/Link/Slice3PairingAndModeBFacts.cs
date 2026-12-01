@@ -401,7 +401,7 @@ public sealed class Slice3PairingAndModeBFacts
                 .Register<RemotePcResourceNeuron>()
                 .Register<ConfirmationsNeuron>();
 
-            using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+            using var caller = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
             var remotePc = os.Get<IRemotePcResource>(IRemotePcResource.Key(brain.Value));
             var pcs = await remotePc.ListConnectedPcsAsync(Ct);
             var pc = Assert.Single(pcs);
@@ -437,7 +437,7 @@ public sealed class Slice3PairingAndModeBFacts
 
             // Approve as person via IConfirmationInbox
             var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
-            using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+            using (os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner)))
             {
                 await inbox.Resolve(pending.PlanId!, approve: true);
             }
