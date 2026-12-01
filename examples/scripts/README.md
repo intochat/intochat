@@ -9,7 +9,7 @@ A script is a small C# file that runs outside the brain, as a client of it. It w
 
 ## What a script can count on
 
-- **Nothing is missed.** The brain keeps each script's position: the last event it finished. When the script stops and starts again, it continues from there, including events that happened while it was stopped. The brain keeps the history the script has not read yet, for as long as the script has been stopped less than the stale-cursor age (seven days by default, `StaleCursorAfter`). A script stopped longer can find that history trimmed: it is then refused with `DataLoss` and stops.
+- **Nothing is missed.** The brain keeps each script's position: the last event it finished. When the script stops and starts again, it continues from there, including events that happened while it was stopped. The brain keeps the history the script has not read yet while the script runs, even when no event comes for weeks, and for up to the stale-cursor age after it stops (seven days by default, `StaleCursorAfter`). A script that was stopped for longer can find that history trimmed: it is then refused with `DataLoss` and stops.
 - **An event can come twice.** An event counts as finished when the loop asks for the next one. If the script crashes in the middle, it gets the same event again on its next start.
 - **Effects happen once when they are keyed by the event.**
   - `write-poems.cs` names its file after the event's id and skips it if the file is already there.

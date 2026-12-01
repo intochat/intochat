@@ -4,7 +4,9 @@ namespace DigitalBrain.Kernel;
 /// Brain-wide synapses whose subscriber runs outside the brain and pulls its signals instead of being handed them. A held synapse
 /// is an ordinary durable subscription: its cursor is kept in the journal beside every other subscriber's, so it pins the journal's
 /// retention like theirs, and it is heard by the same rule (the synapse's aliases, the publisher's <c>AdmitSynapse</c> for the
-/// subscriber and the access gate for the reading caller). The cursor moves only when the subscriber says it handled a signal.
+/// subscriber and the access gate for the reading caller). Like every subscription, an alias also hears the signals whose type
+/// derives from its type. The cursor moves only when the subscriber says it handled a signal; <see cref="Hold"/> and every
+/// <see cref="Read"/> keep it live, so a subscriber that keeps reading pins its history even when nothing arrives.
 /// </summary>
 public interface IHeldSynapses
 {

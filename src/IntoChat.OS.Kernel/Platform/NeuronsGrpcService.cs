@@ -163,7 +163,8 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
     }
 
     private const int FollowPage = 256;
-    // A missed wake costs at most this long; a held synapse is woken by every append it hears.
+    // A missed wake costs at most this long; a held synapse is woken by every append it hears. Each pass reads, and a read
+    // keeps the synapse live, so a quiet script that is still following keeps its history pinned.
     private static readonly TimeSpan FollowIdle = TimeSpan.FromSeconds(5);
 
     // The retained last signal of each type first, then live ones. Only [Signal] records are

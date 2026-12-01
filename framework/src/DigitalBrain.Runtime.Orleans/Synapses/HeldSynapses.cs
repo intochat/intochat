@@ -3,6 +3,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Runtime.Orleans.Storage;
+using Microsoft.Extensions.Options;
 using Orleans.Storage;
 
 namespace DigitalBrain.Runtime.Orleans.Synapses;
@@ -10,20 +11,35 @@ namespace DigitalBrain.Runtime.Orleans.Synapses;
 /// <summary>
 /// <see cref="IHeldSynapses"/> over the brain's log. The cursor is the subscriber's <c>subscriptions</c> record, written under
 /// <see cref="OwnerPrefix"/> so no neuron host loads it: the journal pins retention for it like for any subscriber, and a nudge
-/// for it wakes its readers (<see cref="Wake"/>) instead of activating a neuron.
+/// for it wakes its readers (<see cref="Wake"/>) instead of activating a neuron. A reader renews the cursor's liveness as it reads,
+/// at least every half <see cref="RetentionOptions.StaleCursorAfter"/>, so only a subscriber that stopped reading stops pinning.
 /// </summary>
-internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission admission, TimeProvider time) : IHeldSynapses
+internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission admission, TimeProvider time, IOptions<RetentionOptions> retention)
+    : IHeldSynapses
 {
     internal const string OwnerPrefix = "synapse.held/";
 
     private readonly ConcurrentDictionary<NeuronId, TaskCompletionSource> _arrivals = new();
+    private long _retries;
+
+    /// <summary>Record writes that found the cursor changed since they read it and read again.</summary>
+    internal long Retries => Interlocked.Read(ref _retries);
+
+    /// <summary>Runs before each cursor write; facts use it to change the record between the read and the write.</summary>
+    internal Func<NeuronId, Task>? BeforeWrite { get; set; }
+
+    private TimeSpan RenewEvery => retention.Value.StaleCursorAfter / 2;
 
     public async Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(aliases);
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
-        await Change(log, subscriber, held => held.AddBrainWide(aliases, from > 0 ? new Position(from) : log.Last, time.GetUtcNow(), exact: true), ct)
-            .ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        await Change(log, subscriber, held =>
+        {
+            var wide = held.AddBrainWide(aliases, from > 0 ? new Position(from) : log.Last, now, exact: true);
+            return wide.Of(null) is { } synapse ? wide.Renew(synapse, now) : wide;
+        }, ct).ConfigureAwait(false);
     }
 
     public async Task<HeldPage> Read(NeuronId subscriber, long after, int limit, CancellationToken ct = default)
@@ -32,6 +48,13 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
         var synapse = Of(log, subscriber).Of(null) ?? throw new InvalidOperationException($"{subscriber} holds no synapse.");
         var from = Math.Max(after, synapse.Cursor.Value);
         var slice = await log.BrainSignals(from, limit, ct).ConfigureAwait(false);
+        var now = time.GetUtcNow();
+        if (now - synapse.At >= RenewEvery)
+        {
+            await Change(log, subscriber, held => held.Of(null) is { } live ? held.Renew(live, now) : held, ct).ConfigureAwait(false);
+        }
+        // Hearing is asked once per publisher and alias in a page, never across pages: a grant revoked while a reader streams
+        // stops the next page, at the cost of one gate check and one interleaved AdmitSynapse call per publisher per page.
         var heard = new Dictionary<(string, string), bool>();
         var signals = new List<HeldSignal>();
         foreach (var item in slice.Held)
@@ -95,7 +118,7 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
     private static Func<string, Type?> TypeOf(BrainLog log) => alias => log.Payloads.Types.TryResolve(alias, out var type) ? type : null;
 
     // Read, change and write the record; a concurrent writer (another reader of the same subscriber) makes it read again.
-    private static async Task Change(BrainLog log, NeuronId subscriber, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
+    private async Task Change(BrainLog log, NeuronId subscriber, Func<Subscriptions, Subscriptions> change, CancellationToken ct)
     {
         while (true)
         {
@@ -104,12 +127,13 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
             var changed = change(held);
             if (ReferenceEquals(changed, held)) { return; }
             var write = new RecordWrite(Subscriptions.RecordName, StateChange.Write, changed.Encode(), record?.Version);
+            if (BeforeWrite is { } before) { await before(subscriber).ConfigureAwait(false); }
             try
             {
                 await log.Append(Owner(subscriber), null, write, "", [], ct).ConfigureAwait(false);
                 return;
             }
-            catch (Exception stale) when (stale is StaleVersionException or InconsistentStateException) { }
+            catch (Exception stale) when (stale is StaleVersionException or InconsistentStateException) { Interlocked.Increment(ref _retries); }
         }
     }
 }
