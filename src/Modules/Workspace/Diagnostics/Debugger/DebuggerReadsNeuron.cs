@@ -15,7 +15,7 @@ using IntoChat.OS.Host.Logging;
 namespace IntoChat.OS.Modules.Apps.Debugger;
 
 // The Creator's reads, run inside the brain. State and View forward to the unit's state neuron; Signals finds the journal's head
-// and reads back a window of it; Topology is the loaded synapse catalog, compiled apps, active C# scripts (held synapses), and RelateDB.
+// and reads back a window of it; Topology is the loaded synapse catalog, compiled apps, active C# scripts (held synapses), and the brain's own RelateDB.
 [Neuron("creator.reads"), StatelessNeuron]
 internal sealed class DebuggerReadsNeuron(
     ISignalHistory history,
@@ -23,7 +23,7 @@ internal sealed class DebuggerReadsNeuron(
     ICompiledApps? compiledApps = null,
     UnitResolver? unitResolver = null,
     IHeldSynapses? heldSynapses = null,
-    IRelateGraph? relateGraph = null,
+    IRelateGraphs? relateGraphs = null,
     ILogger<DebuggerReadsNeuron>? logger = null) : Neuron, IDebuggerReads
 {
     private readonly ISignalHistory _history = history ?? throw new ArgumentNullException(nameof(history));
@@ -31,7 +31,7 @@ internal sealed class DebuggerReadsNeuron(
     private readonly ICompiledApps? _compiledApps = compiledApps;
     private readonly UnitResolver? _unitResolver = unitResolver;
     private readonly IHeldSynapses? _heldSynapses = heldSynapses;
-    private readonly IRelateGraph? _relateGraph = relateGraph;
+    private readonly IRelateGraphs? _relateGraphs = relateGraphs;
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<DebuggerReadsNeuron>();
 
     public async Task<string?> State(string alias)
@@ -214,7 +214,7 @@ internal sealed class DebuggerReadsNeuron(
         }
 
         RelateGraphSummary? relateSummary = null;
-        if (_relateGraph is { } relate)
+        if (_relateGraphs?.For(Id.Brain) is { } relate)
         {
             var snap = await relate.SnapshotAsync(maxNodes: 200, maxRelationships: 400);
             relateSummary = new RelateGraphSummary(

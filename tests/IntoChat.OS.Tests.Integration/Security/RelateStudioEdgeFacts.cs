@@ -61,7 +61,7 @@ public sealed class RelateStudioEdgeFacts(RelateStudioEdgeFacts.StudioKernelFixt
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
     }
 
-    // A person who registered on this kernel owns a brain of their own, which is not the kernel owner's: the store is shared.
+    // A person who registered on this kernel owns a brain of their own, which is not the kernel owner's: the studio is the kernel owner's tool.
     [Fact]
     public async Task A_signed_in_owner_of_another_brain_is_refused()
     {

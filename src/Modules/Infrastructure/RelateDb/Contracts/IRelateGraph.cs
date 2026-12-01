@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using DigitalBrain;
 using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.RelateDb;
@@ -10,11 +11,10 @@ public static class RelateDbTelemetry
     public static readonly ActivitySource Source = new(SourceName);
 }
 
-/// <summary>Factory for opening an in-process embedded RelateDB graph store.</summary>
-public static class RelateDbStore
+// The host's RelateDB stores, one per brain: the graph of a brain is its own, never shared with another brain.
+public interface IRelateGraphs
 {
-    /// <summary>Opens an in-memory (<c>null</c>) or persistent <c>.rl</c> embedded RelateDB store.</summary>
-    public static IRelateGraph Open(string? storePath = null) => new RelateGraphService(storePath);
+    IRelateGraph For(BrainId brain);
 }
 
 /// <summary>Result of executing a Cypher 25 statement against the embedded RelateDB graph engine.</summary>

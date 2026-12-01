@@ -110,7 +110,7 @@ public sealed class RelateStudioFacts
         "relayed" => Edge.RelayedPerson("ann", "ann", Brain),
         "remote" => Edge.VerifiedRemotePerson("ann", "ann", Brain),
         "in-conversation" => Edge.Person("ann", "ann", Brain, conversation: "c-1"),
-        // A self-registered owner of their own brain on the same kernel: the store is shared, so the studio is not theirs.
+        // A self-registered owner of their own brain on the same kernel: the studio is the kernel owner's tool, not theirs.
         "owner-of-another-brain" => Edge.Person("alice", "alice", new BrainId("alice-brain")),
         "person-not-a-member" => Edge.Person("carol", "carol", Brain),
         "owner-acting-in-another-brain" => Edge.ActingIn(Owner, new BrainId("alice-brain")),

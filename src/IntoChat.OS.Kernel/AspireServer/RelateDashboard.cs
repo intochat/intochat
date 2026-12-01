@@ -21,7 +21,7 @@ namespace IntoChat.OS.Kernel.AspireServer;
 // - Every route is the kernel owner's, in person, stood by the identity edge (BrainRouteGroups.Decide/Stood): no member, guest,
 //   Day0 visitor, agent, app, delegate, remote person or owner of another brain on the kernel.
 // - Read-only by default: the engine plans each statement and a non-read is refused unless AllowWritesKey is set (off by default).
-// - Isolation: the store is the host's IRelateGraph. Until it is per brain (OS-71, OWED.md) the studio stays local and owner-only.
+// - Isolation: the store is the host's IRelateGraph, the store of the stamped caller's own brain (OS-71): the kernel owner's graph.
 public static class RelateDashboard
 {
     public const string Path = "/relate";
@@ -100,8 +100,8 @@ public static class RelateDashboard
                 }
                 var stood = BrainRouteGroups.Stood(http, brain);
                 if (!IsOwnerInPerson(stood)) { return OwnerPresenceRequired(); }
-                // The store is one per kernel home, shared by every brain on it: until it is per brain (OS-71) only the kernel's
-                // own owner brain may open it, never a self-registered owner of another brain on the same kernel.
+                // The studio is the kernel owner's tool: only the kernel's own owner brain opens it (and so only that brain's store),
+                // never a self-registered owner of another brain on the same kernel.
                 if (!string.Equals(brain, KernelOwnerBrain, StringComparison.Ordinal)) { return OwnerPresenceRequired(); }
                 using (http.RequestServices.GetRequiredService<EdgeAuthority>().Enter(stood!))
                 {
