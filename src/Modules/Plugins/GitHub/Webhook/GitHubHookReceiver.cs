@@ -2,14 +2,12 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Log;
-using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Webhooks;
-using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Webhooks;
+using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -48,21 +46,13 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
 
     private async Task<WebhookOutcome> ReceiveConnectionAsync(WebhookDelivery delivery, string deliveryId, string eventName, CancellationToken ct)
     {
-        var edge = plain.GetRequiredService<EdgeAuthority>();
-        string[] owners;
-        using (edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
-        {
-            owners = await Index(IGitHubRepositoryIndex.HookKey(delivery.Hook)).Read().ConfigureAwait(false);
-        }
-
-        if (owners.Length != 1) { return WebhookOutcome.Unknown; }
-        var owner = owners[0];
-        var brain = owner.Split('/')[0];
+        if (await Owners.OwnerAsync(plain, delivery.Hook).ConfigureAwait(false) is not { } owner) { return WebhookOutcome.Unknown; }
+        var brain = owner.Brain.Value;
         var authorization = delivery.Header("Authorization");
         if (authorization is null || !authorization.StartsWith(ServiceAssertion.Scheme + " ", StringComparison.OrdinalIgnoreCase))
         {
             var signed = new GitHubHookDelivery(delivery.Hook, deliveryId, eventName, delivery.Body, delivery.Header(WebhookScheme.GitHub.SignatureHeader), Forwarded: false);
-            return await DeliverAsync(edge, brain, [owner], signed, ct).ConfigureAwait(false);
+            return await DeliverAsync(brain, [owner], signed, ct).ConfigureAwait(false);
         }
 
         // A forward is decided on its assertion alone; it never falls back to a signature header. Without a public URL, or for an
@@ -92,39 +82,33 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
         {
             if (eventName != "installation") { return WebhookOutcome.Ignored; }
             // deleted / suspend / unsuspend: every hooked connection of this brain decides whether it runs under that installation.
-            string[] hooked;
-            using (edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
-            {
-                hooked = [.. (await Index(IGitHubRepositoryIndex.HooksKey).Read().ConfigureAwait(false))
-                    .Where(key => key.StartsWith(brain + "/", StringComparison.Ordinal))];
-            }
-
-            return hooked.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(edge, brain, hooked, forwarded, ct).ConfigureAwait(false);
+            var hooked = await ConnectionsOfAsync(IGitHubRepositoryIndex.HooksKey, brain).ConfigureAwait(false);
+            return hooked.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(brain, hooked, forwarded, ct).ConfigureAwait(false);
         }
 
-        string[] targets;
-        using (edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
-        {
-            targets = [.. (await Index(IGitHubRepositoryIndex.RepositoryKey(repository)).Read().ConfigureAwait(false))
-                .Where(key => key.StartsWith(brain + "/", StringComparison.Ordinal))];
-        }
-
-        return targets.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(edge, brain, targets, forwarded, ct).ConfigureAwait(false);
+        var targets = await ConnectionsOfAsync(IGitHubRepositoryIndex.RepositoryKey(repository), brain).ConfigureAwait(false);
+        return targets.Length == 0 ? WebhookOutcome.Ignored : await DeliverAsync(brain, targets, forwarded, ct).ConfigureAwait(false);
     }
 
-    private async Task<WebhookOutcome> DeliverAsync(EdgeAuthority edge, string brain, string[] keys, GitHubHookDelivery delivery, CancellationToken ct)
+    // The connections of one brain on an index list.
+    private async Task<NeuronId[]> ConnectionsOfAsync(string key, string brain)
+        => [.. (await Owners.ReadAsync(plain, key).ConfigureAwait(false))
+            .Where(connection => connection.StartsWith(brain + "/", StringComparison.Ordinal))
+            .Select(Owners.ConnectionOf)];
+
+    private async Task<WebhookOutcome> DeliverAsync(string brain, NeuronId[] connections, GitHubHookDelivery delivery, CancellationToken ct)
     {
         var results = new List<WebhookOutcome>();
-        foreach (var key in keys)
+        foreach (var connection in connections)
         {
-            using var asModule = edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(brain)));
+            using var asModule = Owners.AsModule(plain, brain);
             using var activity = GitHubTelemetry.Source.StartActivity("github.webhook.accept", ActivityKind.Consumer);
             activity?.SetTag("github.delivery", delivery.DeliveryId);
             activity?.SetTag("github.event", delivery.Event);
             activity?.SetTag("github.forwarded", delivery.Forwarded);
             try
             {
-                var outcome = await Neuron<IGitHubInbound>(key).AcceptHook(delivery, ct).ConfigureAwait(false);
+                var outcome = await Inbound(connection).AcceptHook(delivery, ct).ConfigureAwait(false);
                 activity?.SetTag("github.outcome", outcome.ToString());
                 results.Add(outcome);
             }
@@ -164,25 +148,20 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
 
         if (RejectCheckPayloadWithInvalidHeadSha(payload, eventName)) { return WebhookOutcome.BadRequest; }
         var hash = Convert.ToHexStringLower(SHA256.HashData(delivery.Body));
-        var edge = plain.GetRequiredService<EdgeAuthority>();
-        HashSet<string> installationKeys;
-        string[] keys;
-        using (edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(IGitHubRepositoryIndex.SystemBrain))))
-        {
-            var byInstallation = installation is { } installationId ? await Index(IGitHubRepositoryIndex.Key(installationId)).Read().ConfigureAwait(false) : [];
-            var byRepository = repository is > 0 ? await Index(IGitHubRepositoryIndex.RepositoryKey(repository.Value)).Read().ConfigureAwait(false) : [];
-            installationKeys = [.. byInstallation];
-            keys = [.. byInstallation.Concat(byRepository).Distinct(StringComparer.Ordinal)];
-        }
+        var byInstallation = installation is { } installationId ? await Owners.ReadAsync(plain, IGitHubRepositoryIndex.Key(installationId)).ConfigureAwait(false) : [];
+        var byRepository = repository is > 0 ? await Owners.ReadAsync(plain, IGitHubRepositoryIndex.RepositoryKey(repository.Value)).ConfigureAwait(false) : [];
+        HashSet<string> installationKeys = [.. byInstallation];
+        string[] keys = [.. byInstallation.Concat(byRepository).Distinct(StringComparer.Ordinal)];
 
         var results = new List<WebhookOutcome>();
         foreach (var key in keys)
         {
-            using var asModule = edge.Enter(edge.Module(GitHubModule.ManifestName, new BrainId(key.Split('/')[0])));
+            var connection = Owners.ConnectionOf(key);
+            using var asModule = Owners.AsModule(plain, connection.Brain.Value);
             using var activity = GitHubTelemetry.Source.StartActivity("github.webhook.accept", ActivityKind.Producer);
             try
             {
-                var target = Neuron<IGitHubInbound>(key);
+                var target = Inbound(connection);
                 if (await target.Coordinates().ConfigureAwait(false) is not { } coordinates
                     || repository is not null && coordinates.RepositoryId != repository
                     || !installationKeys.Contains(key) && !coordinates.IsDirectToken)
@@ -252,12 +231,10 @@ internal sealed class GitHubHookReceiver(GitHubAppRegistration registration, ISe
         return sha is not null && !GitHubRepositorySource.IsSha(sha);
     }
 
-    private IGitHubRepositoryIndex Index(string key) => Neuron<IGitHubRepositoryIndex>(key);
+    private static HookOwners Owners => GitHubHookKeys.Owners;
 
-    private T Neuron<T>(string fullKey) where T : class
-        => plain.GetService<INeuronProxies>() is { } proxies
-            ? proxies.Get<T>(SiloNeurons.IdOf(typeof(T), fullKey))
-            : SiloNeurons.Get<T>(plain, fullKey);
+    private IGitHubInbound Inbound(NeuronId connection)
+        => HookOwners.Neuron<IGitHubInbound>(plain, connection) ?? throw new InvalidOperationException("This host reaches no neurons.");
 
     private ILogger Log() => plain.GetService<ILoggerFactory>()?.CreateLogger<GitHubHookReceiver>() ?? OsConsoleLog.For<GitHubHookReceiver>();
 }

@@ -72,7 +72,7 @@ public sealed class LinearModule : Module
         services.TryAddSingleton<ILinearApi, LinearApi>();
         services.AddOsWebhooks(configuration);
         services.AddSingleton<IWebhookReceiver, LinearHookReceiver>();
-        services.AddHostedService<LinearHooks>();
+        services.AddLinearHooks();
         // Linear's API host only, vetted at connect time, never redirected or proxied (IEgress).
         services.AddOsEgressHost(configuration);
         services.AddEgressClient(LinearApi.HttpClientName, EgressPolicy.FixedHosts(LinearApi.Host))
