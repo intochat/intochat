@@ -64,12 +64,11 @@ class PageViews {
   final Map<String, dynamic> children;
 }
 
-/// Replays what the kernel showed for one scenario, recorded by the C#
-/// `ScenarioExportFacts` at `views/<scenario>.json` as
-/// `{steps: [{afterIndex, view}]}`: the page before step 0 (`afterIndex` -1)
-/// and after every act that changed it. Each act must send the wire event of
-/// the scenario's next act (kind, target, signal, args); the page then becomes
-/// the latest one recorded at or before that act.
+/// Replays page snapshots for one scenario as `{afterIndex: PageViews}`: the
+/// page before step 0 (`afterIndex` -1) and after every act that changed it.
+/// Each act must send the wire event of the scenario's next act (kind, target,
+/// signal, args); the page then becomes the latest one recorded at or before
+/// that act.
 class ReplayHost {
   ReplayHost(this.scenario, this.recorded) {
     if (!recorded.containsKey(-1)) {

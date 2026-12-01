@@ -6,6 +6,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Units;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Apps.Trace;
+using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Logging;
@@ -13,19 +14,23 @@ using IntoChat.OS.Host.Logging;
 namespace IntoChat.OS.Modules.Apps.Debugger;
 
 // The Creator's reads, run inside the brain. State and View forward to the unit's state neuron; Signals finds the journal's head
-// and reads back a window of it; Topology is the loaded synapse catalog plus the compiled apps.
+// and reads back a window of it; Topology is the loaded synapse catalog, compiled apps, active C# scripts (held synapses), and RelateDB.
 [Neuron("creator.reads"), StatelessNeuron]
 internal sealed class DebuggerReadsNeuron(
     ISignalHistory history,
     ISynapseCatalogSource? catalogSource = null,
     ICompiledApps? compiledApps = null,
     UnitResolver? unitResolver = null,
+    IHeldSynapses? heldSynapses = null,
+    IRelateGraph? relateGraph = null,
     ILogger<DebuggerReadsNeuron>? logger = null) : Neuron, IDebuggerReads
 {
     private readonly ISignalHistory _history = history ?? throw new ArgumentNullException(nameof(history));
     private readonly ISynapseCatalogSource? _catalogSource = catalogSource;
     private readonly ICompiledApps? _compiledApps = compiledApps;
     private readonly UnitResolver? _unitResolver = unitResolver;
+    private readonly IHeldSynapses? _heldSynapses = heldSynapses;
+    private readonly IRelateGraph? _relateGraph = relateGraph;
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<DebuggerReadsNeuron>();
 
     public async Task<string?> State(string alias)
@@ -122,16 +127,29 @@ internal sealed class DebuggerReadsNeuron(
         return low;
     }
 
-    public Task<BrainTopology> Topology()
+    public async Task<BrainTopology> Topology()
     {
         var brain = Id.Brain.Value;
         List<BrainTopologyNode> nodes = [];
+        HashSet<string> nodeIds = new(StringComparer.Ordinal);
         List<BrainTopologyEdge> edges = [];
+        List<ActiveScriptTopology> scripts = [];
+        var controlCount = 0;
+
+        void AddNode(BrainTopologyNode node)
+        {
+            if (nodeIds.Add(node.Id))
+            {
+                nodes.Add(node);
+                if (node.Role == BrainTopologyNode.ControlRole) { controlCount++; }
+            }
+        }
+
         if (_catalogSource?.Static is { } catalog)
         {
             foreach (var alias in catalog.States.Keys.Order(StringComparer.Ordinal))
             {
-                nodes.Add(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainTopologyNode.UnitRole));
+                AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainTopologyNode.UnitRole));
             }
             foreach (var synapse in catalog.Synapses.Where(s => s.Kind != SynapseKind.View))
             {
@@ -144,9 +162,81 @@ internal sealed class DebuggerReadsNeuron(
         {
             var name = compiled.Name;
             if (ShippedApps.Services.Contains(name)) { continue; }
-            nodes.Add(new BrainTopologyNode(IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key, compiled.Title is { Length: > 0 } title ? title : name, BrainTopologyNode.AppRole));
+            AddNode(new BrainTopologyNode(IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key, compiled.Title is { Length: > 0 } title ? title : name, BrainTopologyNode.AppRole));
         }
-        return Task.FromResult(new BrainTopology(nodes, [.. edges.Distinct()]));
+
+        // Surface active C# Scripts / Held Synapses as first-class script.<name> nodes with real directed edges.
+        if (_heldSynapses is { } held)
+        {
+            var activeSynapses = await held.List(Id.Brain);
+            foreach (var synapse in activeSynapses)
+            {
+                var scriptName = synapse.Subscriber.Key;
+                var scriptNodeId = $"script.{scriptName}";
+                var subtitle = $"cursor {synapse.Cursor}/{synapse.StreamHead} · {synapse.Status}";
+                AddNode(new BrainTopologyNode(scriptNodeId, scriptNodeId, BrainTopologyNode.ScriptRole)
+                {
+                    Subtitle = subtitle,
+                    Status = synapse.Status,
+                });
+
+                string sourceId;
+                if (synapse.Source is { } publisher)
+                {
+                    sourceId = publisher.ToString();
+                    var sourceRole = publisher.Type.StartsWith("control.", StringComparison.Ordinal)
+                        ? BrainTopologyNode.ControlRole
+                        : publisher.Type.StartsWith("app.", StringComparison.Ordinal)
+                            ? BrainTopologyNode.AppRole
+                            : BrainTopologyNode.UnitRole;
+                    AddNode(new BrainTopologyNode(sourceId, $"{publisher.Type}/{publisher.Key}", sourceRole));
+                }
+                else
+                {
+                    sourceId = "*";
+                }
+
+                foreach (var alias in synapse.Aliases)
+                {
+                    edges.Add(new BrainTopologyEdge(sourceId, scriptNodeId, alias, "script"));
+                }
+
+                scripts.Add(new ActiveScriptTopology(
+                    Id: scriptNodeId,
+                    Name: scriptName,
+                    Signals: synapse.Aliases,
+                    SourceFilter: synapse.Source?.ToString(),
+                    Cursor: synapse.Cursor,
+                    StreamHead: synapse.StreamHead,
+                    Status: synapse.Status));
+            }
+        }
+
+        RelateGraphSummary? relateSummary = null;
+        if (_relateGraph is { } relate)
+        {
+            var snap = await relate.SnapshotAsync(maxNodes: 200, maxRelationships: 400);
+            relateSummary = new RelateGraphSummary(
+                IsAvailable: snap.IsAvailable,
+                NodeCount: snap.Nodes.Count,
+                RelationshipCount: snap.Relationships.Count,
+                LabelCounts: snap.LabelCounts);
+            if (snap.IsAvailable)
+            {
+                AddNode(new BrainTopologyNode("relate.db", "RelateDB", BrainTopologyNode.RelateRole)
+                {
+                    Subtitle = $"{snap.Nodes.Count} nodes · {snap.Relationships.Count} rels",
+                    Status = "active",
+                });
+            }
+        }
+
+        return new BrainTopology(nodes, [.. edges.Distinct()])
+        {
+            Scripts = scripts,
+            RelateGraph = relateSummary,
+            ControlNeuronCount = controlCount,
+        };
     }
 
     // A host with a synapse catalog answers nothing for an alias no loaded unit declares, without activating a neuron for it.

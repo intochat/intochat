@@ -1,0 +1,99 @@
+using System.Diagnostics;
+
+namespace IntoChat.OS.Modules.RelateDb;
+
+/// <summary>OpenTelemetry instrumentation source for embedded RelateDB Cypher operations.</summary>
+public static class RelateDbTelemetry
+{
+    public const string SourceName = "IntoChat.RelateDb";
+    public static readonly ActivitySource Source = new(SourceName);
+}
+
+/// <summary>Factory for opening an in-process embedded RelateDB graph store.</summary>
+public static class RelateDbStore
+{
+    /// <summary>Opens an in-memory (<c>null</c>) or persistent <c>.rl</c> embedded RelateDB store.</summary>
+    public static IRelateGraph Open(string? storePath = null) => new RelateGraphService(storePath);
+}
+
+/// <summary>Result of executing a Cypher 25 statement against the embedded RelateDB graph engine.</summary>
+public sealed record RelateQueryResult(
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows,
+    double ElapsedMs,
+    long NodesCreated = 0,
+    long NodesDeleted = 0,
+    long RelationshipsCreated = 0,
+    long RelationshipsDeleted = 0,
+    long PropertiesSet = 0,
+    string? Error = null)
+{
+    public bool Succeeded => Error is null;
+
+    public static RelateQueryResult Failed(string error, double elapsedMs = 0)
+        => new([], [], elapsedMs, Error: error);
+}
+
+/// <summary>A node in a RelateDB graph snapshot.</summary>
+public sealed record RelateGraphNode(
+    string ElementId,
+    IReadOnlyList<string> Labels,
+    IReadOnlyDictionary<string, object?> Properties);
+
+/// <summary>A directed relationship in a RelateDB graph snapshot.</summary>
+public sealed record RelateGraphRelationship(
+    string ElementId,
+    string Type,
+    string StartNodeElementId,
+    string EndNodeElementId,
+    IReadOnlyDictionary<string, object?> Properties);
+
+/// <summary>A live snapshot of nodes, relationships, and label counts in the embedded RelateDB store.</summary>
+public sealed record RelateGraphSnapshot(
+    IReadOnlyList<RelateGraphNode> Nodes,
+    IReadOnlyList<RelateGraphRelationship> Relationships,
+    IReadOnlyDictionary<string, int> LabelCounts,
+    bool IsAvailable,
+    string? UnavailableReason = null);
+
+/// <summary>Embedded Cypher 25 graph database abstraction backed in-process by Ambystech.Relate.</summary>
+public interface IRelateGraph : IDisposable
+{
+    /// <summary>True when the native embedded RelateDB engine initialized cleanly on this runtime.</summary>
+    bool IsAvailable { get; }
+
+    /// <summary>When <see cref="IsAvailable"/> is false, explains why native initialization was unavailable.</summary>
+    string? UnavailableReason { get; }
+
+    /// <summary>Executes a parameterized Cypher 25 query and returns materialized columns, rows, and counters.</summary>
+    Task<RelateQueryResult> QueryAsync(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default);
+
+    /// <summary>Upserts a node by label and key property, merging any additional properties.</summary>
+    Task<RelateQueryResult> UpsertNodeAsync(
+        string label,
+        string keyProperty,
+        object keyValue,
+        IReadOnlyDictionary<string, object?>? properties = null,
+        CancellationToken ct = default);
+
+    /// <summary>Upserts a directed relationship between two keyed nodes (creating endpoint nodes if absent).</summary>
+    Task<RelateQueryResult> UpsertRelationshipAsync(
+        string fromLabel,
+        string fromKeyProperty,
+        object fromKeyValue,
+        string relationshipType,
+        string toLabel,
+        string toKeyProperty,
+        object toKeyValue,
+        IReadOnlyDictionary<string, object?>? properties = null,
+        CancellationToken ct = default);
+
+    /// <summary>Reads a bounded live snapshot of nodes, relationships, and label counts for Studio and 3D Brain views.</summary>
+    Task<RelateGraphSnapshot> SnapshotAsync(
+        int maxNodes = 250,
+        int maxRelationships = 500,
+        CancellationToken ct = default);
+}
