@@ -29,7 +29,9 @@ WORKDIR /workspace
 COPY ui/pubspec.yaml ui/pubspec.lock ./
 RUN flutter pub get --enforce-lockfile
 COPY ui/ ./
-RUN flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub \
+# --no-wasm-dry-run: the dry run is a second whole-program compile (dart2wasm) beside dart2js, and the two together
+# exhausted the release runner's memory. The JavaScript build ships; the dry run only prints a hint.
+RUN flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub --no-wasm-dry-run \
     && rm -rf /workspace/.dart_tool \
     && for spec in \
         "photocraft:0.21.0" \

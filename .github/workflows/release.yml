@@ -9,6 +9,10 @@ on:
         description: 'Tag of the prior release to roll back to (e.g. v0.14.1)'
         required: false
         type: string
+      release_tag:
+        description: 'Existing release tag whose package job failed, to run that job again from the tag''s source (e.g. v0.25.3); the other jobs skip'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -27,15 +31,18 @@ jobs:
     name: package
     if: inputs.rollback_tag == '' || inputs.rollback_tag == null
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}
       os_image: ${{ steps.manifest.outputs.os_image }}
       sandbox_image: ${{ steps.manifest.outputs.sandbox_image }}
       devslot_image: ${{ steps.manifest.outputs.devslot_image }}
     steps:
+      # A release_tag dispatch builds that tag's source with this workflow, so a release whose package job failed is
+      # finished without moving its tag.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
           fetch-depth: 0
 
       - name: Free root disk in the background
@@ -43,21 +50,36 @@ jobs:
           df -h /
           sudo nohup rm -rf /usr/local/lib/android /usr/share/swift /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
 
+      - name: Guard tag matches VERSION
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          tag=""
+          if [ "${{ github.event_name }}" = "release" ]; then
+            tag="${GITHUB_REF_NAME}"
+          elif [ -n "${RELEASE_TAG}" ]; then
+            tag="${RELEASE_TAG}"
+            gh release view "${tag}" --repo "${{ github.repository }}" > /dev/null || { echo "::error::${tag} is not a release"; exit 1; }
+          fi
+          if [ -n "${tag}" ]; then
+            [ "v${version}" = "${tag}" ] || { echo "::error::tag ${tag} does not match VERSION ${version}"; exit 1; }
+          fi
+          {
+            echo "version=${version}"
+            echo "tag=${tag}"
+            echo "commit=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Verify CI check-run status
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.version.outputs.commit }}
         run: |
-          ok="$(gh api repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs --jq '[.check_runs[]|select(.name=="ci" or .name=="ci / ci")|.conclusion]|index("success")')"
-          [ "${ok}" != "null" ] && [ -n "${ok}" ] || { echo "::error::ci has not succeeded for commit ${{ github.sha }}"; exit 1; }
-
-      - name: Guard tag matches VERSION
-        id: version
-        run: |
-          version="$(tr -d '[:space:]' < VERSION)"
-          if [ "${{ github.event_name }}" = "release" ]; then
-            [ "v${version}" = "${GITHUB_REF_NAME}" ] || { echo "::error::tag ${GITHUB_REF_NAME} does not match VERSION ${version}"; exit 1; }
-          fi
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          ok="$(gh api repos/${{ github.repository }}/commits/${COMMIT}/check-runs --jq '[.check_runs[]|select(.name=="ci" or .name=="ci / ci")|.conclusion]|index("success")')"
+          [ "${ok}" != "null" ] && [ -n "${ok}" ] || { echo "::error::ci has not succeeded for commit ${COMMIT}"; exit 1; }
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -65,8 +87,14 @@ jobs:
           cache: true
           cache-dependency-path: Directory.Packages.props
 
+      # One build step at a time: the OS image's dotnet publish ran beside its dart2js web build, and together they
+      # outgrew the runner's memory until dart2js was OOM-killed (v0.25.3).
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 1
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
@@ -94,6 +122,18 @@ jobs:
       - name: Pack DigitalBrain and IntoChat.OS packages
         run: |
           dotnet pack Intochat.OS.slnx -c Release -o artifacts/packages -p:CodeGraphRefresh=false -p:DebugType=none -p:IncludeSymbols=false
+
+      # dart2js on the web shell peaks near the runner's memory: stop the .NET build servers the publish and pack left
+      # running, and add 12 GB of swap so a peak pages instead of being OOM-killed.
+      - name: Free memory for the web build
+        run: |
+          dotnet build-server shutdown || true
+          sudo fallocate -l 12G /web-build.swap
+          sudo chmod 600 /web-build.swap
+          sudo mkswap /web-build.swap
+          sudo swapon /web-build.swap
+          swapon --show
+          free -h
 
       - name: Build and push OS container image
         id: build-os
@@ -140,7 +180,7 @@ jobs:
         id: manifest
         run: |
           VERSION="${{ steps.version.outputs.version }}"
-          COMMIT="${{ github.sha }}"
+          COMMIT="${{ steps.version.outputs.commit }}"
           OS_DIGEST="acrintochattest.azurecr.io/os@${{ steps.build-os.outputs.digest }}"
           SANDBOX_DIGEST="acrintochattest.azurecr.io/sandbox@${{ steps.build-sandbox.outputs.digest }}"
           DEVSLOT_DIGEST="acrintochattest.azurecr.io/devslot@${{ steps.build-devslot.outputs.digest }}"
@@ -172,13 +212,14 @@ jobs:
           retention-days: 30
 
       - name: Attach release manifest and DigitalBrain packages to GitHub Release
-        if: github.event_name == 'release'
+        if: steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" release-manifest.json artifacts/packages/*.nupkg --clobber
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release upload "${TAG}" release-manifest.json artifacts/packages/*.nupkg --repo "${{ github.repository }}" --clobber
 
       - name: Push DigitalBrain packages to GitHub Packages
-        if: github.event_name == 'release'
+        if: steps.version.outputs.tag != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -188,7 +229,7 @@ jobs:
 
       - name: NuGet login (Trusted Publishing)
         id: login
-        if: github.event_name == 'release' && env.NUGET_USER != ''
+        if: steps.version.outputs.tag != '' && env.NUGET_USER != ''
         env:
           NUGET_USER: ${{ secrets.NUGET_USER }}
         uses: NuGet/login@v1
@@ -197,7 +238,7 @@ jobs:
 
       # Strict: a version that already exists fails the release.
       - name: Push DigitalBrain packages to nuget.org
-        if: github.event_name == 'release' && env.NUGET_USER != ''
+        if: steps.version.outputs.tag != '' && env.NUGET_USER != ''
         env:
           NUGET_USER: ${{ secrets.NUGET_USER }}
           NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
@@ -259,7 +300,7 @@ jobs:
   # a packaging failure leaves the release without its Windows assets and leaves the deploys alone.
   package-windows:
     name: package-windows
-    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
+    if: (inputs.rollback_tag == '' || inputs.rollback_tag == null) && !inputs.release_tag
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -463,7 +504,7 @@ jobs:
   # The Linux desktop bundle and Debian package (linux-x64 — native Ubuntu/Linux and WSLg).
   package-linux:
     name: package-linux
-    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
+    if: (inputs.rollback_tag == '' || inputs.rollback_tag == null) && !inputs.release_tag
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -546,7 +587,7 @@ jobs:
   # The macOS desktop bundle and DMG installer (osx-arm64 — Apple Silicon).
   package-macos:
     name: package-macos
-    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
+    if: (inputs.rollback_tag == '' || inputs.rollback_tag == null) && !inputs.release_tag
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
@@ -625,7 +666,7 @@ jobs:
   # The Android client APK (universal release APK).
   package-android:
     name: package-android
-    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
+    if: (inputs.rollback_tag == '' || inputs.rollback_tag == null) && !inputs.release_tag
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -695,7 +736,7 @@ jobs:
   # The iOS client bundle (unsigned release IPA for sideloading / re-signing).
   package-ios:
     name: package-ios
-    if: inputs.rollback_tag == '' || inputs.rollback_tag == null
+    if: (inputs.rollback_tag == '' || inputs.rollback_tag == null) && !inputs.release_tag
     runs-on: macos-15
     timeout-minutes: 60
     permissions:
