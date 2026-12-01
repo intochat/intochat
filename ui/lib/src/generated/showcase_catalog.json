@@ -1710,6 +1710,11 @@
         "name": "submitLabel",
         "type": "String",
         "default": "Submit"
+      },
+      {
+        "name": "onSubmit",
+        "type": "Map<String, Object?>",
+        "default": null
       }
     ],
     "state": [
@@ -4161,6 +4166,11 @@
       {
         "name": "isOn",
         "type": "bool?",
+        "default": null
+      },
+      {
+        "name": "onChange",
+        "type": "Map<String, Object?>",
         "default": null
       }
     ],

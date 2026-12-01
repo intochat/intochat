@@ -131,8 +131,13 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
         return caller;
     }
 
+    // The owner present in this brain, acting for themselves: a signed-in person (not an app principal), outside any model conversation
+    // (an agent's turn carries one: an owner-standing caller in a conversation would let an agent self-approve), not sent by another
+    // brain, whose standing is Owner and whose agency is Direct or a declared owner surface of this brain (Caller.IsOwnerPresent).
     private bool IsOwnerHere(Access.Caller caller)
-        => caller is { Actor: Access.Actor.Person { Principal.Length: > 0 } } && caller.Brain == Id.Brain && !caller.RemoteVerified && caller.IsOwnerPresent;
+        => caller is { Actor: Access.Actor.Person { Principal: { Length: > 0 } principal }, Conversation: null }
+            && !Capabilities.AppPrincipal.IsApp(principal)
+            && caller.Brain == Id.Brain && !caller.RemoteVerified && caller.IsOwnerPresent;
 
     // The owner present answers as the person (through an owner surface too); anyone else as Answerer.Of says.
     private Answerer AnswererOf(Access.Caller caller)

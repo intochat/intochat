@@ -98,11 +98,11 @@ internal static class SettingsGeneralAndDevicesView
             ]
         ];
 
-    public static Node RenderDevicesSection(DevicesSettingsState state) =>
+    public static Node RenderDevicesSection(DevicesSettingsState state, SettingsChildren children) =>
         VStack(Space.Md)[
             state.IsCloudTopology
                 ? RenderCloudConnectedDevicesCard(state)
-                : RenderDesktopCloudPairingCard(state),
+                : RenderDesktopCloudPairingCard(state, children),
             HStack(Space.Sm)[
                 Button("Back to General", "arrow-left")
                     .Key("settings:devices:back-general")
@@ -111,7 +111,7 @@ internal static class SettingsGeneralAndDevicesView
             ]
         ];
 
-    private static Node RenderDesktopCloudPairingCard(DevicesSettingsState state)
+    private static Node RenderDesktopCloudPairingCard(DevicesSettingsState state, SettingsChildren children)
     {
         var linked = state.DeviceLinkState == LinkState.Connected;
         var statusLabel = state.DeviceLinkState switch
@@ -189,6 +189,10 @@ internal static class SettingsGeneralAndDevicesView
                         .Key("settings:devices:toggle-manual-code")
                         .Small()
                         .Sends(new SettingsToggleManualPairing()),
+                    Button("Refresh devices", "refresh-cw")
+                        .Key("settings:devices:refresh")
+                        .Small()
+                        .Sends(new SettingsRefreshDevices()),
                     linked
                         ? DangerButton("Disconnect PC", "log-out")
                             .Key("settings:devices:disconnect")
@@ -197,15 +201,13 @@ internal static class SettingsGeneralAndDevicesView
                             .ToNode()
                         : null
                 ],
-                state.ShowManualPairingForm ? SettingsControls.PairDeviceFields(state) : null,
+                state.ShowManualPairingForm ? SettingsControls.PairDeviceForm(children, state) : null,
                 Divider("PC resource access"),
                 VStack(Space.Sm)[
-                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
-                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
-                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole,
-                        new TagPill("Person only", "accent", "shield-check")),
-                    SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering,
-                        new TagPill("Desktop only", "accent", "git-branch"))
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowWindowsFolderGateway, "Shared folders", state.AllowWindowsFolderGateway),
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConsole, "Interactive shell", state.AllowConsole, tag: "Person only"),
+                    SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowConnectedEngineering, "Self-improving engineering on this PC", state.AllowConnectedEngineering, tag: "Desktop only")
                 ]
             ]
         ];

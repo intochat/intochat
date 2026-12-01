@@ -143,22 +143,21 @@ public sealed record SettingsTeamSynced(
     string? RemovedAccount = null,
     string? TeamError = null) : Signal;
 
-// What this PC lends the brain (a device consent key of SettingsControls.DeviceToggleKeys), as the owner's own press: a command
-// to the screen ("."), which runs as their call, never a switch's Toggled (a reaction, which the device link refuses).
 // Reads the enrolled devices again as the owner's own press (a command to the devices screen). A refresh that runs inside a reaction
 // (a sub-screen navigation) is refused the list and keeps the rows it last read.
 [Signal("settings.refresh-devices")]
 public sealed record SettingsRefreshDevices : Signal;
 
+// What this PC lends the brain (a device consent key of SettingsControls.DeviceToggleKeys), as the owner's own press: the consent
+// switch carries this command (ToggleSwitchProps.OnChange), so its change runs on the screen in the same call with IsOn added, never
+// as a reaction to the switch's Toggled (which the device link refuses: a reaction is never the person in person).
 [Signal("settings.set-device-consent")]
-public sealed record SettingsSetDeviceConsent(string Key, bool On) : Signal;
+public sealed record SettingsSetDeviceConsent(string Key, bool IsOn) : Signal;
 
-// The manual pairing fields: each Enter is the owner's own command to the devices screen. Value is the typed text.
-[Signal("settings.set-pair-server")]
-public sealed record SettingsSetPairServer(string? Value = null) : Signal;
-
-[Signal("settings.pair-with-code")]
-public sealed record SettingsPairWithCode(string? Value = null) : Signal;
+// The manual pairing form's submit, as the owner's own press: the form carries this command (FormProps.OnSubmit), so its submit runs
+// on the devices screen in the same call with the typed values added.
+[Signal("settings.submit-pairing")]
+public sealed record SettingsSubmitPairing(IReadOnlyDictionary<string, string>? Values = null) : Signal;
 
 // Danger zone · Stop Ino. The first click arms a confirmation; Confirmed writes the owner's interrupt into the security posture,
 // with cancel-flows when CancelFlows (those flows stay cancelled after Resume).

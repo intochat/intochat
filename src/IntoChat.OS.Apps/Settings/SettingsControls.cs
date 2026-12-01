@@ -224,36 +224,35 @@ internal static class SettingsControls
             IsEnabled: !state.IsManaged(GitHubPat),
             AutomationName: "Connect GitHub repository"));
 
-    // Manual pairing: two fields whose Enter is the owner's own command to the devices screen ("."), so the device link sees the
-    // owner present. A form control's Submitted would reach the screen as a reaction, which the device link refuses.
-    public static Node PairDeviceFields(DevicesSettingsState state)
+    // Manual pairing: the server and the code, stacked with labels and a visible submit (Enter submits too). The form carries the
+    // devices screen's command, so a submit is the owner's own call to the screen (SettingsSubmitPairing), never a Submitted reaction.
+    public static Node PairDeviceForm(SettingsChildren children, DevicesSettingsState state)
     {
-        if (SettingsRules.IsManaged(state.Variables, PairDevice)) { return MutedText("Pairing is managed by your organization.").ToNode(); }
-        return VStack(Space.Sm)[
-            MutedText($"Cloud server: {state.CloudLinkUrl}").ToNode(),
-            new Field($"{PairDevice}:server", $"{PairDevice}/server", FieldKind.Text, "https://intochat.io",
-                OnSubmit: Sends(new SettingsSetPairServer()), AutomationName: "Cloud server URL"),
-            new Field($"{PairDevice}:code", $"{PairDevice}/code", FieldKind.Text, "ABCD-EFGH-JKMN",
-                OnSubmit: Sends(new SettingsPairWithCode()), AutomationName: "Enter pairing code")
-        ];
+        var managed = SettingsRules.IsManaged(state.Variables, PairDevice);
+        return children.Form(PairDevice, new FormProps(
+            [
+                new FormInput("server", "Cloud server URL", Value: state.CloudLinkUrl, Placeholder: "https://intochat.io", MaxLength: 256),
+                new FormInput("code", "Pairing code", Value: "", Placeholder: "ABCD-EFGH-JKMN", MaxLength: 64),
+            ],
+            "Link this PC",
+            IsEnabled: !managed,
+            AutomationName: "Enter pairing code",
+            OnSubmit: Sends(new SettingsSubmitPairing())));
     }
 
-    // A device consent row: what this PC lends the brain. Its button is the owner's own press, a command to the screen (".",
-    // SettingsSetDeviceConsent) that runs as their call: a switch's Toggled reaches its screen as a reaction, which the link refuses.
-    public static Node ConsentRow(IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, TagPill? tag = null)
+    // A device consent: what this PC lends the brain, as a setting row (label, tag, the switch at the trailing edge). The switch carries
+    // the screen's command (SettingsSetDeviceConsent), so a change is the owner's own call to the screen; the value drawn is the
+    // screen's (IsOn), so a refused change shows the server's value again.
+    public static Node ConsentRow(SettingsChildren children, IReadOnlyList<UserVariableEntry>? variables, string key, string label, bool isOn, string? tag = null)
     {
         var managed = SettingsRules.IsManaged(variables, key);
-        return HStack(Space.Sm)[
-            Text(managed ? $"{label} (managed)" : label),
-            tag,
-            FlexSpacer(),
-            StatusPill(isOn ? StatusKind.Done : StatusKind.Idle, isOn ? "On" : "Off"),
-            Button(isOn ? "Turn off" : "Turn on")
-                .Key($"settings:consent:{key}")
-                .Small()
-                .Disabled(managed)
-                .Sends(new SettingsSetDeviceConsent(key, !isOn))
-        ].ToNode();
+        var name = managed ? $"{label} (managed)" : label;
+        return SettingRow($"consent:{key}", name, control: children.ToggleSwitch(key, new ToggleSwitchProps(
+            "",
+            IsEnabled: !managed,
+            AutomationName: label,
+            IsOn: isOn,
+            OnChange: Sends(new SettingsSetDeviceConsent(key, isOn)))), tag: tag);
     }
 
     public static Node MunclyConnectForm(SettingsChildren children, ConnectionsSettingsState state)

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
@@ -50,6 +52,55 @@ void main() {
       },
     ]);
   });
+
+  testWidgets(
+    'a switch is disabled while its change is in flight and draws the server value after',
+    (tester) async {
+      final sent = <Map<String, dynamic>>[];
+      final answer = Completer<Map<String, dynamic>?>();
+      final ctx = NodeContext(
+        view: 'local/apps/settings/view',
+        generation: 1,
+        actNeuron: 'local/apps/settings',
+        childPath: 'devices/allow-console',
+        // A controlled switch: the parent owns the value and its change is the parent's command.
+        childProps: const {'label': '', 'isOn': false},
+        send: (event) {
+          sent.add(event.toJson());
+          return answer.future;
+        },
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: UiTheme.intochat(Brightness.light),
+          home: Scaffold(
+            body: NodeRenderer.render(
+              const ToggleSwitchViewNode(key: 'allow-console', isOn: false),
+              ctx,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(UiMixToggle));
+      await tester.pump();
+      expect(sent, hasLength(1));
+      // In flight: disabled, and still the server's value.
+      var toggle = tester.widget<UiMixToggle>(find.byType(UiMixToggle));
+      expect(toggle.enabled, isFalse);
+      expect(toggle.value, isFalse);
+      await tester.tap(find.byType(UiMixToggle));
+      await tester.pump();
+      expect(sent, hasLength(1));
+
+      // Refused (the server value did not change): enabled again, drawing the value it had.
+      answer.complete({'delivered': true});
+      await tester.pumpAndSettle();
+      toggle = tester.widget<UiMixToggle>(find.byType(UiMixToggle));
+      expect(toggle.enabled, isTrue);
+      expect(toggle.value, isFalse);
+    },
+  );
 
   testWidgets('a toggle switch with disabled props sends nothing', (
     tester,

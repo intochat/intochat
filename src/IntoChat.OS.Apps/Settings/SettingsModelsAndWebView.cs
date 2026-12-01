@@ -99,10 +99,7 @@ internal static class SettingsModelsAndWebView
                                 state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
                                 state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback")
                         ],
-                        SettingsControls.ConsentRow(state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox),
-                        !string.IsNullOrWhiteSpace(state.ComputeConsentNotice)
-                            ? Banner("Not changed", state.ComputeConsentNotice!, tone: "error")
-                            : null
+                        SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)
                     ]
                 ],
                 Card("Providers", "Local runtimes and cloud providers available to this brain")

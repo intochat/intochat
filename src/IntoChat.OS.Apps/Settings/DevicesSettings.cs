@@ -1,3 +1,4 @@
+using DigitalBrain.Rules;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Neurons;
@@ -135,9 +136,8 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
 
     [On] public Task OnSync(SettingsSubScreenSync _) => Sync();
     [On] public Task OnRefreshDevices(SettingsRefreshDevices _) => Report(Sync());
-    [On] public Task OnSetDeviceConsent(SettingsSetDeviceConsent request) => SetDeviceConsent(request);
-    [On] public Task OnSetPairServer(SettingsSetPairServer request) => Show(State with { CloudLinkUrl = Blank(request.Value) ?? State.CloudLinkUrl });
-    [On] public Task OnPairWithCode(SettingsPairWithCode request) => Report(PairDevice(new SettingsPairDevice(State.CloudLinkUrl, Blank(request.Value))));
+    [On] public Task OnSetDeviceConsent(SettingsSetDeviceConsent request) => Report(SetDeviceConsent(request));
+    [On] public Task OnSubmitPairing(SettingsSubmitPairing request) => Report(PairDevice(new SettingsPairDevice(Value(request.Values, "server"), Value(request.Values, "code"))));
     [On] public Task OnLaunchBrowserPairing(SettingsLaunchBrowserPairing request) => Report(LaunchBrowserPairing(request));
     [On] public Task OnToggleManualPairing(SettingsToggleManualPairing _) => Report(ToggleManualPairing());
     [On] public Task OnPairDevice(SettingsPairDevice request) => Report(PairDevice(request));
@@ -372,9 +372,10 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
         }
     }
 
-    // What this PC lends the brain, as the owner's own press (a command to this screen, so their call): the device link decides
-    // first, and only a change it accepted is kept here and in the variable. A refusal is shown, never only logged.
-    private async Task SetDeviceConsent(SettingsSetDeviceConsent request)
+    // What this PC lends the brain, as the owner's own press (the switch's command to this screen, so their call): the device link
+    // decides first, and only a change it accepted is kept here and in the variable. A refusal is Settings' rejection banner, and the
+    // switch draws the value it had.
+    private async Task<SettingsActionResult> SetDeviceConsent(SettingsSetDeviceConsent request)
     {
         ArgumentNullException.ThrowIfNull(request);
         bool? current = request.Key switch
@@ -385,9 +386,9 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             SettingsControls.AllowConnectedEngineering => State.AllowConnectedEngineering,
             _ => null,
         };
-        if (current is null || current == request.On || SettingsRules.IsManaged(State.Variables, request.Key)) { return; }
+        if (current is null || current == request.IsOn || SettingsRules.IsManaged(State.Variables, request.Key)) { return new SettingsActionResult("Devices"); }
 
-        var on = request.On;
+        var on = request.IsOn;
         Func<IDeviceLink, Task> change = request.Key switch
         {
             SettingsControls.AllowClientCodeSandbox => link => link.SetAllowClientCodeSandbox(on),
@@ -395,7 +396,7 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             SettingsControls.AllowConsole => link => link.SetAllowConsole(on),
             _ => link => link.SetAllowConnectedEngineering(on),
         };
-        if (!await TryCallDeviceLinkAsync(change)) { return; }
+        if (await TryCallDeviceLinkAsync(change) is { } refused) { return SettingsActionResult.Refused(refused); }
 
         try { await UserSettings.SetVariable($"settings.toggle.{request.Key}", on ? "true" : "false"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping device consent persistence."); }
@@ -414,13 +415,20 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
             case SettingsControls.AllowConsole: ClientResourceConsent?.SetAllowConsole(on); break;
             default: ClientEngineeringConsent?.SetAllowConnectedEngineering(on); break;
         }
-        await Show(next with { DevicePairingFeedback = null, DevicePairingFeedbackIsError = false });
+        await Show(next);
+        return new SettingsActionResult("Devices");
     }
 
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string? Value(IReadOnlyDictionary<string, string>? values, string field)
+        => values is not null && values.TryGetValue(field, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+
+    private SettingsChildren ChildBuilders => new(
+        Child<IToggleSwitchControl, ToggleSwitchProps>,
+        Child<IComboBoxControl, ComboBoxProps>,
+        Child<IFormControl, FormProps>);
 
     protected override Node Render(DevicesSettingsState state)
-        => SettingsGeneralAndDevicesView.RenderDevicesSection(state);
+        => SettingsGeneralAndDevicesView.RenderDevicesSection(state, ChildBuilders);
 
     private async Task<DevicesSettingsState> RefreshProjectionAsync(DevicesSettingsState current)
     {
@@ -488,26 +496,28 @@ public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsSta
         return next;
     }
 
-    // The device link's answer: true when it took the change, or when this host has no link to ask (a minimal host). A refusal is the
-    // person's to see: it is shown on this screen and logged as a warning, never only at Debug.
-    private async Task<bool> TryCallDeviceLinkAsync(Func<IDeviceLink, Task> action)
+    // The device link's refusal, or null when it took the change or this host has no link to ask (a minimal host). A refusal is the
+    // person's to see (Settings' rejection banner) and is logged as a warning, never only at Debug.
+    private async Task<Rejected?> TryCallDeviceLinkAsync(Func<IDeviceLink, Task> action)
     {
-        if (DeviceLink is not { } link) { return true; }
+        if (DeviceLink is not { } link) { return null; }
         try
         {
             await action(link);
-            return true;
+            return null;
         }
         catch (UnauthorizedAccessException refused)
         {
             Log.LogWarning(refused, "The device link refused a change from Settings.");
-            await Show(State with { DevicePairingFeedback = ConsentRefused, DevicePairingFeedbackIsError = true });
-            return false;
+            return ConsentRefusal;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping IDeviceLink call in minimal host."); return true; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping IDeviceLink call in minimal host."); return null; }
     }
 
     internal const string ConsentRefused = "Only the brain's owner, signed in on this PC, can change what this PC lends the brain.";
+
+    // The rejection a refused consent change is: Settings draws it as its warning banner above the section.
+    internal static Rejected ConsentRefusal => new("settings.set-device-consent", ["device-link.owner-only"], [ConsentRefused]);
 
     private bool ResolveIsCloudTopology()
     {

@@ -168,27 +168,17 @@ Widget renderSettingRow(SettingRowNode node, NodeContext ctx) {
           leading: icon == null
               ? null
               : Icon(icon, size: 16, color: c.textMuted),
-          control: _rowControl(node, inner, tag),
+          // The tag is a word about the setting, so it sits right after the label; the control keeps the trailing edge.
+          labelTrailing: tag == null || tag.isEmpty ? null : UiTag(tag),
+          control: node.control == null
+              ? null
+              : NodeRenderer.render(node.control!, inner),
           below: node.below == null
               ? null
               : NodeRenderer.render(node.below!, inner),
         ),
       );
     },
-  );
-}
-
-Widget? _rowControl(SettingRowNode node, NodeContext ctx, String? tag) {
-  final control = node.control == null
-      ? null
-      : NodeRenderer.render(node.control!, ctx);
-  if (tag == null || tag.isEmpty) return control;
-  return Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      UiTag(tag),
-      if (control != null) ...[const SizedBox(width: 12), control],
-    ],
   );
 }
 

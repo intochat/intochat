@@ -1501,12 +1501,14 @@ final class FormProps {
     required this.automationName,
     required this.fields,
     required this.submitLabel,
+    required this.onSubmit,
   });
 
   final bool isEnabled;
   final String? automationName;
   final List<FormInput> fields;
   final String submitLabel;
+  final Command? onSubmit;
 
   factory FormProps.fromJson(Map<String, dynamic> json) => FormProps(
     isEnabled: _bool(json['isEnabled'], true),
@@ -1515,6 +1517,9 @@ final class FormProps {
       for (final item in _list(json['fields'])) FormInput.fromJson(_map(item)),
     ],
     submitLabel: _string(json['submitLabel'], 'Submit'),
+    onSubmit: json['onSubmit'] is Map
+        ? Command.fromJson(_map(json['onSubmit']))
+        : null,
   );
 }
 
@@ -3021,6 +3026,7 @@ final class ToggleSwitchProps {
     required this.onContent,
     required this.offContent,
     required this.isOn,
+    required this.onChange,
   });
 
   final bool isEnabled;
@@ -3029,6 +3035,7 @@ final class ToggleSwitchProps {
   final String? onContent;
   final String? offContent;
   final bool? isOn;
+  final Command? onChange;
 
   factory ToggleSwitchProps.fromJson(Map<String, dynamic> json) =>
       ToggleSwitchProps(
@@ -3038,6 +3045,9 @@ final class ToggleSwitchProps {
         onContent: _stringOrNull(json['onContent']),
         offContent: _stringOrNull(json['offContent']),
         isOn: _boolOrNull(json['isOn']),
+        onChange: json['onChange'] is Map
+            ? Command.fromJson(_map(json['onChange']))
+            : null,
       );
 }
 

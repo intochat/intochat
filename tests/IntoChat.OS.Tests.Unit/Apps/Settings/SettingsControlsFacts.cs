@@ -43,21 +43,15 @@ public sealed class SettingsControlsFacts
         await settings.OS.Idle();
     }
 
-    // The refusal the devices screens show, as it appears in a view's JSON (the apostrophe is escaped there).
-    private static readonly string Refusal = DevicesSettings.ConsentRefused[(DevicesSettings.ConsentRefused.IndexOf("'s", StringComparison.Ordinal) + 3)..];
+    // A consent row's switch: the value the screen draws on it (a controlled switch), and the command its change is.
+    private static JsonElement ConsentSwitch(JsonElement view, string key)
+        => Slots(view).Single(node => node.GetProperty("neuronUri").GetString()!.EndsWith("/" + key, StringComparison.Ordinal)).GetProperty("props");
 
-    // A consent row's button: its label says what a press does ("Turn off" while on).
-    private static bool ConsentIsOn(JsonElement view, string key)
-    {
-        static IEnumerable<JsonElement> All(JsonElement json) => json.ValueKind switch
-        {
-            JsonValueKind.Object => new[] { json }.Concat(json.EnumerateObject().SelectMany(property => All(property.Value))),
-            JsonValueKind.Array => json.EnumerateArray().SelectMany(All),
-            _ => [],
-        };
-        var button = All(view).Single(node => node.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == $"settings:consent:{key}");
-        return button.GetProperty("label").GetString() == "Turn off";
-    }
+    private static bool ConsentIsOn(JsonElement view, string key) => ConsentSwitch(view, key).GetProperty("isOn").GetBoolean();
+
+    // Settings' rejection banner (above the section) carries a refused consent change.
+    private static bool ShowsConsentRefusal(InstalledApp<SettingsApp> settings)
+        => settings.App.LastRejection is { } rejected && rejected.Messages.Contains(DevicesSettings.ConsentRefused);
 
     // Who owns the install's home brain, as Settings reads it (IBrainOwners): this account, for every brain.
     private sealed class InstallOwner(string account) : IntoChat.OS.Modules.Apps.IBrainOwners
@@ -614,10 +608,14 @@ public sealed class SettingsControlsFacts
             var settings = await Settings(os, "general", "devices");
             var sandbox = ClientComputeConsentPolicy.DefaultAllowClientCodeSandboxForCurrentPlatform();
 
-            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, !sandbox));
-            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowWindowsFolderGatewayToggleKey, true));
-            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConsoleToggleKey, true));
-            await Send(settings, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey, true));
+            // The shell sends a switch's change to the switch (SetChecked); the devices screen answers it itself, in the same call,
+            // because the switch carries the screen's command (ToggleSwitchProps.OnChange).
+            var view0 = await settings.ReadChildViewAsync("devices", Brain);
+            Assert.Equal("settings.set-device-consent", ConsentSwitch(view0.View, ClientComputeConsentPolicy.AllowConsoleToggleKey).GetProperty("onChange").GetProperty("signal").GetString());
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(!sandbox));
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.AllowWindowsFolderGatewayToggleKey}", new SetChecked(true));
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.AllowConsoleToggleKey}", new SetChecked(true));
+            await Send(settings, $"devices/{ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey}", new SetChecked(true));
 
             Assert.Equal([!sandbox], RecordingDeviceLink.Calls);
             Assert.Equal([true], RecordingDeviceLink.FolderCalls);
@@ -625,13 +623,14 @@ public sealed class SettingsControlsFacts
             Assert.Equal([true], RecordingDeviceLink.EngineeringCalls);
             var view = await settings.ReadChildViewAsync("devices", Brain);
             Assert.True(ConsentIsOn(view.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
-            Assert.DoesNotContain(Refusal, view.View.GetRawText(), StringComparison.Ordinal);
+            Assert.False(ShowsConsentRefusal(settings));
         }
         finally { RecordingDeviceLink.Reset(); }
     }
 
-    // #698 F-1: a member the brain was shared with, or a delegated caller, pressing the same button is refused by the link; the screen
-    // keeps the old value and says so (a banner), instead of logging it at Debug. A Toggled alone (a reaction) changes nothing.
+    // #698 F-1: a member the brain was shared with, or a delegated caller, flipping the same switch is refused by the link; the switch
+    // draws the old value again and Settings shows its rejection banner, instead of logging it at Debug. A Toggled alone (a reaction)
+    // changes nothing.
     [Fact]
     public async Task AMemberOrADelegatedCallerIsRefusedAndShownTheRefusal()
     {
@@ -649,12 +648,12 @@ public sealed class SettingsControlsFacts
 
             foreach (var caller in refused)
             {
-                await SendAs(settings, caller, "devices", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.AllowConsoleToggleKey, true));
+                await SendAs(settings, caller, $"devices/{ClientComputeConsentPolicy.AllowConsoleToggleKey}", new SetChecked(true));
+                Assert.True(ShowsConsentRefusal(settings));
             }
             Assert.Empty(RecordingDeviceLink.ConsoleCalls);
             var devices = await settings.ReadChildViewAsync("devices", Brain);
             Assert.False(ConsentIsOn(devices.View, ClientComputeConsentPolicy.AllowConsoleToggleKey));
-            Assert.Contains(Refusal, devices.View.GetRawText(), StringComparison.Ordinal);
 
             // No screen reacts to a switch's Toggled any more: a Toggled delivered alone is not a consent change.
             await Assert.ThrowsAnyAsync<ArgumentException>(() => Send(settings, "devices", new Toggled(true)));
@@ -663,12 +662,12 @@ public sealed class SettingsControlsFacts
             await settings.Request("navigate", new SettingsNavigate("models"));
             foreach (var caller in refused)
             {
-                await SendAs(settings, caller, "models", new SettingsSetDeviceConsent(ClientComputeConsentPolicy.SettingsToggleKey, !sandbox));
+                await SendAs(settings, caller, $"models/{ClientComputeConsentPolicy.SettingsToggleKey}", new SetChecked(!sandbox));
+                Assert.True(ShowsConsentRefusal(settings));
             }
             Assert.Empty(RecordingDeviceLink.Calls);
             var models = await settings.ReadChildViewAsync("models", Brain);
             Assert.Equal(sandbox, ConsentIsOn(models.View, ClientComputeConsentPolicy.SettingsToggleKey));
-            Assert.Contains(Refusal, models.View.GetRawText(), StringComparison.Ordinal);
         }
         finally { RecordingDeviceLink.Reset(); }
     }

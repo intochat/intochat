@@ -42,8 +42,7 @@ public sealed record ModelsBillingSettingsState(
     bool ComputeBudgetExceeded = false,
     string ComputeRowsSummary = "0 model(s) metered",
     IReadOnlyDictionary<string, bool>? SecretStatuses = null,
-    IReadOnlyList<UserVariableEntry>? Variables = null,
-    string? ComputeConsentNotice = null)
+    IReadOnlyList<UserVariableEntry>? Variables = null)
 {
     public ModelsBillingSettingsState()
         : this(
@@ -203,7 +202,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
     [On] public Task OnNavigate(SettingsNavigate nav) => Publish(new SettingsSubScreenNavRequested(nav.Section, nav.SubPage, nav.Sheet));
     [On] public Task OnGoBack(SettingsGoBack _) => Publish(new SettingsSubScreenNavRequested(GoBack: true));
     [On] public Task OnSetBudget(SettingsSetBudget req) => Report(SetBudget(req));
-    [On] public Task OnSetDeviceConsent(SettingsSetDeviceConsent req) => SetClientCodeSandboxAsync(req);
+    [On] public Task OnSetDeviceConsent(SettingsSetDeviceConsent req) => Report(SetClientCodeSandboxAsync(req));
 
     // Settings hears every action's outcome: it shows the status, or the rejection banner and the Rejected an operation caller reads.
     private async Task Report(Task<SettingsActionResult> action) => await Publish((await action).ToOutcome());
@@ -229,34 +228,35 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         return new SettingsActionResult($"Updated monthly compute cap to {next.ComputeBudgetUsd}.", NavigateSection: "billing");
     }
 
-    // Run code on this PC, as the owner's own press (a command to this screen, so their call): the device link decides first; only a
-    // change it accepted is kept in the consent store and the variable. A refusal is shown on this screen, never only logged.
-    private async Task SetClientCodeSandboxAsync(SettingsSetDeviceConsent request)
+    // Run code on this PC, as the owner's own press (the switch's command to this screen, so their call): the device link decides
+    // first; only a change it accepted is kept in the consent store and the variable. A refusal is Settings' rejection banner, and the
+    // switch draws the value it had.
+    private async Task<SettingsActionResult> SetClientCodeSandboxAsync(SettingsSetDeviceConsent request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!string.Equals(request.Key, SettingsControls.AllowClientCodeSandbox, StringComparison.Ordinal) || State.AllowClientCodeSandbox == request.On
+        if (!string.Equals(request.Key, SettingsControls.AllowClientCodeSandbox, StringComparison.Ordinal) || State.AllowClientCodeSandbox == request.IsOn
             || SettingsRules.IsManaged(State.Variables, request.Key))
         {
-            return;
+            return new SettingsActionResult("Settings · models");
         }
 
         if (DeviceLink is { } link)
         {
-            try { await link.SetAllowClientCodeSandbox(request.On); }
+            try { await link.SetAllowClientCodeSandbox(request.IsOn); }
             catch (UnauthorizedAccessException refused)
             {
                 Log.LogWarning(refused, "The device link refused a change from Settings.");
-                await Show(State with { ComputeConsentNotice = DevicesSettings.ConsentRefused });
-                return;
+                return SettingsActionResult.Refused(DevicesSettings.ConsentRefusal);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping IDeviceLink call in minimal host."); }
         }
 
-        try { await UserSettings.SetVariable(ClientComputeConsentPolicy.SettingsVariableKey, request.On ? "true" : "false"); }
+        try { await UserSettings.SetVariable(ClientComputeConsentPolicy.SettingsVariableKey, request.IsOn ? "true" : "false"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping compute toggle persistence."); }
 
-        ClientComputeConsent?.Set(request.On);
-        await Show(State with { AllowClientCodeSandbox = request.On, ComputeConsentNotice = null });
+        ClientComputeConsent?.Set(request.IsOn);
+        await Show(State with { AllowClientCodeSandbox = request.IsOn });
+        return new SettingsActionResult("Settings · models");
     }
 
     [On]

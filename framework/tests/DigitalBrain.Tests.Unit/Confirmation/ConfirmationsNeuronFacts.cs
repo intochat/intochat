@@ -62,6 +62,11 @@ public sealed class ConfirmationsNeuronFacts
             edge.VerifiedRemotePerson("alice", "acc-1", brain),
             edge.Person("alice", "acc-1", brain),
             TestCallers.Stand(edge.Person("alice", "acc-1", new BrainId("b2")), DigitalBrain.Access.Standing.Owner),
+            // An owner-standing person inside a model conversation (an agent's turn; MCP stamps "mcp") would let an agent self-approve.
+            TestCallers.Stand(edge.Person("alice", "acc-1", brain, "conv-1"), DigitalBrain.Access.Standing.Owner),
+            TestCallers.Stand(edge.Person("alice", "acc-1", brain, "mcp"), DigitalBrain.Access.Standing.Owner),
+            // An app principal stood as the owner is still an app.
+            TestCallers.Stand(edge.Person(DigitalBrain.Capabilities.AppPrincipal.Id("b1/apps/notes"), "acc-1", brain), DigitalBrain.Access.Standing.Owner),
         ];
         foreach (var caller in refused)
         {
@@ -72,8 +77,8 @@ public sealed class ConfirmationsNeuronFacts
         context.Caller = owner;
         Assert.Null(await neuron.Outcome("cf-owner"));
 
-        // An agent acting for the owner may answer only to deny: it never approves.
-        context.Caller = edge.Agent(new DigitalBrain.Access.Actor.Person("alice", "acc-1"), brain);
+        // An agent acting for the owner (as MCP stamps it, in its "mcp" conversation) may answer only to deny: it never approves.
+        context.Caller = TestCallers.Stand(edge.Agent(new DigitalBrain.Access.Actor.Person("alice", "acc-1"), brain, "mcp"), DigitalBrain.Access.Standing.Owner);
         await neuron.Resolve("cf-owner", approve: true);
         context.Caller = owner;
         Assert.Equal(ConfirmationOutcome.Denied, (await neuron.Outcome("cf-owner"))!.Outcome);
