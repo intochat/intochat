@@ -1,5 +1,5 @@
-using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+﻿using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Host.Webhooks;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -73,7 +73,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
     public IOptions<McpModuleOptions>? McpOptions { get; }
     public IConfiguration? Configuration { get; }
     public TunnelSwitch? TunnelSwitch { get; }
-    public IIdentityClient? Identity { get; }
+    public IBrainOwners? Owners { get; }
 
     public ConnectionsSettings() : this(null, null, null, null, null, null, null, null, null) { }
 
@@ -87,7 +87,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         IOptions<McpModuleOptions>? mcpOptions = null,
         IConfiguration? configuration = null,
         TunnelSwitch? tunnelSwitch = null,
-        IIdentityClient? identity = null)
+        IBrainOwners? owners = null)
     {
         SecretVaultPort = secretVaultPort;
         OAuthDeviceFlow = oauthDeviceFlow;
@@ -97,7 +97,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         McpOptions = mcpOptions;
         Configuration = configuration;
         TunnelSwitch = tunnelSwitch;
-        Identity = identity;
+        Owners = owners;
     }
 
     private static readonly SettingsConnectorOffer[] DefaultConnectorOffers =
@@ -128,8 +128,8 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         await FollowChild<IToggleSwitchControl, Toggled>(SettingsControls.WebhooksTunnel);
     }
 
-    // The webhooks tunnel switch is machine-wide: only on a machine that can run one, only for the install's owner (the verified
-    // owner of its home brain, read from the directory), and refused when configuration or the brain admin fixes it.
+    // The webhooks tunnel switch is machine-wide: only on a machine that can run one, only for the install's owner in person
+    // (WebhooksTunnelOwner), and refused when configuration or the brain admin fixes it.
     [On]
     public async Task OnToggled(Toggled toggled)
     {
@@ -146,20 +146,8 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         await Show(State with { WebhooksTunnelOn = tunnel.IsOn, WebhooksTunnelOwner = true });
     }
 
-    private async Task<bool> CallerOwnsMachineAsync()
-    {
-        if (Identity is not { } identity || Context.Caller?.For is not { } person) { return false; }
-        try
-        {
-            var owner = await BrainOwners.VerifiedOwnerAsync(identity, IntoChatOSNames.DefaultOwnerBrainId);
-            return owner is not null && owner.OwnerPrincipalId == person.Principal && owner.AccountId == person.Account;
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            Log.LogDebug(error, "The install owner could not be read; the tunnel switch stays read-only.");
-            return false;
-        }
-    }
+    private Task<bool> CallerOwnsMachineAsync()
+        => WebhooksTunnelOwner.IsOwner(Context.Caller, new BrainId(IntoChatOSNames.DefaultOwnerBrainId), Owners, Log);
 
     public Task<ConnectionsSettingsState> ReadState() => Task.FromResult(State);
 

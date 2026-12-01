@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -31,39 +31,12 @@ public sealed class SettingsControlsFacts
     private static async Task Send(InstalledApp<SettingsApp> settings, string targetPath, Signal command)
         => await settings.SendChildCommandAsync(targetPath, command, Brain);
 
-    // The directory as Settings reads it for the install's owner: the home brain is owned by this principal, whose Owner
-    // membership agrees. Every other identity call is outside these facts.
-    private class InstallOwner : System.Reflection.DispatchProxy
+    // Who owns the install's home brain, as Settings reads it (IBrainOwners): this account, for every brain.
+    private sealed class InstallOwner(string account) : IntoChat.OS.Modules.Apps.IBrainOwners
     {
-        private string _principal = "";
+        public static IntoChat.OS.Modules.Apps.IBrainOwners Is(string account) => new InstallOwner(account);
 
-        public static IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient Is(string principal)
-        {
-            var proxy = Create<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient, InstallOwner>();
-            ((InstallOwner)(object)proxy)._principal = principal;
-            return proxy;
-        }
-
-        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => method?.Name switch
-        {
-            "OwnerOfBrain" => Task.FromResult<DigitalBrain.Capabilities.Identity.Account?>(new DigitalBrain.Capabilities.Identity.Account
-            {
-                AccountId = _principal,
-                OwnerPrincipalId = _principal,
-                Name = _principal,
-                CreatedAt = DateTimeOffset.UnixEpoch,
-            }),
-            "Membership" => Task.FromResult<DigitalBrain.Capabilities.Identity.Member?>(new DigitalBrain.Capabilities.Identity.Member
-            {
-                PrincipalId = _principal,
-                AccountId = _principal,
-                BrainId = (string)args![0]!,
-                Role = DigitalBrain.Capabilities.Identity.MemberRole.Owner,
-                DisplayName = _principal,
-                JoinedAt = DateTimeOffset.UnixEpoch,
-            }),
-            _ => throw new NotSupportedException(method?.Name),
-        };
+        public Task<string?> OwnerAccount(BrainId brain, CancellationToken cancellationToken = default) => Task.FromResult<string?>(account);
     }
 
     private static async Task<UserSettingsState> ReadUserSettingsAsync(TestOS os)

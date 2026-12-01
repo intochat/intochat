@@ -71,6 +71,8 @@ public sealed class AuthorityShadowFacts
         "standing is proven only by the edge's membership decision: a person minted without it (an edge outside the brain route groups, a relayed or bootstrap person) stands at None";
     private const string InsideWithoutSender =
         "a call that reached the check inside the cluster without a kernel hop from the neuron it names (a resolver proxy, a direct grain call) is not the person in person; the old checks read a missing or earlier Via as direct";
+    private const string ConnectionsPageNotDeclared =
+        "the tunnel switch lives on settings.connections, which the old check lists as an owner screen; it is not a declared [OwnerSurface] yet, so the predicate sees a delegated hop";
     private const string RemoteRelayUnproven =
         "the cross-cloud relay edge does not prove standing yet (VerifiedRemotePerson stands at None); the old check trusts the verified handshake";
 
@@ -87,6 +89,7 @@ public sealed class AuthorityShadowFacts
         {
             ["owner direct"] = owner,
             ["owner via app.settings"] = TestCallers.Hop(owner, At("app.settings"), typeof(SettingsApp)),
+            ["owner via settings.connections"] = TestCallers.Hop(owner, At("settings.connections"), typeof(ConnectionsSettings)),
             ["owner via settings.general"] = TestCallers.Hop(owner, At("settings.general"), typeof(GeneralAppearanceSettings)),
             ["owner via app.ino"] = TestCallers.Hop(owner, At("app.ino"), typeof(InoApp)),
             ["owner via app.files"] = throughFiles,
@@ -195,6 +198,36 @@ public sealed class AuthorityShadowFacts
         new("friend-relay", "cli, owner's live session", false, false, null),
         new("friend-relay", "unattended run (scheduler)", false, false, null),
 
+        // WebhooksTunnelOwner.IsOwner (the machine-wide tunnel switch): a person whose account owns the install's home brain, directly
+        // or through an owner screen; an agent or app acting for the owner is refused.
+        new("webhooks-tunnel", "owner direct", true, true, null),
+        new("webhooks-tunnel", "owner via app.settings", true, true, null),
+        new("webhooks-tunnel", "owner via settings.connections", true, false, ConnectionsPageNotDeclared),
+        new("webhooks-tunnel", "owner via settings.general", true, true, null),
+        new("webhooks-tunnel", "owner via app.ino", true, true, null),
+        new("webhooks-tunnel", "owner via app.files", true, true, null),
+        new("webhooks-tunnel", "owner via a plain neuron", false, false, null),
+        new("webhooks-tunnel", "member direct", false, false, null),
+        new("webhooks-tunnel", "member via app.settings", false, false, null),
+        new("webhooks-tunnel", "agent for the owner", false, false, null),
+        new("webhooks-tunnel", "agent for the owner via app.ino", false, false, null),
+        new("webhooks-tunnel", "app for the owner", false, false, null),
+        new("webhooks-tunnel", "foreign person", false, false, null),
+        new("webhooks-tunnel", "delegated engineer flow", false, false, null),
+        new("webhooks-tunnel", "delegated connected engineering", false, false, null),
+        new("webhooks-tunnel", "delegated code block", false, false, null),
+        new("webhooks-tunnel", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
+        new("webhooks-tunnel", "cli, member's session", false, false, null),
+        new("webhooks-tunnel", "script app, owner's session", false, false, null),
+        new("webhooks-tunnel", "unattended run (scheduler)", false, false, null),
+        new("webhooks-tunnel", "module", false, false, null),
+        new("webhooks-tunnel", "owner person without the edge's decision", true, false, StandingOnlyFromDecide),
+        new("webhooks-tunnel", "owner relayed inside without a neuron", true, false, StandingOnlyFromDecide),
+        new("webhooks-tunnel", "owner direct, sent on inside without a hop", true, false, InsideWithoutSender),
+        new("webhooks-tunnel", "owner via app.settings, then sent on by another neuron without a hop", true, false, InsideWithoutSender),
+        new("webhooks-tunnel", "guest on its own brain", false, false, null),
+        new("webhooks-tunnel", "owner of another brain, in it", false, false, null),
+
         // BrainDirectory.OwnedBy (members and grants): old rule is a Direct person whose principal is the Owner member's.
         new("directory", "owner direct", true, true, null),
         new("directory", "owner via app.settings", false, true, SurfaceIsPresence),
@@ -240,7 +273,7 @@ public sealed class AuthorityShadowFacts
     {
         var reasons = Table.Select(r => r.Reason).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(
-            new[] { UnionOfSurfaces, CliIsAnOwnerSurface, SurfaceIsPresence, StandingOnlyFromDecide, InsideWithoutSender, RemoteRelayUnproven }.Order(StringComparer.Ordinal),
+            new[] { UnionOfSurfaces, CliIsAnOwnerSurface, SurfaceIsPresence, StandingOnlyFromDecide, InsideWithoutSender, RemoteRelayUnproven, ConnectionsPageNotDeclared }.Order(StringComparer.Ordinal),
             reasons);
     }
 
@@ -253,6 +286,8 @@ public sealed class AuthorityShadowFacts
                 return (await PersonActs.Admits(caller, owners) is not null, caller.IsOwnerAct(OwnerActs.Share));
             case "interrupt":
                 return (await InterruptByOwner.IsOwner(caller, Brain, owners), InterruptByOwner.Shadow(caller, Brain));
+            case "webhooks-tunnel":
+                return (await WebhooksTunnelOwner.IsOwner(caller, Brain, owners), WebhooksTunnelOwner.Shadow(caller, Brain));
             case "friend-relay":
                 bool admitted;
                 try
