@@ -1,4 +1,3 @@
-using System.Buffers.Text;
 using System.Globalization;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
@@ -66,30 +65,22 @@ public sealed record CliProof(CliProofKind Kind, string Value)
         return DiscoverLocalPresence(environment);
     }
 
+    // The presence file the local kernel or Desktop wrote, found by the same settings (read here as environment variables) the
+    // kernel uses, with INTOCHAT_HOME as the CLI's own name for the home. The profile comes from the same environment ("" when
+    // unset), so a command never reaches past the environment it was handed.
     private static CliProof? DiscoverLocalPresence(Func<string, string?> environment)
     {
-        var path = ResolvePresencePath(environment);
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { return null; }
+        var (path, _) = PresenceFile.Locate(
+            key => environment(key.Replace(":", "__", StringComparison.Ordinal)) ?? (key == PresenceFile.HomeKey ? environment("INTOCHAT_HOME") : null),
+            environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME") ?? "");
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length == 0) { return null; }
-            return new CliProof(CliProofKind.Presence, Base64Url.EncodeToString(bytes));
+            return PresenceFile.ReadToken(path) is { } token ? new CliProof(CliProofKind.Presence, token) : null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return null;
         }
-    }
-
-    private static string? ResolvePresencePath(Func<string, string?> environment)
-    {
-        if (environment("INTOCHAT_HOME") is { Length: > 0 } home)
-        {
-            return Path.Combine(home, "run", "presence");
-        }
-        var userHome = environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME");
-        return string.IsNullOrWhiteSpace(userHome) ? null : Path.Combine(userHome, ".intochat", "run", "presence");
     }
 
     // The request headers that carry this proof, by name and value.

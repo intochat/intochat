@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using DigitalBrain.Runtime.Orleans;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using static IntoChat.OS.Modules.Identity.Contracts.Accounts.PresenceProof;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -39,8 +40,8 @@ public sealed class PresenceProofValidator : IPresenceProof
     private readonly string? _canonicalToken;
     private readonly byte[] _cookieHmacUtf8;
 
-    public PresenceProofValidator(IConfiguration? configuration = null, RuntimeOptions? runtimeOptions = null)
-        : this(LoadMaterial(configuration, runtimeOptions))
+    public PresenceProofValidator(IConfiguration? configuration = null)
+        : this(LoadMaterial(configuration))
     {
     }
 
@@ -175,7 +176,7 @@ public sealed class PresenceProofValidator : IPresenceProof
         return Base64Url.EncodeToString(mac);
     }
 
-    private static (byte[] SecretHash, string? CanonicalToken) LoadMaterial(IConfiguration? configuration, RuntimeOptions? runtimeOptions)
+    private static (byte[] SecretHash, string? CanonicalToken) LoadMaterial(IConfiguration? configuration)
     {
         var configuredHash = configuration?[TokenHashConfigurationKey];
         if (!string.IsNullOrWhiteSpace(configuredHash))
@@ -195,21 +196,16 @@ public sealed class PresenceProofValidator : IPresenceProof
             return ParseTextMaterial(configured);
         }
 
-        var (filePath, hasExplicitLocation) = ResolvePresenceFilePath(configuration, runtimeOptions);
-        if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+        var (filePath, configuredLocation) = PresenceFile.Locate(key => configuration?[key]);
+        if (PresenceFile.ReadToken(filePath) is { } fileToken)
         {
-            var rawBytes = File.ReadAllBytes(filePath);
-            if (rawBytes.Length > 0)
-            {
-                return ParseFileMaterial(rawBytes);
-            }
+            return ParseTextMaterial(fileToken);
         }
 
         var generated = RandomNumberGenerator.GetBytes(SecretByteCount);
-        if (hasExplicitLocation && !string.IsNullOrWhiteSpace(filePath))
+        if (configuredLocation && !string.IsNullOrWhiteSpace(filePath))
         {
-            var writtenBytes = WriteOrLoadOwnerOnlyPresenceFile(filePath, generated);
-            return ParseFileMaterial(writtenBytes);
+            return ParseTextMaterial(PresenceFile.TokenOf(WriteOrLoadOwnerOnlyPresenceFile(filePath, generated)));
         }
 
         return (SHA256.HashData(generated), Base64Url.EncodeToString(generated));
@@ -311,54 +307,6 @@ public sealed class PresenceProofValidator : IPresenceProof
         new FileInfo(filePath).SetAccessControl(security);
     }
 
-    private static (string? Path, bool ExplicitLocation) ResolvePresenceFilePath(IConfiguration? configuration, RuntimeOptions? runtimeOptions)
-    {
-        var invalidChars = Path.GetInvalidPathChars();
-        if (configuration is not null)
-        {
-            var explicitFile = configuration[TokenFileConfigurationKey];
-            if (!string.IsNullOrWhiteSpace(explicitFile) && explicitFile.IndexOfAny(invalidChars) < 0)
-            {
-                return (explicitFile, true);
-            }
-
-            var options = runtimeOptions ?? DefaultRuntimeOptions;
-            var homeRoot = configuration[options.HomeKey];
-            if (!string.IsNullOrWhiteSpace(homeRoot) && homeRoot.IndexOfAny(invalidChars) < 0)
-            {
-                return (Path.Combine(homeRoot, "run", "presence"), true);
-            }
-        }
-
-        var userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return string.IsNullOrWhiteSpace(userHome) || userHome.IndexOfAny(invalidChars) >= 0
-            ? (null, false)
-            : (Path.Combine(userHome, ".intochat", "run", "presence"), false);
-    }
-
-    private static (byte[] SecretHash, string? CanonicalToken) ParseFileMaterial(byte[] rawBytes)
-    {
-        // Exact 32 raw bytes written directly to ~/.intochat/run/presence
-        if (rawBytes.Length == SecretByteCount && !IsAllPrintableAscii(rawBytes))
-        {
-            return (SHA256.HashData(rawBytes), Base64Url.EncodeToString(rawBytes));
-        }
-
-        var text = Encoding.UTF8.GetString(rawBytes).Trim();
-        if (text.Length > 0 && IsAllPrintableAscii(rawBytes))
-        {
-            return ParseTextMaterial(text);
-        }
-
-        if (rawBytes.Length >= SecretByteCount)
-        {
-            return (SHA256.HashData(rawBytes), Base64Url.EncodeToString(rawBytes));
-        }
-
-        var derived = SHA256.HashData(rawBytes);
-        return (SHA256.HashData(derived), text.Length > 0 ? text : Base64Url.EncodeToString(derived));
-    }
-
     private static (byte[] SecretHash, string? CanonicalToken) ParseTextMaterial(string rawText)
     {
         var trimmed = rawText.Trim();
@@ -370,23 +318,5 @@ public sealed class PresenceProofValidator : IPresenceProof
 
         var utf8 = Encoding.UTF8.GetBytes(trimmed);
         return (SHA256.HashData(utf8), trimmed);
-    }
-
-    private static bool IsAllPrintableAscii(ReadOnlySpan<byte> bytes)
-    {
-        foreach (var b in bytes)
-        {
-            if (b is (byte)'\r' or (byte)'\n' or (byte)'\t')
-            {
-                continue;
-            }
-
-            if (b is < 0x21 or > 0x7E)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }
