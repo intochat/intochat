@@ -345,4 +345,5 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
     }
 
     private AspirePendingCommand[]? Without(string planId)
-        => Pending().Where(item => item.PlanId != planId).ToArray() is { Length: > 0 } rest ? rest : null;}
+        => Pending().Where(item => item.PlanId != planId).ToArray() is { Length: > 0 } rest ? rest : null;
+}
