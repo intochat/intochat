@@ -12,6 +12,7 @@ internal sealed record Subscription(NeuronId? Source, ImmutableSortedSet<string>
     public bool Covers(NeuronId subscriber, NeuronId publisher)
         => Source is null || Source == publisher;
 
+    // The one alias rule of every subscription: a held alias wants its own signals and those whose type derives from its type.
     public bool Wants(NeuronId subscriber, NeuronId publisher, string alias, Func<string, Type?> typeOf)
         => Covers(subscriber, publisher)
            && (Aliases.Contains(alias) || (typeOf(alias) is { } type && Aliases.Any(held => typeOf(held)?.IsAssignableFrom(type) == true)));
@@ -62,6 +63,10 @@ internal sealed record Subscriptions(NeuronId Subscriber, ImmutableList<Subscrip
         }
         return position == held.Cursor ? this : this with { Entries = Entries.Replace(held, held with { Cursor = position, At = now }) };
     }
+
+    /// <summary>Marks the cursor of <paramref name="entry"/> as reported at <paramref name="now"/> without moving it: a live reader keeps pinning.</summary>
+    public Subscriptions Renew(Subscription entry, DateTimeOffset now)
+        => Of(entry.Source) is { } held && held.At < now ? this with { Entries = Entries.Replace(held, held with { At = now }) } : this;
 
     public Subscriptions Retreat(Subscription before)
         => Of(before.Source) is { } held ? this with { Entries = Entries.Replace(held, held with { Cursor = before.Cursor, At = before.At }) } : this;

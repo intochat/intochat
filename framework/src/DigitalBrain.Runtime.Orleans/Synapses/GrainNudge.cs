@@ -16,7 +16,8 @@ internal sealed class GrainNudge(
     NeuronTypeRegistry types,
     JournalPayloads? payloads = null,
     PublishFaults? faults = null,
-    ILogger? logger = null) : INudge
+    ILogger? logger = null,
+    HeldSynapses? held = null) : INudge
 {
     public void Nudge(NeuronId subscriber, Position upTo)
     {
@@ -25,6 +26,8 @@ internal sealed class GrainNudge(
             throw new InvalidOperationException("PublishFaults: FailAfterAppend.");
         }
         SignalTelemetry.LogNudge(logger, subscriber, upTo.Value);
+        // A held synapse's subscriber is outside the brain: its readers wake and pull; no neuron is activated for it.
+        if (held?.Wake(subscriber) == true) { return; }
         var host = HostOf(subscriber);
         using var delivering = AsBrain(subscriber.Brain);
         _ = host.Nudge(upTo.Value);
