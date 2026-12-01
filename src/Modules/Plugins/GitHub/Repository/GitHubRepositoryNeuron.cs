@@ -11,6 +11,7 @@ using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Integrations;
+using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.Logging;
@@ -29,9 +30,11 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     internal const int MaxDraftPreviews = 64;
     internal const int MaxProcessedCommentReceipts = 256;
     private const string ValueSecretName = "value";
-    internal const string GitHubMcpUrl = GitHubMcpSync.GitHubMcpUrl;
-    internal const string GitHubMcpTitle = GitHubMcpSync.GitHubMcpTitle;
-    internal const string GitHubMcpConnectionKey = GitHubMcpSync.GitHubMcpConnectionKey;
+    internal const string GitHubMcpUrl = "https://api.githubcopilot.com/mcp/";
+    internal const string GitHubMcpTitle = "GitHub MCP";
+    internal const string GitHubMcpConnectionKey = "connection/mcp/github";
+    // The GitHub MCP server takes a user token or a PAT, never an installation token.
+    private static readonly RemoteMcpBinding McpBinding = new(GitHubModule.ManifestName, GitHubMcpConnectionKey, GitHubMcpUrl, GitHubMcpTitle, IsGitHubUserOrPatToken);
     private static readonly TimeSpan DraftPreviewLifetime = TimeSpan.FromMinutes(10);
     private const string RevokedDetail = "GitHub revoked access to the repository. Reconnect GitHub.";
 
@@ -183,7 +186,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
 
         if (IsDirectAuth)
         {
-            await GitHubMcpSync.SyncAsync(Id.Brain, FullKey, UseCredentialAsync, Get<IConnection>, GetLogger()).ConfigureAwait(true);
+            await McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger()).ConfigureAwait(true);
         }
 
         await RefreshHookAsync(force: true).ConfigureAwait(true);
@@ -192,7 +195,7 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     // A refreshed user token re-binds the GitHub MCP connection, so it never holds the bearer that just lapsed.
     protected override Task OnCredentialRotatedAsync()
         => IsDirectAuth
-            ? GitHubMcpSync.SyncAsync(Id.Brain, FullKey, UseCredentialAsync, Get<IConnection>, GetLogger())
+            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger())
             : Task.CompletedTask;
 
     protected override async Task OnDisconnectedAsync()
@@ -205,14 +208,10 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
             Snapshot.InstallationId,
             Snapshot.RepositoryId).ConfigureAwait(true);
 
-        await GitHubMcpSync.DisconnectIfLastAsync(
-            Id.Brain,
-            Key.Brain,
-            Key.Connection,
-            FullKey,
-            Context.Get<DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog>,
-            Get<IConnection>,
-            GetLogger()).ConfigureAwait(true);
+        // The brain's GitHub MCP tools may hold this connection's token: they are unbound first, then handed to a GitHub connection
+        // still connected, so they never keep a removed connection's token.
+        await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog>,
+            Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
 
         await RemoveHookAsync().ConfigureAwait(true);
     }
@@ -361,6 +360,24 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
     {
         RequireModule("refreshes the hook of");
         return RefreshHookAsync(force);
+    }
+
+    public Task<bool> RebindMcp()
+    {
+        RequireModule("rebinds the GitHub MCP tools to");
+        return Snapshot.Status == ConnectionStatus.Connected && IsDirectAuth
+            ? McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger())
+            : Task.FromResult(false);
+    }
+
+    // Another connected GitHub connection of this brain binds the GitHub MCP tools to its own token, asked as the GitHub module.
+    private async Task<bool> RebindAsync(string connectionId)
+    {
+        var id = new NeuronId(Id.Brain, GitHubModule.ManifestName, $"connection/{GitHubModule.ManifestName}/{connectionId}");
+        using (Owners.AsModule(ServiceProvider, Id.Brain.Value))
+        {
+            return await (HookOwners.Neuron<IGitHubInbound>(ServiceProvider, id) ?? Get<IGitHubInbound>(id)).RebindMcp().ConfigureAwait(true);
+        }
     }
 
     private void RequireModule(string act)
@@ -1174,7 +1191,12 @@ internal sealed partial class GitHubRepositoryNeuron : HookedConnectionNeuron<Gi
         return (trimmed, null, null);
     }
 
-    internal static bool IsGitHubUserOrPatToken(string? token) => GitHubMcpSync.IsGitHubUserOrPatToken(token);
+    internal static bool IsGitHubUserOrPatToken(string? token)
+        => !string.IsNullOrWhiteSpace(token)
+            && (token.StartsWith("gho_", StringComparison.Ordinal)
+                || token.StartsWith("ghu_", StringComparison.Ordinal)
+                || token.StartsWith("github_pat_", StringComparison.Ordinal)
+                || token.StartsWith("ghp_", StringComparison.Ordinal));
 
     private static bool IsUserOAuthGrant(OAuthGrant grant)
     {

@@ -32,11 +32,6 @@ internal sealed record CreateIssuePayload(
     [property: JsonPropertyName("labels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Labels,
     [property: JsonPropertyName("assignees"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Assignees);
 
-internal sealed record GitHubMcpConnectPayload(
-    [property: JsonPropertyName("url")] string Url,
-    [property: JsonPropertyName("title")] string Title,
-    [property: JsonPropertyName("token")] string Token);
-
 internal sealed record IssueRevisionPayload(
     [property: JsonPropertyName("RepositoryId")] long RepositoryId,
     [property: JsonPropertyName("number")] int Number,
@@ -51,6 +46,5 @@ internal sealed record IssueRevisionPayload(
 [JsonSerializable(typeof(PullRequestCiRevisionPayload))]
 [JsonSerializable(typeof(CheckEvidencePayload))]
 [JsonSerializable(typeof(CreateIssuePayload))]
-[JsonSerializable(typeof(GitHubMcpConnectPayload))]
 [JsonSerializable(typeof(IssueRevisionPayload))]
 internal sealed partial class GitHubAotJsonContext : JsonSerializerContext;

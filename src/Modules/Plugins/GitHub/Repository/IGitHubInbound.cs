@@ -31,5 +31,9 @@ internal interface IGitHubInbound
     // Registers the hook under the current public URL (again when force is set or the URL changed), then catches up once.
     Task RefreshHook(bool force);
 
+    // Binds connection/mcp/github to this connection's token, when it is connected with a user token or a PAT (another GitHub
+    // connection was disconnected); true when it bound.
+    Task<bool> RebindMcp();
+
     Task Revoke(string reason);
 }

@@ -298,7 +298,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
     }
 
     [Fact]
-    public async Task AutoSyncsGitHubMcpOnConnectAndDisconnectsOnlyWhenLastGitHubRepoDisconnects()
+    public async Task AutoSyncsGitHubMcpOnConnectAndKeepsItOnAConnectionStillConnected()
     {
         var brain = new BrainId("mcp-sync");
         var sealer = new TestSealer();
@@ -346,15 +346,53 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         await os.Idle();
         Assert.Equal(2, RecordingMcpConnectionNeuron.ConnectCalls.Count);
 
-        // 3. Disconnect repo1 while repo2 is still connected -> MCP stays connected!
+        Assert.Equal(pat2, RecordingMcpConnectionNeuron.BoundToken);
+
+        // 3. Disconnect repo1 while repo2 is still connected -> MCP is unbound, then bound again to repo2's token.
         await os.Get<IConnection>(repo1).Disconnect();
         await os.Idle();
-        Assert.Equal(0, RecordingMcpConnectionNeuron.DisconnectCalls);
+        Assert.Equal(pat2, RecordingMcpConnectionNeuron.BoundToken);
 
-        // 4. Disconnect repo2 (last GitHub repo) -> MCP disconnects!
+        // 4. Disconnect repo2 (last GitHub repo) -> MCP stays unbound.
         await os.Get<IConnection>(repo2).Disconnect();
         await os.Idle();
-        Assert.Equal(1, RecordingMcpConnectionNeuron.DisconnectCalls);
+        Assert.Null(RecordingMcpConnectionNeuron.BoundToken);
+        Assert.Equal(2, RecordingMcpConnectionNeuron.DisconnectCalls);
+    }
+
+    // Removing the connection whose token the GitHub MCP holds unbinds it and hands it to a GitHub connection still connected:
+    // connection/mcp/github never keeps a removed connection's token.
+    [Fact]
+    public async Task RemovingTheBoundConnectionHandsGitHubMcpToAConnectionStillConnected()
+    {
+        var brain = new BrainId("mcp-handover");
+        RecordingMcpConnectionNeuron.Reset();
+        await using var os = CreateTestOs(
+            new TestSealer(),
+            new StubUserAccess(),
+            new StubVerifier(),
+            new StubSource(),
+            new StubIntegrations(IntegrationStatus.Unconfigured, [], []),
+            registerRecordingMcp: true);
+
+        const string first = "github_pat_handover_token_one";
+        const string second = "github_pat_handover_token_two";
+        var repo1 = new NeuronId(brain, "github", "connection/github/repo1");
+        var repo2 = new NeuronId(brain, "github", "connection/github/repo2");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+
+        await os.Get<IConnection>(repo1).Connect("pat", $"intochat/os|{first}");
+        await os.Get<IConnection>(repo2).Connect("pat", $"intochat/web|{second}");
+        await os.Idle();
+        Assert.Equal(second, RecordingMcpConnectionNeuron.BoundToken);
+
+        await os.Get<IConnection>(repo2).Disconnect();
+        await os.Idle();
+        Assert.Equal(first, RecordingMcpConnectionNeuron.BoundToken);
+
+        await os.Get<IConnection>(repo1).Disconnect();
+        await os.Idle();
+        Assert.Null(RecordingMcpConnectionNeuron.BoundToken);
     }
 
     [Fact]
@@ -1035,10 +1073,14 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         public static List<(string AuthMethod, string Payload)> ConnectCalls { get; } = [];
         public static int DisconnectCalls { get; private set; }
 
+        // The token connection/mcp/github holds now, or null while it is unbound.
+        public static string? BoundToken { get; private set; }
+
         public static void Reset()
         {
             ConnectCalls.Clear();
             DisconnectCalls = 0;
+            BoundToken = null;
         }
 
         public Task<ConnectionView> Read()
@@ -1047,6 +1089,8 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         public Task<ConnectionView> Connect(string authMethodId, string value)
         {
             ConnectCalls.Add((authMethodId, value));
+            using var doc = JsonDocument.Parse(value);
+            BoundToken = doc.RootElement.GetProperty("token").GetString();
             return Read();
         }
 
@@ -1055,6 +1099,7 @@ public sealed class GitHubHybridMcpAndSignalsFacts
         public Task Disconnect()
         {
             DisconnectCalls++;
+            BoundToken = null;
             return Task.CompletedTask;
         }
 
