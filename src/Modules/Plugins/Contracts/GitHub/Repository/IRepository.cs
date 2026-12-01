@@ -3,7 +3,7 @@ using DigitalBrain.Access;
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
 // The connection neuron's grain type is its connector id, "github".
-[DigitalBrain.Contracts.NeuronAlias("github.repository"), DigitalBrain.Contracts.DefaultNeuronType("github")]
+[DigitalBrain.Contracts.NeuronAlias("github.repository"), DigitalBrain.Contracts.DefaultNeuronType("github"), DigitalBrain.Contracts.DefaultNeuronKey("connection/github/main")]
 [Shareable]
 public interface IRepository
 {

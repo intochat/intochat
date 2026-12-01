@@ -105,7 +105,7 @@ public sealed record TaskAsked(
 /// <summary>
 /// Durable domain contract for workspace tasks backed by <c>TasksNeuron</c>.
 /// </summary>
-[NeuronAlias("tasks"), DefaultNeuronType("tasks")]
+[NeuronAlias("tasks"), DefaultNeuronType("tasks"), DefaultNeuronKey(DefaultKey)]
 public interface ITasks
 {
     const string DefaultKey = "tasks/board";

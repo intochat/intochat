@@ -92,7 +92,12 @@ internal static class NodeSchema
     }
 
     // The catalog kind of a control neuron: its class name without "Neuron", camel-cased (CheckBox -> checkBox).
-    internal static string NeuronKind(Type type) => JsonNamingPolicy.CamelCase.ConvertName(ControlName(type));
+    // When a stateless [ViewNode] already owns that short kind (e.g. Button -> "button"), prefix with "control.".
+    internal static string NeuronKind(Type type)
+    {
+        var name = JsonNamingPolicy.CamelCase.ConvertName(ControlName(type));
+        return ViewNodeAttribute.DiscoverAll().ContainsKey(name) ? $"control.{name}" : name;
+    }
 
     internal static readonly string CommandsNamespace = typeof(DigitalBrain.UI.Commands.SetChecked).Namespace!;
 

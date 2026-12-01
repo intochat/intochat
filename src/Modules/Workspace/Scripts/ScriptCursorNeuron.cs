@@ -18,7 +18,15 @@ internal sealed class ScriptCursorNeuron(IHeldSynapses held) : Neuron<ScriptCurs
 {
     private NeuronId Subscriber => IScriptCursor.Subscriber(Id.Brain.Value, Id.Key);
 
-    public Task Open(string[] aliases) => held.Hold(Subscriber, aliases, State.Position);
+    public Task Open(string[] aliases, string? from = null) => held.Hold(Subscriber, aliases, State.Position, ParseSource(from));
 
-    public Task Ack(long position) => held.Advance(Subscriber, position);
+    public Task Ack(long position, string? from = null) => held.Advance(Subscriber, position, ParseSource(from));
+
+    private static NeuronId? ParseSource(string? from)
+    {
+        if (string.IsNullOrWhiteSpace(from)) { return null; }
+        return NeuronId.TryParse(from, out var id)
+            ? id
+            : throw new ArgumentException($"'{from}' is not a valid NeuronId.", nameof(from));
+    }
 }

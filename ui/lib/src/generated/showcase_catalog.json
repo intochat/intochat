@@ -413,6 +413,26 @@
     ]
   },
   {
+    "kind": "buttonControlView",
+    "isNeuron": false,
+    "props": [
+      {
+        "name": "key",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "clickCount",
+        "type": "int",
+        "default": null
+      }
+    ],
+    "state": [],
+    "commands": [],
+    "signals": [],
+    "examples": []
+  },
+  {
     "kind": "card",
     "isNeuron": false,
     "props": [
@@ -1179,6 +1199,83 @@
     "commands": [],
     "signals": [],
     "examples": []
+  },
+  {
+    "kind": "control.button",
+    "isNeuron": true,
+    "props": [
+      {
+        "name": "isEnabled",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "automationName",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "label",
+        "type": "String",
+        "default": null
+      },
+      {
+        "name": "tone",
+        "type": "String?",
+        "default": null
+      },
+      {
+        "name": "icon",
+        "type": "String?",
+        "default": null
+      }
+    ],
+    "state": [
+      {
+        "name": "clickCount",
+        "type": "int",
+        "default": null
+      }
+    ],
+    "commands": [
+      {
+        "name": "Click",
+        "signal": "control.click",
+        "args": {}
+      }
+    ],
+    "signals": [
+      {
+        "name": "Clicked",
+        "signal": "control.clicked",
+        "args": {
+          "key": "String"
+        }
+      }
+    ],
+    "examples": [
+      {
+        "kind": "buttonControlView",
+        "key": "send",
+        "clickCount": 0,
+        "props": {
+          "label": "Send",
+          "tone": "primary",
+          "isEnabled": true,
+          "automationName": "Send message"
+        }
+      },
+      {
+        "kind": "buttonControlView",
+        "key": "locked",
+        "clickCount": 2,
+        "props": {
+          "label": "Unavailable",
+          "isEnabled": false,
+          "automationName": "Unavailable action"
+        }
+      }
+    ]
   },
   {
     "kind": "conversation",

@@ -1,0 +1,111 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using DigitalBrain.Contracts;
+using IntoChat.OS.Cli;
+using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.OS.Modules.Linear;
+using IntoChat.OS.Modules.Microsoft.GitHub;
+
+namespace IntoChat.OS.Tests.Unit.Cli;
+
+public sealed class BrainAndPresenceFacts
+{
+    public interface IUnattributedContract;
+
+    [DefaultNeuronKey("custom/key")]
+    public interface ICustomKeyContract;
+
+    [Fact]
+    public void DefaultKeyOf_ResolvesDefaultNeuronKeyAttribute_AndFallsBackToDefault()
+    {
+        Assert.Equal(ITasks.DefaultKey, Brain.DefaultKeyOf<ITasks>());
+        Assert.Equal("connection/linear/main", Brain.DefaultKeyOf<ILinearWorkspace>());
+        Assert.Equal("connection/github/main", Brain.DefaultKeyOf<IRepository>());
+        Assert.Equal("custom/key", Brain.DefaultKeyOf<ICustomKeyContract>());
+        Assert.Equal("default", Brain.DefaultKeyOf<IUnattributedContract>());
+    }
+
+    [Fact]
+    public void FollowCall_EncodesMultipleAliasesAndOptionalPublisher_ForProtobufFollowRequest()
+    {
+        var withPublisher = new NeuronsEdge.FollowCall("owner", "bot", ["control.clicked", "tasks.changed"], "owner/control.button/app.demo/send");
+        var parsed = IntoChat.OS.Kernel.Platform.Proto.FollowRequest.Parser.ParseFrom(withPublisher.Encode());
+        Assert.Equal("owner", parsed.BrainId);
+        Assert.Equal("bot", parsed.Script);
+        Assert.Equal(["control.clicked", "tasks.changed"], parsed.SignalAliases.ToArray());
+        Assert.Equal("owner/control.button/app.demo/send", parsed.Publisher);
+
+        var brainWide = new NeuronsEdge.FollowCall("owner", "bot", ["tasks.changed"]);
+        var parsedWide = IntoChat.OS.Kernel.Platform.Proto.FollowRequest.Parser.ParseFrom(brainWide.Encode());
+        Assert.Equal(string.Empty, parsedWide.Publisher);
+    }
+
+    [Fact]
+    public void CliProof_AutoDiscoversLocalPresence_FromIntoChatHome()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), "intochat-presence-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var runDir = Path.Combine(tempHome, "run");
+            Directory.CreateDirectory(runDir);
+            var raw = RandomNumberGenerator.GetBytes(32);
+            File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
+
+            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
+            var proof = CliProof.From(name => env.GetValueOrDefault(name));
+
+            Assert.NotNull(proof);
+            Assert.Equal(CliProofKind.Presence, proof.Kind);
+            Assert.Equal(Base64Url.EncodeToString(raw), proof.Value);
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome)) { Directory.Delete(tempHome, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void CliProof_AutoDiscoversLocalPresence_FromUserProfile_AndHonorsExplicitOverride()
+    {
+        var tempProfile = Path.Combine(Path.GetTempPath(), "intochat-profile-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var runDir = Path.Combine(tempProfile, ".intochat", "run");
+            Directory.CreateDirectory(runDir);
+            var raw = RandomNumberGenerator.GetBytes(32);
+            File.WriteAllBytes(Path.Combine(runDir, "presence"), raw);
+
+            var env = new Dictionary<string, string> { ["USERPROFILE"] = tempProfile };
+            var discovered = CliProof.From(name => env.GetValueOrDefault(name));
+            Assert.Equal(new CliProof(CliProofKind.Presence, Base64Url.EncodeToString(raw)), discovered);
+
+            env[CliProof.PresenceVariable] = "explicit-override-token";
+            var overridden = CliProof.From(name => env.GetValueOrDefault(name));
+            Assert.Equal(new CliProof(CliProofKind.Presence, "explicit-override-token"), overridden);
+        }
+        finally
+        {
+            if (Directory.Exists(tempProfile)) { Directory.Delete(tempProfile, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void CliProof_ReturnsNull_WhenPresenceFileIsMissingOrEmpty()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), "intochat-empty-presence-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
+            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name)));
+
+            var runDir = Path.Combine(tempHome, "run");
+            Directory.CreateDirectory(runDir);
+            File.WriteAllBytes(Path.Combine(runDir, "presence"), []);
+            Assert.Null(CliProof.From(name => env.GetValueOrDefault(name)));
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome)) { Directory.Delete(tempHome, recursive: true); }
+        }
+    }
+}

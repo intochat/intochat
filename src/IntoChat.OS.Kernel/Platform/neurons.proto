@@ -16,6 +16,7 @@ message FollowRequest {
   string brain_id = 1;
   string script = 2;                  // the script's name: its cursor is IScriptCursor at this key
   repeated string signal_aliases = 3; // [Signal] aliases, e.g. "tasks.changed"
+  string publisher = 4;               // optional publisher NeuronId filter; empty = brain-wide
 }
 
 message CallRequest {

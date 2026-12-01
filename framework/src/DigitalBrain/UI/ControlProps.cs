@@ -25,6 +25,15 @@ public abstract record ControlProps(bool IsEnabled = true, string? AutomationNam
     public const string NotFromParent = "control.notFromParent";
 }
 
+/// <summary>The props of a button control: what its parent decides.</summary>
+/// <param name="Label">The text drawn on the button.</param>
+/// <param name="Tone">The visual emphasis (e.g. primary, secondary, danger); null uses default.</param>
+/// <param name="Icon">An optional icon name.</param>
+/// <param name="IsEnabled">False draws it disabled; its parent refuses commands to it.</param>
+/// <param name="AutomationName">The accessible name; null falls back to the label.</param>
+public sealed record ButtonProps(string Label, string? Tone = null, string? Icon = null, bool IsEnabled = true, string? AutomationName = null)
+    : ControlProps(IsEnabled, AutomationName);
+
 /// <summary>The props of a check box: what its parent decides.</summary>
 /// <param name="Label">The text beside the box.</param>
 /// <param name="IsEnabled">False draws it disabled; its parent refuses commands to it.</param>

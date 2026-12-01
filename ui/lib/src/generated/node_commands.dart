@@ -79,6 +79,10 @@ Future<ActivationOutcome> actComboBoxSelect(
   required String id,
 }) => ctx.act(address, 'control.select', {'id': id});
 
+/// Sends `Click` to the `control.button` neuron at [address].
+Future<ActivationOutcome> actButtonClick(NodeContext ctx, String address) =>
+    ctx.act(address, 'control.click', {});
+
 /// Sends `Expand` to the `expander` neuron at [address].
 Future<ActivationOutcome> actExpanderExpand(
   NodeContext ctx,

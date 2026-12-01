@@ -19,6 +19,16 @@ public sealed class DefaultNeuronTypeAttribute(string type) : Attribute
     public string Type { get; } = type;
 }
 
+/// <summary>The canonical neuron key an interface resolves to when a caller omits the key (e.g. <c>brain.Get&lt;ITasks&gt;()</c>).</summary>
+[AttributeUsage(AttributeTargets.Interface, Inherited = false)]
+public sealed class DefaultNeuronKeyAttribute(string key) : Attribute
+{
+    /// <summary>The default neuron key.</summary>
+    public string Key { get; } = string.IsNullOrWhiteSpace(key)
+        ? throw new ArgumentException("Default neuron key must not be empty.", nameof(key))
+        : key;
+}
+
 /// <summary>The call may run while another turn of the same neuron is in progress.</summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class InterleavesAttribute : Attribute;

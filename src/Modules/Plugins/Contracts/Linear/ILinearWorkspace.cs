@@ -5,7 +5,7 @@ namespace IntoChat.OS.Modules.Linear;
 // One Linear workspace connection, keyed {brain}/connection/linear/{id}. Its grain type is its connector id, "linear". Reads
 // come from what the connection observed through its webhook and its catch-ups; writes go through the bound Linear MCP tools
 // (connection/mcp/linear), which act as the IntoChat app when the workspace was connected with actor=app.
-[DigitalBrain.Contracts.NeuronAlias("linear.workspace"), DigitalBrain.Contracts.DefaultNeuronType("linear")]
+[DigitalBrain.Contracts.NeuronAlias("linear.workspace"), DigitalBrain.Contracts.DefaultNeuronType("linear"), DigitalBrain.Contracts.DefaultNeuronKey("connection/linear/main")]
 [Shareable]
 public interface ILinearWorkspace
 {

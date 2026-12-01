@@ -13,6 +13,7 @@ public sealed class UiWidgetNeuronPreservationFacts
 {
     private static readonly (string NeuronTypeName, string ContractTypeName, string ControlKind, string FrameworkPropsTypeName)[] RequiredUiWidgets =
     [
+        ("ButtonNeuron", "IButtonControl", "control.button", "ButtonProps"),
         ("ChatThreadNeuron", "IChatThreadControl", "control.chatThread", "ChatThreadProps"),
         ("CheckBoxNeuron", "ICheckBoxControl", "control.checkBox", "CheckBoxProps"),
         ("ComboBoxNeuron", "IComboBoxControl", "control.comboBox", "ComboBoxProps"),

@@ -292,7 +292,7 @@ public sealed class GalleryAppFacts
     }
 
     private static void RegisterControls(TestOS os)
-        => os.Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
+        => os.Register<ButtonNeuron>().Register<CheckBoxNeuron>().Register<ExpanderNeuron>().Register<TabStripNeuron>().Register<ListBoxNeuron>()
             .Register<LiveChartNeuron>().Register<QueryTableNeuron>().Register<SampleTableSource>()
             .Register<KanbanNeuron>().Register<StepperNeuron>().Register<TreeNeuron>().Register<SliderNeuron>();
 
