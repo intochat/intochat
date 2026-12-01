@@ -81,6 +81,7 @@ abstract final class NodeRenderer {
     AppTileNode(:final key) ||
     ApprovalCardNode(:final key) ||
     ButtonNode(:final key) ||
+    ButtonViewNode(:final key) ||
     CheckBoxViewNode(:final key) ||
     ExpanderViewNode(:final key) ||
     TabStripViewNode(:final key) ||
@@ -154,6 +155,7 @@ abstract final class NodeRenderer {
       MetricTileNode() => renderMetricTile(node, ctx),
       AppTileNode() => renderAppTile(node, ctx),
       DiffCardNode() => renderDiffCard(node, ctx),
+      ButtonViewNode() => renderButtonView(node, ctx),
       CheckBoxViewNode() => renderCheckBoxView(node, ctx),
       ToggleSwitchViewNode() => renderToggleSwitchView(node, ctx),
       ExpanderViewNode() => renderExpanderView(node, ctx),

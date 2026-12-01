@@ -17,9 +17,10 @@ public sealed class GalleryCatalogFacts
         foreach (var entry in catalog.RootElement.EnumerateArray())
         {
             var kind = entry.GetProperty("kind").GetString()!;
-            var page = GalleryPages.Find(kind);
+            var isNeuron = entry.GetProperty("isNeuron").GetBoolean();
+            var page = GalleryPages.Find(kind, isNeuron);
             Assert.True(page is not null, $"The UI Gallery has no page for '{kind}'.");
-            Assert.Equal(entry.GetProperty("isNeuron").GetBoolean() ? GalleryPages.ControlNeuron : GalleryPages.DataNode, page.Group);
+            Assert.Equal(isNeuron ? GalleryPages.ControlNeuron : GalleryPages.DataNode, page.Group);
         }
     }
 

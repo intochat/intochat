@@ -4,8 +4,31 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import '../generated/node_commands.dart';
 import '../primitives/primitives.dart';
 import '../theme/ui_colors.dart';
+import '../theme/wire_node_values.dart';
 import 'node_common.dart';
 import 'node_context.dart';
+
+// --- src/nodes/button_view.dart ---
+Widget renderButtonView(ButtonViewNode node, NodeContext ctx) {
+  final props = ButtonProps.fromJson(ctx.childProps);
+  final enabled = props.isEnabled && ctx.interactive;
+  final preset = parseButtonStyle('', props.tone ?? '');
+  return Semantics(
+    label: controlNameOf(props.automationName, props.label, node.key),
+    button: true,
+    enabled: enabled,
+    child: ExcludeSemantics(
+      child: UiMixButton(
+        key: ValueKey('buttonControl:${node.key}'),
+        label: props.label,
+        icon: props.icon,
+        preset: preset,
+        enabled: enabled,
+        onPressed: enabled ? () => actButtonClick(ctx, '.') : null,
+      ),
+    ),
+  );
+}
 
 // --- src/nodes/check_box_view.dart ---
 Widget renderCheckBoxView(CheckBoxViewNode node, NodeContext ctx) {

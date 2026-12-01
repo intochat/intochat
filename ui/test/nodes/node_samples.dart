@@ -310,6 +310,11 @@ const nodeSamples = <String, Map<String, dynamic>>{
     'threshold': 85000.0,
     'actions': [_button],
   },
+  'buttonControlView': {
+    'kind': 'buttonControlView',
+    'key': 'send',
+    'clickCount': 1,
+  },
   'checkBoxView': {'kind': 'checkBoxView', 'key': 'terms', 'isOn': true},
   'toggleSwitchView': {
     'kind': 'toggleSwitchView',

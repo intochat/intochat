@@ -19,6 +19,7 @@ public sealed class StoredControlStateFacts
     private static readonly IReadOnlyDictionary<string, (Type Neuron, string Json, Action<Node> Check)> Rows =
         new Dictionary<string, (Type, string, Action<Node>)>(StringComparer.Ordinal)
         {
+            ["control.button"] = (typeof(ButtonNeuron), """{"clickCount":3}""", node => Assert.Equal(3, Assert.IsType<ButtonView>(node).ClickCount)),
             ["control.checkBox"] = (typeof(CheckBoxNeuron), """{"isOn":true}""", node => Assert.True(Assert.IsType<CheckBoxView>(node).IsOn)),
             ["control.toggleSwitch"] = (typeof(ToggleSwitchNeuron), """{"isOn":true}""", node => Assert.True(Assert.IsType<ToggleSwitchView>(node).IsOn)),
             ["control.expander"] = (typeof(ExpanderNeuron), """{"isExpanded":true}""", node => Assert.True(Assert.IsType<ExpanderView>(node).IsExpanded)),

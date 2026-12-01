@@ -14,9 +14,9 @@ public interface IScriptCursor
     // The subscriber whose brain-wide synapse the script reads.
     static NeuronId Subscriber(string brain, string script) => new(new BrainId(brain), "script", script);
 
-    // Holds the script's synapse for exactly these [Signal] aliases; a script's first one starts at the brain's present.
-    Task Open(string[] aliases);
+    // Holds the script's synapse for these [Signal] aliases (optionally scoped to a single publisher NeuronId); a script's first one starts at the brain's present.
+    Task Open(string[] aliases, string? from = null);
 
     // Moves forward only: an older or repeated position changes nothing, so a retried acknowledgement is harmless.
-    Task Ack(long position);
+    Task Ack(long position, string? from = null);
 }

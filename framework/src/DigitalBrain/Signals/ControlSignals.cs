@@ -208,3 +208,12 @@ public sealed record SetValue(double Value) : Signal;
 /// <param name="Value">The value.</param>
 [Signal("control.valueChanged")]
 public sealed record ValueChanged(double Value) : Signal;
+
+/// <summary>Clicks a button control.</summary>
+[Signal("control.click")]
+public sealed record Click : Signal;
+
+/// <summary>A button control was clicked.</summary>
+/// <param name="Key">The button control's key.</param>
+[Signal("control.clicked")]
+public sealed record Clicked(string Key) : Signal;

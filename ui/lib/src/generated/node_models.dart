@@ -115,6 +115,7 @@ sealed class Node {
     'metricTile' => MetricTileNode.fromJson(json),
     'appTile' => AppTileNode.fromJson(json),
     'diffCard' => DiffCardNode.fromJson(json),
+    'buttonControlView' => ButtonViewNode.fromJson(json),
     'checkBoxView' => CheckBoxViewNode.fromJson(json),
     'toggleSwitchView' => ToggleSwitchViewNode.fromJson(json),
     'expanderView' => ExpanderViewNode.fromJson(json),
@@ -574,6 +575,45 @@ final class ButtonNode extends Node {
     style: json['style'],
     icon: _stringOrNull(json['icon']),
     small: _bool(json['small']),
+  );
+}
+
+final class ButtonProps {
+  const ButtonProps({
+    required this.isEnabled,
+    required this.automationName,
+    required this.label,
+    required this.tone,
+    required this.icon,
+  });
+
+  final bool isEnabled;
+  final String? automationName;
+  final String label;
+  final String? tone;
+  final String? icon;
+
+  factory ButtonProps.fromJson(Map<String, dynamic> json) => ButtonProps(
+    isEnabled: _bool(json['isEnabled'], true),
+    automationName: _stringOrNull(json['automationName']),
+    label: _string(json['label']),
+    tone: _stringOrNull(json['tone']),
+    icon: _stringOrNull(json['icon']),
+  );
+}
+
+final class ButtonViewNode extends Node {
+  const ButtonViewNode({required this.key, required this.clickCount});
+
+  @override
+  String get kind => 'buttonControlView';
+
+  final String key;
+  final int clickCount;
+
+  factory ButtonViewNode.fromJson(Map<String, dynamic> json) => ButtonViewNode(
+    key: _string(json['key']),
+    clickCount: _int(json['clickCount']),
   );
 }
 

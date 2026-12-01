@@ -15,6 +15,7 @@ internal static class ControlSamples
 
     internal static readonly IReadOnlyDictionary<Type, Sample> All = new Dictionary<Type, Sample>
     {
+        [typeof(ButtonNeuron)] = new(new ButtonProps("Send", Tone: "primary"), new ButtonState(), [new Click(), new Click()]),
         [typeof(CheckBoxNeuron)] = new(new CheckBoxProps("Terms"), new CheckBoxState(), [new SetChecked(true), new SetChecked(false)]),
         [typeof(ToggleSwitchNeuron)] = new(new ToggleSwitchProps("Dark mode"), new ToggleSwitchState(), [new SetChecked(true), new SetChecked(false)]),
         [typeof(ExpanderNeuron)] = new(new ExpanderProps("Advanced", [new Text("Inside")]), new ExpanderState(), [new Expand(true), new Expand(false)]),

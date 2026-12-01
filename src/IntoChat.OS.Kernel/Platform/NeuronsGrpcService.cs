@@ -127,17 +127,27 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
         using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
         if (string.IsNullOrWhiteSpace(request.Script) || request.SignalAliases.Count == 0)
         { throw new RpcException(new Status(StatusCode.InvalidArgument, "Name the script and at least one signal alias.")); }
+        DigitalBrain.NeuronId? source = null;
+        if (!string.IsNullOrWhiteSpace(request.Publisher))
+        {
+            if (!DigitalBrain.NeuronId.TryParse(request.Publisher, out var parsed))
+            {
+                throw new RpcException(new Status(StatusCode.InvalidArgument, $"'{request.Publisher}' is not a valid NeuronId."));
+            }
+            source = parsed;
+        }
         var ct = context.CancellationToken;
         var subscriber = IScriptCursor.Subscriber(request.BrainId, request.Script);
         try
         {
-            var aliases = JsonSerializer.Serialize(new { aliases = request.SignalAliases.ToArray() });
+            var wantedAliases = request.SignalAliases.ToArray();
+            var aliases = JsonSerializer.Serialize(new { aliases = wantedAliases, from = source?.ToString() });
             await surface.Call(typeof(IScriptCursor).FullName!, IScriptCursor.Key(request.BrainId, request.Script), nameof(IScriptCursor.Open), aliases, ct);
             var held = services.GetRequiredService<IHeldSynapses>();
             long read = 0, sent = 0;
             while (true)
             {
-                var page = await held.Read(subscriber, read, FollowPage, ct);
+                var page = await held.Read(subscriber, read, FollowPage, source, wantedAliases, ct);
                 if (page.Trimmed) { throw new RpcException(new Status(StatusCode.DataLoss, $"The signals after {page.From} were trimmed; the journal holds from {page.Floor}.")); }
                 foreach (var signal in page.Signals)
                 {
@@ -155,7 +165,7 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
                 read = page.Read;
                 // Everything sent is acknowledged and only signals the script does not hear follow: the cursor passes them, so
                 // the synapse stops pinning history the script will never read.
-                if (page.Cursor >= sent && read - page.Cursor >= FollowPage) { await held.Advance(subscriber, read, ct); }
+                if (page.Cursor >= sent && read - page.Cursor >= FollowPage) { await held.Advance(subscriber, read, source, ct); }
                 if (!page.More) { await held.Arrival(subscriber, read, FollowIdle, ct); }
             }
         }

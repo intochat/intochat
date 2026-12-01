@@ -11,20 +11,42 @@ namespace DigitalBrain.Kernel;
 public interface IHeldSynapses
 {
     /// <summary>
-    /// Holds the brain-wide synapse of <paramref name="subscriber"/> for exactly <paramref name="aliases"/>. A new synapse starts
-    /// after <paramref name="from"/>, or at the brain's present when it is 0; an existing one keeps its cursor.
+    /// Holds the brain-wide synapse of <paramref name="subscriber"/> for <paramref name="aliases"/> (unioning with any existing
+    /// aliases so multiple subscriptions on one subscriber do not overwrite each other). A new synapse starts after
+    /// <paramref name="from"/>, or at the brain's present when it is 0; an existing one keeps its cursor.
     /// </summary>
-    Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, CancellationToken ct = default);
+    Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, CancellationToken ct = default)
+        => Hold(subscriber, aliases, from, source: null, ct);
+
+    /// <summary>
+    /// Holds the synapse of <paramref name="subscriber"/> for <paramref name="aliases"/>, optionally scoped to a single
+    /// <paramref name="source"/> publisher (null for brain-wide). A new synapse starts after <paramref name="from"/>, or at the
+    /// brain's present when it is 0; an existing one keeps its cursor and unions its aliases.
+    /// </summary>
+    Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default);
 
     /// <summary>
     /// The held signals <paramref name="subscriber"/> hears after its cursor, or after <paramref name="after"/> when that is later,
     /// read by the current caller. A signal the caller or the subscriber may not hear is passed over.
     /// </summary>
     /// <exception cref="InvalidOperationException">The subscriber holds no synapse.</exception>
-    Task<HeldPage> Read(NeuronId subscriber, long after, int limit, CancellationToken ct = default);
+    Task<HeldPage> Read(NeuronId subscriber, long after, int limit, CancellationToken ct = default)
+        => Read(subscriber, after, limit, source: null, aliases: null, ct);
+
+    /// <summary>
+    /// The held signals <paramref name="subscriber"/> hears after its cursor, or after <paramref name="after"/> when that is later,
+    /// optionally filtered to <paramref name="source"/> and <paramref name="aliases"/>. A signal the caller or the subscriber may not
+    /// hear is passed over.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The subscriber holds no synapse.</exception>
+    Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, IReadOnlyCollection<string>? aliases, CancellationToken ct = default);
 
     /// <summary>Moves the cursor of <paramref name="subscriber"/> to <paramref name="position"/>; an older position changes nothing.</summary>
-    Task Advance(NeuronId subscriber, long position, CancellationToken ct = default);
+    Task Advance(NeuronId subscriber, long position, CancellationToken ct = default)
+        => Advance(subscriber, position, source: null, ct);
+
+    /// <summary>Moves the cursor of <paramref name="subscriber"/> (scoped to <paramref name="source"/> when specified) to <paramref name="position"/>; an older position changes nothing.</summary>
+    Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default);
 
     /// <summary>Completes when a signal the synapse hears is appended after <paramref name="after"/>, or after <paramref name="wait"/>.</summary>
     Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default);

@@ -30,38 +30,50 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
 
     private TimeSpan RenewEvery => retention.Value.StaleCursorAfter / 2;
 
-    public async Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, CancellationToken ct = default)
+    public Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, CancellationToken ct = default)
+        => Hold(subscriber, aliases, from, source: null, ct);
+
+    public async Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(aliases);
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         var now = time.GetUtcNow();
         await Change(log, subscriber, held =>
         {
-            var wide = held.AddBrainWide(aliases, from > 0 ? new Position(from) : log.Last, now, exact: true);
-            return wide.Of(null) is { } synapse ? wide.Renew(synapse, now) : wide;
+            var start = from > 0 ? new Position(from) : log.Last;
+            var updated = source is { } publisher
+                ? held.Add(publisher, aliases, start, now)
+                : held.AddBrainWide(aliases, start, now, exact: false);
+            return Resolve(updated, source) is { } synapse ? updated.Renew(synapse, now) : updated;
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task<HeldPage> Read(NeuronId subscriber, long after, int limit, CancellationToken ct = default)
+    public Task<HeldPage> Read(NeuronId subscriber, long after, int limit, CancellationToken ct = default)
+        => Read(subscriber, after, limit, source: null, aliases: null, ct);
+
+    public async Task<HeldPage> Read(NeuronId subscriber, long after, int limit, NeuronId? source, IReadOnlyCollection<string>? aliases, CancellationToken ct = default)
     {
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
-        var synapse = Of(log, subscriber).Of(null) ?? throw new InvalidOperationException($"{subscriber} holds no synapse.");
+        var synapse = Resolve(Of(log, subscriber), source) ?? throw new InvalidOperationException($"{subscriber} holds no synapse.");
         var from = Math.Max(after, synapse.Cursor.Value);
         var slice = await log.BrainSignals(from, limit, ct).ConfigureAwait(false);
         var now = time.GetUtcNow();
         if (now - synapse.At >= RenewEvery)
         {
-            await Change(log, subscriber, held => held.Of(null) is { } live ? held.Renew(live, now) : held, ct).ConfigureAwait(false);
+            await Change(log, subscriber, held => Resolve(held, source) is { } live ? held.Renew(live, now) : held, ct).ConfigureAwait(false);
         }
         // Hearing is asked once per publisher and alias in a page, never across pages: a grant revoked while a reader streams
         // stops the next page, at the cost of one gate check and one interleaved AdmitSynapse call per publisher per page.
+        var typeOf = TypeOf(log);
         var heard = new Dictionary<(string, string), bool>();
         var signals = new List<HeldSignal>();
         foreach (var item in slice.Held)
         {
             if (!NeuronId.TryParse(item.Publisher, out var publisher) || publisher == subscriber) { continue; }
+            if (source is { } filterSource && publisher != filterSource) { continue; }
             var alias = item.Payload.Type;
-            if (!synapse.Wants(subscriber, publisher, alias, TypeOf(log))) { continue; }
+            if (!synapse.Wants(subscriber, publisher, alias, typeOf)) { continue; }
+            if (aliases is { Count: > 0 } && !MatchesAliases(alias, aliases, typeOf)) { continue; }
             if (!heard.TryGetValue((item.Publisher, alias), out var hears))
             {
                 heard[(item.Publisher, alias)] = hears = await Hears(subscriber, publisher, alias, ct).ConfigureAwait(false);
@@ -72,13 +84,23 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
         return new HeldPage(synapse.Cursor.Value, from, slice.Floor, read, slice.Held.Length == limit, signals);
     }
 
-    public async Task Advance(NeuronId subscriber, long position, CancellationToken ct = default)
+    public Task Advance(NeuronId subscriber, long position, CancellationToken ct = default)
+        => Advance(subscriber, position, source: null, ct);
+
+    public async Task Advance(NeuronId subscriber, long position, NeuronId? source, CancellationToken ct = default)
     {
         var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
         var to = new Position(Math.Min(position, log.Last.Value));
-        await Change(log, subscriber, held => held.Of(null) is { } synapse && to.Value > synapse.Cursor.Value
+        await Change(log, subscriber, held => Resolve(held, source) is { } synapse && to.Value > synapse.Cursor.Value
             ? held.Advance(synapse, to, time.GetUtcNow()) : held, ct).ConfigureAwait(false);
     }
+
+    private static Subscription? Resolve(Subscriptions held, NeuronId? source)
+        => (source is { } publisher ? held.Of(publisher) : null) ?? held.Of(null);
+
+    private static bool MatchesAliases(string alias, IReadOnlyCollection<string> wanted, Func<string, Type?> typeOf)
+        => wanted.Contains(alias, StringComparer.Ordinal)
+           || (typeOf(alias) is { } type && wanted.Any(candidate => typeOf(candidate)?.IsAssignableFrom(type) == true));
 
     public async Task Arrival(NeuronId subscriber, long after, TimeSpan wait, CancellationToken ct = default)
     {

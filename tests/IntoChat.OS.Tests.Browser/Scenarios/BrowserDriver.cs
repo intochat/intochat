@@ -8,9 +8,16 @@ namespace IntoChat.OS.Tests.Browser.Scenarios;
 public static class BrowserLaunch
 {
     public const string HeadedVariable = "INTOCHAT_E2E_HEADED";
+    public const string PauseVariable = "INTOCHAT_E2E_PAUSE";
     public const float HeadedSlowMo = 250;
 
     public static bool Headed(Func<string, string?> environment) => environment(HeadedVariable) == "1";
+
+    public static bool Headed() => Headed(Environment.GetEnvironmentVariable);
+
+    public static bool Pause(Func<string, string?> environment) => environment(PauseVariable) == "1";
+
+    public static bool Pause() => Pause(Environment.GetEnvironmentVariable);
 
     public static BrowserTypeLaunchOptions Options(Func<string, string?> environment)
         => Headed(environment) ? new() { Headless = false, SlowMo = HeadedSlowMo } : new() { Headless = true };

@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Globalization;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
@@ -62,7 +63,33 @@ public sealed record CliProof(CliProofKind Kind, string Value)
             if (!session.Contains('=', StringComparison.Ordinal)) { throw new ArgumentException($"{SessionVariable} must be the session cookie as name=value."); }
             return new(CliProofKind.Session, session);
         }
-        return null;
+        return DiscoverLocalPresence(environment);
+    }
+
+    private static CliProof? DiscoverLocalPresence(Func<string, string?> environment)
+    {
+        var path = ResolvePresencePath(environment);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) { return null; }
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            if (bytes.Length == 0) { return null; }
+            return new CliProof(CliProofKind.Presence, Base64Url.EncodeToString(bytes));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ResolvePresencePath(Func<string, string?> environment)
+    {
+        if (environment("INTOCHAT_HOME") is { Length: > 0 } home)
+        {
+            return Path.Combine(home, "run", "presence");
+        }
+        var userHome = environment("USERPROFILE") is { Length: > 0 } profile ? profile : environment("HOME");
+        return string.IsNullOrWhiteSpace(userHome) ? null : Path.Combine(userHome, ".intochat", "run", "presence");
     }
 
     // The request headers that carry this proof, by name and value.

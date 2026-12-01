@@ -73,21 +73,26 @@ public sealed class NeuronsEdge : IDisposable
     public async Task<byte[]> Call(string contract, string key, string method, byte[] arguments, CancellationToken ct = default)
         => await _invoker.AsyncUnaryCall(CallMethod, null, new CallOptions(_headers, cancellationToken: ct), new NeuronCall(_brain, contract, key, method, arguments));
 
-    // A named script's signals of the given aliases from where the brain says it stopped (intochat.os.Neurons/Follow).
+    // A named script's signals of the given aliases (optionally filtered to one publisher) from where the brain says it stopped (intochat.os.Neurons/Follow).
     public AsyncServerStreamingCall<Envelope> Follow(string script, string[] aliases, CancellationToken ct = default)
-        => _invoker.AsyncServerStreamingCall(FollowMethod, null, new CallOptions(_headers, cancellationToken: ct), new FollowCall(_brain, script, aliases));
+        => Follow(script, aliases, publisher: null, ct);
+
+    // A named script's signals of the given aliases, optionally filtered to one publisher NeuronId.
+    public AsyncServerStreamingCall<Envelope> Follow(string script, string[] aliases, string? publisher, CancellationToken ct = default)
+        => _invoker.AsyncServerStreamingCall(FollowMethod, null, new CallOptions(_headers, cancellationToken: ct), new FollowCall(_brain, script, aliases, publisher));
 
     public void Dispose() => _channel.Dispose();
 
-    internal sealed record FollowCall(string BrainId, string Script, string[] Aliases)
+    internal sealed record FollowCall(string BrainId, string Script, string[] Aliases, string? Publisher = null)
     {
-        // Fields 1 to 3 of intochat.os.FollowRequest, each length-delimited; field 3 repeats.
+        // Fields 1 to 4 of intochat.os.FollowRequest, each length-delimited; field 3 repeats.
         internal byte[] Encode()
         {
             var buffer = new ArrayBufferWriter<byte>();
             NeuronCall.Field(buffer, 1, Encoding.UTF8.GetBytes(BrainId));
             NeuronCall.Field(buffer, 2, Encoding.UTF8.GetBytes(Script));
             foreach (var alias in Aliases) { NeuronCall.Field(buffer, 3, Encoding.UTF8.GetBytes(alias)); }
+            if (!string.IsNullOrWhiteSpace(Publisher)) { NeuronCall.Field(buffer, 4, Encoding.UTF8.GetBytes(Publisher)); }
             return buffer.WrittenSpan.ToArray();
         }
     }

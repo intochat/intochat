@@ -91,6 +91,7 @@ public static class GalleryPages
     /// <summary>The control neuron kinds, one per control contract: the contract's neuron type without "control." (control.checkBox -> checkBox).</summary>
     public static IReadOnlyList<string> NeuronKinds { get; } =
     [
+        Control<IButtonControl>(),
         Control<ICheckBoxControl>(),
         Control<IToggleSwitchControl>(),
         Control<IExpanderControl>(),
@@ -157,6 +158,7 @@ public static class GalleryPages
         Node<SettingsSectionNode>("settingsSection"),
         Node<SettingRowNode>("settingRow"),
         Node<ThreadRowNode>("threadRow"),
+        Node<DigitalBrain.UI.Controls.ButtonView>("buttonControlView"),
         Node<DigitalBrain.UI.Controls.CheckBoxView>("checkBoxView"),
         Node<DigitalBrain.UI.Controls.ToggleSwitchView>("toggleSwitchView"),
         Node<DigitalBrain.UI.Controls.ExpanderView>("expanderView"),
@@ -177,12 +179,21 @@ public static class GalleryPages
     public static IReadOnlyList<GalleryPage> All { get; } =
     [
         .. Scenarios,
-        .. NeuronKinds.Select(kind => new GalleryPage(kind, kind, ControlNeuron))
+        .. NeuronKinds.Select(kind => new GalleryPage(NeuronPageId(kind), kind, ControlNeuron))
             .Concat(NodeKinds.Select(node => new GalleryPage(node.Kind, node.Kind, DataNode)))
             .OrderBy(page => page.Id, StringComparer.Ordinal),
     ];
 
-    public static GalleryPage? Find(string? id) => All.FirstOrDefault(page => page.Id == id);
+    public static GalleryPage? Find(string? id, bool? isNeuron = null)
+        => isNeuron switch
+        {
+            true => All.FirstOrDefault(page => page.Group == ControlNeuron && (page.Id == id || page.Title == id)),
+            false => All.FirstOrDefault(page => page.Group != ControlNeuron && page.Id == id),
+            null => All.FirstOrDefault(page => page.Id == id),
+        };
+
+    private static string NeuronPageId(string kind)
+        => NodeKinds.Any(node => node.Kind == kind) ? $"control.{kind}" : kind;
 
     private static string Control<TContract>() where TContract : IScreen
         => typeof(TContract).GetCustomAttribute<DefaultNeuronTypeAttribute>()!.Type["control.".Length..];

@@ -168,6 +168,52 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         await waiting.WaitAsync(TimeSpan.FromSeconds(10), ct);
         Assert.Single((await Held.Read(reader, read, 100, ct)).Signals);
     }
+
+    [Fact]
+    public async Task Holding_a_second_alias_on_the_same_subscriber_unions_instead_of_overwriting_and_preserves_causal_order()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var reader = NeuronId.Parse("b10/held.reader/multi");
+        const string source = "b10/probe.counter/multi";
+        await silo.Get<ICounter>(source).Add(1);
+
+        await Held.Hold(reader, ["probe.counted"], 0, ct);
+        await Held.Hold(reader, ["probe.held.base"], 0, ct);
+
+        var journal = silo.Services.GetRequiredService<IBrainJournalWriter>();
+        await silo.Get<ICounter>(source).Add(1);
+        await journal.Append("b10", null, source, [new JournalSignalWrite("probe.held.base", Encoding.UTF8.GetBytes("""{"value":42}"""))], ct);
+        await silo.Get<ICounter>(source).Add(1);
+
+        var all = await Held.Read(reader, 0, 100, ct);
+        Assert.Equal(["probe.counted", "probe.held.base", "probe.counted"], all.Signals.Select(s => s.Alias).ToArray());
+
+        var onlyBase = await Held.Read(reader, 0, 100, source: null, aliases: ["probe.held.base"], ct);
+        Assert.Equal(["probe.held.base"], onlyBase.Signals.Select(s => s.Alias).ToArray());
+    }
+
+    [Fact]
+    public async Task Publisher_filtered_held_synapse_delivers_only_matching_publisher_signals()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var reader = NeuronId.Parse("b11/held.reader/filtered");
+        var wanted = NeuronId.Parse("b11/probe.counter/wanted");
+        var other = NeuronId.Parse("b11/probe.counter/other");
+        await silo.Get<ICounter>(wanted.ToString()).Add(1);
+        await silo.Get<ICounter>(other.ToString()).Add(1);
+
+        await Held.Hold(reader, ["probe.counted"], 0, source: wanted, ct);
+
+        await silo.Get<ICounter>(other.ToString()).Add(1);
+        await silo.Get<ICounter>(wanted.ToString()).Add(1);
+        await silo.Get<ICounter>(other.ToString()).Add(1);
+
+        var page = await Held.Read(reader, 0, 100, source: wanted, aliases: ["probe.counted"], ct);
+        var signal = Assert.Single(page.Signals);
+        Assert.Equal(wanted, signal.Publisher);
+    }
 }
 
 [Signal("probe.held.base")]
