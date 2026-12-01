@@ -106,10 +106,11 @@ internal sealed class RelateGraphService : IRelateGraph
                             sw.Elapsed.TotalMilliseconds);
                     }
 
-                    // A read runs in a transaction that is always rolled back, so even a mis-classified write leaves nothing behind.
-                    var result = isRead
-                        ? session.ExecuteRead(tx => tx.Run(cypher, normalizedParams))
-                        : session.ExecuteWrite(tx => tx.Run(cypher, normalizedParams), maxRetries: 0);
+                    if (isRead)
+                    {
+                        return RunRolledBack(session, cypher, normalizedParams, bounds.MaxRows, sw, activity);
+                    }
+                    var result = session.ExecuteWrite(tx => tx.Run(cypher, normalizedParams), maxRetries: 0);
                     return Materialize(result, bounds.MaxRows, sw, activity);
                 }
             }, ct).ConfigureAwait(false);
@@ -121,6 +122,34 @@ internal sealed class RelateGraphService : IRelateGraph
             // Only the exception type is logged: the engine's message can quote the statement, so it goes back to the caller alone.
             Logger.LogDebug("RelateDB bounded query failed with {ExceptionType}.", ex.GetType().Name);
             return RelateQueryResult.Failed(ex is RelateException ? ex.Message : "The statement failed.", sw.Elapsed.TotalMilliseconds);
+        }
+    }
+
+    // A read runs in an explicit transaction that is rolled back once its rows are read, so a write the classifier let through
+    // (a mis-classified procedure, say) leaves nothing behind. Schema statements are not transactional: the classifier refuses them.
+    private static RelateQueryResult RunRolledBack(
+        RelateSession session, string cypher, IReadOnlyDictionary<string, object?> parameters, int maxRows, Stopwatch sw, Activity? activity)
+    {
+        using var tx = session.BeginTransaction();
+        try
+        {
+            return Materialize(tx.Run(cypher, parameters), maxRows, sw, activity);
+        }
+        finally
+        {
+            if (tx.IsOpen) { tx.Rollback(); }
+        }
+    }
+
+    // The read path alone, without classification: facts use it to prove a smuggled write is rolled back.
+    internal RelateQueryResult ReadRolledBack(string cypher, int maxRows)
+    {
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_database is null) { return RelateQueryResult.Failed(UnavailableReason ?? "unavailable"); }
+            using var session = _database.OpenSession();
+            return RunRolledBack(session, cypher, new Dictionary<string, object?>(StringComparer.Ordinal), maxRows, Stopwatch.StartNew(), null);
         }
     }
 

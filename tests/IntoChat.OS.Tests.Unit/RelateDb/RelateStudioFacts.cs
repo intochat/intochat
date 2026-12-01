@@ -176,6 +176,57 @@ public sealed class RelateStudioFacts
         Assert.DoesNotContain(indexes.Rows, row => row.Values.Any(v => Equals(v, "probe_idx")));
     }
 
+    [Theory]
+    [InlineData("MATCH (n) RETURN n; CREATE (:Probe)")]
+    [InlineData("RETURN 1 AS x; CREATE (:Probe)")]
+    [InlineData("MATCH (n) RETURN n /* ; */ ; CREATE (:Probe)")]
+    public async Task A_second_statement_after_a_semicolon_is_refused_and_creates_nothing(string cypher)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var graph = new RelateGraphService();
+        if (!graph.IsAvailable) { return; }
+        await using var host = await StudioHost.StartAsync(graph, Owner, ct: ct);
+
+        var payload = await (await host.PostQueryAsync(cypher, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.False(payload.GetProperty("succeeded").GetBoolean());
+        Assert.Empty((await graph.SnapshotAsync(ct: ct)).Nodes);
+    }
+
+    [Fact]
+    public async Task A_semicolon_inside_a_string_literal_is_still_a_read()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var graph = new RelateGraphService();
+        if (!graph.IsAvailable) { return; }
+        await using var host = await StudioHost.StartAsync(graph, Owner, ct: ct);
+
+        var payload = await (await host.PostQueryAsync("RETURN 'a; CREATE (:Probe)' AS x", ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.True(payload.GetProperty("succeeded").GetBoolean(), payload.GetProperty("error").GetString());
+        Assert.Equal("a; CREATE (:Probe)", payload.GetProperty("rows")[0].GetProperty("x").GetString());
+        Assert.Empty((await graph.SnapshotAsync(ct: ct)).Nodes);
+    }
+
+    [Theory]
+    [InlineData("CREATE (:Smuggled {id: 1}) RETURN 1 AS x")]
+    [InlineData("CALL db.createLabel('Smuggled')")]
+    [InlineData("MATCH (n:Seed) SET n.touched = true RETURN n")]
+    public async Task A_write_smuggled_into_the_read_path_is_rolled_back(string cypher)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var graph = new RelateGraphService();
+        if (!graph.IsAvailable) { return; }
+        Assert.True((await graph.UpsertNodeAsync("Seed", "id", 7, ct: ct)).Succeeded);
+
+        var ran = graph.ReadRolledBack(cypher, RelateDashboard.MaxRows);
+        Assert.True(ran.Succeeded, ran.Error);
+
+        var seed = Assert.Single((await graph.SnapshotAsync(ct: ct)).Nodes);
+        Assert.Equal(["Seed"], seed.Labels);
+        Assert.Single(seed.Properties);
+        var labels = await graph.QueryAsync("CALL db.labels() YIELD label RETURN label", ct: ct);
+        Assert.DoesNotContain(labels.Rows, row => Equals(row["label"], "Smuggled"));
+    }
+
     [Fact]
     public async Task Writes_run_only_when_the_host_explicitly_allows_them()
     {
