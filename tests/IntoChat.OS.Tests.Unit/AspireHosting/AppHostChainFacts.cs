@@ -31,9 +31,17 @@ public sealed class AppHostChainFacts
 
         var silos = builder.AddIntoChatOS("Modules")
             .WithAI(ai => ai
-                // .Device(d => d.Ollama().FoundryLocal().Attach("lmstudio", new Uri("http://localhost:1234/v1"))
-                //               .Roles(r => r.Chat(KnownModels.Gemma412B).Think(KnownModels.Gemma412B).Hear(KnownModels.WhisperLargeV3Turbo).Speak(KnownModels.Kokoro82M).Embed(KnownModels.EmbeddingGemma))
-                //               .Prefetch(KnownModels.Gemma412B, KnownModels.WhisperLargeV3Turbo, KnownModels.Kokoro82M, KnownModels.EmbeddingGemma))
+                //.Device(deployment => deployment
+                //   .Ollama()
+                //   .FoundryLocal()
+                //   .Attach("lmstudio", new Uri("http://localhost:1234/v1"))
+                //   .Roles(role => role
+                //       .Chat(KnownModels.Gemma412B)
+                //       .Think(KnownModels.Gemma412B)
+                //       .Hear(KnownModels.WhisperLargeV3Turbo)
+                //       .Speak(KnownModels.Kokoro82M)
+                //       .Embed(KnownModels.EmbeddingGemma))
+                //   .Prefetch(KnownModels.Gemma412B, KnownModels.WhisperLargeV3Turbo, KnownModels.Kokoro82M, KnownModels.EmbeddingGemma))
                 .Cloud(c => c.AzureFoundry()
                              .Roles(r => r.Chat(KnownModels.DeepSeekV41Flash)
                                           .Fast(KnownModels.Gpt54Nano)
@@ -43,7 +51,7 @@ public sealed class AppHostChainFacts
                                           .Talk(KnownModels.GptRealtime)
                                           .Embed(KnownModels.TextEmbedding3Small)
                                           .Image(KnownModels.GptImage1)))
-                .Web(w => w.MicrosoftLearn().Brave()))
+                .Web(w => w.MicrosoftLearn().Brave().SearXng()))
             // Switch any backing to ResourceBacking.LocalContainer to provision local Docker containers on demand.
             .WithInfrastructure(infra => infra
                 .Postgres(ResourceBacking.Off)
