@@ -4,10 +4,12 @@ using IntoChat.OS.Modules.Apps.Trace;
 
 namespace IntoChat.OS.Modules.Apps
 {
-    // One node of the brain's topology: Role is "unit" for an installed unit's state neuron, "app" for a compiled app, anything
-    // else a kernel neuron.
+    // One node of the brain's topology; Role is BrainGraph.RoleOf its id, except the RelateDB node, which is no neuron.
     public sealed record BrainTopologyNode(string Id, string Label, string Role)
     {
+        // Every control contract's DefaultNeuronType starts with this prefix (control.button, control.form, ...).
+        public const string ControlTypePrefix = "control.";
+
         public const string UnitRole = "unit";
 
         public const string AppRole = "app";
@@ -18,22 +20,23 @@ namespace IntoChat.OS.Modules.Apps
 
         public const string RelateRole = "relate";
 
+        public const string KernelRole = "kernel";
+
+        // An installed unit's state neuron is {brain}/{alias}/default.
+        public const string UnitStateKey = "default";
+
         public string? Subtitle { get; init; }
 
         public string? Status { get; init; }
+
+        // A script's slowest follow's position and the brain's head when the topology was read; null on any other node.
+        public long? Cursor { get; init; }
+
+        public long? Head { get; init; }
     }
 
     // One reaction or gate: SourceId "*" means any publisher of SignalType (the alias); the journal tail names who published.
     public sealed record BrainTopologyEdge(string SourceId, string TargetId, string SignalType, string Kind);
-
-    public sealed record ActiveScriptTopology(
-        string Id,
-        string Name,
-        IReadOnlyList<string> Signals,
-        string? SourceFilter,
-        long Cursor,
-        long StreamHead,
-        string Status);
 
     public sealed record RelateGraphSummary(
         bool IsAvailable,
@@ -46,11 +49,7 @@ namespace IntoChat.OS.Modules.Apps
         // Build flows under way; one past `author` whose subject has no installed unit yet is drawn as a ghost.
         public IReadOnlyList<FlowView> Flows { get; init; } = [];
 
-        public IReadOnlyList<ActiveScriptTopology> Scripts { get; init; } = [];
-
         public RelateGraphSummary? RelateGraph { get; init; }
-
-        public int ControlNeuronCount { get; init; }
     }
 }
 

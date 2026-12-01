@@ -501,9 +501,8 @@ public sealed class ScriptClientJourneys
         await ScriptKernel.Until(async () =>
         {
             var topology = await debugger.Topology();
-            return topology.Nodes.Any(n => n.Id == "script.scrum-master")
-                || topology.Scripts.Any(s => s.Id == "script.scrum-master" || s.Name == "scrum-master");
-        }, "script.scrum-master never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
+            return topology.Nodes.Any(n => n.Role == BrainTopologyNode.ScriptRole && n.Label == "scrum-master");
+        }, "the scrum-master script never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
 
         // 1. Publish a LinearIssueChanged signal with a [:BLOCKS] relation into the brain journal.
         var journal = kernel.Runtime.Services.GetRequiredService<IBrainJournalWriter>();
@@ -549,12 +548,9 @@ public sealed class ScriptClientJourneys
         var scrumReply = Assert.Single(view.Entries.OfType<Said>(), s => s.Sender?.AccountId == "scrum-master");
         Assert.Contains("ENG-1 blocks ENG-2", scrumReply.Text, StringComparison.Ordinal);
 
-        // 4. Confirm IDebuggerReads.Topology() exposes script.scrum-master.
+        // 4. Confirm IDebuggerReads.Topology() exposes the scrum-master script.
         var finalTopology = await debugger.Topology();
-        Assert.True(
-            finalTopology.Nodes.Any(n => n.Id == "script.scrum-master")
-                || finalTopology.Scripts.Any(s => s.Id == "script.scrum-master" || s.Name == "scrum-master"),
-            "Expected script.scrum-master to appear in IDebuggerReads.Topology().");
+        Assert.Contains(finalTopology.Nodes, n => n.Role == BrainTopologyNode.ScriptRole && n.Label == "scrum-master");
 
         stop.Cancel();
         await scrumLoop;
@@ -605,13 +601,12 @@ public sealed class ScriptClientJourneys
         Assert.Equal(HostedScriptStatus.Running, deployed.Status);
         Assert.Null(deployed.LastError);
 
-        // 2. Verify script.<name> appears in IDebuggerReads.Topology() while running.
+        // 2. Verify the script's node appears in IDebuggerReads.Topology() while running.
         await ScriptKernel.Until(async () =>
         {
             var topology = await debugger.Topology();
-            return topology.Nodes.Any(n => n.Id == $"script.{scriptName}")
-                && topology.Scripts.Any(s => s.Id == $"script.{scriptName}" || s.Name == scriptName);
-        }, $"script.{scriptName} never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
+            return topology.Nodes.Any(n => n.Role == BrainTopologyNode.ScriptRole && BrainGraph.IsScript(n.Id, scriptName));
+        }, $"the {scriptName} script never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
 
         // 3. Publish a TasksChanged signal by creating a task; prove the hosted script reacts.
         var created = await tasks.Create("Triage me via hosted script");
@@ -626,8 +621,7 @@ public sealed class ScriptClientJourneys
         Assert.Equal(HostedScriptStatus.Stopped, stopped.Status);
 
         var afterStopTopology = await debugger.Topology();
-        Assert.DoesNotContain(afterStopTopology.Nodes, n => n.Id == $"script.{scriptName}");
-        Assert.DoesNotContain(afterStopTopology.Scripts, s => s.Id == $"script.{scriptName}" || s.Name == scriptName);
+        Assert.DoesNotContain(afterStopTopology.Nodes, n => BrainGraph.IsScript(n.Id, scriptName));
     }
 
     private static async Task<List<long>> Collect(Brain script, int count)

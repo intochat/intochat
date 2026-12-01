@@ -134,23 +134,19 @@ internal sealed class DebuggerReadsNeuron(
         List<BrainTopologyNode> nodes = [];
         HashSet<string> nodeIds = new(StringComparer.Ordinal);
         List<BrainTopologyEdge> edges = [];
-        List<ActiveScriptTopology> scripts = [];
-        var controlCount = 0;
 
         void AddNode(BrainTopologyNode node)
         {
-            if (nodeIds.Add(node.Id))
-            {
-                nodes.Add(node);
-                if (node.Role == BrainTopologyNode.ControlRole) { controlCount++; }
-            }
+            if (nodeIds.Add(node.Id)) { nodes.Add(node); }
         }
 
-        if (_catalogSource?.Static is { } catalog)
+        var catalog = _catalogSource?.Static;
+        var units = catalog?.States.Keys.ToHashSet(StringComparer.Ordinal) ?? [];
+        if (catalog is not null)
         {
             foreach (var alias in catalog.States.Keys.Order(StringComparer.Ordinal))
             {
-                AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainTopologyNode.UnitRole));
+                AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainGraph.RoleOf(StateNeuron(alias), units)));
             }
             foreach (var synapse in catalog.Synapses.Where(s => s.Kind != SynapseKind.View))
             {
@@ -163,53 +159,36 @@ internal sealed class DebuggerReadsNeuron(
         {
             var name = compiled.Name;
             if (ShippedApps.Services.Contains(name)) { continue; }
-            AddNode(new BrainTopologyNode(IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key, compiled.Title is { Length: > 0 } title ? title : name, BrainTopologyNode.AppRole));
+            var app = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key;
+            AddNode(new BrainTopologyNode(app, compiled.Title is { Length: > 0 } title ? title : name, BrainGraph.RoleOf(app, units)));
         }
 
-        // Surface active C# Scripts / Held Synapses as first-class script.<name> nodes with real directed edges.
+        // A script is one node, its brain-wide subscriber, however many follows it holds; each follow adds its edges, from its
+        // publisher or from any ("*"). The node shows the slowest follow's cursor.
         if (_heldSynapses is { } held)
         {
-            var activeSynapses = await held.List(Id.Brain);
-            foreach (var synapse in activeSynapses)
+            foreach (var script in (await held.List(Id.Brain)).GroupBy(synapse => IScriptCursor.ScriptOf(synapse.Subscriber), StringComparer.Ordinal))
             {
-                var scriptName = IScriptCursor.ScriptOf(synapse.Subscriber);
-                var scriptNodeId = $"script.{scriptName}";
-                var subtitle = $"cursor {synapse.Cursor}/{synapse.StreamHead} · {synapse.Status}";
-                AddNode(new BrainTopologyNode(scriptNodeId, scriptNodeId, BrainTopologyNode.ScriptRole)
+                var scriptId = IScriptCursor.Subscriber(brain, script.Key, null);
+                var cursor = script.Min(synapse => synapse.Cursor);
+                var head = script.Max(synapse => synapse.StreamHead);
+                var status = script.Any(synapse => synapse.Status == "active") ? "active" : script.First().Status;
+                AddNode(new BrainTopologyNode(scriptId.ToString(), script.Key, BrainGraph.RoleOf(scriptId, units))
                 {
-                    Subtitle = subtitle,
-                    Status = synapse.Status,
+                    Subtitle = $"cursor {cursor}/{head} · {status}",
+                    Status = status,
+                    Cursor = cursor,
+                    Head = head,
                 });
-
-                string sourceId;
-                if (synapse.Source is { } publisher)
+                foreach (var synapse in script)
                 {
-                    sourceId = publisher.ToString();
-                    var sourceRole = publisher.Type.StartsWith("control.", StringComparison.Ordinal)
-                        ? BrainTopologyNode.ControlRole
-                        : publisher.Type.StartsWith("app.", StringComparison.Ordinal)
-                            ? BrainTopologyNode.AppRole
-                            : BrainTopologyNode.UnitRole;
-                    AddNode(new BrainTopologyNode(sourceId, $"{publisher.Type}/{publisher.Key}", sourceRole));
+                    var sourceId = synapse.Source?.ToString() ?? "*";
+                    if (synapse.Source is { } publisher)
+                    {
+                        AddNode(new BrainTopologyNode(sourceId, $"{publisher.Type}/{publisher.Key}", BrainGraph.RoleOf(publisher, units)));
+                    }
+                    edges.AddRange(synapse.Aliases.Select(alias => new BrainTopologyEdge(sourceId, scriptId.ToString(), alias, "script")));
                 }
-                else
-                {
-                    sourceId = "*";
-                }
-
-                foreach (var alias in synapse.Aliases)
-                {
-                    edges.Add(new BrainTopologyEdge(sourceId, scriptNodeId, alias, "script"));
-                }
-
-                scripts.Add(new ActiveScriptTopology(
-                    Id: scriptNodeId,
-                    Name: scriptName,
-                    Signals: synapse.Aliases,
-                    SourceFilter: synapse.Source?.ToString(),
-                    Cursor: synapse.Cursor,
-                    StreamHead: synapse.StreamHead,
-                    Status: synapse.Status));
             }
         }
 
@@ -234,9 +213,7 @@ internal sealed class DebuggerReadsNeuron(
 
         return new BrainTopology(nodes, [.. edges.Distinct()])
         {
-            Scripts = scripts,
             RelateGraph = relateSummary,
-            ControlNeuronCount = controlCount,
         };
     }
 
@@ -340,5 +317,5 @@ internal sealed class DebuggerReadsNeuron(
         return alias;
     }
 
-    private NeuronId StateNeuron(string alias) => new(Id.Brain, alias, "default");
+    private NeuronId StateNeuron(string alias) => new(Id.Brain, alias, BrainTopologyNode.UnitStateKey);
 }

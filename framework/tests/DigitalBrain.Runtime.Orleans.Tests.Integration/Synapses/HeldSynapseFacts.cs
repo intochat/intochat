@@ -158,6 +158,23 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         Assert.Equal(positions[3], (await Held.Read(Counted(reader), 0, 100, ct)).Cursor);
     }
 
+    // The log's subscription index is the list: a HeldSynapses that never held or read the subscriber (a restarted process, or
+    // another silo over the same logs) still lists it.
+    [Fact]
+    public async Task A_held_subscriber_is_listed_by_a_HeldSynapses_that_never_saw_it_hold()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var reader = NeuronId.Parse("b40/held.reader/restart");
+        await Held.Hold(Counted(reader), 0, ct);
+        var fresh = ActivatorUtilities.CreateInstance<HeldSynapses>(silo.Services);
+
+        var listed = Assert.Single(await fresh.List(reader.Brain, ct));
+        Assert.Equal(reader, listed.Subscriber);
+        Assert.Equal(["probe.counted"], listed.Aliases);
+        Assert.Empty(await fresh.List(new BrainId("b41"), ct));
+    }
+
     [Fact]
     public async Task A_reader_waiting_for_arrival_wakes_on_the_append_its_synapse_hears()
     {
@@ -276,6 +293,30 @@ public sealed class HeldSynapseFacts(HeldRetentionSilo silo) : IClassFixture<Hel
         await Held.Hold(stream, 0, ct);
 
         Assert.Single((await Held.Read(stream, 0, 100, ct)).Signals);
+    }
+
+    // A record from before streams had cursors of their own is no stream: List leaves it out, and Release still clears it.
+    [Fact]
+    public async Task A_subscribers_record_from_before_streams_is_not_listed_and_is_cleared_on_release()
+    {
+        using var platform = TestStamp.Kernel();
+        var ct = TestContext.Current.CancellationToken;
+        var script = NeuronId.Parse("b42/held.reader/legacy");
+        await silo.Get<ICounter>("b42/probe.counter/legacy").Add(1);
+        var log = await silo.Services.GetRequiredService<BrainLogs>().For("b42");
+        var before = Subscriptions.None(script).AddBrainWide(["probe.counted"], log.Last, DateTimeOffset.UtcNow, exact: true);
+        await log.Append(HeldSynapses.OwnerPrefix + script, null,
+            new RecordWrite(Subscriptions.RecordName, StateChange.Write, before.Encode(), null), "", [], ct);
+        await Held.Hold(new HeldStream(script, ["probe.held.base"]), 0, ct);
+
+        var listed = Assert.Single(await Held.List(script.Brain, ct));
+        Assert.Equal(script, listed.Subscriber);
+        Assert.Equal(["probe.held.base"], listed.Aliases);
+
+        await Held.Release(script, ct);
+
+        Assert.Empty(await Held.List(script.Brain, ct));
+        Assert.True(log.Subscriptions.Of(script)?.Entries.IsEmpty ?? true);
     }
 
     [Fact]

@@ -1,6 +1,9 @@
 using DigitalBrain.Flows;
 using DigitalBrain.UI;
+using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
+using AppGrainType = IntoChat.OS.Host.Primitives.AppGrainType;
 using IntoChat.OS.Modules.Apps.Flows;
+using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -9,11 +12,45 @@ namespace IntoChat.OS.Modules.Apps;
 // and `pulse:<traceId>`. Edges and pulses are not nodes of the view: the renderer sends the scene's Select with their key as the value.
 public static class BrainGraph
 {
-    public const string Unit = BrainTopologyNode.UnitRole, App = BrainTopologyNode.AppRole, Script = BrainTopologyNode.ScriptRole, Control = BrainTopologyNode.ControlRole, Relate = BrainTopologyNode.RelateRole, Kernel = "kernel", Draft = "draft";
+    public const string Unit = BrainTopologyNode.UnitRole, App = BrainTopologyNode.AppRole, Script = BrainTopologyNode.ScriptRole, Control = BrainTopologyNode.ControlRole, Relate = BrainTopologyNode.RelateRole, Kernel = BrainTopologyNode.KernelRole, Draft = "draft";
     // Mean centre-to-centre spacing between neighbouring spheres; the sphere grows with sqrt(n) to keep it.
     public const double Spacing = 150, MinRadius = 160;
 
     public static string NodeKey(string id) => $"node:{id}";
+
+    // The one role rule for a neuron, given the brain's installed unit aliases: an installed unit's state neuron ({brain}/{alias}/default
+    // for one of units, whatever its alias looks like), a control (every control contract's DefaultNeuronType has the control prefix),
+    // a compiled app (its AppRef key, its neuron or its screen), a script's follow, or else a kernel neuron, though it be keyed default.
+    public static string RoleOf(DigitalBrain.NeuronId id, IReadOnlySet<string> units)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        return id.Key == BrainTopologyNode.UnitStateKey && units.Contains(id.Type) ? Unit
+            : id.Type.StartsWith(BrainTopologyNode.ControlTypePrefix, StringComparison.Ordinal) ? Control
+            : HostAppRef.TryParse(id.Brain, id.ToString(), out _) || id.Type == AppGrainType.Name || id.Type.StartsWith(HostAppRef.ScreenTypePrefix, StringComparison.Ordinal) ? App
+            : id.Type == IScriptCursor.SubscriberType ? Script
+            : Kernel;
+    }
+
+    // RoleOf a node id that is a neuron id; anything else is a kernel node.
+    public static string RoleOf(string id, IReadOnlySet<string> units)
+        => DigitalBrain.NeuronId.TryParse(id, out var neuron) ? RoleOf(neuron, units) : Kernel;
+
+    // The installed unit aliases a topology carries: its unit nodes' aliases.
+    public static IReadOnlySet<string> UnitsOf(BrainTopology topology)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        return topology.Nodes.Where(node => node.Role == Unit).Select(node => AliasOf(node.Id)).OfType<string>().ToHashSet(StringComparer.Ordinal);
+    }
+
+    // A hosted script that holds no follow yet has no topology node; Creator selects it by its acting-app key.
+    public static string HostedScriptKey(string script) => $"script.{script}";
+
+    // Whether a node or selection id is the named script: its topology node ({brain}/script/{name}) or its hosted key.
+    public static bool IsScript(string id, string script)
+        => id == HostedScriptKey(script)
+            || DigitalBrain.NeuronId.TryParse(id, out var neuron) && RoleOf(neuron, NoUnits) == Script && IScriptCursor.ScriptOf(neuron) == script;
+
+    private static readonly HashSet<string> NoUnits = [];
 
     // An edge key back into its parts: split on the arrow first (ids hold ':'), then on the last ':' (an alias holds none).
     public static (string From, string To, string Alias)? ParseEdge(string key)
@@ -40,7 +77,7 @@ public static class BrainGraph
     public static string? AliasOf(string id)
     {
         var parts = id.Split('/');
-        return parts.Length == 3 && parts[2] == "default" ? parts[1] : null;
+        return parts.Length == 3 && parts[2] == BrainTopologyNode.UnitStateKey ? parts[1] : null;
     }
 
     public static string PulseKey(string traceId) => $"pulse:{traceId}";
@@ -58,15 +95,7 @@ public static class BrainGraph
         foreach (var node in topology.Nodes)
         {
             if (!seen.Add(node.Id)) { continue; }
-            var kind = node.Role switch
-            {
-                Unit => Unit,
-                App => App,
-                Script => Script,
-                Control => Control,
-                Relate => Relate,
-                _ => Kernel,
-            };
+            var kind = Communities.Contains(node.Role) ? node.Role : Kernel;
             if (kind == Unit && AliasOf(node.Id) is { } installed) { units.Add(installed); }
             members.Add((node.Id, node.Label, kind, node.Subtitle, node.Status));
         }
@@ -77,10 +106,10 @@ public static class BrainGraph
             var id = DraftId(alias);
             if (seen.Add(id)) { members.Add((id, alias, Draft, flow.Current, "building")); }
         }
-        // Communities (kernel, apps, scripts, controls, relate, units, drafts) sit in neighbouring latitude bands of one Fibonacci sphere.
+        // Communities, in Communities order, sit in neighbouring latitude bands of one Fibonacci sphere.
         var placed = members
             .Select((member, order) => (Member: member, Order: order))
-            .OrderBy(static m => Community(m.Member.Kind))
+            .OrderBy(static m => Array.IndexOf(Communities, m.Member.Kind))
             .ThenBy(static m => m.Order)
             .ToArray();
         var layout = Layout(placed.Length);
@@ -120,14 +149,7 @@ public static class BrainGraph
         return points;
     }
 
-    private static int Community(string kind) => kind switch
-    {
-        Kernel => 0,
-        Relate => 1,
-        App => 2,
-        Control => 3,
-        Script => 4,
-        Unit => 5,
-        _ => 6,
-    };
+    // The one role -> community table: a node's kind is its role when listed here (any other role draws as a kernel neuron),
+    // and its community is its place in this order.
+    private static readonly string[] Communities = [Kernel, Relate, App, Control, Script, Unit, Draft];
 }

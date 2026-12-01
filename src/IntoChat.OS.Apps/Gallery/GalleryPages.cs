@@ -8,6 +8,7 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.UI.Controls;
+using BrainTopologyNode = IntoChat.OS.Modules.Apps.BrainTopologyNode;
 
 namespace IntoChat.OS.Apps.Gallery;
 
@@ -193,10 +194,10 @@ public static class GalleryPages
         };
 
     private static string NeuronPageId(string kind)
-        => NodeKinds.Any(node => node.Kind == kind) ? $"control.{kind}" : kind;
+        => NodeKinds.Any(node => node.Kind == kind) ? BrainTopologyNode.ControlTypePrefix + kind : kind;
 
     private static string Control<TContract>() where TContract : IScreen
-        => typeof(TContract).GetCustomAttribute<DefaultNeuronTypeAttribute>()!.Type["control.".Length..];
+        => typeof(TContract).GetCustomAttribute<DefaultNeuronTypeAttribute>()!.Type[BrainTopologyNode.ControlTypePrefix.Length..];
 
     private static GalleryNodeKind Node<[DynamicallyAccessedMembers(ShowcaseMembers)] TNode>(string kind) where TNode : Node
         => new(kind, typeof(TNode), () => Examples(kind, typeof(TNode)));

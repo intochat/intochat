@@ -5,6 +5,7 @@ using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,28 +50,29 @@ public sealed class CreatorScriptStudioFacts
         using var _ = os.Edge.Enter(os.Edge.Person("local", "local", brain));
         var topology = await os.Get<IDebuggerReads>(new NeuronId(brain, "creator.reads", IDebuggerReads.DefaultKey)).Topology();
 
-        // 1. Script node surfaced as first-class script.<name> with cursor/head metadata.
-        var scriptNode = Assert.Single(topology.Nodes, n => n.Id == "script.scrum-master");
+        // 1. Script node surfaced as the script's brain-wide subscriber, with cursor/head metadata.
+        var scriptId = IScriptCursor.Subscriber(brain.Value, "scrum-master", null).ToString();
+        var scriptNode = Assert.Single(topology.Nodes, n => n.Id == scriptId);
         Assert.Equal(BrainTopologyNode.ScriptRole, scriptNode.Role);
         Assert.Equal("active", scriptNode.Status);
         Assert.Contains("12/15", scriptNode.Subtitle);
+        Assert.Equal((12L, 15L), (scriptNode.Cursor, scriptNode.Head));
 
         // 2. Publisher UI Control Neuron surfaced with ControlRole and real directed edge (no "*" stub).
         var controlNode = Assert.Single(topology.Nodes, n => n.Id == buttonPublisher.ToString());
         Assert.Equal(BrainTopologyNode.ControlRole, controlNode.Role);
         Assert.Contains(topology.Edges, e =>
             e.SourceId == buttonPublisher.ToString()
-            && e.TargetId == "script.scrum-master"
+            && e.TargetId == scriptId
             && e.SignalType == "control.clicked"
             && e.Kind == "script");
 
-        Assert.Single(topology.Scripts);
-        Assert.Equal(1, topology.ControlNeuronCount);
+        Assert.Single(topology.Nodes, n => n.Role == BrainTopologyNode.ControlRole);
         Assert.NotNull(topology.RelateGraph);
 
         // 3. BrainGraph projects 3D coordinates and CreatorView renders Scripts, Controls, and RelateDB.
         var scene = BrainGraph.Build(topology, selection: null, key => new Command(".", "creator.select"));
-        Assert.Contains(scene.Nodes, n => n.Id == "script.scrum-master" && n.Kind == "script");
+        Assert.Contains(scene.Nodes, n => n.Id == scriptId && n.Kind == "script");
         Assert.Contains(scene.Nodes, n => n.Id == buttonPublisher.ToString() && n.Kind == "control");
 
         var view = CreatorView.Render(
@@ -80,7 +82,9 @@ public sealed class CreatorScriptStudioFacts
             [],
             new Inspection("none", ""));
         var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
-        Assert.Contains("script.scrum-master", json, StringComparison.Ordinal);
+        Assert.Contains("12/15", json, StringComparison.Ordinal);
+        Assert.Contains(BrainGraph.NodeKey(scriptId), json, StringComparison.Ordinal);
+        Assert.Contains("\"scrum-master\"", json, StringComparison.Ordinal);
         Assert.Contains("RelateDB", json, StringComparison.Ordinal);
     }
 
@@ -125,6 +129,50 @@ public sealed class CreatorScriptStudioFacts
         Assert.Contains("creator.start-script", json, StringComparison.Ordinal);
         Assert.Contains("CS1002: ; expected", json, StringComparison.Ordinal);
         Assert.Contains("relate.graph", json, StringComparison.Ordinal);
+    }
+
+    // A script that follows the brain and one publisher holds two synapses, and is still one node with an edge per follow.
+    [Fact]
+    public async Task A_script_with_two_follows_is_one_topology_node_with_an_edge_from_each()
+    {
+        var brain = new BrainId("local");
+        var button = new NeuronId(brain, "control.button", "app.gallery/control.button");
+        HeldSynapseSummary Follow(NeuronId? from, string alias, long cursor) => new(
+            IScriptCursor.Subscriber(brain.Value, "poems", from), from, [alias], cursor, 20, DateTimeOffset.UtcNow, "active");
+        await using var sp = new ServiceCollection()
+            .AddSingleton<IHeldSynapses>(new FakeHeldSynapses([Follow(null, "tasks.done", 18), Follow(button, "control.clicked", 9)]))
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = sp).Register<DebuggerReadsNeuron>();
+        using var _ = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+        var topology = await os.Get<IDebuggerReads>(new NeuronId(brain, "creator.reads", IDebuggerReads.DefaultKey)).Topology();
+
+        var script = Assert.Single(topology.Nodes, n => n.Role == BrainTopologyNode.ScriptRole);
+        Assert.Equal(("local/script/poems", "poems", 9L, 20L), (script.Id, script.Label, script.Cursor, script.Head));
+        Assert.Equal(
+            [("*", "tasks.done"), (button.ToString(), "control.clicked")],
+            topology.Edges.Where(e => e.TargetId == script.Id).Select(e => (e.SourceId, e.SignalType)).OrderBy(e => e.SourceId, StringComparer.Ordinal));
+    }
+
+    // A script is active while any of its follows is, and stale only when every follow is.
+    [Theory]
+    [InlineData("active", "stale", "active")]
+    [InlineData("stale", "stale", "stale")]
+    public async Task A_scripts_status_is_active_while_any_follow_is(string first, string second, string node)
+    {
+        var brain = new BrainId("local");
+        var button = new NeuronId(brain, "control.button", "app.gallery/control.button");
+        HeldSynapseSummary Follow(NeuronId? from, string status) => new(
+            IScriptCursor.Subscriber(brain.Value, "poems", from), from, ["tasks.done"], 1, 2, DateTimeOffset.UtcNow, status);
+        await using var sp = new ServiceCollection()
+            .AddSingleton<IHeldSynapses>(new FakeHeldSynapses([Follow(null, first), Follow(button, second)]))
+            .BuildServiceProvider();
+        await using var os = TestOS.Local(o => o.Services = sp).Register<DebuggerReadsNeuron>();
+        using var _ = os.Edge.Enter(os.Edge.Person("local", "local", brain));
+
+        var topology = await os.Get<IDebuggerReads>(new NeuronId(brain, "creator.reads", IDebuggerReads.DefaultKey)).Topology();
+
+        Assert.Equal(node, Assert.Single(topology.Nodes, n => n.Role == BrainTopologyNode.ScriptRole).Status);
     }
 
     private sealed class FakeHeldSynapses(IReadOnlyList<HeldSynapseSummary> items) : IHeldSynapses

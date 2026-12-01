@@ -351,7 +351,7 @@ public sealed partial class CreatorApp
             FindSynapseDefinition(selection.Id) is not null
             || (UnitAlias(selection.Id) is { } synAlias && FindDeployedUnit(synAlias) is not null),
         _ => _topology.Nodes.Any(n => n.Id == selection.Id)
-            || _hostedScripts.Any(s => string.Equals($"script.{s.Name}", selection.Id, StringComparison.Ordinal))
+            || _hostedScripts.Any(s => BrainGraph.IsScript(selection.Id, s.Name))
             || (UnitAlias(selection.Id) is { } unitAlias
                 && (FindDeployedUnit(unitAlias) is not null
                     || _synapses.Any(s => string.Equals(s.Name, unitAlias, StringComparison.Ordinal)))),

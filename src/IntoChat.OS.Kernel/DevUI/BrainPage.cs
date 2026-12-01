@@ -39,9 +39,10 @@ internal static class BrainPage
     {
         var live = runs.Where(run => run.State is RunState.Running or RunState.Waiting).ToList();
         var known = topology.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
+        var units = BrainGraph.UnitsOf(topology);
         foreach (var end in wires.SelectMany(wire => new[] { wire.From, wire.To }).Where(end => !known.ContainsKey(end)))
         {
-            known[end] = new BrainTopologyNode(end, Label(end), Role(end));
+            known[end] = new BrainTopologyNode(end, Label(end), BrainGraph.RoleOf(end, units));
         }
         var nodes = new List<BrainNode>();
         foreach (var node in known.Values)
@@ -54,9 +55,7 @@ internal static class BrainPage
         return new([.. nodes], [.. wires.Select(wire => new BrainWire(wire.From, wire.To, wire.Signal))]);
     }
 
-    // "brain/type/key": the type is the role a wire end plays, the key its label.
-    private static string Role(string id) => id.Split('/') is { Length: > 2 } parts ? parts[1] : "neuron";
-
+    // "brain/type/key": the key is a wire end's label.
     private static string Label(string id) => id.Split('/') is { Length: > 2 } parts ? string.Join('/', parts[2..]) : id;
 
     private static bool Matches(BrainTopologyNode node, RunView run)
