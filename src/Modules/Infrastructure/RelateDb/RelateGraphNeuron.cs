@@ -3,21 +3,23 @@ using DigitalBrain.Neurons;
 namespace IntoChat.OS.Modules.RelateDb;
 
 /// <summary>
-/// Neuron facade over the brain host's embedded <see cref="IRelateGraph"/> singleton so scripts and
-/// neurons can run parameterized Cypher 25 queries over the standard neuron boundary.
+/// Neuron facade over its own brain's embedded RelateDB store so scripts and neurons can run parameterized Cypher 25
+/// queries over the standard neuron boundary.
 /// </summary>
 [Neuron(IRelateGraph.TypeName)]
-internal sealed class RelateGraphNeuron(IRelateGraph graph) : Neuron, IRelateGraph
+internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateGraph
 {
-    public bool IsAvailable => graph.IsAvailable;
+    private IRelateGraph Graph => graphs.For(Id.Brain);
 
-    public string? UnavailableReason => graph.UnavailableReason;
+    public bool IsAvailable => Graph.IsAvailable;
+
+    public string? UnavailableReason => Graph.UnavailableReason;
 
     public Task<RelateQueryResult> QueryAsync(
         string cypher,
         IReadOnlyDictionary<string, object?>? parameters = null,
         CancellationToken ct = default)
-        => graph.QueryAsync(cypher, parameters, ct);
+        => Graph.QueryAsync(cypher, parameters, ct);
 
     public Task<RelateQueryResult> UpsertNodeAsync(
         string label,
@@ -25,7 +27,7 @@ internal sealed class RelateGraphNeuron(IRelateGraph graph) : Neuron, IRelateGra
         object keyValue,
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default)
-        => graph.UpsertNodeAsync(label, keyProperty, keyValue, properties, ct);
+        => Graph.UpsertNodeAsync(label, keyProperty, keyValue, properties, ct);
 
     public Task<RelateQueryResult> UpsertRelationshipAsync(
         string fromLabel,
@@ -37,7 +39,7 @@ internal sealed class RelateGraphNeuron(IRelateGraph graph) : Neuron, IRelateGra
         object toKeyValue,
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default)
-        => graph.UpsertRelationshipAsync(
+        => Graph.UpsertRelationshipAsync(
             fromLabel,
             fromKeyProperty,
             fromKeyValue,
@@ -52,10 +54,10 @@ internal sealed class RelateGraphNeuron(IRelateGraph graph) : Neuron, IRelateGra
         int maxNodes = 250,
         int maxRelationships = 500,
         CancellationToken ct = default)
-        => graph.SnapshotAsync(maxNodes, maxRelationships, ct);
+        => Graph.SnapshotAsync(maxNodes, maxRelationships, ct);
 
     public void Dispose()
     {
-        // Lifetime is managed by the host DI singleton, not by neuron activation.
+        // The store belongs to the host's RelateGraphs, not to this activation.
     }
 }

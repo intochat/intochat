@@ -51,7 +51,7 @@ public sealed class CloudModule : Module
     }
 }
 
-// Where a brain's workspace lives on this host: {home}/brains/{brain}/workspace. Legacy names the temp folder the old
+// Where a brain's workspace lives on this host: {home}/brains/{brain}/workspace, its RelateDB store beside it. Legacy names the temp folder the old
 // files service fell back to ({temp}/intochat-vfs/{brain}), which the workspace copies from once.
 internal sealed class BrainWorkspaceRoots(string home, string temp)
 {
@@ -60,6 +60,9 @@ internal sealed class BrainWorkspaceRoots(string home, string temp)
     public string Legacy(BrainId brain) => Path.Combine(PathConfinement.Normalize(temp), "intochat-vfs", Segment(brain));
 
     public string Sandbox(BrainId brain, string key) => Path.Combine(PathConfinement.Normalize(home), "brains", Segment(brain), "sandbox", key);
+
+    // The brain's own RelateDB store (RelateGraphs).
+    public string Relate(BrainId brain) => Path.Combine(PathConfinement.Normalize(home), "brains", Segment(brain), "relate.rl");
 
     private static string Segment(BrainId brain)
     {

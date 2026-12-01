@@ -33,7 +33,8 @@ public sealed class CreatorScriptStudioFacts
                 Status: "active"),
         ]);
 
-        using var relate = new RelateGraphService();
+        using var graphs = new RelateGraphs(roots: null);
+        var relate = graphs.For(brain);
         if (relate.IsAvailable)
         {
             await relate.UpsertNodeAsync("Sprint", "name", "Sprint-42", ct: ct);
@@ -41,7 +42,7 @@ public sealed class CreatorScriptStudioFacts
 
         await using var sp = new ServiceCollection()
             .AddSingleton<IHeldSynapses>(held)
-            .AddSingleton<IRelateGraph>(relate)
+            .AddSingleton<IRelateGraphs>(graphs)
             .BuildServiceProvider();
 
         await using var os = TestOS.Local(o => o.Services = sp).Register<DebuggerReadsNeuron>();

@@ -166,13 +166,6 @@ public static class ServerHostingExtensions
         // Where the kernel runs, for every egress client: a loopback callback reaches loopback only on a local kernel.
         IntoChat.OS.Host.ServiceDefaults.EgressHosting.AddOsEgressHost(builder.Services, builder.Configuration);
         builder.Services.TryAddSingleton(TimeProvider.System);
-        builder.Services.TryAddSingleton<IntoChat.OS.Modules.RelateDb.IRelateGraph>(static sp =>
-        {
-            var config = sp.GetService<IConfiguration>();
-            var home = config?[IntoChat.OS.Host.Configuration.IntoChatOSNames.HomeKey];
-            var storePath = !string.IsNullOrWhiteSpace(home) ? Path.Combine(home, "relate.rl") : null;
-            return IntoChat.OS.Modules.RelateDb.RelateDbStore.Open(storePath);
-        });
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Auth.WebViewTickets>();
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.AppTokenService>();
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkAiAdapter>();
