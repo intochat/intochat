@@ -102,13 +102,14 @@ public static class OsFakes
             .Add<IGitHubUserAccess, FakeGitHub>(github)
             .Add<IGitHubInstallationVerifier, FakeGitHub>(github)
             .Add<IModuleIntegrations<GitHubModule>, FakeGitHub>(github)
+            .Add<IGitHubHookApi, FakeGitHub>(github)
             .Configure(services =>
             {
                 DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
                     services,
                     typeof(DigitalBrain.Capabilities.Connections.ConnectionUpdated).Assembly);
                 services.TryAddSingleton<GitHubAppRegistration>();
-                services.TryAddSingleton<GitHubWebhookIngress>();
+                services.TryAddEnumerable(ServiceDescriptor.Singleton<IntoChat.OS.Host.Webhooks.IWebhookReceiver, GitHubHookReceiver>());
             });
     }
 

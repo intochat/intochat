@@ -754,6 +754,26 @@
             },
             {
               "kind": "appTile",
+              "key": "catalog-linear",
+              "appId": "linear",
+              "title": "Linear",
+              "icon": "list-checks",
+              "category": "Business",
+              "launch": 0,
+              "dock": null,
+              "appKind": "compiled",
+              "description": "Linear issues from your connected workspace; Ino works on them through the Linear MCP tools.",
+              "command": {
+                "target": ".",
+                "signal": "desktop.open",
+                "args": {
+                  "app": "linear"
+                }
+              },
+              "automationName": "Linear"
+            },
+            {
+              "kind": "appTile",
               "key": "catalog-markdraw",
               "appId": "markdraw",
               "title": "Markdraw",

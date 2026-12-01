@@ -8,6 +8,8 @@ internal sealed class GitHubAppRegistration(IModuleIntegrations<GitHubModule> in
 {
     private const string AppIdField = "AppId";
     private const string PrivateKeyField = "PrivateKeyPem";
+    private const string ClientIdField = "ClientId";
+    private const string ClientSecretField = "ClientSecret";
 
     private IIntegrationHandle Registration => integrations.Get("github");
 
@@ -26,6 +28,15 @@ internal sealed class GitHubAppRegistration(IModuleIntegrations<GitHubModule> in
         if (snapshot.Status == IntegrationStatus.Unconfigured) { return null; }
         try { return await Registration.ReadSecretAsync(field, cancellationToken).ConfigureAwait(false); }
         catch (KeyNotFoundException) { return null; }
+    }
+
+    // The App's OAuth client when this host holds its secret (cloud); a desktop holds only the public ClientId.
+    internal async Task<(string ClientId, string ClientSecret)?> ReadOAuthClientAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await Registration.ReadAsync(cancellationToken).ConfigureAwait(false);
+        if (!snapshot.Settings.TryGetValue(ClientIdField, out var clientId) || string.IsNullOrWhiteSpace(clientId)) { return null; }
+        var secret = await ReadOptionalSecretAsync(ClientSecretField, cancellationToken).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(secret) ? null : (clientId.Trim(), secret);
     }
 
     internal async Task<GitHubAppCredentials> ReleaseAsync(CancellationToken cancellationToken)

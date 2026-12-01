@@ -1192,6 +1192,8 @@ public sealed class HouseRules22Facts
             // Former component public types folded into IntoChat.OS.Modules.Plugins
             "IntoChat.Muncly.Screens.MunclyApp",
             "IntoChat.Muncly.Screens.MunclyAppState",
+            "IntoChat.OS.Modules.Linear.Screens.LinearApp",
+            "IntoChat.OS.Modules.Linear.Screens.LinearAppState",
             "IntoChat.Treg.SkillImport",
             "IntoChat.Treg.TregPreset",
         };
@@ -1478,6 +1480,13 @@ public sealed class HouseRules22Facts
             "IGitHubRepositorySource",
             "IGitHubInbound",
             "IGitHubRepositoryIndex",
+            "ILinearApi",
+            "ILinearInbound",
+            "ILinearHookIndex",
+            // GitHub's webhook administration (repository hooks, the App hook, redelivery), faked in facts.
+            "IGitHubHookApi",
+            // A connector's side of the one hooks route (POST /hooks/{connector}/{hook}); each webhook module registers one.
+            "IWebhookReceiver",
             "IProblemReports",
             "IWebBrowserConnector",
             "ISandboxSignalRouter",
@@ -1527,6 +1536,8 @@ public sealed class HouseRules22Facts
             "IWidgetbook",
             // The Muncly app's typed proxy over its connect-form child control (a module-internal UI seam).
             "IMunclyFormControl",
+            // The Linear app's typed proxy over its API-key form child control.
+            "ILinearFormControl",
             "INavigatedTo",
             "INavigatedFrom",
         };

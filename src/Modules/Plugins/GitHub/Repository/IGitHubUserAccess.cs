@@ -12,6 +12,10 @@ internal interface IGitHubUserAccess
 
     Task<GitHubRepository> ResolvePersonalAccessTokenAsync(string personalAccessToken, string repositoryTarget, CancellationToken ct)
         => throw new NotSupportedException("Personal access token resolution is not supported by this access source.");
+
+    // The App installation that gives this App user token (ghu_) the repository, or null when none does. A desktop subscribes
+    // the connection with IntoChat Cloud under it.
+    Task<long?> ResolveInstallationAsync(string userToken, string owner, string name, CancellationToken ct) => Task.FromResult<long?>(null);
 }
 
 internal interface IGitHubInstallationVerifier
@@ -26,10 +30,21 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
 {
     public const string HttpClientName = "IntoChat.OS.GitHub.UserAccess";
 
-    public async Task<GitHubRepository> ResolveAsync(string userToken, long appId, string repositoryUrl, CancellationToken ct)
+    public Task<GitHubRepository> ResolveAsync(string userToken, long appId, string repositoryUrl, CancellationToken ct)
     {
         var coordinates = ParseUrl(repositoryUrl);
-        var expected = $"{coordinates.Owner}/{coordinates.Name}";
+        return FindAsync(userToken, appId, $"{coordinates.Owner}/{coordinates.Name}", ct);
+    }
+
+    public async Task<long?> ResolveInstallationAsync(string userToken, string owner, string name, CancellationToken ct)
+    {
+        try { return (await FindAsync(userToken, appId: null, $"{owner}/{name}", ct).ConfigureAwait(false)).InstallationId; }
+        catch (GitHubUnavailableException) { return null; }
+    }
+
+    // A user token of a GitHub App sees only that App's installations, so with no appId every listed installation is the App's.
+    private async Task<GitHubRepository> FindAsync(string userToken, long? appId, string expected, CancellationToken ct)
+    {
         using var client = clients.CreateClient(HttpClientName);
         for (var page = 1; page <= 100; page++)
         {
@@ -37,7 +52,7 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
             var items = installations.RootElement.GetProperty("installations");
             foreach (var installation in items.EnumerateArray())
             {
-                if (installation.GetProperty("app_id").GetInt64() != appId
+                if (appId is { } app && installation.GetProperty("app_id").GetInt64() != app
                     || installation.TryGetProperty("suspended_at", out var suspension) && suspension.ValueKind != JsonValueKind.Null)
                 {
                     continue;
@@ -51,7 +66,7 @@ internal sealed class GitHubUserAccess(IHttpClientFactory clients) : IGitHubUser
                     {
                         if (string.Equals(repository.GetProperty("full_name").GetString(), expected, StringComparison.OrdinalIgnoreCase))
                         {
-                            return new("", appId, installationId, repository.GetProperty("id").GetInt64(),
+                            return new("", appId ?? installation.GetProperty("app_id").GetInt64(), installationId, repository.GetProperty("id").GetInt64(),
                                 repository.GetProperty("owner").GetProperty("login").GetString()!, repository.GetProperty("name").GetString()!);
                         }
                     }
