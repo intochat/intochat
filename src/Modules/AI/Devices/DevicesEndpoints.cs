@@ -58,7 +58,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetLinkStatusAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -76,7 +76,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetLinkPendingAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -100,7 +100,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkPendingAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -126,7 +126,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkPendingConfirmAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -166,7 +166,7 @@ internal static class DevicesEndpoints
 
     private static Task PostLinkPendingCancelAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return Task.CompletedTask;
@@ -219,7 +219,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkEnrollAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -259,7 +259,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostLinkLeaveAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -279,7 +279,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetComputeNodesAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -300,7 +300,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetThisAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -317,7 +317,7 @@ internal static class DevicesEndpoints
 
     private static async Task GetDeviceAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -349,7 +349,7 @@ internal static class DevicesEndpoints
 
     private static async Task PostInstallAsync(HttpContext http)
     {
-        if (!IsDirectPersonCaller(http))
+        if (HttpCaller.Current(http) is not { PersonInPerson: true })
         {
             http.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -396,16 +396,6 @@ internal static class DevicesEndpoints
         {
             await WriteErrorAsync(http, StatusCodes.Status503ServiceUnavailable, error.Message).ConfigureAwait(false);
         }
-    }
-
-    private static bool IsDirectPersonCaller(HttpContext http)
-    {
-        var caller = HttpCaller.Current(http);
-        if (caller is not { Actor: Actor.Person person, Conversation: null })
-        {
-            return false;
-        }
-        return !AppPrincipal.IsApp(person.Principal);
     }
 
     private static async Task WriteErrorAsync(HttpContext http, int statusCode, string message)

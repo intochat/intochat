@@ -4,6 +4,8 @@ using DigitalBrain.Neurons;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using DigitalBrain.Brains;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -23,7 +25,7 @@ internal static class SpeechEndpoint
             return Results.Unauthorized();
         }
 
-        if (!AIModule.IsDirectPersonCaller(caller))
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

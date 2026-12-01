@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Tests.Integration.Voice;
 using IntoChat.OS.Modules.AI.Voice;
@@ -142,15 +143,18 @@ public sealed class VoiceTranscriptionFacts(VoiceHostFixture fixture)
         var edge = IntoChat.OS.Tests.TestEdge.Authority;
         var owner = new Actor.Person("owner", "owner");
         var brain = new BrainId("owner");
-        Assert.True(AIModule.IsDirectPersonCaller(edge.Person("owner", "owner", brain)));
-        Assert.False(AIModule.IsDirectPersonCaller(null));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.Agent(owner, brain)));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.App("some-app", owner, brain)));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.Kernel(brain)));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.Scheduler(brain)));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.Person("try-guest1", "try-guest1", new BrainId("try-guest1"))));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.Guest("owner", "owner", brain)));
-        Assert.False(AIModule.IsDirectPersonCaller(edge.RelayedPerson("owner", "owner", brain)));
+        Assert.True(edge.Person("owner", "owner", brain).PersonInPerson);
+        Assert.False(edge.Agent(owner, brain).PersonInPerson);
+        Assert.False(edge.App("some-app", owner, brain).PersonInPerson);
+        Assert.False(edge.Kernel(brain).PersonInPerson);
+        Assert.False(edge.Scheduler(brain).PersonInPerson);
+        Assert.False(edge.Guest("owner", "owner", brain).PersonInPerson);
+        Assert.False(edge.RelayedPerson("owner", "owner", brain).PersonInPerson);
+        // A person in a model conversation or under an app principal is not in person (OS-64: the voice guard now refuses both).
+        Assert.False(edge.Person("owner", "owner", brain, "chat-1").PersonInPerson);
+        Assert.False(edge.Person(AppPrincipal.Id("owner/apps/notes"), "owner", brain).PersonInPerson);
+        // A try-* guest principal is in person; the voice guard refuses it beside the predicate.
+        Assert.True(GuestSurface.Is(edge.Person("try-guest1", "try-guest1", new BrainId("try-guest1"))));
     }
 
     [Fact]

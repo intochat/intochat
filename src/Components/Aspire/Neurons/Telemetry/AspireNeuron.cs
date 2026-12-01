@@ -161,7 +161,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
         var decision = CommandPolicy.Evaluate(
             topology,
-            IsDirectPerson(Context.Caller),
+            Context.Caller is { PersonInPerson: true },
             resource,
             command,
             _self,
@@ -346,7 +346,4 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
 
     private AspirePendingCommand[]? Without(string planId)
         => Pending().Where(item => item.PlanId != planId).ToArray() is { Length: > 0 } rest ? rest : null;
-
-    private static bool IsDirectPerson(Caller? caller)
-        => caller is { Direct: true, Conversation: null, Actor: Actor.Person };
 }

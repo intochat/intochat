@@ -14,7 +14,7 @@ internal static class IntegrationOperatorGate
     {
         ArgumentNullException.ThrowIfNull(auth);
         // A person at the authenticated edge themselves: not an agent, an app or a relay for them.
-        if (caller is not { Actor: Actor.Person person, Direct: true })
+        if (caller is not { PersonInPerson: true, Actor: Actor.Person person })
         {
             return false;
         }

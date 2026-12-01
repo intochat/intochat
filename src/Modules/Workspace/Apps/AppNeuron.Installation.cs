@@ -353,7 +353,7 @@ internal sealed partial class AppNeuron
     private async Task EnsureAppPrincipal()
     {
         if (services?.GetService<ICapabilityBroker>() is not { } broker || State.Manifest is not { } manifest) { return; }
-        if (Context.Caller is not { Actor: Actor.Person person, Direct: true }) { return; }
+        if (Context.Caller is not { PersonInPerson: true, Actor: Actor.Person person }) { return; }
         var brain = BrainId();
         try
         {
@@ -387,7 +387,7 @@ internal sealed partial class AppNeuron
     private async Task RemoveAppPrincipal()
     {
         if (services?.GetService<ICapabilityBroker>() is not { } broker) { return; }
-        if (Context.Caller is not { Actor: Actor.Person person, Direct: true }) { return; }
+        if (Context.Caller is not { PersonInPerson: true, Actor: Actor.Person person }) { return; }
         var brain = BrainId();
         var principal = AppPrincipal.Id(Key);
         try

@@ -30,10 +30,6 @@ public sealed class CallerRulesFacts
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void OnlyAliceInPersonIsAliceDirectly(string kind) => Assert.Equal(kind == "person", CallerRules.IsDirectPerson(Of(kind), "alice"));
-
-    [Theory]
-    [MemberData(nameof(Kinds))]
     public void OnlyAnAppIsAnAppAndCarriesItsKey(string kind)
     {
         var isApp = CallerRules.IsApp(Of(kind), out var key);

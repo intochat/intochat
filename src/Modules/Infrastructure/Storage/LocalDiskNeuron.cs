@@ -138,7 +138,7 @@ internal sealed class LocalDiskNeuron(
         var caller = RequireSameBrain(Refused);
         var allowed = caller.Actor switch
         {
-            DigitalBrain.Access.Actor.Person => caller.Direct,
+            DigitalBrain.Access.Actor.Person => caller.PersonInPerson,
             DigitalBrain.Access.Actor.Module or DigitalBrain.Access.Actor.Kernel => true,
             _ => false,
         };

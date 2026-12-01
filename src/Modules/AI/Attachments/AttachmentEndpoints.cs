@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
+using DigitalBrain.Brains;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.AI.Attachments;
 
@@ -32,7 +34,7 @@ internal static class AttachmentEndpoints
             return Results.Unauthorized();
         }
 
-        if (!AIModule.IsDirectPersonCaller(caller))
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -123,7 +125,7 @@ internal static class AttachmentEndpoints
             return Results.Unauthorized();
         }
 
-        if (!AIModule.IsDirectPersonCaller(caller))
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
@@ -165,7 +167,7 @@ internal static class AttachmentEndpoints
             return Results.Unauthorized();
         }
 
-        if (!AIModule.IsDirectPersonCaller(caller))
+        if (caller is not { PersonInPerson: true } || GuestSurface.Is(caller) || !BrainScope.IsValidId(caller.Brain.Value))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
