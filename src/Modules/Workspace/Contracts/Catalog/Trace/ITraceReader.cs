@@ -10,7 +10,7 @@ public sealed record TraceEntry(string Publisher, long Sequence, string Signal, 
 public sealed record TracePage(TraceEntry[] Entries);
 
 // Reads one trace from the brain's journal for the Trace app, which cannot reach the signal history itself.
-[NeuronAlias("trace.reader"), DefaultNeuronType("trace.reader")]
+[NeuronAlias("trace.reader"), DefaultNeuronType("trace.reader"), DefaultNeuronKey(DefaultKey)]
 public interface ITraceReader
 {
     const string DefaultKey = "trace/reader";

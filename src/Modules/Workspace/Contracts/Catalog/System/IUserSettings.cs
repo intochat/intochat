@@ -68,7 +68,7 @@ public sealed record UserSettingsChanged(
     string DateFormat = "17 Oct 2026",
     string ArtCraftDefaultMode = "wasm-ui") : DigitalBrain.Signal;
 
-[NeuronAlias("os.settings", Formerly = ["ino.settings", "IntoChat.OS.Modules.Apps.IInoSettings"]), DefaultNeuronType("os.settings")]
+[NeuronAlias("os.settings", Formerly = ["ino.settings", "IntoChat.OS.Modules.Apps.IInoSettings"]), DefaultNeuronType("os.settings"), DefaultNeuronKey(DefaultKey)]
 public interface IUserSettings
 {
     const string DefaultKey = "settings";

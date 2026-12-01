@@ -12,7 +12,7 @@ namespace IntoChat.OS.Modules.Apps;
 /// <c>notifications.sent</c>) into the hardened sandbox worker for subscribed <see cref="AppPackage"/> apps.
 /// </summary>
 [Shared]
-[NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 internal interface ISandboxSignalRouter
 {
     const string TypeName = "apps.sandbox-router";

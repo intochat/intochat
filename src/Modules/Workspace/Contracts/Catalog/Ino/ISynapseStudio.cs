@@ -6,7 +6,7 @@ using DigitalBrain.Units;
 namespace IntoChat.OS.Modules.Apps;
 
 // Ino's tool over the brain's synapse host: check, deploy, retire and list compiled synapse units. A unit's alias is its source key.
-[NeuronAlias("ino.synapses"), DefaultNeuronType("ino.synapses")]
+[NeuronAlias("ino.synapses"), DefaultNeuronType("ino.synapses"), DefaultNeuronKey(DefaultKey)]
 public interface ISynapseStudio
 {
     const string DefaultKey = "ino/synapses";

@@ -79,8 +79,9 @@ public sealed class ToolSchemaGenerator : IIncrementalGenerator
         }
 
         var contractFullName = ClrFullName(iface);
-        var defaultKey = FindStringConstant(iface, "DefaultKey");
         var keyPattern = FindStringConstant(iface, "KeyPattern");
+        // A contract with a KeyPattern has many instances, so its tools keep the key argument even when it names a default.
+        var defaultKey = keyPattern is null ? DefaultNeuronKeyOf(iface) : null;
 
         var methods = CollectEligibleMethods(iface);
         if (methods.Count == 0)
@@ -180,27 +181,17 @@ public sealed class ToolSchemaGenerator : IIncrementalGenerator
         return result;
     }
 
-    private static string? FindStringConstant(INamedTypeSymbol iface, string name)
-    {
-        foreach (var field in iface.GetMembers(name).OfType<IFieldSymbol>())
-        {
-            if (field.HasConstantValue && field.ConstantValue is string value)
-            {
-                return value;
-            }
-        }
-        foreach (var inherited in iface.AllInterfaces)
-        {
-            foreach (var field in inherited.GetMembers(name).OfType<IFieldSymbol>())
-            {
-                if (field.HasConstantValue && field.ConstantValue is string value)
-                {
-                    return value;
-                }
-            }
-        }
-        return null;
-    }
+    // The generator's half of DefaultNeuronKeyAttribute.Of: the contract's own [DefaultNeuronKey], else the first on an interface it extends.
+    private static string? DefaultNeuronKeyOf(INamedTypeSymbol iface) => new[] { iface }.Concat(iface.AllInterfaces)
+        .SelectMany(static type => type.GetAttributes())
+        .Where(static attribute => attribute.AttributeClass?.ToDisplayString() == "DigitalBrain.Contracts.DefaultNeuronKeyAttribute")
+        .Select(static attribute => attribute.ConstructorArguments.FirstOrDefault().Value as string)
+        .FirstOrDefault(static key => key is not null);
+
+    private static string? FindStringConstant(INamedTypeSymbol iface, string name) => new[] { iface }.Concat(iface.AllInterfaces)
+        .SelectMany(type => type.GetMembers(name).OfType<IFieldSymbol>())
+        .Select(static field => field.HasConstantValue ? field.ConstantValue as string : null)
+        .FirstOrDefault(static value => value is not null);
 
     private static string BuildToolName(string alias, string methodName)
     {

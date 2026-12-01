@@ -2,7 +2,7 @@ using DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Identity.Contracts.Grants;
 
-[DigitalBrain.Contracts.NeuronAlias(TypeName), DigitalBrain.Contracts.DefaultNeuronType(TypeName)]
+[DigitalBrain.Contracts.NeuronAlias(TypeName), DigitalBrain.Contracts.DefaultNeuronType(TypeName), DigitalBrain.Contracts.DefaultNeuronKey(DefaultKey)]
 public interface IGrantsNeuron
 {
     const string TypeName = "grants.default";

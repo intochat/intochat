@@ -5,7 +5,7 @@ using DigitalBrain.Contracts;
 namespace IntoChat.OS.Modules.Notifications;
 
 [Shared]
-[NeuronAlias(TypeName), DefaultNeuronType(TypeName)]
+[NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
 public interface INotificationsInbox : IntoChat.Sdk.INotifications
 {
     const string TypeName = "notifications.inbox";

@@ -228,7 +228,7 @@ internal sealed partial class PrReviewFlow : Flow<PrReviewState>, IFlowStarter
     private IRepository ResolveRepository(PrReviewState inner)
     {
         var key = string.IsNullOrWhiteSpace(inner.RepositoryNeuronKey)
-            ? "connection/github/main"
+            ? DigitalBrain.Contracts.DefaultNeuronKeyAttribute.Of(typeof(IRepository))!
             : inner.RepositoryNeuronKey;
         return Context.Get<IRepository>(new NeuronId(Id.Brain, "github", key));
     }

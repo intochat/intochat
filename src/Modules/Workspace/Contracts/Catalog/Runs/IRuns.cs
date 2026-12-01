@@ -28,7 +28,7 @@ public sealed record RunView(
 [DigitalBrain.Signal("runs.changed")]
 public sealed record RunsChanged(int Count) : DigitalBrain.Signal;
 
-[NeuronAlias("runs"), DefaultNeuronType("runs")]
+[NeuronAlias("runs"), DefaultNeuronType("runs"), DefaultNeuronKey(DefaultKey)]
 [Description("Everything running in this brain, by id: flows, agent turns and operations, with state, steps and what each waits for.")]
 public interface IRuns
 {

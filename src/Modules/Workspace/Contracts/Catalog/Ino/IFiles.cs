@@ -16,7 +16,7 @@ public sealed record InoFileWriteRequested(string Operation, string Conversation
 [DigitalBrain.Signal("ino.files.write-reported")]
 public sealed record InoFileWriteReported(string Operation, string Outcome) : DigitalBrain.Signal;
 
-[NeuronAlias("files", Formerly = ["ino.files", "IntoChat.OS.Modules.Apps.IInoFiles"]), DefaultNeuronType("ino.files")]
+[NeuronAlias("files", Formerly = ["ino.files", "IntoChat.OS.Modules.Apps.IInoFiles"]), DefaultNeuronType("ino.files"), DefaultNeuronKey(DefaultKey)]
 public interface IFiles
 {
     const string DefaultKey = "ino/files";

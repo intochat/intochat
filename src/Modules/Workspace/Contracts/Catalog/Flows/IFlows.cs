@@ -6,7 +6,7 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 // The brain's index of flows: it folds every flow.* signal of the brain into a view and drives flows by id. A flow type is an
 // alias whose neuron implements IFlowStarter; Start keys the new flow {brain}/{type}/{Guid "N"} and returns that id.
 // The commands interleave: they only call flow neurons, so a flow step may call the index while the index waits on a flow.
-[NeuronAlias("flows"), DefaultNeuronType("flows")]
+[NeuronAlias("flows"), DefaultNeuronType("flows"), DefaultNeuronKey(DefaultKey)]
 public interface IFlows
 {
     const string DefaultKey = "flows/index";

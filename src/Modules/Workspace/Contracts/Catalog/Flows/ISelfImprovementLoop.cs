@@ -73,7 +73,7 @@ public sealed record LoopStateSnapshot(
     public LoopStateSnapshot() : this("ready", false, new LoopBudget(), 0, 0, [], [], []) { }
 }
 
-[NeuronAlias("loop.self-improvement"), DefaultNeuronType("loop.self-improvement")]
+[NeuronAlias("loop.self-improvement"), DefaultNeuronType("loop.self-improvement"), DefaultNeuronKey(DefaultKey)]
 [Description("Autonomous self-improvement loop orchestrating LoopFindings, LoopBudget, LoopLessons, and IEngineerRuns.")]
 public interface ISelfImprovementLoop
 {

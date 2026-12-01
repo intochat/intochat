@@ -11,7 +11,7 @@ public sealed record InoDataState(string? ConnectedDatabase, InoCard[] Charts)
 [DigitalBrain.Signal("ino.data.changed")]
 public sealed record InoDataChanged(long Revision) : DigitalBrain.Signal;
 
-[NeuronAlias("data", Formerly = ["ino.data", "IntoChat.OS.Modules.Apps.IInoData"]), DefaultNeuronType("ino.data")]
+[NeuronAlias("data", Formerly = ["ino.data", "IntoChat.OS.Modules.Apps.IInoData"]), DefaultNeuronType("ino.data"), DefaultNeuronKey(DefaultKey)]
 public interface IData
 {
     const string DefaultKey = "ino/data";

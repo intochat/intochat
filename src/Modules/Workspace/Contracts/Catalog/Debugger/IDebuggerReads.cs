@@ -28,7 +28,7 @@ namespace IntoChat.OS.Modules.Apps.Debugger
     // The Creator's server-side reads of the running brain: a compiled app cannot address a unit's state neuron
     // ({brain}/{alias}/default) nor the journal, so this neuron proxies IStateReader, IViewReader and the signal history. Every
     // call is a read: nothing here changes the brain or runs code (the Creator app runs scenarios itself).
-    [NeuronAlias("creator.reads"), DefaultNeuronType("creator.reads")]
+    [NeuronAlias("creator.reads"), DefaultNeuronType("creator.reads"), DefaultNeuronKey(DefaultKey)]
     public interface IDebuggerReads
     {
         const string DefaultKey = "creator/reads";

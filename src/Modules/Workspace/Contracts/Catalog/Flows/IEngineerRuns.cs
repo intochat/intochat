@@ -5,7 +5,7 @@ namespace IntoChat.OS.Modules.Apps.Flows;
 // The brain's door to engineering runs: it starts a flow.engineer run through the flows index, reads one as a summary, and passes
 // a plan ratification or a candidate choice to the run. The flows index knows none of this; it only starts, lists and resumes flows.
 // The commands interleave: they call the index and the run's flow neuron, and a run's step may be reading while they wait.
-[NeuronAlias("engineer.runs"), DefaultNeuronType("engineer.runs")]
+[NeuronAlias("engineer.runs"), DefaultNeuronType("engineer.runs"), DefaultNeuronKey(DefaultKey)]
 public interface IEngineerRuns
 {
     const string DefaultKey = "engineer/runs";

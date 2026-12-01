@@ -52,7 +52,7 @@ public sealed record ThreadRevisionChanged(NeuronId Thread, long Revision) : Sig
 
 // Unified directory of all threads a person owns or sits in (DirectAssistant, Squad, DirectPerson, SharedRoom),
 // replacing SessionListNeuron + RoomsNeuron + InoConversationsNeuron.
-[Shareable, NeuronAlias(Threads.Type), DefaultNeuronType(Threads.Type)]
+[Shareable, NeuronAlias(Threads.Type), DefaultNeuronType(Threads.Type), DefaultNeuronKey(DefaultKey)]
 public interface IThreadDirectory
 {
     const string DefaultKey = "apps/ino/chats";
