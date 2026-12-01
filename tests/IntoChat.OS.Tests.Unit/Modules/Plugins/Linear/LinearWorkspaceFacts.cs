@@ -303,6 +303,94 @@ public sealed class LinearWorkspaceFacts
         Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
     }
 
+    // The real client, as Linear documents /oauth/revoke: with an expired access token and a live refresh token, the refresh token
+    // goes first, as the OAuth client (client_id, never a token as bearer); Linear's 400 for the expired access token counts as
+    // nothing left to cut, so the grant is revoked.
+    [Fact]
+    public async Task TheRealClientRevokesTheRefreshTokenFirstAsTheOAuthClient()
+    {
+        using var linear = new RevokeEndpoint();
+        var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
+
+        var outcome = await real.RevokeAsync(PublicClient.ClientId, null, "expired-access", "live-refresh", Ct);
+
+        Assert.Equal(LinearRevocation.Revoked, outcome);
+        Assert.Equal(2, linear.Requests.Count);
+        Assert.Equal(("live-refresh", "refresh_token"), (linear.Requests[0].Form["token"], linear.Requests[0].Form["token_type_hint"]));
+        Assert.Equal(("expired-access", "access_token"), (linear.Requests[1].Form["token"], linear.Requests[1].Form["token_type_hint"]));
+        Assert.All(linear.Requests, r => Assert.Equal(PublicClient.ClientId, r.Form["client_id"]));
+        Assert.All(linear.Requests, r => Assert.False(r.Bearer));
+        Assert.All(linear.Requests, r => Assert.False(r.Form.ContainsKey("client_secret")));
+    }
+
+    // A 401 (the client was not authenticated) leaves the refresh token live: the outcome is Failed, so the caller keeps the grant.
+    [Fact]
+    public async Task AnUnauthenticatedRevocationIsNotARevocation()
+    {
+        using var linear = new RevokeEndpoint(authenticates: false);
+        var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
+
+        Assert.Equal(LinearRevocation.Failed, await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", Ct));
+        Assert.Single(linear.Requests);
+    }
+
+    // A grant still waiting from an earlier disconnect stays queued when the workspace is reconnected and disconnected again; each
+    // leaves the queue only when Linear took its revocation.
+    [Fact]
+    public async Task AReconnectAndASecondDisconnectKeepEveryUnrevokedGrant()
+    {
+        var brain = new BrainId("linear-revoke-queue");
+        var api = new FakeLinearApi { RevokeFails = true };
+        await using var os = CreateOs(api, broker: null);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-one", null, "read write admin", null, "{}"));
+        await os.Get<IConnection>(connId).Disconnect();
+        await os.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("oauth", ApiKey, "refresh-two", null, "read write admin", null, "{}"));
+        await os.Get<IConnection>(connId).Disconnect();
+
+        Assert.Contains((ApiKey, (string?)"refresh-one"), api.Revocations);
+        Assert.Contains((ApiKey, (string?)"refresh-two"), api.Revocations);
+        Assert.True((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+
+        api.RevokeFails = false;
+        api.Revocations.Clear();
+        os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(2));
+        await os.Idle();
+
+        Assert.Equal([(ApiKey, (string?)"refresh-one"), (ApiKey, (string?)"refresh-two")], api.Revocations.Order().ToArray());
+        Assert.Equal(PublicClient.ClientId, api.RevokedWithClient);
+        Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+    }
+
+    // A grant the cloud brokered is revoked by the cloud, which holds the client secret: refresh token first, then access token.
+    [Fact]
+    public async Task ABrokeredGrantIsRevokedThroughTheCloud()
+    {
+        var brain = new BrainId("linear-brokered-revoke");
+        var broker = new FakeIntegrationCloudBroker();
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<ILinearWorkspace>(connId).BeginSignIn(Ct);
+        }
+
+        broker.CompleteSignIn(Assert.Single(broker.PendingSignIns), new BrokerTokens(ApiKey, "Bearer", 86400, "refresh-brokered", null, "read write admin"));
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<IConnection>(connId).Disconnect();
+            Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+        }
+
+        Assert.Equal([("linear", "refresh-brokered", "refresh_token"), ("linear", ApiKey, "access_token")], broker.RevokedTokens);
+        Assert.Empty(api.Revocations);
+    }
+
     // The inbound face is the Linear module's: a person (or any app or agent) of the brain cannot hand a workspace a delivery,
     // rebind its MCP tools or flip its hook.
     [Fact]
@@ -313,12 +401,23 @@ public sealed class LinearWorkspaceFacts
         var connId = new NeuronId(brain, "linear", "connection/linear/main");
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
         await os.Get<IConnection>(connId).Connect("api-key", ApiKey);
-        var inbound = os.Get<ILinearInbound>(connId);
 
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptHook(new LinearHookDelivery("hook", "d-1", "{}"u8.ToArray(), null), Ct));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(inbound.RebindMcp);
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.RefreshHook(force: true));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(inbound.RetryRevoke);
+        foreach (var caller in new[]
+        {
+            os.Edge.Person("owner", "owner", brain),
+            os.Edge.Agent(new DigitalBrain.Access.Actor.Person("owner", "owner"), brain),
+            os.Edge.App("app.notes", new DigitalBrain.Access.Actor.Person("owner", "owner"), brain),
+        })
+        {
+            using (os.Edge.Enter(caller))
+            {
+                var inbound = os.Get<ILinearInbound>(connId);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.AcceptHook(new LinearHookDelivery("hook", "d-1", "{}"u8.ToArray(), null), Ct));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(inbound.RebindMcp);
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbound.RefreshHook(force: true));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(inbound.RetryRevoke);
+            }
+        }
     }
 
     // The owner's choice: a linked desktop signs in to Linear through the cloud broker. The connection holds the PKCE verifier and
@@ -432,6 +531,7 @@ public sealed class LinearWorkspaceFacts
         services.AddSingleton<IReadOnlyList<ConnectorDefinition>>([LinearModule.Connector]);
         services.AddSingleton<IOptions<LinearOptions>>(Options.Create(new LinearOptions()));
         services.AddSingleton(new PublicIngress(PublicUrl));
+        services.AddSingleton<DigitalBrain.Capabilities.Connections.Integrations.IModuleIntegrations<LinearModule>>(new PublicClient());
         services.AddSingleton<INeuronProxies>(new Proxies(() => osRef!));
         services.AddSingleton(_ => osRef!.Edge);
         if (broker is not null) { services.AddSingleton<IIntegrationCloudBroker>(broker); }
@@ -464,6 +564,45 @@ public sealed class LinearWorkspaceFacts
         public HttpClient Client(string name) => new(handler, disposeHandler: false);
     }
 
+    // The linear Integration as a desktop holds it: the public client id only, no secret.
+    private sealed class PublicClient : DigitalBrain.Capabilities.Connections.Integrations.IModuleIntegrations<LinearModule>,
+        DigitalBrain.Capabilities.Connections.Integrations.IIntegrationHandle
+    {
+        public const string ClientId = "linear-public-client";
+        public string IntegrationId => LinearModule.ManifestName;
+        public DigitalBrain.Capabilities.Connections.Integrations.IIntegrationHandle Get(string integrationId) => this;
+        public Task<DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot> ReadAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot
+            {
+                IntegrationId = LinearModule.ManifestName,
+                Status = DigitalBrain.Capabilities.Connections.Integrations.IntegrationStatus.Partial,
+                Revision = 1,
+                Settings = new(StringComparer.Ordinal) { [LinearModule.ClientIdField] = ClientId },
+            });
+        public Task<string> ReadSecretAsync(string field, CancellationToken cancellationToken = default) => throw new KeyNotFoundException(field);
+        public Task<DigitalBrain.Capabilities.Connections.Integrations.ReleasedIntegration> ReleaseAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new DigitalBrain.Capabilities.Connections.Integrations.ReleasedIntegration { Values = new(StringComparer.Ordinal) });
+    }
+
+    // Linear's /oauth/revoke as documented: 200 when it revoked the token, 400 when it is already revoked or invalid, 401 when the
+    // client was not authenticated. This one holds the access token expired (400) and the refresh token live (200 once).
+    private sealed class RevokeEndpoint(bool authenticates = true) : HttpMessageHandler
+    {
+        public List<(Dictionary<string, string> Form, bool Bearer)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var form = (await request.Content!.ReadAsStringAsync(cancellationToken)).Split('&')
+                .Select(static pair => pair.Split('='))
+                .ToDictionary(static kv => Uri.UnescapeDataString(kv[0]), static kv => Uri.UnescapeDataString(kv[1]), StringComparer.Ordinal);
+            Requests.Add((form, request.Headers.Authorization is not null));
+            var status = !authenticates || form.GetValueOrDefault("client_id") != PublicClient.ClientId ? System.Net.HttpStatusCode.Unauthorized
+                : form["token_type_hint"] == "refresh_token" ? System.Net.HttpStatusCode.OK
+                : System.Net.HttpStatusCode.BadRequest;
+            return new HttpResponseMessage(status);
+        }
+    }
+
     private sealed class Proxies(Func<TestOS> os) : INeuronProxies
     {
         public T Get<T>(NeuronId id) where T : class => os().Get<T>(id);
@@ -493,8 +632,11 @@ public sealed class LinearWorkspaceFacts
                 : token == OtherKey ? Task.FromResult(new LinearIdentity(OtherOrg, "Other Co", "other", "Ada"))
                 : throw new LinearAccessDeniedException("refused");
 
-        public Task<LinearRevocation> RevokeAsync(string accessToken, string? refreshToken, CancellationToken ct)
+        public string? RevokedWithClient { get; private set; }
+
+        public Task<LinearRevocation> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct)
         {
+            RevokedWithClient = clientId;
             Revocations.Add((accessToken, refreshToken));
             return Task.FromResult(RevokeFails ? LinearRevocation.Failed : LinearRevocation.Revoked);
         }

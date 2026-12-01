@@ -22,6 +22,16 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
         return SendAsync(HttpMethod.Post, BrokerRoutes.TokenRefresh(service), new BrokerTokenRefreshRequest(refreshToken), BrokerJson.Default.BrokerTokenRefreshRequest, BrokerJson.Default.BrokerTokens, ct);
     }
 
+    public async Task<bool> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
+    {
+        if (service is not ("github" or "linear")) { throw new ArgumentOutOfRangeException(nameof(service), service, "The broker revokes GitHub and Linear tokens."); }
+        ArgumentNullException.ThrowIfNull(request);
+        using var response = await SendRawAsync(HttpMethod.Post, BrokerRoutes.TokenRevoke(service),
+            JsonSerializer.SerializeToUtf8Bytes(request, BrokerJson.Default.BrokerTokenRevokeRequest), ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode) { return false; }
+        return JsonSerializer.Deserialize(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false), BrokerJson.Default.BrokerTokenRevoked)?.Revoked == true;
+    }
+
     public Task<BrokerInstallationToken> InstallationTokenAsync(BrokerInstallationTokenRequest request, CancellationToken ct = default)
         => SendAsync(HttpMethod.Post, BrokerRoutes.InstallationToken, request, BrokerJson.Default.BrokerInstallationTokenRequest, BrokerJson.Default.BrokerInstallationToken, ct);
 

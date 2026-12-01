@@ -25,9 +25,18 @@ internal sealed record LinearWorkspaceState : ConnectionState
     [Id(20)] public string? HookUrl { get; set; }
     // When the pending sign-in lapses; the connection stops asking the cloud after it.
     [Id(21)] public DateTimeOffset? PendingSignInExpiresAt { get; set; }
-    // The sealed OAuth grant of a disconnected workspace that Linear has not confirmed revoked yet (kept apart from Secrets, which
-    // a disconnect clears), and how often revoking it failed. Cleared once Linear takes the revocation.
-    [Id(22)] public DigitalBrain.Capabilities.Secrets.SealedSecret? RevokeAccess { get; set; }
-    [Id(23)] public DigitalBrain.Capabilities.Secrets.SealedSecret? RevokeRefresh { get; set; }
-    [Id(24)] public int RevokeAttempts { get; set; }
+    // Every sealed OAuth grant of an earlier connection of this workspace that Linear has not confirmed revoked yet, kept apart from
+    // Secrets (which a disconnect clears). One is removed only once Linear takes its revocation; a later disconnect adds, never
+    // replaces.
+    [Id(22)] public PendingRevoke[] PendingRevokes { get; set; } = [];
+    // Whether the current grant came through IntoChat Cloud's broker, whose client secret only the cloud holds.
+    [Id(23)] public bool BrokeredGrant { get; set; }
 }
+
+[GenerateSerializer, Alias("linear.pending-revoke")]
+internal sealed record PendingRevoke(
+    [property: Id(0)] DigitalBrain.Capabilities.Secrets.SealedSecret Access,
+    [property: Id(1)] DigitalBrain.Capabilities.Secrets.SealedSecret? Refresh,
+    [property: Id(2)] bool Brokered,
+    [property: Id(3)] int Attempts,
+    [property: Id(4)] DateTimeOffset Since);

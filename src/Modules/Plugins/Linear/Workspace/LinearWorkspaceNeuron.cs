@@ -5,6 +5,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Connections.Connectors;
+using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Webhooks;
@@ -61,11 +62,12 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
     // until the sign-in lapses (ten minutes at most). It is the one wait on a person, not a poll of Linear's data.
     internal static readonly TimeSpan SignInCheck = TimeSpan.FromSeconds(3);
     internal static readonly TimeSpan LongestSignIn = TimeSpan.FromMinutes(10);
-    internal const string RevokeTimerName = "linear.revoke";
+    internal const string RevokeReminderName = "linear.revoke";
     // How long to wait before trying a failed revocation again: a minute, growing to six hours, and never giving up.
     internal static TimeSpan RevokeRetryAfter(int attempts) => TimeSpan.FromMinutes(Math.Min(360, Math.Pow(5, Math.Min(attempts, 6)) / 5));
 
     private readonly ILinearApi _api;
+    private bool _brokeredSignIn;
 
     public LinearWorkspaceNeuron(ILinearApi api) => _api = api;
 
@@ -78,7 +80,6 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
     protected override Task Activated(CancellationToken cancellationToken)
     {
         if (Snapshot.PendingSignInState is not null) { Context.Timers.Start(SignInTimerName, SignInCheck, SignInCheck); }
-        if (Snapshot.RevokeAccess is not null) { ScheduleRevokeRetry(); }
         return Task.CompletedTask;
     }
 
@@ -96,9 +97,8 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
             return;
         }
 
-        if (string.Equals(name, RevokeTimerName, StringComparison.Ordinal))
+        if (string.Equals(name, RevokeReminderName, StringComparison.Ordinal))
         {
-            Context.Timers.Stop(RevokeTimerName);
             await RetryRevokeAsync().ConfigureAwait(true);
             return;
         }
@@ -110,7 +110,9 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
     protected override async Task<OAuthGrant> AcceptGrantAsync(OAuthGrant grant)
     {
         var identity = await _api.ReadIdentityAsync(grant.AccessToken, CancellationToken.None).ConfigureAwait(true);
-        await SaveQuietly(WithIdentity(identity)).ConfigureAwait(true);
+        // Which client secret can later revoke this grant: the cloud's for a brokered sign-in, this kernel's otherwise.
+        await SaveQuietly(WithIdentity(identity) with { BrokeredGrant = _brokeredSignIn }).ConfigureAwait(true);
+        _brokeredSignIn = false;
         return grant;
     }
 
@@ -276,6 +278,7 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         if (tokens is null) { return false; }
         await ForgetSignInAsync().ConfigureAwait(true);
         DateTimeOffset? expiresAt = tokens.ExpiresIn is > 0 ? Context.Time.GetUtcNow().AddSeconds(tokens.ExpiresIn.Value) : null;
+        _brokeredSignIn = true;
         await AcceptGrant(new OAuthGrant("oauth", tokens.AccessToken, tokens.RefreshToken, expiresAt, tokens.Scope ?? "", null, "{}")).ConfigureAwait(true);
         return true;
     }
@@ -336,7 +339,7 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         await LinearMcpSync.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
 
         // An OAuth grant (admin-scoped) is revoked at Linear, not just forgotten here. A personal API key is the person's to
-        // revoke in Linear; Linear offers no API for it.
+        // revoke in Linear; Linear offers no API for it. A grant still waiting from an earlier disconnect stays queued beside it.
         var access = Snapshot.Secrets.GetValueOrDefault(AccessSecretName);
         var refresh = Snapshot.Secrets.GetValueOrDefault(RefreshSecretName);
         var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal);
@@ -348,56 +351,96 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
             HookId = null,
             HookUrl = null,
             WebhookId = null,
-            RevokeAccess = oauth ? access : Snapshot.RevokeAccess,
-            RevokeRefresh = oauth ? refresh : Snapshot.RevokeRefresh,
-            RevokeAttempts = oauth ? 0 : Snapshot.RevokeAttempts,
+            PendingRevokes = oauth
+                ? [.. Snapshot.PendingRevokes, new PendingRevoke(access!, refresh, Snapshot.BrokeredGrant, 0, Context.Time.GetUtcNow())]
+                : Snapshot.PendingRevokes,
+            BrokeredGrant = false,
         }).ConfigureAwait(true);
-        if (oauth) { await RetryRevokeAsync().ConfigureAwait(true); }
+        if (Snapshot.PendingRevokes.Length > 0) { await RetryRevokeAsync().ConfigureAwait(true); }
     }
 
-    // Revokes the held grant at Linear. On failure the sealed grant stays (apart from Secrets, which a disconnect clears), the
-    // workspace is listed for the next start, and a timer tries again; the Linear app says the revocation is still pending.
+    // Revokes every held grant at Linear. A grant leaves the queue only once Linear took its revocation; the rest stay sealed (apart
+    // from Secrets, which a disconnect clears), the workspace is listed for the next start, a durable reminder tries again, and the
+    // Linear app says the revocation is still pending.
     private async Task RetryRevokeAsync()
     {
-        if (Snapshot.RevokeAccess is not { } sealedAccess)
+        var left = new List<PendingRevoke>();
+        foreach (var pending in Snapshot.PendingRevokes)
         {
-            Context.Timers.Stop(RevokeTimerName);
+            if (await RevokeOneAsync(pending).ConfigureAwait(true) == LinearRevocation.Revoked)
+            {
+                GetLogger().LogInformation("Linear revoked a grant of the disconnected workspace {ConnectionKey}.", FullKey);
+                continue;
+            }
+
+            left.Add(pending with { Attempts = pending.Attempts + 1 });
+        }
+
+        await SaveQuietly(Snapshot with { PendingRevokes = [.. left] }).ConfigureAwait(true);
+        await LinearHookIndex.ChangeRevokesAsync(ServiceProvider, FullKey, pending: left.Count > 0).ConfigureAwait(true);
+        if (left.Count == 0)
+        {
+            await Context.Reminders.Stop(RevokeReminderName).ConfigureAwait(true);
             return;
         }
 
-        LinearRevocation outcome;
+        var after = RevokeRetryAfter(left.Min(static p => p.Attempts));
+        GetLogger().LogWarning("Linear has not revoked {Count} grant(s) of the disconnected workspace {ConnectionKey} yet; trying again in {After}.",
+            left.Count, FullKey, after);
+        await Context.Reminders.Start(RevokeReminderName, after, after).ConfigureAwait(true);
+    }
+
+    // A brokered grant is revoked by IntoChat Cloud, which holds the client secret; one this kernel signed in is revoked here as
+    // the OAuth client (its public client id, and the secret where this kernel holds it). The refresh token goes first.
+    private async Task<LinearRevocation> RevokeOneAsync(PendingRevoke pending)
+    {
         try
         {
-            var access = await OpenSecretAsync(sealedAccess).ConfigureAwait(true);
-            var refresh = Snapshot.RevokeRefresh is { } sealedRefresh ? await OpenSecretAsync(sealedRefresh).ConfigureAwait(true) : null;
-            outcome = await _api.RevokeAsync(access, refresh, CancellationToken.None).ConfigureAwait(true);
+            var access = await OpenSecretAsync(pending.Access).ConfigureAwait(true);
+            var refresh = pending.Refresh is { } sealedRefresh ? await OpenSecretAsync(sealedRefresh).ConfigureAwait(true) : null;
+            if (pending.Brokered)
+            {
+                if (Broker is not { } broker || !await broker.IsAvailableAsync().ConfigureAwait(true)) { return LinearRevocation.Failed; }
+                if (refresh is { Length: > 0 } && !await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true))
+                {
+                    return LinearRevocation.Failed;
+                }
+
+                return await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true)
+                    ? LinearRevocation.Revoked
+                    : LinearRevocation.Failed;
+            }
+
+            if (await ClientAsync().ConfigureAwait(true) is not { } client)
+            {
+                GetLogger().LogWarning("No Linear client id is configured, so the grant of {ConnectionKey} cannot be revoked yet.", FullKey);
+                return LinearRevocation.Failed;
+            }
+
+            return await _api.RevokeAsync(client.Id, client.Secret, access, refresh, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            GetLogger().LogWarning(error, "Revoking the Linear grant of {ConnectionKey} failed.", FullKey);
-            outcome = LinearRevocation.Failed;
+            GetLogger().LogWarning(error, "Revoking a Linear grant of {ConnectionKey} failed.", FullKey);
+            return LinearRevocation.Failed;
         }
-
-        if (outcome == LinearRevocation.Revoked)
-        {
-            Context.Timers.Stop(RevokeTimerName);
-            await SaveQuietly(Snapshot with { RevokeAccess = null, RevokeRefresh = null, RevokeAttempts = 0 }).ConfigureAwait(true);
-            await LinearHookIndex.ChangeRevokesAsync(ServiceProvider, FullKey, pending: false).ConfigureAwait(true);
-            GetLogger().LogInformation("Linear revoked the grant of the disconnected workspace {ConnectionKey}.", FullKey);
-            return;
-        }
-
-        await SaveQuietly(Snapshot with { RevokeAttempts = Snapshot.RevokeAttempts + 1 }).ConfigureAwait(true);
-        await LinearHookIndex.ChangeRevokesAsync(ServiceProvider, FullKey, pending: true).ConfigureAwait(true);
-        GetLogger().LogWarning("Linear has not revoked the grant of the disconnected workspace {ConnectionKey} yet (attempt {Attempt}); trying again.",
-            FullKey, Snapshot.RevokeAttempts);
-        ScheduleRevokeRetry();
     }
 
-    private void ScheduleRevokeRetry()
+    // The linear Integration's OAuth client as this kernel holds it: the public client id, and the secret only where it is configured.
+    private async Task<(string Id, string? Secret)?> ClientAsync()
     {
-        var after = RevokeRetryAfter(Snapshot.RevokeAttempts);
-        Context.Timers.Start(RevokeTimerName, after, after);
+        if (ServiceProvider?.GetService(typeof(IModuleIntegrations<LinearModule>)) is not IModuleIntegrations<LinearModule> integrations) { return null; }
+        var handle = integrations.Get(LinearModule.ManifestName);
+        var snapshot = await handle.ReadAsync().ConfigureAwait(true);
+        if (!snapshot.Settings.TryGetValue(LinearModule.ClientIdField, out var id) || string.IsNullOrWhiteSpace(id)) { return null; }
+        string? secret = null;
+        if (snapshot.Status != IntegrationStatus.Unconfigured)
+        {
+            try { secret = await handle.ReadSecretAsync(LinearModule.ClientSecretField).ConfigureAwait(true); }
+            catch (KeyNotFoundException) { secret = null; }
+        }
+
+        return (id.Trim(), string.IsNullOrWhiteSpace(secret) ? null : secret);
     }
 
     // Another connected workspace of this brain binds the Linear MCP tools to its own token, asked as the Linear module.
@@ -587,7 +630,7 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         Snapshot.Issues.Length,
         Snapshot.IssuesSyncedAt,
         Snapshot.LastWebhookAt,
-        Snapshot.RevokeAccess is not null);
+        Snapshot.PendingRevokes.Length > 0);
 
     private void RequireOwnBrain()
     {

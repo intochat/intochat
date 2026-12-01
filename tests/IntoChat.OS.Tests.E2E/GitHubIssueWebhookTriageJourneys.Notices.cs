@@ -310,7 +310,7 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
             return Task.CompletedTask;
         }
 
-        public Task<LinearRevocation> RevokeAsync(string accessToken, string? refreshToken, CancellationToken ct) => Task.FromResult(LinearRevocation.Revoked);
+        public Task<LinearRevocation> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct) => Task.FromResult(LinearRevocation.Revoked);
     }
 
     // GitHub's webhook administration as a direct-token connection uses it, in memory.

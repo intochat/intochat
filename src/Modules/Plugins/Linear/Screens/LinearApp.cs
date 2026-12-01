@@ -40,7 +40,8 @@ public sealed record LinearAppState(
     DateTimeOffset? SyncedAt = null,
     string? Notice = null,
     string LastTransition = "",
-    string? SignInUrl = null)
+    string? SignInUrl = null,
+    bool RevokePending = false)
 {
     public LinearAppState() : this(ConnectionId: null) { }
 
@@ -182,6 +183,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 .Style(OsMixStyles.Card())[
                 VStack(Space.Md)[
                     state.Notice is { Length: > 0 } notice ? Banner("Linear", notice, tone: state.Status is ConnectionStatus.Failing or ConnectionStatus.Expired ? "error" : "neutral") : null,
+                    state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
                     state.SignInUrl is { Length: > 0 } signInUrl
                         ? PrimaryButton("Continue to Linear", "external-link").Key("linear:continue-sign-in").WithIntent(IntentKind.OpenWindow, signInUrl)
                         : PrimaryButton("Sign in with Linear", "log-in").Key("linear:sign-in").Sends(new LinearSignIn()),
@@ -201,6 +203,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 ? "No recent issue changes."
                 : string.Create(CultureInfo.InvariantCulture, $"{issues.Length} recently changed issue(s)")),
             state.Notice is { Length: > 0 } shown ? Banner("Linear", shown) : null,
+            state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
         ];
         rows.AddRange(issues.Take(50).Select(IssueRow));
 
@@ -251,19 +254,18 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
         {
             if (Catalog is not { } catalog) { return basis; }
             var rows = (await catalog.Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
+            // Any removed workspace whose grant Linear has not confirmed revoked yet is shown, whether or not another one is connected.
+            var revokePending = false;
+            foreach (var removed in rows.Where(static r => r.Status != ConnectionStatus.Connected))
+            {
+                revokePending |= (await Workspaces[WorkspaceId(removed.ConnectionId)].ReadWorkspace()).RevokePending;
+            }
+
             var row = rows.FirstOrDefault(static r => r.Status == ConnectionStatus.Connected) ?? rows.FirstOrDefault();
-            if (row is null) { return basis with { ConnectionId = null, Status = ConnectionStatus.Disconnected, Issues = null }; }
+            if (row is null) { return basis with { ConnectionId = null, Status = ConnectionStatus.Disconnected, Issues = null, RevokePending = false }; }
             if (row.Status != ConnectionStatus.Connected)
             {
-                // A removed workspace whose grant Linear has not confirmed revoked yet: say so, and how to cut it by hand.
-                var pending = (await Workspaces[WorkspaceId(row.ConnectionId)].ReadWorkspace()).RevokePending;
-                return basis with
-                {
-                    ConnectionId = row.ConnectionId,
-                    Status = row.Status,
-                    Issues = null,
-                    Notice = pending ? RevokePendingNotice : basis.Notice,
-                };
+                return basis with { ConnectionId = row.ConnectionId, Status = row.Status, Issues = null, RevokePending = revokePending };
             }
             var workspace = Workspaces[WorkspaceId(row.ConnectionId)];
             var view = await workspace.ReadWorkspace();
@@ -275,6 +277,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 Viewer = view.Viewer,
                 Issues = await workspace.ReadIssues(),
                 SyncedAt = view.LastSyncedAt,
+                RevokePending = revokePending,
             };
         }
         catch (Exception error) when (error is not OperationCanceledException)
