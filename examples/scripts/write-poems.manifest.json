@@ -1,0 +1,15 @@
+{
+  "name": "poems",
+  "title": "Poem Writer",
+  "summary": "When a task whose title mentions 'poem' is created, an agent writes four lines and the script saves them as a text file.",
+  "entryScript": "write-poems.cs",
+  "allowedContracts": [
+    "script.cursor",
+    "tasks",
+    "ai.ask"
+  ],
+  "subscribedSignals": [
+    "tasks.changed"
+  ],
+  "version": "1.0.0"
+}

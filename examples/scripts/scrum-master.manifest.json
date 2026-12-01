@@ -1,0 +1,19 @@
+{
+  "name": "scrum-master",
+  "title": "Scrum Master",
+  "summary": "Syncs Linear issues, comments, and [:BLOCKS] relations into RelateDB (Cypher 25) and answers voice/chat sprint and blocker questions with Linear MCP tools.",
+  "entryScript": "scrum-master.cs",
+  "allowedContracts": [
+    "script.cursor",
+    "linear",
+    "relate.graph",
+    "conversation",
+    "ai.ask"
+  ],
+  "subscribedSignals": [
+    "linear.issue-changed",
+    "linear.comment-added",
+    "conversation.user-message-received"
+  ],
+  "version": "1.0.0"
+}

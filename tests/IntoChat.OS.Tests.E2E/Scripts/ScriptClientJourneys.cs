@@ -18,6 +18,7 @@ using IntoChat.OS.Kernel.Composition.Machine;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear.Signals;
@@ -442,7 +443,7 @@ public sealed class ScriptClientJourneys
             try
             {
                 await foreach (var e in scrumBrain.On(
-                    from: (NeuronId?)null,
+                    from: null,
                     [typeof(LinearIssueChanged), typeof(LinearCommentAdded), typeof(UserMessageReceived)],
                     ct: stop.Token))
                 {
@@ -557,6 +558,76 @@ public sealed class ScriptClientJourneys
 
         stop.Cancel();
         await scrumLoop;
+    }
+
+    // Phase 5 Sandboxed Named Script Host journey: deploy + auto-start a real C# script via IScriptHost,
+    // verify script.<name> appears in IDebuggerReads.Topology(), publish a task signal and prove the
+    // sandboxed script reacts through the real brain, then StopAsync and prove it exits and is no longer held.
+    [Fact]
+    public async Task HostedScriptJourney_DeployAutoStart_ReactsToSignal_AppearsInTopology_AndStopsCleanly()
+    {
+        var model = new TestModel();
+        await using var kernel = await ScriptKernel.StartAsync(model);
+        await kernel.Approve(
+            "host-caller",
+            "workspace.scripts/{0}/*",
+            "tasks/{0}/*",
+            "creator.reads/{0}/*");
+
+        using var caller = kernel.Script("host-caller");
+        var scriptHost = caller.Get<IScriptHost>();
+        var tasks = caller.Get<ITasks>();
+        var debugger = caller.Get<IDebuggerReads>();
+
+        const string scriptName = "auto-triage";
+        var manifest = new SkillManifest(
+            Name: scriptName,
+            Title: "Auto Triage",
+            Summary: "Transitions newly queued tasks into InProgress.",
+            EntryScript: "auto-triage.cs",
+            AllowedContracts: ["script.cursor", "tasks"],
+            SubscribedSignals: ["tasks.changed"]);
+
+        const string scriptSource = """
+            using IntoChat.OS.Modules.Apps.Tasks;
+            using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
+
+            var tasks = brain.Get<ITasks>();
+            await foreach (var e in brain.On<TasksChanged>(ct: ct))
+            {
+                if (e.Signal.Status != TaskStatus.Queued) { continue; }
+                await tasks.Transition(e.Signal.TaskId, TaskStatus.InProgress, "triaged-by-hosted-script");
+            }
+            """;
+
+        // 1. Deploy and auto-start the C# script skill via IScriptHost.
+        var deployed = await scriptHost.DeployAsync(manifest, scriptSource, autoStart: true, Ct);
+        Assert.Equal(HostedScriptStatus.Running, deployed.Status);
+        Assert.Null(deployed.LastError);
+
+        // 2. Verify script.<name> appears in IDebuggerReads.Topology() while running.
+        await ScriptKernel.Until(async () =>
+        {
+            var topology = await debugger.Topology();
+            return topology.Nodes.Any(n => n.Id == $"script.{scriptName}")
+                && topology.Scripts.Any(s => s.Id == $"script.{scriptName}" || s.Name == scriptName);
+        }, $"script.{scriptName} never appeared in IDebuggerReads.Topology()", TimeSpan.FromSeconds(20));
+
+        // 3. Publish a TasksChanged signal by creating a task; prove the hosted script reacts.
+        var created = await tasks.Create("Triage me via hosted script");
+        await ScriptKernel.Until(async () =>
+        {
+            var current = await tasks.Read(created.TaskId);
+            return current?.Status == TaskStatus.InProgress;
+        }, "Hosted script never reacted to TasksChanged signal", TimeSpan.FromSeconds(25));
+
+        // 4. Stop the hosted script and prove it exits cleanly and is no longer held in Topology.
+        var stopped = await scriptHost.StopAsync(scriptName, Ct);
+        Assert.Equal(HostedScriptStatus.Stopped, stopped.Status);
+
+        var afterStopTopology = await debugger.Topology();
+        Assert.DoesNotContain(afterStopTopology.Nodes, n => n.Id == $"script.{scriptName}");
+        Assert.DoesNotContain(afterStopTopology.Scripts, s => s.Id == $"script.{scriptName}" || s.Name == scriptName);
     }
 
     private static async Task<List<long>> Collect(Brain script, int count)

@@ -84,6 +84,49 @@ public sealed class CreatorScriptStudioFacts
         Assert.Contains("RelateDB", json, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CreatorView_RendersHostedScriptsWithStatusContractsErrorsAndStartStopCommands()
+    {
+        var hostedScripts = new IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[]
+        {
+            new(
+                Name: "scrum-master",
+                Title: "Scrum Master",
+                Summary: "Syncs Linear into RelateDB.",
+                Version: "1.0.0",
+                AllowedContracts: ["script.cursor", "linear", "relate.graph"],
+                SubscribedSignals: ["linear.issue-changed"],
+                Status: IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Running,
+                StartedAt: DateTimeOffset.UtcNow),
+            new(
+                Name: "poems",
+                Title: "Poem Writer",
+                Summary: "Writes poems.",
+                Version: "1.0.0",
+                AllowedContracts: ["script.cursor", "tasks"],
+                SubscribedSignals: ["tasks.changed"],
+                Status: IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted,
+                LastError: "CS1002: ; expected"),
+        };
+
+        var state = new CreatorWorkspaceState().SelectNode("script.poems");
+        var view = CreatorView.Render(
+            state,
+            new BrainTopology([], []),
+            [],
+            [],
+            new Inspection(Selection.Node, "script.poems"),
+            hostedScripts: hostedScripts);
+
+        var json = System.Text.Json.JsonSerializer.Serialize(view, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Contains("Scrum Master", json, StringComparison.Ordinal);
+        Assert.Contains("Poem Writer", json, StringComparison.Ordinal);
+        Assert.Contains("creator.stop-script", json, StringComparison.Ordinal);
+        Assert.Contains("creator.start-script", json, StringComparison.Ordinal);
+        Assert.Contains("CS1002: ; expected", json, StringComparison.Ordinal);
+        Assert.Contains("relate.graph", json, StringComparison.Ordinal);
+    }
+
     private sealed class FakeHeldSynapses(IReadOnlyList<HeldSynapseSummary> items) : IHeldSynapses
     {
         public Task Hold(NeuronId subscriber, IReadOnlyCollection<string> aliases, long from, NeuronId? source, CancellationToken ct = default)
