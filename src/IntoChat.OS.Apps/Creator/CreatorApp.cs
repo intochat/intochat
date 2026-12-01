@@ -2,7 +2,7 @@
 # Creator
 Role: Developer
 Shipped: true
-Operations: open, select, trace, replay, scenario, share, run, approve, reject
+Operations: open, select, trace, replay, scenario, share, run, approve, reject, start-script, stop-script
 
 Opt-in DevUI topology, Accordant state-space, scenario & 1-event-at-a-time time-travel debugger for the DigitalBrain OS.
 Left: catalog units, installed apps, active build/engineer flows, and studio launchers.
@@ -63,6 +63,12 @@ public sealed record CreatorApprove(string? ApprovalId = null) : DigitalBrain.Si
 
 [DigitalBrain.Signal("creator.reject")]
 public sealed record CreatorReject(string? ApprovalId = null) : DigitalBrain.Signal;
+
+[DigitalBrain.Signal("creator.start-script")]
+public sealed record CreatorStartScript(string? Name = null) : DigitalBrain.Signal;
+
+[DigitalBrain.Signal("creator.stop-script")]
+public sealed record CreatorStopScript(string? Name = null) : DigitalBrain.Signal;
 
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
@@ -227,6 +233,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     [Slot(Key = SynapsesKey, Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
     [Slot(Key = "synapses/definitions", Required = false)] private partial IntoChat.OS.Modules.Apps.Synapses.ISynapseDefinitions? SynapseDefinitions { get; }
     [Slot(Key = IDebuggerReads.DefaultKey, Required = false)] private partial IDebuggerReads? DebuggerReads { get; }
+    [Slot(Key = IntoChat.OS.Modules.Apps.Scripts.IScriptHost.DefaultKey, Required = false)] private partial IntoChat.OS.Modules.Apps.Scripts.IScriptHost? ScriptHost { get; }
     [Slot(Key = ITraceReader.DefaultKey, Required = false)] private partial ITraceReader? TraceReader { get; }
     [Slot(Key = IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey, Required = false)] private partial IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector { get; }
     [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
@@ -241,6 +248,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private Approval[] _approvals = [];
     private IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[] _synapses = [];
     private DigitalBrain.Units.DeployedSource[] _deployedUnits = [];
+    private IntoChat.OS.Modules.Apps.Scripts.HostedScriptView[] _hostedScripts = [];
     private readonly HashSet<string> _running = new(StringComparer.Ordinal);
 
     private TraceHop[] ActiveTimelineHops => State.Inspection.Hops;
@@ -271,6 +279,8 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
             new("run", "Inspect an active change run pipeline and unified diff."),
             new("approve", "Approve and promote a pending change run."),
             new("reject", "Reject and abort a pending change run."),
+            new("start-script", "Start a deployed C# script skill in IScriptHost."),
+            new("stop-script", "Stop a running C# script skill in IScriptHost."),
         ],
         sideWidth: 340d);
 
@@ -576,11 +586,75 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         await RefreshAsync();
     }
 
+    [DigitalBrain.Neurons.On]
+    public async Task StartScript(CreatorStartScript request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Blank(request.Name) is not { } name)
+        {
+            await Show(State with { Status = "Choose a hosted script to start." });
+            return;
+        }
+
+        if (ScriptHost is not { } scriptHost)
+        {
+            await Show(State with { Status = $"Could not start {name}: script host is unavailable." });
+            return;
+        }
+
+        try
+        {
+            var view = await scriptHost.StartAsync(name);
+            var status = view.Status == IntoChat.OS.Modules.Apps.Scripts.HostedScriptStatus.Faulted && !string.IsNullOrWhiteSpace(view.LastError)
+                ? $"Script {name} faulted: {view.LastError}"
+                : $"Script {name}: {view.Status}";
+            await Show(State with { Status = status });
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log.LogDebug(error, "Starting hosted script {Name} failed.", name);
+            await Show(State with { Status = $"Could not start {name}: {error.Message}" });
+        }
+
+        await RefreshAsync();
+    }
+
+    [DigitalBrain.Neurons.On]
+    public async Task StopScript(CreatorStopScript request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (Blank(request.Name) is not { } name)
+        {
+            await Show(State with { Status = "Choose a hosted script to stop." });
+            return;
+        }
+
+        if (ScriptHost is not { } scriptHost)
+        {
+            await Show(State with { Status = $"Could not stop {name}: script host is unavailable." });
+            return;
+        }
+
+        try
+        {
+            var view = await scriptHost.StopAsync(name);
+            await Show(State with { Status = $"Script {name}: {view.Status}" });
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log.LogDebug(error, "Stopping hosted script {Name} failed.", name);
+            await Show(State with { Status = $"Could not stop {name}: {error.Message}" });
+        }
+
+        await RefreshAsync();
+    }
+
     public new CreatorWorkspaceState State => base.State;
     public View Render() => PreviewView(State);
     protected override Node Render(CreatorWorkspaceState state)
         => CreatorView.RenderNode(state, _topology, _flows, _approvals, state.Inspection, state.Inspection.Hops, _synapses, ActiveTransition, _deployedUnits,
-            new CreatorView.Children(Child<ITabStripControl, TabStripProps>, Child<ISliderControl, SliderProps>, Child<IQueryTableControl, QueryTableProps>));
+            new CreatorView.Children(Child<ITabStripControl, TabStripProps>, Child<ISliderControl, SliderProps>, Child<IQueryTableControl, QueryTableProps>),
+            _hostedScripts);
 
     private async Task RefreshAsync()
     {
@@ -603,6 +677,11 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         {
             try { _deployedUnits = await studio.List(); }
             catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Synapse studio list is optional."); }
+        }
+        if (ScriptHost is { } scriptHost)
+        {
+            try { _hostedScripts = await scriptHost.ListAsync(); }
+            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Hosted scripts list is optional."); }
         }
         if (DebuggerReads is { } reads)
         {

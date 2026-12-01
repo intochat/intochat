@@ -2,11 +2,16 @@
 
 A script is a small C# file that runs outside the brain, as a client of it. It waits for signals with `await foreach` (`Brain.On<T>()`) and calls neurons and agents (`Brain.Get<T>(key)`). You run it yourself with `dotnet run`.
 
-| Script | What it does |
-|---|---|
-| `write-poems.cs` | When a task whose title mentions "poem" is created, an agent writes four lines and the script saves them as a text file. |
-| `review-pull-requests.cs` | When a pull request opens or gets a new push, an agent reviews the diff and the script posts the review on the pull request. |
-| `scrum-master.cs` | Syncs Linear issues, comments, and `[:BLOCKS]` relations into RelateDB (Cypher 25) and answers voice/chat sprint and blocker questions with Linear MCP tools. |
+| Script | Manifest | What it does |
+|---|---|---|
+| `write-poems.cs` | `write-poems.manifest.json` | When a task whose title mentions "poem" is created, an agent writes four lines and the script saves them as a text file. |
+| `review-pull-requests.cs` | `review-pull-requests.manifest.json` | When a pull request opens or gets a new push, an agent reviews the diff and the script posts the review on the pull request. |
+| `scrum-master.cs` | `scrum-master.manifest.json` | Syncs Linear issues, comments, and `[:BLOCKS]` relations into RelateDB (Cypher 25) and answers voice/chat sprint and blocker questions with Linear MCP tools. |
+
+## Skill manifests (`*.manifest.json`) & Hosted Scripts (`IScriptHost`)
+
+Each reference script ships alongside a `*.manifest.json` descriptor (`SkillManifest`) declaring its `name`, `title`, `summary`, `entryScript`, least-privilege `allowedContracts`, `subscribedSignals`, and `version`.
+You can still run any `examples/scripts/*.cs` file directly with `dotnet run`, or deploy and manage a named script skill inside the brain's sandboxed `IScriptHost` (`workspace.scripts` / `scripts/main`) using its `SkillManifest` and C# source — where it runs in an unloadable `AssemblyLoadContext`, holds its `script.<name>` synapse in `IDebuggerReads.Topology()`, and can be started and stopped from Creator.
 
 ## What a script can count on
 
@@ -66,4 +71,4 @@ A script is a small C# file that runs outside the brain, as a client of it. It w
   - two copies of the same script run at once.
 - **Very busy pull requests are skipped.** The reviews list is read for up to 30 pages of 100. On a pull request with more reviews than that, the script does not post.
 - **A model call cut off by a kernel restart is made again.** The file or review still appears once.
-- **The brain does not host scripts yet.** You keep a script running yourself.
+- **Hosted scripts run inside an unloadable `AssemblyLoadContext` (`IScriptHost`).** External `dotnet run` scripts remain supported for local/filesystem workflows.

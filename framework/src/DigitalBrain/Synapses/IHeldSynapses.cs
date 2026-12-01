@@ -54,6 +54,10 @@ public interface IHeldSynapses
     /// <summary>Lists active held synapses (e.g., C# scripts) currently registered in <paramref name="brain"/>.</summary>
     Task<IReadOnlyList<HeldSynapseSummary>> List(BrainId brain, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<HeldSynapseSummary>>([]);
+
+    /// <summary>Releases all held synapses for <paramref name="subscriber"/> and stops tracking it.</summary>
+    Task Release(NeuronId subscriber, CancellationToken ct = default)
+        => Task.CompletedTask;
 }
 
 /// <summary>Metadata for an active held synapse (such as a running C# script) in a brain.</summary>

@@ -147,6 +147,22 @@ internal sealed class HeldSynapses(BrainLogs logs, AccessGate gate, IAdmission a
         return results;
     }
 
+    public async Task Release(NeuronId subscriber, CancellationToken ct = default)
+    {
+        if (_subscribers.TryGetValue(subscriber.Brain.Value, out var subscribers))
+        {
+            subscribers.TryRemove(subscriber, out _);
+        }
+
+        if (_arrivals.TryRemove(subscriber, out var arrived))
+        {
+            arrived.TrySetResult();
+        }
+
+        var log = await logs.For(subscriber.Brain.Value).WaitAsync(ct).ConfigureAwait(false);
+        await Change(log, subscriber, _ => Subscriptions.None(subscriber), ct).ConfigureAwait(false);
+    }
+
     private void TrackSubscriber(NeuronId subscriber)
         => _subscribers.GetOrAdd(subscriber.Brain.Value, static _ => new ConcurrentDictionary<NeuronId, byte>())[subscriber] = 0;
 
