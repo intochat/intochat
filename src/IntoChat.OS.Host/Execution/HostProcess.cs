@@ -43,6 +43,18 @@ public sealed record HostProcessRequest(string FileName, IReadOnlyList<string>? 
     /// <summary>Called for each standard-error line as it arrives; the line is still captured.</summary>
     public Action<string>? OnErrorLine { get; init; }
 
+    /// <summary>False keeps a long-lived child's streamed lines out of <see cref="HostProcessResult"/>, so its output never piles up in memory.</summary>
+    public bool KeepOutput { get; init; } = true;
+
+    /// <summary>
+    /// True ties the child to this process: on Windows it joins a kill-on-close job, so it dies however this process ends.
+    /// Elsewhere the caller keeps its own record (a pid file) to clear a survivor on the next start.
+    /// </summary>
+    public bool KillWithParent { get; init; }
+
+    /// <summary>Called with the child's process id and start time as soon as it runs.</summary>
+    public Action<int, DateTime>? OnStarted { get; init; }
+
     public bool CreateNoWindow { get; init; } = true;
 }
 
@@ -77,6 +89,18 @@ public static class HostProcess
             throw new InvalidOperationException($"'{request.FileName}' did not start.");
         }
 
+        if (request.KillWithParent && OperatingSystem.IsWindows())
+        {
+            try { KillWithParentJob.Assign(process); }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                KillTree(process);
+                throw;
+            }
+        }
+
+        request.OnStarted?.Invoke(process.Id, process.StartTime);
+
         Task<string> output, error;
         if (request.InheritConsole)
         {
@@ -85,8 +109,8 @@ public static class HostProcess
         else
         {
             process.StandardInput.Close();
-            output = Drain(process.StandardOutput, request.OnOutputLine);
-            error = Drain(process.StandardError, request.OnErrorLine);
+            output = Drain(process.StandardOutput, request.OnOutputLine, request.KeepOutput);
+            error = Drain(process.StandardError, request.OnErrorLine, request.KeepOutput);
         }
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -205,9 +229,9 @@ public static class HostProcess
         return false;
     }
 
-    private static async Task<string> Drain(StreamReader reader, Action<string>? onLine)
+    private static async Task<string> Drain(StreamReader reader, Action<string>? onLine, bool keep)
     {
-        if (onLine is null)
+        if (onLine is null && keep)
         {
             return await reader.ReadToEndAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -215,8 +239,8 @@ public static class HostProcess
         var text = new StringBuilder();
         while (await reader.ReadLineAsync(CancellationToken.None).ConfigureAwait(false) is { } line)
         {
-            text.Append(line).Append('\n');
-            onLine(line);
+            if (keep) { text.Append(line).Append('\n'); }
+            onLine?.Invoke(line);
         }
         return text.ToString();
     }

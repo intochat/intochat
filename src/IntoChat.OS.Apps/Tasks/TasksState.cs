@@ -43,7 +43,8 @@ public sealed record TimelineBar(string FlowId, string Title, DateTimeOffset Sta
 public sealed record BoardColumn(string Id, string Title, TaskWorkItem[] Items);
 
 /// <summary>
-/// Tracks a GitHub issue escalated from <see cref="TasksApp"/> into an <c>Engineer</c> studio run.
+/// A GitHub issue an earlier release escalated from Tasks into an <c>Engineer</c> run. Nothing writes it since issue triage moved to
+/// Ino; it stays so stored Tasks state keeps deserializing.
 /// </summary>
 public sealed record EscalatedIssueLink(
     string PreviewId,
@@ -65,8 +66,6 @@ public sealed record TasksWorkspaceState(
     FlowQuery Query,
     string? SelectedTaskId)
 {
-    public const int MaxEscalatedIssues = 16;
-
     public static readonly string[] StageIds = ["backlog", "in-progress", "review", "done"];
 
     public static readonly string[] TabIds = ["board", "table", "approvals", "list", "details"];
@@ -92,6 +91,7 @@ public sealed record TasksWorkspaceState(
 
     public string? FocusedDraftPreviewId { get; init; }
 
+    // Stored by an earlier release; read by nothing (see EscalatedIssueLink).
     public EscalatedIssueLink[] EscalatedIssues { get; init; } = [];
 
     /// <summary>
@@ -225,57 +225,6 @@ public sealed record TasksWorkspaceState(
                     && (string.Equals(t.Description, item.Description.Trim(), StringComparison.Ordinal)
                         || string.Equals(t.Summary, item.Description.Trim(), StringComparison.Ordinal)))),
         ];
-    }
-
-    [IgnoreExplore]
-    public string? FindEscalatedFlowId(string? previewId, string? repository, int issueNumber)
-    {
-        if (!string.IsNullOrWhiteSpace(previewId)
-            && EscalatedIssues.FirstOrDefault(e => string.Equals(e.PreviewId, previewId.Trim(), StringComparison.Ordinal)) is { } byPreview)
-        {
-            return byPreview.FlowId;
-        }
-
-        if (issueNumber > 0
-            && EscalatedIssues.FirstOrDefault(e =>
-                e.IssueNumber == issueNumber
-                && (string.IsNullOrWhiteSpace(repository) || string.Equals(e.Repository, repository.Trim(), StringComparison.OrdinalIgnoreCase))) is { } byIssue)
-        {
-            return byIssue.FlowId;
-        }
-
-        return null;
-    }
-
-    [IgnoreExplore]
-    public TasksWorkspaceState RecordEscalatedIssue(
-        string previewId,
-        string repository,
-        int issueNumber,
-        string flowId,
-        string title)
-    {
-        var started = Started(flowId, title);
-        var normalizedPreview = string.IsNullOrWhiteSpace(previewId)
-            ? string.Create(CultureInfo.InvariantCulture, $"issue-{issueNumber}")
-            : previewId.Trim();
-        var normalizedRepo = string.IsNullOrWhiteSpace(repository) ? "os" : repository.Trim();
-        var retained = EscalatedIssues
-            .Where(e => !string.Equals(e.PreviewId, normalizedPreview, StringComparison.Ordinal)
-                && !(e.IssueNumber == issueNumber && string.Equals(e.Repository, normalizedRepo, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        var link = new EscalatedIssueLink(normalizedPreview, normalizedRepo, issueNumber, flowId, title);
-        var nextLinks = retained.Append(link).TakeLast(MaxEscalatedIssues).ToArray();
-        var nextFocused = string.Equals(started.FocusedDraftPreviewId, normalizedPreview, StringComparison.Ordinal)
-            ? null
-            : started.FocusedDraftPreviewId;
-
-        return started with
-        {
-            EscalatedIssues = nextLinks,
-            FocusedDraftPreviewId = nextFocused,
-            Status = string.Create(CultureInfo.InvariantCulture, $"Escalated {normalizedRepo} #{issueNumber} to Engineer Studio ({flowId})."),
-        };
     }
 
     [IgnoreExplore]

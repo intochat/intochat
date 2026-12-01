@@ -1,0 +1,212 @@
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
+using DigitalBrain.Components;
+using DigitalBrain.Log;
+using DigitalBrain.Neurons;
+using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Mcp;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.Linear;
+
+// What Settings > Apps > Linear remembers beyond the connections: the MCP tool selection to restore when Ino is let back in.
+internal sealed class LinearSettingsRecord
+{
+    public bool InoOff { get; set; }
+    public string[]? RememberedAllowedTools { get; set; }
+}
+
+// Linear's page under Settings > Apps: the workspace connection (status, sync, re-probe, disconnect, a link to Connections), the
+// Linear MCP tools on connection/mcp/linear with a switch each, Ino's access, and what Ino tells the person about Linear
+// (the ino.notices.linear variable Ino's notice follower reads).
+[Neuron(TypeName)]
+internal sealed partial class LinearSettings : Neuron<LinearSettingsRecord>, IAppSettings
+{
+    public const string TypeName = IAppSettings.TypePrefix + LinearModule.ManifestName;
+    public const string NoticePolicyVariable = "ino.notices.linear";
+    public const string SyncRow = "sync";
+    public const string ProbeRow = "probe";
+    public const string DisconnectRow = "disconnect";
+    public const string NotifyRow = "notify";
+    public const string NotifyAllRow = "notify-all";
+    public const string ConnectionsLink = "os://window/settings?section=connections";
+
+    private static readonly ILogger ConsoleLog = OsConsoleLog.For<LinearSettings>();
+
+    [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? Catalog { get; }
+    [Slot(Key = IUserSettings.DefaultKey, Required = false)] private partial IUserSettings? UserSettings { get; }
+    [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
+    [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
+    [Slot(Required = false)] private partial SlotCollection<ILinearWorkspace> Workspaces { get; }
+
+    private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearModule.ManifestName);
+
+    public async Task<AppSettingsPage> Read(CancellationToken ct = default)
+        => Page(await ReadWorkspaceAsync(), await ReadServer(ct), State, await ReadPolicyAsync(), notice: null);
+
+    public async Task<AppSettingsPage> Apply(AppSettingChange change, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        RequirePerson();
+        var workspace = await ReadWorkspaceAsync();
+        var server = await ReadServer(ct);
+        var policy = await ReadPolicyAsync();
+        string? notice = null;
+        switch (change.RowId ?? "")
+        {
+            case SyncRow when workspace is { } synced:
+                await Workspaces[WorkspaceId(synced.ConnectionId)].Sync(ct);
+                notice = "Synced with Linear.";
+                break;
+
+            case ProbeRow when workspace is { } probedWorkspace:
+                var probed = await Connections[WorkspaceId(probedWorkspace.ConnectionId)].Probe();
+                notice = $"Probed: {probed.Status}.";
+                break;
+
+            case DisconnectRow when workspace is { } gone:
+                await Connections[WorkspaceId(gone.ConnectionId)].Disconnect();
+                notice = "Linear is disconnected. Connect it again from the Linear app.";
+                break;
+
+            case NotifyRow when change.On is { } notify:
+                policy = notify ? (policy == "all" ? "all" : "important") : "off";
+                await WritePolicyAsync(policy);
+                break;
+
+            case NotifyAllRow when change.On is { } everything:
+                policy = everything ? "all" : "important";
+                await WritePolicyAsync(policy);
+                break;
+
+            default:
+                if (server is not null
+                    && await McpAppSettings.ApplyAsync(change, server, new McpAppSettings.Access(State.InoOff, State.RememberedAllowedTools),
+                        (allowed, mode) => McpServers[McpId].Configure(
+                            new McpConnectionConfig(server.Url, server.Title, server.HeaderName, server.HeaderPrefix, allowed, mode), ct)) is { } applied)
+                {
+                    server = applied.Server;
+                    if (applied.Access != new McpAppSettings.Access(State.InoOff, State.RememberedAllowedTools))
+                    {
+                        await Store(new LinearSettingsRecord { InoOff = applied.Access.InoOff, RememberedAllowedTools = applied.Access.RememberedAllowedTools });
+                    }
+                }
+                break;
+        }
+
+        return Page(await ReadWorkspaceAsync(), await ReadServer(ct), State, policy, notice);
+    }
+
+    internal static AppSettingsPage Page(LinearWorkspaceView? workspace, McpServerState? server, LinearSettingsRecord state, string policy, string? notice)
+    {
+        AppSettingsSection notices = new("notices", "Ino notifications",
+        [
+            new(NotifyRow, "Tell me about Linear", AppSettingRowKind.Toggle,
+                Detail: "New issues and comments reach your notifications; Ino follows them for you.", On: policy != "off"),
+            new(NotifyAllRow, "Every change", AppSettingRowKind.Toggle,
+                Detail: "Also every issue update and removal.", On: policy == "all", Enabled: policy != "off"),
+        ]);
+
+        if (workspace is not { Connected: true })
+        {
+            return new AppSettingsPage(
+                [
+                    new AppSettingsSection("connection", "Connection",
+                    [
+                        new AppSettingRow("status", "Status", Value: "Not connected"),
+                        new AppSettingRow("account", "Account", AppSettingRowKind.Link, Value: "Sign in from Settings > Connections", Link: ConnectionsLink),
+                    ], Description: "Open the Linear app to sign in with Linear or a personal API key."),
+                    notices,
+                ],
+                Status: "Not connected",
+                StatusTone: "neutral",
+                Notice: notice);
+        }
+
+        var synced = workspace.LastSyncedAt is { } at ? $" · synced {at:yyyy-MM-dd HH:mm} UTC" : "";
+        var webhook = workspace.LastWebhookAt is { } hook ? $"last webhook {hook:yyyy-MM-dd HH:mm} UTC" : "polling (no webhook yet)";
+        AppSettingRow[] connection =
+        [
+            new("workspace", "Workspace", Value: workspace.Organization ?? workspace.ConnectionId),
+            new("viewer", "Signed in as", Value: workspace.Viewer ?? ""),
+            new("status", "Status", Value: $"Connected · {workspace.IssueCount} issues{synced}"),
+            new("events", "Updates", Value: webhook),
+            new("account", "Account", AppSettingRowKind.Link, Value: "Manage sign-in in Connections", Link: ConnectionsLink),
+            new(SyncRow, "Sync now", AppSettingRowKind.Action),
+            new(ProbeRow, "Re-probe", AppSettingRowKind.Action),
+            new(DisconnectRow, "Disconnect", AppSettingRowKind.Danger),
+        ];
+
+        List<AppSettingsSection> sections = [new("connection", "Connection", connection), notices];
+        if (server is { Url.Length: > 0 })
+        {
+            var access = new McpAppSettings.Access(state.InoOff, state.RememberedAllowedTools);
+            sections.Insert(0, McpAppSettings.ToolsSection(server, access, "No Linear MCP tools discovered yet. Re-probe once Linear answers."));
+            sections.Add(McpAppSettings.InoSection(server, access));
+        }
+
+        return new AppSettingsPage([.. sections],
+            Status: $"Connected · {workspace.Organization}",
+            StatusTone: "ok",
+            Notice: notice);
+    }
+
+    private NeuronId WorkspaceId(string connectionId)
+        => new(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{Uri.EscapeDataString(connectionId)}");
+
+    private async Task<LinearWorkspaceView?> ReadWorkspaceAsync()
+    {
+        try
+        {
+            if (Catalog is not { } catalog) { return null; }
+            var rows = (await catalog.Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
+            var row = rows.FirstOrDefault(static r => r.Status == ConnectionStatus.Connected) ?? rows.FirstOrDefault();
+            return row is null ? null : await Workspaces[WorkspaceId(row.ConnectionId)].ReadWorkspace();
+        }
+        catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
+        {
+            ConsoleLog.LogSwallowed(error, "Reading the Linear connection for its settings page.");
+            return null;
+        }
+    }
+
+    private async Task<McpServerState?> ReadServer(CancellationToken ct)
+    {
+        try { return await McpServers[McpId].ReadState(ct); }
+        catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
+        {
+            ConsoleLog.LogSwallowed(error, "Reading the Linear MCP connection for its settings page.");
+            return null;
+        }
+    }
+
+    private async Task<string> ReadPolicyAsync()
+    {
+        try
+        {
+            if (UserSettings is not { } settings) { return "important"; }
+            var value = (await settings.Read()).Variables?.FirstOrDefault(static v => v.Key == NoticePolicyVariable)?.Value?.Trim().ToLowerInvariant();
+            return value is "all" or "off" ? value : "important";
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            ConsoleLog.LogSwallowed(error, "Reading the Linear notice policy.");
+            return "important";
+        }
+    }
+
+    private Task WritePolicyAsync(string policy)
+        => UserSettings is { } settings ? settings.SetVariable(NoticePolicyVariable, policy) : Task.CompletedTask;
+
+    // An app's page changes what Ino may do, so only the person changes it: never Ino, never another app.
+    private void RequirePerson()
+    {
+        if (Context?.Caller is not { Actor: Actor.Person } caller || !string.Equals(caller.Brain.Value, Id.Brain.Value, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException("Only a person of this brain changes Linear's settings.");
+        }
+    }
+}

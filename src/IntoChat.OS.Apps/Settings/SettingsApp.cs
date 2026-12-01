@@ -29,7 +29,6 @@ namespace IntoChat.OS.Apps.Settings;
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
 public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {
-    public const string DefaultWebhookBaseUrl = SettingsRules.DefaultWebhookBaseUrl;
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
     public const string FriendGrantsVariable = SettingsRules.FriendGrantsVariable;

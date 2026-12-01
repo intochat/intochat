@@ -18,7 +18,20 @@ internal interface IGitHubRepositoryIndex
 
     static string RepositoryKey(long repositoryId) => Key(-repositoryId);
 
+    // The one connection an opaque hook id belongs to (POST /hooks/github/{hook}).
+    static string HookKey(string hook) => GitHubHookKeys.Key(hook);
+
+    // Every connection that owns a hook, so a start or a new public URL reaches each of them.
+    static string HooksKey => GitHubHookKeys.Key();
+
     const string SystemBrain = "system";
+}
+
+internal static class GitHubHookKeys
+{
+    public static string Key(string hook) => $"{IGitHubRepositoryIndex.SystemBrain}/hook/{hook}";
+
+    public static string Key() => $"{IGitHubRepositoryIndex.SystemBrain}/hooks";
 }
 
 [ExportableState]

@@ -45,8 +45,7 @@ public sealed class TurnkeyTriageWebShellCollection : ICollectionFixture<Turnkey
 
 /// <summary>
 /// Shared in-process OS Kernel + released Flutter web bundle fixture with a deterministic local Octokit handler
-/// so 1440x900 Chromium browser journeys can verify live signed GitHub webhooks, Person-gated triage draft buttons
-/// (<c>tasks:approve-issue-draft:*</c> &amp; <c>tasks:escalate-issue:*</c>), and Octokit comment/label writes without external network calls.
+/// so 1440x900 Chromium browser journeys can verify the GitHub connection surfaces and Ino navigation without external network calls.
 /// </summary>
 public sealed class TurnkeyTriageWebShellFixture(WarmBrowserFixture browser) : IAsyncLifetime
 {
@@ -166,98 +165,6 @@ public sealed class TurnkeyTriageWebShellFixture(WarmBrowserFixture browser) : I
             await DisposeAsync();
             throw;
         }
-    }
-
-    public async Task ConnectPatAndInstallDraftTriageSynapseAsync(CancellationToken ct)
-    {
-        var brainId = new BrainId(Scope);
-        var connId = new NeuronId(brainId, "github", "connection/github/main");
-        var pat = "github_pat_" + new string('c', 32);
-
-        using (StampOwner())
-        {
-            var inbound = SiloNeurons.Get<IConnectionInbound>(Services, connId);
-            var connected = await inbound.AcceptGrant(new OAuthGrant(
-                AuthMethodId: "pat",
-                AccessToken: pat,
-                RefreshToken: null,
-                ExpiresAt: null,
-                Scopes: "issues:write,metadata:read",
-                Target: "intochat/os",
-                Response: """{"auth_kind":"pat"}"""));
-            Assert.Equal(ConnectionStatus.Connected, connected.Status);
-
-            var studio = SiloNeurons.Get<IStudio>(Services, new NeuronId(brainId, "ino.studio", "ino/studio"));
-            var installed = await studio.CreateIssueTriageSynapse("connection/github/main", "DraftForApproval", ct);
-            Assert.True(installed.Ok, installed.Text);
-
-            var installs = SiloNeurons.Get<IInstalls>(Services, new NeuronId(brainId, "synapse.installs", "default"));
-            if (await installs.Describe("gh-triage-main", ct) is null)
-            {
-                var pending = (await installs.Pending(ct)).FirstOrDefault(p => p.Alias == "gh-triage-main");
-                string? planId = pending?.PlanId;
-                if (planId is null)
-                {
-                    var outcome = await installs.Install(
-                        new InstallRequest("gh-triage-main", new Dictionary<string, string>(StringComparer.Ordinal)),
-                        ct);
-                    planId = outcome.Reason;
-                }
-
-                if (!string.IsNullOrWhiteSpace(planId))
-                {
-                    var inbox = SiloNeurons.Get<IConfirmationInbox>(
-                        Services,
-                        new NeuronId(brainId, "runtime.confirmations", IConfirmations.ConfirmationsNeuronKey));
-                    RequestContext.Set(KernelInvocationSink.CallerKey, "");
-                    await inbox.Resolve(planId, approve: true);
-                }
-            }
-        }
-    }
-
-    public async Task<IssueCommentPreview> PostSignedIssueOpenedWebhookAndWaitForDraftAsync(int issueNumber, CancellationToken ct)
-    {
-        var payloadJson = JsonSerializer.Serialize(new
-        {
-            action = "opened",
-            repository = new { id = 54321L, name = "os", full_name = "intochat/os", owner = new { login = "intochat" } },
-            issue = new { number = issueNumber, title = $"Issue #{issueNumber}: NullReferenceException in Studio panel" },
-        });
-        var bodyBytes = Encoding.UTF8.GetBytes(payloadJson);
-        var sigHex = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(_webhookSecret), bodyBytes));
-
-        using var client = new HttpClient { BaseAddress = new Uri(_kernelOrigin) };
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/integrations/github/webhook")
-        {
-            Content = new ByteArrayContent(bodyBytes),
-        };
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        request.Headers.TryAddWithoutValidation("X-GitHub-Delivery", Guid.NewGuid().ToString());
-        request.Headers.TryAddWithoutValidation("X-GitHub-Event", "issues");
-        request.Headers.TryAddWithoutValidation("X-Hub-Signature-256", "sha256=" + sigHex);
-
-        using var response = await client.SendAsync(request, ct);
-        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
-
-        var connId = new NeuronId(new BrainId(Scope), "github", "connection/github/main");
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            using (StampOwner())
-            {
-                var repo = SiloNeurons.Get<IRepository>(Services, connId);
-                var drafts = await repo.ReadPendingIssueDrafts();
-                if (drafts.FirstOrDefault(d => d.IssueNumber == issueNumber) is { } found)
-                {
-                    return found;
-                }
-            }
-
-            await Task.Delay(50, ct);
-        }
-
-        throw new Xunit.Sdk.XunitException($"Timed out waiting for pending triage draft on issue #{issueNumber}.");
     }
 
     public async ValueTask DisposeAsync()

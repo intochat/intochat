@@ -42,15 +42,6 @@ namespace IntoChat.OS.Apps.Tasks;
 [Signal("tasks.open")]
 public sealed record TasksOpen(string? Input = null, string? FlowId = null, string? View = null) : Signal;
 
-public sealed record PendingIssueTriageDraft(
-    string ConnectionKey,
-    string Repository,
-    string PreviewId,
-    int IssueNumber,
-    string Body,
-    string[] SuggestedLabels,
-    DateTimeOffset ExpiresAt);
-
 [Signal("tasks.view")]
 public sealed record TasksView(string? View = null) : Signal;
 
@@ -90,14 +81,6 @@ public sealed record TasksComplete : Signal;
 [Signal("tasks.clear-done")]
 public sealed record TasksClearDone : Signal;
 
-[Signal("tasks.approve-issue-draft")]
-public sealed record TasksApproveIssueDraft(string? ConnectionKey = null, int IssueNumber = 0, string? PreviewId = null) : Signal;
-
-[Signal("tasks.dismiss-issue-draft")]
-public sealed record TasksDismissIssueDraft(string? ConnectionKey = null, string? PreviewId = null) : Signal;
-
-[Signal("tasks.escalate-issue")]
-public sealed record TasksEscalateIssue(string? ConnectionKey = null, string? Repository = null, int IssueNumber = 0, string? PreviewId = null) : Signal;
 
 [Signal("tasks.add-task")]
 public sealed record TasksAddTask : Signal;
@@ -131,13 +114,10 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     [Slot(Key = FlowsKey, Required = false)] private partial IFlows? Flows { get; }
     [Slot(Key = ITasks.DefaultKey, Required = false)] private partial ITasks? TasksStore { get; }
-    [Slot(Key = IEngineerRuns.DefaultKey, Required = false)] private partial IEngineerRuns? EngineerRuns { get; }
     [Slot(Key = ApprovalsKey, Required = false)] private partial IApprovals? Approvals { get; }
     [Slot(Key = SynapsesKey, Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
     [Slot(Key = IFocus.DefaultKey, Required = false)] private partial IFocus? Focus { get; }
     [Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)] private partial IConfirmationInbox? ConfirmationInbox { get; }
-    [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? ConnectionCatalog { get; }
-    [Slot(Required = false)] private partial SlotCollection<IRepository> Repositories { get; }
 
     private static readonly ILogger ConsoleLogger = OsConsoleLog.For<TasksApp>();
     private readonly ILogger _logger;
@@ -148,7 +128,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     private TaskBoard _board = TaskBoard.Empty;
     private Approval[] _approvals = [];
     private ConfirmationRequested[] _confirmations = [];
-    private PendingIssueTriageDraft[] _issueDrafts = [];
 
     public TasksApp() : this(null, null) { }
 
@@ -181,9 +160,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             new("advance", "Advance the selected task to the next lifecycle stage."),
             new("complete", "Mark the selected task Done."),
             new("clear-done", "Clear all completed tasks from the board."),
-            new("approve-issue-draft", "Approve and post a pending GitHub issue triage comment draft."),
-            new("dismiss-issue-draft", "Dismiss a pending GitHub issue triage comment draft."),
-            new("escalate-issue", "Escalate a GitHub issue into an Engineer Studio run."),
         ],
         toolbar:
         [
@@ -205,7 +181,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public View RenderSide() => RenderSideCore(State, _flows, _approvals, State.Source, _board);
 
     protected override Node Render(TasksWorkspaceState state)
-        => RenderRootCore(Children, state, _board, LastRejection, _flows, _approvals, _confirmations, _issueDrafts, NowUtc(), ActiveTransition);
+        => RenderRootCore(Children, state, _board, LastRejection, _flows, _approvals, _confirmations, NowUtc(), ActiveTransition);
 
     public async Task OnNavigatedTo(NavigationArrival<TasksNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -473,154 +449,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
     }
 
-    [On]
-    public async Task ApproveIssueDraft(TasksApproveIssueDraft request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if ((Blank(request.PreviewId) ?? Blank(State.FocusedDraftPreviewId)) is not { } previewId)
-        {
-            await Show(State.WithStatus("Select a pending issue triage draft to approve."));
-            return;
-        }
-
-        var matchingDraft = _issueDrafts.FirstOrDefault(d => string.Equals(d.PreviewId, previewId, StringComparison.Ordinal));
-        var connKey = NormalizeGitHubConnectionKey(Blank(request.ConnectionKey) ?? matchingDraft?.ConnectionKey);
-        var issueNumber = request.IssueNumber > 0 ? request.IssueNumber : (matchingDraft?.IssueNumber ?? 0);
-
-        try
-        {
-            var repo = Repositories[connKey];
-            var result = await repo.CommentOnIssue(new CommentOnIssueRequest(
-                IssueNumber: issueNumber,
-                RequestId: string.Concat("tasks-approve:", previewId),
-                PreviewId: previewId));
-            var labelsSummary = result.AppliedLabels is { Length: > 0 }
-                ? $" (labels: {string.Join(", ", result.AppliedLabels)})"
-                : string.Empty;
-            var nextState = State.WithStatus(
-                string.Create(CultureInfo.InvariantCulture, $"Approved & posted triage comment on issue #{result.IssueNumber}{labelsSummary}."));
-            if (string.Equals(nextState.FocusedDraftPreviewId, previewId, StringComparison.Ordinal))
-            {
-                nextState = nextState with { FocusedDraftPreviewId = null };
-            }
-
-            await Show(nextState);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(error, "The issue triage draft approval failed; the status line reports why.");
-            await Show(State.WithStatus($"Could not approve draft: {error.Message}"));
-        }
-
-        await RefreshFlowsAndSyncAsync();
-    }
-
-    [On]
-    public async Task DismissIssueDraft(TasksDismissIssueDraft request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if ((Blank(request.PreviewId) ?? Blank(State.FocusedDraftPreviewId)) is not { } previewId)
-        {
-            await Show(State.WithStatus("Select a pending issue triage draft to dismiss."));
-            return;
-        }
-
-        var matchingDraft = _issueDrafts.FirstOrDefault(d => string.Equals(d.PreviewId, previewId, StringComparison.Ordinal));
-        var connKey = NormalizeGitHubConnectionKey(Blank(request.ConnectionKey) ?? matchingDraft?.ConnectionKey);
-
-        try
-        {
-            var repo = Repositories[connKey];
-            var dismissed = await repo.DismissIssueDraft(previewId);
-            var statusMessage = dismissed
-                ? $"Dismissed issue triage draft '{previewId}'."
-                : $"Issue triage draft '{previewId}' was already cleared.";
-            var nextState = State.WithStatus(statusMessage);
-            if (string.Equals(nextState.FocusedDraftPreviewId, previewId, StringComparison.Ordinal))
-            {
-                nextState = nextState with { FocusedDraftPreviewId = null };
-            }
-
-            await Show(nextState);
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(error, "Dismissing the issue triage draft failed; the status line reports why.");
-            await Show(State.WithStatus($"Could not dismiss draft: {error.Message}"));
-        }
-
-        await RefreshFlowsAndSyncAsync();
-    }
-
-    [On]
-    public async Task EscalateIssue(TasksEscalateIssue request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var previewId = Blank(request.PreviewId) ?? Blank(State.FocusedDraftPreviewId);
-        var matchingDraft = previewId is not null
-            ? _issueDrafts.FirstOrDefault(d => string.Equals(d.PreviewId, previewId, StringComparison.Ordinal))
-            : null;
-        var connKey = NormalizeGitHubConnectionKey(Blank(request.ConnectionKey) ?? matchingDraft?.ConnectionKey);
-        var issueNumber = request.IssueNumber > 0 ? request.IssueNumber : (matchingDraft?.IssueNumber ?? 0);
-        var repoLabel = Blank(request.Repository) ?? Blank(matchingDraft?.Repository) ?? "os";
-        if (issueNumber <= 0)
-        {
-            await Show(State.WithStatus("Select a GitHub issue with a valid number to escalate to Engineer Studio."));
-            return;
-        }
-
-        var effectivePreviewId = previewId ?? string.Create(CultureInfo.InvariantCulture, $"issue-{issueNumber}");
-        var issueTitle = string.Create(CultureInfo.InvariantCulture, $"Issue #{issueNumber}");
-        var issueContext = matchingDraft?.Body ?? string.Empty;
-
-        try
-        {
-            var repo = Repositories[connKey];
-            var issueRead = await repo.ReadIssue(new ReadIssue(issueNumber));
-            if (!string.IsNullOrWhiteSpace(issueRead.Snapshot.Title))
-            {
-                issueTitle = issueRead.Snapshot.Title.Trim();
-            }
-
-            if (!string.IsNullOrWhiteSpace(issueRead.Body))
-            {
-                issueContext = issueRead.Body.Trim();
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(error, "Reading live GitHub issue details failed; escalating with cached draft summary.");
-        }
-
-        var taskTitle = string.Create(CultureInfo.InvariantCulture, $"Fix #{issueNumber}: {issueTitle}");
-        var boundedEvidence = issueContext.Length > 1200 ? issueContext[..1200] : issueContext;
-        var goal = string.IsNullOrWhiteSpace(boundedEvidence)
-            ? string.Create(CultureInfo.InvariantCulture, $"Fix GitHub issue #{issueNumber} in {repoLabel}: {issueTitle}")
-            : string.Create(CultureInfo.InvariantCulture, $"Fix GitHub issue #{issueNumber} in {repoLabel}: {issueTitle}\n\n{boundedEvidence}");
-
-        string escalatedFlowId;
-        if (Flows is { } flows)
-        {
-            try
-            {
-                escalatedFlowId = await StartEngineerFlowForIssueAsync(flows, repoLabel, taskTitle, goal);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "The Engineer flow could not start; recording status on TasksWorkspaceState.");
-                await Show(State.WithStatus($"Could not escalate issue: {error.Message}"));
-                return;
-            }
-        }
-        else
-        {
-            escalatedFlowId = string.Create(CultureInfo.InvariantCulture, $"issue-{issueNumber}");
-        }
-
-        await Show(State.RecordEscalatedIssue(effectivePreviewId, repoLabel, issueNumber, escalatedFlowId, taskTitle));
-        await RefreshFlowsAndSyncAsync();
-    }
-
     // ── Toolbar and quick-task reactions ──────────────────────────────────────
 
     [On]
@@ -862,7 +690,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
 
         _confirmations = await TryReadConfirmationsAsync();
-        _issueDrafts = await TryReadGitHubIssueDraftsAsync();
 
         _board = TaskBoard.Project(_tasks, _flows);
         await Show(State.SelectedTaskId is null && _board.Items.FirstOrDefault() is { } first ? State.SelectTaskOrFlow(first.Id) : State);

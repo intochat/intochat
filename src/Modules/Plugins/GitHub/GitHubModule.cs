@@ -1,7 +1,9 @@
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules;
 using DigitalBrain.Modules.Configuration;
-using DigitalBrain.Runtime.Http.Surface;
+using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Host.ServiceDefaults;
+using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using Microsoft.Extensions.Configuration;
@@ -14,8 +16,6 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub;
 public sealed class GitHubModule : DigitalBrain.Modules.Module
 {
     internal const string ManifestName = "github";
-    // Non-secret public client identifier fallback for RFC 8628 Device Flow when no host ClientId override is configured.
-    internal const string DefaultDeviceClientId = "intochat-os-github-device";
 
     public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
@@ -23,7 +23,7 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         Needs:
         [
             DigitalBrain.Modules.Need.HttpClient("github", requestsPerMinute: 120),
-            DigitalBrain.Modules.Need.Webhook("/integrations/github/webhook", "github.repository"),
+            DigitalBrain.Modules.Need.Webhook("/hooks/github/{hook}", "github.repository"),
         ],
         Settings: [DigitalBrain.Modules.Setting.Of<GitHubModuleOptions>(DigitalBrain.Modules.Configuration.ModuleConfiguration.ModuleOptionsSection(ManifestName))],
         Secrets: [DigitalBrain.Modules.Secret.Named("private-key-pem"), DigitalBrain.Modules.Secret.Named("client-secret"), DigitalBrain.Modules.Secret.Named("webhook-secret")])
@@ -52,14 +52,16 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         .OffersSecret("ClientSecret")
         .OffersSecret("WebhookSecret");
 
-    // GitHub App permissions belong to the installation, so the user authorization asks for no scopes; Device Login (RFC 8628) and Fine-Grained PAT are offered alongside OAuth.
+    // GitHub App permissions belong to the installation, so neither the user authorization nor Device Login (RFC 8628) asks
+    // for scopes. Device Login reads the App's public ClientId from IntoChatOS:Integrations:github:ClientId; a host without it
+    // offers OAuth (where the secret is configured) and the Fine-Grained PAT.
     public static ConnectorDefinition Connector => new("github", "GitHub", ["oauth", "device", "pat"], [])
     {
         OptionalIntegrations = ["github"],
         Neurons = [typeof(IRepository)],
-        Signals = [typeof(Signals.PullRequestChanged), typeof(Signals.IssueChanged)],
+        Signals = [typeof(Signals.PullRequestChanged), typeof(Signals.IssueChanged), typeof(Signals.IssueReplyDrafted)],
         OAuthMethods = [new("oauth", "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", [], "github", "ClientId", "ClientSecret")],
-        DeviceMethods = [new("device", "https://github.com/login/device/code", "https://github.com/login/oauth/access_token", ["repo"], DefaultClientId: DefaultDeviceClientId, IntegrationId: "github", ClientIdField: "ClientId", DisplayName: "GitHub Device Login")],
+        DeviceMethods = [new("device", "https://github.com/login/device/code", "https://github.com/login/oauth/access_token", [], IntegrationId: "github", ClientIdField: "ClientId", DisplayName: "GitHub Device Login")],
     };
 
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
@@ -71,8 +73,14 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
         services.AddSingleton<IGitHubInstallationVerifier>(services => services.GetRequiredService<GitHubInstallationTokens>());
         services.TryAddSingleton<IGitHubRepositorySource, GitHubRepositorySource>();
         services.AddSingleton<IGitHubUserAccess, GitHubUserAccess>();
-        services.AddSingleton<GitHubWebhookIngress>();
-        services.AddSingleton<IHttpSurface, GitHubWebhookSurface>();
+        services.AddSingleton<GitHubTokenRefresher>();
+        services.AddOsWebhooks(configuration);
+        services.AddSingleton<IWebhookReceiver, GitHubHookReceiver>();
+        services.TryAddSingleton<IGitHubHookApi, GitHubHookApi>();
+        services.AddOsEgressHost(configuration);
+        services.AddEgressClient(GitHubHookApi.HttpClientName, EgressPolicy.FixedHosts("api.github.com"))
+            .ConfigureHttpClient(static client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddHostedService<GitHubHooks>();
         services.TryAddSingleton<IWorkTree, WorkTreeService>();
         services.AddHttpClient(GitHubUserAccess.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

@@ -116,6 +116,10 @@ public sealed class DevicesModule : DigitalBrain.Modules.Module, IHttpModule
             sp.GetRequiredService<DigitalBrain.Identity.Local.Machine.MachineId>(),
             sp.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<ICloudBrainRelayClient>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
+        // GitHub and Linear reach IntoChat Cloud through the device link for token refresh and webhook relay registration.
+        services.TryAddSingleton<IntoChat.OS.Modules.Integrations.IIntegrationCloudBroker>(static sp => new CloudIntegrationBroker(
+            sp.GetRequiredService<CloudClient>(),
+            sp.GetRequiredService<DeviceCredentials>()));
         services.TryAddSingleton<IRemoteSynapseTunnel>(static sp => sp.GetRequiredService<CloudBrainRelayClient>());
         services.TryAddSingleton<IConnectedComputeTransport>(static sp => new RelayConnectedComputeTransport(
             sp.GetRequiredService<ICloudBrainRelayClient>(),

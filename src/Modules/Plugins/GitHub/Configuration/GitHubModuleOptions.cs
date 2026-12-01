@@ -13,12 +13,12 @@ public sealed class GitHubModuleOptions : IModuleOptions
     [Setting] public long AppId { get; set; }
     [Setting] public string ClientId { get; set; } = "";
     [Setting] public Uri? PublicOrigin { get; set; }
-    [Setting] public string PublicWebhookUrl { get; set; } = "";
-    [Setting] public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(60);
+    // True points this kernel's registered GitHub App at its own hooks route (/hooks/github/app) whenever the public URL changes,
+    // and redelivers the App's failed deliveries on start. Only for an App this kernel alone receives (a BYO App); never for an App
+    // whose webhook another receiver owns.
+    [Setting] public bool ManageAppWebhook { get; set; }
 
     public void Validate()
     {
-        if (PublicWebhookUrl.Length != 0 && (!Uri.TryCreate(PublicWebhookUrl, UriKind.Absolute, out var endpoint) || endpoint.Scheme != "https"))
-        { throw new ArgumentException("The GitHub webhook URL must be an absolute HTTPS URL."); }
     }
 }

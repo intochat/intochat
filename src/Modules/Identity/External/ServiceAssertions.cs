@@ -1,4 +1,5 @@
 using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
 
@@ -41,5 +42,33 @@ internal sealed class ServiceAssertions(TrustedIssuerKeys issuers, AuthorityNeur
             return null;
         }
         return claims.Issuer;
+    }
+
+    public async Task<string?> VerifyForwardedWebhook(string? authorization, string audience, string brain, string pathAndQuery, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(audience);
+        ArgumentException.ThrowIfNullOrWhiteSpace(brain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pathAndQuery);
+        if (authorization is null || !authorization.StartsWith(ServiceAssertion.Scheme + " ", StringComparison.OrdinalIgnoreCase)) { return null; }
+        var decision = WebhookGate.Admit(WebhookScheme.GitHub, name => string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase) ? authorization : null,
+            body.Span, pathAndQuery, [], brain,
+            name => issuers.ServicesOf(name) is { } trusted ? (trusted.Key, audience) : null, clock);
+        if (decision is not { Admission: WebhookAdmission.Forwarded, AssertionId: { } jti, Issuer: { } issuer, ExpiresAt: { } expiresAt })
+        {
+            log.LogInformation("Forwarded webhook refused for {Path}: the assertion did not verify for this hook", pathAndQuery);
+            return null;
+        }
+
+        bool fresh;
+        using (neurons.Own())
+        {
+            fresh = await neurons.ExternalTicketReplay(LedgerPrefix + issuer, jti).Consume(jti, expiresAt).WaitAsync(cancellationToken);
+        }
+        if (!fresh)
+        {
+            log.LogWarning("Forwarded webhook from {Issuer} refused: its assertion was already used", issuer);
+            return null;
+        }
+        return issuer;
     }
 }

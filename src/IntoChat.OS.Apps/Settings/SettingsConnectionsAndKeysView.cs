@@ -12,6 +12,20 @@ namespace IntoChat.OS.Apps.Settings;
 /// </summary>
 internal static class SettingsConnectionsAndKeysView
 {
+    // On by default (the owner's decision): a public tunnel (cloudflared) to this machine's hooks listener, never its edge, so
+    // GitHub and Linear can deliver live updates. Switched off, connections still catch up after each start.
+    private static Node WebhooksTunnelSwitch(SettingsChildren children, ConnectionsSettingsState state, bool isOn)
+    {
+        const string label = "Live GitHub and Linear updates through a public tunnel";
+        var managed = state.WebhooksTunnelManaged || state.IsManaged(SettingsControls.WebhooksTunnel);
+        var shown = managed ? $"{label} (managed)" : state.WebhooksTunnelOwner ? label : $"{label} (this PC's owner only)";
+        return VStack(Space.Xs)[
+            children.ToggleSwitch(SettingsControls.WebhooksTunnel,
+                new ToggleSwitchProps(shown, IsEnabled: !managed && state.WebhooksTunnelOwner, AutomationName: label, IsOn: isOn)),
+            MutedText("Opens a cloudflared tunnel to this PC's webhook listener only. Off: connections catch up after each start.")
+        ];
+    }
+
     public static Node RenderConnectionsSection(ConnectionsSettingsState state, string? subPage, SettingsChildren children)
     {
         var active = (state.ActiveConnections ?? [])
@@ -50,14 +64,6 @@ internal static class SettingsConnectionsAndKeysView
                 new SettingsConnectorOffer("salesforce", "Salesforce", ["oauth"], "Salesforce"),
                 new SettingsConnectorOffer("mcp", "MCP Servers", ["bearer-token"], "MCP"),
             ];
-
-        var webhookBase = string.IsNullOrWhiteSpace(state.WebhookBaseUrl)
-            ? SettingsRules.DefaultWebhookBaseUrl
-            : state.WebhookBaseUrl.TrimEnd('/');
-        var webhookUrl = $"{webhookBase}/integrations/github/webhook";
-        var ghForwardCommand = $"gh webhook forward --repo <owner/repo> --events=issues,issue_comment,pull_request,check_run,check_suite --url={webhookUrl}";
-        var copyWebhookIntent = AppSignals.Copy(webhookUrl);
-        var copyGhForwardIntent = AppSignals.Copy(ghForwardCommand);
 
         var activeRows = active.Select(static conn =>
         {
@@ -138,23 +144,14 @@ internal static class SettingsConnectionsAndKeysView
                         ? VStack(Space.Sm, activeRows).ToNode()
                         : MutedText("No external connections yet. Connect a service below.").ToNode()
                 ],
-                Card("GitHub", "Sign in with GitHub (Device Flow) or connect a repository via Fine-Grained PAT + optional webhook secret")
+                Card("GitHub", "Sign in with GitHub (Device Flow) or connect a repository via Fine-Grained PAT; the brain registers its own webhook")
                     .Style(OsMixStyles.Card())[
                     VStack(Space.Sm)[
                         HStack(Space.Sm)[
                             PrimaryButton("Sign in with GitHub (Device Flow)", "log-in")
                                 .Key("settings:github:device-flow-start")
                                 .Small()
-                                .Sends(new SettingsStartDeviceFlow("github", "main")),
-                            FlexSpacer(),
-                            Button("Copy webhook URL", "copy")
-                                .Key("settings:github:copy-webhook-url")
-                                .Small()
-                                .WithIntent(copyWebhookIntent.Kind, copyWebhookIntent.Arg),
-                            Button("Copy gh webhook forward", "terminal")
-                                .Key("settings:github:copy-gh-forward")
-                                .Small()
-                                .WithIntent(copyGhForwardIntent.Kind, copyGhForwardIntent.Arg)
+                                .Sends(new SettingsStartDeviceFlow("github", "main"))
                         ],
                         !string.IsNullOrWhiteSpace(state.DeviceFlowUserCode)
                             ? VStack(Space.Xs)[
@@ -172,7 +169,7 @@ internal static class SettingsConnectionsAndKeysView
                                 !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null
                             ].ToNode()
                             : !string.IsNullOrWhiteSpace(state.DeviceFlowStatus) ? MutedText(state.DeviceFlowStatus!).ToNode() : null,
-                        MutedText($"Webhook endpoint: {webhookUrl}"),
+                        state.WebhooksTunnelOn is { } tunnelOn ? WebhooksTunnelSwitch(children, state, tunnelOn) : null,
                         SettingsControls.GitHubPatForm(children, state)
                     ]
                 ],

@@ -39,6 +39,8 @@ internal static class SettingsControls
     public const string McpAddForm = "mcp-add";
     public const string ApiKeys = "api-keys";
     public const string GitHubPat = "github-pat";
+    // The owner's switch for a public tunnel to this machine's hooks listener (TunnelSwitch).
+    public const string WebhooksTunnel = "webhooks-tunnel";
     public const string PairDevice = "pair-device";
     public const string MunclyConnect = "muncly-connect";
     public const string FriendHandle = "friend-handle";
@@ -214,7 +216,6 @@ internal static class SettingsControls
             [
                 new FormInput("Repository", "Repository (owner/repo)", Placeholder: "owner/repo", MaxLength: 140),
                 new FormInput("PersonalAccessToken", "Personal access token", FormFieldKind.Secret, Placeholder: "github_pat_…"),
-                new FormInput("WebhookSecret", "Webhook secret (optional)", FormFieldKind.Secret, Placeholder: "whsec_…"),
                 new FormInput("ConnectionSlug", "Connection slug", Value: "main", Placeholder: "main", MaxLength: 64),
             ],
             "Seal & connect GitHub",

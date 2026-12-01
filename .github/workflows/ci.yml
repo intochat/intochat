@@ -268,6 +268,26 @@ jobs:
           compression-level: 1
           retention-days: 1
 
+  # The committed HTTP contract: the kernel generates openapi/openapi.json at build time (dotnet-getdocument, request delegate
+  # generator on, warnings as errors) and the job fails when the committed copy has drifted from it.
+  openapi:
+    name: openapi
+    needs: [changes]
+    if: needs.changes.outputs.dotnet == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+
+      - name: Verify OpenAPI contract
+        run: dotnet run eng/openapi.cs
+
   test-unit:
     name: test-unit
     needs: [changes, build]
@@ -544,7 +564,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, lint-and-security, build, test-unit, test-architecture, test-integration-os, test-framework, e2e-os, flutter, package-dry-run]
+    needs: [changes, lint-and-security, build, openapi, test-unit, test-architecture, test-integration-os, test-framework, e2e-os, flutter, package-dry-run]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -552,5 +572,5 @@ jobs:
       - name: Gate
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
-          echo "changes=${{ needs.changes.result }} lint-and-security=${{ needs.lint-and-security.result }} build=${{ needs.build.result }} test-unit=${{ needs.test-unit.result }} test-architecture=${{ needs.test-architecture.result }} test-integration-os=${{ needs.test-integration-os.result }} test-framework=${{ needs.test-framework.result }} e2e-os=${{ needs.e2e-os.result }} flutter=${{ needs.flutter.result }} package-dry-run=${{ needs.package-dry-run.result }}"
+          echo "changes=${{ needs.changes.result }} lint-and-security=${{ needs.lint-and-security.result }} build=${{ needs.build.result }} openapi=${{ needs.openapi.result }} test-unit=${{ needs.test-unit.result }} test-architecture=${{ needs.test-architecture.result }} test-integration-os=${{ needs.test-integration-os.result }} test-framework=${{ needs.test-framework.result }} e2e-os=${{ needs.e2e-os.result }} flutter=${{ needs.flutter.result }} package-dry-run=${{ needs.package-dry-run.result }}"
           exit 1

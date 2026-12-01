@@ -9,6 +9,7 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Microsoft.GitHub;
+using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Microsoft.GitHub.Webhook;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,10 +28,30 @@ public enum WebhookDeliveryResult
 
 /// <summary>
 /// In-memory <see cref="IGitHubRepositorySource"/> fake with fluent repository, issue, and pull request seeding
-/// plus real HMAC-SHA256 webhook delivery through <see cref="GitHubWebhookIngress"/> on both TestOS and Silo.
+/// plus real HMAC-SHA256 webhook delivery through the hooks route's <see cref="GitHubHookReceiver"/> on both TestOS and Silo:
+/// the App's own webhook (/hooks/github/app), and the repository webhooks connections create through <see cref="IGitHubHookApi"/>.
 /// </summary>
-public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGitHubInstallationVerifier, IModuleIntegrations<GitHubModule>
+public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGitHubInstallationVerifier, IModuleIntegrations<GitHubModule>, IGitHubHookApi
 {
+    private readonly Dictionary<long, (string Repository, Uri Url, string Secret)> _repositoryHooks = [];
+    private readonly List<(long HookId, DateTimeOffset Since)> _redeliveries = [];
+    private long _nextHookId = 700;
+
+    /// <summary>When false, creating a repository webhook is refused, as for a token without webhook permission.</summary>
+    public bool AllowRepositoryHooks { get; set; } = true;
+
+    /// <summary>Repository webhooks connections created, by GitHub hook id.</summary>
+    public IReadOnlyDictionary<long, (string Repository, Uri Url, string Secret)> RepositoryHooks
+    {
+        get { lock (_gate) { return new Dictionary<long, (string, Uri, string)>(_repositoryHooks); } }
+    }
+
+    /// <summary>Redelivery requests: the repository hook id (0 for the App) and since when.</summary>
+    public IReadOnlyList<(long HookId, DateTimeOffset Since)> Redeliveries
+    {
+        get { lock (_gate) { return [.. _redeliveries]; } }
+    }
+
     /// <summary>Default webhook secret used when none is configured via <see cref="WebhookSecret"/>.</summary>
     public const string DefaultWebhookSecret = "fake-github-webhook-secret-0123456789";
 
@@ -97,7 +118,7 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         return this;
     }
 
-    /// <summary>Sets the webhook signing secret validated by <see cref="GitHubWebhookIngress"/>.</summary>
+    /// <summary>Sets the App's webhook signing secret, which <see cref="GitHubHookReceiver"/> checks for /hooks/github/app.</summary>
     public FakeGitHub WebhookSecret(string secret)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secret);
@@ -274,10 +295,10 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
     }
 
     /// <summary>
-    /// Signs <paramref name="payloadJson"/> with HMAC-SHA256 using <paramref name="secret"/> and delivers it
-    /// through the real <see cref="GitHubWebhookIngress"/> hosted in <paramref name="runtime"/>.
+    /// Signs <paramref name="payloadJson"/> with HMAC-SHA256 using <paramref name="secret"/> and delivers it to the App's own
+    /// webhook, /hooks/github/app, through the real <see cref="GitHubHookReceiver"/> hosted in <paramref name="runtime"/>.
     /// </summary>
-    public async Task<WebhookDeliveryResult> DeliverAsync(
+    public Task<WebhookDeliveryResult> DeliverAsync(
         INeuronRuntime runtime,
         BrainId brain,
         string eventName,
@@ -285,35 +306,101 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
         string secret,
         CancellationToken ct = default)
     {
+        _ = brain;
+        return SendAsync(runtime, GitHubHookReceiver.AppHook, eventName, payloadJson, secret, null, ct);
+    }
+
+    /// <summary>
+    /// Delivers <paramref name="payloadJson"/> to the repository webhook a connection created for the repository, signed with
+    /// the secret it registered, as GitHub would.
+    /// </summary>
+    public Task<WebhookDeliveryResult> DeliverToRepositoryHookAsync(
+        INeuronRuntime runtime,
+        string owner,
+        string name,
+        string eventName,
+        string payloadJson,
+        string? deliveryId = null,
+        CancellationToken ct = default)
+    {
+        (string Repository, Uri Url, string Secret) hook;
+        lock (_gate)
+        {
+            hook = _repositoryHooks.Values.LastOrDefault(h => string.Equals(h.Repository, $"{owner}/{name}", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (hook.Url is null) { throw new InvalidOperationException($"No repository webhook was created for {owner}/{name}."); }
+        return SendAsync(runtime, hook.Url.AbsolutePath.Split('/')[^1], eventName, payloadJson, hook.Secret, deliveryId, ct);
+    }
+
+    private static async Task<WebhookDeliveryResult> SendAsync(INeuronRuntime runtime, string hook, string eventName, string payloadJson, string secret, string? deliveryId, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(runtime);
         ArgumentException.ThrowIfNullOrWhiteSpace(eventName);
         ArgumentNullException.ThrowIfNull(payloadJson);
         ArgumentNullException.ThrowIfNull(secret);
-        _ = brain;
-
         var body = Encoding.UTF8.GetBytes(payloadJson);
-        var signature = "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body));
-        var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["X-GitHub-Delivery"] = [Guid.NewGuid().ToString("D")],
-            ["X-GitHub-Event"] = [eventName],
-            ["X-Hub-Signature-256"] = [signature],
+            ["X-GitHub-Delivery"] = deliveryId ?? Guid.NewGuid().ToString("D"),
+            ["X-GitHub-Event"] = eventName,
+            ["X-Hub-Signature-256"] = "sha256=" + Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), body)),
         };
 
-        var ingress = runtime.Services.GetRequiredService<GitHubWebhookIngress>();
-        var acceptance = await ingress.HandleAsync(body, headers, ct).ConfigureAwait(false);
+        var receiver = runtime.Services.GetServices<IWebhookReceiver>().OfType<GitHubHookReceiver>().FirstOrDefault()
+            ?? ActivatorUtilities.CreateInstance<GitHubHookReceiver>(runtime.Services);
+        var outcome = await receiver.ReceiveAsync(new WebhookDelivery("github", hook, $"/hooks/github/{hook}", body, headers), ct).ConfigureAwait(false);
         await runtime.Idle().ConfigureAwait(false);
-
-        return acceptance switch
+        return outcome switch
         {
-            GitHubWebhookAcceptance.Accepted => WebhookDeliveryResult.Accepted,
-            GitHubWebhookAcceptance.Duplicate => WebhookDeliveryResult.Duplicate,
-            GitHubWebhookAcceptance.Ignored => WebhookDeliveryResult.Ignored,
-            GitHubWebhookAcceptance.BadRequest => WebhookDeliveryResult.BadRequest,
-            GitHubWebhookAcceptance.Unauthorized => WebhookDeliveryResult.Unauthorized,
-            GitHubWebhookAcceptance.Unavailable => WebhookDeliveryResult.Unavailable,
-            _ => throw new ArgumentOutOfRangeException(nameof(acceptance), acceptance, "Unknown webhook acceptance value."),
+            WebhookOutcome.Accepted => WebhookDeliveryResult.Accepted,
+            WebhookOutcome.Duplicate => WebhookDeliveryResult.Duplicate,
+            WebhookOutcome.Ignored => WebhookDeliveryResult.Ignored,
+            WebhookOutcome.BadRequest => WebhookDeliveryResult.BadRequest,
+            WebhookOutcome.Refused or WebhookOutcome.Unknown => WebhookDeliveryResult.Unauthorized,
+            _ => WebhookDeliveryResult.Unavailable,
         };
+    }
+
+    Task<long?> IGitHubHookApi.CreateRepositoryHookAsync(string token, GitHubRepository repository, Uri url, string secret, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            if (!AllowRepositoryHooks) { return Task.FromResult<long?>(null); }
+            var id = ++_nextHookId;
+            _repositoryHooks[id] = ($"{repository.Owner}/{repository.Name}", url, secret);
+            return Task.FromResult<long?>(id);
+        }
+    }
+
+    Task<bool> IGitHubHookApi.UpdateRepositoryHookAsync(string token, GitHubRepository repository, long hookId, Uri url, string secret, CancellationToken ct)
+    {
+        lock (_gate)
+        {
+            if (!_repositoryHooks.ContainsKey(hookId)) { return Task.FromResult(false); }
+            _repositoryHooks[hookId] = ($"{repository.Owner}/{repository.Name}", url, secret);
+            return Task.FromResult(true);
+        }
+    }
+
+    Task IGitHubHookApi.DeleteRepositoryHookAsync(string token, GitHubRepository repository, long hookId, CancellationToken ct)
+    {
+        lock (_gate) { _repositoryHooks.Remove(hookId); }
+        return Task.CompletedTask;
+    }
+
+    Task<int> IGitHubHookApi.RedeliverRepositoryHookAsync(string token, GitHubRepository repository, long hookId, DateTimeOffset since, CancellationToken ct)
+    {
+        lock (_gate) { _redeliveries.Add((hookId, since)); }
+        return Task.FromResult(0);
+    }
+
+    Task IGitHubHookApi.SetAppHookAsync(string appJwt, Uri url, CancellationToken ct) => Task.CompletedTask;
+
+    Task<int> IGitHubHookApi.RedeliverAppHookAsync(string appJwt, DateTimeOffset since, CancellationToken ct)
+    {
+        lock (_gate) { _redeliveries.Add((0, since)); }
+        return Task.FromResult(0);
     }
 
     Task<PullRequestSnapshot> IGitHubRepositorySource.GetPullRequestAsync(GitHubRepository repository, int number, CancellationToken cancellationToken)

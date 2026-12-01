@@ -45,6 +45,8 @@ Data volumes, parameter resources and the frozen names `Modules-grainstate`, `Mo
 
 The `IntoChatOS:Topology` setting picks clustering, state stores, streams, reminders and secrets.
 
+The HTTP contract is committed as `openapi/openapi.json`. `dotnet run eng/openapi.cs` builds the kernel with `-p:OpenApiGenerateDocuments=true`; dotnet-getdocument boots it with a no-op server, and `OpenApiContract` (in `src/IntoChat.OS.Kernel/Http/OpenApiContract.cs`) registers the document only inside that run, with a throwaway local home and the Windows edge on every machine so the output is the same everywhere. Endpoints ApiExplorer cannot describe (a `RequestDelegate` handler, health checks, MCP) are listed by path and method under the Untyped tag; gRPC keeps `src/IntoChat.OS.Kernel/Platform/neurons.proto` as its contract. A running kernel serves no OpenAPI endpoint, and the Native AOT build (`IntoChatOSAot`) leaves the OpenAPI packages out. The `openapi` CI job fails when the committed document drifts; `dotnet run eng/openapi.cs -- --update` rewrites it.
+
 The sandbox worker in `src/IntoChat.OS.Sandbox` runs app code made at run time outside the kernel process. See [sandbox and live behaviors](sandbox-and-live-behaviors.md).
 
 ## System apps

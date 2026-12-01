@@ -716,7 +716,7 @@ public sealed class TasksAppFacts
     }
 
     [Fact]
-    public async Task TasksInspector_SurfacesFlowStagesShaBoundConfirmationsAndGitHubIssueTriageDrafts()
+    public async Task TasksInspector_SurfacesFlowStagesAndShaBoundConfirmationsButNoGitHubDrafts()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", LocalBrain));
         await using var os = FakeOs();
@@ -762,11 +762,9 @@ public sealed class TasksAppFacts
         Assert.Contains(approvalCard.Rows, r => r.Label == "Bound SHA" && r.NewValue == commitSha);
         Assert.Contains(inspectorText, s => s.Contains("Only you can confirm this", StringComparison.Ordinal));
 
-        // 3. Pending GitHub issue triage comment draft discovered from connection/github/main
-        var draftCard = Assert.Single(inspectorNodes.OfType<DraftCardNode>(), d => d.Id == "draft-issue-42");
-        Assert.Equal("intochat/intochat #42", draftCard.To);
-        Assert.Contains("Triaged crash", draftCard.Body, StringComparison.Ordinal);
-        Assert.Contains("bug, p0", draftCard.Subject, StringComparison.Ordinal);
+        // 3. GitHub reply drafts are Ino's now (IssueReplyDrafted notices and its github_repository_* tools): Tasks shows none.
+        Assert.Empty(inspectorNodes.OfType<DraftCardNode>());
+        Assert.DoesNotContain(Nodes(tasks.App.Render()).OfType<Button>(), b => b.Key.Contains("issue-draft", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -801,163 +799,6 @@ public sealed class TasksAppFacts
         Assert.Contains("unsaved_task_draft", tasks.App.LastRejection!.Rules);
 
         Assert.True(await tasks.App.TryNavigateFromAsync(new NavigationDeparture("app.engineer", Force: true), ct));
-    }
-
-    [Fact]
-    public async Task IssueTriageDraftActions_RenderButtonsInInspectorAndApprovalsTabAndApprovePostsCommentWithPersonAuthority()
-    {
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", LocalBrain));
-        await using var os = FakeOs();
-        os.Register<FakeGitHubRepository>();
-
-        const string previewId = "draft-approve-101";
-        FakeGitHubRepository.Drafts =
-        [
-            new IssueCommentPreview(
-                previewId,
-                101,
-                "Null guard needed on grain activation path.",
-                ["bug", "triage"],
-                DateTimeOffset.UtcNow.AddMinutes(10),
-                "intochat/intochat"),
-        ];
-
-        var tasks = await os.Install<TasksApp>();
-        await tasks.Request("open", new TasksOpen());
-
-        // 1. On Board tab: body stays 100% full-bleed kanban child ([1.0]) and right inspector renders the 3 triage action buttons + Studio deep-link
-        var boardShell = Assert.IsType<AppShellNode>(tasks.App.Render().Root);
-        var boardCol = Assert.IsType<Column>(boardShell.Body);
-        Assert.Equal([1.0], boardCol.Extents);
-        Assert.Equal(TasksApp.KanbanKey, ChildKey(Assert.IsType<NeuronRef>(Assert.Single(boardCol.Children))));
-
-        var inspectorButtons = Nodes(boardShell.Inspector).OfType<Button>().ToArray();
-        Assert.Contains(inspectorButtons, b => b.Key == $"tasks:approve-issue-draft:{previewId}");
-        Assert.Contains(inspectorButtons, b => b.Key == $"tasks:dismiss-issue-draft:{previewId}");
-        Assert.Contains(inspectorButtons, b => b.Key == $"tasks:escalate-issue:{previewId}");
-        var openStudioBtn = Assert.Single(inspectorButtons, b => b.Key == $"tasks:open-engineer-issue:{previewId}");
-        Assert.Equal(TasksApp.BuildEngineerIssueIntent("intochat/intochat", 101), openStudioBtn.Intent);
-
-        // 2. On Approvals tab: main center stage renders the canonical action buttons with zero duplicate keys across the shell
-        await tasks.Request("view", new TasksView("approvals"));
-        var approvalsShell = Assert.IsType<AppShellNode>(tasks.App.Render().Root);
-        var approvalsBodyButtons = Nodes(approvalsShell.Body).OfType<Button>().ToArray();
-        Assert.Contains(approvalsBodyButtons, b => b.Key == $"tasks:approve-issue-draft:{previewId}");
-        Assert.Contains(approvalsBodyButtons, b => b.Key == $"tasks:dismiss-issue-draft:{previewId}");
-        Assert.Contains(approvalsBodyButtons, b => b.Key == $"tasks:escalate-issue:{previewId}");
-        Assert.Contains(approvalsBodyButtons, b => b.Key == $"tasks:open-engineer-issue:{previewId}");
-
-        var liveGraph = AggregateExplorer<TasksWorkspaceState>.ExploreScreen(tasks.App, maxStates: 32).EnsureHealthy();
-        Assert.Empty(liveGraph.Violations);
-
-        // 3. Dispatching TasksApproveIssueDraft posts comment + labels via IRepository.CommentOnIssue under Person provenance and clears the draft
-        await tasks.Request(
-            "approve-issue-draft",
-            new TasksApproveIssueDraft("connection/github/main", 101, previewId));
-
-        var posted = Assert.Single(FakeGitHubRepository.CommentsPosted);
-        Assert.Equal(previewId, posted.Request.PreviewId);
-        Assert.Equal($"tasks-approve:{previewId}", posted.Request.RequestId);
-        Assert.Equal(101, posted.Request.IssueNumber);
-        Assert.IsType<DigitalBrain.Access.Actor.Person>(posted.CallerActor);
-
-        Assert.Empty(FakeGitHubRepository.Drafts);
-        Assert.DoesNotContain(Nodes(tasks.App.Render()).OfType<DraftCardNode>(), d => d.Id.Contains(previewId, StringComparison.Ordinal));
-        Assert.Contains("Approved & posted triage comment on issue #101 (labels: bug, triage).", tasks.App.State.Status, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task IssueTriageDraftDismiss_RemovesPendingDraftWithoutPostingToGitHub()
-    {
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", LocalBrain));
-        await using var os = FakeOs();
-        os.Register<FakeGitHubRepository>();
-
-        const string previewId = "draft-dismiss-102";
-        FakeGitHubRepository.Drafts =
-        [
-            new IssueCommentPreview(
-                previewId,
-                102,
-                "Duplicate report of #88.",
-                ["duplicate"],
-                DateTimeOffset.UtcNow.AddMinutes(10),
-                "intochat/intochat"),
-        ];
-
-        var tasks = await os.Install<TasksApp>();
-        await tasks.Request("open", new TasksOpen());
-        Assert.Contains(Nodes(tasks.App.Render()).OfType<Button>(), b => b.Key == $"tasks:dismiss-issue-draft:{previewId}");
-
-        await tasks.Request(
-            "dismiss-issue-draft",
-            new TasksDismissIssueDraft("connection/github/main", previewId));
-
-        Assert.Equal([previewId], FakeGitHubRepository.DismissedPreviewIds);
-        Assert.Empty(FakeGitHubRepository.CommentsPosted);
-        Assert.Empty(FakeGitHubRepository.Drafts);
-        Assert.DoesNotContain(Nodes(tasks.App.Render()).OfType<DraftCardNode>(), d => d.Id.Contains(previewId, StringComparison.Ordinal));
-        Assert.Contains($"Dismissed issue triage draft '{previewId}'.", tasks.App.State.Status, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task IssueTriageEscalate_ReadsIssueStartsEngineerRunLinksStudioIntentAndPreservesFullBleedAndExplorerHealth()
-    {
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", LocalBrain));
-        await using var os = FakeOs();
-        os.Register<FakeGitHubRepository>();
-
-        const string previewId = "draft-escalate-103";
-        FakeGitHubRepository.Drafts =
-        [
-            new IssueCommentPreview(
-                previewId,
-                103,
-                "Race condition in timer callback.",
-                ["bug", "p1"],
-                DateTimeOffset.UtcNow.AddMinutes(10),
-                "intochat/intochat"),
-        ];
-
-        var tasks = await os.Install<TasksApp>();
-        await tasks.Request("open", new TasksOpen());
-
-        await tasks.Request(
-            "escalate-issue",
-            new TasksEscalateIssue("connection/github/main", "intochat/intochat", 103, previewId));
-
-        Assert.Equal([103], FakeGitHubRepository.ReadIssueNumbers);
-        var (delegation, startedFlowId) = Assert.Single(FakeFlows.EngineerRuns);
-        Assert.Equal("intochat/intochat", delegation.RepoSlug);
-        Assert.True(delegation.RequirePlanRatification);
-        Assert.Contains("#103", delegation.Goal, StringComparison.Ordinal);
-        Assert.Contains("Scheduler race when grain deactivates", delegation.Goal, StringComparison.Ordinal);
-        Assert.Contains(IssueRead.UntrustedEvidenceHeader, delegation.Goal, StringComparison.Ordinal);
-
-        Assert.Equal(startedFlowId, tasks.App.SelectedFlowId);
-        Assert.Equal(startedFlowId, tasks.App.State.FindEscalatedFlowId(previewId, "intochat/intochat", 103));
-
-        var renderedButtons = Nodes(tasks.App.Render()).OfType<Button>().ToArray();
-        var openStudioIssueBtn = Assert.Single(renderedButtons, b => b.Key == $"tasks:open-engineer-issue:{previewId}");
-        Assert.Equal(
-            AppSignals.OpenApp(
-                "tasks",
-                new StudioNavArgs(
-                    TargetId: "intochat/intochat#103",
-                    Lens: "plan",
-                    FlowId: startedFlowId)),
-            openStudioIssueBtn.Intent);
-
-        // Verify Board and Table remain 100% full-bleed ([1.0]) and AggregateExplorer stays 0-violation healthy
-        var boardShell = Assert.IsType<AppShellNode>(tasks.App.Render().Root);
-        Assert.Equal([1.0], Assert.IsType<Column>(boardShell.Body).Extents);
-
-        await tasks.Request("view", new TasksView("table"));
-        var tableShell = Assert.IsType<AppShellNode>(tasks.App.Render().Root);
-        Assert.Equal([1.0], Assert.IsType<Column>(tableShell.Body).Extents);
-
-        var graph = AggregateExplorer<TasksWorkspaceState>.ExploreScreen(tasks.App, maxStates: 32).EnsureHealthy();
-        Assert.Empty(graph.Violations);
     }
 
     // Types into the field keyed <paramref name="key"/> as the client does: after a pause, the field's command, with the typed text
