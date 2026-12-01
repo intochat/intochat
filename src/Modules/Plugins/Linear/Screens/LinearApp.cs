@@ -41,7 +41,8 @@ public sealed record LinearAppState(
     string? Notice = null,
     string LastTransition = "",
     string? SignInUrl = null,
-    bool RevokePending = false)
+    bool RevokePending = false,
+    string[]? RevokeByHand = null)
 {
     public LinearAppState() : this(ConnectionId: null) { }
 
@@ -184,6 +185,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 VStack(Space.Md)[
                     state.Notice is { Length: > 0 } notice ? Banner("Linear", notice, tone: state.Status is ConnectionStatus.Failing or ConnectionStatus.Expired ? "error" : "neutral") : null,
                     state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
+                    state.RevokeByHand is { Length: > 0 } ? Banner("Linear", RevokeByHandNotice(state.RevokeByHand), tone: "error") : null,
                     state.SignInUrl is { Length: > 0 } signInUrl
                         ? PrimaryButton("Continue to Linear", "external-link").Key("linear:continue-sign-in").WithIntent(IntentKind.OpenWindow, signInUrl)
                         : PrimaryButton("Sign in with Linear", "log-in").Key("linear:sign-in").Sends(new LinearSignIn()),
@@ -204,6 +206,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 : string.Create(CultureInfo.InvariantCulture, $"{issues.Length} recently changed issue(s)")),
             state.Notice is { Length: > 0 } shown ? Banner("Linear", shown) : null,
             state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
+            state.RevokeByHand is { Length: > 0 } ? Banner("Linear", RevokeByHandNotice(state.RevokeByHand), tone: "error") : null,
         ];
         rows.AddRange(issues.Take(50).Select(IssueRow));
 
@@ -242,8 +245,19 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
         _ => StatusKind.Idle,
     };
 
+    // Where a person revokes an OAuth application in Linear (linear.app/docs/security-and-access, checked 1 Dec 2026).
+    internal const string RevokePath = "Settings > Account > Security & Access > Authorized applications, then Revoke access next to IntoChat";
+
     internal const string RevokePendingNotice =
-        "IntoChat could not revoke its access to the removed Linear workspace yet and keeps trying. To cut it now, remove IntoChat under Linear > Settings > Applications.";
+        "IntoChat could not revoke its access to the removed Linear workspace yet and keeps trying. To cut it now, open Linear > " + RevokePath + ".";
+
+    // Workspace names are the workspace's own text, shown as plain text only.
+    internal static string RevokeByHandNotice(IReadOnlyCollection<string> workspaces)
+    {
+        var named = workspaces.Where(static w => w.Length > 0).ToArray();
+        var which = named.Length == 0 ? "a removed Linear workspace" : $"the removed Linear workspace {string.Join(", ", named)}";
+        return $"IntoChat cannot revoke its access to {which} automatically. Revoke it yourself: in that workspace open Linear > {RevokePath}.";
+    }
 
     private NeuronId WorkspaceId(string connectionId)
         => new(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{Uri.EscapeDataString(connectionId)}");
@@ -256,16 +270,21 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
             var rows = (await catalog.Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
             // Any removed workspace whose grant Linear has not confirmed revoked yet is shown, whether or not another one is connected.
             var revokePending = false;
+            var byHand = new List<string>();
             foreach (var removed in rows.Where(static r => r.Status != ConnectionStatus.Connected))
             {
-                revokePending |= (await Workspaces[WorkspaceId(removed.ConnectionId)].ReadWorkspace()).RevokePending;
+                var removedView = await Workspaces[WorkspaceId(removed.ConnectionId)].ReadWorkspace();
+                revokePending |= removedView.RevokePending;
+                byHand.AddRange(removedView.RevokeByHand ?? []);
             }
 
+            string[]? revokeByHand = byHand.Count == 0 ? null : [.. byHand.Distinct(StringComparer.Ordinal)];
+
             var row = rows.FirstOrDefault(static r => r.Status == ConnectionStatus.Connected) ?? rows.FirstOrDefault();
-            if (row is null) { return basis with { ConnectionId = null, Status = ConnectionStatus.Disconnected, Issues = null, RevokePending = false }; }
+            if (row is null) { return basis with { ConnectionId = null, Status = ConnectionStatus.Disconnected, Issues = null, RevokePending = false, RevokeByHand = null }; }
             if (row.Status != ConnectionStatus.Connected)
             {
-                return basis with { ConnectionId = row.ConnectionId, Status = row.Status, Issues = null, RevokePending = revokePending };
+                return basis with { ConnectionId = row.ConnectionId, Status = row.Status, Issues = null, RevokePending = revokePending, RevokeByHand = revokeByHand };
             }
             var workspace = Workspaces[WorkspaceId(row.ConnectionId)];
             var view = await workspace.ReadWorkspace();
@@ -278,6 +297,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 Issues = await workspace.ReadIssues(),
                 SyncedAt = view.LastSyncedAt,
                 RevokePending = revokePending,
+                RevokeByHand = revokeByHand,
             };
         }
         catch (Exception error) when (error is not OperationCanceledException)

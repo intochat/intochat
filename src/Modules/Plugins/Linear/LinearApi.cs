@@ -39,7 +39,8 @@ internal interface ILinearApi
     Task<LinearRevocation> RevokeAsync(string clientId, string? clientSecret, string accessToken, string? refreshToken, CancellationToken ct);
 }
 
-internal enum LinearRevocation { Revoked, Failed }
+// NoClient: no client id is configured to revoke with. NotGrantOwner: the cloud will never revoke this brokered grant.
+internal enum LinearRevocation { Revoked, Failed, NoClient, NotGrantOwner }
 
 internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options) : ILinearApi
 {
@@ -182,9 +183,10 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     }
 
     // RFC 7009: the token in the "token" form field with its hint, sent as the OAuth client (client_id, and client_secret where this
-    // kernel holds it), never with a token as the bearer. Revoked only on 200, or on Linear's answer for a token it no longer holds
-    // (observed 1 Dec 2026: 401 {"error":"Token not found"} for an unknown or revoked token, whatever the client id). Any other 400
-    // or 401 (invalid_client, invalid_request, unsupported_token_type, an unreadable body) leaves the token live: Failed, kept, retried.
+    // kernel holds it), never with a token as the bearer. Revoked only on 200, or on an answer for a token Linear no longer holds:
+    // 401 or 400 {"error":"Token not found"} (what Linear answered an unknown or revoked token, probed 1 Dec 2026, whatever the client
+    // id), or a 400 invalid_grant / invalid_token (RFC 6749/7009, as cloud#88 accepts too). Any other refusal (invalid_client,
+    // invalid_request, unsupported_token_type, an unreadable body) leaves the token live: Failed, kept, retried.
     private async Task<LinearRevocation> RevokeOneAsync(Uri revoke, string clientId, string? clientSecret, string token, string hint, CancellationToken ct)
     {
         try
@@ -195,7 +197,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
             using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK) { return LinearRevocation.Revoked; }
             if (response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)) { return LinearRevocation.Failed; }
-            return TokenNotHeld(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) ? LinearRevocation.Revoked : LinearRevocation.Failed;
+            return TokenNotHeld(response.StatusCode, await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) ? LinearRevocation.Revoked : LinearRevocation.Failed;
         }
         catch (HttpRequestException) { return LinearRevocation.Failed; }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return LinearRevocation.Failed; }
@@ -204,17 +206,25 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
     internal const string TokenNotFound = "Token not found";
 
     // Whether a refused revocation says Linear no longer holds the token at all, which is the only refusal that leaves nothing live.
-    internal static bool TokenNotHeld(string body)
+    internal static bool TokenNotHeld(HttpStatusCode status, string body)
     {
+        string? code;
         try
         {
             using var document = JsonDocument.Parse(body);
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                && document.RootElement.TryGetProperty("error", out var error)
-                && error.ValueKind == JsonValueKind.String
-                && string.Equals(error.GetString(), TokenNotFound, StringComparison.Ordinal);
+            code = document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
+                ? error.GetString()
+                : null;
         }
         catch (JsonException) { return false; }
+
+        return code switch
+        {
+            TokenNotFound => status is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized,
+            "invalid_grant" or "invalid_token" => status == HttpStatusCode.BadRequest,
+            _ => false,
+        };
     }
 
     internal static LinearIssueSnapshot Issue(JsonElement node) => new(

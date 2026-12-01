@@ -10,19 +10,23 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace IntoChat.OS.Modules.Devices.Tests.Unit.Link;
 
-// The desktop side of the cloud's revoke route: only a 2xx carrying {"revoked":true} is a revocation; a {"revoked":false}, a refusal
-// or an answer it cannot read leaves the grant pending.
+// The desktop side of the cloud's revoke route: only a 2xx carrying {"revoked":true} is a revocation, and only a 403 not_grant_owner
+// is the cloud saying it never will; a {"revoked":false}, any other refusal or an answer it cannot read leaves the grant pending.
 public sealed class CloudIntegrationBrokerRevokeFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Theory]
-    [InlineData(200, """{"revoked":true}""", true)]
-    [InlineData(200, """{"revoked":false}""", false)]
-    [InlineData(200, "{}", false)]
-    [InlineData(502, """{"revoked":true}""", false)]
-    [InlineData(403, "", false)]
-    public async Task OnlyARevokedAnswerIsARevocation(int status, string body, bool revoked)
+    [InlineData(200, """{"revoked":true}""", BrokerRevocation.Revoked)]
+    [InlineData(200, """{"revoked":false}""", BrokerRevocation.NotRevoked)]
+    [InlineData(200, "{}", BrokerRevocation.NotRevoked)]
+    [InlineData(200, "not json", BrokerRevocation.NotRevoked)]
+    [InlineData(502, """{"revoked":true}""", BrokerRevocation.NotRevoked)]
+    [InlineData(403, "", BrokerRevocation.NotRevoked)]
+    [InlineData(403, """{"error":"forbidden"}""", BrokerRevocation.NotRevoked)]
+    [InlineData(403, """{"error":"not_grant_owner"}""", BrokerRevocation.NotGrantOwner)]
+    [InlineData(400, """{"error":"not_grant_owner"}""", BrokerRevocation.NotRevoked)]
+    public async Task OnlyARevokedAnswerIsARevocation(int status, string body, BrokerRevocation revoked)
     {
         using var root = new TempDirectory("intochat-broker-revoke-");
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero));

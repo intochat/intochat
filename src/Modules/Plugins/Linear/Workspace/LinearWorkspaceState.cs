@@ -39,4 +39,10 @@ internal sealed record PendingRevoke(
     [property: Id(1)] DigitalBrain.Capabilities.Secrets.SealedSecret? Refresh,
     [property: Id(2)] bool Brokered,
     [property: Id(3)] int Attempts,
-    [property: Id(4)] DateTimeOffset Since);
+    [property: Id(4)] DateTimeOffset Since,
+    // The cloud answered not_grant_owner: it will never revoke this grant, so it is no longer tried and the person revokes it in Linear.
+    [property: Id(5)] bool Stopped = false,
+    // The last try found no client id to revoke with; it is still tried, and the person is told how to revoke it in Linear meanwhile.
+    [property: Id(6)] bool NoClient = false,
+    // The workspace's name when it was disconnected, for the notice.
+    [property: Id(7)] string Workspace = "");

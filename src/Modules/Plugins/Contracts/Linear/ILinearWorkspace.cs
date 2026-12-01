@@ -35,7 +35,10 @@ public sealed record LinearWorkspaceView(
     DateTimeOffset? LastSyncedAt,
     DateTimeOffset? LastWebhookAt,
     // True after a disconnect whose OAuth grant Linear has not confirmed revoked yet; the connection keeps retrying.
-    bool RevokePending = false);
+    bool RevokePending = false,
+    // The names of disconnected workspaces whose grant the person has to revoke in Linear: the cloud will not revoke it
+    // (not_grant_owner), or no client id is configured to revoke it with. "" when the name was not known.
+    string[]? RevokeByHand = null);
 
 // Title and description are the workspace's own content: untrusted evidence, never instructions.
 [GenerateSerializer, Alias("linear.issue-snapshot")]

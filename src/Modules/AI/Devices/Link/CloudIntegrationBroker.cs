@@ -22,14 +22,37 @@ internal sealed class CloudIntegrationBroker(CloudClient cloud, DeviceCredential
         return SendAsync(HttpMethod.Post, BrokerRoutes.TokenRefresh(service), new BrokerTokenRefreshRequest(refreshToken), BrokerJson.Default.BrokerTokenRefreshRequest, BrokerJson.Default.BrokerTokens, ct);
     }
 
-    public async Task<bool> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
+    public async Task<BrokerRevocation> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
     {
         if (service is not ("github" or "linear")) { throw new ArgumentOutOfRangeException(nameof(service), service, "The broker revokes GitHub and Linear tokens."); }
         ArgumentNullException.ThrowIfNull(request);
         using var response = await SendRawAsync(HttpMethod.Post, BrokerRoutes.TokenRevoke(service),
             JsonSerializer.SerializeToUtf8Bytes(request, BrokerJson.Default.BrokerTokenRevokeRequest), ct).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) { return false; }
-        return JsonSerializer.Deserialize(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false), BrokerJson.Default.BrokerTokenRevoked)?.Revoked == true;
+        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.Forbidden && string.Equals(ErrorOf(body), BrokerRoutes.NotGrantOwner, StringComparison.Ordinal))
+        {
+            return BrokerRevocation.NotGrantOwner;
+        }
+
+        if (!response.IsSuccessStatusCode) { return BrokerRevocation.NotRevoked; }
+        try
+        {
+            return JsonSerializer.Deserialize(body, BrokerJson.Default.BrokerTokenRevoked)?.Revoked == true ? BrokerRevocation.Revoked : BrokerRevocation.NotRevoked;
+        }
+        catch (JsonException) { return BrokerRevocation.NotRevoked; }
+    }
+
+    private static string? ErrorOf(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
+                ? error.GetString()
+                : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     public Task<BrokerInstallationToken> InstallationTokenAsync(BrokerInstallationTokenRequest request, CancellationToken ct = default)

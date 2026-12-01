@@ -16,9 +16,8 @@ public interface IIntegrationCloudBroker
     Task<BrokerTokens> RefreshTokenAsync(string service, string refreshToken, CancellationToken ct = default);
 
     // Revokes one token of a grant the cloud brokered, authenticated as the OAuth client whose secret only the cloud holds (RFC
-    // 7009). True when the service revoked it or already holds it invalid; false, or an HttpRequestException, when it did not
-    // (the caller keeps the grant and retries).
-    Task<bool> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default);
+    // 7009). An HttpRequestException means not revoked yet, like BrokerRevocation.NotRevoked.
+    Task<BrokerRevocation> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default);
 
     // An app installation token narrowed to the connection's repositories: how a desktop writes as the app's bot.
     Task<BrokerInstallationToken> InstallationTokenAsync(BrokerInstallationTokenRequest request, CancellationToken ct = default);
@@ -54,8 +53,11 @@ public static class BrokerRoutes
 
     public static string TokenRefresh(string service) => $"/integrations/v1/{service}/token/refresh";
 
-    // POST BrokerTokenRevokeRequest: 200 BrokerTokenRevoked; any other answer means it was not revoked yet.
+    // POST BrokerTokenRevokeRequest: 200 BrokerTokenRevoked; 403 {"error":"not_grant_owner"} when the cloud holds no binding of the
+    // token to this brain (cloud#88); any other answer means it was not revoked yet.
     public static string TokenRevoke(string service) => $"/integrations/v1/{service}/token/revoke";
+
+    public const string NotGrantOwner = "not_grant_owner";
 
     public static string OAuthStart(string service) => $"/integrations/v1/{service}/oauth/start";
 
@@ -68,8 +70,13 @@ public sealed record BrokerTokenRefreshRequest(string RefreshToken);
 // tokenTypeHint is "refresh_token" or "access_token".
 public sealed record BrokerTokenRevokeRequest(string Token, string TokenTypeHint);
 
-// Revoked is true when the service answered 200, or its documented "already revoked" answer for that token.
+// Revoked is true when the service answered 200, or its answer for a token it no longer holds.
 public sealed record BrokerTokenRevoked(bool Revoked);
+
+// Revoked: the service revoked the token or no longer holds it. NotRevoked: not yet, try again. NotGrantOwner: the cloud holds no
+// binding of the token to this brain (issued before cloud#88, or unused for 180 days), so it will never revoke it; the person revokes
+// it in the service.
+public enum BrokerRevocation { Revoked, NotRevoked, NotGrantOwner }
 
 // A token pair from the broker; the connection seals it at once.
 public sealed record BrokerTokens(

@@ -357,7 +357,7 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
             HookUrl = null,
             WebhookId = null,
             PendingRevokes = oauth
-                ? [.. Snapshot.PendingRevokes, new PendingRevoke(access!, refresh, Snapshot.BrokeredGrant, 0, Context.Time.GetUtcNow())]
+                ? [.. Snapshot.PendingRevokes, new PendingRevoke(access!, refresh, Snapshot.BrokeredGrant, 0, Context.Time.GetUtcNow(), Workspace: Snapshot.OrganizationName)]
                 : Snapshot.PendingRevokes,
             BrokeredGrant = false,
         }).ConfigureAwait(true);
@@ -372,26 +372,39 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         var left = new List<PendingRevoke>();
         foreach (var pending in Snapshot.PendingRevokes)
         {
-            if (await RevokeOneAsync(pending).ConfigureAwait(true) == LinearRevocation.Revoked)
+            if (pending.Stopped)
             {
-                GetLogger().LogInformation("Linear revoked a grant of the disconnected workspace {ConnectionKey}.", FullKey);
+                left.Add(pending);
                 continue;
             }
 
-            left.Add(pending with { Attempts = pending.Attempts + 1 });
+            switch (await RevokeOneAsync(pending).ConfigureAwait(true))
+            {
+                case LinearRevocation.Revoked:
+                    GetLogger().LogInformation("Linear revoked a grant of the disconnected workspace {ConnectionKey}.", FullKey);
+                    break;
+                case LinearRevocation.NotGrantOwner:
+                    GetLogger().LogWarning("IntoChat Cloud holds no binding of a grant of {ConnectionKey} to this brain and will not revoke it; it is left for the person to revoke in Linear.", FullKey);
+                    left.Add(pending with { Stopped = true, NoClient = false });
+                    break;
+                case var outcome:
+                    left.Add(pending with { Attempts = pending.Attempts + 1, NoClient = outcome == LinearRevocation.NoClient });
+                    break;
+            }
         }
 
+        var retrying = left.Where(static p => !p.Stopped).ToArray();
         await SaveQuietly(Snapshot with { PendingRevokes = [.. left] }).ConfigureAwait(true);
-        await LinearHookIndex.ChangeRevokesAsync(ServiceProvider, FullKey, pending: left.Count > 0).ConfigureAwait(true);
-        if (left.Count == 0)
+        await LinearHookIndex.ChangeRevokesAsync(ServiceProvider, FullKey, pending: retrying.Length > 0).ConfigureAwait(true);
+        if (retrying.Length == 0)
         {
             await Context.Reminders.Stop(RevokeReminderName).ConfigureAwait(true);
             return;
         }
 
-        var after = RevokeRetryAfter(left.Min(static p => p.Attempts));
+        var after = RevokeRetryAfter(retrying.Min(static p => p.Attempts));
         GetLogger().LogWarning("Linear has not revoked {Count} grant(s) of the disconnected workspace {ConnectionKey} yet; trying again in {After}.",
-            left.Count, FullKey, after);
+            retrying.Length, FullKey, after);
         await Context.Reminders.Start(RevokeReminderName, after, after).ConfigureAwait(true);
     }
 
@@ -406,20 +419,19 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
             if (pending.Brokered)
             {
                 if (Broker is not { } broker || !await broker.IsAvailableAsync().ConfigureAwait(true)) { return LinearRevocation.Failed; }
-                if (refresh is { Length: > 0 } && !await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true))
+                if (refresh is { Length: > 0 })
                 {
-                    return LinearRevocation.Failed;
+                    var refreshed = await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(refresh, "refresh_token")).ConfigureAwait(true);
+                    if (refreshed != BrokerRevocation.Revoked) { return Of(refreshed); }
                 }
 
-                return await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true)
-                    ? LinearRevocation.Revoked
-                    : LinearRevocation.Failed;
+                return Of(await broker.RevokeTokenAsync(LinearModule.ManifestName, new BrokerTokenRevokeRequest(access, "access_token")).ConfigureAwait(true));
             }
 
             if (await ClientAsync().ConfigureAwait(true) is not { } client)
             {
                 GetLogger().LogWarning("No Linear client id is configured, so the grant of {ConnectionKey} cannot be revoked yet.", FullKey);
-                return LinearRevocation.Failed;
+                return LinearRevocation.NoClient;
             }
 
             return await _api.RevokeAsync(client.Id, client.Secret, access, refresh, CancellationToken.None).ConfigureAwait(true);
@@ -430,6 +442,13 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
             return LinearRevocation.Failed;
         }
     }
+
+    private static LinearRevocation Of(BrokerRevocation answer) => answer switch
+    {
+        BrokerRevocation.Revoked => LinearRevocation.Revoked,
+        BrokerRevocation.NotGrantOwner => LinearRevocation.NotGrantOwner,
+        _ => LinearRevocation.Failed,
+    };
 
     // The linear Integration's OAuth client as this kernel holds it: the public client id, and the secret only where it is configured.
     private async Task<(string Id, string? Secret)?> ClientAsync()
@@ -635,7 +654,8 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         Snapshot.Issues.Length,
         Snapshot.IssuesSyncedAt,
         Snapshot.LastWebhookAt,
-        Snapshot.PendingRevokes.Length > 0);
+        Snapshot.PendingRevokes.Any(static p => !p.Stopped && !p.NoClient),
+        [.. Snapshot.PendingRevokes.Where(static p => p.Stopped || p.NoClient).Select(static p => p.Workspace).Distinct(StringComparer.Ordinal)]);
 
     private void RequireOwnBrain()
     {

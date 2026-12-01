@@ -329,7 +329,8 @@ public sealed class LinearWorkspaceFacts
     [InlineData(400, """{"error":"invalid_client"}""")]
     [InlineData(400, """{"error":"invalid_request"}""")]
     [InlineData(400, """{"error":"unsupported_token_type"}""")]
-    [InlineData(400, """{"error":"invalid_grant"}""")]
+    [InlineData(401, """{"error":"invalid_grant"}""")]
+    [InlineData(401, """{"error":"invalid_token"}""")]
     [InlineData(400, "not json")]
     [InlineData(400, "")]
     [InlineData(401, """{"error":"invalid_client"}""")]
@@ -345,11 +346,13 @@ public sealed class LinearWorkspaceFacts
     }
 
     [Theory]
-    [InlineData(400)]
-    [InlineData(401)]
-    public async Task TokenNotFoundIsARevocation(int status)
+    [InlineData(400, """{"error":"Token not found"}""")]
+    [InlineData(401, """{"error":"Token not found"}""")]
+    [InlineData(400, """{"error":"invalid_grant"}""")]
+    [InlineData(400, """{"error":"invalid_token"}""")]
+    public async Task ATokenLinearNoLongerHoldsIsARevocation(int status, string body)
     {
-        using var linear = new RevokeEndpoint { Refusal = ((System.Net.HttpStatusCode)status, """{"error":"Token not found"}""") };
+        using var linear = new RevokeEndpoint { Refusal = ((System.Net.HttpStatusCode)status, body) };
         var real = new LinearApi(new SingleClientEgress(linear), Options.Create(new LinearOptions()));
 
         Assert.Equal(LinearRevocation.Revoked, await real.RevokeAsync(PublicClient.ClientId, null, "access", "refresh", Ct));
@@ -398,7 +401,49 @@ public sealed class LinearWorkspaceFacts
         await os.Idle();
 
         Assert.Empty(api.Revocations);
-        Assert.True((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
+        var view = await os.Get<ILinearWorkspace>(connId).ReadWorkspace();
+        Assert.Equal(["Acme"], view.RevokeByHand ?? []);
+        Assert.False(view.RevokePending);
+        Assert.Contains(IntoChat.OS.Modules.Linear.Screens.LinearApp.RevokePath, IntoChat.OS.Modules.Linear.Screens.LinearApp.RevokeByHandNotice(view.RevokeByHand!));
+    }
+
+    // The cloud answers 403 not_grant_owner for a grant it holds no binding of to this brain: that grant is never tried again and
+    // never silently dropped; the person is told to revoke it in Linear, naming the workspace.
+    [Fact]
+    public async Task AGrantTheCloudDoesNotOwnIsLeftForThePersonToRevoke()
+    {
+        var brain = new BrainId("linear-not-grant-owner");
+        var broker = new FakeIntegrationCloudBroker { RevokeAnswer = BrokerRevocation.NotGrantOwner };
+        var api = new FakeLinearApi();
+        await using var os = CreateOs(api, broker);
+        var connId = new NeuronId(brain, "linear", "connection/linear/main");
+        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        {
+            await os.Get<ILinearWorkspace>(connId).BeginSignIn(Ct);
+        }
+
+        broker.CompleteSignIn(Assert.Single(broker.PendingSignIns), new BrokerTokens(ApiKey, "Bearer", 86400, "refresh-old", null, "read write admin"));
+        os.Clock.Advance(LinearWorkspaceNeuron.SignInCheck);
+        await os.Idle();
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        await os.Get<IConnection>(connId).Disconnect();
+
+        Assert.Equal([("linear", "refresh-old", "refresh_token")], broker.RevokedTokens);
+        var view = await os.Get<ILinearWorkspace>(connId).ReadWorkspace();
+        Assert.False(view.RevokePending);
+        Assert.Equal(["Acme"], view.RevokeByHand ?? []);
+
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(attempt));
+            await os.Idle();
+        }
+
+        Assert.Single(broker.RevokedTokens);
+        Assert.Equal(["Acme"], (await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokeByHand ?? []);
+        var notice = IntoChat.OS.Modules.Linear.Screens.LinearApp.RevokeByHandNotice(["Acme"]);
+        Assert.Contains("Acme", notice);
+        Assert.Contains("Settings > Account > Security & Access > Authorized applications", notice);
     }
 
     // A brokered grant the cloud has not revoked ({"revoked":false}, a refusal) stays pending until the cloud revokes it.
@@ -406,7 +451,7 @@ public sealed class LinearWorkspaceFacts
     public async Task ABrokeredGrantTheCloudRefusesStaysPending()
     {
         var brain = new BrainId("linear-brokered-refused");
-        var broker = new FakeIntegrationCloudBroker { RevokeFails = true };
+        var broker = new FakeIntegrationCloudBroker { RevokeAnswer = BrokerRevocation.NotRevoked };
         var api = new FakeLinearApi();
         await using var os = CreateOs(api, broker);
         var connId = new NeuronId(brain, "linear", "connection/linear/main");
@@ -424,7 +469,7 @@ public sealed class LinearWorkspaceFacts
         Assert.True((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);
         Assert.Empty(api.Revocations);
 
-        broker.RevokeFails = false;
+        broker.RevokeAnswer = BrokerRevocation.Revoked;
         os.Clock.Advance(LinearWorkspaceNeuron.RevokeRetryAfter(2));
         await os.Idle();
         Assert.False((await os.Get<ILinearWorkspace>(connId).ReadWorkspace()).RevokePending);

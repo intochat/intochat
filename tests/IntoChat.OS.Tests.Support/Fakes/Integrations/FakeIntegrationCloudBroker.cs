@@ -70,15 +70,15 @@ public sealed class FakeIntegrationCloudBroker : IIntegrationCloudBroker
         return NextRefresh is { } next ? Task.FromResult(next) : throw new HttpRequestException("refused", null, HttpStatusCode.BadRequest);
     }
 
-    // Revocations the broker was asked for (service, token, hint); RevokeFails makes the cloud answer "not yet".
+    // Revocations the broker was asked for (service, token, hint), and what the cloud answers them.
     public List<(string Service, string Token, string Hint)> RevokedTokens { get; } = [];
 
-    public bool RevokeFails { get; set; }
+    public BrokerRevocation RevokeAnswer { get; set; } = BrokerRevocation.Revoked;
 
-    public Task<bool> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
+    public Task<BrokerRevocation> RevokeTokenAsync(string service, BrokerTokenRevokeRequest request, CancellationToken ct = default)
     {
         lock (_gate) { RevokedTokens.Add((service, request.Token, request.TokenTypeHint)); }
-        return Task.FromResult(!RevokeFails);
+        return Task.FromResult(RevokeAnswer);
     }
 
     public Task<BrokerInstallationToken> InstallationTokenAsync(BrokerInstallationTokenRequest request, CancellationToken ct = default)
