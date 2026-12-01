@@ -2,9 +2,11 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Cli;
+using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Microsoft.GitHub;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Tests.Unit.Cli;
 
@@ -102,6 +104,31 @@ public sealed class BrainAndPresenceFacts
             Directory.CreateDirectory(runDir);
             File.WriteAllBytes(Path.Combine(runDir, "presence"), []);
             Assert.Null(CliProof.From(name => env.GetValueOrDefault(name)));
+        }
+        finally
+        {
+            if (Directory.Exists(tempHome)) { Directory.Delete(tempHome, recursive: true); }
+        }
+    }
+
+    [Fact]
+    public void CliProof_FromDesktopWrittenPresenceFile_IsAcceptedByTheValidator()
+    {
+        var tempHome = Path.Combine(Path.GetTempPath(), "intochat-desktop-presence-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var presenceFile = Path.Combine(tempHome, "run", "presence");
+            var desktopToken = DesktopBootstrap.EnsurePresenceToken(presenceFile, createNew: true);
+            var validator = new PresenceProofValidator(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["IntoChatOS:Home"] = tempHome })
+                .Build());
+
+            var env = new Dictionary<string, string> { ["INTOCHAT_HOME"] = tempHome };
+            var proof = CliProof.From(name => env.GetValueOrDefault(name));
+
+            Assert.NotNull(proof);
+            Assert.True(validator.MatchesHeader(proof.Value));
+            Assert.Equal(desktopToken, proof.Value);
         }
         finally
         {
