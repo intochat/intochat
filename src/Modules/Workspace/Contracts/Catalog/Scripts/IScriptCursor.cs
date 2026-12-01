@@ -16,6 +16,9 @@ public interface IScriptCursor
     static NeuronId Subscriber(string brain, string script, NeuronId? from)
         => new(new BrainId(brain), "script", from is { } publisher ? $"{script}@{publisher}" : script);
 
+    // The script a follow's subscriber belongs to: the inverse of Subscriber.
+    static string ScriptOf(NeuronId subscriber) => subscriber.Key.Split('@', 2)[0];
+
     // The publisher a follow is scoped to, from its wire form; null or blank follows brain-wide.
     static NeuronId? Publisher(string? from)
         => string.IsNullOrWhiteSpace(from) ? null

@@ -14,6 +14,7 @@ public sealed class ScriptCursorFacts
 
         Assert.Equal("owner/script/poems", IScriptCursor.Subscriber("owner", "poems", null).ToString());
         Assert.Equal("owner/script/poems@owner/control.button/send", IScriptCursor.Subscriber("owner", "poems", button).ToString());
+        Assert.Equal("poems", IScriptCursor.ScriptOf(IScriptCursor.Subscriber("owner", "poems", button)));
     }
 
     [Fact]
