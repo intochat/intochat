@@ -59,7 +59,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         _brain = Id.Brain.Value;
         await base.OnActivate(cancellationToken);
         await FollowChild<IListBoxControl, SelectionChanged>(GalleryPages.Nav);
-        await FollowChild<IButtonControl, Clicked>("button");
+        await FollowChild<IButtonControl, Clicked>("control.button");
         await FollowChild<ICheckBoxControl, Toggled>("checkBox");
         await FollowChild<IToggleSwitchControl, Toggled>("toggleSwitch");
         await FollowChild<IToggleSwitchControl, Toggled>(GalleryPages.ControlledSwitch);
@@ -207,7 +207,7 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         }
         return page.Id switch
         {
-            "control.button" => [Child<IButtonControl, ButtonProps>("button", new ButtonProps("Send", Tone: "primary"))],
+            "control.button" => [Child<IButtonControl, ButtonProps>("control.button", new ButtonProps("Send", Tone: "primary"))],
             "checkBox" => [Child<ICheckBoxControl, CheckBoxProps>("checkBox", new CheckBoxProps("Remember me"))],
             "toggleSwitch" =>
             [

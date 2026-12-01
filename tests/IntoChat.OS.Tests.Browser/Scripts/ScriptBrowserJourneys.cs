@@ -31,7 +31,7 @@ public sealed class ScriptBrowserJourneys(ScriptBrowserJourneyFixture host)
 
         // Open the Gallery on the control.button page via its HTTP request route so the button control is mounted.
         var galleryId = new NeuronId(host.BrainId, "app.gallery", "default");
-        var buttonId = new NeuronId(host.BrainId, "control.button", ScreenExtensions.ChildAddress(galleryId, "button"));
+        var buttonId = new NeuronId(host.BrainId, "control.button", ScreenExtensions.ChildAddress(galleryId, "control.button"));
         using (var http = host.CreateKernelClient())
         {
             using var open = await http.PostAsJsonAsync(
@@ -62,7 +62,7 @@ public sealed class ScriptBrowserJourneys(ScriptBrowserJourneyFixture host)
 
         var (context, page) = await host.OpenPageAsync("apps/gallery/view", ct: ct);
         await using var browserContext = context;
-        var buttonSlot = page.Locator("[flt-semantics-identifier=\"child:button\"]").First;
+        var buttonSlot = page.Locator("[flt-semantics-identifier=\"child:control.button\"]").First;
         await buttonSlot.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 60_000 }).WaitAsync(ct);
 
         var sendButton = buttonSlot.Locator("xpath=descendant-or-self::*[@role='button']").First;
@@ -70,7 +70,7 @@ public sealed class ScriptBrowserJourneys(ScriptBrowserJourneyFixture host)
         await sendButton.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
 
         var signal = await handled.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
-        Assert.Equal("button", signal.Key);
+        Assert.Equal("control.button", signal.Key);
 
         // Navigate Chromium to TasksApp and verify the task created by the script is visibly rendered.
         await page.GotoAsync(host.ShellFor("apps/tasks/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
