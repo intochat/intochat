@@ -181,10 +181,10 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         return await RevokeOneAsync(revoke, clientId, clientSecret, accessToken, "access_token", ct).ConfigureAwait(false);
     }
 
-    // RFC 7009 as Linear documents it: the token in the "token" form field with its hint, the request authenticated as the OAuth
-    // client (client_id, and client_secret where this kernel holds it), never with a token as the bearer. Linear answers 200 when it
-    // revoked the token and 400 when it cannot because the token is already revoked or invalid; both leave nothing to cut. 401 (the
-    // client was not authenticated) and anything else leave the token live, so the caller keeps it and retries.
+    // RFC 7009: the token in the "token" form field with its hint, sent as the OAuth client (client_id, and client_secret where this
+    // kernel holds it), never with a token as the bearer. Revoked only on 200, or on Linear's answer for a token it no longer holds
+    // (observed 1 Dec 2026: 401 {"error":"Token not found"} for an unknown or revoked token, whatever the client id). Any other 400
+    // or 401 (invalid_client, invalid_request, unsupported_token_type, an unreadable body) leaves the token live: Failed, kept, retried.
     private async Task<LinearRevocation> RevokeOneAsync(Uri revoke, string clientId, string? clientSecret, string token, string hint, CancellationToken ct)
     {
         try
@@ -193,10 +193,28 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
             if (clientSecret is { Length: > 0 }) { form.Add(new("client_secret", clientSecret)); }
             using var request = new HttpRequestMessage(HttpMethod.Post, revoke) { Content = new FormUrlEncodedContent(form) };
             using var response = await egress.Client(HttpClientName).SendAsync(request, ct).ConfigureAwait(false);
-            return response.StatusCode is HttpStatusCode.OK or HttpStatusCode.BadRequest ? LinearRevocation.Revoked : LinearRevocation.Failed;
+            if (response.StatusCode == HttpStatusCode.OK) { return LinearRevocation.Revoked; }
+            if (response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)) { return LinearRevocation.Failed; }
+            return TokenNotHeld(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) ? LinearRevocation.Revoked : LinearRevocation.Failed;
         }
         catch (HttpRequestException) { return LinearRevocation.Failed; }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { return LinearRevocation.Failed; }
+    }
+
+    internal const string TokenNotFound = "Token not found";
+
+    // Whether a refused revocation says Linear no longer holds the token at all, which is the only refusal that leaves nothing live.
+    internal static bool TokenNotHeld(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.String
+                && string.Equals(error.GetString(), TokenNotFound, StringComparison.Ordinal);
+        }
+        catch (JsonException) { return false; }
     }
 
     internal static LinearIssueSnapshot Issue(JsonElement node) => new(

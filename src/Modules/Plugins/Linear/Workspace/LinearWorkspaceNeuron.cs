@@ -112,7 +112,6 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         var identity = await _api.ReadIdentityAsync(grant.AccessToken, CancellationToken.None).ConfigureAwait(true);
         // Which client secret can later revoke this grant: the cloud's for a brokered sign-in, this kernel's otherwise.
         await SaveQuietly(WithIdentity(identity) with { BrokeredGrant = _brokeredSignIn }).ConfigureAwait(true);
-        _brokeredSignIn = false;
         return grant;
     }
 
@@ -278,8 +277,14 @@ internal sealed class LinearWorkspaceNeuron : ConnectionNeuron<LinearWorkspaceSt
         if (tokens is null) { return false; }
         await ForgetSignInAsync().ConfigureAwait(true);
         DateTimeOffset? expiresAt = tokens.ExpiresIn is > 0 ? Context.Time.GetUtcNow().AddSeconds(tokens.ExpiresIn.Value) : null;
+        // Reset however AcceptGrant ends (ReadIdentityAsync may throw), so a later local grant is never taken for a brokered one.
         _brokeredSignIn = true;
-        await AcceptGrant(new OAuthGrant("oauth", tokens.AccessToken, tokens.RefreshToken, expiresAt, tokens.Scope ?? "", null, "{}")).ConfigureAwait(true);
+        try
+        {
+            await AcceptGrant(new OAuthGrant("oauth", tokens.AccessToken, tokens.RefreshToken, expiresAt, tokens.Scope ?? "", null, "{}")).ConfigureAwait(true);
+        }
+        finally { _brokeredSignIn = false; }
+
         return true;
     }
 
