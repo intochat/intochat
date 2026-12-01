@@ -15,16 +15,15 @@ public static class ClaimPromptResult
     {
         ArgumentNullException.ThrowIfNull(decision);
         return Results.Json(
-            new
-            {
-                code = decision.Code,
-                requiresClaim = true,
-                capability = decision.Capability.ToString(),
-                resource = decision.Resource,
-                message = decision.Message,
-                remainingTurns = decision.RemainingTurns,
-                claimEndpoint = ClaimEndpoint,
-            },
+            new ClaimPromptPayload(
+                decision.Code,
+                true,
+                decision.Capability.ToString(),
+                decision.Resource,
+                decision.Message,
+                decision.RemainingTurns,
+                ClaimEndpoint),
+            IdentityJsonContext.Default.ClaimPromptPayload,
             statusCode: StatusCodes.Status428PreconditionRequired);
     }
 }

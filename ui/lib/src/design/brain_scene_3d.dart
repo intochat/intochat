@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../primitives/display_primitives.dart';
+import '../theme/scene_palette.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_theme.dart';
 import '../primitives/layout_primitives.dart';
@@ -67,7 +68,7 @@ class BrainSynapse3D {
   });
 
   static const int maxTrailSteps = 10;
-  static const Color goldTrailColor = Color(0xFFFFB800);
+  static const Color goldTrailColor = BrainScenePalette.goldTrail;
 
   static double goldTrailOpacity(int step) => step < 0 || step >= maxTrailSteps
       ? 0.0
@@ -993,13 +994,13 @@ class _BrainScenePainter extends CustomPainter {
             colors: [
               Color.lerp(
                 toneColor,
-                const Color(0xFFFFFFFF),
+                BrainScenePalette.highlight,
                 0.55,
               )!.withValues(alpha: depthAlpha),
               toneColor.withValues(alpha: 0.92 * depthAlpha),
               Color.lerp(
                 toneColor,
-                const Color(0xFF000000),
+                BrainScenePalette.shadow,
                 0.55,
               )!.withValues(alpha: depthAlpha),
             ],

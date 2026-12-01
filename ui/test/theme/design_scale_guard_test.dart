@@ -18,25 +18,8 @@ const _typeScale = {
   '30',
 };
 
-/// Colours are tokens (src/theme). These files still hold literal colours from
-/// before the pattern layer; they may only shrink. Owner: Vladyslav Horbachov,
-/// tracked with item #817 (move each palette into src/theme, then drop it here).
-const _legacyColourFiles = {
-  'lib/src/design/app_tile.dart',
-  'lib/src/design/brain_scene_3d.dart',
-  'lib/src/flame/flame_prefabs.dart',
-  'lib/src/flame/flame_nodes.dart',
-  'lib/src/flame/scene_game.dart',
-  'lib/src/widgets/ino/ino_orb_v2.dart',
-  'lib/desktop/os_bar.dart',
-  'lib/desktop/presence_layer.dart',
-  'lib/desktop/command_palette.dart',
-  'lib/desktop/desktop_bar_popovers.dart',
-  'lib/desktop/live_desktop_shell.dart',
-  'lib/desktop/smart_desktop.dart',
-  'lib/desktop/app_catalog_launcher.dart',
-  'lib/workspace/spatial_app_canvas.dart',
-};
+/// Colours are tokens (src/theme). All legacy literal colours have been migrated.
+const _legacyColourFiles = <String>{};
 
 Iterable<(String, String)> _sources() sync* {
   for (final entity in Directory(

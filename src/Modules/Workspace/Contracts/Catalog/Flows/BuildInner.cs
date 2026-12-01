@@ -61,6 +61,6 @@ public sealed class BuildInner
 
     // The unit the Author described; a build that has not been authored yet fails its draft step.
     public AuthoredUnit Unit()
-        => JsonSerializer.Deserialize<AuthoredUnit>(UnitJson ?? throw new FlowFailed("draft", "the build has no authored unit"), Json)
+        => JsonSerializer.Deserialize(UnitJson ?? throw new FlowFailed("draft", "the build has no authored unit"), CatalogContractsJson.Default.AuthoredUnit)
             ?? throw new FlowFailed("draft", "the authored unit is empty");
 }

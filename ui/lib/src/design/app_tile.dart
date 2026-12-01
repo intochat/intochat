@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/brand_visuals.dart';
+import '../theme/scene_palette.dart';
 
 /// Bespoke multi-layered vector and SVG brand glyphs for IntoChat OS apps.
 enum IcBrandGlyph {
@@ -36,7 +37,7 @@ class IcAppIconSpec {
     required this.gradientTop,
     required this.gradientBottom,
     required this.icon,
-    this.glyphColor = const Color(0xFFFFFFFF),
+    this.glyphColor = AppTilePalette.glyphWhite,
     this.useInoStar = false,
     this.brandGlyph,
     this.svgAsset,
@@ -82,7 +83,7 @@ class IcAppIcon extends StatelessWidget {
   final Color? gradientBottom;
   final Color? glyphColor;
 
-  static const List<
+  static final List<
     ({
       String id,
       String title,
@@ -96,156 +97,156 @@ class IcAppIcon extends StatelessWidget {
     (
       id: 'photocraft',
       title: 'PhotoCraft',
-      top: Color(0xFF06B6D4),
-      bottom: Color(0xFF0369A1),
+      top: AppTilePalette.photocraft.top,
+      bottom: AppTilePalette.photocraft.bottom,
       icon: LucideIcons.image,
       brandGlyph: null,
     ),
     (
       id: 'filmcraft',
       title: 'FilmCraft',
-      top: Color(0xFFF43F5E),
-      bottom: Color(0xFF9F1239),
+      top: AppTilePalette.filmcraft.top,
+      bottom: AppTilePalette.filmcraft.bottom,
       icon: LucideIcons.film,
       brandGlyph: null,
     ),
     (
       id: 'artcraft',
       title: 'ArtCraft',
-      top: Color(0xFF6366F1),
-      bottom: Color(0xFF4338CA),
+      top: AppTilePalette.artcraft.top,
+      bottom: AppTilePalette.artcraft.bottom,
       icon: LucideIcons.paintbrush,
       brandGlyph: null,
     ),
     (
       id: 'vectorcraft',
       title: 'VectorCraft',
-      top: Color(0xFFF59E0B),
-      bottom: Color(0xFFB45309),
+      top: AppTilePalette.vectorcraft.top,
+      bottom: AppTilePalette.vectorcraft.bottom,
       icon: LucideIcons.penTool,
       brandGlyph: null,
     ),
     (
       id: 'lightcraft',
       title: 'LightCraft',
-      top: Color(0xFFEAB308),
-      bottom: Color(0xFFA16207),
+      top: AppTilePalette.lightcraft.top,
+      bottom: AppTilePalette.lightcraft.bottom,
       icon: LucideIcons.sun,
       brandGlyph: null,
     ),
     (
       id: 'effectcraft',
       title: 'EffectCraft',
-      top: Color(0xFFA855F7),
-      bottom: Color(0xFF6B21A8),
+      top: AppTilePalette.effectcraft.top,
+      bottom: AppTilePalette.effectcraft.bottom,
       icon: LucideIcons.wandSparkles,
       brandGlyph: null,
     ),
     (
       id: 'designcraft',
       title: 'DesignCraft',
-      top: Color(0xFFEC4899),
-      bottom: Color(0xFF9D174D),
+      top: AppTilePalette.designcraft.top,
+      bottom: AppTilePalette.designcraft.bottom,
       icon: LucideIcons.layoutGrid,
       brandGlyph: null,
     ),
     (
       id: 'pdfcraft',
       title: 'PDFCraft',
-      top: Color(0xFFEF4444),
-      bottom: Color(0xFF991B1B),
+      top: AppTilePalette.pdfcraft.top,
+      bottom: AppTilePalette.pdfcraft.bottom,
       icon: LucideIcons.fileText,
       brandGlyph: null,
     ),
     (
       id: 'wordcraft',
       title: 'WordCraft',
-      top: Color(0xFF2563EB),
-      bottom: Color(0xFF1E40AF),
+      top: AppTilePalette.wordcraft.top,
+      bottom: AppTilePalette.wordcraft.bottom,
       icon: LucideIcons.fileText,
       brandGlyph: null,
     ),
     (
       id: 'soundcraft',
       title: 'SoundCraft',
-      top: Color(0xFF10B981),
-      bottom: Color(0xFF065F46),
+      top: AppTilePalette.soundcraft.top,
+      bottom: AppTilePalette.soundcraft.bottom,
       icon: LucideIcons.music,
       brandGlyph: null,
     ),
     (
       id: 'deckcraft',
       title: 'DeckCraft',
-      top: Color(0xFFF97316),
-      bottom: Color(0xFF9A3412),
+      top: AppTilePalette.deckcraft.top,
+      bottom: AppTilePalette.deckcraft.bottom,
       icon: LucideIcons.presentation,
       brandGlyph: null,
     ),
     (
       id: 'cadcraft',
       title: 'CADCraft',
-      top: Color(0xFF0EA5E9),
-      bottom: Color(0xFF075985),
+      top: AppTilePalette.cadcraft.top,
+      bottom: AppTilePalette.cadcraft.bottom,
       icon: LucideIcons.box,
       brandGlyph: null,
     ),
     (
       id: 'gridcraft',
       title: 'GridCraft',
-      top: Color(0xFF16A34A),
-      bottom: Color(0xFF14532D),
+      top: AppTilePalette.gridcraft.top,
+      bottom: AppTilePalette.gridcraft.bottom,
       icon: LucideIcons.table,
       brandGlyph: null,
     ),
     (
       id: 'figcraft',
       title: 'FigCraft',
-      top: Color(0xFFD946EF),
-      bottom: Color(0xFF86198F),
+      top: AppTilePalette.figcraft.top,
+      bottom: AppTilePalette.figcraft.bottom,
       icon: LucideIcons.penTool,
       brandGlyph: null,
     ),
     (
       id: 'texturecraft',
       title: 'TextureCraft',
-      top: Color(0xFFD97706),
-      bottom: Color(0xFF78350F),
+      top: AppTilePalette.texturecraft.top,
+      bottom: AppTilePalette.texturecraft.bottom,
       icon: LucideIcons.paintbrush,
       brandGlyph: null,
     ),
     (
       id: 'materialcraft',
       title: 'MaterialCraft',
-      top: Color(0xFFEA580C),
-      bottom: Color(0xFF7C2D12),
+      top: AppTilePalette.materialcraft.top,
+      bottom: AppTilePalette.materialcraft.bottom,
       icon: LucideIcons.layers,
       brandGlyph: null,
     ),
     (
       id: 'solidcraft',
       title: 'SolidCraft',
-      top: Color(0xFF14B8A6),
-      bottom: Color(0xFF115E59),
+      top: AppTilePalette.solidcraft.top,
+      bottom: AppTilePalette.solidcraft.bottom,
       icon: LucideIcons.boxes,
       brandGlyph: IcBrandGlyph.solidcraftCube,
     ),
   ];
 
   static final Map<String, IcAppIconSpec> builtInSpecs = Map.unmodifiable({
-    'ino': const IcAppIconSpec(
+    'ino': IcAppIconSpec(
       appId: 'ino',
       title: 'Chat',
       category: 'Social',
-      gradientTop: Color(0xFF3D7EFF),
-      gradientBottom: Color(0xFF1948C8),
+      gradientTop: AppTilePalette.ino.top,
+      gradientBottom: AppTilePalette.ino.bottom,
       icon: LucideIcons.messageSquare,
     ),
     'aspire': IcAppIconSpec(
       appId: 'aspire',
       title: '.NET Aspire',
       category: 'Developer',
-      gradientTop: const Color(0xFF2D1674),
-      gradientBottom: const Color(0xFF150A3A),
+      gradientTop: AppTilePalette.aspire.top,
+      gradientBottom: AppTilePalette.aspire.bottom,
       icon: LucideIcons.activity,
       brandGlyph: IcBrandGlyph.aspireLogo,
       pngAsset: BrandVisuals.pngAssetForId('aspire'),
@@ -255,152 +256,152 @@ class IcAppIcon extends StatelessWidget {
       appId: 'muncly',
       title: 'Muncly CRM',
       category: 'Business',
-      gradientTop: const Color(0xFF272A32),
-      gradientBottom: const Color(0xFF0C0D10),
+      gradientTop: AppTilePalette.muncly.top,
+      gradientBottom: AppTilePalette.muncly.bottom,
       icon: LucideIcons.briefcase,
       svgAsset: BrandVisuals.svgAssetForId('muncly'),
     ),
-    'brain': const IcAppIconSpec(
+    'brain': IcAppIconSpec(
       appId: 'brain',
       title: 'Brain',
       category: 'Intelligence',
-      gradientTop: Color(0xFF6366F1),
-      gradientBottom: Color(0xFF312E81),
+      gradientTop: AppTilePalette.brain.top,
+      gradientBottom: AppTilePalette.brain.bottom,
       icon: LucideIcons.brainCircuit,
       brandGlyph: IcBrandGlyph.brainGraph,
     ),
-    'workspace': const IcAppIconSpec(
+    'workspace': IcAppIconSpec(
       appId: 'workspace',
       title: 'Workspace',
       category: 'Workspace',
-      gradientTop: Color(0xFF14B8A6),
-      gradientBottom: Color(0xFF0F766E),
+      gradientTop: AppTilePalette.workspace.top,
+      gradientBottom: AppTilePalette.workspace.bottom,
       icon: LucideIcons.compass,
       brandGlyph: IcBrandGlyph.workspaceCanvas,
     ),
-    'desktop': const IcAppIconSpec(
+    'desktop': IcAppIconSpec(
       appId: 'desktop',
       title: 'Desktop',
       category: 'Workspace',
-      gradientTop: Color(0xFF3B82F6),
-      gradientBottom: Color(0xFF1D4ED8),
+      gradientTop: AppTilePalette.files.top,
+      gradientBottom: AppTilePalette.files.bottom,
       icon: LucideIcons.layoutGrid,
       brandGlyph: IcBrandGlyph.workspaceCanvas,
     ),
-    'usage': const IcAppIconSpec(
+    'usage': IcAppIconSpec(
       appId: 'usage',
       title: 'Usage',
       category: 'Analytics',
-      gradientTop: Color(0xFF0EA5E9),
-      gradientBottom: Color(0xFF0369A1),
+      gradientTop: AppTilePalette.data.top,
+      gradientBottom: AppTilePalette.data.bottom,
       icon: LucideIcons.gauge,
       brandGlyph: IcBrandGlyph.dataStudio,
     ),
-    'files': const IcAppIconSpec(
+    'files': IcAppIconSpec(
       appId: 'files',
       title: 'Files',
       category: 'Workspace',
-      gradientTop: Color(0xFFF6B73C),
-      gradientBottom: Color(0xFFC97B10),
+      gradientTop: AppTilePalette.markdraw.top,
+      gradientBottom: AppTilePalette.markdraw.bottom,
       icon: LucideIcons.folder,
       brandGlyph: IcBrandGlyph.filesVault,
     ),
-    'creator': const IcAppIconSpec(
+    'creator': IcAppIconSpec(
       appId: 'creator',
       title: 'Creator',
       category: 'Studio',
-      gradientTop: Color(0xFFFF5D8F),
-      gradientBottom: Color(0xFFB91C68),
+      gradientTop: AppTilePalette.creator.top,
+      gradientBottom: AppTilePalette.creator.bottom,
       icon: LucideIcons.wandSparkles,
       brandGlyph: IcBrandGlyph.creatorLoop,
     ),
-    'gallery': const IcAppIconSpec(
+    'gallery': IcAppIconSpec(
       appId: 'gallery',
       title: 'UI Gallery',
       category: 'Studio',
-      gradientTop: Color(0xFF22C55E),
-      gradientBottom: Color(0xFF0D8A3E),
+      gradientTop: AppTilePalette.gallery.top,
+      gradientBottom: AppTilePalette.gallery.bottom,
       icon: LucideIcons.palette,
       brandGlyph: IcBrandGlyph.uiGallery,
     ),
-    'tasks': const IcAppIconSpec(
+    'tasks': IcAppIconSpec(
       appId: 'tasks',
       title: 'Tasks',
       category: 'Workspace',
-      gradientTop: Color(0xFF8B5CF6),
-      gradientBottom: Color(0xFF5B21B6),
+      gradientTop: AppTilePalette.tasks.top,
+      gradientBottom: AppTilePalette.tasks.bottom,
       icon: LucideIcons.listTodo,
       brandGlyph: IcBrandGlyph.tasksBoard,
     ),
-    'trace': const IcAppIconSpec(
+    'trace': IcAppIconSpec(
       appId: 'trace',
       title: 'Trace',
       category: 'Developer',
-      gradientTop: Color(0xFF06B6D4),
-      gradientBottom: Color(0xFF0E7490),
+      gradientTop: AppTilePalette.trace.top,
+      gradientBottom: AppTilePalette.trace.bottom,
       icon: LucideIcons.activity,
       brandGlyph: IcBrandGlyph.traceTelemetry,
     ),
-    'friends': const IcAppIconSpec(
+    'friends': IcAppIconSpec(
       appId: 'friends',
       title: 'Friends',
       category: 'Social',
-      gradientTop: Color(0xFFFB7185),
-      gradientBottom: Color(0xFFBE123C),
+      gradientTop: AppTilePalette.social.top,
+      gradientBottom: AppTilePalette.social.bottom,
       icon: LucideIcons.users,
       brandGlyph: IcBrandGlyph.circlesSocial,
     ),
-    'post': const IcAppIconSpec(
+    'post': IcAppIconSpec(
       appId: 'post',
       title: 'Post',
       category: 'Reach',
-      gradientTop: Color(0xFFFB7185),
-      gradientBottom: Color(0xFFBE123C),
+      gradientTop: AppTilePalette.social.top,
+      gradientBottom: AppTilePalette.social.bottom,
       icon: LucideIcons.megaphone,
       brandGlyph: IcBrandGlyph.postReach,
     ),
-    'settings': const IcAppIconSpec(
+    'settings': IcAppIconSpec(
       appId: 'settings',
       title: 'Settings',
       category: 'System',
-      gradientTop: Color(0xFF64748B),
-      gradientBottom: Color(0xFF334155),
+      gradientTop: AppTilePalette.settings.top,
+      gradientBottom: AppTilePalette.settings.bottom,
       icon: LucideIcons.slidersHorizontal,
       brandGlyph: IcBrandGlyph.settingsGear,
     ),
-    'calculator': const IcAppIconSpec(
+    'calculator': IcAppIconSpec(
       appId: 'calculator',
       title: 'Calculator',
       category: 'Utilities',
-      gradientTop: Color(0xFF14B8A6),
-      gradientBottom: Color(0xFF0F766E),
+      gradientTop: AppTilePalette.workspace.top,
+      gradientBottom: AppTilePalette.workspace.bottom,
       icon: LucideIcons.calculator,
       brandGlyph: IcBrandGlyph.calculatorGrid,
     ),
-    'data': const IcAppIconSpec(
+    'data': IcAppIconSpec(
       appId: 'data',
       title: 'Data Studio',
       category: 'Analytics',
-      gradientTop: Color(0xFF38BDF8),
-      gradientBottom: Color(0xFF0284C7),
+      gradientTop: AppTilePalette.usage.top,
+      gradientBottom: AppTilePalette.usage.bottom,
       icon: LucideIcons.chartSpline,
       brandGlyph: IcBrandGlyph.dataStudio,
     ),
-    'datavisualizer': const IcAppIconSpec(
+    'datavisualizer': IcAppIconSpec(
       appId: 'datavisualizer',
       title: 'Data Visualizer',
       category: 'Analytics',
-      gradientTop: Color(0xFF38BDF8),
-      gradientBottom: Color(0xFF0284C7),
+      gradientTop: AppTilePalette.usage.top,
+      gradientBottom: AppTilePalette.usage.bottom,
       icon: LucideIcons.chartSpline,
       brandGlyph: IcBrandGlyph.dataStudio,
     ),
-    'markdraw': const IcAppIconSpec(
+    'markdraw': IcAppIconSpec(
       appId: 'markdraw',
       title: 'Markdraw',
       category: 'Studio',
-      gradientTop: Color(0xFF10B981),
-      gradientBottom: Color(0xFF047857),
+      gradientTop: AppTilePalette.emerald.top,
+      gradientBottom: AppTilePalette.emerald.bottom,
       icon: LucideIcons.penTool,
       brandGlyph: IcBrandGlyph.markdrawCanvas,
     ),
@@ -456,15 +457,39 @@ class IcAppIcon extends StatelessWidget {
     return lower;
   }
 
-  static const List<(Color, Color, IconData)> _dynamicPalettes = [
-    (Color(0xFF10B981), Color(0xFF047857), LucideIcons.sparkles),
-    (Color(0xFF6366F1), Color(0xFF3730A3), LucideIcons.blocks),
-    (Color(0xFFF59E0B), Color(0xFFB45309), LucideIcons.zap),
-    (Color(0xFF06B6D4), Color(0xFF0E7490), LucideIcons.terminal),
-    (Color(0xFFEC4899), Color(0xFF9D174D), LucideIcons.rocket),
-    (Color(0xFF8B5CF6), Color(0xFF5B21B6), LucideIcons.cpu),
-    (Color(0xFF14B8A6), Color(0xFF0F766E), LucideIcons.compass),
-    (Color(0xFF3B82F6), Color(0xFF1D4ED8), LucideIcons.globe),
+  static final List<(Color, Color, IconData)> _dynamicPalettes = [
+    (
+      AppTilePalette.emerald.top,
+      AppTilePalette.emerald.bottom,
+      LucideIcons.sparkles,
+    ),
+    (
+      AppTilePalette.indigo.top,
+      AppTilePalette.indigo.bottom,
+      LucideIcons.blocks,
+    ),
+    (
+      AppTilePalette.vectorcraft.top,
+      AppTilePalette.vectorcraft.bottom,
+      LucideIcons.zap,
+    ),
+    (
+      AppTilePalette.trace.top,
+      AppTilePalette.trace.bottom,
+      LucideIcons.terminal,
+    ),
+    (
+      AppTilePalette.designcraft.top,
+      AppTilePalette.designcraft.bottom,
+      LucideIcons.rocket,
+    ),
+    (AppTilePalette.tasks.top, AppTilePalette.tasks.bottom, LucideIcons.cpu),
+    (
+      AppTilePalette.workspace.top,
+      AppTilePalette.workspace.bottom,
+      LucideIcons.compass,
+    ),
+    (AppTilePalette.files.top, AppTilePalette.files.bottom, LucideIcons.globe),
   ];
 
   static String humanizeAppTitle(String raw) {
@@ -539,14 +564,14 @@ class IcAppIcon extends StatelessWidget {
         topOverride ??
         parsedAccent ??
         base?.gradientTop ??
-        (isBitcoinApp ? const Color(0xFFF7931A) : dynamicPalette.$1);
+        (isBitcoinApp ? AppTilePalette.bitcoinTop : dynamicPalette.$1);
     final bottom =
         bottomOverride ??
         (parsedAccent != null
-            ? Color.lerp(parsedAccent, const Color(0xFF000000), 0.36)!
+            ? Color.lerp(parsedAccent, AppTilePalette.shadeTarget, 0.36)!
             : (base?.gradientBottom ??
                   (isBitcoinApp
-                      ? const Color(0xFFB45309)
+                      ? AppTilePalette.bitcoinBottom
                       : dynamicPalette.$2)));
 
     return IcAppIconSpec(
@@ -590,7 +615,7 @@ class IcAppIcon extends StatelessWidget {
           borderRadius: BorderRadius.circular(r),
           boxShadow: [
             BoxShadow(
-              color: const Color(0x38000000),
+              color: AppTilePalette.tileShadow,
               blurRadius: size * 0.28,
               offset: Offset(0, size * 0.08),
             ),
@@ -644,10 +669,10 @@ class IcAppIcon extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [spec.gradientTop, spec.gradientBottom],
         ),
-        border: Border.all(color: const Color(0x42FFFFFF), width: 1),
+        border: Border.all(color: AppTilePalette.tileBorder, width: 1),
         boxShadow: [
           BoxShadow(
-            color: const Color(0x38000000),
+            color: AppTilePalette.tileShadow,
             blurRadius: size * 0.28,
             offset: Offset(0, size * 0.08),
           ),
@@ -689,12 +714,13 @@ class _IcBrandGlyphPainter extends CustomPainter {
       ..color = color.withValues(alpha: 0.30)
       ..style = PaintingStyle.fill;
     final badgeAccent = Paint()
-      ..color = const Color(0xFFFFD166)
+      ..color = AppTilePalette.inoStarGold
       ..style = PaintingStyle.fill;
 
     switch (glyph) {
       case IcBrandGlyph.inoStar:
-        const _InoStarPainter(color: Color(0xFFFFFFFF)).paint(canvas, size);
+        const _InoStarPainter(color: AppTilePalette.glyphWhite)
+            .paint(canvas, size);
         return;
 
       case IcBrandGlyph.aspireLogo:
@@ -704,19 +730,19 @@ class _IcBrandGlyphPainter extends CustomPainter {
           ..lineTo(w * 0.92, h * 0.86)
           ..lineTo(w * 0.08, h * 0.86)
           ..close();
-        canvas.drawPath(p1, Paint()..color = const Color(0xFF7455DD));
+        canvas.drawPath(p1, Paint()..color = AppTilePalette.aspireDeep);
         final p2 = Path()
           ..moveTo(cx, h * 0.32)
           ..lineTo(w * 0.76, h * 0.86)
           ..lineTo(w * 0.24, h * 0.86)
           ..close();
-        canvas.drawPath(p2, Paint()..color = const Color(0xFFB9AAEE));
+        canvas.drawPath(p2, Paint()..color = AppTilePalette.aspireMid);
         final p3 = Path()
           ..moveTo(cx * 0.72, h * 0.56)
           ..lineTo(cx * 1.15, h * 0.86)
           ..lineTo(w * 0.14, h * 0.86)
           ..close();
-        canvas.drawPath(p3, Paint()..color = const Color(0xFFDCD5F6));
+        canvas.drawPath(p3, Paint()..color = AppTilePalette.aspireLight);
         return;
 
       case IcBrandGlyph.brainGraph:

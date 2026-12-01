@@ -320,7 +320,7 @@ class PresenceLayerState extends State<PresenceLayer>
                     child: DecoratedBox(
                       key: const ValueKey('presence-toast'),
                       decoration: BoxDecoration(
-                        color: const Color(0xE6202632),
+                        color: DesktopOverlayColors.presenceTooltipBg,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Padding(
@@ -331,7 +331,7 @@ class PresenceLayerState extends State<PresenceLayer>
                         child: Text(
                           toast,
                           style: const TextStyle(
-                            color: Color(0xFFFFFFFF),
+                            color: DesktopOverlayColors.pureWhite,
                             fontSize: 13,
                           ),
                         ),
@@ -381,7 +381,7 @@ final class _PresenceGame extends FlameGame {
   final ring = HighlightRing();
 
   @override
-  Color backgroundColor() => const Color(0x00000000);
+  Color backgroundColor() => UiColors.transparent;
 
   @override
   Future<void> onLoad() async {

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart'
     hide TextNode;
 
+import '../theme/scene_palette.dart';
 import 'flame_prefabs.dart';
 import 'scene_game.dart';
 
@@ -168,7 +169,7 @@ String inferGraphNodeIcon({
 ui.Color resolveGraphStatusRingColor(String status, ui.Color fallback) {
   final s = status.trim().toLowerCase();
   if (s.contains('error') || s.contains('fail') || s.contains('refus')) {
-    return const ui.Color(0xFFF87171);
+    return FlameScenePalette.errorSoft;
   }
   if (s.contains('done') ||
       s.contains('verif') ||
@@ -176,7 +177,7 @@ ui.Color resolveGraphStatusRingColor(String status, ui.Color fallback) {
       s.contains('publish') ||
       s.contains('installed') ||
       s.contains('100%')) {
-    return const ui.Color(0xFF34D399);
+    return FlameScenePalette.successBright;
   }
   if (s.contains('work') ||
       s.contains('run') ||
@@ -184,7 +185,7 @@ ui.Color resolveGraphStatusRingColor(String status, ui.Color fallback) {
       s.contains('implement') ||
       s.contains('active') ||
       _percentPattern.hasMatch(s)) {
-    return const ui.Color(0xFF38BDF8);
+    return FlameScenePalette.info;
   }
   return fallback;
 }
@@ -570,7 +571,7 @@ String? resolveSceneZoomTarget(BrainSceneNode node) {
 
 // --- src/flame/ino_presence.dart ---
 
-const _warning = Color(0xFFF59E0B);
+const _warning = FlameScenePalette.warning;
 
 /// The approved green Ino face. This programmatic artwork is a small stand-in
 /// until an authored Rive asset is audited; it has no transport or domain state.
@@ -679,7 +680,7 @@ final class _InoPainter extends CustomPainter {
     final rect = Rect.fromLTWH(7, 7 + phase * 1.4, 86, 86);
     final shape = RRect.fromRectAndRadius(rect, const Radius.circular(29));
     final path = Path()..addRRect(shape);
-    canvas.drawShadow(path, const Color(0x243C6D50), 9, false);
+    canvas.drawShadow(path, FlameScenePalette.leafShadow, 9, false);
     canvas.drawRRect(
       shape,
       Paint()
@@ -687,8 +688,11 @@ final class _InoPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: state == PresenceState.disconnected
-              ? const [Color(0xFFE2E8E1), Color(0xFFC5CEC4)]
-              : const [Color(0xFFE9F4DF), Color(0xFFC2D9B7)],
+              ? const [
+                  FlameScenePalette.leafMutedTop,
+                  FlameScenePalette.leafMutedBottom,
+                ]
+              : const [FlameScenePalette.leafTop, FlameScenePalette.leafBottom],
         ).createShader(rect),
     );
     canvas.drawRRect(
@@ -696,12 +700,12 @@ final class _InoPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1
-        ..color = const Color(0xFFD0E0C7),
+        ..color = FlameScenePalette.leafBorder,
     );
     final face = Paint()
       ..color = state == PresenceState.attention
           ? _warning
-          : const Color(0xFF405E48)
+          : FlameScenePalette.leafStem
       ..strokeWidth = 3.8
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -927,7 +931,10 @@ final class PlaceholderNode extends NodeComponent {
     _label = TextPainter(
       text: TextSpan(
         text: typeName,
-        style: const TextStyle(color: Color(0xFF9AA4B2), fontSize: 12),
+        style: const TextStyle(
+          color: FlameScenePalette.mutedSlate,
+          fontSize: 12,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: size.x);
@@ -936,7 +943,7 @@ final class PlaceholderNode extends NodeComponent {
   @override
   void render(ui.Canvas canvas) {
     final outline = ui.Paint()
-      ..color = const Color(0xFF9AA4B2)
+      ..color = FlameScenePalette.mutedSlate
       ..style = ui.PaintingStyle.stroke
       ..strokeWidth = 1;
     const dash = 6.0;
@@ -1137,7 +1144,7 @@ final class PathNode extends NodeComponent {
         text: TextSpan(
           text: _badgeLabel,
           style: const TextStyle(
-            color: Color(0xFFFFE4E6),
+            color: FlameScenePalette.textRose,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -1313,8 +1320,9 @@ final class PathNode extends NodeComponent {
             p,
             3.6,
             ui.Paint()
-              ..color = const Color(0xFFE0F2FE)
-                  .withValues(alpha: strokeColor.a.clamp(0.0, 1.0)),
+              ..color = FlameScenePalette.textSky.withValues(
+                alpha: strokeColor.a.clamp(0.0, 1.0),
+              ),
           );
         }
       }
@@ -1334,7 +1342,10 @@ final class PathNode extends NodeComponent {
           rect,
           const ui.Radius.circular(8),
         );
-        canvas.drawRRect(rrect, ui.Paint()..color = const Color(0xEE2B0E14));
+        canvas.drawRRect(
+          rrect,
+          ui.Paint()..color = FlameScenePalette.errorOverlayBg,
+        );
         canvas.drawRRect(
           rrect,
           ui.Paint()
@@ -1406,7 +1417,7 @@ Color? sceneColor(String? style) {
   final value = int.tryParse(hex, radix: 16);
   if (value == null) return null;
   return switch (hex.length) {
-    6 => Color(0xFF000000 | value),
+    6 => FlameScenePalette.opaqueRgb(value),
     8 => Color(value),
     _ => null,
   };
@@ -1431,7 +1442,7 @@ abstract class NodeComponent extends PositionComponent
   BehaviorTreeDef? treeDef;
   String _tweenKey = '';
 
-  Color get color => sceneColor(style) ?? const Color(0xFFFFFFFF);
+  Color get color => sceneColor(style) ?? FlameScenePalette.white;
 
   double param(String name, double fallback) =>
       double.tryParse(params[name] ?? '') ?? fallback;

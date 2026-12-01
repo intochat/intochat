@@ -69,7 +69,7 @@ public sealed class UnitAuthoringFacts
     private static readonly UnitNeeds XNeeds = new([new AuthoredSlotNeed("x", "http", ["api.x.com"])], "every 6m", true);
 
     private static Creator Creator(ICreatorModel model, SynapseCompiler? compiler = null)
-        => new(new ServiceCollection().BuildServiceProvider(), Options.Create(new AppsOptions()), NullLogger<Creator>.Instance,
+        => new(new ServiceCollection().BuildServiceProvider(), Options.Create(new IntoChat.OS.Modules.Authoring.AuthoringOptions()), NullLogger<Creator>.Instance,
             model: model, compiler: compiler ?? HostCompiler);
 
     private static AiMessage CheckUnit(string source)
@@ -302,7 +302,7 @@ public sealed class UnitAuthoringFacts
     {
         var unit = await AuthorXWatch();
         var model = new ScriptedModel(_ => CheckUnit(AgentPrompts.XWatchExample), _ => Final(AgentPrompts.XWatchExample));
-        var creator = new Creator(new ServiceCollection().BuildServiceProvider(), Options.Create(new AppsOptions()),
+        var creator = new Creator(new ServiceCollection().BuildServiceProvider(), Options.Create(new IntoChat.OS.Modules.Authoring.AuthoringOptions()),
             NullLogger<Creator>.Instance, model: model);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => creator.Draft("b", unit, null, Ct));

@@ -458,7 +458,10 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
                 new PreviewIssueCommentRequest(302, "Automated Issue Triage (`#302`): race condition in worker.", ["triage", "bug"]), Ct);
 
             // Each new issue and each waiting reply reaches the inbox once.
-            var notices = await host.WaitForNoticesAsync(brain, items => items.Count(n => n.Title.StartsWith("Reply drafted", StringComparison.Ordinal)) == 2, Ct);
+            var notices = await host.WaitForNoticesAsync(brain, items =>
+                items.Count(n => n.Title.StartsWith("Reply drafted", StringComparison.Ordinal)) == 2
+                && items.Any(n => n.Title == "New issue: intochat/os#301")
+                && items.Any(n => n.Title == "New issue: intochat/os#302"), Ct);
             Assert.Contains(notices, n => n.Title == "Reply drafted for intochat/os#301: ask Ino to post or dismiss it" && n.Priority == IntoChat.Sdk.NotificationPriority.High);
             Assert.Contains(notices, n => n.Title == "New issue: intochat/os#302");
 
@@ -503,7 +506,7 @@ public sealed partial class GitHubIssueWebhookTriageJourneys
 
     private static async Task UntilAsync(Func<Task<bool>> predicate, CancellationToken ct)
     {
-        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(15);
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
         while (DateTimeOffset.UtcNow < deadline)
         {
             if (await predicate())

@@ -13,6 +13,7 @@ import 'package:flutter_svg/flutter_svg.dart' as svg;
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../theme/neuron_icon.dart';
+import '../theme/scene_palette.dart';
 import '../theme/shell_icon.dart';
 import '../theme/ui_tokens.dart' show IcBrainShaderMode;
 import 'flame_behavior.dart';
@@ -171,7 +172,8 @@ final class RingItem extends PositionComponent with TapCallbacks {
     final alpha = _alpha.clamp(0.0, 1.0);
     canvas.drawRRect(
       ui.RRect.fromRectAndRadius(size.toRect(), const ui.Radius.circular(14)),
-      ui.Paint()..color = const ui.Color(0xFFE4EEE5).withValues(alpha: alpha),
+      ui.Paint()
+        ..color = FlameScenePalette.badgeSageBg.withValues(alpha: alpha),
     );
     canvas.drawArc(
       ui.Rect.fromCircle(center: ui.Offset(14, size.y / 2), radius: 9),
@@ -181,14 +183,14 @@ final class RingItem extends PositionComponent with TapCallbacks {
       ui.Paint()
         ..style = ui.PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const ui.Color(0xFF397B63).withValues(alpha: alpha),
+        ..color = FlameScenePalette.badgeSageBorder.withValues(alpha: alpha),
     );
     final text = TextPainter(
       text: TextSpan(
         text: '${_glyphs[entry.kind] ?? '·'} ${entry.label}',
         style: TextStyle(
           fontSize: 12,
-          color: const ui.Color(0xFF263934).withValues(alpha: alpha),
+          color: FlameScenePalette.badgeSageText.withValues(alpha: alpha),
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -200,25 +202,25 @@ final class RingItem extends PositionComponent with TapCallbacks {
 }
 
 // --- src/flame/prefabs/glass_sphere.dart ---
-const _accent = Color(0xFF3D7EFF);
-const _grey = Color(0xFF9AA0A6);
-const _red = Color(0xFFE5484D);
-const _warm = Color(0xFFFF7A45);
+const _accent = FlameScenePalette.accent;
+const _grey = FlameScenePalette.grey;
+const _red = FlameScenePalette.red;
+const _warm = FlameScenePalette.warm;
 
 /// The colour a presence state shows: the OS bar's dot uses it too.
 Color presenceColor(PresenceState state) => switch (state) {
   PresenceState.attention => _warm,
   PresenceState.paused => _red,
   PresenceState.disconnected => _grey,
-  PresenceState.waiting => const Color(0xFFF59E0B),
+  PresenceState.waiting => FlameScenePalette.warning,
   _ => _accent,
 };
 
 /// The colour of a focus tone: info is the accent.
 Color focusToneColor(FocusTone tone) => switch (tone) {
   FocusTone.info => _accent,
-  FocusTone.success => const Color(0xFF10B981),
-  FocusTone.warning => const Color(0xFFF59E0B),
+  FocusTone.success => FlameScenePalette.success,
+  FocusTone.warning => FlameScenePalette.warning,
   FocusTone.critical => _red,
 };
 
@@ -260,12 +262,14 @@ final class GlassSphere extends PositionComponent {
     final muted =
         state == PresenceState.paused || state == PresenceState.disconnected;
     final body = muted
-        ? (state == PresenceState.paused ? const Color(0xFF8A93A3) : _grey)
+        ? (state == PresenceState.paused
+              ? FlameScenePalette.pausedSlate
+              : _grey)
         : _accent;
     final rim = switch (state) {
       PresenceState.attention => _warm,
       PresenceState.paused => _red,
-      _ => const Color(0xCCFFFFFF),
+      _ => FlameScenePalette.white80,
     };
 
     // Glow: the painter's blurred halo, warmer when the sphere wants attention.
@@ -293,9 +297,9 @@ final class GlassSphere extends PositionComponent {
           center: const Alignment(-0.38, -0.38),
           radius: 0.95,
           colors: [
-            Color.lerp(body, const Color(0xFFFFFFFF), 0.55)!,
+            Color.lerp(body, FlameScenePalette.white, 0.55)!,
             body.withValues(alpha: 0.92),
-            Color.lerp(body, const Color(0xFF000000), 0.55)!,
+            Color.lerp(body, FlameScenePalette.black, 0.55)!,
           ],
           stops: const [0.0, 0.52, 1.0],
         ).createShader(rect),
@@ -306,7 +310,7 @@ final class GlassSphere extends PositionComponent {
       center.translate(-r * 0.36, -r * 0.4),
       r * 0.22,
       ui.Paint()
-        ..color = const Color(0x8CFFFFFF)
+        ..color = FlameScenePalette.white55
         ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 3),
     );
     canvas.drawCircle(
@@ -359,7 +363,7 @@ final class GlassSphere extends PositionComponent {
         text: text,
         style: TextStyle(
           fontSize: r * 0.9,
-          color: const Color(0xF2FFFFFF),
+          color: FlameScenePalette.white95,
           fontFamily: family,
           package: package,
         ),
@@ -372,7 +376,7 @@ final class GlassSphere extends PositionComponent {
   void _paintDottedRing(ui.Canvas canvas, Offset center, double ringRadius) {
     const dots = 12;
     final turn = animations ? time * 0.25 * 2 * math.pi : 0.0;
-    final paint = ui.Paint()..color = const Color(0xFFF59E0B);
+    final paint = ui.Paint()..color = FlameScenePalette.warning;
     for (var i = 0; i < dots; i++) {
       final angle = turn + 2 * math.pi * i / dots;
       canvas.drawCircle(
@@ -650,7 +654,7 @@ final class SphereVisual extends PositionComponent
   String title = '';
   String description = '';
   String nodeStatus = '';
-  Color accentColor = const Color(0xFF7FB069);
+  Color accentColor = FlameScenePalette.nodeAccentDefault;
   double? progress;
   bool selected = false;
   bool badge = false;
@@ -674,13 +678,13 @@ final class SphereVisual extends PositionComponent
       _titleText = _label(
         title,
         13,
-        const Color(0xFFE6EDF3),
+        FlameScenePalette.textPrimary,
         weight: FontWeight.w600,
       );
     }
     if (description != this.description || _descriptionText == null) {
       this.description = description;
-      _descriptionText = _label(description, 11, const Color(0xFF9AA4B2));
+      _descriptionText = _label(description, 11, FlameScenePalette.mutedSlate);
     }
   }
 
@@ -698,7 +702,7 @@ final class SphereVisual extends PositionComponent
         text: TextSpan(
           text: pctText,
           style: const TextStyle(
-            color: Color(0xFFF1F5F9),
+            color: FlameScenePalette.textLight,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -783,19 +787,23 @@ final class SphereVisual extends PositionComponent
     );
     canvas.drawRRect(
       pedestalRRect,
-      ui.Paint()..color = const Color(0xFF060A10),
+      ui.Paint()..color = FlameScenePalette.nodeFrameBg,
     );
     canvas.drawRRect(
       pedestalRRect,
       ui.Paint()
         ..style = ui.PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = Color.lerp(const Color(0xFF0E1622), accentColor, 0.30)!,
+        ..color = Color.lerp(FlameScenePalette.nodeRimBase, accentColor, 0.30)!,
     );
 
     // 2. 3D Elevated Card Surface + Top Bevel Highlight
-    final topSurface = Color.lerp(const Color(0xFF1C2736), accentColor, 0.22)!;
-    const bottomSurface = Color(0xFF0F1620);
+    final topSurface = Color.lerp(
+      FlameScenePalette.nodeTopBase,
+      accentColor,
+      0.22,
+    )!;
+    const bottomSurface = FlameScenePalette.nodeBottomBase;
     canvas.drawRRect(
       cardRRect,
       ui.Paint()
@@ -811,7 +819,7 @@ final class SphereVisual extends PositionComponent
         ..style = ui.PaintingStyle.stroke
         ..strokeWidth = selected ? 2.6 : 1.8
         ..color = selected
-            ? const Color(0xFFF8FAFC)
+            ? FlameScenePalette.textBright
             : accentColor.withValues(alpha: 0.85),
     );
     canvas.drawLine(
@@ -820,7 +828,7 @@ final class SphereVisual extends PositionComponent
       ui.Paint()
         ..strokeWidth = 1.1
         ..strokeCap = ui.StrokeCap.round
-        ..color = const Color(0x38FFFFFF),
+        ..color = FlameScenePalette.white22,
     );
 
     // 3. Recessed Icon Medallion + Status Ring + Optional 0–100% Circular Progress Ring
@@ -828,7 +836,7 @@ final class SphereVisual extends PositionComponent
     canvas.drawCircle(
       center,
       medallionRadius,
-      ui.Paint()..color = const Color(0xFF0A1018),
+      ui.Paint()..color = FlameScenePalette.nodeInnerBg,
     );
     final statusColor = resolveGraphStatusRingColor(
       nodeStatus,
@@ -855,7 +863,9 @@ final class SphereVisual extends PositionComponent
           ..color = accentColor.withValues(alpha: 0.20),
       );
       if (pct > 0.001) {
-        final arcColor = pct >= 0.999 ? const Color(0xFF34D399) : accentColor;
+        final arcColor = pct >= 0.999
+            ? FlameScenePalette.successBright
+            : accentColor;
         canvas.drawArc(
           arcRect,
           -math.pi / 2,
@@ -888,7 +898,7 @@ final class SphereVisual extends PositionComponent
               : String.fromCharCode(data.codePoint),
           style: TextStyle(
             fontSize: radius * 0.78,
-            color: const Color(0xFFEFF6FF),
+            color: FlameScenePalette.textIce,
             fontFamily: data?.fontFamily,
             package: data?.fontPackage,
           ),
@@ -909,7 +919,7 @@ final class SphereVisual extends PositionComponent
       );
       canvas.drawRRect(
         ui.RRect.fromRectAndRadius(pillRect, const ui.Radius.circular(8)),
-        ui.Paint()..color = const Color(0xEE0B121C),
+        ui.Paint()..color = FlameScenePalette.nodeTooltipBg,
       );
       canvas.drawRRect(
         ui.RRect.fromRectAndRadius(pillRect, const ui.Radius.circular(8)),
@@ -941,7 +951,7 @@ final class SphereVisual extends PositionComponent
       canvas.drawCircle(
         badgeCenter,
         7,
-        ui.Paint()..color = const Color(0xFFE5484D),
+        ui.Paint()..color = FlameScenePalette.red,
       );
     }
 
@@ -1087,7 +1097,7 @@ final class SphereComponent extends NodeComponent
     body
       ..size.setFrom(size)
       ..position.setValues(size.x / 2, size.y / 2)
-      ..accentColor = sceneColor(style) ?? const Color(0xFF7FB069)
+      ..accentColor = sceneColor(style) ?? FlameScenePalette.nodeAccentDefault
       ..icon = params['icon'] ?? ''
       ..nodeStatus = params['nodeStatus'] ?? ''
       ..selected = params['selected'] == 'true'

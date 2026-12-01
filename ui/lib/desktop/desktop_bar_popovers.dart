@@ -346,7 +346,7 @@ class _ClockPopover extends StatelessWidget {
                             height: 26,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: today ? c.accent : const Color(0x00000000),
+                              color: today ? c.accent : UiColors.transparent,
                               borderRadius: BorderRadius.circular(
                                 UiTokens.of(context).xs,
                               ),
@@ -921,7 +921,7 @@ class _PopoverRowState extends State<_PopoverRow> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
           decoration: BoxDecoration(
-            color: _hover ? c.surfaceSunk : const Color(0x00000000),
+            color: _hover ? c.surfaceSunk : UiColors.transparent,
             borderRadius: BorderRadius.circular(UiTokens.of(context).sm),
           ),
           child: widget.child,

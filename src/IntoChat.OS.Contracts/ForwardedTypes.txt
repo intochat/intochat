@@ -218,7 +218,6 @@ IntoChat.OS.Modules.Apps.AppSettingsSection
 IntoChat.OS.Modules.Apps.AppSlot
 IntoChat.OS.Modules.Apps.AppSlotSpec
 IntoChat.OS.Modules.Apps.AppSnapshot
-IntoChat.OS.Modules.Apps.AppsOptions
 IntoChat.OS.Modules.Apps.AppSource
 IntoChat.OS.Modules.Apps.AppSourceFile
 IntoChat.OS.Modules.Apps.AppStatus
@@ -604,7 +603,7 @@ IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxFindingKind
 IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxReview
 IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxReviewResult
 IntoChat.OS.Modules.Microsoft.Roslyn.SyntaxSource
-IntoChat.OS.Modules.Microsoft.Roslyn.WorkspaceChanged
+IntoChat.OS.Modules.Microsoft.Roslyn.CodingWorkspaceChanged
 IntoChat.OS.Modules.Microsoft.Roslyn.WorkspacePhase
 IntoChat.OS.Modules.Microsoft.Roslyn.WorkspaceReceipt
 IntoChat.OS.Modules.Microsoft.Roslyn.WorkspaceSnapshot

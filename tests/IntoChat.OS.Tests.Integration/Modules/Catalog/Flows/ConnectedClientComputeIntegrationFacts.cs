@@ -252,7 +252,7 @@ public sealed class ConnectedClientComputeIntegrationFacts
             Assert.Equal("connected-client", scopedDeny.ExecutionTarget);
             Assert.Equal("owner-desktop-1", scopedDeny.ExecutedByMachineId);
             Assert.NotNull(scopedDeny.Error);
-            Assert.Contains("IntoChat.Sdk.INotifications", scopedDeny.Error, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("IntoChat.Sdk.IBrainNotifications", scopedDeny.Error, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("outside the scoped AppToken", scopedDeny.Error, StringComparison.OrdinalIgnoreCase);
 
             // Confirm the out-of-process UnitHost communicated strictly over HTTP /edge/sandbox/invoke with X-App-Token.

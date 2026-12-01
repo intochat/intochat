@@ -51,7 +51,7 @@ public sealed record NotificationSent(
     DateTimeOffset OccurredUtc) : DigitalBrain.Signal;
 
 /// <summary>Durable brain notification inbox available to sandboxed apps.</summary>
-public interface INotifications
+public interface IBrainNotifications
 {
     Task<NotificationReceipt> SendAsync(NotificationRequest request, CancellationToken cancellationToken = default);
     Task<NotificationReceipt> NotifyAsync(string title, string body, NotificationPriority priority = NotificationPriority.Normal, CancellationToken cancellationToken = default);

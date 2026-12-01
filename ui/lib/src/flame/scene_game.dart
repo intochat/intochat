@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
+import '../theme/scene_palette.dart';
 import 'flame_nodes.dart';
 
 import 'flame_prefabs.dart';
@@ -121,7 +122,7 @@ final class SceneGame extends FlameGame {
     double duration,
   })?
   _cameraTween;
-  Color _background = const Color(0xFF0B0F14);
+  Color _background = FlameScenePalette.stageBackground;
 
   final ValueNotifier<SceneCameraSnapshot> _cameraState = ValueNotifier(
     const SceneCameraSnapshot(),

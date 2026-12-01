@@ -42,7 +42,7 @@ internal sealed class RoslynNeuron(
         var map = await CacheMapAsync();
         generation++;
         await Save(new RoslynState { Workspace = new WorkspaceState(request.SolutionPath, generation, clock.GetUtcNow(), map, workspace.Status.Detail) },
-            new WorkspaceChanged(FullKey, generation, workspace.Status.Phase));
+            new CodingWorkspaceChanged(FullKey, generation, workspace.Status.Phase));
         return new WorkspaceReceipt(FullKey, generation);
     }
 
@@ -66,7 +66,7 @@ internal sealed class RoslynNeuron(
         var map = await CacheMapAsync();
         var generation = (Current?.Generation ?? 0) + 1;
         await Save(new RoslynState { Workspace = new WorkspaceState(path, generation, clock.GetUtcNow(), map, workspace.Status.Detail) },
-            new WorkspaceChanged(FullKey, generation, workspace.Status.Phase));
+            new CodingWorkspaceChanged(FullKey, generation, workspace.Status.Phase));
         return new WorkspaceReceipt(FullKey, generation);
     }
 

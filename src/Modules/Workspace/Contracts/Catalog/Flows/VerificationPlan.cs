@@ -117,11 +117,16 @@ public static class VerificationChecks
         {
             if (reconcile)
             {
-                var body = JsonSerializer.Serialize(new { contract = ReconcilerContract, key = new NeuronId(brain, "apps.reconciler", "apps-reconciler").FullKey(), method = "Reconcile", arguments = "[]" });
+                var body = JsonSerializer.Serialize(
+                    new VerificationNeuronsCallPayload(ReconcilerContract, new NeuronId(brain, "apps.reconciler", "apps-reconciler").FullKey(), "Reconcile", "[]"),
+                    VerificationPlanJson.Default.VerificationNeuronsCallPayload);
                 var reconciled = await server.Run("neurons_call", body, ct);
                 if (reconciled.IsError) { return (false, $"reconciling features failed: {reconciled.Text}"); }
             }
-            var apps = await server.Run("neurons_list", JsonSerializer.Serialize(new { contract = AppContract }), ct);
+            var apps = await server.Run(
+                "neurons_list",
+                JsonSerializer.Serialize(new VerificationNeuronsListPayload(AppContract), VerificationPlanJson.Default.VerificationNeuronsListPayload),
+                ct);
             return (!apps.IsError, apps.IsError ? apps.Text : "the brain lists its apps");
         }
         );
@@ -133,7 +138,9 @@ public static class VerificationChecks
                 {
                     if (arguments.RootElement.ValueKind != JsonValueKind.Array) { return (false, $"arguments must be a JSON array: {call.Arguments}"); }
                 }
-                var body = JsonSerializer.Serialize(new { contract = call.Contract, key = call.Key, method = call.Method, arguments = call.Arguments });
+                var body = JsonSerializer.Serialize(
+                    new VerificationNeuronsCallPayload(call.Contract, call.Key, call.Method, call.Arguments),
+                    VerificationPlanJson.Default.VerificationNeuronsCallPayload);
                 var answer = await server.Run("neurons_call", body, ct);
                 var passed = !answer.IsError && (call.Expected == "*" || answer.Text.Contains(call.Expected, StringComparison.Ordinal));
                 return (passed, passed ? answer.Text : $"expected {call.Expected}; answered {answer.Text}");
@@ -152,3 +159,12 @@ public static class VerificationChecks
         }
     }
 }
+
+internal sealed record VerificationNeuronsCallPayload(string Contract, string Key, string Method, string Arguments);
+
+internal sealed record VerificationNeuronsListPayload(string Contract);
+
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(VerificationNeuronsCallPayload))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(VerificationNeuronsListPayload))]
+internal sealed partial class VerificationPlanJson : System.Text.Json.Serialization.JsonSerializerContext;

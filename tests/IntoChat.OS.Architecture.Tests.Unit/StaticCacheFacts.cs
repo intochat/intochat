@@ -14,7 +14,6 @@ public sealed partial class StaticCacheFacts
         ["PlainInstanceRegistration.ReadOnly"] = "(string Contract",
         ["PlainInstanceRegistration.StateNames"] = "string",
         ["SignalTypes.Loaded"] = "string",
-        ["ToolCapabilitySource.PlainSources"] = "string",
         ["TypedTable.Schemas"] = "Type",
     };
 

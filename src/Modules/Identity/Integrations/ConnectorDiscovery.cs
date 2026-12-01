@@ -8,7 +8,7 @@ internal static class ConnectorDiscovery
 {
     internal static ConnectorDefinition[] Collect(ModuleInventory inventory, IReadOnlyList<IntegrationSchema> schemas)
     {
-        var connectors = inventory.Types.SelectMany(ConnectorDefinition.DeclaredBy).ToArray();
+        var connectors = inventory.DeclaredConnectors();
         Validate(connectors, schemas);
         return connectors;
     }

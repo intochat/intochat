@@ -5,7 +5,7 @@ public interface ISandboxBrain
 {
     string BrainId { get; }
     string AppKey { get; }
-    INotifications Notifications { get; }
+    IBrainNotifications Notifications { get; }
     IAi Ai { get; }
     ITables Tables { get; }
     IFolder Folder(string slot = "folder");

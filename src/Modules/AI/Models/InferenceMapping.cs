@@ -69,16 +69,17 @@ internal static class InferenceMapping
     {
         if (string.IsNullOrEmpty(raw))
         {
-            return JsonSerializer.SerializeToElement(string.Empty);
+            return JsonSerializer.SerializeToElement(string.Empty, AiInferenceJson.Default.String);
         }
 
         try
         {
-            return JsonSerializer.Deserialize<JsonElement>(raw);
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.Clone();
         }
         catch (JsonException)
         {
-            return JsonSerializer.SerializeToElement(raw);
+            return JsonSerializer.SerializeToElement(raw, AiInferenceJson.Default.String);
         }
     }
 
@@ -168,7 +169,10 @@ internal static class InferenceMapping
             };
         }
         if (settings.ResponseSchemaJson is not null)
-        { options.ResponseFormat = ChatResponseFormat.ForJsonSchema(JsonSerializer.Deserialize<JsonElement>(settings.ResponseSchemaJson)); }
+        {
+            using var schemaDoc = JsonDocument.Parse(settings.ResponseSchemaJson);
+            options.ResponseFormat = ChatResponseFormat.ForJsonSchema(schemaDoc.RootElement.Clone());
+        }
         if (settings.Provider is not null && settings.ProviderOptions is { Count: > 0 })
         { throw new ArgumentException("Select typed provider settings or extension properties, not both.", nameof(settings)); }
         switch (settings.Provider)
@@ -214,11 +218,9 @@ internal static class InferenceMapping
 // A per-turn override read from a context entry; every field is optional and only set fields apply.
 internal sealed record InferenceOverride(string? Model, float? Temperature, float? TopP, string? Reasoning, int? MaxOutputTokens, string? Persona)
 {
-    private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
-
     public static InferenceOverride? Parse(string json)
     {
-        try { return JsonSerializer.Deserialize<InferenceOverride>(json, Json); }
+        try { return JsonSerializer.Deserialize(json, AiInferenceJson.Default.InferenceOverride); }
         catch (JsonException) { return null; }
     }
 }

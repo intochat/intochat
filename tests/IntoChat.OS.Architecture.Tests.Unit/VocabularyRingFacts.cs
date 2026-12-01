@@ -27,7 +27,7 @@ public sealed class VocabularyRingFacts
         typeof(ISignalWatch),
         typeof(IntoChat.Sdk.ISandboxBrain),
         typeof(IntoChat.Sdk.IFolder),
-        typeof(IntoChat.Sdk.INotifications),
+        typeof(IntoChat.Sdk.IBrainNotifications),
         typeof(IntoChat.Sdk.IAi),
         typeof(IntoChat.Sdk.ITables),
         typeof(IntoChat.Sdk.ITableHandle),

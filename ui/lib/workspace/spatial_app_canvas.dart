@@ -12,18 +12,22 @@ enum CanvasSector {
   intelligence(
     name: 'Intelligence',
     center: Offset(-520, -320),
-    color: Color(0xFF3D7EFF),
+    color: SpatialClusterColors.primary,
   ),
-  studio(name: 'Studio', center: Offset(520, -320), color: Color(0xFFFF5D8F)),
+  studio(
+    name: 'Studio',
+    center: Offset(520, -320),
+    color: SpatialClusterColors.studio,
+  ),
   workspace(
     name: 'Workspace & System',
     center: Offset(-520, 360),
-    color: Color(0xFFF6B73C),
+    color: SpatialClusterColors.data,
   ),
   social(
     name: 'Social & Reach',
     center: Offset(520, 360),
-    color: Color(0xFFA855F7),
+    color: SpatialClusterColors.system,
   );
 
   const CanvasSector({

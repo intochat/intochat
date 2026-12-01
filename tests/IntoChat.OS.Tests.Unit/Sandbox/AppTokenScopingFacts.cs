@@ -67,7 +67,7 @@ public sealed class AppTokenScopingFacts
             [typeof(IRepository).Assembly, typeof(INotificationsInbox).Assembly],
             filterAliases: ["github", "notifications"]);
         Assert.Contains(scoped, c => c.FullName == typeof(IRepository).FullName);
-        Assert.Contains(scoped, c => c.FullName == typeof(INotifications).FullName || c.FullName == typeof(INotificationsInbox).FullName);
+        Assert.Contains(scoped, c => c.FullName == typeof(IBrainNotifications).FullName || c.FullName == typeof(INotificationsInbox).FullName);
         Assert.DoesNotContain(scoped, c => c.FullName == typeof(IFolder).FullName);
 
         var prompt = NeuronContractDiscovery.FormatPromptCatalog([demo]);
@@ -135,7 +135,7 @@ public sealed class AppTokenScopingFacts
         Assert.NotNull(identity);
 
         // In-scope contracts pass scope enforcement.
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(INotifications).FullName!);
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IBrainNotifications).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(INotificationsInbox).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IRepository).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, "notifications");
@@ -177,7 +177,7 @@ public sealed class AppTokenScopingFacts
         Assert.True(tokens.TryVerify(emptyToken, out var emptyIdentity));
         var emptyOutcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(
             emptyIdentity!,
-            new SandboxInvokeRequest(typeof(INotifications).FullName!, nameof(INotifications.ListAsync), null, "[]"),
+            new SandboxInvokeRequest(typeof(IBrainNotifications).FullName!, nameof(IBrainNotifications.ListAsync), null, "[]"),
             ai,
             tables,
             services,

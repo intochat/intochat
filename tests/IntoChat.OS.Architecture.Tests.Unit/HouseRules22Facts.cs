@@ -1444,7 +1444,7 @@ public sealed class HouseRules22Facts
             "IAi",
             "ITableHandle",
             "ITables",
-            "INotifications",
+            "IBrainNotifications",
             "IIntoChatOSBrains",
             "ICreationHandler",
             "IBrainMembership",

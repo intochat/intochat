@@ -167,7 +167,7 @@ public sealed class HelloWorldUnitFacts
 
         var creator = new Creator(
             sp,
-            Options.Create(new AppsOptions { AuthorModel = null, BuilderModel = null }),
+            Options.Create(new IntoChat.OS.Modules.Authoring.AuthoringOptions { AuthorModel = null, BuilderModel = null }),
             NullLogger<Creator>.Instance,
             model: new SiloCreatorModel(sp),
             compiler: HostCompiler);

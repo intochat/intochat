@@ -173,12 +173,7 @@ internal sealed class BrainToolsConnection(
                     foreach (var source in (await observer.Types(CancellationToken.None).ConfigureAwait(true))
                         .Where(type => type.Kind == DigitalBrain.Kernel.TypeKind.Neuron))
                     {
-                        var contract = AppDomain.CurrentDomain.GetAssemblies()
-                            .Where(assembly => !assembly.IsDynamic)
-                            .Select(assembly => assembly.GetType(source.Name, throwOnError: false))
-                            .FirstOrDefault(type => type is { IsInterface: true }
-                                && typeof(IToolSource).IsAssignableFrom(type)
-                                && DigitalBrain.Contracts.PlainNeuronContracts.Is(type));
+                        var contract = ToolCapabilitySource.ResolvePlainSource(source.Name);
                         if (contract is null)
                         {
                             continue;

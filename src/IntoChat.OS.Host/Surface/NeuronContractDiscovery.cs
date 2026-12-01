@@ -62,7 +62,7 @@ public static class NeuronContractDiscovery
 
     private static readonly (Type Type, string Alias, string[] ExtraAliases)[] SdkBuiltIns =
     [
-        (typeof(INotifications), "notifications", ["notification", "notifications.inbox"]),
+        (typeof(IBrainNotifications), "notifications", ["notification", "notifications.inbox"]),
         (typeof(IFolder), "folder", ["folders"]),
         (typeof(IAi), "ai", ["sdk.ai"]),
         (typeof(ITableHandle), "tables", ["table"]),

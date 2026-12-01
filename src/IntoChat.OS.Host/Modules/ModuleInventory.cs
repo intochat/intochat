@@ -1,5 +1,6 @@
 using System.Reflection;
 using DigitalBrain.Brains;
+using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Runtime.Http.Surface;
 
 namespace IntoChat.OS.Host.Modules;
@@ -33,4 +34,6 @@ public sealed class ModuleInventory : IContractAssemblySource
     private static Assembly ConnectionContracts() => typeof(ModuleInventory).Assembly;
 
     public OsModule? Declaring(Assembly contracts) => Modules.FirstOrDefault(module => module.Contracts == contracts);
+
+    public ConnectorDefinition[] DeclaredConnectors() => [.. Types.SelectMany(ConnectorDefinition.DeclaredBy)];
 }

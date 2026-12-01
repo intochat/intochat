@@ -59,7 +59,7 @@ internal sealed class NotificationsSlotConnection : ConnectionNeuron<Notificatio
         }
 
         _logger.LogDebug("Delivering unit notification '{Title}' to notifications.inbox.", title.Trim());
-        var inbox = Context.Get<IntoChat.Sdk.INotifications>(
+        var inbox = Context.Get<IntoChat.Sdk.IBrainNotifications>(
             new NeuronId(Id.Brain, "notifications.inbox", "inbox"));
         var receipt = await inbox.SendAsync(
             new NotificationRequest(title.Trim(), body ?? string.Empty, parsedPriority),

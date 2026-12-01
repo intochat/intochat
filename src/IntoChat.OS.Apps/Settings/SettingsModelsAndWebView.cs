@@ -39,40 +39,39 @@ internal static class SettingsModelsAndWebView
 
         var providers = state.Providers is { Length: > 0 } ? state.Providers : SettingsProviderProjection.DefaultProviders(state);
         var hardwareLine = state.Device is { Hardware: { } hw } ? SettingsProviderProjection.FormatHardwareLine(hw) : null;
-        var providerChildren = new List<Node>(providers.Length + 1);
-        if (!string.IsNullOrWhiteSpace(hardwareLine)) { providerChildren.Add(MutedText(hardwareLine).ToNode()); }
+        var providerRows = new List<Node>(providers.Length);
         foreach (var provider in providers)
         {
-            providerChildren.Add(HStack(Space.Sm)[
-                new TagPill(provider.Label, "neutral", provider.Icon),
-                FlexSpacer(),
-                StatusPill(provider.Status.StartsWith("Ready", StringComparison.Ordinal) ? StatusKind.Done : StatusKind.Idle, provider.Status)
-            ]);
+            providerRows.Add(SettingRow(
+                $"models:provider:{provider.Label}",
+                provider.Label,
+                control: StatusPill(provider.Status.StartsWith("Ready", StringComparison.Ordinal) ? StatusKind.Done : StatusKind.Idle, provider.Status),
+                icon: provider.Icon));
         }
 
         var installQueue = state.Device?.Queue ?? [];
-        var installChildren = new List<Node>(installQueue.Length + 2);
+        var installRows = new List<Node>(installQueue.Length + 2);
         if (installQueue.Length > 0)
         {
             foreach (var install in installQueue)
             {
                 var label = KnownModels.Find(install.Model.Value)?.Name ?? install.Model.Value;
-                installChildren.Add(HStack(Space.Sm)[
-                    Text(label).ToNode(),
-                    MutedText(install.Runtime.Value).Mono().ToNode(),
-                    FlexSpacer(),
-                    StatusPill(InstallStatusKind(install.State), FormatInstallStatus(install))
-                ]);
+                installRows.Add(SettingRow(
+                    $"models:install:{install.Model.Value}",
+                    label,
+                    install.Runtime.Value,
+                    control: StatusPill(InstallStatusKind(install.State), FormatInstallStatus(install))));
             }
         }
         else
         {
-            installChildren.Add(MutedText("No model installs in progress.").ToNode());
+            installRows.Add(SettingRow("models:install:none", "No model installs in progress."));
         }
-        installChildren.Add(SettingsControls.InstallModelForm(children, state));
+        installRows.Add(SettingRow("models:install:form", "Install a local model",
+            below: SettingsControls.InstallModelForm(children, state)));
 
         var rolesByKey = (state.Roles ?? []).ToDictionary(static row => row.Role);
-        var roleControls = Enum.GetValues<ModelRole>()
+        var roleRows = Enum.GetValues<ModelRole>()
             .Select(role =>
             {
                 var row = rolesByKey.TryGetValue(role, out var existing) ? existing : SettingsProviderProjection.DefaultRoleRow(role, state);
@@ -82,50 +81,45 @@ internal static class SettingsModelsAndWebView
                     return new ComboBoxOption(opt.Id, label);
                 }).ToArray();
                 var selected = row.Selected ?? (role == ModelRole.Chat ? state.DefaultModel : null);
-                return SettingsControls.ComboBox(children, state.Variables, SettingsControls.RoleKey(role), $"{role} — {RoleDescription(role)}", selected, options);
+                return (Node)SettingRow(
+                    $"models:role:{role}",
+                    role.ToString(),
+                    RoleDescription(role),
+                    below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.RoleKey(role), $"{role} — {RoleDescription(role)}", selected, options));
             })
             .ToArray();
 
-        return Surface(SurfaceKind.Elevated, "AI", "Providers and default models for each AI role")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                Card("Connected Client Compute", "Allow this paired device to advertise ICodeSandbox over its P-256 link for sovereign code execution. Defaults ON on Desktop and OFF on Mobile.")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm)[
-                        HStack(Space.Sm)[
-                            new TagPill(IWorkspaceSandbox.CapabilityId, "neutral", "cpu"),
-                            FlexSpacer(),
-                            StatusPill(
-                                state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
-                                state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback")
-                        ],
-                        SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)
-                    ]
-                ],
-                Card("Providers", "Local runtimes and cloud providers available to this brain")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm, [.. providerChildren])
-                ],
-                Card("Local installs", "Download progress and queue on this device")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm, [.. installChildren])
-                ],
-                Card("Roles", "Choose the model each capability uses across Ino and background neurons")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm, roleControls)
-                ],
-                Card("Inference & Voice", "Tune reasoning effort for reasoning-capable models and choose your spoken voice persona")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm)[
-                        SettingsControls.ComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
+        return SettingsPage(
+            "models",
+            "AI",
+            [
+                SettingsSection("client-compute", "Connected Client Compute",
+                [
+                    SettingRow("models:client-sandbox", "Run code on this PC", IWorkspaceSandbox.CapabilityId,
+                        control: StatusPill(
+                            state.AllowClientCodeSandbox ? StatusKind.Done : StatusKind.Idle,
+                            state.AllowClientCodeSandbox ? "Enabled · ICodeSandbox advertised" : "Disabled · Local/cloud fallback"),
+                        below: SettingsControls.ConsentRow(children, state.Variables, SettingsControls.AllowClientCodeSandbox, "Run code on this PC", state.AllowClientCodeSandbox)),
+                ], description: "Allow this paired device to advertise ICodeSandbox over its P-256 link for sovereign code execution. Defaults ON on Desktop and OFF on Mobile."),
+                SettingsSection("providers", "Providers", [.. providerRows],
+                    description: hardwareLine ?? "Local runtimes and cloud providers available to this brain"),
+                SettingsSection("installs", "Local installs", [.. installRows],
+                    description: "Download progress and queue on this device"),
+                SettingsSection("roles", "Roles", roleRows,
+                    description: "Choose the model each capability uses across Ino and background neurons"),
+                SettingsSection("inference-voice", "Inference & Voice",
+                [
+                    SettingRow("models:reasoning", "Reasoning effort", "Tune reasoning effort for reasoning-capable models.",
+                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.ReasoningEffort, "Reasoning effort", SettingsControls.ResolveReasoningEffort(state),
                         [
                             new ComboBoxOption("default", "Default"),
                             new ComboBoxOption("none", "None"),
                             new ComboBoxOption("low", "Low"),
                             new ComboBoxOption("medium", "Medium"),
                             new ComboBoxOption("high", "High"),
-                        ]),
-                        SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state),
+                        ])),
+                    SettingRow("models:voice", "Voice persona", "Choose your spoken voice persona.",
+                        below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.VoicePersona, "Voice persona", SettingsControls.ResolveVoicePersona(state),
                         [
                             new ComboBoxOption("default", "Default"),
                             new ComboBoxOption("marin", "Marin (OpenAI)"),
@@ -139,29 +133,32 @@ internal static class SettingsModelsAndWebView
                             new ComboBoxOption("Aoede", "Aoede (Gemini)"),
                             new ComboBoxOption("Charon", "Charon (Gemini)"),
                             new ComboBoxOption("Fenrir", "Fenrir (Gemini)"),
-                        ])
-                    ]
-                ],
-                HStack(Space.Sm)[
-                    PrimaryButton("Local server (Ollama)", "cpu")
-                        .Key("models:local-server")
-                        .Small()
-                        .Sends(new SettingsNavigate("models", "local-server")),
-                    Button("Web & tools", "globe")
-                        .Key("models:web-tools")
-                        .Small()
-                        .Sends(new SettingsNavigate("models", "web-tools")),
-                    Button("Configure endpoint sheet", Icons.Sliders)
-                        .Key("models:endpoint-sheet")
-                        .Small()
-                        .Sends(new SettingsNavigate("models", "", "ollama-config")),
-                    Button("API keys & vault", Icons.KeyRound)
-                        .Key("models:open-keys")
-                        .Small()
-                        .Sends(new SettingsNavigate("keys"))
-                ]
-            ]
-        ];
+                        ])),
+                ]),
+                SettingsSection("links", "More AI settings",
+                [
+                    SettingRow("models:links-row", "Local server, web search & keys",
+                        below: HStack(Space.Sm)[
+                            PrimaryButton("Local server (Ollama)", "cpu")
+                                .Key("models:local-server")
+                                .Small()
+                                .Sends(new SettingsNavigate("models", "local-server")),
+                            Button("Web & tools", "globe")
+                                .Key("models:web-tools")
+                                .Small()
+                                .Sends(new SettingsNavigate("models", "web-tools")),
+                            Button("Configure endpoint sheet", Icons.Sliders)
+                                .Key("models:endpoint-sheet")
+                                .Small()
+                                .Sends(new SettingsNavigate("models", "", "ollama-config")),
+                            Button("API keys & vault", Icons.KeyRound)
+                                .Key("models:open-keys")
+                                .Small()
+                                .Sends(new SettingsNavigate("keys"))
+                        ]),
+                ]),
+            ],
+            line: "Providers and default models for each AI role.");
     }
 
     private static Node RenderWebToolsSubPage(ModelsBillingSettingsState state, SettingsChildren children)
@@ -170,37 +167,38 @@ internal static class SettingsModelsAndWebView
         var braveConfigured = SettingsProviderProjection.IsSecretConfigured(state, "BRAVE_API_KEY");
         var tavilyConfigured = SettingsProviderProjection.IsSecretConfigured(state, "TAVILY_API_KEY");
 
-        return Surface(SurfaceKind.Elevated, "AI / Web & tools", "Web search provider, search API keys, and connected MCP tool servers")
-            .Style(OsMixStyles.Surface(SurfaceKind.Elevated))[
-            VStack(Space.Md)[
-                Card("Web search", "Choose how Ino searches the web. External pages and MCP results are fenced as untrusted content.")
-                    .Style(OsMixStyles.Card())[
-                    VStack(Space.Sm)[
-                        SettingsControls.ComboBox(children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
-                        [
-                            new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
-                            new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),
-                            new ComboBoxOption(nameof(SearchProvider.Brave), "Brave — ≈ $5 / 1k"),
-                            new ComboBoxOption(nameof(SearchProvider.Tavily), "Tavily — 1k free / month"),
-                            new ComboBoxOption(nameof(SearchProvider.Native), "Chat model's own search — billed by the provider"),
-                        ]),
-                        string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase)
-                            ? SettingsControls.SearxngUrlForm(children, state)
-                            : null,
-                        Divider("Search API keys"),
-                        HStack(Space.Sm)[
-                            Text("Brave Search"),
-                            MutedText("BRAVE_API_KEY · ≈ $5 / 1k"),
-                            FlexSpacer(),
-                            StatusPill(braveConfigured ? StatusKind.Done : StatusKind.Idle, braveConfigured ? "Configured" : "Not set")
-                        ],
-                        HStack(Space.Sm)[
-                            Text("Tavily"),
-                            MutedText("TAVILY_API_KEY · 1k free / month"),
-                            FlexSpacer(),
-                            StatusPill(tavilyConfigured ? StatusKind.Done : StatusKind.Idle, tavilyConfigured ? "Configured" : "Not set")
-                        ],
-                        HStack(Space.Sm)[
+        var searchRows = new List<Node>
+        {
+            SettingRow("web:provider", "Web search provider", "External pages and MCP results are fenced as untrusted content.",
+                below: SettingsControls.ComboBox(children, state.Variables, SettingsControls.WebSearchProvider, "Web search provider", selectedProvider,
+                [
+                    new ComboBoxOption(nameof(SearchProvider.Off), "Off"),
+                    new ComboBoxOption(nameof(SearchProvider.Searxng), "SearXNG — free"),
+                    new ComboBoxOption(nameof(SearchProvider.Brave), "Brave — ≈ $5 / 1k"),
+                    new ComboBoxOption(nameof(SearchProvider.Tavily), "Tavily — 1k free / month"),
+                    new ComboBoxOption(nameof(SearchProvider.Native), "Chat model's own search — billed by the provider"),
+                ])),
+        };
+        if (string.Equals(selectedProvider, nameof(SearchProvider.Searxng), StringComparison.OrdinalIgnoreCase))
+        {
+            searchRows.Add(SettingRow("web:searxng-url", "SearXNG endpoint",
+                below: SettingsControls.SearxngUrlForm(children, state)));
+        }
+
+        return SettingsPage(
+            "models-web-tools",
+            "AI / Web & tools",
+            [
+                SettingsSection("web-search", "Web search", [.. searchRows],
+                    description: "Choose how Ino searches the web. External pages and MCP results are fenced as untrusted content."),
+                SettingsSection("search-keys", "Search API keys",
+                [
+                    SettingRow("web:brave", "Brave Search", "BRAVE_API_KEY · ≈ $5 / 1k",
+                        control: StatusPill(braveConfigured ? StatusKind.Done : StatusKind.Idle, braveConfigured ? "Configured" : "Not set")),
+                    SettingRow("web:tavily", "Tavily", "TAVILY_API_KEY · 1k free / month",
+                        control: StatusPill(tavilyConfigured ? StatusKind.Done : StatusKind.Idle, tavilyConfigured ? "Configured" : "Not set")),
+                    SettingRow("web:manage", "Keys & MCP",
+                        below: HStack(Space.Sm)[
                             Button("API keys & vault", Icons.KeyRound)
                                 .Key("models:open-keys")
                                 .Small()
@@ -209,17 +207,12 @@ internal static class SettingsModelsAndWebView
                                 .Key("models:open-connections")
                                 .Small()
                                 .Sends(new SettingsNavigate("connections"))
-                        ]
-                    ]
-                ],
-                HStack(Space.Sm)[
-                    Button("Back to AI", "arrow-left")
-                        .Key("back-to-ai-web-tools")
-                        .Small()
-                        .Sends(new SettingsGoBack())
-                ]
-            ]
-        ];
+                        ]),
+                ]),
+            ],
+            line: "Web search provider, search API keys, and connected MCP tool servers.",
+            backLabel: "Back to AI",
+            back: Sends(new SettingsGoBack()));
     }
 
     private static string FormatInstallStatus(Install install)
