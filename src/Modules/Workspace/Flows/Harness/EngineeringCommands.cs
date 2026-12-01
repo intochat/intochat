@@ -155,7 +155,10 @@ internal sealed class EngineeringCommands(IConfinedProcessRunner runner, ILogger
             ["GCM_INTERACTIVE"] = "never",
             ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
             ["DOTNET_NOLOGO"] = "1",
-            ["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1",
+            // A fresh DOTNET_CLI_HOME makes every command a dotnet first run, and a first run on Windows appends
+            // <home>\.dotnet\tools to the user's PATH in the registry and creates the HTTPS development certificate.
+            ["DOTNET_ADD_GLOBAL_TOOLS_TO_PATH"] = "0",
+            ["DOTNET_GENERATE_ASPNET_CERTIFICATE"] = "0",
             ["DOTNET_CLI_HOME"] = scratchDirectory,
         };
 
