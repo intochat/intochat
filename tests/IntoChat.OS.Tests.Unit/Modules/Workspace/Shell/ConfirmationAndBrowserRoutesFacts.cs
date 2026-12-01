@@ -115,15 +115,35 @@ public sealed class ConfirmationAndBrowserRoutesFacts
             os.Edge.Scheduler(brain),
         })
         {
-            var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller, brain)) is UnauthorizedAccessException;
+            var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller, Scope)) is UnauthorizedAccessException;
             Assert.Equal(DigitalBrain.Confirmation.Answerer.Of(caller, brain).IsPerson && caller.IsOwnerPresent, !refused);
             Assert.Equal(ReferenceEquals(caller, owner), !refused);
         }
 
         // OS-64: a person under an app principal is no person in person, at the gate or in the inbox.
         var appPrincipal = os.Edge.Person(DigitalBrain.Capabilities.AppPrincipal.Id(Scope + "/apps/notes"), "acct", brain);
-        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(appPrincipal, brain));
+        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(appPrincipal, Scope));
         Assert.False(DigitalBrain.Confirmation.Answerer.Of(appPrincipal, brain).IsPerson);
+    }
+
+    // #698 delta review B-1: the confirmation gate and view compare the brain by the id they are given, so an @-scope (system)
+    // brain is never re-parsed as a user brain id (which throws). Its owner passes the gate and gets the answer buttons; a member is
+    // refused and gets none. (The /brains/{brainId} routes answer 400 to an @ id before any handler: BrainRouteGroups.Session.)
+    [Fact]
+    public void AnAtScopeBrainsOwnerPassesTheConfirmationGateAndAMemberIsRefused()
+    {
+        var ops = BrainId.System("ops");
+        var edge = IntoChat.OS.Tests.TestEdge.Authority;
+        var owner = DigitalBrain.Testing.TestCallers.Stand(edge.Person("ann", "acct", ops), DigitalBrain.Access.Standing.Owner);
+        var member = DigitalBrain.Testing.TestCallers.Stand(edge.Person("bob", "bob", ops), DigitalBrain.Access.Standing.Member);
+
+        ShellPresenceGate.RequireDirectPerson(owner, ops.Value);
+        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(member, ops.Value));
+        Assert.True(ShellPresenceGate.IsOwnerInPerson(owner, ops.Value));
+        Assert.False(ShellPresenceGate.IsOwnerInPerson(member, ops.Value));
+        Assert.False(ShellPresenceGate.IsOwnerInPerson(owner, "ops"));
+        Assert.NotNull(IntoChat.OS.Modules.Flutter.Views.ConfirmationView.Render(new ConfirmationInbox(0, []), owner, ops.Value));
+        Assert.NotNull(IntoChat.OS.Modules.Flutter.Views.ConfirmationView.Render(new ConfirmationInbox(0, []), member, ops.Value));
     }
 
     [Fact]

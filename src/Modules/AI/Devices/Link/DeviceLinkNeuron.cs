@@ -454,45 +454,16 @@ internal sealed class DeviceLinkNeuron(
         return Task.CompletedTask;
     }
 
-    private async Task RequireOwnerOrSettingsAsync()
+    // Consent to what this PC lends the brain is the owner's: in person, or through Settings (a declared owner surface), present
+    // in this brain. A member, a relayed, delegated or remote person, an agent and any app (whatever its key) are refused.
+    private Task RequireOwnerOrSettingsAsync()
     {
         var caller = Context.Caller;
-        if (caller is null || caller.Brain != Id.Brain)
+        if (caller is not { Actor: Actor.Person } || caller.Brain != Id.Brain || !caller.IsOwnerPresent)
         {
             throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
         }
-
-        var account = caller.Actor switch
-        {
-            Actor.Person person => person.Account,
-            Actor.App app when IsSettingsAppKey(app.Key) => app.For.Account,
-            _ => null,
-        };
-
-        if (string.IsNullOrEmpty(account))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
-        }
-
-        var owner = await OwnerAccountAsync();
-        if (string.IsNullOrEmpty(owner) || !string.Equals(owner, account, StringComparison.Ordinal))
-        {
-            throw new UnauthorizedAccessException("Only the brain's owner (or Settings acting for the owner) may change Connected Client Compute consent.");
-        }
-    }
-
-    private static bool IsSettingsAppKey(string? key)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return false;
-        }
-
-        var normalized = key.Trim();
-        return string.Equals(normalized, "app.settings", StringComparison.Ordinal)
-            || string.Equals(normalized, "settings", StringComparison.Ordinal)
-            || normalized.EndsWith("/app.settings", StringComparison.Ordinal)
-            || normalized.EndsWith("/apps/settings", StringComparison.Ordinal);
+        return Task.CompletedTask;
     }
 
     private async Task<string?> OwnerAccountAsync()

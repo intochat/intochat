@@ -293,6 +293,29 @@ public sealed class AppSlotBindingFacts
         }
     }
 
+    // #698 delta review B-1: an app in an @-scope (system) brain reads that brain as its own id, never re-parsed (which throws):
+    // its owner in person creates and deletes it (the app-principal checks run on both); a member's connection change is refused
+    // with an authority error, not a parse error.
+    [Fact]
+    public async Task AnAtScopeBrainsOwnerKeepsItsAppAndAMemberCannotRebindIt()
+    {
+        await using var os = CreateOs();
+        var ops = BrainId.System("ops");
+        var app = os.Get<IApp>(new NeuronId(ops, AppGrainType.Name, "apps/treg"));
+        var owner = TestCallers.Stand(os.Edge.Person("owner", "owner", ops), Standing.Owner);
+        var member = TestCallers.Stand(os.Edge.Person("bob", "bob", ops), Standing.Member);
+        const string key = "@ops/connection/mcp/treg-prod";
+
+        using (os.Edge.Enter(owner)) { await app.Create(AgentManifest(), ""); }
+        using (os.Edge.Enter(member))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => app.Configure(
+                new Dictionary<string, string>(),
+                new Dictionary<string, string> { ["treg"] = key }));
+        }
+        using (os.Edge.Enter(owner)) { await app.Delete(); }
+    }
+
     [Fact]
     public async Task ShortIdCanonicalizesForConnectorSlotAndRefusesInvalidOrUnresolvedCapabilityKeys()
     {

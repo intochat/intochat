@@ -286,8 +286,8 @@ public sealed class DeviceLinkFacts
         Assert.False(disableAdv.SandboxReady);
         Assert.Empty(disableAdv.AdvertisedCapabilities ?? []);
 
-        // Re-enable via shipped Settings app acting for owner -> immediate P-256 signed ICodeSandbox advertisement.
-        using (harness.AsSettingsApp("ada"))
+        // Re-enable as the owner through Settings -> immediate P-256 signed ICodeSandbox advertisement.
+        using (harness.AsOwnerThroughSettings("ada"))
         {
             var enabled = await harness.Link.SetAllowClientCodeSandbox(true);
             Assert.True(enabled.AllowClientCodeSandbox);
@@ -342,6 +342,20 @@ public sealed class DeviceLinkFacts
         using (harness.AsPerson("ada", brain: "ben"))
         {
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Link.SetAllowClientCodeSandbox(true));
+        }
+
+        // #698 delta review B-2: the consent toggles admit only the owner present in this brain (in person, or through Settings).
+        using (harness.AsAppNamedSettings("ada"))
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Link.SetAllowClientCodeSandbox(true));
+        }
+        foreach (var caller in Harness.NotTheOwnerPresent("ada"))
+        {
+            using (harness.As(caller))
+            {
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Link.SetAllowClientCodeSandbox(true));
+                await Assert.ThrowsAsync<UnauthorizedAccessException>(() => harness.Link.SetAllowConsole(true));
+            }
         }
     }
 
@@ -429,7 +443,14 @@ public sealed class DeviceLinkFacts
         public IDisposable AsApp(string brain)
             => TestEdge.Authority.Enter(TestEdge.Authority.App($"{brain}/apps/test", new Actor.Person(brain, brain), new BrainId(brain)));
 
-        public IDisposable AsSettingsApp(string brain)
+        // The owner acting through Settings: their in-person call hops through the devices screen, a declared owner surface.
+        public IDisposable AsOwnerThroughSettings(string brain)
+            => TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Hop(
+                DigitalBrain.Testing.TestCallers.Stand(TestEdge.Authority.Person(brain, brain, new BrainId(brain)), Standing.Owner),
+                new NeuronId(new BrainId(brain), "settings.devices", "default"), typeof(IntoChat.OS.Apps.Settings.DevicesSettings)));
+
+        // An app that only calls itself Settings: the old check admitted any app keyed so.
+        public IDisposable AsAppNamedSettings(string brain)
             => TestEdge.Authority.Enter(TestEdge.Authority.App("app.settings", new Actor.Person(brain, brain), new BrainId(brain)));
 
         public IDisposable AsAgent(string brain)

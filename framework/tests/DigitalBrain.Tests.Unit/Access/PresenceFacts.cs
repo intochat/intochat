@@ -120,6 +120,35 @@ public sealed class PresenceFacts
         Assert.False(VaultPolicy.CanStore(Edge.Person("alice", "alice", Brain, "chat-1"), "alice"));
     }
 
+    // #698 delta review S1: the edge's membership decision proves standing, never agency. Standing a relayed, delegated or remote
+    // person (or one moved into this brain by ActingIn) as the owner leaves them what they were; only a fresh person stays in person.
+    [Fact]
+    public void StandingACallerNeverRaisesItsAgency()
+    {
+        var fresh = TestCallers.Stand(Edge.Person("alice", "alice", Brain), Standing.Owner);
+        Assert.True(fresh.IsPersonInPerson(Brain));
+        Assert.True(fresh.IsOwnerPresent);
+
+        Caller[] notInPerson =
+        [
+            Edge.ActingIn(Edge.VerifiedRemotePerson("alice", "alice", Foreign), Brain),
+            Edge.ActingIn(TestCallers.With(Edge.Person("alice", "alice", Foreign), Standing.Owner, Agency.Delegated.Undeclared("flow")), Brain),
+            TestCallers.With(Edge.Person("alice", "alice", Brain), Standing.None, Agency.Delegated.Undeclared("flow")),
+        ];
+        foreach (var caller in notInPerson)
+        {
+            var stood = TestCallers.Stand(caller, Standing.Owner);
+            Assert.IsType<Agency.Delegated>(stood.Agency);
+            Assert.False(stood.IsPersonInPerson(Brain));
+            Assert.False(stood.IsOwnerPresent);
+        }
+
+        // An edge app keeps its owner surface only where the edge proved its owner present on it.
+        var cli = TestCallers.Stand(Edge.App("cli", Alice, Brain), Standing.Owner, presentEdgeApp: true);
+        Assert.True(cli.IsOwnerPresent);
+        Assert.Equal(new Agency.App("cli"), TestCallers.Stand(cli, Standing.Owner).Agency);
+    }
+
     // #690 review N3: the predicate says nothing about standing, so an owner-only gate reads Standing.Owner beside it.
     [Fact]
     public void AMemberInPersonIsInPersonButNotTheOwner()

@@ -352,13 +352,13 @@ internal sealed partial class AppNeuron
     // ephemeral birth, App, Agent, Module, Scheduler, a member, or a person of another brain) records none; the app proxy
     // still stamps the app principal. The owner is the standing the edge proved (Standing.Owner), not a directory lookup.
     // Rebinding an app's connections is the owner's act in person too (owner ruling, item 906).
-    private bool IsOwnerInPerson(string brain)
-        => Context.Caller is { } caller && caller.IsPersonInPerson(new BrainId(brain)) && caller.IsOwnerPresent;
+    private bool IsOwnerInPerson()
+        => Context.Caller is { } caller && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent;
     private async Task EnsureAppPrincipal()
     {
         if (services?.GetService<ICapabilityBroker>() is not { } broker || State.Manifest is not { } manifest) { return; }
         var brain = BrainId();
-        if (!IsOwnerInPerson(brain)) { return; }
+        if (!IsOwnerInPerson()) { return; }
         try
         {
             var directory = await broker.Identity();
@@ -391,7 +391,7 @@ internal sealed partial class AppNeuron
     {
         if (services?.GetService<ICapabilityBroker>() is not { } broker) { return; }
         var brain = BrainId();
-        if (!IsOwnerInPerson(brain)) { return; }
+        if (!IsOwnerInPerson()) { return; }
         var principal = AppPrincipal.Id(Key);
         try
         {

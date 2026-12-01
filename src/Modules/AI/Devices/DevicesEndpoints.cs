@@ -60,8 +60,8 @@ internal static class DevicesEndpoints
     // brain: the owner's acts (Standing.Owner), not a member's it was shared with. Reading is any member's.
     private static bool InPerson(HttpContext http, bool ownerOnly)
         => HttpCaller.Current(http) is { } caller
-            && http.Request.RouteValues["brainId"] is string brain && DigitalBrain.BrainId.IsValid(brain)
-            && caller.IsPersonInPerson(new DigitalBrain.BrainId(brain))
+            && http.Request.RouteValues["brainId"] is string brain && string.Equals(caller.Brain.Value, brain, StringComparison.Ordinal)
+            && caller.IsPersonInPerson(caller.Brain)
             && (!ownerOnly || caller.IsOwnerPresent);
 
     private static async Task GetLinkStatusAsync(HttpContext http)

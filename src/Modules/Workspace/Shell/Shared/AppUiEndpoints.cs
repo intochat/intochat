@@ -258,7 +258,7 @@ internal static class AppUiEndpoints
         {
             if (name != IConfirmationInbox.Key(scope)) { throw new UnauthorizedAccessException(); }
             return OkJson(
-                ConfirmationView.Render(await brain.Get<IConfirmationInbox>(name).Read().WaitAsync(ct), caller, new DigitalBrain.BrainId(scope)),
+                ConfirmationView.Render(await brain.Get<IConfirmationInbox>(name).Read().WaitAsync(ct), caller, scope),
                 ShellUiJsonContext.Default.View);
         }
         var unit = kind is UIVocabulary.ViewType or "viewport" ? ScreenViewResolver.UnitAlias(scope, name) : null;

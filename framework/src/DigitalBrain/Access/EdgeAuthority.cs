@@ -116,9 +116,13 @@ public sealed class EdgeAuthority
     {
         ArgumentNullException.ThrowIfNull(caller);
         var direct = caller.Via is null && !caller.Inside;
-        var agency = presentEdgeApp && direct && standing == Standing.Owner && caller.Actor is Actor.App app
+        // Standing is proven here; agency is not: the caller keeps the agency it carries (a relayed, delegated or remote person moved
+        // into this brain stays so), and only the edge app the edge proved its owner present on rises to its owner surface.
+        var agency = presentEdgeApp && direct && standing == Standing.Owner && caller.Actor is Actor.App app && caller.Agency is Agency.App
             ? new Agency.OwnerSurface(Caller.EdgeSurface(app.Key))
-            : Agency.Of(caller.Actor, caller.Via, caller.Inside);
+            : caller.Actor is Actor.App edgeApp && caller.Agency is Agency.OwnerSurface
+                ? new Agency.App(edgeApp.Key)
+                : caller.Agency;
         return caller.WithAuthority(caller.For is null ? Standing.None : standing, agency);
     }
 

@@ -101,7 +101,8 @@ internal static class StorageContentHosting
     private static IResult Answer(HttpContext http, string brainId, string storage, string planId, OverwriteAnswer answer)
     {
         var caller = HttpCaller.Current(http);
-        if (caller is null || !BrainId.IsValid(brainId) || !caller.IsPersonInPerson(new BrainId(brainId)) || !StorageContentEndpoints.TryKey(storage, out var key))
+        if (caller is null || !string.Equals(caller.Brain.Value, brainId, StringComparison.Ordinal) || !caller.IsPersonInPerson(caller.Brain)
+            || !StorageContentEndpoints.TryKey(storage, out var key))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }

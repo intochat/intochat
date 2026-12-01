@@ -206,7 +206,7 @@ internal sealed partial class ScreenDirectoryNeuron(
             try
             {
                 var inbox = await ResolveNeuron<IConfirmationInbox>(IConfirmationInbox.Key(brainId)).Read();
-                viewObject = ConfirmationView.Render(inbox, Context.Caller, new BrainId(brainId));
+                viewObject = ConfirmationView.Render(inbox, Context.Caller, brainId);
                 generation = 1L;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
