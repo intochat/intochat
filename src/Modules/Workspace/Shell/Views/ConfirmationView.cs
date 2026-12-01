@@ -9,7 +9,8 @@ internal static class ConfirmationView
 {
     public static DigitalBrain.UI.View Render(ConfirmationInbox inbox, DigitalBrain.Access.Caller? caller, DigitalBrain.BrainId brain)
     {
-        var human = caller?.IsPersonInPerson(brain) == true;
+        // The answer buttons are the owner's, in person: the inbox refuses anyone else's answer.
+        var human = caller is not null && caller.IsPersonInPerson(brain) && caller.IsOwnerPresent;
         DigitalBrain.UI.Node[] cards = [.. inbox.Pending.Select(request =>
             (DigitalBrain.UI.Node)ConfirmView.For(request.PlanId, request.Plan.Title, request.Plan.Body, request.Plan.Expiry, human))];
         return new("Confirmations", new DigitalBrain.UI.Column(cards));

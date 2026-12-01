@@ -8,9 +8,10 @@ internal static class ShellPresenceGate
 {
     public static void RequireDirectPerson(Caller? caller, DigitalBrain.BrainId brain)
     {
-        if (caller?.IsPersonInPerson(brain) != true)
+        // Answering is the brain's owner's act, in person (owner ruling, item 906): a member it was shared with is refused too.
+        if (caller is null || !caller.IsPersonInPerson(brain) || !caller.IsOwnerPresent)
         {
-            throw new UnauthorizedAccessException("Only a signed-in or presence-proved person can answer a confirmation.");
+            throw new UnauthorizedAccessException("Only the brain's owner, signed in or presence-proved, can answer a confirmation.");
         }
     }
 }

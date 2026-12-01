@@ -145,7 +145,7 @@ public sealed class CodeOrchestrationSynapseIntegrationFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-e2e-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var caller = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Send daily digest notification",
@@ -194,7 +194,7 @@ public sealed class CodeOrchestrationSynapseIntegrationFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-suspend-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var caller = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Run gated orchestration",
@@ -238,7 +238,7 @@ public sealed class CodeOrchestrationSynapseIntegrationFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-deny-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var caller = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Denied gated action",
@@ -320,7 +320,7 @@ public sealed class CodeOrchestrationSynapseIntegrationFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-real-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var caller = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var caller = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Double count inside UnitHost sandbox",

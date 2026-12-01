@@ -165,7 +165,7 @@ public sealed class BuildFlowFacts
     private static Task<string> Start(INeuronRuntime runtime, string goal = "watch elonmusk on X")
         => Flows(runtime).Start(BuildFlow.Alias, goal, null, Goal(goal), Ct);
 
-    private static IDisposable AsPerson(INeuronRuntime runtime) => runtime.Edge.Enter(runtime.Edge.Person("person", "person", runtime.Brain));
+    private static IDisposable AsPerson(INeuronRuntime runtime) => runtime.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(runtime.Edge.Person("person", "person", runtime.Brain), DigitalBrain.Access.Standing.Owner));
 
     private static async Task<FlowView> Eventually(Func<Task<FlowView?>> read, Func<FlowView, bool> done)
     {

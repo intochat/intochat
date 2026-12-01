@@ -118,7 +118,7 @@ public sealed class CodeOrchestrationSecurityFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-unavailable-ast");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var _ = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var _ = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Must fail closed without Roslyn AST sanitizer",
@@ -222,7 +222,7 @@ public sealed class CodeOrchestrationSecurityFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-person-only-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var _ = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var _ = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Delete widget via [PersonOnly] contract",
@@ -264,7 +264,7 @@ public sealed class CodeOrchestrationSecurityFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-sandbox-1");
         var starter = os.Get<IFlowStarter>(flowId);
 
-        using var _ = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        using var _ = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner));
         var innerJson = JsonSerializer.Serialize(new CodeOrchestrationInner
         {
             Goal = "Send scoped notification",
@@ -353,7 +353,7 @@ public sealed class CodeOrchestrationSecurityFacts
         var flowId = new NeuronId(brain, CodeOrchestrationSynapse.Alias, "run-cryst-auth");
         var neuron = os.Get<ICodeOrchestration>(flowId);
 
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        using (os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner)))
         {
             _ = await neuron.RunAsync("Digest", "Run digest", allowedContracts: ["notifications"], preauthoredScript: CleanNotificationScript, ct: ct);
             await os.Idle();
@@ -400,7 +400,7 @@ public sealed class CodeOrchestrationSecurityFacts
         var sameBrainFriends = new NeuronId(brain, "app.friends", "default");
         var crossBrainIno = new NeuronId(otherBrain, "app.ino", "default");
 
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        using (os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner)))
         {
             _ = await neuron.RunAsync("Digest", "Run digest", allowedContracts: ["notifications"], preauthoredScript: CleanNotificationScript, ct: ct);
             await os.Idle();
@@ -441,7 +441,7 @@ public sealed class CodeOrchestrationSecurityFacts
         }
 
         // ALLOW: Direct person (Inside=false, Via=null, Conversation=null)
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", brain)))
+        using (os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("owner", "owner", brain), DigitalBrain.Access.Standing.Owner)))
         {
             var directReceipt = await neuron.CrystallizeAsync("daily.digest", "Daily Digest", ct);
             Assert.True(directReceipt.Succeeded);

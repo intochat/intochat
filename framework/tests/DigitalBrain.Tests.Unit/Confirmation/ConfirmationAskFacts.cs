@@ -78,9 +78,9 @@ public sealed class ConfirmationAskFacts
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => inbox.ResolveOption("ask-runtime-1", 0));
         }
 
-        // Direct human Person resolves option 1 cleanly.
+        // The brain's owner, in person, resolves option 1 cleanly.
         ConfirmationResult? outcome;
-        using (os.Edge.Enter(os.Edge.Person("owner", "owner", Brain)))
+        using (os.Edge.Enter(TestCallers.Stand(os.Edge.Person("owner", "owner", Brain), Standing.Owner)))
         {
             await inbox.ResolveOption("ask-runtime-1", 1);
             outcome = await requests.Outcome("ask-runtime-1");

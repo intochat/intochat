@@ -85,7 +85,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
 
     public async Task Resolve(string planId, bool approve)
     {
-        var answerer = Answerer.Of(RequireOwnBrainCaller(), Id.Brain);
+        var answerer = Answerer.Of(RequireAnswerer(), Id.Brain);
         await Expire().ConfigureAwait(true);
         switch (State.Answer(planId, approve, answerer, Clock.GetUtcNow()))
         {
@@ -102,7 +102,7 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
 
     public async Task ResolveOption(string planId, int optionIndex)
     {
-        var answerer = Answerer.Of(RequireOwnBrainCaller(), Id.Brain);
+        var answerer = Answerer.Of(RequireAnswerer(), Id.Brain);
         await Expire().ConfigureAwait(true);
         switch (State.AnswerOption(planId, optionIndex, answerer, Clock.GetUtcNow()))
         {
@@ -115,6 +115,19 @@ public sealed class ConfirmationsNeuron : Neuron<ConfirmationState>, IConfirmati
                 await PublishEphemeral(refusal.ToRejected("confirmation.answer")).ConfigureAwait(true);
                 break;
         }
+    }
+
+    // Answering a question is the brain's owner's act, in person in this brain (owner ruling, item 906). A person who is not
+    // that (a member it was shared with, a relayed, delegated or remote person, another brain's person) is refused outright; an
+    // agent or an app may still answer, which only ever denies (Answerer.IsPerson is false for them).
+    private Access.Caller RequireAnswerer()
+    {
+        var caller = RequireOwnBrainCaller();
+        if (caller.Actor is Access.Actor.Person && !(caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent))
+        {
+            throw new UnauthorizedAccessException("Only the brain's owner, in person, answers its questions.");
+        }
+        return caller;
     }
 
     protected override async Task OnReminder(string name, CancellationToken cancellationToken)

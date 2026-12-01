@@ -351,6 +351,7 @@ internal sealed partial class AppNeuron
     // authority, a brain nobody owns yet, or a caller that is not the owner in person in this brain (e.g. Kernel during
     // ephemeral birth, App, Agent, Module, Scheduler, a member, or a person of another brain) records none; the app proxy
     // still stamps the app principal. The owner is the standing the edge proved (Standing.Owner), not a directory lookup.
+    // Rebinding an app's connections is the owner's act in person too (owner ruling, item 906).
     private bool IsOwnerInPerson(string brain)
         => Context.Caller is { } caller && caller.IsPersonInPerson(new BrainId(brain)) && caller.IsOwnerPresent;
     private async Task EnsureAppPrincipal()

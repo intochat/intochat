@@ -13,8 +13,9 @@ public sealed class ConfirmationAndBrowserRoutesFacts
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static IDisposable AsPerson(string? conversation = null) => IntoChat.OS.Tests.TestEdge.Authority.Enter(
-        IntoChat.OS.Tests.TestEdge.Authority.Person("person-ann", "person-ann", new BrainId(Scope), conversation));
+    // The brain's owner, as the edge stands them: only the owner answers a confirmation (owner ruling, item 906).
+    private static IDisposable AsPerson(string? conversation = null) => IntoChat.OS.Tests.TestEdge.Authority.Enter(DigitalBrain.Testing.TestCallers.Stand(
+        IntoChat.OS.Tests.TestEdge.Authority.Person("person-ann", "person-ann", new BrainId(Scope), conversation), DigitalBrain.Access.Standing.Owner));
 
     [Fact]
     public void TheConfirmationRouteIsOnePostPerPlan()
@@ -97,8 +98,13 @@ public sealed class ConfirmationAndBrowserRoutesFacts
         await using var os = DigitalBrain.Testing.TestOS.Local();
         var brain = new BrainId(Scope);
         var ann = new DigitalBrain.Access.Actor.Person("ann", "acct");
+        var owner = DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("ann", "acct", brain), DigitalBrain.Access.Standing.Owner);
         foreach (var caller in new[]
         {
+            owner,
+            // Owner ruling (item 906): a member the brain was shared with, in person, does not answer; nor does the owner's person
+            // with no standing proven at an edge.
+            DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("bob", "bob", brain), DigitalBrain.Access.Standing.Member),
             os.Edge.Person("ann", "acct", brain),
             os.Edge.Person("ann", "acct", brain, "chat-1"),
             os.Edge.Person(DigitalBrain.Capabilities.AppPrincipal.Id(Scope + "/apps/notes"), "acct", brain),
@@ -110,7 +116,8 @@ public sealed class ConfirmationAndBrowserRoutesFacts
         })
         {
             var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller, brain)) is UnauthorizedAccessException;
-            Assert.Equal(DigitalBrain.Confirmation.Answerer.Of(caller, brain).IsPerson, !refused);
+            Assert.Equal(DigitalBrain.Confirmation.Answerer.Of(caller, brain).IsPerson && caller.IsOwnerPresent, !refused);
+            Assert.Equal(ReferenceEquals(caller, owner), !refused);
         }
 
         // OS-64: a person under an app principal is no person in person, at the gate or in the inbox.

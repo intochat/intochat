@@ -160,7 +160,7 @@ public sealed class McpToolConnectionFacts
 
         var brain = new BrainId("facts");
         var id = IMcpToolConnection.NeuronIdOf(brain, "guarded");
-        var personCaller = IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain);
+        var personCaller = TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain), Standing.Owner);
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
 
         using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))
@@ -287,7 +287,7 @@ public sealed class McpToolConnectionFacts
 
         var brain = new BrainId("facts");
         var id = IMcpToolConnection.NeuronIdOf(brain, "changes");
-        var personCaller = IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain);
+        var personCaller = TestCallers.Stand(IntoChat.OS.Tests.TestEdge.Authority.Person("facts", "facts", brain), Standing.Owner);
         var inbox = os.Get<IConfirmationInbox>(IConfirmationRequests.Of(brain));
 
         using (IntoChat.OS.Tests.TestEdge.Authority.Enter(personCaller))

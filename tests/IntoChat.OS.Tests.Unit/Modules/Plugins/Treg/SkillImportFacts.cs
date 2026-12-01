@@ -285,7 +285,7 @@ public sealed class SkillImportFacts
             .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
             .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
 
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
 
         var firstApp = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, "apps/first-bot"));
         var firstManifest = AppManifest.ForSpecialist(
@@ -353,7 +353,7 @@ public sealed class SkillImportFacts
             .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
             .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
 
-        using var person = os.Edge.Enter(os.Edge.Person("local", "local", Brain));
+        using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
 
         var file = new SkillFile("skills/rea-marketing/SKILL.md", ReaMarketingSkillMarkdown);
         var appId = SkillImport.AppIdOf(file);
