@@ -5,6 +5,7 @@ using DigitalBrain;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Broker;
 using DigitalBrain.Capabilities.Connections.Requests;
+using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Flows;
 using DigitalBrain.Log;
@@ -455,7 +456,7 @@ public sealed class BuildFlow : Flow<BuildInner>, IFlowStarter, IBuildChoices
                 if (slot.Hosts.Count > 0)
                 {
                     var allowed = hosts is null ? null : await hosts.AllowedHosts(Id.Brain, connection.Key, ct);
-                    if (allowed is null || !slot.Hosts.All(host => IConnectionHosts.Covers(allowed, host))) { continue; }
+                    if (allowed is null || !slot.Hosts.All(host => HttpHosts.Covers(allowed, host))) { continue; }
                 }
                 fitting.Add(connection.Key);
             }
