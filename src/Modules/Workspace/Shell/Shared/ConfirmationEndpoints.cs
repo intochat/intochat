@@ -36,7 +36,7 @@ internal static class ConfirmationEndpoints
         {
             throw new ArgumentException("A confirmation answer names its plan and approve or optionIndex.");
         }
-        ShellPresenceGate.RequireDirectPerson(caller);
+        ShellPresenceGate.RequireDirectPerson(caller, new DigitalBrain.BrainId(scope));
         var inbox = brain.Get<IConfirmationInbox>(IConfirmationInbox.Key(scope));
         if (input.OptionIndex is { } optionIndex)
         {

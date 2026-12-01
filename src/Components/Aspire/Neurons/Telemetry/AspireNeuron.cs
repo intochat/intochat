@@ -161,7 +161,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
         var topology = _store?.Snapshot() ?? RuntimeTopology.Disconnected;
         var decision = CommandPolicy.Evaluate(
             topology,
-            Context.Caller is { PersonInPerson: true },
+            Context.Caller?.IsPersonInPerson(Id.Brain) == true,
             resource,
             command,
             _self,

@@ -157,7 +157,7 @@ public sealed class BrainNeuron
     private void RequireCreator(Owner owner)
     {
         var caller = Context.Caller ?? throw new UnauthorizedAccessException("Only the platform or the owner may create a brain.");
-        if (caller.Actor is Actor.Kernel || (caller.Actor is Actor.Person person && caller.Direct && person.Account == owner.AccountId)) { return; }
+        if (caller.Actor is Actor.Kernel || (caller.Actor is Actor.Person person && caller.IsPersonInPerson(Id.Brain) && person.Account == owner.AccountId)) { return; }
         throw new UnauthorizedAccessException("Only the platform or the owner may create a brain.");
     }
 
@@ -167,7 +167,7 @@ public sealed class BrainNeuron
         var caller = Context.Caller ?? throw new UnauthorizedAccessException("Only the platform or the claiming principal may claim a brain.");
         if (caller.Actor is Actor.Kernel
             || (caller.Actor is Actor.Person person
-                && caller.Direct
+                && caller.IsPersonInPerson(Id.Brain)
                 && string.Equals(person.Principal, ownerPrincipalId, StringComparison.Ordinal)
                 && (string.IsNullOrWhiteSpace(accountId) || string.Equals(person.Account, accountId, StringComparison.Ordinal))))
         {

@@ -96,11 +96,15 @@ internal static class StorageContentHosting
         });
     }
 
-    // A person's answer to a parked overwrite of a file of this brain; an app, an agent or another brain's person cannot give one.
+    // A person's answer, in person, to a parked overwrite of a file of this brain; an app, an agent, a relay or another brain's
+    // person cannot give one.
     private static IResult Answer(HttpContext http, string brainId, string storage, string planId, OverwriteAnswer answer)
     {
         var caller = HttpCaller.Current(http);
-        if (caller is not { Actor: Actor.Person } || !StorageContentEndpoints.TryKey(storage, out var key)) { return Results.StatusCode(StatusCodes.Status403Forbidden); }
+        if (caller is null || !BrainId.IsValid(brainId) || !caller.IsPersonInPerson(new BrainId(brainId)) || !StorageContentEndpoints.TryKey(storage, out var key))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
         var book = http.RequestServices.GetRequiredService<UploadPlanBook>();
         if (book.Find(planId) is not { } parked || parked.Brain != brainId || parked.Storage != key || parked.Outcome is not null)
         {

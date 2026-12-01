@@ -85,7 +85,7 @@ public static class StorageWriteGate
 
         return caller.Actor switch
         {
-            Actor.Person => caller.PersonInPerson,
+            Actor.Person => caller.IsPersonInPerson(neuronBrain),
             Actor.Module or Actor.Kernel => true,
             _ => false,
         };

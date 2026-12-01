@@ -105,16 +105,17 @@ public sealed class ConfirmationAndBrowserRoutesFacts
             os.Edge.Agent(ann, brain),
             os.Edge.App("app.settings", ann, brain),
             os.Edge.RelayedPerson("ann", "acct", brain),
+            os.Edge.VerifiedRemotePerson("ann", "acct", brain),
             os.Edge.Scheduler(brain),
         })
         {
-            var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller)) is UnauthorizedAccessException;
+            var refused = Record.Exception(() => ShellPresenceGate.RequireDirectPerson(caller, brain)) is UnauthorizedAccessException;
             Assert.Equal(DigitalBrain.Confirmation.Answerer.Of(caller, brain).IsPerson, !refused);
         }
 
         // OS-64: a person under an app principal is no person in person, at the gate or in the inbox.
         var appPrincipal = os.Edge.Person(DigitalBrain.Capabilities.AppPrincipal.Id(Scope + "/apps/notes"), "acct", brain);
-        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(appPrincipal));
+        Assert.Throws<UnauthorizedAccessException>(() => ShellPresenceGate.RequireDirectPerson(appPrincipal, brain));
         Assert.False(DigitalBrain.Confirmation.Answerer.Of(appPrincipal, brain).IsPerson);
     }
 
