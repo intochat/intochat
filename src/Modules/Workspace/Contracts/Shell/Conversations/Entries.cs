@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Identity.Contracts;
+using Orleans;
 
 namespace IntoChat.OS.Modules.Flutter.Conversations;
 
@@ -26,19 +27,20 @@ public sealed record MessageReaction(string Emoji, string[] Accounts);
 [JsonDerivedType(typeof(Summarized), "summarized")]
 public abstract record ConversationEntry(EntryId Id, Participant By, DateTimeOffset At, Visibility Visible);
 
+[GenerateSerializer, Alias("conversation.attachment-ref")]
 public sealed record AttachmentRef(
-    string Id,
-    string Kind,
-    string FileName,
-    string MediaType,
-    long SizeBytes,
-    string Url,
-    int? DurationMs = null,
-    string? Transcript = null,
-    string? Sha256 = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlobId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlobSha256 = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SenderBrainId = null);
+    [property: Id(0)] string Id,
+    [property: Id(1)] string Kind,
+    [property: Id(2)] string FileName,
+    [property: Id(3)] string MediaType,
+    [property: Id(4)] long SizeBytes,
+    [property: Id(5)] string Url,
+    [property: Id(6)] int? DurationMs = null,
+    [property: Id(7)] string? Transcript = null,
+    [property: Id(8)] string? Sha256 = null,
+    [property: Id(9), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlobId = null,
+    [property: Id(10), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BlobSha256 = null,
+    [property: Id(11), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SenderBrainId = null);
 
 public sealed record Said(
     EntryId Id,
@@ -81,6 +83,14 @@ public sealed record Summarized(
     EntryId UpTo) : ConversationEntry(Id, By, At, Visibility.Agents);
 
 public sealed record CardEntry(string Kind, string Title, string? NodeJson);
+
+[GenerateSerializer, Alias("conversation.ui-card-payload")]
+public sealed record UiCardPayload(
+    [property: Id(0)] string Kind,
+    [property: Id(1)] string Title,
+    [property: Id(2)] string? NodeJson = null,
+    [property: Id(3)] string? ScreenType = null,
+    [property: Id(4)] string? ScreenKey = null);
 
 // Entry ids are derived from the run, so a call pairs with its result and a run finds its entries without extra members.
 public static class EntryIds

@@ -21,20 +21,26 @@ internal sealed record AppPackageImportResult(
 
 /// <summary>
 /// Exports and imports portable micro-app folders and <c>.zip</c> archives (<c>F-APP-05</c>) preserving
-/// <c>{*.cs, scenarios.json, SKILL.md, spec.md}</c>, enforcing path-confinement, Roslyn closed-world boundary
-/// verification, and <see cref="IUnitVerifier.Verify"/> scenario execution before deployment.
+/// <c>{*.cs, scenarios.json, SKILL.md, spec.md}</c>, enforcing path-confinement and Roslyn closed-world boundary
+/// verification before deployment.
 /// </summary>
 internal static partial class AppPackageArchive
 {
     public const int MaxArchiveBytes = 4 * 1024 * 1024;
     public const int MaxEntryCount = 32;
+    public const int MaxSidecarChars = 65_536;
+    private const string SpecFileName = "spec.md";
+    private const string ScenariosFileName = "scenarios.json";
 
     private static readonly HashSet<string> AllowedSidecarNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        UnitFiles.Scenarios,
-        UnitFiles.Spec,
+        ScenariosFileName,
+        SpecFileName,
         SkillDiscovery.FileName,
     };
+
+    private static IReadOnlyDictionary<string, string> CodeFiles(IReadOnlyDictionary<string, string> files)
+        => files.Where(file => file.Key.EndsWith(".cs", StringComparison.Ordinal)).ToDictionary(file => file.Key, file => file.Value, StringComparer.Ordinal);
 
     public static async Task<byte[]> ExportZipAsync(string alias, ISynapseStudio studio, CancellationToken ct = default)
     {
@@ -56,7 +62,7 @@ internal static partial class AppPackageArchive
         ArgumentNullException.ThrowIfNull(files);
 
         var portable = FilterPortableFiles(files);
-        if (UnitFiles.Code(portable).Count == 0)
+        if (CodeFiles(portable).Count == 0)
         {
             throw new ArgumentException($"Cannot export '{alias}': package contains no .cs source files.", nameof(files));
         }
@@ -106,7 +112,7 @@ internal static partial class AppPackageArchive
         ArgumentNullException.ThrowIfNull(files);
 
         var portable = FilterPortableFiles(files);
-        if (UnitFiles.Code(portable).Count == 0)
+        if (CodeFiles(portable).Count == 0)
         {
             throw new ArgumentException($"Cannot export '{alias}': package contains no .cs source files.", nameof(files));
         }
@@ -131,14 +137,12 @@ internal static partial class AppPackageArchive
 
     public static async Task<AppPackageImportResult> ImportZipAsync(
         byte[] archiveBytes,
-        IUnitVerifier verifier,
         ISynapseStudio? studio = null,
         string? aliasOverride = null,
         IReadOnlyDictionary<string, string>? bindings = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(archiveBytes);
-        ArgumentNullException.ThrowIfNull(verifier);
 
         if (archiveBytes.Length == 0 || archiveBytes.Length > MaxArchiveBytes)
         {
@@ -148,26 +152,24 @@ internal static partial class AppPackageArchive
         Dictionary<string, string> extracted;
         try
         {
-            extracted = ExtractZipEntries(archiveBytes, verifier.MaxSidecarChars);
+            extracted = ExtractZipEntries(archiveBytes, MaxSidecarChars);
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException)
         {
             return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [ex.Message]);
         }
 
-        return await VerifyAndDeployFilesAsync(extracted, verifier, studio, aliasOverride, bindings, ct).ConfigureAwait(false);
+        return await VerifyAndDeployFilesAsync(extracted, studio, aliasOverride, bindings, ct).ConfigureAwait(false);
     }
 
     public static async Task<AppPackageImportResult> ImportFromDirectoryAsync(
         string directoryPath,
-        IUnitVerifier verifier,
         ISynapseStudio? studio = null,
         string? aliasOverride = null,
         IReadOnlyDictionary<string, string>? bindings = null,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
-        ArgumentNullException.ThrowIfNull(verifier);
 
         var fullDir = Path.GetFullPath(directoryPath);
         if (!Directory.Exists(fullDir))
@@ -186,31 +188,30 @@ internal static partial class AppPackageArchive
             }
 
             var content = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
-            if (content.Length > verifier.MaxSidecarChars)
+            if (content.Length > MaxSidecarChars)
             {
-                return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"File '{name}' exceeds the {verifier.MaxSidecarChars}-character cap."]);
+                return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [$"File '{name}' exceeds the {MaxSidecarChars}-character cap."]);
             }
 
             files[CanonicalSidecarOrCodeName(name)] = content;
         }
 
         var defaultAlias = aliasOverride ?? Path.GetFileName(fullDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        return await VerifyAndDeployFilesAsync(files, verifier, studio, defaultAlias, bindings, ct).ConfigureAwait(false);
+        return await VerifyAndDeployFilesAsync(files, studio, defaultAlias, bindings, ct).ConfigureAwait(false);
     }
 
     public static async Task<AppPackageImportResult> VerifyAndDeployFilesAsync(
         IReadOnlyDictionary<string, string> rawFiles,
-        IUnitVerifier verifier,
         ISynapseStudio? studio = null,
         string? aliasOverride = null,
         IReadOnlyDictionary<string, string>? bindings = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rawFiles);
-        ArgumentNullException.ThrowIfNull(verifier);
+        ct.ThrowIfCancellationRequested();
 
         var files = FilterPortableFiles(rawFiles);
-        var code = UnitFiles.Code(files);
+        var code = CodeFiles(files);
         if (code.Count == 0)
         {
             return new AppPackageImportResult(false, aliasOverride ?? "", files, ["Imported package contains no .cs source files."]);
@@ -229,31 +230,7 @@ internal static partial class AppPackageArchive
         if (!string.IsNullOrWhiteSpace(aliasOverride) && !string.IsNullOrWhiteSpace(inferredAlias)
             && !string.Equals(aliasOverride.Trim(), inferredAlias, StringComparison.Ordinal))
         {
-            // Keep the [State("<alias>")] declared by the C# unit authoritative unless caller explicitly asked for another without [State] match
             alias = inferredAlias;
-        }
-
-        IReadOnlyList<Scenario> scenarios = [];
-        if (files.TryGetValue(UnitFiles.Scenarios, out var scenariosJson) && !string.IsNullOrWhiteSpace(scenariosJson))
-        {
-            try
-            {
-                scenarios = JsonSerializer.Deserialize<Scenario[]>(scenariosJson, JsonSerializerOptions.Web) ?? [];
-            }
-            catch (JsonException ex)
-            {
-                return new AppPackageImportResult(false, alias, files, [$"Invalid scenarios.json: {ex.Message}"]);
-            }
-        }
-
-        var check = await verifier.Verify(alias, files, scenarios, ct).ConfigureAwait(false);
-        if (!check.Passed)
-        {
-            var errors = check.Diagnostics
-                .Select(d => $"{d.File}({d.Line}) {d.Id}: {d.Message}")
-                .Concat(check.Failures)
-                .ToArray();
-            return new AppPackageImportResult(false, alias, files, errors);
         }
 
         var skill = SkillDiscovery.FindSkillSidecar(files) is { Length: > 0 } skillMd
@@ -417,8 +394,8 @@ internal static partial class AppPackageArchive
 
     private static string CanonicalSidecarOrCodeName(string name)
     {
-        if (string.Equals(name, UnitFiles.Scenarios, StringComparison.OrdinalIgnoreCase)) { return UnitFiles.Scenarios; }
-        if (string.Equals(name, UnitFiles.Spec, StringComparison.OrdinalIgnoreCase)) { return UnitFiles.Spec; }
+        if (string.Equals(name, ScenariosFileName, StringComparison.OrdinalIgnoreCase)) { return ScenariosFileName; }
+        if (string.Equals(name, SpecFileName, StringComparison.OrdinalIgnoreCase)) { return SpecFileName; }
         if (string.Equals(name, SkillDiscovery.FileName, StringComparison.OrdinalIgnoreCase)) { return SkillDiscovery.FileName; }
         return name;
     }

@@ -14,63 +14,23 @@ child, State Graph, Scenarios), drawn from the inspection Creator keeps in its s
 using System.Globalization;
 using DigitalBrain;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
-using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Apps.Creator;
 
 public sealed partial class CreatorApp
 {
-    private async Task<Inspection> FlowRunAsync(string runId)
-    {
-        var flow = _flows.FirstOrDefault(f => string.Equals(f.FlowId, runId, StringComparison.Ordinal));
-        if (flow is null)
-        {
-            return Inspection.None;
-        }
-
-        var subjectAlias = Blank(flow.Subject);
-        var files = subjectAlias is not null
-            ? await FilesAsync(subjectAlias)
-            : new Dictionary<string, string>(StringComparer.Ordinal);
-        var deployed = subjectAlias is not null ? FindDeployedUnit(subjectAlias) : null;
-        if (files.Count == 0 && deployed is not null && !string.Equals(deployed.SourceKey, subjectAlias, StringComparison.Ordinal))
-        {
-            files = await FilesAsync(deployed.SourceKey);
-        }
-
-        var matchedSynapse = _synapses.FirstOrDefault(s =>
-            string.Equals(s.Name, subjectAlias ?? flow.Type, StringComparison.Ordinal)
-            || string.Equals(s.Id, $"flow:{flow.Type}", StringComparison.Ordinal));
-        var passRate = flow.Status switch
-        {
-            FlowStatus.Completed => 1.0,
-            FlowStatus.Failed or FlowStatus.Cancelled => 0.0,
-            _ => Math.Clamp(flow.Fraction, 0.0, 1.0),
-        };
-
-        return new Inspection(Selection.Node, flow.FlowId)
-        {
-            Alias = subjectAlias ?? flow.Type,
-            Files = Inspection.FilesOf(files),
-            Synapse = matchedSynapse,
-            DeployedUnit = deployed,
-            ScenarioPassRate = passRate,
-        };
-    }
-
     private async Task<Inspection> NodeAsync(string id)
     {
         var matchedSynapse = FindSynapseDefinition(id);
@@ -324,7 +284,7 @@ public sealed partial class CreatorApp
         {
             try
             {
-                var exported = await Apps[appRef.Key].Export();
+                var exported = await Brain.Get<IApp>(appRef.Key).Export();
                 if (exported?.Files is { Count: > 0 })
                 {
                     foreach (var (path, text) in exported.Files)
@@ -346,7 +306,7 @@ public sealed partial class CreatorApp
     {
         Selection.Pulse => true,
         Selection.Edge => _topology.Edges.Any(e => BrainGraph.EdgeKey(e.SourceId, e.TargetId, BrainGraph.EdgeLabel(e.SignalType, e.Kind)) == selection.Id),
-        _ when selection.Id.StartsWith("draft:", StringComparison.Ordinal) => _flows.Any(f => f.Type == BuildInner.Flow && f.Subject == selection.Id["draft:".Length..]),
+        _ when selection.Id.StartsWith("draft:", StringComparison.Ordinal) => false,
         _ when selection.Id.StartsWith(Selection.SynapsePrefix, StringComparison.Ordinal) =>
             FindSynapseDefinition(selection.Id) is not null
             || (UnitAlias(selection.Id) is { } synAlias && FindDeployedUnit(synAlias) is not null),

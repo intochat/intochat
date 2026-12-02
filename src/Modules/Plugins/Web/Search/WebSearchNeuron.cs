@@ -18,8 +18,7 @@ internal sealed partial class WebSearchNeuron(
     IEnumerable<ISearchAdapter>? adapters = null,
     IEnumerable<SearchAdapterRegistration>? adapterRegistrations = null) : Neuron, IWebSearch
 {
-    [DigitalBrain.Slot(Key = IUserSettings.DefaultKey, Required = false)]
-    private partial IUserSettings? UserSettings { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>(IUserSettings.DefaultKey);
     internal const string ProviderVariable = "web.search.provider";
     internal const string SearxngUrlVariable = "web.search.searxng-url";
 
@@ -89,7 +88,7 @@ internal sealed partial class WebSearchNeuron(
 
         try
         {
-            var settings = UserSettings is { } settingsNeuron ? await settingsNeuron.Read().ConfigureAwait(true) : null;
+            var settings = await UserSettings.Read().ConfigureAwait(true);
             if (settings?.Variables is { Length: > 0 })
             {
                 foreach (var entry in settings.Variables)

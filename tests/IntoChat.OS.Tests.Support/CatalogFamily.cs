@@ -1,19 +1,14 @@
 using System.Reflection;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using IntoChat.OS.Modules.Authoring;
 using IntoChat.OS.Modules.Diagnostics;
-using IntoChat.OS.Modules.Runs;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// The catalog and the modules cut out of it whose neurons the catalog and the shell apps call (unit authoring: flow.build and
-// ino.synapses; diagnostics: creator.reads and trace.reader; runs: engineer.runs). In Wave D they share IntoChat.OS.Modules.Workspace
-// with FlutterModule under disjoint module namespaces, so RegisterCatalog registers only the catalog-family module namespaces
-// (keeping Flutter test doubles such as TestWorkspaceNeuron or fake ComputeNeuron free to register alongside it).
+// The catalog and the modules cut out of it whose neurons the catalog and the shell apps call.
 public static class CatalogFamily
 {
-    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(AuthoringModule), typeof(DiagnosticsModule), typeof(RunsModule)];
+    public static IReadOnlyList<Type> Modules { get; } = [typeof(AppsModule), typeof(DiagnosticsModule)];
 
     public static IReadOnlyList<Assembly> Assemblies { get; } = [.. Modules.Select(module => module.Assembly).Distinct()];
 

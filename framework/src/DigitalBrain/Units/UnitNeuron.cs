@@ -11,7 +11,6 @@ namespace DigitalBrain.Units;
 internal static class UnitLimits
 {
     public static readonly TimeSpan ReactionTimeout = TimeSpan.FromSeconds(5);
-    public static readonly TimeSpan SlotReactionTimeout = TimeSpan.FromSeconds(30);
     public const int MaxStateBytes = 2 * 1024 * 1024;
 
     public static void RequireFits<TState>(TState state, NeuronId id)
@@ -40,19 +39,16 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
     where TState : class, new()
 {
     private readonly ISynapseCatalogSource _catalog;
-    private readonly ISlotResolver _slots;
     private readonly string _stateAlias;
     private UnitMachine<TState>? _machine;
     private readonly HashSet<string> _warned = new(StringComparer.Ordinal);
     private SynapseCatalog? _boundTo;
     private UnitFunctions<TState>? _functions;
 
-    public UnitNeuron(ISynapseCatalogSource catalog, ISlotResolver slots)
+    public UnitNeuron(ISynapseCatalogSource catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(slots);
         _catalog = catalog;
-        _slots = slots;
         var current = catalog.Of(typeof(TState));
         _stateAlias = current.States.FirstOrDefault(s => s.Value == typeof(TState)).Key
             ?? throw new ArgumentException($"{typeof(TState).FullName} is not a [State] record of the catalog.", nameof(catalog));
@@ -307,7 +303,7 @@ internal sealed class UnitNeuron<TState> : Neuron<StoredUnit<TState>>, ISynapseR
 
         try
         {
-            var result = await function.Invoke(call, state, _slots, Id, ct).ConfigureAwait(true);
+            var result = await function.Invoke(call, state, ct).ConfigureAwait(true);
             outcome = await settle(result).ConfigureAwait(true);
         }
         catch (Exception error)

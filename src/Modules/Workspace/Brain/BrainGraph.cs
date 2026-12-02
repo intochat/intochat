@@ -1,8 +1,6 @@
-using DigitalBrain.Flows;
 using DigitalBrain.UI;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using AppGrainType = IntoChat.OS.Host.Primitives.AppGrainType;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -94,13 +92,6 @@ public static class BrainGraph
             var kind = Communities.Contains(node.Role) ? node.Role : Kernel;
             if (kind == Unit && AliasOf(node.Id) is { } installed) { units.Add(installed); }
             members.Add((node.Id, node.Label, kind, node.Subtitle, node.Status));
-        }
-        foreach (var flow in topology.Flows)
-        {
-            if (flow.Type != BuildInner.Flow || flow.Subject is not { Length: > 0 } alias || !flow.Done.Contains("author")) { continue; }
-            if (flow.Status is FlowStatus.Failed or FlowStatus.Cancelled || units.Contains(alias)) { continue; }
-            var id = DraftId(alias);
-            if (seen.Add(id)) { members.Add((id, alias, Draft, flow.Current, "building")); }
         }
         // Communities, in Communities order, sit in neighbouring latitude bands of one Fibonacci sphere.
         var placed = members

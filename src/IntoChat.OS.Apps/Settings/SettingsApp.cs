@@ -5,12 +5,12 @@ Shipped: true
 Operations: open, read, refresh-connections, save-preferences, reload-preferences, reconcile-preferences, navigate, go-back, export-brain, import-brain, set-variable, set-budget, connection-probe, connection-disconnect, device-flow-start, device-flow-complete, mcp-add, mcp-remove, app-setting, mint-friend-code, redeem-friend-code, unfriend, lookup-handle, set-friend-permission
 
 Thin declarative System Settings navigation shell for IntoChat OS (`Item #642` Wave 1A).
-Composes 5 bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettings`, `DevicesSettings`,
-`ConnectionsSettings`, `ModelsBillingSettings`, `WorkspacePrivacySettings`) with <= 5 [Slot]s each,
+Composes bounded-context AggregateScreen sub-screens (`GeneralAppearanceSettings`, `DevicesSettings`,
+`ConnectionsSettings`, `ModelsBillingSettings`, `WorkspacePrivacySettings`) wired directly via `IBrain`,
 zero mutable grain fields, and pure UI navigation state (`SettingsAppState`).
 */
 using DigitalBrain;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -27,15 +27,21 @@ namespace IntoChat.OS.Apps.Settings;
 [Neuron("app.settings")]
 [DigitalBrain.Access.OwnerSurface]
 [Screen("app.settings", Title = "Settings", Icon = "settings", Category = "System", Dock = 5)]
-public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
+public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedTo<SettingsNavArgs>, INavigatedFrom
 {
     public const string DefaultMunclyCrmUrl = SettingsRules.DefaultMunclyCrmUrl;
     public const string MunclyMcpServerName = SettingsRules.MunclyMcpServerName;
     public const string FriendGrantsVariable = SettingsRules.FriendGrantsVariable;
 
-    [Slot(Required = false)] private partial SlotCollection<IScreen> SubScreens { get; }
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IFriends? Friends
+    {
+        get
+        {
+            var type = DefaultNeuronTypeAttribute.Of(typeof(IFriends));
+            return type is not null && Context.ClassOf(type) is not null ? Brain.Get<IFriends>(FriendsDefaults.KeyPart) : null;
+        }
+    }
 
     public SettingsApp() { }
 
@@ -452,7 +458,7 @@ public sealed partial class SettingsApp : AggregateScreen<SettingsAppState>, INa
         var brain = ResolveBrainId(err => Log.LogWarning(err, "Settings brain id unavailable."))
             ?? throw new InvalidOperationException($"Settings cannot reach its '{childKey}' sub-screen without a brain.");
         var childId = new NeuronId(brain, $"settings.{childKey}", ScreenExtensions.ChildAddress(Id, childKey));
-        return SubScreens[childId].Dispatch(Sends(payload));
+        return Brain.Get<IScreen>(childId).Dispatch(Sends(payload));
     }
 
     private async Task RejectAsync(Rejected rejection)

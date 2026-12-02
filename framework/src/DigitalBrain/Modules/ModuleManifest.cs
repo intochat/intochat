@@ -53,8 +53,7 @@ public sealed record ModuleManifest(
             .OfType<CapabilityId>()
             .Distinct()
             .ToArray();
-        var requires = CapabilityRequiresOf(manifest.Slots);
-        return new ModuleManifest(provides, requires, [], [], []) { Id = id };
+        return new ModuleManifest(provides, [], [], [], []) { Id = id };
     }
 
     /// <summary>Reads the <c>[Module]</c> id and the public static <c>Manifest</c> property of a module class.</summary>
@@ -77,30 +76,8 @@ public sealed record ModuleManifest(
         }
         RejectDuplicates(manifest.Provides, $"Module '{attribute.Id}' ({moduleType.FullName}) Provides");
         RejectDuplicates(manifest.Requires, $"Module '{attribute.Id}' ({moduleType.FullName}) Requires");
-        var component = ComponentManifests.Of(moduleType) ?? ComponentManifests.Of(new ComponentId("module." + attribute.Id));
-        var requires = manifest.Requires;
-        if (component is { Slots.Length: > 0 })
-        {
-            var slotRequires = CapabilityRequiresOf(component.Slots);
-            if (slotRequires.Length > 0)
-            {
-                var merged = new List<CapabilityId>(requires);
-                var seen = new HashSet<CapabilityId>(requires);
-                foreach (var capability in slotRequires)
-                {
-                    if (seen.Add(capability)) { merged.Add(capability); }
-                }
-                requires = merged;
-            }
-        }
-        return manifest with { Id = attribute.Id, Requires = requires };
+        return manifest with { Id = attribute.Id };
     }
-
-    private static CapabilityId[] CapabilityRequiresOf(IReadOnlyList<SlotNeed> slots)
-        => [.. slots
-            .Select(static slot => slot.Contract.GetCustomAttribute<CapabilityAttribute>(inherit: false)?.Id)
-            .OfType<CapabilityId>()
-            .Distinct()];
 
     // A requirement is a need, not a grant: nothing grants access from Requires (T-05-01-02).
     internal static IReadOnlyList<CapabilityId> RejectDuplicates(IReadOnlyList<CapabilityId> ids, string where)

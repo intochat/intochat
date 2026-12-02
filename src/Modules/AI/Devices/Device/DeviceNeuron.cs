@@ -10,7 +10,7 @@ using IntoChat.OS.Modules.Devices.Link;
 namespace IntoChat.OS.Modules.Devices;
 
 [Neuron("devices.device")]
-internal sealed partial class DeviceNeuron(
+internal sealed class DeviceNeuron(
     MachineId thisMachine,
     IHardwareProbe hardware,
     IEnumerable<ILocalRuntime> runtimes,
@@ -18,12 +18,10 @@ internal sealed partial class DeviceNeuron(
     EdgeAuthority? edge = null,
     DeviceWorker? worker = null) : Neuron<DeviceState>, IDevice, IDeviceInstallReports
 {
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<IDeviceInstallReports> InstallReports { get; }
-
-    [DigitalBrain.Slot(Key = "main")]
-    private partial IModelCatalog ModelCatalog { get; }
     private const int MaxRecent = 20;
+
+    private IDeviceInstallReports SelfInstallReports => Brain.Get<IDeviceInstallReports>(Id);
+    private IModelCatalog ModelCatalog => Brain.Get<IModelCatalog>("main");
 
     private readonly ILocalRuntime[] _runtimes = LocalRuntimeSurvey.Order(runtimes);
 
@@ -50,7 +48,7 @@ internal sealed partial class DeviceNeuron(
                 ?? (await ResolveRuntimeAsync(entry.Model, cancellationToken).ConfigureAwait(true))?.Runtime;
             if (runtime is not null)
             {
-                installer.Enqueue(Id, entry.Model, runtime, InstallReports[Id]);
+                installer.Enqueue(Id, entry.Model, runtime, SelfInstallReports);
             }
         }
     }
@@ -282,11 +280,11 @@ internal sealed partial class DeviceNeuron(
                     State with { Queue = updated },
                     new InstallChanged(model, updated[existingIndex].State, updated[existingIndex].Percent)).ConfigureAwait(true);
             }
-            installer.Enqueue(Id, model, resolved.Runtime, InstallReports[Id]);
+            installer.Enqueue(Id, model, resolved.Runtime, SelfInstallReports);
             return;
         }
 
-        var activeNow = installer.Enqueue(Id, model, resolved.Runtime, InstallReports[Id]);
+        var activeNow = installer.Enqueue(Id, model, resolved.Runtime, SelfInstallReports);
         var initialState = activeNow ? InstallState.Downloading : InstallState.Queued;
         var entry = new Install(
             Model: model,

@@ -4,10 +4,7 @@ using IntoChat.OS.Modules.Hooks;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
 
-// The connection keys a webhook for one installation reaches, across every brain. A cluster-scoped singleton per installation
-// (R4-19): since 06-06d a plain neuron in the reserved system brain, "system/installation/{installationId}" (clean break under
-// SAFE-01, D-17: a connection that connects again records itself). Module plumbing: no edge names it, and the owner rule does
-// not apply to an internal contract, so a connection of any brain and the webhook ingress reach it.
+// The connection keys a webhook for one installation reaches, across every brain, plus per-brain repo-owner index.
 [NeuronAlias("github.repository-index"), DefaultNeuronType(GitHubRepositoryIndex.Type)]
 internal interface IGitHubRepositoryIndex
 {
@@ -19,10 +16,11 @@ internal interface IGitHubRepositoryIndex
 
     static string RepositoryKey(long repositoryId) => Key(-repositoryId);
 
-    // The one connection an opaque hook id belongs to (POST /hooks/github/{hook}).
+    static string RepoOwnerRelativeKey(string owner, string name)
+        => $"repo-owner/{owner.Trim().ToLowerInvariant()}/{name.Trim().ToLowerInvariant()}";
+
     static string HookKey(string hook) => GitHubHookKeys.Key(hook);
 
-    // Every connection that owns a hook, so a start or a new public URL reaches each of them.
     static string HooksKey => GitHubHookKeys.Key();
 
     const string SystemBrain = HookOwners.SystemBrain;
@@ -30,7 +28,6 @@ internal interface IGitHubRepositoryIndex
 
 internal static class GitHubHookKeys
 {
-    // The hook-owner lists, reached through the shared hooks kit; the installation and repository lists share the index type.
     public static readonly HookOwners<IGitHubRepositoryIndex> Owners = new(
         GitHubModule.ManifestName, IGitHubRepositoryIndex.HookKey, IGitHubRepositoryIndex.HooksKey,
         static index => index.Read(), static (index, key) => index.Add(key), static (index, key) => index.Remove(key));
@@ -43,7 +40,6 @@ internal static class GitHubHookKeys
 [ExportableState]
 internal sealed record GitHubRepositoryIndexState { public string[] Keys { get; init; } = []; }
 
-// The index after a change (a plain save publishes what changed).
 [DigitalBrain.Signal("github.repository-index-changed")]
 internal sealed record GitHubRepositoryIndexChanged(string[] Keys) : DigitalBrain.Signal;
 

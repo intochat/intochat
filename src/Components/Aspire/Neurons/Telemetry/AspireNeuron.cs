@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
@@ -80,14 +81,14 @@ internal static class AspireLiveTelemetry
 }
 
 [Neuron("aspire", State = "aspire")]
-internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
+internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAspireFeed
 {
     internal const string CommandKind = "aspire.command";
     private const int MaxPending = 16;
     private static readonly TimeSpan ConsoleLogTimeout = TimeSpan.FromSeconds(10);
 
-    [DigitalBrain.Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)]
-    private partial IConfirmationRequests? Confirmations { get; }
+    private IConfirmationRequests Confirmations
+        => Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey);
 
     private readonly AspireHostStore? _store;
     private readonly IAspireRuntimeBridge? _bridge;
@@ -212,7 +213,7 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
 #pragma warning disable CA1031 // a refused question is a returned value and a signal, never a throw
         try
         {
-            immediate = await (Confirmations ?? throw new InvalidOperationException("No confirmations are hosted in this runtime.")).Request(plan);
+            immediate = await Confirmations.Request(plan);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -247,7 +248,12 @@ internal sealed partial class AspireNeuron : Neuron<AspireTelemetryState>, IAspi
             return;
         }
 
-        var outcome = Confirmations is { } confirmations ? await confirmations.Outcome(resolved.PlanId) : null;
+        ConfirmationResult? outcome;
+        try { outcome = await Confirmations.Outcome(resolved.PlanId); }
+        catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
+        {
+            outcome = null;
+        }
         var rest = Without(pending.PlanId);
 
         if (outcome is not { Approved: true, Skipped: false, Approver.IsHuman: true })

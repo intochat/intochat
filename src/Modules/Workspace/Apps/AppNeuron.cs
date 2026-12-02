@@ -36,11 +36,13 @@ internal sealed partial class AppNeuron(
     IServiceProvider? services = null)
     : DigitalBrain.Neurons.Neuron<AppState>, IApp, IAppRestore
 {
-    [DigitalBrain.Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)]
-    private partial IConfirmationRequests? Confirmations { get; }
+    private IConfirmationRequests? Confirmations => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null
+        ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey)
+        : null;
 
-    [DigitalBrain.Slot(Key = "main", Required = false)]
-    private partial IConnectionRequests? ConnectionCatalog { get; }
+    private IConnectionRequests? ConnectionCatalog => Context.ClassOf("integrations.accounts") is not null
+        ? Brain.Get<IConnectionRequests>("main")
+        : null;
 
     private IServiceProvider? ServiceProvider => services;
     private static readonly AppState Cleared = new();
@@ -236,7 +238,7 @@ internal sealed partial class AppNeuron(
         return await Snapshot();
     }
 
-    public async Task<AppSnapshot> SaveSpec(string spec, Guid operationId)
+    internal async Task<AppSnapshot> SaveSpec(string spec, Guid operationId)
     {
         await RequireCreated("SaveSpec");
         ArgumentException.ThrowIfNullOrWhiteSpace(spec);
@@ -251,7 +253,7 @@ internal sealed partial class AppNeuron(
         return await Snapshot();
     }
 
-    public async Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId)
+    internal async Task<AppSnapshot> SaveManifest(AppManifest manifest, Guid operationId)
     {
         await RequireCreated("SaveManifest");
         ArgumentNullException.ThrowIfNull(manifest);
@@ -470,7 +472,7 @@ internal sealed partial class AppNeuron(
             {
                 catalogConnections = await ConnectionCatalog.ListConnections().WaitAsync(ct);
             }
-            catch (InvalidOperationException error)
+            catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException)
             {
                 (logger ?? services?.GetService<ILogger<AppNeuron>>())?.LogDebug(
                     error, "Connection catalog unavailable while validating slot bindings for app {App}.", Key);
@@ -614,9 +616,7 @@ internal sealed partial class AppNeuron(
         next.Status = AppStatus.Building;
         next.BuildAttempt = Guid.NewGuid();
         next.BuildStartedAt = clock.GetUtcNow();
-        // The build flow's id is known before the flow starts, so its FlowDone, however early, is this attempt's.
-        next.BuildFlowId = new DigitalBrain.NeuronId(Id.Brain, Flows.BuildInner.Flow, BuildFlowKey(next.BuildAttempt)).ToString();
-        await Context.Wires.EnsureBrainWide(typeof(DigitalBrain.Flows.FlowDone));
+        next.BuildFlowId = BuildFlowKey(next.BuildAttempt);
         next.Activity = string.IsNullOrWhiteSpace(instruction) ? ["build started"] : ["build started: " + instruction.Trim()];
         await Persist(next);
         return await Snapshot();
@@ -648,9 +648,9 @@ internal sealed partial class AppNeuron(
     internal string BuildFlowKey(Guid attempt) => $"{Name()}-{attempt:N}";
 
 
-    public Task<string?> BuildFlow() => Task.FromResult(State.BuildFlowId);
+    internal Task<string?> BuildFlow() => Task.FromResult(State.BuildFlowId);
 
-    public async Task Progress(string state, string detail)
+    internal async Task Progress(string state, string detail)
     {
         // A background writer may report after deletion; activity must not recreate its app record.
         if (State.Manifest is null) { return; }

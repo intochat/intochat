@@ -179,19 +179,6 @@ public sealed class ArtCraftStudioServingFacts : IDisposable
         Assert.Contains("is not bundled on this server yet", page, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheImageBundlesExactlyTheCatalogsWebReleases()
-    {
-        var kernel = IntoChat.OS.Aspire.Hosting.Tests.Unit.DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel");
-        var dockerfile = File.ReadAllText(Path.Combine(Path.GetDirectoryName(kernel)!, "Dockerfile"));
-        var bundled = Regex.Matches(dockerfile, "\"(?<app>[a-z]+craft):(?<version>[0-9.]+)\"")
-            .Select(static m => (m.Groups["app"].Value, m.Groups["version"].Value)).Order().ToArray();
-        var released = ArtCraftCatalog.All.Where(static d => d.WebReleaseVersion is not null)
-            .Select(static d => (d.Id, d.WebReleaseVersion!)).Order().ToArray();
-
-        Assert.Equal(released, bundled);
-    }
-
     private async Task<(int Status, IHeaderDictionary Headers, string Body)> Get(string asset, string? acceptEncoding = null)
     {
         var context = Context();

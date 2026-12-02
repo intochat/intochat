@@ -84,7 +84,6 @@ public sealed class OsAppsMixStyleFacts
             new CreatorWorkspaceState(),
             new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
             [],
-            [],
             Inspection.None).Root;
         AssertStructuredMixStyles("Creator", creatorNode, expectedMinStyles: 2);
 
@@ -115,15 +114,6 @@ public sealed class OsAppsMixStyleFacts
         var filesScreen = FilesScreen.Compose(filesApp.Snapshot, 1440, previewOpen: true, viewMode: "list");
         var filesWire = AssertStructuredMixStyles("Files", filesScreen.Main, expectedMinStyles: 4);
         Assert.DoesNotContain("\"mono\":true", filesWire, StringComparison.OrdinalIgnoreCase);
-
-        // Verify shipped interactive units author fluent Mix.Style() without legacy string styles
-        foreach (var alias in new[] { "helloworld", "fx.rates.monitor", "organizer.work.notes", "triage.github.issues", "watch.x.elonmusk" })
-        {
-            var files = IntoChat.OS.Apps.ShippedUnits.Files(alias);
-            var csSource = string.Join("\n", files.Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Value));
-            Assert.Contains("Mix.Style()", csSource, StringComparison.Ordinal);
-            Assert.DoesNotContain("Style = \"", csSource, StringComparison.Ordinal);
-        }
     }
 
     private static string AssertStructuredMixStyles(string appName, Node root, int expectedMinStyles)
@@ -240,7 +230,6 @@ public sealed class OsAppsMixStyleFacts
             CreatorView.Render(
                 new CreatorWorkspaceState(),
                 new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
-                [],
                 [],
                 Inspection.None).Root,
             expectedMinStyles: 8);

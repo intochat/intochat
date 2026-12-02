@@ -32,8 +32,7 @@ public sealed class AppRulesFacts
         var names = rules.Select(t => CreateDefault(t).Name).ToArray();
         Assert.All(names, n => Assert.StartsWith("apps.", n, StringComparison.Ordinal));
         Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
-        // 26 app rules and the 13 Engineer gate rules (Flows/Rules/EngineerGates.cs).
-        Assert.Equal(39, rules.Length);
+        Assert.Equal(20, rules.Length);
     }
 
     [Fact]

@@ -107,17 +107,6 @@ public static partial class OperatingSystemModules
         return baseModules.Any(module => module.Type == windows.Type) ? baseModules : [.. baseModules, windows];
     }
 
-    // P6 privileged modules exempt from same-brain slot binding audit warnings while carrying host/silo plumbing.
-    private static readonly HashSet<string> PrivilegedBindingComponents = new(StringComparer.Ordinal)
-    {
-        "IntoChat.OS.Modules.AI",
-        "IntoChat.OS.Modules.Identity",
-        "IntoChat.OS.Modules.Infrastructure",
-        "IntoChat.OS.Modules.Plugins",
-        "IntoChat.OS.Modules.Roslyn",
-        "IntoChat.OS.Modules.Workspace",
-    };
-
     // Composes the given modules (the portable composition by default) and the OS apps.
     public static IntoChatOSServerBuilder AddOperatingSystem(this IntoChatOSServerBuilder server, IReadOnlyList<OsModule>? modules = null)
     {
@@ -130,22 +119,6 @@ public static partial class OperatingSystemModules
             services.AddSingleton<IntoChat.OS.Modules.Microsoft.Azure.IPulumiEngine>(new Install.KernelPulumiEngine(selected));
             services.AddMeteredHttpPipelines(selected);
             services.AddOperatingSystemApps();
-            services.TryAddSingleton(sp =>
-            {
-                var logger = sp.GetService<ILoggerFactory>()?.CreateLogger("IntoChat.OS.Kernel.BindingGate");
-                return new BindingGateOptions
-                {
-                    Mode = BindingEnforcementMode.Audit,
-                    PrivilegedComponents = PrivilegedBindingComponents,
-                    OnMissingBinding = logger is null
-                        ? null
-                        : ev => logger.LogWarning(
-                            "binding.missing: component={Component} target={Target} op={Operation}",
-                            ev.Component.Value,
-                            ev.Target,
-                            ev.Operation),
-                };
-            });
         });
         return server;
     }

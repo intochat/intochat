@@ -409,7 +409,7 @@ public sealed class FileSharesDoorFacts
         {
             var journal = runtime.Services.GetRequiredService<IBrainJournalWriter>();
             await journal.Claim(brain, Ct);
-            var state = new ConversationState
+            var state = new IntoChat.OS.Modules.AI.Conversations.ConversationState
             {
                 Revision = 1,
                 Participants = [new Participant.Human(new AccountId(brain))],
@@ -566,7 +566,6 @@ public sealed class FileSharesDoorFacts
             services.TryAddSingleton<DigitalBrain.Capabilities.Connections.Sealing.IBrainSecretSealer, DigitalBrain.Identity.Local.Vault.LocalSecretSealer>();
             services.TryAddSingleton<ISecretRedactor, NoSecrets>();
             AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
-            IntoChat.OS.Modules.Authoring.AuthoringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
             services.AddJournalPayloads(typeof(IApp).Assembly);
             services.AddJournalPayloads(typeof(AppsModule).Assembly);
             services.AddJournalPayloads(typeof(AIModule).Assembly);

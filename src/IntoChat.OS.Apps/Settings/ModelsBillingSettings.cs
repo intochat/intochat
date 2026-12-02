@@ -1,7 +1,11 @@
+/*
+# ModelsBillingSettings
+Sub-screen for model role selection, AI provider credentials, and compute budget controls under System Settings.
+*/
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -80,13 +84,18 @@ public sealed record ModelsBillingSettingsState(
 // The owner sets what this PC lends the brain from here too (Run code on this PC): the device link admits only the owner present,
 // so this screen is an owner surface and calls the link itself, as the devices screen does.
 [DigitalBrain.Access.OwnerSurface]
-public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillingSettingsState>
+public sealed class ModelsBillingSettings : AggregateScreen<ModelsBillingSettingsState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "main", Required = false)] private partial IModelCatalog? ModelCatalog { get; }
-    [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
-    [Slot(Required = false)] private partial SlotCollection<IDevice> Devices { get; }
-    [Slot(Key = "device-link", Required = false)] private partial IntoChat.OS.Modules.Devices.Link.IDeviceLink? DeviceLink { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IModelCatalog? ModelCatalog => OptionalNeuron<IModelCatalog>("main");
+    private ICompute? Compute => OptionalNeuron<ICompute>("compute");
+    private IntoChat.OS.Modules.Devices.Link.IDeviceLink? DeviceLink => OptionalNeuron<IntoChat.OS.Modules.Devices.Link.IDeviceLink>("device-link");
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     private MachineId? ThisMachine { get; }
     public ISecretVaultPort? SecretVaultPort { get; }
@@ -347,7 +356,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
 
         try
         {
-            var device = Devices[new NeuronId(brain, "devices.device", $"devices/{machine.Value}")];
+            var device = Brain.Get<IDevice>(new NeuronId(brain, "devices.device", $"devices/{machine.Value}"));
             await device.Install(modelId);
             var snapshot = await device.Read();
             var info = await TryReadModelCatalogAsync(State.DefaultModel);
@@ -425,7 +434,7 @@ public sealed partial class ModelsBillingSettings : AggregateScreen<ModelsBillin
         DeviceView? deviceView = null;
         if (ThisMachine is { Value.Length: > 0 } machine)
         {
-            try { deviceView = await Devices[new NeuronId(brain, "devices.device", $"devices/{machine.Value}")].Read(); }
+            try { deviceView = await Brain.Get<IDevice>(new NeuronId(brain, "devices.device", $"devices/{machine.Value}")).Read(); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IDevice.Read failed."); }
         }
 

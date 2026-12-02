@@ -240,7 +240,7 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         // 9. Brain neuron state now reports Persistent(username) and session reports isEphemeral = false.
         var brainState = await edge.AsKernel(
             new BrainId(ephemeralBrainId),
-            () => proxies.Get<IBrain>(IBrain.Key(ephemeralBrainId)).Read());
+            () => proxies.Get<DigitalBrain.Brains.IBrain>(DigitalBrain.Brains.IBrain.Key(ephemeralBrainId)).Read());
         var persistent = Assert.IsType<BrainResidency.Persistent>(brainState.Residency);
         Assert.Equal(username, persistent.OwnerPrincipalId);
 

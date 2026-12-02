@@ -698,4 +698,28 @@ public static partial class OfflineUnitSynthesizer
         AppSetting[]? Settings = null,
         AppSlot[]? Slots = null,
         IntoChat.OS.Modules.Flutter.ViewRef? Entry = null);
+
+    public sealed record AuthoredUnit(
+        string Alias,
+        string Title,
+        string Spec,
+        IReadOnlyDictionary<string, string> State,
+        IReadOnlyList<AuthoredSignal> Signals,
+        UnitNeeds Needs,
+        IReadOnlyList<Scenario> Scenarios);
+
+    public sealed record AuthoredSignal(
+        string Alias,
+        IReadOnlyDictionary<string, string> Fields);
+
+    public sealed record UnitNeeds(
+        string[] Slots,
+        string? Schedule,
+        bool HasView);
+
+    public sealed record Scenario(
+        string Name,
+        JsonElement World,
+        IReadOnlyList<string> Steps,
+        IReadOnlyList<string> Expect);
 }

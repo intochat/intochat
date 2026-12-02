@@ -101,8 +101,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
                     typeof(AppsModule),
                     typeof(IntoChat.OS.Apps.ShippedShellAppsModule),
                     typeof(IntoChat.OS.Modules.UI.UiModule),
-                    typeof(IntoChat.OS.Modules.Runs.RunsModule),
-                    typeof(IntoChat.OS.Modules.Authoring.AuthoringModule),
                     typeof(IntoChat.OS.Modules.Diagnostics.DiagnosticsModule),
                     typeof(AuthorityPlainNeurons),
                     typeof(AIModule),
@@ -201,13 +199,8 @@ public sealed class ProductHostFixture : IAsyncLifetime
             RegisterProxy<IAspire>("default");
             RegisterProxy<IMemory>("memory");
             RegisterProxy<IMemory>("default");
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoMessengerStore>(IntoChat.OS.Apps.Ino.InoMessengerStore.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoModelRuntime>(IntoChat.OS.Apps.Ino.InoModelRuntime.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoSpecialistsSquads>(IntoChat.OS.Apps.Ino.InoSpecialistsSquads.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoPrPreviewDrawer>(IntoChat.OS.Apps.Ino.InoPrPreviewDrawer.DefaultKey, hosted: true, viaInoScreen: true);
-            RegisterProxy<IntoChat.OS.Apps.Ino.Contracts.IInoWorkspaceTools>(IntoChat.OS.Apps.Ino.InoWorkspaceTools.DefaultKey, hosted: true, viaInoScreen: true);
 
-            // Settings composes five bounded sub-screens as its children; each is a real neuron on the silo.
+            // Settings composes bounded sub-screens as its children; each is a real neuron on the silo.
             if (app is IntoChat.OS.Apps.Settings.SettingsApp)
             {
                 foreach (var (type, key) in SettingsSubScreens)
@@ -217,8 +210,6 @@ public sealed class ProductHostFixture : IAsyncLifetime
                 }
             }
 
-            var component = DigitalBrain.Components.ComponentRegistry.Of(typeof(TApp)) ?? new DigitalBrain.Components.ComponentId(neuronType);
-            context.Bindings = DigitalBrain.Components.Slots.Resolve(brainId, component, DigitalBrain.Components.ComponentManifests.SlotsOf(typeof(TApp)), installed: null);
             NeuronAttachment.Attach(neuron, context);
             NeuronAttachment.Activate(neuron, CancellationToken.None).GetAwaiter().GetResult();
         }

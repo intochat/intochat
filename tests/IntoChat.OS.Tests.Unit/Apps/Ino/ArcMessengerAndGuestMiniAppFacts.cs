@@ -289,45 +289,6 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
     }
 
     [Fact]
-    public async Task RoomInoExecutesRoomSafeActToolOnPinnedChecklistAndBlocksPrivateTools()
-    {
-        var toolDriver = new ScriptedRoomToolChatClient();
-        var services = new ServiceCollection()
-            .AddSingleton<IChatClient>(toolDriver)
-            .AddSingleton<IntoChat.OS.Modules.AI.IAiCredentials>(new NoProviders())
-            .AddSingleton<ModelCatalog>();
-        services.AddOptions<IntoChat.OS.Modules.AI.AIOptions>();
-        var sp = services.BuildServiceProvider();
-        await using var os = TestOS.Local(o => o.Services = sp)
-            .RegisterCatalog()
-            .Register<RoomChecklistApp>()
-            .Register(typeof(UiModule).Assembly)
-            .Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
-
-        var roomId = new NeuronId(AliceBrain, IConversation.Type, "conversations/room-tools");
-        var checklistId = new NeuronId(AliceBrain, "room.checklist", "default");
-
-        using (TestEdge.Authority.Enter(TestEdge.Authority.Person("alice", "alice", AliceBrain)))
-        {
-            var room = os.Get<IConversation>(roomId);
-            await room.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Trip Planning");
-            await room.Pin("room.checklist", "default");
-
-            await room.Say("@Ino please add Pack passports to our checklist");
-            await os.Idle();
-
-            var view = await os.Get<IScreen>(checklistId).Read();
-            var viewJson = JsonSerializer.Serialize(view);
-            Assert.Contains("Pack passports", viewJson, StringComparison.Ordinal);
-
-            // A tool outside the room-safe set is not offered and its call is refused; a screen that is not pinned is refused too.
-            Assert.All(toolDriver.OfferedTools, names => Assert.Equal([SharedRoomAgentPolicy.RoomListPinnedAppsToolName, SharedRoomAgentPolicy.RoomActToolName], names));
-            Assert.Contains(toolDriver.ObservedToolResults, r => r.Contains("tool_unavailable", StringComparison.Ordinal));
-            Assert.Contains(toolDriver.ObservedToolResults, r => r.Contains("not pinned in this room", StringComparison.Ordinal));
-        }
-    }
-
-    [Fact]
     public async Task NotificationsInboxAndUnreadCountIncrementOnInviteAndChangeThenClearOnMarkRead()
     {
         var sp = new ServiceCollection()
@@ -644,64 +605,6 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         public bool IsHosted(string neuronType) => map.ContainsKey(neuronType);
         public bool IsContractHosted(string contractFullName) => true;
         public bool TryGetNeuronClass(string neuronType, out Type? neuronClass) => map.TryGetValue(neuronType, out neuronClass);
-    }
-
-    private sealed class NoProviders : IntoChat.OS.Modules.AI.IAiCredentials
-    {
-        public Task<DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot> StatusOf(string integrationId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new DigitalBrain.Capabilities.Connections.Integrations.IntegrationSnapshot { IntegrationId = integrationId, Status = DigitalBrain.Capabilities.Connections.Integrations.IntegrationStatus.Unconfigured });
-        public Task<long> GenerationOf(string integrationId, CancellationToken cancellationToken = default) => Task.FromResult(0L);
-        public Task<DigitalBrain.Capabilities.Connections.Integrations.ReleasedIntegration> MaterializeAsync(string integrationId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string> ReleaseSecretAsync(string integrationId, string field, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string?> BrainKey(string brainId, AiProvider provider, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
-    }
-
-    private sealed class ScriptedRoomToolChatClient : IChatClient
-    {
-        private int _step;
-        public List<string> ObservedToolResults { get; } = [];
-        public List<string[]> OfferedTools { get; } = [];
-
-        public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        {
-            OfferedTools.Add([.. (options?.Tools ?? []).Select(static t => t.Name)]);
-            foreach (var result in messages.Where(static m => m.Role == ChatRole.Tool).SelectMany(static m => m.Contents.OfType<FunctionResultContent>()))
-            {
-                ObservedToolResults.Add(JsonSerializer.Serialize(result.Result));
-            }
-
-            if (_step++ == 0)
-            {
-                return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant,
-                [
-                    new FunctionCallContent("c1", SharedRoomAgentPolicy.RoomActToolName, new Dictionary<string, object?>
-                    {
-                        ["screenType"] = "room.checklist",
-                        ["screenKey"] = "default",
-                        ["signal"] = "room-checklist.add",
-                        ["args"] = new Dictionary<string, object?> { ["label"] = "Pack passports" },
-                    }),
-                    new FunctionCallContent("c2", "memory_recall", new Dictionary<string, object?> { ["query"] = "secrets" }),
-                    new FunctionCallContent("c3", SharedRoomAgentPolicy.RoomActToolName, new Dictionary<string, object?>
-                    {
-                        ["screenType"] = "app.files",
-                        ["screenKey"] = "default",
-                        ["signal"] = "files.read",
-                    }),
-                ])));
-            }
-
-            return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Added 'Pack passports' to the shared checklist!")));
-        }
-
-        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
-        {
-            var response = await GetResponseAsync(messages, options, cancellationToken);
-            foreach (var update in response.ToChatResponseUpdates()) { yield return update; }
-        }
-
-        public object? GetService(Type serviceType, object? serviceKey = null) => null;
-        public void Dispose() { }
     }
 
     private sealed class StubPosts(SocialPost[] posts, long nextCursor) : IPosts

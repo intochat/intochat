@@ -20,10 +20,9 @@ internal readonly record struct UnitCall(Signal? Signal, string? TraceId, string
 
 internal sealed class BoundFunction
 {
-    private enum Take { State, Signal, Envelope, Cancellation, Slot, Answer }
+    private enum Take { State, Signal, Envelope, Cancellation, Answer }
 
     private readonly Take[] _takes;
-    private readonly SlotDescriptor?[] _slots;
     private readonly Type? _awaited;
     private readonly TimeSpan _budget;
     private readonly int _answerIndex = -1;
@@ -34,14 +33,11 @@ internal sealed class BoundFunction
         ArgumentNullException.ThrowIfNull(shape);
         Shape = shape;
         var parameters = shape.Function.GetParameters();
-        _slots = new SlotDescriptor?[parameters.Length];
-        foreach (var slot in shape.Slots) { _slots[slot.ParameterIndex] = slot; }
         _takes = new Take[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {
             var p = parameters[i];
-            if (_slots[i] is not null) { _takes[i] = Take.Slot; }
-            else if (p.ParameterType == typeof(Answer)) { _takes[i] = Take.Answer; _answerIndex = i; }
+            if (p.ParameterType == typeof(Answer)) { _takes[i] = Take.Answer; _answerIndex = i; }
             else if (p.ParameterType == shape.State) { _takes[i] = Take.State; _stateIndex = i; }
             else if (p.ParameterType == typeof(CancellationToken)) { _takes[i] = Take.Cancellation; }
             else if (p.ParameterType == typeof(SignalEnvelope)) { _takes[i] = Take.Envelope; }
@@ -51,13 +47,13 @@ internal sealed class BoundFunction
 
         var returned = shape.Function.ReturnType;
         _awaited = returned.IsGenericType && typeof(Task).IsAssignableFrom(returned) ? returned.GetGenericArguments()[0] : null;
-        _budget = shape.Slots.Any(s => !s.Deferred) ? UnitLimits.SlotReactionTimeout : UnitLimits.ReactionTimeout;
+        _budget = UnitLimits.ReactionTimeout;
     }
 
     public SynapseDescriptor Shape { get; }
     public string Name => Shape.Name;
 
-    public async Task<object?> Invoke(UnitCall call, object state, ISlotResolver slots, NeuronId unit, CancellationToken ct)
+    public async Task<object?> Invoke(UnitCall call, object state, CancellationToken ct)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(_budget);
@@ -72,9 +68,6 @@ internal sealed class BoundFunction
                 Take.Signal => call.Signal,
                 Take.Envelope => call.Envelope,
                 Take.Cancellation => token,
-                Take.Slot => _slots[i]!.Deferred
-                    ? Activator.CreateInstance(typeof(Asks<>).MakeGenericType(_slots[i]!.Contract), _slots[i]!.Name)
-                    : await slots.Resolve(unit, _slots[i]!, token).ConfigureAwait(true),
                 _ => null
             };
         }

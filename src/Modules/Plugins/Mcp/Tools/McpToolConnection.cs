@@ -35,7 +35,7 @@ internal sealed record McpToolConnectionState : ConnectionState
 // Plain configuration (URL, title, header name/prefix, AllowedTools, ConfirmationMode) lives in state;
 // the optional secret token stays sealed inside ConnectionNeuron's vault and never leaves UseCredentialAsync.
 [Neuron(IMcpToolConnection.TypeName, State = "mcp.tool")]
-internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection
+internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection
 {
     private sealed record PendingConfirmation(string SessionKey, string Tool, McpConfirmationMode Mode);
 
@@ -45,11 +45,13 @@ internal sealed partial class McpToolConnection : ConnectionNeuron<McpToolConnec
     private readonly HashSet<(string SessionKey, string Tool)> _approvedSingleCalls = [];
     private readonly Dictionary<string, PendingConfirmation> _pendingByPlanId = new(StringComparer.Ordinal);
 
-    [Slot(Key = "default", Required = false)]
-    private partial IPolicies? Policies { get; }
+    private IPolicies? Policies
+        => Context.ClassOf("policies") is not null ? Brain.Get<IPolicies>("default") : null;
 
-    [Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)]
-    private partial IConfirmationRequests? Confirmations { get; }
+    private IConfirmationRequests? Confirmations
+        => Context.ClassOf(IConfirmationRequests.Of(Id.Brain).Type) is not null
+            ? Brain.Get<IConfirmationRequests>(IConfirmations.ConfirmationsNeuronKey)
+            : null;
 
     public McpToolConnection() : this(null, null) { }
 

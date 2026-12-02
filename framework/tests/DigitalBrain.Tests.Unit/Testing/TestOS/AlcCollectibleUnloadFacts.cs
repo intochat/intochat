@@ -98,9 +98,8 @@ public sealed class AlcCollectibleUnloadFacts
         var stateType = handle.Catalog.States["alc.week"];
         var neuronType = typeof(UnitNeuron<>).MakeGenericType(stateType);
         var catalogSource = new SynapseCatalogSource(SynapseCatalog.Scan(), loader);
-        var slotResolver = new UnboundSlotResolver();
 
-        var neuron = (Neuron)Activator.CreateInstance(neuronType, catalogSource, slotResolver)!;
+        var neuron = (Neuron)Activator.CreateInstance(neuronType, catalogSource)!;
 
         var neuronId = new NeuronId(new BrainId("alice"), "alc.week", "default");
         var context = new FakeNeuronContext(neuronId);

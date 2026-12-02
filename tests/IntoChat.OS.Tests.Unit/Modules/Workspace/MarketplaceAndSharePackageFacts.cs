@@ -9,6 +9,32 @@ public sealed class MarketplaceAndSharePackageFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static AppPackage SampleEmailNotifierPackage() => new(
+        "email-notifier",
+        "1.0.0",
+        "Email Notifier",
+        "Notifies on matching emails",
+        "mail",
+        "Automation",
+        "alice",
+        [new AppSourceFile("EmailNotifierApp.cs", "// Email notifier")],
+        new AppPackageNeeds([], ["mail.received"], [], []),
+        "{}",
+        "sha256:email-notifier");
+
+    private static AppPackage SampleDownloadsInvoicesPackage() => new(
+        "downloads-invoices",
+        "1.0.0",
+        "Downloads Invoices",
+        "Processes invoices",
+        "folder",
+        "Automation",
+        "alice",
+        [new AppSourceFile("DownloadsInvoicesApp.cs", "// Downloads invoices")],
+        new AppPackageNeeds([new AppSlotSpec("downloads", "IntoChat.Sdk.IFolder", true, "Downloads")], ["invoice.found"], [], []),
+        "{}",
+        "sha256:downloads-invoices");
+
     [Fact]
     public async Task DurableMarketplaceNeuronStoresListsReadsAndRemovesPackageListings()
     {
@@ -20,7 +46,7 @@ public sealed class MarketplaceAndSharePackageFacts
         var initial = await marketplace.List();
         Assert.Empty(initial);
 
-        var package = ShippedPackages.Find("email-notifier")!;
+        var package = SampleEmailNotifierPackage();
         var listing = package.ToMarketplaceListing(new AppSource.Brain("alice", "alice")) with
         {
             Publisher = "alice",
@@ -46,7 +72,7 @@ public sealed class MarketplaceAndSharePackageFacts
     [Fact]
     public void AppPackageRoundtripsThroughAppBundleAndProfilePostFork()
     {
-        var original = ShippedPackages.Find("downloads-invoices")!;
+        var original = SampleDownloadsInvoicesPackage();
         var bundle = original.ToAppBundle();
 
         Assert.True(bundle.Files.ContainsKey(AppPackageExtensions.PackageManifestFile));
@@ -76,7 +102,7 @@ public sealed class MarketplaceAndSharePackageFacts
         await using var os = TestOS.Local().RegisterCatalog();
         var posts = os.Get<IntoChat.OS.Modules.Apps.Social.IPosts>(new NeuronId(new BrainId("alice"), "social.posts", IntoChat.OS.Modules.Apps.Social.IPosts.DefaultKey));
 
-        var package = ShippedPackages.Find("email-notifier")!;
+        var package = SampleEmailNotifierPackage();
         var bundle = package.ToAppBundle();
         var files = bundle.Files.OrderBy(static file => file.Key, StringComparer.Ordinal).Select(static file => new IntoChat.OS.Modules.Apps.Social.SharedSourceFile(file.Key, file.Value)).ToArray();
         await posts.Publish(new IntoChat.OS.Modules.Apps.Social.PostDraft(

@@ -6,12 +6,10 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Authoring;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Diagnostics;
 using IntoChat.OS.Modules.Flutter;
 using IntoChat.OS.Modules.Identity;
-using IntoChat.OS.Modules.Runs;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Modules.UI.Controls;
 
@@ -74,9 +72,7 @@ public sealed class WaveDBoundedContextFacts
         Assert.Contains(typeof(AIModule), moduleTypes);
         Assert.Contains(typeof(DevicesModule), moduleTypes);
         Assert.Contains(typeof(AppsModule), moduleTypes);
-        Assert.Contains(typeof(AuthoringModule), moduleTypes);
         Assert.Contains(typeof(DiagnosticsModule), moduleTypes);
-        Assert.Contains(typeof(RunsModule), moduleTypes);
         Assert.Contains(typeof(FlutterModule), moduleTypes);
         Assert.Contains(typeof(UiModule), moduleTypes);
 
@@ -84,9 +80,7 @@ public sealed class WaveDBoundedContextFacts
         Assert.Equal("IntoChat.OS.Modules.AI", typeof(AIModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.AI", typeof(DevicesModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AppsModule).Assembly.GetName().Name);
-        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AuthoringModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(DiagnosticsModule).Assembly.GetName().Name);
-        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(RunsModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(FlutterModule).Assembly.GetName().Name);
 
         // Every multi-namespace bounded context assembly under src/Modules/ must have strictly disjoint [Module] namespace prefixes
@@ -240,8 +234,6 @@ public sealed class WaveDBoundedContextFacts
             ("IntoChat.OS.Modules.Workspace", "ThreadDirectoryNeuron", "chat-index"),
             ("IntoChat.OS.Modules.Workspace", "DebuggerReadsNeuron", "creator.reads"),
             ("IntoChat.OS.Modules.Workspace", "TraceReaderNeuron", "trace.reader"),
-            ("IntoChat.OS.Modules.Workspace", "EngineerRunsNeuron", "engineer.runs"),
-            ("IntoChat.OS.Modules.Workspace", "SelfImprovementLoop", "loop.self-improvement"),
 
             // UI Bounded Context (all 15 server-side UI widget Orleans grains preserved intact)
             ("IntoChat.OS.Modules.UI", "ButtonNeuron", "control.button"),

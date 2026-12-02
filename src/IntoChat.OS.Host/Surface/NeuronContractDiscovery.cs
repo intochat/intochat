@@ -15,17 +15,6 @@ public sealed class NeuronContractAttribute(string? alias = null) : Attribute
     public string? Alias { get; } = alias;
 }
 
-/// <summary>
-/// Marks a Neuron contract interface or method as requiring explicit Person confirmation
-/// before automated Plane 1 orchestration code may invoke it.
-/// </summary>
-[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Method, Inherited = false)]
-public sealed class PersonOnlyAttribute(string? reason = null) : Attribute
-{
-    /// <summary>Optional human-readable explanation surfaced in the confirmation prompt.</summary>
-    public string? Reason { get; } = reason;
-}
-
 /// <summary>One public method discovered on a typed Neuron contract.</summary>
 public sealed record DiscoveredContractMethod(
     string Name,

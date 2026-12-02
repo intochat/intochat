@@ -1,21 +1,15 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Flows;
 using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.CustomerResearcher;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Apps.Settings;
-using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.OS.Apps.Tests.Unit;
 
-// The Apps assembly is AOT-compatible: its JSON goes through source-generated contexts and JSON nodes instead of reflection over
-// anonymous types. Each fact writes the same value the reflection way it used to be written and proves the text is unchanged.
 public sealed class AppsJsonParityFacts
 {
     private const string Tricky = "Ana's \"plan\" <b>&</b> é — ✓\n";
@@ -109,36 +103,11 @@ public sealed class AppsJsonParityFacts
     }
 
     [Fact]
-    public void Code_orchestration_view_round_trips_through_the_ino_context()
-    {
-        var view = new CodeOrchestrationView("flow-1", "Build " + Tricky, FlowStatus.Completed, "return 1;", ["IWeb"],
-            new CodeOrchestrationResult("ok", "Done", [new("report.md", "markdown", "# Hi")], [new("tokens", 12.5, "k")]), null, "plan-1", LiveViewPath: "/live");
-        var json = JsonSerializer.Serialize(view, JsonSerializerOptions.Web);
-
-        Assert.Equal(json, JsonSerializer.Serialize(view, InoJson.Default.CodeOrchestrationView));
-        var read = JsonSerializer.Deserialize(json, InoJson.Default.CodeOrchestrationView);
-        Assert.Equal(json, JsonSerializer.Serialize(read, JsonSerializerOptions.Web));
-        Assert.Equal("done", InoCards.FromCodeOrchestrationResult(json)?.Status);
-    }
-
-    [Fact]
     public void Connection_payloads_keep_their_json()
     {
         var payload = new Dictionary<string, string>(StringComparer.Ordinal) { ["auth_kind"] = "pat", ["repository"] = "owner/repo", ["webhookSecret"] = Tricky };
 
         Assert.Equal(JsonSerializer.Serialize(payload), JsonSerializer.Serialize(payload, SettingsJson.Default.DictionaryStringString));
-    }
-
-    [Theory]
-    [InlineData("Acme")]
-    [InlineData(Tricky)]
-    public void Customer_cells_keep_their_json(string value)
-    {
-        var cell = JsonSerializer.Serialize(value, CustomerResearcherJson.Default.String);
-
-        Assert.Equal(JsonSerializer.Serialize(value), cell);
-        Assert.Equal(value, JsonSerializer.Deserialize(cell, CustomerResearcherJson.Default.String));
-        Assert.Equal(86.4, JsonSerializer.Deserialize("86.4", CustomerResearcherJson.Default.Double));
     }
 
     [Fact]

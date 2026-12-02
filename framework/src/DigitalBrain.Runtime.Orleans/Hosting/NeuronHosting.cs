@@ -47,12 +47,16 @@ internal static class NeuronHosting
             services.GetService<HostedCaller>()?.Id,
             Access.OrleansCallerAmbient.Instance, asKernel: false,
             services.GetService<NeuronStreamAuthorizer>() is { } gate ? (target, call) => gate.Authorize(services, target, call) : null,
-            transport: services.GetService<IBrainTransport>());
+            transport: services.GetService<IBrainTransport>(),
+            activityTap: services.GetService<DigitalBrain.Kernel.IBrainActivityTap>(),
+            time: services.GetService<TimeProvider>());
 
     /// <summary>A typed proxy executing under kernel authority in the target's brain.</summary>
     internal static T AsKernel<T>(IServiceProvider services, NeuronId id) where T : class
         => NeuronProxy.Create<T>(id, new OrleansInvocationSink(services.GetRequiredService<IGrainFactory>(), services.GetService<NeuronTypeRegistry>(),
-            caller: null, Access.OrleansCallerAmbient.Instance, asKernel: true));
+            caller: null, Access.OrleansCallerAmbient.Instance, asKernel: true,
+            activityTap: services.GetService<DigitalBrain.Kernel.IBrainActivityTap>(),
+            time: services.GetService<TimeProvider>()));
 
     internal sealed record HostedAssembly(Assembly Assembly);
 

@@ -53,12 +53,11 @@ public sealed partial class InoApp
             return;
         }
 
-        var settings = await ReadOptionalAsync<UserSettingsState?>("settings-read", null, ModelRuntime.ReadSettingsAsync)
-            ?? new UserSettingsState();
+        var settings = await ReadSettingsAsync() ?? new UserSettingsState();
         var runtime = await ReadRuntimeViewSafeAsync();
-        var resolved = await ModelRuntime.ResolveModelForSettingsAsync(settings);
+        var resolved = await ResolveModelForSettingsAsync(settings);
 
-        var outcome = await Specialists.CreateAndSeatSquadAsync(plan, settings, resolved.EffectiveModel);
+        var outcome = await CreateAndSeatSquadAsync(plan, settings, resolved.EffectiveModel);
         if (!outcome.Succeeded || string.IsNullOrWhiteSpace(outcome.ConversationId))
         {
             var error = outcome.ErrorMessage ?? "Could not create Squad Room.";
@@ -68,7 +67,7 @@ public sealed partial class InoApp
         }
 
         var conversationId = outcome.ConversationId;
-        await Messenger.RegisterSquadSessionAsync(conversationId, plan.Title);
+        await RegisterSquadSessionAsync(conversationId, plan.Title);
         await FollowConversationAsync(conversationId);
         var recents = await ReadRecentsOrKeepAsync(State.RecentConversations);
         var nextState = ApplyRuntimeView(InoModel.SwitchConversation(State, conversationId, recents) with
@@ -114,7 +113,7 @@ public sealed partial class InoApp
             return;
         }
 
-        var createdId = await Specialists.CreateSquadTaskAsync(
+        var createdId = await CreateSquadTaskAsync(
             State.ConversationId,
             request.Title.Trim(),
             request.Description?.Trim() ?? string.Empty,
@@ -190,7 +189,7 @@ public sealed partial class InoApp
     {
         if (moved is null || SignalChild != InoSquads.KanbanKey) { return; }
         if (InoSquads.TryTaskStatusForColumn(moved.ColumnId) is not { } targetStatus) { return; }
-        await Specialists.TransitionTaskAsync(moved.CardId, targetStatus);
+        await TransitionTaskAsync(moved.CardId, targetStatus);
         await RefreshTasksAsync();
     }
 
@@ -204,7 +203,7 @@ public sealed partial class InoApp
     public async Task OnSquadCheckToggled(Toggled? toggled)
     {
         if (toggled is null || !InoSquads.TryTaskIdFromCheckKey(SignalChild, out var taskId)) { return; }
-        await Specialists.ToggleTaskCheckAsync(taskId, toggled.IsOn);
+        await ToggleTaskCheckAsync(taskId, toggled.IsOn);
         await RefreshTasksAsync();
     }
 }

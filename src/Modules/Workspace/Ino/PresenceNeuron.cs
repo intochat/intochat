@@ -2,7 +2,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Kernel;
 using DigitalBrain.Signals;
 using IntoChat.OS.Host.Logging;
@@ -12,27 +11,21 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Agents.Context.Signals;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
 // The sphere's fold. It holds brain-wide synapses on conversation changes, session changes, legacy agent turn signals,
-// context changes, the confirmation inbox and the flows index, and derives one Presence with a fixed precedence:
+// context changes, and the confirmation inbox, and derives one Presence with a fixed precedence:
 // a trusted interrupt pauses; an approval Ino waits on; a tool in flight (searching for search/read tools); a turn
-// under 2 s old with no tool listens; a failed Ino flow under 10 s old needs attention; else idle.
+// under 2 s old with no tool listens; else idle.
 [DigitalBrain.Neurons.Neuron("ino.presence")]
 internal sealed class PresenceNeuron(
     ISignalHistory history,
-    ILogger<PresenceNeuron>? logger = null,
-    ISecretRedactor? redactor = null,
-    IServiceProvider? services = null) : DigitalBrain.Neurons.Neuron<Presence>, IPresence
+    ILogger<PresenceNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<Presence>, IPresence
 {
-    private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(2), AttentionWindow = TimeSpan.FromSeconds(10);
-
-    // The app id FlowsNeuron records a flow an agent starts under; such a flow is Ino's.
-    private const string AssistantApp = IntoChat.OS.Modules.Identity.Contracts.Grants.CallerApps.Assistant;
+    private static readonly TimeSpan ListeningWindow = TimeSpan.FromSeconds(2);
 
     private const string WindowTimer = "presence.window";
 
@@ -40,12 +33,7 @@ internal sealed class PresenceNeuron(
 
     private sealed record Wait(string? FlowId, string? Step, string? FlowType, string Reason);
 
-    private sealed record Failure(string FlowId, string FlowType, string? Detail, DateTimeOffset At);
-
-    private sealed record PendingReceipt(string ConversationKey, string ReceiptId, string Text);
-
     private readonly Dictionary<(string Context, string Name), string> _interrupts = [];
-    private readonly List<PendingReceipt> _pendingReceipts = [];
     private string? _conversationId;
     private Run? _run;
     private string? _lastTrace;
@@ -54,8 +42,6 @@ internal sealed class PresenceNeuron(
     private ContextEntry? _focus;
     private (string Context, string Name)? _focusAt;
     private Wait? _wait;
-    private bool _inboxOpen;
-    private Failure? _failure;
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
@@ -66,9 +52,6 @@ internal sealed class PresenceNeuron(
             typeof(ContextRemoved),
             typeof(ConfirmationRequested),
             typeof(ConfirmationResolved),
-            typeof(FlowsChanged),
-            typeof(FlowWaiting),
-            typeof(FlowDone),
         ]);
         await Quietly(async () => _conversationId = await Get<IThreadDirectory>(new NeuronId(Id.Brain, Threads.Type, IThreadDirectory.DefaultKey)).Current(), "sessions");
         await Rebuild();
@@ -138,7 +121,6 @@ internal sealed class PresenceNeuron(
     public async Task OnConversationChanged(ConversationChanged changed)
     {
         ArgumentNullException.ThrowIfNull(changed);
-        await FlushPendingReceiptsAsync();
         if (string.IsNullOrWhiteSpace(_conversationId) || !string.Equals(changed.Id.Value, _conversationId, StringComparison.Ordinal))
         {
             return;
@@ -186,141 +168,6 @@ internal sealed class PresenceNeuron(
         await Recompute();
     }
 
-    // A flow's wait reaches the index after its plan reaches the inbox, so the approvals are re-read when the index changes while the inbox holds any plan.
-    [On]
-    public async Task OnFlowsChanged(FlowsChanged changed)
-    {
-        ArgumentNullException.ThrowIfNull(changed);
-        if (!_inboxOpen) { return; }
-        await Quietly(ReadApprovals, "approvals");
-        await Recompute();
-    }
-
-    [On]
-    public async Task OnFlowWaiting(FlowWaiting waiting)
-    {
-        ArgumentNullException.ThrowIfNull(waiting);
-        if (waiting.Reason != WaitReason.Approval && string.IsNullOrWhiteSpace(waiting.ConfirmationPlanId)) { return; }
-        FlowView? flow = null;
-        await Quietly(async () => flow = await Get<IFlows>(IFlows.Key(Id.Brain.Value)).Read(waiting.FlowId), "flow");
-        if (flow is null || !IsInoOwned(flow)) { return; }
-        var receiptText = await BuildRedactedReceiptAsync(
-            flow,
-            outcomeLabel: "Needs your decision",
-            rawDetail: $"Waiting on step '{waiting.Step}' for your answer.");
-        await PostFlowReceiptAsync(flow, $"flow-wait/{waiting.FlowId}/{waiting.Step}", receiptText);
-    }
-
-    [On]
-    public async Task OnFlowDone(FlowDone done)
-    {
-        ArgumentNullException.ThrowIfNull(done);
-        FlowView? flow = null;
-        await Quietly(async () => flow = await Get<IFlows>(IFlows.Key(Id.Brain.Value)).Read(done.FlowId), "flow");
-        if (flow is null || !IsInoOwned(flow)) { return; }
-
-        var rawDetail = done.Detail ?? flow.Detail;
-        if (done.Outcome == FlowOutcome.Failed)
-        {
-            _failure = new Failure(done.FlowId, flow.Type, rawDetail, Context.Time.GetUtcNow());
-            await Recompute();
-        }
-
-        var outcomeLabel = done.Outcome switch
-        {
-            FlowOutcome.Completed => "Completed",
-            FlowOutcome.Failed => "Failed",
-            _ => "Cancelled",
-        };
-        var receiptText = await BuildRedactedReceiptAsync(flow, outcomeLabel, rawDetail);
-        await PostFlowReceiptAsync(flow, $"flow-done/{done.FlowId}", receiptText);
-    }
-
-    private ISecretRedactor? ResolveRedactor()
-        => redactor ?? services?.GetService(typeof(ISecretRedactor)) as ISecretRedactor;
-
-    // Fail-closed redaction: if ISecretRedactor is unavailable or throws, never leak raw task output/detail.
-    private async Task<string> BuildRedactedReceiptAsync(FlowView flow, string outcomeLabel, string? rawDetail)
-    {
-        var activeRedactor = ResolveRedactor();
-        var title = string.IsNullOrWhiteSpace(flow.Title) ? flow.Type : flow.Title;
-        var baseText = string.IsNullOrWhiteSpace(rawDetail)
-            ? $"Background task \"{title}\" ({outcomeLabel})."
-            : $"Background task \"{title}\" ({outcomeLabel}): {rawDetail.Trim()}";
-
-        if (activeRedactor is null)
-        {
-            return $"Background task \"{title}\" ({outcomeLabel}).";
-        }
-
-        try
-        {
-            var redacted = await activeRedactor.Redact(baseText, CancellationToken.None).ConfigureAwait(true);
-            return string.IsNullOrWhiteSpace(redacted)
-                ? $"Background task \"{title}\" ({outcomeLabel})."
-                : redacted;
-        }
-        catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
-        {
-            PresenceLog.Unread(Logger(), error, "secret-redactor");
-            return $"Background task \"{title}\" ({outcomeLabel}). [details redacted]";
-        }
-    }
-
-    private async Task PostFlowReceiptAsync(FlowView flow, string receiptId, string text)
-    {
-        if (string.IsNullOrWhiteSpace(flow.Conversation))
-        {
-            return;
-        }
-
-        var conversationKey = InoFileWriteReports.ConversationKey(Id.Brain.Value, flow.Conversation);
-        try
-        {
-            await Get<IConversation>(new NeuronId(Id.Brain, IConversation.Type, conversationKey))
-                .Post(text, receiptId, Visibility.Owner);
-        }
-        catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
-        {
-            PresenceLog.Unread(Logger(), error, "flow-receipt");
-            if (_pendingReceipts.All(r => !string.Equals(r.ReceiptId, receiptId, StringComparison.Ordinal)))
-            {
-                _pendingReceipts.Add(new PendingReceipt(conversationKey, receiptId, text));
-            }
-        }
-    }
-
-    private async Task FlushPendingReceiptsAsync()
-    {
-        if (_pendingReceipts.Count == 0) { return; }
-        foreach (var receipt in _pendingReceipts.ToArray())
-        {
-            try
-            {
-                await Get<IConversation>(new NeuronId(Id.Brain, IConversation.Type, receipt.ConversationKey))
-                    .Post(receipt.Text, receipt.ReceiptId, Visibility.Owner);
-                _pendingReceipts.Remove(receipt);
-            }
-            catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException)
-            {
-                PresenceLog.Unread(Logger(), error, "flow-receipt");
-            }
-        }
-    }
-
-    private static bool IsInoOwned(FlowView flow) => flow.App == AssistantApp;
-
-    private bool IsCurrentConversation(FlowView flow)
-    {
-        if (string.IsNullOrWhiteSpace(_conversationId) || string.IsNullOrWhiteSpace(flow.Conversation)) { return false; }
-        var convKey = "conversations/" + _conversationId;
-        var legacyKey = "ino/conversations/" + _conversationId;
-        return flow.Conversation == convKey
-            || flow.Conversation == legacyKey
-            || flow.Conversation == new NeuronId(Id.Brain, IConversation.Type, convKey).FullKey()
-            || flow.Conversation == new NeuronId(Id.Brain, "agent", legacyKey).FullKey();
-    }
-
     // Reads every entry of a context of this brain (keys "{brain}/{key}").
     private async Task ReadContextEntries(string contextId)
     {
@@ -351,23 +198,16 @@ internal sealed class PresenceNeuron(
         else if (_focusAt == at) { _focus = null; _focusAt = null; }
     }
 
-    // The first open approval Ino waits on: a step of one of its flows, or a staged synapse.
+    // The first open approval Ino waits on: a staged synapse.
     private async Task ReadApprovals()
     {
         var pending = await Get<IApprovals>(IApprovals.Key(Id.Brain.Value)).Pending();
-        _inboxOpen = pending.Count > 0;
-        Wait? wait = null, current = null;
+        Wait? wait = null;
         foreach (var approval in pending)
         {
-            if (approval.Kind == ApprovalKind.SynapseStaged) { wait ??= new Wait(null, null, null, approval.Title); continue; }
-            if (approval.Kind != ApprovalKind.FlowStep) { continue; }
-            var flow = await Get<IFlows>(IFlows.Key(Id.Brain.Value)).Read(approval.Subject);
-            if (flow is null || !IsInoOwned(flow)) { continue; }
-            var flowWait = new Wait(flow.FlowId, flow.WaitingStep ?? flow.Current, flow.Type, approval.Title);
-            if (IsCurrentConversation(flow)) { current = flowWait; break; }
-            wait ??= flowWait;
+            if (approval.Kind == ApprovalKind.SynapseStaged) { wait ??= new Wait(null, null, null, approval.Title); break; }
         }
-        _wait = current ?? wait;
+        _wait = wait;
     }
 
     private async Task Recompute()
@@ -385,13 +225,10 @@ internal sealed class PresenceNeuron(
             state = IsSearch(tool) ? PresenceState.Searching : PresenceState.Working;
             reason = string.IsNullOrWhiteSpace(tool.Tool) ? null : tool.Tool;
         }
-        else if (_run is { } run && now - run.Started < ListeningWindow) { state = PresenceState.Listening; }
-        else if (_failure is { } failure && now - failure.At < AttentionWindow)
+        else
         {
-            state = PresenceState.Attention;
-            (flowId, flowType, reason) = (failure.FlowId, failure.FlowType, failure.Detail);
+            state = _run is { } run && now - run.Started < ListeningWindow ? PresenceState.Listening : PresenceState.Idle;
         }
-        else { state = PresenceState.Idle; }
         Arm(state, now);
         var next = new Presence(state, flowId, step, flowType, kind, trace, focus, reason, State.Revision);
         if (next == State) { return; }
@@ -399,12 +236,10 @@ internal sealed class PresenceNeuron(
         await Save(next with { Revision = revision }, new PresenceChanged(revision));
     }
 
-    // Schedules a recompute for when the listening window, or a recent failure's attention window, closes.
+    // Schedules a recompute for when the listening window closes.
     private void Arm(PresenceState state, DateTimeOffset now)
     {
-        DateTimeOffset? closes = state == PresenceState.Listening && _run is { } run ? run.Started + ListeningWindow
-            : _failure is { } failure && now - failure.At < AttentionWindow ? failure.At + AttentionWindow
-            : null;
+        DateTimeOffset? closes = state == PresenceState.Listening && _run is { } run ? run.Started + ListeningWindow : null;
         if (closes is { } at) { Context.Timers.Start(WindowTimer, at - now > TimeSpan.Zero ? at - now : TimeSpan.FromMilliseconds(1), null); }
         else { Context.Timers.Stop(WindowTimer); }
     }

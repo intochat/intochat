@@ -27,7 +27,7 @@ public sealed class CloudProductReadinessGauntletFacts : IDisposable
 {
     private const string Guest = "try-0123456789abcdef0123456789abcdef";
     private static readonly string[] DevAndToyApps = ["creator", "orleans", "aspire", "devui", "widgetbook", "gallery", "calculator"];
-    private static readonly string[] CoreApps = ["ino", "settings", "tasks", "customer-researcher"];
+    private static readonly string[] CoreApps = ["ino", "settings", "tasks"];
     private static EdgeAuthority Edge => IntoChat.OS.Tests.TestEdge.Authority;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private readonly string webRoot = Path.Combine(Path.GetTempPath(), "readiness-gauntlet-" + Guid.NewGuid().ToString("N"));

@@ -54,7 +54,6 @@ public sealed class LocalCheckoutRegistrationFacts : IDisposable
         var roslyn = provider.GetRequiredService<IWorktreeRoslyn>();
 
         Assert.IsType<WorktreeRoslynAnalyzer>(roslyn);
-        Assert.IsNotType<UnavailableWorktreeRoslyn>(roslyn);
     }
 
     [Fact]

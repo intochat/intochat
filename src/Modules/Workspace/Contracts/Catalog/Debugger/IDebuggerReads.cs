@@ -1,5 +1,4 @@
 using DigitalBrain.Contracts;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Trace;
 
 namespace IntoChat.OS.Modules.Apps
@@ -46,9 +45,6 @@ namespace IntoChat.OS.Modules.Apps
 
     public sealed record BrainTopology(IReadOnlyList<BrainTopologyNode> Nodes, IReadOnlyList<BrainTopologyEdge> Edges)
     {
-        // Build flows under way; one past `author` whose subject has no installed unit yet is drawn as a ghost.
-        public IReadOnlyList<FlowView> Flows { get; init; } = [];
-
         public RelateGraphSummary? RelateGraph { get; init; }
     }
 }

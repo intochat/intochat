@@ -4,38 +4,30 @@ Role: Default
 Shipped: true
 Operations: open, view, filter, select, new, cancel, relate-kind, relate, show-source, ask-ino, move, advance, complete, clear-done, approve-issue-draft, dismiss-issue-draft, escalate-issue
 
-Workspace task planning & live brain flow orchestration (`app.tasks`) built on `AggregateScreen<TasksWorkspaceState>`
+Workspace task planning (`app.tasks`) built on `AggregateScreen<TasksWorkspaceState>`
 and `control.*` children (`IKanbanControl`, `IStepperControl`, `ITabStripControl`, `IQueryTableControl`).
 */
-using IntoChat.OS.Host.Apps;
 using System.Globalization;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using DigitalBrain;
-using DigitalBrain.Capabilities.Connections.Catalog;
-using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Modules.UI.Controls;
-using CardMoved = DigitalBrain.UI.Commands.CardMoved;
-using RowSelected = DigitalBrain.UI.Commands.RowSelected;
-using SelectionChanged = DigitalBrain.UI.Commands.SelectionChanged;
+using IntoChat.OS.Host.Apps;
+using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
-using IntoChat.OS.Modules.Microsoft.GitHub;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
-using IntoChat.OS.Host.Visuals;
-using static IntoChat.OS.UI.Kit;
+using CardMoved = DigitalBrain.UI.Commands.CardMoved;
+using RowSelected = DigitalBrain.UI.Commands.RowSelected;
+using SelectionChanged = DigitalBrain.UI.Commands.SelectionChanged;
 
 namespace IntoChat.OS.Apps.Tasks;
 
@@ -81,7 +73,6 @@ public sealed record TasksComplete : Signal;
 [Signal("tasks.clear-done")]
 public sealed record TasksClearDone : Signal;
 
-
 [Signal("tasks.add-task")]
 public sealed record TasksAddTask : Signal;
 
@@ -108,23 +99,26 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public const string TabsKey = "tabs";
     public const string TableKey = "table";
 
-    private const string FlowsKey = "flows/index";
     private const string ApprovalsKey = "approvals/index";
     private const string SynapsesKey = "ino/synapses";
 
-    [Slot(Key = FlowsKey, Required = false)] private partial IFlows? Flows { get; }
-    [Slot(Key = ITasks.DefaultKey, Required = false)] private partial ITasks? TasksStore { get; }
-    [Slot(Key = ApprovalsKey, Required = false)] private partial IApprovals? Approvals { get; }
-    [Slot(Key = SynapsesKey, Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Key = IFocus.DefaultKey, Required = false)] private partial IFocus? Focus { get; }
-    [Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)] private partial IConfirmationInbox? ConfirmationInbox { get; }
+    private ITasks? TasksStore => OptionalService<ITasks>(ITasks.DefaultKey);
+    private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
+    private ISynapseStudio? SynapseStudio => OptionalService<ISynapseStudio>(SynapsesKey);
+    private IFocus? Focus => OptionalService<IFocus>(IFocus.DefaultKey);
+    private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
+
+    private T? OptionalService<T>(string key) where T : class
+    {
+        try { return Brain.Get<T>(key); }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+    }
 
     private static readonly ILogger ConsoleLogger = OsConsoleLog.For<TasksApp>();
     private readonly ILogger _logger;
     private readonly TimeProvider? _injectedTime;
 
     private TaskRecord[] _tasks = [];
-    private FlowView[] _flows = [];
     private TaskBoard _board = TaskBoard.Empty;
     private Approval[] _approvals = [];
     private ConfirmationRequested[] _confirmations = [];
@@ -143,19 +137,19 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public static AppBundle Bundle => AppBundle.FromScreen<TasksApp>(
         AppName,
         "2.0.0",
-        description: "Plan and follow workspace tasks and brain flows across Kanban board, list, and stage stepper.",
+        description: "Plan and follow workspace tasks across Kanban board, list, and stage stepper.",
         operations:
         [
-            new("open", "Show the workspace Kanban board and live brain flows."),
+            new("open", "Show the workspace Kanban board."),
             new("view", "Switch between board, list, and details views."),
-            new("filter", "Filter by owner, status, and flow type."),
-            new("select", "Select a task or brain flow to inspect its lifecycle."),
-            new("new", "Start a plan flow or add a task from a title and description."),
-            new("cancel", "Cancel an active brain flow."),
+            new("filter", "Filter by owner, status, and task kind."),
+            new("select", "Select a task to inspect its lifecycle."),
+            new("new", "Add a task from a title and description."),
+            new("cancel", "Cancel a selected task."),
             new("relate-kind", "Pick the relation kind Relate applies."),
-            new("relate", "Relate a flow to another."),
-            new("show-source", "Show a build flow's deployed or staged unit."),
-            new("ask-ino", "Point Ino at a build flow's unit to change it."),
+            new("relate", "Record a relation note on a task."),
+            new("show-source", "Show a related deployed or staged unit."),
+            new("ask-ino", "Point Ino at a unit to change it."),
             new("move", "Move a task to backlog, in-progress, review, or done."),
             new("advance", "Advance the selected task to the next lifecycle stage."),
             new("complete", "Mark the selected task Done."),
@@ -169,7 +163,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     public new TasksWorkspaceState State => base.State;
 
-    /// <summary>The board as last projected from <see cref="ITasks"/> and <see cref="IFlows"/>.</summary>
+    /// <summary>The board as last projected from <see cref="ITasks"/>.</summary>
     public TaskBoard Board => _board;
 
     public TaskWorkItem? SelectedTask => _board.Find(State.SelectedTaskId);
@@ -178,10 +172,10 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     public View Render() => PreviewView(State);
 
-    public View RenderSide() => RenderSideCore(State, _flows, _approvals, State.Source, _board);
+    public View RenderSide() => RenderSideCore(State, _approvals, State.Source, _board);
 
     protected override Node Render(TasksWorkspaceState state)
-        => RenderRootCore(Children, state, _board, LastRejection, _flows, _approvals, _confirmations, NowUtc(), ActiveTransition);
+        => RenderRootCore(Children, state, _board, LastRejection, _approvals, _confirmations, ActiveTransition);
 
     public async Task OnNavigatedTo(NavigationArrival<TasksNavArgs> arrival, CancellationToken cancellationToken = default)
     {
@@ -192,7 +186,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             await Show(next);
         }
 
-        await RefreshFlowsAndSyncAsync();
+        await RefreshTasksAndSyncAsync();
     }
 
     public Rule CanNavigateFrom(NavigationDeparture departure)
@@ -217,11 +211,10 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         await FollowChild<IStepperControl, SelectionChanged>(StepperKey);
         await FollowChild<ITabStripControl, SelectionChanged>(TabsKey);
         await FollowChild<IQueryTableControl, RowSelected>(TableKey);
-        await TryFollowOptionalAsync<IFlows, FlowsChanged>(FlowsKey);
         await TryFollowOptionalAsync<ITasks, TasksChanged>(ITasks.DefaultKey);
         await TryFollowOptionalAsync<ITasks, TaskAsked>(ITasks.DefaultKey);
 
-        await RefreshFlowsAndSyncAsync();
+        await RefreshTasksAndSyncAsync();
     }
 
     // ── App Operations ([On] Signals) ────────────────────────────────────────
@@ -236,7 +229,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             await Show(next);
         }
 
-        await RefreshFlowsAndSyncAsync();
+        await RefreshTasksAndSyncAsync();
     }
 
     [On]
@@ -250,9 +243,9 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task Filter(TasksFilter request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        FlowStatus? status = Enum.TryParse<FlowStatus>(request.Status, ignoreCase: true, out var parsed) ? parsed : null;
+        TaskFilterStatus? status = Enum.TryParse<TaskFilterStatus>(request.Status, ignoreCase: true, out var parsed) ? parsed : null;
         await Show(State.ApplyFilter(request.Owner, status, request.Type));
-        await RefreshFlowsAndSyncAsync();
+        await RefreshTasksAndSyncAsync();
     }
 
     [On]
@@ -268,26 +261,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         ArgumentNullException.ThrowIfNull(request);
         var title = Blank(request.Title) ?? Blank(State.Draft.Title) ?? "New task";
         var description = request.Description?.Trim() ?? State.Draft.Description.Trim();
-        var goal = string.IsNullOrWhiteSpace(description) ? title : description;
-        var inner = JsonSerializer.Serialize(new PlanInner { Goal = goal }, TasksAppJsonContext.Default.PlanInner);
-
-        if (Flows is { } flows)
-        {
-            try
-            {
-                var flowId = await flows.Start(PlanFlow.Alias, title, null, inner);
-                await Show(State.Started(flowId, title));
-                await RefreshFlowsAndSyncAsync();
-                return;
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "The plan flow could not start; recording status on TasksWorkspaceState.");
-                await Show(State.WithStatus($"Could not start: {error.Message}"));
-                return;
-            }
-        }
-
         await CreateTaskAsync(title, description, TasksWorkspaceState.TryNormalizeStage(request.Stage));
     }
 
@@ -295,18 +268,18 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task Cancel(TasksCancel request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Blank(request.FlowId) is not { } flowId) { return; }
+        if (Blank(request.FlowId) is not { } taskId) { return; }
+
+        if (TasksStore is not { } store)
+        {
+            await Show(State.WithStatus("Could not cancel: task store unavailable."));
+            return;
+        }
 
         try
         {
-            if (Flows is not { } flows)
-            {
-                await Show(State.WithStatus("Could not cancel: flows index unavailable."));
-                return;
-            }
-
-            await flows.Cancel(flowId, Blank(request.Reason) ?? "Cancelled from Tasks");
-            await Show(State.WithStatus($"Cancelled {flowId}"));
+            await store.Transition(taskId, Modules.Apps.Tasks.TaskStatus.Failed);
+            await Show(State.WithStatus($"Cancelled {taskId}"));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
@@ -314,7 +287,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             await Show(State.WithStatus($"Could not cancel: {error.Message}"));
         }
 
-        await RefreshFlowsAndSyncAsync();
+        await RefreshTasksAndSyncAsync();
     }
 
     [On]
@@ -332,33 +305,8 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public async Task Relate(TasksRelate request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (Blank(request.FlowId) is not { } flowId || Blank(request.Target) is not { } target) { return; }
-
-        var kind = Enum.TryParse<RelationKind>(request.Kind ?? State.RelateKind, ignoreCase: true, out var parsed)
-            ? parsed
-            : RelationKind.BlockedBy;
-        TimeSpan? lag = TasksWorkspaceState.ParseLag(request.Lag) is { } days
-            ? days
-            : TimeSpan.TryParse(request.Lag, CultureInfo.InvariantCulture, out var span) ? span : null;
-
-        try
-        {
-            if (Flows is not { } flows)
-            {
-                await Show(State.WithStatus("Could not relate: flows index unavailable."));
-                return;
-            }
-
-            await flows.Relate(flowId, new FlowRelation(target, kind, lag));
-            await Show(State.WithStatus($"Related {kind}"));
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            _logger.LogSwallowed(error, "The relation was refused; the status line reports why.");
-            await Show(State.WithStatus($"Could not relate: {error.Message}"));
-        }
-
-        await RefreshFlowsAndSyncAsync();
+        if (Blank(request.FlowId) is null || Blank(request.Target) is null) { return; }
+        await Show(State.WithStatus("Flow relations are not supported on standalone tasks."));
     }
 
     [On]
@@ -367,7 +315,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         ArgumentNullException.ThrowIfNull(request);
         if (Blank(request.FlowId) is not { } flowId) { return; }
         var unit = await UnitOfAsync(flowId);
-        var source = unit is null ? await StagedSourceAsync(flowId) : await SourceOfAsync(unit);
+        var source = unit is null ? "No deployed unit matches this task." : await SourceOfAsync(unit);
         await Show(State.WithSource(flowId, source));
     }
 
@@ -377,10 +325,11 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         ArgumentNullException.ThrowIfNull(request);
         if (Blank(request.FlowId) is not { } flowId) { return; }
         var unit = await UnitOfAsync(flowId);
-        var alias = unit?.Aliases.FirstOrDefault() ?? unit?.SourceKey ?? AliasOrKey(flowId);
+        var alias = unit?.Aliases.FirstOrDefault() ?? unit?.SourceKey ?? FlowKey(flowId);
         if (Focus is { } focus)
         {
-            await focus.Point("window:ino", FocusTone.Info, $"Change unit {alias}", new FocusAction("open", "ino"));
+            try { await focus.Point("window:ino", FocusTone.Info, $"Change unit {alias}", new FocusAction("open", "ino")); }
+            catch (Exception error) when (error is not OperationCanceledException) { _logger.LogDebug(error, "Focus pointer is optional."); }
         }
         await Show(State.WithStatus($"Asked Ino to change {alias}"));
     }
@@ -527,16 +476,12 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     }
 
     [On]
-    public Task OnFlowsChanged(FlowsChanged? changed)
-        => changed is null ? Task.CompletedTask : RefreshFlowsAndSyncAsync();
-
-    [On]
     public Task OnTasksChanged(TasksChanged? changed)
-        => changed is null ? Task.CompletedTask : RefreshFlowsAndSyncAsync();
+        => changed is null ? Task.CompletedTask : RefreshTasksAndSyncAsync();
 
     [On]
     public Task OnTaskAsked(TaskAsked? asked)
-        => asked is null ? Task.CompletedTask : RefreshFlowsAndSyncAsync();
+        => asked is null ? Task.CompletedTask : RefreshTasksAndSyncAsync();
 
     // ── The one task ledger: each change is an ITasks call, and the board is projected again from what the ledger then holds ──
 
@@ -632,7 +577,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     private async Task RefreshTasksAsync(ITasks store)
     {
         _tasks = await store.List();
-        _board = TaskBoard.Project(_tasks, _flows);
+        _board = TaskBoard.Project(_tasks);
     }
 
     private async Task<bool> RefusedAsync(string operation, params Rule[] rules)
@@ -648,9 +593,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     private static string LedgerUnavailable(string action) => $"Could not {action}: the task ledger is unavailable.";
 
-    // ── Live Synchronization with Brain Flows ────────────────────────────────
-
-    private async Task RefreshFlowsAndSyncAsync()
+    private async Task RefreshTasksAndSyncAsync()
     {
         await ImportLegacyTasksAsync();
         if (TasksStore is { } store)
@@ -662,18 +605,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 _logger.LogSwallowed(error, "The task ledger could not be read; the board keeps the tasks it last read.");
-            }
-        }
-
-        if (Flows is { } flows)
-        {
-            try
-            {
-                _flows = await flows.List(State.Query);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "The flows index is optional; the board shows workspace tasks and last read flows.");
             }
         }
 
@@ -691,7 +622,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
         _confirmations = await TryReadConfirmationsAsync();
 
-        _board = TaskBoard.Project(_tasks, _flows);
+        _board = TaskBoard.Project(_tasks);
         await Show(State.SelectedTaskId is null && _board.Items.FirstOrDefault() is { } first ? State.SelectTaskOrFlow(first.Id) : State);
     }
 
@@ -715,8 +646,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
     }
 
-
-
     private async Task<DeployedSource?> UnitOfAsync(string flowId)
     {
         if (SynapseStudio is not { } studio)
@@ -724,30 +653,18 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
             return null;
         }
 
-        var keys = new[] { AliasOf(flowId), FlowKey(flowId) }.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var key = FlowKey(flowId);
         try
         {
             var units = await studio.List();
-            return units.FirstOrDefault(u => keys.Any(key => u.SourceKey == key || u.Aliases.Contains(key, StringComparer.Ordinal)));
+            return units.FirstOrDefault(u => u.SourceKey == key || u.Aliases.Contains(key, StringComparer.Ordinal));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The synapse studio is optional; the alias falls back to the flow key.");
+            _logger.LogSwallowed(error, "The synapse studio is optional.");
             return null;
         }
     }
-
-    private string? AliasOf(string flowId)
-    {
-        var flow = _flows.FirstOrDefault(f => f.FlowId == flowId);
-        if (flow?.Subject is { Length: > 0 } subject) { return subject; }
-        return flow is { ConfirmationPlanId: { } plan }
-            && _approvals.FirstOrDefault(a => a.Kind == ApprovalKind.SynapseStaged && a.PlanId == plan) is { } consent
-            ? consent.Subject
-            : null;
-    }
-
-    private string AliasOrKey(string flowId) => AliasOf(flowId) ?? FlowKey(flowId);
 
     private async Task<string> SourceOfAsync(DeployedSource unit)
     {
@@ -755,11 +672,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         var header = $"{unit.SourceKey} · {unit.Status} · build {unit.Hash}\nAliases: {string.Join(", ", unit.Aliases)}\nDeployed {unit.At:u}";
         return header + await FilesOfAsync(alias);
     }
-
-    private async Task<string> StagedSourceAsync(string flowId)
-        => AliasOf(flowId) is { } alias && await FilesOfAsync(alias) is { Length: > 0 } files
-            ? $"{alias} · staged, waiting for your consent{files}"
-            : "No deployed unit matches this flow.";
 
     private async Task<string> FilesOfAsync(string alias)
     {

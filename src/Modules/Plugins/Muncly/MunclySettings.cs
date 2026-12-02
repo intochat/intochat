@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Connections;
-using DigitalBrain.Components;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
@@ -25,7 +24,7 @@ internal sealed class MunclySettingsRecord
 // connection/mcp/muncly-crm neuron, which enforces it: a tool that is off is not offered to Ino and cannot run, and
 // "Ask before changes" makes every non-read-only tool call wait for the person's approval.
 [Neuron(TypeName)]
-internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAppSettings
+internal sealed class MunclySettings : Neuron<MunclySettingsRecord>, IAppSettings
 {
     public const string TypeName = IAppSettings.TypePrefix + "muncly";
 
@@ -38,9 +37,6 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
     public const string AllToolsRow = McpAppSettings.AllToolsRow;
     public const string ToolRowPrefix = McpAppSettings.ToolRowPrefix;
     public const string ConnectionsLink = "os://window/settings?section=connections";
-
-    [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
 
     private NeuronId ConnectionId => IMcpToolConnection.NeuronIdOf(Id.Brain, MunclyOptions.DefaultMcpServerName);
 
@@ -58,14 +54,14 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
         switch (row)
         {
             case ProbeRow:
-                var probed = await Connections[ConnectionId].Probe();
+                var probed = await Brain.Get<IConnection>(ConnectionId).Probe();
                 server = await ReadServer(ct);
                 notice = $"Probed: {probed.Status}.";
                 break;
 
             case DisconnectRow:
-                await Connections[ConnectionId].Disconnect();
-                await McpServers[ConnectionId].DisconnectServer(ct);
+                await Brain.Get<IConnection>(ConnectionId).Disconnect();
+                await Brain.Get<IMcpToolConnection>(ConnectionId).DisconnectServer(ct);
                 server = await ReadServer(ct);
                 notice = "Muncly CRM is disconnected. Connect it again from the Muncly CRM app.";
                 break;
@@ -134,7 +130,7 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
 
     private async Task<McpServerState?> ReadServer(CancellationToken ct)
     {
-        try { return await McpServers[ConnectionId].ReadState(ct); }
+        try { return await Brain.Get<IMcpToolConnection>(ConnectionId).ReadState(ct); }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
         {
             ConsoleLog.LogSwallowed(error, "Reading the Muncly CRM connection for its settings page.");
@@ -143,7 +139,7 @@ internal sealed partial class MunclySettings : Neuron<MunclySettingsRecord>, IAp
     }
 
     private Task<McpServerState> Configure(McpServerState server, string[]? allowed, McpConfirmationMode mode, CancellationToken ct)
-        => McpServers[ConnectionId].Configure(
+        => Brain.Get<IMcpToolConnection>(ConnectionId).Configure(
             new McpConnectionConfig(server.Url, server.Title, server.HeaderName, server.HeaderPrefix, allowed, mode),
             ct);
 

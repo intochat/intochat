@@ -1,3 +1,7 @@
+/*
+# ConnectionsSettings
+Sub-screen for external connector credentials, OAuth flows, MCP servers, and webhook tunnels under System Settings.
+*/
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Host.Webhooks;
@@ -8,7 +12,7 @@ using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -58,12 +62,15 @@ public sealed record ConnectionsSettingsState(
 /// Muncly CRM, OAuth connectors, MCP servers) and Files mounts.
 /// </summary>
 [Neuron("settings.connections")]
-public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSettingsState>
+public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsState>
 {
-    [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? ConnectionCatalog { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnection> Connections { get; }
-    [Slot(Required = false)] private partial SlotCollection<IConnectionInbound> ConnectionInbounds { get; }
-    [Slot(Required = false)] private partial SlotCollection<IMcpToolConnection> McpServers { get; }
+    private IConnectionCatalog? ConnectionCatalog => OptionalNeuron<IConnectionCatalog>("main");
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     public ISecretVaultPort? SecretVaultPort { get; }
     public IOAuthDeviceFlow? OAuthDeviceFlow { get; }
@@ -314,7 +321,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         {
             try
             {
-                probed = await Connections[new NeuronId(brain, connectorId, key)].Probe();
+                probed = await Brain.Get<IConnection>(new NeuronId(brain, connectorId, key)).Probe();
                 status = $"Probed {connectorId}/{connectionId}: {probed.Status}.";
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -354,12 +361,12 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
 
         if (TryBrainOrNull() is { Value.Length: > 0 } brain)
         {
-            try { await Connections[new NeuronId(brain, connectorId, key)].Disconnect(); }
+            try { await Brain.Get<IConnection>(new NeuronId(brain, connectorId, key)).Disconnect(); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IConnection.Disconnect failed for {ConnectionKey}.", key); }
 
             if (string.Equals(connectorId, IMcpToolConnection.TypeName, StringComparison.OrdinalIgnoreCase))
             {
-                try { await McpServers[IMcpToolConnection.NeuronIdOf(brain, connectionId)].DisconnectServer(); }
+                try { await Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, connectionId)).DisconnectServer(); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IMcpToolConnection.DisconnectServer failed."); }
             }
         }
@@ -396,7 +403,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         var name = request.Name!.Trim().ToLowerInvariant();
         if (TryBrainOrNull() is { Value.Length: > 0 } brain)
         {
-            try { await McpServers[IMcpToolConnection.NeuronIdOf(brain, name)].DisconnectServer(); }
+            try { await Brain.Get<IMcpToolConnection>(IMcpToolConnection.NeuronIdOf(brain, name)).DisconnectServer(); }
             catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "IMcpToolConnection.DisconnectServer failed."); }
         }
 
@@ -461,7 +468,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
             var connId = new NeuronId(brain, "github", connectionKey);
             try
             {
-                var view = await ConnectionInbounds[connId].AcceptGrant(new OAuthGrant("pat", unsealedPat, null, null, "issues:write,pull_requests:write,contents:write,metadata:read", normalizedRepo, JsonSerializer.Serialize(payload, SettingsJson.Default.DictionaryStringString)));
+                var view = await Brain.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("pat", unsealedPat, null, null, "issues:write,pull_requests:write,contents:write,metadata:read", normalizedRepo, JsonSerializer.Serialize(payload, SettingsJson.Default.DictionaryStringString)));
                 status = view.Status;
                 detail = view.Detail ?? detail;
             }
@@ -471,7 +478,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
                 try
                 {
                     var cp = new Dictionary<string, string>(StringComparer.Ordinal) { ["repository"] = normalizedRepo, ["token"] = unsealedPat };
-                    var view = await Connections[connId].Connect("pat", JsonSerializer.Serialize(cp, SettingsJson.Default.DictionaryStringString));
+                    var view = await Brain.Get<IConnection>(connId).Connect("pat", JsonSerializer.Serialize(cp, SettingsJson.Default.DictionaryStringString));
                     status = view.Status;
                     detail = view.Detail ?? detail;
                 }
@@ -546,23 +553,23 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
                     var view = await binder.BindAsync(brain, IMcpToolConnection.TypeName, fullKey, "bearer-token", tokenRef, token => SerializeMcpBearerPayload(url, title, token), probe: true);
                     connStatus = view.Status;
                     connDetail = view.Detail;
-                    try { serverState = await McpServers[serverId].ReadState(); }
+                    try { serverState = await Brain.Get<IMcpToolConnection>(serverId).ReadState(); }
                     catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ReadState after bind failed."); }
                 }
                 else if (!string.IsNullOrWhiteSpace(tokenRef))
                 {
                     var bearer = await TryOpenSecretRefAsync(tokenRef, "token") ?? throw new InvalidOperationException("Failed to unseal MCP Bearer token from vault.");
-                    var view = await Connections[serverId].Connect("bearer-token", SerializeMcpBearerPayload(url, title, bearer));
-                    try { view = await Connections[serverId].Probe(); }
+                    var view = await Brain.Get<IConnection>(serverId).Connect("bearer-token", SerializeMcpBearerPayload(url, title, bearer));
+                    try { view = await Brain.Get<IConnection>(serverId).Probe(); }
                     catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Probe after MCP connect failed."); }
                     connStatus = view.Status;
                     connDetail = view.Detail;
-                    try { serverState = await McpServers[serverId].ReadState(); }
+                    try { serverState = await Brain.Get<IMcpToolConnection>(serverId).ReadState(); }
                     catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ReadState after MCP connect failed."); }
                 }
                 else
                 {
-                    serverState = await McpServers[serverId].ConnectServer(new McpConnectionConfig(url, title));
+                    serverState = await Brain.Get<IMcpToolConnection>(serverId).ConnectServer(new McpConnectionConfig(url, title));
                     connStatus = serverState.Connected ? ConnectionStatus.Connected : ConnectionStatus.Failing;
                     connDetail = serverState.Error;
                 }
@@ -669,7 +676,7 @@ public sealed partial class ConnectionsSettings : AggregateScreen<ConnectionsSet
         {
             try
             {
-                var snap = await McpServers[neuronId].ReadState();
+                var snap = await Brain.Get<IMcpToolConnection>(neuronId).ReadState();
                 if (!string.IsNullOrWhiteSpace(snap.Url) || !string.IsNullOrWhiteSpace(snap.Title) || snap.Connected || !string.IsNullOrWhiteSpace(snap.Error) || snap.RefreshedAt is not null)
                 {
                     rows[name] = new McpServerRow(name, string.IsNullOrWhiteSpace(snap.Title) ? name : snap.Title, snap.Url, snap.Connected, snap.Tools?.Length ?? 0, snap.Error);

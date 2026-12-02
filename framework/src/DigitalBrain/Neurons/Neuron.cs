@@ -1,4 +1,3 @@
-using DigitalBrain.Components;
 using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Rules;
@@ -14,7 +13,7 @@ public abstract class Neuron
 {
     private INeuronContext? _context;
     private INeuronSeat? _seat;
-    private Slots? _slots;
+    private IBrain? _brain;
 
     /// <summary>This neuron's id.</summary>
     protected NeuronId Id => Context.Id;
@@ -22,32 +21,8 @@ public abstract class Neuron
     /// <summary>What the runtime gives this neuron. Available once attached.</summary>
     protected INeuronContext Context => _context ?? throw new InvalidOperationException("The neuron is not attached to a runtime.");
 
-    /// <summary>Resolves this neuron's declared <c>[Slot]</c> properties against its activation bindings.</summary>
-    protected Slots Slots => _slots ??= new Slots(
-        ComponentRegistry.Of(GetType()) ?? new ComponentId(Id.Type),
-        Context.Bindings,
-        new ContextSlotResolver(Context));
-
-    private sealed class ContextSlotResolver(INeuronContext context) : ISlotTargetResolver
-    {
-        public BrainId Brain => context.Id.Brain;
-
-        public T Resolve<T>(BindingTarget target) where T : class => context.Get<T>(target);
-
-        public T? TryResolve<T>(BindingTarget target) where T : class
-        {
-            if (target is BindingTarget.Local local && context.ClassOf(local.Neuron.Type) is null)
-            {
-                return null;
-            }
-            return context.Get<T>(target);
-        }
-
-        public bool Implements<T>(NeuronId id) where T : class
-            => id.Brain == context.Id.Brain
-                && context.ClassOf(id.Type) is { } type
-                && typeof(T).IsAssignableFrom(type);
-    }
+    /// <summary>This neuron's brain: resolves typed contracts, publishes signals, and watches journaled events.</summary>
+    protected IBrain Brain => _brain ??= new ContextBrain(Context);
 
     // True once a runtime attached this neuron; a detached instance (a preview) has no id.
     internal bool IsAttached => _context is not null;

@@ -66,9 +66,9 @@ internal static class AskRules
                 throw new InvalidOperationException($"ask '{ask.Key}' names no operation");
             }
 
-            if (!HasDeferredSlot(synapses, ask.Slot))
+            if (string.IsNullOrEmpty(ask.Slot) || !ask.Slot.StartsWith("u.", StringComparison.Ordinal))
             {
-                throw new InvalidOperationException($"ask '{ask.Key}' names slot '{ask.Slot}', which the unit does not declare as an Asks<> slot");
+                throw new InvalidOperationException($"ask '{ask.Key}' names target '{ask.Slot}', which is not a unit alias ('u.<alias>')");
             }
 
             if (ask.Arguments.ValueKind != JsonValueKind.Object)
@@ -104,23 +104,5 @@ internal static class AskRules
         }
 
         return asks;
-    }
-
-    private static bool HasDeferredSlot(IReadOnlyList<SynapseDescriptor> synapses, string? slotName)
-    {
-        for (var i = 0; i < synapses.Count; i++)
-        {
-            var slots = synapses[i].Slots;
-            for (var j = 0; j < slots.Count; j++)
-            {
-                var slot = slots[j];
-                if (slot.Deferred && string.Equals(slot.Name, slotName, StringComparison.Ordinal))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 }

@@ -11,26 +11,23 @@ Accordant StateGraphView, and the time-travel transport bar with a control.slide
 Right: 5-tab inspector on a control.tabStrip child (State as a jsonTree node, Source as a code block, Signals on a control.queryTable
 child, State Graph, Scenarios), drawn from the inspection Creator keeps in its stored state.
 */
-using IntoChat.OS.Host.Apps;
 using System.Globalization;
 using DigitalBrain;
-using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Apps;
+using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Trace;
-using IntoChat.OS.UI;
 using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
-using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Apps.Creator;
 
@@ -79,14 +76,14 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private readonly ILogger _logger;
     private readonly TimeProvider? _time;
 
-    public CreatorApp() : this(null, null, null) { }
+    public CreatorApp() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IUnitVerifier? verifier = null)
+    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null)
     {
         _logger = (ILogger?)logger ?? ConsoleLogger;
         _time = time;
-        RunScenarios = verifier is null ? NoScenarioRuns : verifier.Transcript;
+        RunScenarios = NoScenarioRuns;
     }
 
     public async Task OnNavigatedTo(NavigationArrival<StudioNavArgs> arrival, CancellationToken cancellationToken = default)
@@ -225,27 +222,35 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         }
     }
 
-    private const string FlowsKey = "flows/index";
     private const string ApprovalsKey = "approvals/index";
     private const string SynapsesKey = "ino/synapses";
 
-    [Slot(Key = FlowsKey, Required = false)] private partial IFlows? Flows { get; }
-    [Slot(Key = ApprovalsKey, Required = false)] private partial IApprovals? Approvals { get; }
-    [Slot(Key = SynapsesKey, Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Key = "synapses/definitions", Required = false)] private partial IntoChat.OS.Modules.Apps.Synapses.ISynapseDefinitions? SynapseDefinitions { get; }
-    [Slot(Key = IDebuggerReads.DefaultKey, Required = false)] private partial IDebuggerReads? DebuggerReads { get; }
-    [Slot(Key = IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron.DefaultKey, Required = false)] private partial IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron? Grants { get; }
-    [Slot(Key = ITraceReader.DefaultKey, Required = false)] private partial ITraceReader? TraceReader { get; }
-    [Slot(Key = IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey, Required = false)] private partial IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector { get; }
-    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
-    [Slot(Key = IConfirmations.ConfirmationsNeuronKey, Required = false)] private partial IConfirmationInbox? ConfirmationInbox { get; }
-    [Slot(Required = false)] private partial SlotCollection<IntoChat.OS.Modules.AI.Workflows.IWorkflowRun> WorkflowRuns { get; }
-    [Slot(Required = false)] private partial SlotCollection<IApp> Apps { get; }
+    private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
+    private ISynapseStudio? SynapseStudio => OptionalService<ISynapseStudio>(SynapsesKey);
+    private IntoChat.OS.Modules.Apps.Synapses.ISynapseDefinitions? SynapseDefinitions => OptionalService<IntoChat.OS.Modules.Apps.Synapses.ISynapseDefinitions>("synapses/definitions");
+    private IDebuggerReads? DebuggerReads => OptionalService<IDebuggerReads>(IDebuggerReads.DefaultKey);
+    private IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron? Grants => OptionalService<IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron>(IntoChat.OS.Modules.Identity.Contracts.Grants.IGrantsNeuron.DefaultKey);
+    private ITraceReader? TraceReader => OptionalService<ITraceReader>(ITraceReader.DefaultKey);
+    private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
+    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
+    private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
+
+    private T? OptionalService<T>(string key) where T : class
+    {
+        try { return Brain.Get<T>(key); }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+    }
+
+    private T? OptionalSingleton<T>() where T : class
+    {
+        try { return Brain.Get<T>(); }
+        catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
+    }
+
     public const int EdgeSignals = 20;
     public const int MaxHops = 2000;
 
     private BrainTopology _topology = new([], []);
-    private FlowView[] _flows = [];
     private Approval[] _approvals = [];
     private IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[] _synapses = [];
     private DigitalBrain.Units.DeployedSource[] _deployedUnits = [];
@@ -515,7 +520,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
         var runKey = $"workflows/{Guid.NewGuid():N}";
         try
         {
-            var run = await WorkflowRuns[runKey].Start(workflow, workflow);
+            var run = await Brain.Get<IntoChat.OS.Modules.AI.Workflows.IWorkflowRun>(runKey).Start(workflow, workflow);
             await Show(State with
             {
                 Status = run.Status == IntoChat.OS.Modules.AI.Workflows.WorkflowRunStatus.Waiting
@@ -633,16 +638,11 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     public new CreatorWorkspaceState State => base.State;
     public View Render() => PreviewView(State);
     protected override Node Render(CreatorWorkspaceState state)
-        => CreatorView.RenderNode(state, _topology, _flows, _approvals, state.Inspection, state.Inspection.Hops, _synapses, ActiveTransition, _deployedUnits,
+        => CreatorView.RenderNode(state, _topology, _approvals, state.Inspection, state.Inspection.Hops, _synapses, ActiveTransition, _deployedUnits,
             new CreatorView.Children(Child<ITabStripControl, TabStripProps>, Child<ISliderControl, SliderProps>, Child<IQueryTableControl, QueryTableProps>));
 
     private async Task RefreshAsync()
     {
-        if (Flows is { } flows)
-        {
-            try { _flows = await flows.List(new FlowQuery()); }
-            catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "The flows index is optional."); }
-        }
         if (Approvals is { } approvals)
         {
             try { _approvals = [.. await approvals.Pending()]; }
@@ -663,7 +663,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
             try { _topology = await reads.Topology(); }
             catch (Exception error) when (error is not OperationCanceledException) { Log.LogDebug(error, "Topology read is optional."); }
         }
-        _topology = _topology with { Flows = _flows };
         await Show(State with { Status = State.Status });
     }
 
@@ -672,7 +671,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     {
         var inspection = State.Selected switch
         {
-            null when State.ActiveRunId is { Length: > 0 } runId => await FlowRunAsync(runId),
             null => Inspection.None,
             { Kind: Selection.Pulse } pulse => await PulseAsync(pulse.Id),
             { Kind: Selection.Edge } edge => await EdgeAsync(edge.Id),

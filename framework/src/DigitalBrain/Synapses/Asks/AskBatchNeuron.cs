@@ -8,7 +8,7 @@ namespace DigitalBrain.Units;
 
 // Reentrant by design: the state is written once by Put and only read afterwards; each Run is one ask's I/O, and interleaving the Runs is the concurrency.
 [Neuron(AskRules.BatchNeuronType), Reentrant]
-internal sealed class AskBatchNeuron(ISynapseCatalogSource catalog, ISlotResolver slots, IUnitResolver? units = null, AskProgressHub? progress = null) : Neuron, IAskBatch
+internal sealed class AskBatchNeuron(ISynapseCatalogSource catalog, IUnitResolver? units = null, AskProgressHub? progress = null) : Neuron, IAskBatch
 {
     private const int MaxErrorLength = 500;
     private static readonly TimeSpan MaxHeartbeatPeriod = TimeSpan.FromSeconds(10);
@@ -47,7 +47,6 @@ internal sealed class AskBatchNeuron(ISynapseCatalogSource catalog, ISlotResolve
     public async Task Run(int index, int attempt)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(slots);
         RequireAsksCaller();
         if (_state is not { } state || (uint)index >= (uint)state.Asks.Count)
         {
@@ -110,122 +109,39 @@ internal sealed class AskBatchNeuron(ISynapseCatalogSource catalog, ISlotResolve
         bool isUnitAlias = ask.Slot.StartsWith("u.", StringComparison.Ordinal);
         string targetUnitAlias = isUnitAlias ? ask.Slot[2..] : ask.Slot;
 
-        SynapseCatalog? dynamicCat = null;
         if (units is not null)
         {
             try
             {
                 using var handle = await units.Resolve(Id.Brain, unit, UnitView.Live, cts.Token).ConfigureAwait(true);
-                dynamicCat = handle?.Catalog;
+                _ = handle?.Catalog;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 GetLogger("DigitalBrain.Synapses").LogSwallowed(ex, "Resolving live unit catalog before ask run failed.");
             }
         }
-        var cat = dynamicCat ?? catalog.Static;
-        var slot = DeferredSlot(cat.For(unit), ask.Slot);
 
-        if (slot is null && !isUnitAlias)
+        if (!isUnitAlias)
         {
-            await Settle(unit, new AskSettlement(batch, index, attempt, ask.Slot, ask.Operation, ask.Key, ask.Repeatable, AnswerStatus.Refused, AskRules.NoResult, "slot-dropped", Transient: false, Detail: $"Slot '{ask.Slot}' was not found.")).ConfigureAwait(true);
+            await Settle(unit, new AskSettlement(batch, index, attempt, ask.Slot, ask.Operation, ask.Key, ask.Repeatable, AnswerStatus.Refused, AskRules.NoResult, "slot-dropped", Transient: false, Detail: $"Target '{ask.Slot}' was not found.")).ConfigureAwait(true);
             return;
         }
 
-        bool isUnitContract = isUnitAlias || slot?.Contract == typeof(IUnit);
-
         try
         {
-            if (isUnitAlias)
-            {
-                var unitGrain = Context.Get<IUnit>(new NeuronId(Id.Brain, targetUnitAlias, "default"));
-                var ans = await unitGrain.Handle(ask, cts.Token).ConfigureAwait(true);
-                status = ans.Status;
-                result = ans.Result;
-                error = ans.Error;
-                detail = ans.Detail;
-            }
-            else
-            {
-                var capability = await slots.Resolve(new NeuronId(Id.Brain, unit, "default"), slot!, cts.Token).ConfigureAwait(true);
-                try
-                {
-                    var invoked = await AskCall.Invoke(slot!.Contract, capability, ask.Operation, ask.Arguments, cts.Token).WaitAsync(cts.Token).ConfigureAwait(true);
-                    if (JsonMarshal.GetRawUtf8Value(invoked).Length > AskLimits.MaxResultBytes)
-                    {
-                        status = AnswerStatus.Failed;
-                        error = "too-large";
-                        detail = "Result exceeded maximum allowed bytes";
-                    }
-                    else
-                    {
-                        status = AnswerStatus.Ok;
-                        result = invoked;
-                    }
-                }
-                catch (BindingException bindEx) when (capability is IUnit unitCap)
-                {
-                    var ans = await unitCap.Handle(ask, cts.Token).ConfigureAwait(true);
-                    status = ans.Status;
-                    result = ans.Result;
-                    error = ans.Error;
-                    detail = ans.Detail ?? bindEx.Message;
-                }
-            }
-        }
-        catch (SlotUnboundException unboundEx)
-        {
-            if (isUnitContract)
-            {
-                try
-                {
-                    var unitGrain = Context.Get<IUnit>(new NeuronId(Id.Brain, targetUnitAlias, "default"));
-                    var ans = await unitGrain.Handle(ask, cts.Token).ConfigureAwait(true);
-                    status = ans.Status;
-                    result = ans.Result;
-                    error = ans.Error;
-                    detail = ans.Detail;
-                }
-                catch (Exception unitEx) when (unitEx is not OutOfMemoryException)
-                {
-                    status = AnswerStatus.Failed;
-                    error = "dispatch-failed";
-                    detail = Cap(unitEx.Message);
-                }
-            }
-            else
-            {
-                status = AnswerStatus.Failed;
-                error = "unbound";
-                detail = Cap(unboundEx.Message);
-            }
+            var unitGrain = Context.Get<IUnit>(new NeuronId(Id.Brain, targetUnitAlias, "default"));
+            var ans = await unitGrain.Handle(ask, cts.Token).ConfigureAwait(true);
+            status = ans.Status;
+            result = ans.Result;
+            error = ans.Error;
+            detail = ans.Detail;
         }
         catch (BindingException binding)
         {
-            if (isUnitContract)
-            {
-                try
-                {
-                    var unitGrain = Context.Get<IUnit>(new NeuronId(Id.Brain, targetUnitAlias, "default"));
-                    var ans = await unitGrain.Handle(ask, cts.Token).ConfigureAwait(true);
-                    status = ans.Status;
-                    result = ans.Result;
-                    error = ans.Error;
-                    detail = ans.Detail;
-                }
-                catch (Exception unitEx) when (unitEx is not OutOfMemoryException)
-                {
-                    status = AnswerStatus.Failed;
-                    error = "bad-arguments: " + binding.Message;
-                    detail = Cap(unitEx.Message);
-                }
-            }
-            else
-            {
-                status = AnswerStatus.Failed;
-                error = Cap("bad-arguments: " + binding.Message);
-                detail = Cap(binding.ToString());
-            }
+            status = AnswerStatus.Failed;
+            error = Cap("bad-arguments: " + binding.Message);
+            detail = Cap(binding.ToString());
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
@@ -287,24 +203,6 @@ internal sealed class AskBatchNeuron(ISynapseCatalogSource catalog, ISlotResolve
 
     private Task Settle(string unit, AskSettlement settlement) =>
         Context.Get<IAsks>(new NeuronId(Id.Brain, AskRules.AsksNeuronType, unit)).Settled(settlement);
-
-    private static SlotDescriptor? DeferredSlot(IReadOnlyList<SynapseDescriptor> synapses, string? slotName)
-    {
-        for (var i = 0; i < synapses.Count; i++)
-        {
-            var slots = synapses[i].Slots;
-            for (var j = 0; j < slots.Count; j++)
-            {
-                var slot = slots[j];
-                if (slot.Deferred && string.Equals(slot.Name, slotName, StringComparison.Ordinal))
-                {
-                    return slot;
-                }
-            }
-        }
-
-        return null;
-    }
 
     private static string Cap(string message) =>
         message.Length > MaxErrorLength ? message[..MaxErrorLength] : message;

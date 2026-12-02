@@ -176,7 +176,7 @@ internal static class KernelAnnouncement
 {
     public static void Send(IServiceProvider services, BrainId brain, Func<IBrainAnnouncer, Task> announce)
         => Send(services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>(), brain,
-            () => SiloNeurons.Get<IBrainAnnouncer>(services, IBrain.Key(brain.Value)), announce);
+            () => SiloNeurons.Get<IBrainAnnouncer>(services, DigitalBrain.Brains.IBrain.Key(brain.Value)), announce);
 
     internal static void Send(DigitalBrain.Access.EdgeAuthority edge, BrainId brain, Func<IBrainAnnouncer> announcer, Func<IBrainAnnouncer, Task> announce)
     {

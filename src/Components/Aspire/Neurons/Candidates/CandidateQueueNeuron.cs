@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -6,13 +7,9 @@ namespace IntoChat.Aspire.Candidates;
 // At most one candidate is live per brain; the rest wait here in proposal order.
 // A plain neuron since 06-06d.
 [DigitalBrain.Neurons.Neuron("aspire.candidates")]
-internal sealed partial class CandidateQueueNeuron(CandidateWorkspace workspace, CandidateSandbox sandbox) : DigitalBrain.Neurons.Neuron<CandidateQueueState>, ICandidates
+internal sealed class CandidateQueueNeuron(CandidateWorkspace workspace, CandidateSandbox sandbox) : DigitalBrain.Neurons.Neuron<CandidateQueueState>, ICandidates
 {
-    [DigitalBrain.Slot(Key = IDeployment.Relative)]
-    private partial IDeployment LiveCluster { get; }
-
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<ICandidate> CandidateSlots { get; }
+    private IDeployment LiveCluster => Brain.Get<IDeployment>(IDeployment.Relative);
 
     private CandidateQueueState Snapshot => State;
     private string BrainId => Id.Brain.Value;
@@ -56,7 +53,7 @@ internal sealed partial class CandidateQueueNeuron(CandidateWorkspace workspace,
 
     private static bool Ended(CandidateStage stage) => stage is CandidateStage.Promoted or CandidateStage.Discarded or CandidateStage.Failed;
 
-    private ICandidate Candidate(string sha) => CandidateSlots[ICandidate.Relative(sha)];
+    private ICandidate Candidate(string sha) => Brain.Get<ICandidate>(ICandidate.Relative(sha));
 
     public Task<string?> Live() => Task.FromResult(Snapshot.Live);
 

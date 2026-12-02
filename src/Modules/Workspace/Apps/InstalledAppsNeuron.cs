@@ -81,7 +81,7 @@ internal sealed class InstalledAppsNeuron(
             }
         }
 
-        // 2. Compiled [Screen("app.*")] components not already in FeatureCatalog (e.g., bundle-less screens like customer-researcher)
+        // 2. Compiled [Screen("app.*")] components not already in FeatureCatalog
         foreach (var component in ComponentManifests.All)
         {
             if (component.Face is null || !component.Id.Value.StartsWith("app.", StringComparison.Ordinal))

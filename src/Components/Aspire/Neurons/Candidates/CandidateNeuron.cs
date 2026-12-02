@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Contracts;
 using IntoChat.OS.Host.Brains;
@@ -5,21 +6,17 @@ using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS;
-using IntoChat.OS.Modules.Apps.Flows;
 
 namespace IntoChat.Aspire.Candidates;
 
-// A plain neuron since 06-06d. The index, the live cluster (still a grain) and the candidates are reached through the brain's
-// in-process client, as before.
+// A plain neuron since 06-06d. The index, the live cluster (still a grain) and the candidates are reached through IBrain.
 [DigitalBrain.Neurons.Neuron("aspire.candidate")]
-internal sealed partial class CandidateNeuron(CandidateWorkspace workspace, CandidateSandbox sandbox, ILogger<CandidateNeuron> log, IIntoChatOSBrains? brains = null)
+internal sealed class CandidateNeuron(CandidateWorkspace workspace, CandidateSandbox sandbox, ILogger<CandidateNeuron> log, IIntoChatOSBrains? brains = null)
     : DigitalBrain.Neurons.Neuron<CandidateState>, ICandidate
 {
-    [DigitalBrain.Slot(Key = ICandidates.Relative)]
-    private partial ICandidates Index { get; }
+    private ICandidates Index => Brain.Get<ICandidates>(ICandidates.Relative);
 
-    [DigitalBrain.Slot(Key = IDeployment.Relative)]
-    private partial IDeployment LiveCluster { get; }
+    private IDeployment LiveCluster => Brain.Get<IDeployment>(IDeployment.Relative);
 
     private CandidateState Snapshot => State;
     private string Key => Id.FullKey();

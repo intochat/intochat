@@ -11,6 +11,7 @@ diagrams are written through IWorkspaceFiles, and synchronized with Ino chat and
 using IntoChat.OS.Host.Apps;
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -88,13 +89,19 @@ public sealed record DataStudioAppState(
 }
 
 [Neuron("app.data"), Screen("app.data", Title = "Data Studio", Icon = "bar-chart-2", Category = "Studio")]
-public sealed partial class DataStudioApp : AggregateScreen<DataStudioAppState>
+public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
 {
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
+
     // The data door: every query runs through it, and it reads the dataset from the brain's workspace.
-    [Slot(Key = IData.DefaultKey, Required = false)] private partial IData? Data { get; }
+    private IData? Data => OptionalNeuron<IData>(IData.DefaultKey);
 
     // The brain's workspace files: datasets are listed from it, exports and diagrams written to it.
-    [Slot(Key = WorkspaceFilesDefaults.Key, Required = false)] private partial IWorkspaceFiles? WorkspaceFiles { get; }
+    private IWorkspaceFiles? WorkspaceFiles => OptionalNeuron<IWorkspaceFiles>(WorkspaceFilesDefaults.Key);
 
     protected override Task OnActivate(CancellationToken cancellationToken)
     {

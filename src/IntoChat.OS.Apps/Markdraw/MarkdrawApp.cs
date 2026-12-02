@@ -12,6 +12,7 @@ and mutate the exact same live canvas without overwriting hand-drawn strokes.
 using IntoChat.OS.Host.Apps;
 using System.Globalization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -58,10 +59,17 @@ public sealed record MarkdrawSelectLayer(int Layer = 1) : Signal;
 public sealed record MarkdrawSwitchTemplate(string? Template = null) : Signal;
 
 [Neuron("app.markdraw"), Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Studio")]
-public sealed partial class MarkdrawApp : AggregateScreen<MarkdrawAppState>
+public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 {
     // The brain's workspace files: a saved scene and an export are written there, and an existing document is opened from it.
-    [Slot(Key = WorkspaceFilesDefaults.Key, Required = false)] private partial IWorkspaceFiles? WorkspaceFiles { get; }
+    private IWorkspaceFiles? WorkspaceFiles
+    {
+        get
+        {
+            var type = DefaultNeuronTypeAttribute.Of(typeof(IWorkspaceFiles));
+            return type is not null && Context.ClassOf(type) is not null ? Brain.Get<IWorkspaceFiles>(WorkspaceFilesDefaults.Key) : null;
+        }
+    }
 
     protected override Task OnActivate(CancellationToken cancellationToken)
     {

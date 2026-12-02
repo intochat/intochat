@@ -1,0 +1,75 @@
+using DigitalBrain;
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.Linear;
+
+internal static class LinearTwinSupport
+{
+    public const int MaxSeenEvents = 512;
+
+    public static async Task<NeuronId?> FindActiveConnectionAsync(IBrain brain, BrainId ownerBrain, ILogger logger)
+    {
+        try
+        {
+            var catalog = await brain.Get<IConnectionCatalog>().Read().ConfigureAwait(true);
+            var row = catalog.Rows.FirstOrDefault(static r => r.ConnectorId == LinearModule.ManifestName && r.Status == ConnectionStatus.Connected);
+            return row is null ? null : LinearKeys.ConnectionId(ownerBrain, row.ConnectionId);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogDebug(error, "No Linear connection catalog entry is available; running in local twin mode.");
+            return null;
+        }
+    }
+
+    public static string SubjectOf(string? organizationId, string issueId)
+        => $"linear:{(string.IsNullOrWhiteSpace(organizationId) ? "local" : organizationId)}:issue:{issueId}";
+
+    public static string[] RecordEventKey(string[] existing, string key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) { return existing; }
+        return existing.Contains(key, StringComparer.Ordinal)
+            ? existing
+            : [.. existing.Append(key).TakeLast(MaxSeenEvents)];
+    }
+
+    public static bool HasSeen(string[] existing, string key)
+        => !string.IsNullOrWhiteSpace(key) && existing.Contains(key, StringComparer.Ordinal);
+
+    public static LinearIssueSummary[] UpsertSummary(LinearIssueSummary[] existing, LinearIssueSummary summary)
+        => [.. existing
+            .Where(item => !MatchesIssue(item, summary.Id, summary.Identifier))
+            .Append(summary)
+            .OrderByDescending(static item => item.UpdatedAt)];
+
+    public static LinearIssueSummary[] RemoveSummary(LinearIssueSummary[] existing, string issueId, string? identifier)
+        => [.. existing.Where(item => !MatchesIssue(item, issueId, identifier))];
+
+    public static string[] MergeUnique(string[] existing, IEnumerable<string>? additions, StringComparer comparer)
+    {
+        if (additions is null) { return existing; }
+        var seen = new HashSet<string>(existing, comparer);
+        var merged = new List<string>(existing);
+        foreach (var item in additions)
+        {
+            if (string.IsNullOrWhiteSpace(item)) { continue; }
+            var clean = item.Trim();
+            if (seen.Add(clean)) { merged.Add(clean); }
+        }
+
+        return [.. merged];
+    }
+
+    public static bool IsSameOrModuleCaller(Caller? caller, BrainId brain)
+        => caller is not null
+            && (caller.Actor is Actor.Kernel
+                || (caller.Actor is Actor.Module { Id: LinearModule.ManifestName } && caller.Brain == brain)
+                || caller.Brain == brain);
+
+    private static bool MatchesIssue(LinearIssueSummary item, string issueId, string? identifier)
+        => (!string.IsNullOrWhiteSpace(issueId) && string.Equals(item.Id, issueId, StringComparison.Ordinal))
+            || (!string.IsNullOrWhiteSpace(identifier) && string.Equals(item.Identifier, identifier, StringComparison.OrdinalIgnoreCase));
+}

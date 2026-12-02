@@ -1,7 +1,8 @@
-using DigitalBrain.Units;
 using System.Text.Json;
+using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Tests.Unit.Neurons;
+using DigitalBrain.Units;
 
 namespace DigitalBrain.Tests.Unit.Synapses;
 
@@ -41,38 +42,51 @@ internal sealed class FakeAsks : IAsks
     }
 }
 
+internal sealed class FakeTargetUnit : IUnit
+{
+    public Func<Ask, CancellationToken, Task<Answer>> OnHandle { get; set; } =
+        static (ask, _) => Task.FromResult(new Answer(ask.Slot, ask.Operation, ask.Key, AnswerStatus.Ok, ask.Arguments, null, 0));
+
+    public Task<Answer> Handle(Ask ask, CancellationToken ct) => OnHandle(ask, ct);
+}
+
 public sealed class AskBatchNeuronFacts
 {
     private static readonly NeuronId Id = new(new BrainId("alice"), "unit.ask.batch", "asker~b1");
     private static readonly NeuronId AsksId = new(Id.Brain, "unit.asks", "asker");
+    private static readonly NeuronId TargetUnitId = new(Id.Brain, "target", "default");
 
     public AskBatchNeuronFacts()
     {
-        Bound = new() { ["feed"] = Probe };
-        Resolver = new FakeSlotResolver(Bound);
         Context.Neurons[AsksId] = Asks;
+        Context.Neurons[TargetUnitId] = TargetUnit;
     }
 
-    // The asks neuron of the unit runs its batches; a batch refuses any other caller.
     private RecordingContext Context { get; } = new(Id) { Caller = DigitalBrain.Access.Caller.OfKernel(Id.Brain, AsksId) };
     private FakeAsks Asks { get; } = new();
-    private FakeProbe Probe { get; } = new();
-    private Dictionary<string, object> Bound { get; }
-    private FakeSlotResolver Resolver { get; }
-    private SynapseCatalogSource Catalog { get; } = new(SynapseCatalog.Scan([typeof(Asker), typeof(AskerFunctions)]));
+    private FakeTargetUnit TargetUnit { get; } = new();
+    private SynapseCatalogSource Catalog { get; } = new(SynapseCatalog.Scan([typeof(WeekSpend), typeof(Registered)]));
 
-    private static Ask Ask(string key = "k") => new("feed", "Get", JsonElement.Parse("""{"id":"1"}"""), key);
+    private static Ask Ask(string key = "k") => new("u.target", "Get", JsonElement.Parse("""{"id":"1"}"""), key);
 
     private AskBatchNeuron Attach(RecordingContext? context = null)
     {
-        var neuron = new AskBatchNeuron(Catalog, Resolver);
+        var neuron = new AskBatchNeuron(Catalog);
         NeuronAttachment.Attach(neuron, context ?? Context);
         return neuron;
     }
 
     private async Task<AskSettlement> One(Func<Ask, Ask>? change = null)
     {
-        var context = new RecordingContext(Id) { Caller = DigitalBrain.Access.Caller.OfKernel(Id.Brain, AsksId), Neurons = { [AsksId] = Asks } };
+        var context = new RecordingContext(Id)
+        {
+            Caller = DigitalBrain.Access.Caller.OfKernel(Id.Brain, AsksId),
+            Neurons =
+            {
+                [AsksId] = Asks,
+                [TargetUnitId] = TargetUnit,
+            },
+        };
         var batch = Attach(context);
         var ask = Ask();
         await batch.Put("asker", [change is null ? ask : change(ask)]);
@@ -94,61 +108,44 @@ public sealed class AskBatchNeuronFacts
     }
 
     [Fact]
-    public async Task RunCallsTheCapabilityThroughTheResolverAndReportsOk()
+    public async Task RunCallsTheUnitTargetAndReportsOk()
     {
         var s = await One();
-        Assert.Equal(("b1", 0, 1, "feed", "Get", "k", false), (s.Batch, s.Index, s.Attempt, s.Slot, s.Operation, s.Key, s.Repeatable));
+        Assert.Equal(("b1", 0, 1, "u.target", "Get", "k", false), (s.Batch, s.Index, s.Attempt, s.Slot, s.Operation, s.Key, s.Repeatable));
         Assert.Equal((AnswerStatus.Ok, """{"id":"1"}""", null, false), (s.Status, s.Result.GetRawText(), s.Error, s.Transient));
-        Assert.Equal(new NeuronId(Id.Brain, "asker", "default"), Resolver.LastState);
     }
 
     [Fact]
-    public async Task AnUnboundSlotIsFailedUnboundAndNotTransient()
-    {
-        Bound.Clear();
-        var s = await One();
-        Assert.Equal((AnswerStatus.Failed, "unbound", false), (s.Status, s.Error, s.Transient));
-        Assert.Equal(JsonValueKind.Null, s.Result.ValueKind);
-    }
-
-    [Fact]
-    public async Task ASlotTheLiveCatalogDoesNotDeclareIsRefused()
+    public async Task ANonUnitSlotIsRefused()
     {
         var s = await One(a => a with { Slot = "gone" });
         Assert.Equal((AnswerStatus.Refused, "slot-dropped", false), (s.Status, s.Error, s.Transient));
     }
 
     [Fact]
-    public async Task ACapabilityExceptionIsFailedAndTransient()
+    public async Task ATargetExceptionIsFailedAndTransient()
     {
-        Probe.OnGet = (_, _) => throw new InvalidOperationException("down");
+        TargetUnit.OnHandle = (_, _) => throw new InvalidOperationException("down");
         var s = await One();
         Assert.Equal((AnswerStatus.Failed, "down", true), (s.Status, s.Error, s.Transient));
     }
 
     [Fact]
-    public async Task ABadOperationIsFailedAndNotTransient()
+    public async Task ABindingExceptionIsFailedAndNotTransient()
     {
+        TargetUnit.OnHandle = (_, _) => throw new BindingException("Nope");
         var s = await One(a => a with { Operation = "Nope" });
         Assert.Equal((AnswerStatus.Failed, false), (s.Status, s.Transient));
         Assert.StartsWith("bad-arguments", s.Error, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task AResultOverTheCapIsFailedTooLarge()
-    {
-        Probe.OnGet = (_, _) => Task.FromResult(JsonSerializer.SerializeToElement(new string('a', AskLimits.MaxResultBytes + 1)));
-        var s = await One();
-        Assert.Equal((AnswerStatus.Failed, "too-large", false), (s.Status, s.Error, s.Transient));
-    }
-
-    [Fact]
     public async Task ATimeoutIsUnknownForACommandAndFailedForARepeatableAsk()
     {
-        Probe.OnGet = async (_, ct) =>
+        TargetUnit.OnHandle = async (_, ct) =>
         {
             await Task.Delay(Timeout.Infinite, ct);
-            return default;
+            return default!;
         };
         var command = await One(a => a with { Timeout = TimeSpan.FromMilliseconds(50) });
         var repeatable = await One(a => a with { Timeout = TimeSpan.FromMilliseconds(50), Repeatable = true });
@@ -169,16 +166,16 @@ public sealed class AskBatchNeuronFacts
     }
 
     [Fact]
-    public async Task ACapabilityOwnCancellationAndLongMessageSettleFailedTransientCappedAtFiveHundred()
+    public async Task ATargetOwnCancellationAndLongMessageSettleFailedTransientCappedAtFiveHundred()
     {
-        Probe.OnGet = (_, _) => Task.FromException<JsonElement>(new OperationCanceledException(new string('x', 600)));
+        TargetUnit.OnHandle = (_, _) => Task.FromException<Answer>(new OperationCanceledException(new string('x', 600)));
         var s = await One();
         Assert.Equal((AnswerStatus.Failed, 500, true), (s.Status, s.Error?.Length, s.Transient));
 
         var reloaded = Attach();
         Context.Store(new AskBatchState("asker", [Ask("reloaded")]));
         await NeuronAttachment.Activate(reloaded, TestContext.Current.CancellationToken);
-        await reloaded.Run(5, 1); // out-of-range index reports nothing
+        await reloaded.Run(5, 1);
         Assert.Single(Asks.Settlements);
         Assert.Equal(["reloaded"], (await reloaded.All()).Select(a => a.Key));
     }

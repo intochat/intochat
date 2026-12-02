@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
@@ -10,7 +9,6 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Synapses;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.UI;
@@ -158,7 +156,6 @@ public sealed class CreatorSynapseProjectionFacts
     {
         var os = TestOS.Local();
         os.Register(typeof(UiModule).Assembly);
-        os.Register<ProjectionFlows>();
         os.Register<ProjectionApprovals>();
         os.Register<ProjectionSynapseStudio>();
         os.Register<ProjectionSynapseCatalog>();
@@ -176,18 +173,6 @@ public sealed class CreatorSynapseProjectionFacts
         System.Collections.IEnumerable items => items.Cast<object?>().SelectMany(AllNodes),
         _ => [],
     };
-
-    [Neuron("flows")]
-    private sealed class ProjectionFlows : Neuron, IFlows
-    {
-        public Task<FlowView[]> List(FlowQuery query, CancellationToken ct = default) => Task.FromResult<FlowView[]>([]);
-        public Task<FlowView?> Read(string flowId, CancellationToken ct = default) => Task.FromResult<FlowView?>(null);
-        public Task<string> Start(string type, string title, string? parentFlowId, string innerJson, CancellationToken ct = default, string? flowId = null)
-            => Task.FromResult("local/flow/1");
-        public Task Resume(string flowId, string step, WaitOutcome outcome, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Cancel(string flowId, string reason, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Relate(string flowId, FlowRelation relation, CancellationToken ct = default) => Task.CompletedTask;
-    }
 
     [Neuron("approvals")]
     private sealed class ProjectionApprovals : Neuron, IApprovals

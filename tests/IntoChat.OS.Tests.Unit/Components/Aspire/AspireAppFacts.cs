@@ -31,10 +31,10 @@ public sealed class AspireAppFacts
     // The shipped app names a brain got in the default composition before the move (Catalog, the shell apps and, in it then, aspire).
     private static readonly string[] PreMoveShippedApps =
     [
-        "artcraft", "aspire", "cadcraft", "calculator", "creator", "customer-researcher", "data", "deckcraft", "designcraft", "desktop", "devui",
+        "artcraft", "aspire", "cadcraft", "creator", "data", "deckcraft", "designcraft", "desktop", "devui",
         "effectcraft", "figcraft", "files", "filmcraft", "gallery", "gridcraft", "ino", "lightcraft", "markdraw",
         "materialcraft", "orleans", "pdfcraft", "photocraft", "settings", "solidcraft", "soundcraft", "tasks", "texturecraft", "usage",
-        "vectorcraft", "widgetbook", "wordcraft",
+        "vectorcraft", "wordcraft",
     ];
 
     private static readonly BrainId TestBrain = new("infra-test");
@@ -139,10 +139,10 @@ public sealed class AspireAppFacts
         var id = AppRecord(TestBrain);
         var app = os.Get<IApp>(id);
         await app.Import(AspireApp.Bundle, ShippedOrigin(AspireApp.Bundle.Version));
-        await app.SaveSpec("my own aspire", Guid.NewGuid());
+        await app.Rollback(AspireApp.Bundle.Version);
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => app.Replace(AspireApp.Bundle with { CompiledType = PreMoveCompiledType, Version = "1.2.0", Spec = "my own aspire" }));
+            () => app.Replace(AspireApp.Bundle with { CompiledType = PreMoveCompiledType, Version = "1.2.0" }));
 
         Assert.Equal($"Compiled app type '{PreMoveCompiledType}' could not be resolved.", error.Message);
         var seen = await app.Read();

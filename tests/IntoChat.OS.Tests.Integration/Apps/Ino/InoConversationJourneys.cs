@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using DigitalBrain.Flows;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.AI.Memory;
@@ -210,74 +209,6 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
                 && s.RawJson.Contains("\"ready\"", StringComparison.OrdinalIgnoreCase),
             "Ino did not recover from Ollama failure after Retry action");
         Assert.DoesNotContain(ErrorRetryControl, recovered.Controls);
-    }
-
-    [Fact]
-    public async Task FlowApprovalAppearsOnInoScreenIsRefusedToMcpAndCompletesOnlyViaPersonPresence()
-    {
-        await ResetInoConversationAsync();
-        var model = host.Ollama.Models[0];
-        var toolInvoked = false;
-
-        host.Ollama.Respond(request =>
-        {
-            if (request.HasMessageContaining("user", "Start release checklist approval"))
-            {
-                if (!toolInvoked && request.Messages.All(m => !string.Equals(m.Role, "tool", StringComparison.OrdinalIgnoreCase)))
-                {
-                    toolInvoked = true;
-                    var innerJson = JsonSerializer.Serialize(new PlanInner { Goal = "Release checklist approval" }, PlanFlow.Json);
-                    var args = JsonSerializer.SerializeToElement(
-                        new
-                        {
-                            type = PlanFlow.Alias,
-                            title = "Release Checklist",
-                            parentFlowId = (string?)null,
-                            innerJson,
-                        },
-                        JsonSerializerOptions.Web);
-                    return new ScriptedOllamaOutcome.ToolCall("flows_start", args, Model: model);
-                }
-
-                return new ScriptedOllamaOutcome.Reply("Release Checklist plan started; review the pending approval.", model);
-            }
-
-            if (request.HasMessageContaining("user", "Release checklist approval"))
-            {
-                return new ScriptedOllamaOutcome.Reply(
-                    """{ "subtasks": [ { "title": "Record release note", "type": "flow.note", "inner": {} } ] }""",
-                    model);
-            }
-
-            return new ScriptedOllamaOutcome.Reply("Unexpected prompt", model);
-        });
-
-        await SubmitInoPromptAsync("Start release checklist approval.");
-
-        var withApproval = await WaitForScreenAsync(
-            s => s.RawJson.Contains("approval-", StringComparison.Ordinal)
-                && s.RawJson.Contains("Release Checklist", StringComparison.Ordinal),
-            "Pending PlanFlow approval did not surface on Ino screen");
-
-        var planId = ExtractPlanIdFromScreen(withApproval.RawJson);
-        Assert.False(string.IsNullOrWhiteSpace(planId));
-
-        // The agent has no tool that answers a confirmation: the person answers it on /confirmations/{planId}.
-        await using var mcp = await CreateMcpClientAsync();
-        var tools = await mcp.ListToolsAsync(cancellationToken: Ct);
-        Assert.DoesNotContain(tools, tool => tool.Name.Contains("approve", StringComparison.OrdinalIgnoreCase));
-
-        Assert.Contains($"approval-{planId}", (await ReadInoScreenAsync()).RawJson, StringComparison.Ordinal);
-
-        using var personApprove = await host.Http.PostAsJsonAsync(
-            $"/brains/{host.Scope}/confirmations/{Uri.EscapeDataString(planId)}",
-            new { approve = true },
-            Ct);
-        Assert.Equal(HttpStatusCode.OK, personApprove.StatusCode);
-
-        _ = await WaitForScreenAsync(
-            s => !s.RawJson.Contains($"approval-{planId}", StringComparison.Ordinal),
-            "Pending approval remained on Ino screen after person approval with X-IntoChat-Presence");
     }
 
     private async Task<McpClient> CreateMcpClientAsync()
@@ -497,55 +428,6 @@ public sealed class InoConversationJourneys(InoProductHostFixture host) : IClass
 
         Assert.Fail($"{failureMessage}. Last MCP screen_read:\n{last}");
         return last;
-    }
-
-    private static string? ExtractPlanIdFromScreen(string rawJson)
-    {
-        using var doc = JsonDocument.Parse(rawJson);
-        return FindPlanId(doc.RootElement);
-    }
-
-    private static string? FindPlanId(JsonElement element)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                if (element.TryGetProperty("planId", out var planProp) && planProp.ValueKind == JsonValueKind.String)
-                {
-                    return planProp.GetString();
-                }
-
-                foreach (var prop in element.EnumerateObject())
-                {
-                    if (prop.NameEquals("key")
-                        && prop.Value.ValueKind == JsonValueKind.String
-                        && prop.Value.GetString() is { } key
-                        && key.StartsWith("approval-", StringComparison.Ordinal))
-                    {
-                        return key["approval-".Length..];
-                    }
-
-                    if (FindPlanId(prop.Value) is { } found)
-                    {
-                        return found;
-                    }
-                }
-
-                break;
-
-            case JsonValueKind.Array:
-                foreach (var item in element.EnumerateArray())
-                {
-                    if (FindPlanId(item) is { } found)
-                    {
-                        return found;
-                    }
-                }
-
-                break;
-        }
-
-        return null;
     }
 
     private static string ToolText(CallToolResult result)

@@ -233,19 +233,6 @@ public sealed partial class TestTierFacts
     }
 
     [Fact]
-    public void RealModelCoderJourneyIsDetectedAndProperlyTagged()
-    {
-        var journeyFile = Repository.TestProjects()
-            .SelectMany(project => Repository.SourceFiles(project.Directory, "RealModelCoderJourney.cs"))
-            .Single();
-        var relative = Repository.Relative(journeyFile);
-
-        var detected = FindRealModelTests(SyntaxCache.Get(journeyFile).Root, relative);
-        Assert.NotEmpty(detected);
-        Assert.All(detected, entry => Assert.True(entry.HasNeedsModelTrait, $"{entry.DisplayName} should carry [Trait(\"needs\", \"model\")]."));
-    }
-
-    [Fact]
     public void SyntheticTestUsingOllamaRuntimeWithoutNeedsModelTraitIsCaught()
     {
         const string untagged = """

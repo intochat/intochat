@@ -195,7 +195,6 @@ public sealed class CreatorTimeTravelFacts
     {
         var os = TestOS.Local();
         os.Register(typeof(UiModule).Assembly);
-        os.Register<TimeTravelFlows>();
         os.Register<TimeTravelApprovals>();
         os.Register<TimeTravelSynapses>();
         os.Register<TimeTravelReads>();
@@ -246,18 +245,6 @@ public sealed class CreatorTimeTravelFacts
         System.Collections.IEnumerable items => items.Cast<object?>().SelectMany(AllNodes),
         _ => [],
     };
-
-    [Neuron("flows")]
-    private sealed class TimeTravelFlows : Neuron, IFlows
-    {
-        public Task<FlowView[]> List(FlowQuery query, CancellationToken ct = default) => Task.FromResult<FlowView[]>([]);
-        public Task<FlowView?> Read(string flowId, CancellationToken ct = default) => Task.FromResult<FlowView?>(null);
-        public Task<string> Start(string type, string title, string? parentFlowId, string innerJson, CancellationToken ct = default, string? flowId = null)
-            => Task.FromResult("local/flow/1");
-        public Task Resume(string flowId, string step, DigitalBrain.Flows.WaitOutcome outcome, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Cancel(string flowId, string reason, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Relate(string flowId, DigitalBrain.Flows.FlowRelation relation, CancellationToken ct = default) => Task.CompletedTask;
-    }
 
     [Neuron("approvals")]
     private sealed class TimeTravelApprovals : Neuron, IApprovals

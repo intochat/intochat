@@ -9,7 +9,7 @@ The embedded folder scripts publish the Flutter desktop. These operations presen
 using IntoChat.OS.Host.Apps;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 using DigitalBrain;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
@@ -88,17 +88,20 @@ public sealed partial class DesktopApp : AggregateScreen<DesktopAppState>, IDesk
             new("settings", "Open the settings."),
         ]);
 
-    [Slot(Key = IDesktopRecords.Key, Required = false)] private partial IDesktopRecords? Records { get; }
-    [Slot(Key = IInstalledApps.DefaultKey, Required = false)] private partial IInstalledApps? InstalledApps { get; }
-    [Slot(Key = "apps/ino", Required = false)] private partial IApp? InoApp { get; }
-    [Slot(Key = "app.ino", Required = false)] private partial IScreen? InoScreen { get; }
-    [Slot(Required = false)] private partial IUserSettings? UserSettings { get; }
-    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Debugger.IDebuggerReads? DebuggerReads { get; }
-    [Slot(Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Key = "main", Required = false)] private partial IWorkspace? Workspace { get; }
-    [Slot(Required = false)] private partial SlotCollection<IApp> Apps { get; }
-    [Slot] private partial SlotCollection<IScreen> Screens { get; }
-    [Slot(Required = false)] private partial SlotCollection<IViewport> Viewports { get; }
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
+
+    private IDesktopRecords? Records => OptionalNeuron<IDesktopRecords>(IDesktopRecords.Key);
+    private IInstalledApps? InstalledApps => OptionalNeuron<IInstalledApps>(IInstalledApps.DefaultKey);
+    private IApp? InoApp => OptionalNeuron<IApp>("apps/ino");
+    private IScreen? InoScreen => Context.ClassOf("app.ino") is not null ? Brain.Get<IScreen>("app.ino") : null;
+    private IUserSettings? UserSettings => OptionalNeuron<IUserSettings>("settings");
+    private IntoChat.OS.Modules.Apps.Debugger.IDebuggerReads? DebuggerReads => OptionalNeuron<IntoChat.OS.Modules.Apps.Debugger.IDebuggerReads>(IntoChat.OS.Modules.Apps.Debugger.IDebuggerReads.DefaultKey);
+    private ISynapseStudio? SynapseStudio => OptionalNeuron<ISynapseStudio>("ino/synapses");
+    private IWorkspace? Workspace => OptionalNeuron<IWorkspace>("main");
 
     private string? TryCurrentBrain()
     {
@@ -167,7 +170,7 @@ public sealed partial class DesktopApp : AggregateScreen<DesktopAppState>, IDesk
                     if (!greeted && InoScreen is { } inoScreen)
                     {
                         await TryInvokeOptionalSlotAsync(
-                            () => inoScreen.Request("open", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement("greet", typeof(string))),
+                            () => inoScreen.Request("ino.open", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(new Ino.InoOpen("greet"), typeof(Ino.InoOpen))),
                             "Ino was not there to greet; the desktop starts without it.");
                     }
 
@@ -254,11 +257,11 @@ public sealed partial class DesktopApp : AggregateScreen<DesktopAppState>, IDesk
         if (request.View is { } view)
         {
             var trimmedView = view.Trim();
-            var forwarded = await TryInvokeOptionalSlotAsync(() => Apps[$"apps/{app}"].Request("open", trimmedView), $"Falling back to app.{app} screen for open view.");
+            var forwarded = await TryInvokeOptionalSlotAsync(() => Brain.Get<IApp>($"apps/{app}").Request("open", trimmedView), $"Falling back to app.{app} screen for open view.");
             if (!forwarded)
             {
                 await TryInvokeOptionalSlotAsync(
-                    () => Screens["app." + app].Request("open", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(new DesktopOpenViewArgs(trimmedView, trimmedView, trimmedView), typeof(DesktopOpenViewArgs))),
+                    () => Brain.Get<IScreen>("app." + app).Request("open", DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(new DesktopOpenViewArgs(trimmedView, trimmedView, trimmedView), typeof(DesktopOpenViewArgs))),
                     "The app was not there to receive its open view.");
             }
         }

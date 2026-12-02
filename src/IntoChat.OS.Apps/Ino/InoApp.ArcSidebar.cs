@@ -105,7 +105,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await Messenger.SetFavouriteAsync(targetId, request.Favourite);
+        await SetFavouriteAsync(targetId, request.Favourite);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -114,7 +114,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await Messenger.SetPinnedAsync(targetId, request.Pinned);
+        await SetPinnedAsync(targetId, request.Pinned);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -123,7 +123,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await Messenger.SetFolderAsync(targetId, request.Folder);
+        await SetFolderAsync(targetId, request.Folder);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -132,7 +132,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         var targetId = string.IsNullOrWhiteSpace(request.ConversationId) ? State.ConversationId : request.ConversationId.Trim();
-        await Messenger.ArchiveAsync(targetId);
+        await ArchiveSessionAsync(targetId);
         await RefreshShelfAsync(commit: true);
     }
 
@@ -141,7 +141,7 @@ public sealed partial class InoApp
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.ConversationId)) { return; }
-        await Messenger.UnarchiveAsync(request.ConversationId.Trim());
+        await UnarchiveSessionAsync(request.ConversationId.Trim());
         await RefreshShelfAsync(commit: true);
     }
 
@@ -149,7 +149,7 @@ public sealed partial class InoApp
     public async Task ClearToday(InoClearToday request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await Messenger.ClearTodayAsync();
+        await ClearTodaySessionsAsync();
         await RefreshShelfAsync(commit: true);
     }
 
@@ -161,13 +161,13 @@ public sealed partial class InoApp
         var kind = string.Equals(request.Kind, "DirectPerson", StringComparison.OrdinalIgnoreCase)
             ? ThreadKind.DirectPerson
             : ThreadKind.SharedRoom;
-        var roomId = await Messenger.CreateSharedRoomAsync(title, kind);
+        var roomId = await CreateSharedRoomAsync(title, kind);
         if (roomId is null)
         {
             await Commit(State with { NewMenuOpen = false });
             return;
         }
-        await Messenger.ConfigureSharedRoomAsync(roomId.Value.Key, ThreadTrustPosture.CrossBrainShared, kind, title);
+        await ConfigureSharedRoomAsync(roomId.Value.Key, ThreadTrustPosture.CrossBrainShared, kind, title);
         await RefreshShelfAsync(commit: false);
         var entryId = Threads.EntryIdFor(CurrentBrain, roomId.Value);
         await Commit(State with { NewMenuOpen = false });

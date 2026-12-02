@@ -2,7 +2,7 @@ using DigitalBrain;
 using DigitalBrain.Components;
 using DigitalBrain.Testing;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Calculator;
+using IntoChat.OS.Apps.Social;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -58,18 +58,18 @@ public sealed class SocialPostsAndRoomsJourney
         var refused = await Assert.ThrowsAsync<UnauthorizedAccessException>(() => charlieViewOfAlicePosts.Since(0, ct));
         Assert.Contains("offer.none", refused.Message, StringComparison.Ordinal);
 
-        // 4. Alice opens a room, opens & pins app.calculator, and invites Bob (Role.Editor).
-        const string calcKey = "room-calc";
-        await using var calcSession = await alice.Open<CalculatorApp>(calcKey, ct);
-        var initialGen = calcSession.CurrentView.Generation;
+        // 4. Alice opens a room, opens & pins room.checklist, and invites Bob (Role.Editor).
+        const string checklistKey = "room-checklist";
+        await using var checklistSession = await alice.Open<RoomChecklistApp>(checklistKey, ct);
+        var initialGen = checklistSession.CurrentView.Generation;
 
         var roomId = new NeuronId(alice.Brain, IConversation.Type, "conversations/hangout");
         var aliceRoom = alice.Get<IConversation>(roomId);
         await aliceRoom.Configure(ThreadTrustPosture.CrossBrainShared, ThreadKind.SharedRoom, "Hangout");
-        await aliceRoom.Pin("app.calculator", calcKey);
+        await aliceRoom.Pin("room.checklist", checklistKey);
         await aliceRoom.Invite(new AccountId(bob.Account), bob.Brain, Role.Editor);
 
-        // 5. Bob receives the invite on IThreadDirectory, marks presence with Here(), says "hello", and acts on the pinned calculator.
+        // 5. Bob receives the invite on IThreadDirectory, marks presence with Here(), says "hello", and acts on the pinned checklist.
         var bobRoomsId = new NeuronId(bob.Brain, Threads.Type, IThreadDirectory.DefaultKey);
         var bobRooms = bob.Get<IThreadDirectory>(bobRoomsId);
         var bobRoom = bob.Get<IConversation>(roomId);
@@ -82,15 +82,15 @@ public sealed class SocialPostsAndRoomsJourney
         var msg = Assert.Single(roomView.Entries.OfType<Said>());
         Assert.Equal(bob.Account, msg.Sender?.AccountId);
         Assert.Equal("hello", msg.Text);
-        Assert.Contains(roomView.PinnedScreens, p => p.ScreenType == "app.calculator" && p.ScreenKey == calcKey);
+        Assert.Contains(roomView.PinnedScreens, p => p.ScreenType == "room.checklist" && p.ScreenKey == checklistKey);
 
-        // Press key-0 ("7") on the pinned CalculatorApp: the thread sends that key's command through the screen's Dispatch.
-        var afterPress = await bobRoom.Act("app.calculator", calcKey, calcSession.CurrentView.CommandAt("key-0"));
+        // Press btn:clear-done on the pinned RoomChecklistApp: the thread sends that button's command through the screen's Dispatch.
+        var afterPress = await bobRoom.Act("room.checklist", checklistKey, checklistSession.CurrentView.CommandAt("btn:clear-done"));
         Assert.True(afterPress.Generation > initialGen);
 
-        // A command to a child the calculator does not show is refused before any handler runs.
+        // A command to a child the checklist does not show is refused before any handler runs.
         var unknown = await Assert.ThrowsAsync<ActivationRefusedException>(
-            () => bobRoom.Act("app.calculator", calcKey, calcSession.CurrentView.CommandAt("key-0") with { Target = "no-such-child" }));
+            () => bobRoom.Act("room.checklist", checklistKey, checklistSession.CurrentView.CommandAt("btn:clear-done") with { Target = "no-such-child" }));
         Assert.Equal(ActivationRefusedException.UnknownChild, unknown.Reason);
 
         // 6. Bob's IThreadDirectory.LastRevision(roomId) reflects the Changed nudges.

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
@@ -7,12 +6,12 @@ using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Http.Webhooks;
 using IntoChat.OS.Host.Webhooks;
 using IntoChat.OS.Modules.Hooks;
 using IntoChat.OS.Modules.Integrations;
-using IntoChat.OS.Modules.Linear.Signals;
 using IntoChat.OS.Modules.Linear.Webhook;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
@@ -28,9 +27,9 @@ internal sealed record LinearHookDelivery(
     [property: Id(2)] byte[] Body,
     [property: Id(3)] string? Signature);
 
-// Reached only by the Linear module acting as itself (or the kernel): the hooks route, the hooks refresher, and a workspace
-// handing the brain's Linear MCP tools to another. Any other caller is refused.
-[DigitalBrain.Contracts.NeuronAlias("linear.inbound"), DigitalBrain.Contracts.DefaultNeuronType(LinearModule.ManifestName)]
+// Reached by the Linear module acting as itself (or the kernel) for webhook delivery/refresh, and by the owning brain's
+// twin neurons and Linear app/settings for OAuth sign-in, sync, and GraphQL execution using the sealed credential.
+[NeuronAlias("linear.inbound"), DefaultNeuronType(LinearModule.ManifestName)]
 internal interface ILinearInbound
 {
     // A delivery to this connection's hook: checked against its own sealed secret and freshness, deduped and applied.
@@ -45,18 +44,53 @@ internal interface ILinearInbound
 
     // Tries again to revoke a disconnected workspace's grant at Linear.
     Task RetryRevoke();
+
+    Task<string?> BeginSignIn(CancellationToken cancellationToken = default);
+
+    Task<LinearConnectionView> Sync(CancellationToken cancellationToken = default);
+
+    [ReadOnlyCall]
+    Task<LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default);
+
+    Task<LinearIssueState?> CreateIssue(
+        string teamKey,
+        string title,
+        string description,
+        string? project,
+        string? milestone,
+        string? parentId,
+        int priority,
+        string[]? labels,
+        CancellationToken ct = default);
+
+    Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default);
+
+    Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default);
+
+    Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default);
+
+    Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default);
+
+    Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default);
+
+    [ReadOnlyCall]
+    Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default);
+
+    [ReadOnlyCall]
+    Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default);
+
+    [ReadOnlyCall]
+    Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default);
 }
 
-// One Linear workspace, keyed {brain}/connection/linear/{id}. Signs in with OAuth (PKCE, actor=app, so writes through the
-// Linear MCP tools act as the IntoChat app): brokered by IntoChat Cloud on a linked desktop, otherwise on this kernel's own
-// callback; or with a personal API key. Observes issues and comments through an organization webhook it creates for its own
-// hook and secret, and catches up once with a since-query after a start, a reconnect or a new hook. Nothing polls.
-[DigitalBrain.Neurons.Neuron(LinearModule.ManifestName, State = "linear")]
-internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorkspaceState>, ILinearWorkspace, ILinearInbound
+// One Linear workspace connection, keyed {brain}/connection/linear/{id}. Owns OAuth (PKCE, actor=app, cloud-brokered or loopback),
+// personal API key vault sealing, webhook HMAC verification, and MCP binding, and routes inbound events/sync to the 1:1
+// LinearTeamNeuron, LinearProjectNeuron, and LinearIssueNeuron aggregate twins.
+[Neuron(LinearModule.ManifestName, State = "linear")]
+internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorkspaceState>, ILinearInbound
 {
     internal const string SignInTimerName = "linear.sign-in";
     internal const string VerifierSecretName = "oauth-verifier";
-    internal const int MaxIssues = 256;
     // The first sync loads what changed recently without announcing it.
     internal static readonly TimeSpan SeedWindow = TimeSpan.FromDays(7);
     // While a brokered sign-in is pending, the connection asks the cloud whether the browser came back this often, and only
@@ -77,8 +111,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
     private RemoteMcpBinding McpBinding => new(LinearModule.ManifestName, "connection/mcp/linear", Options.McpUrl, "Linear MCP", RemoteMcpBinding.AnyToken);
 
     private IIntegrationCloudBroker? Broker => ServiceProvider?.GetService(typeof(IIntegrationCloudBroker)) as IIntegrationCloudBroker;
-
-    private string SubjectOf(string issueId) => $"linear:{Snapshot.OrganizationId}:issue:{issueId}";
 
     protected override Task Activated(CancellationToken cancellationToken)
     {
@@ -159,7 +191,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return RetryRevokeAsync();
     }
 
-    // The inbound faces are the module's: an app, an agent or a person of the brain cannot inject a delivery or flip a hook.
     private void RequireModule(string act)
     {
         if (Context.Caller?.Actor is not (Actor.Kernel or Actor.Module { Id: LinearModule.ManifestName }))
@@ -184,7 +215,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return true;
     }
 
-    // Linear's organization webhook for the hook, updated in place when it still exists.
     protected override async Task RegisterHookAsync(Uri url)
     {
         var secret = await OpenHookSecretAsync().ConfigureAwait(true);
@@ -225,8 +255,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return start.AuthorizeUrl;
     }
 
-    // The browser finished at the cloud: exchange the held verifier for the tokens and connect. Until then the cloud answers
-    // "not yet"; after the sign-in lapses the connection forgets it.
     internal async Task<bool> TryCompleteSignInAsync(CancellationToken cancellationToken)
     {
         if (Snapshot.PendingSignInState is not { } state || !Snapshot.Secrets.TryGetValue(VerifierSecretName, out var sealedVerifier) || Broker is not { } broker)
@@ -258,7 +286,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         if (tokens is null) { return false; }
         await ForgetSignInAsync().ConfigureAwait(true);
         DateTimeOffset? expiresAt = tokens.ExpiresIn is > 0 ? Context.Time.GetUtcNow().AddSeconds(tokens.ExpiresIn.Value) : null;
-        // Reset however AcceptGrant ends (ReadIdentityAsync may throw), so a later local grant is never taken for a brokered one.
         _brokeredSignIn = true;
         try
         {
@@ -277,14 +304,12 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         await SaveQuietly(Snapshot with { Secrets = secrets, PendingSignInState = null, PendingSignInExpiresAt = null }).ConfigureAwait(true);
     }
 
-    // A desktop holds no Linear client secret: with a cloud link it refreshes through the broker, else as a public PKCE client.
     protected override async Task<OAuthGrant> RefreshAsync(Credential credential, CancellationToken ct)
         => credential.Refresh is { } refresh
             && await Broker.TryRefreshGrantAsync(LinearModule.ManifestName, Snapshot.AuthMethodId, refresh, Context.Time, ct).ConfigureAwait(true) is { } grant
                 ? grant
                 : await base.RefreshAsync(credential, ct).ConfigureAwait(true);
 
-    // A refreshed OAuth token re-binds the Linear MCP connection, so it never holds a lapsed bearer.
     protected override Task OnCredentialRotatedAsync()
         => McpBinding.BindAsync(Id.Brain, UseCredentialAsync, Get<IConnection>, GetLogger());
 
@@ -309,12 +334,8 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
 
         await ForgetHookAsync().ConfigureAwait(true);
 
-        // The brain's Linear MCP tools may hold this workspace's token: they are unbound first, then handed to a workspace still
-        // connected, so they never keep a removed workspace's token.
         await McpBinding.ReleaseAsync(Id.Brain, Key.Connection, Context.Get<IConnectionCatalog>, Get<IConnection>, RebindAsync, GetLogger()).ConfigureAwait(true);
 
-        // An OAuth grant (admin-scoped) is revoked at Linear, not just forgotten here. A personal API key is the person's to
-        // revoke in Linear; Linear offers no API for it. A grant still waiting from an earlier disconnect stays queued beside it.
         var access = Snapshot.Secrets.GetValueOrDefault(AccessSecretName);
         var refresh = Snapshot.Secrets.GetValueOrDefault(RefreshSecretName);
         var secrets = new Dictionary<string, SealedSecret>(Snapshot.Secrets, StringComparer.Ordinal);
@@ -334,9 +355,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         if (Snapshot.PendingRevokes.Length > 0) { await RetryRevokeAsync().ConfigureAwait(true); }
     }
 
-    // Revokes every held grant at Linear. A grant leaves the queue only once Linear took its revocation; the rest stay sealed (apart
-    // from Secrets, which a disconnect clears), the workspace is listed for the next start, a durable reminder tries again, and the
-    // Linear app says the revocation is still pending.
     private async Task RetryRevokeAsync()
     {
         var left = new List<PendingRevoke>();
@@ -350,8 +368,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
             }
 
             var result = await RevokeOneAsync(pending).ConfigureAwait(true);
-            // A refresh token Linear (or the cloud) confirmed revoked is never sent again: the cloud forgets its binding once it has
-            // revoked it, so sending it again would answer not_grant_owner and stop a grant whose access token is still to go.
             if (result.RefreshRevoked) { pending = pending with { Refresh = null }; }
             switch (result.Outcome)
             {
@@ -384,8 +400,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         await Context.Reminders.Start(RevokeReminderName, after, after).ConfigureAwait(true);
     }
 
-    // A brokered grant is revoked by IntoChat Cloud, which holds the client secret; one this kernel signed in is revoked here as
-    // the OAuth client (its public client id, and the secret where this kernel holds it). The refresh token goes first.
     private async Task<LinearRevokeResult> RevokeOneAsync(PendingRevoke pending)
     {
         var refreshRevoked = false;
@@ -422,8 +436,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         }
     }
 
-    // Persists that a pending grant's refresh token is revoked before its access token is sent, so a kernel that stops in between
-    // never sends the refresh token again on restart (the cloud would answer not_grant_owner and the grant would stop).
     private async Task ForgetRefreshAsync(PendingRevoke pending)
     {
         var index = Array.IndexOf(Snapshot.PendingRevokes, pending);
@@ -440,7 +452,6 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         _ => LinearRevocation.Failed,
     };
 
-    // The linear Integration's OAuth client as this kernel holds it: the public client id, and the secret only where it is configured.
     private async Task<(string Id, string? Secret)?> ClientAsync()
     {
         if (ServiceProvider?.GetService(typeof(IModuleIntegrations<LinearModule>)) is not IModuleIntegrations<LinearModule> integrations) { return null; }
@@ -457,10 +468,9 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return (id.Trim(), string.IsNullOrWhiteSpace(secret) ? null : secret);
     }
 
-    // Another connected workspace of this brain binds the Linear MCP tools to its own token, asked as the Linear module.
     private async Task<bool> RebindAsync(string connectionId)
     {
-        var id = new NeuronId(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{connectionId}");
+        var id = LinearKeys.ConnectionId(Id.Brain, connectionId);
         using (Owners.AsModule(ServiceProvider, Id.Brain.Value))
         {
             return await (HookOwners.Neuron<ILinearInbound>(ServiceProvider, id) ?? Get<ILinearInbound>(id)).RebindMcp().ConfigureAwait(true);
@@ -499,12 +509,12 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         if (receipt is null) { return WebhookOutcome.Ignored; }
         try
         {
-            return await AcceptLinearEvent(receipt).ConfigureAwait(true) ? WebhookOutcome.Accepted : WebhookOutcome.Duplicate;
+            return await AcceptLinearEvent(receipt, cancellationToken).ConfigureAwait(true) ? WebhookOutcome.Accepted : WebhookOutcome.Duplicate;
         }
         catch (UnauthorizedAccessException) { return WebhookOutcome.Refused; }
     }
 
-    internal async Task<bool> AcceptLinearEvent(LinearWebhookEvent receipt)
+    internal async Task<bool> AcceptLinearEvent(LinearWebhookEvent receipt, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         ArgumentException.ThrowIfNullOrWhiteSpace(receipt.Delivery);
@@ -515,21 +525,87 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
 
         var deliveries = ProcessedWith(receipt.Delivery);
         var now = Context.Time.GetUtcNow();
-        var (issues, signal) = Apply(Snapshot.Issues, receipt, now);
-        await SaveQuietly(Snapshot with { Issues = issues, ProcessedDeliveries = deliveries, LastWebhookAt = now }).ConfigureAwait(true);
-        if (signal is not null) { await PublishAsync(signal).ConfigureAwait(true); }
+        var known = Snapshot.KnownIssues;
+        var existingRef = receipt.IssueId is { Length: > 0 } id ? known.FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal)) : null;
+
+        var identifier = !string.IsNullOrWhiteSpace(receipt.Identifier)
+            ? LinearKeys.NormalizeIssueKey(receipt.Identifier!)
+            : existingRef?.Identifier;
+        var teamKey = !string.IsNullOrWhiteSpace(receipt.Team)
+            ? LinearKeys.NormalizeTeamKey(receipt.Team!)
+            : existingRef?.TeamKey ?? LinearKeys.TeamKeyFromIdentifier(identifier);
+        var projectSlug = !string.IsNullOrWhiteSpace(receipt.Project) ? receipt.Project : existingRef?.Project;
+
+        if (receipt.Type == "Issue" && receipt.IssueId is { Length: > 0 } issueId)
+        {
+            if (receipt.Action == "remove")
+            {
+                known = [.. known.Where(r => !string.Equals(r.Id, issueId, StringComparison.Ordinal))];
+            }
+            else if (identifier is { Length: > 0 })
+            {
+                var updatedRef = new LinearIssueRef(issueId, identifier, teamKey, projectSlug, receipt.UpdatedAt ?? now);
+                known = [.. known.Where(r => !string.Equals(r.Id, issueId, StringComparison.Ordinal)).Append(updatedRef)];
+            }
+        }
+
+        await SaveQuietly(Snapshot with { KnownIssues = known, ProcessedDeliveries = deliveries, LastWebhookAt = now }).ConfigureAwait(true);
+
+        var issueKey = identifier ?? receipt.IssueId;
+        if (issueKey is { Length: > 0 })
+        {
+            var enriched = identifier is { Length: > 0 } && string.IsNullOrWhiteSpace(receipt.Identifier)
+                ? receipt with { Identifier = identifier, Team = receipt.Team ?? teamKey, Project = receipt.Project ?? projectSlug }
+                : receipt;
+
+            await Brain.Get<ILinearIssueSync>(LinearKeys.IssueId(Id.Brain, issueKey))
+                .ApplyWebhookEvent(enriched, Snapshot.OrganizationId, ct)
+                .ConfigureAwait(true);
+
+            var issueTwinState = await Brain.Get<ILinearIssue>(LinearKeys.IssueId(Id.Brain, issueKey)).State(ct).ConfigureAwait(true);
+            if (receipt.Type == "Issue" && receipt.Action == "remove")
+            {
+                await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain, teamKey))
+                    .RemoveIssueSummary(receipt.IssueId ?? issueKey, identifier, webhookAt: now, ct: ct)
+                    .ConfigureAwait(true);
+                if (!string.IsNullOrWhiteSpace(projectSlug))
+                {
+                    await Brain.Get<ILinearProjectSync>(LinearKeys.ProjectId(Id.Brain, projectSlug))
+                        .RemoveIssue(receipt.IssueId ?? issueKey, identifier, ct)
+                        .ConfigureAwait(true);
+                }
+            }
+            else if (receipt.Type == "Issue")
+            {
+                var summary = issueTwinState.ToSummary();
+                await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain, teamKey))
+                    .RecordIssueSummary(summary, Snapshot.OrganizationId, Snapshot.OrganizationName, webhookAt: now, ct: ct)
+                    .ConfigureAwait(true);
+                if (!string.IsNullOrWhiteSpace(summary.Project))
+                {
+                    await Brain.Get<ILinearProjectSync>(LinearKeys.ProjectId(Id.Brain, summary.Project!))
+                        .UpsertIssue(summary, ct)
+                        .ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain, teamKey))
+                    .RecordSyncMetadata(Snapshot.OrganizationId, Snapshot.OrganizationName, webhookAt: now, ct: ct)
+                    .ConfigureAwait(true);
+            }
+        }
+
         return true;
     }
 
-    public Task<LinearWorkspaceView> ReadWorkspace() => Task.FromResult(View());
-
-    public Task<LinearIssueSnapshot[]> ReadIssues()
+    public Task<LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default)
     {
         RequireOwnBrain();
-        return Task.FromResult(Snapshot.Status == ConnectionStatus.Connected ? Snapshot.Issues : []);
+        return Task.FromResult(View());
     }
 
-    public async Task<LinearWorkspaceView> Sync(CancellationToken cancellationToken = default)
+    public async Task<LinearConnectionView> Sync(CancellationToken cancellationToken = default)
     {
         RequireOwnBrain();
         if (Snapshot.Status != ConnectionStatus.Connected) { throw new InvalidOperationException("Connect Linear before syncing it."); }
@@ -537,8 +613,88 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         return View();
     }
 
-    // One-shot since-query (Linear has no redelivery): what changed since the last delivery or catch-up, through the same
-    // reducer. It runs after a start, a reconnect, a new hook or a person's Sync, never on a timer.
+    public Task<LinearIssueState?> CreateIssue(
+        string teamKey,
+        string title,
+        string description,
+        string? project,
+        string? milestone,
+        string? parentId,
+        int priority,
+        string[]? labels,
+        CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.CreateIssueAsync(credential.Value, teamKey, title, description, project, milestone, parentId, priority, labels, token), ct)
+            : Task.FromResult<LinearIssueState?>(null);
+    }
+
+    public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.UpdateIssueStateAsync(credential.Value, issueKey, statusName, token), ct)
+            : Task.FromResult<LinearIssueState?>(null);
+    }
+
+    public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.UpdateIssueSpecAsync(credential.Value, issueKey, title, description, addBlockedBy, token), ct)
+            : Task.FromResult<LinearIssueState?>(null);
+    }
+
+    public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.AssignIssueAsync(credential.Value, issueKey, userOrAgent, token), ct)
+            : Task.FromResult<LinearIssueState?>(null);
+    }
+
+    public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.CreateCommentAsync(credential.Value, issueKey, markdown, token), ct)
+            : Task.FromResult<LinearCommentEntry?>(null);
+    }
+
+    public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.EnsureProjectMilestoneAsync(credential.Value, projectSlug, name, description, token), ct)
+            : Task.FromResult<LinearMilestoneSummary?>(null);
+    }
+
+    public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.ReadIssueAsync(credential.Value, issueKey, token), ct)
+            : Task.FromResult<LinearIssueState?>(null);
+    }
+
+    public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.ReadProjectAsync(credential.Value, projectSlug, token), ct)
+            : Task.FromResult<LinearProjectState?>(null);
+    }
+
+    public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default)
+    {
+        RequireOwnBrain();
+        return Snapshot.Status == ConnectionStatus.Connected
+            ? UseCredentialAsync((credential, token) => _api.ReadTeamAsync(credential.Value, teamKey, token), ct)
+            : Task.FromResult<LinearTeamState?>(null);
+    }
+
+    // One-shot since-query (Linear has no redelivery): what changed since the last delivery or catch-up, synced to the 1:1 twins.
     internal async Task CatchUpAsync(CancellationToken cancellationToken)
     {
         if (Snapshot.Status != ConnectionStatus.Connected || Snapshot.OrganizationId.Length == 0) { return; }
@@ -551,79 +707,82 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
              seeding ? [] : await _api.ListCommentsCreatedSinceAsync(credential.Value, commentsSince, ct).ConfigureAwait(true)),
             cancellationToken).ConfigureAwait(true);
 
-        var observed = Snapshot.Issues;
-        var signals = new List<Signal>();
+        var known = Snapshot.KnownIssues;
+        var touchedTeams = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var issue in issues.OrderBy(static issue => issue.UpdatedAt))
         {
-            var previous = observed.FirstOrDefault(known => known.Id == issue.Id);
+            var previous = known.FirstOrDefault(r => string.Equals(r.Id, issue.Id, StringComparison.Ordinal));
             if (previous is not null && previous.UpdatedAt >= issue.UpdatedAt) { continue; }
-            observed = Upsert(observed, issue);
-            if (!seeding)
+
+            var identifier = !string.IsNullOrWhiteSpace(issue.Identifier) ? LinearKeys.NormalizeIssueKey(issue.Identifier) : issue.Id;
+            var teamKey = !string.IsNullOrWhiteSpace(issue.Team)
+                ? LinearKeys.NormalizeTeamKey(issue.Team!)
+                : LinearKeys.TeamKeyFromIdentifier(identifier);
+
+            var normalizedIssue = issue with { Identifier = identifier, Team = teamKey };
+            var isNew = previous is null && normalizedIssue.CreatedAt is { } created && created > issuesSince;
+
+            known = [.. known.Where(r => !string.Equals(r.Id, normalizedIssue.Id, StringComparison.Ordinal))
+                .Append(new LinearIssueRef(normalizedIssue.Id, identifier, teamKey, normalizedIssue.Project, normalizedIssue.UpdatedAt))];
+            touchedTeams.Add(teamKey);
+
+            await Brain.Get<ILinearIssueSync>(LinearKeys.IssueId(Id.Brain, identifier))
+                .ApplySyncedIssue(normalizedIssue, Snapshot.OrganizationId, isNew, emitSignal: !seeding, cancellationToken)
+                .ConfigureAwait(true);
+
+            var summary = normalizedIssue.ToSummary();
+            await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain, teamKey))
+                .RecordIssueSummary(summary, Snapshot.OrganizationId, Snapshot.OrganizationName, syncedAt: issues.Max(static i => i.UpdatedAt), ct: cancellationToken)
+                .ConfigureAwait(true);
+
+            if (!string.IsNullOrWhiteSpace(summary.Project))
             {
-                var action = previous is null && issue.CreatedAt is { } created && created > issuesSince ? "create" : "update";
-                signals.Add(IssueSignal(issue, action));
+                await Brain.Get<ILinearProjectSync>(LinearKeys.ProjectId(Id.Brain, summary.Project!))
+                    .UpsertIssue(summary, cancellationToken)
+                    .ConfigureAwait(true);
             }
         }
 
         if (!seeding)
         {
-            signals.AddRange(comments.OrderBy(static comment => comment.CreatedAt).Select(comment =>
-                (Signal)new LinearCommentAdded(comment.Id, comment.IssueId, comment.Identifier, comment.Author, SubjectOf(comment.IssueId), comment.Url)));
+            foreach (var comment in comments.OrderBy(static c => c.CreatedAt))
+            {
+                var knownRef = known.FirstOrDefault(r => string.Equals(r.Id, comment.IssueId, StringComparison.Ordinal));
+                var issueKey = !string.IsNullOrWhiteSpace(comment.Identifier)
+                    ? LinearKeys.NormalizeIssueKey(comment.Identifier)
+                    : knownRef?.Identifier ?? comment.IssueId;
+
+                var entry = new LinearCommentEntry
+                {
+                    Id = comment.Id,
+                    Author = comment.Author,
+                    Body = comment.Body,
+                    Url = comment.Url,
+                    CreatedAt = comment.CreatedAt,
+                };
+                await Brain.Get<ILinearIssueSync>(LinearKeys.IssueId(Id.Brain, issueKey))
+                    .ApplySyncedComment(entry, Snapshot.OrganizationId, emitSignal: true, cancellationToken)
+                    .ConfigureAwait(true);
+            }
         }
 
-        // The cursors advance to what Linear reported, never to this clock, so an update stamped slightly behind is not lost.
         var issuesCursor = issues.Length == 0 ? (seeding ? now : issuesSince) : issues.Max(static issue => issue.UpdatedAt);
         var commentsCursor = comments.Length == 0 ? commentsSince : comments.Max(static comment => comment.CreatedAt);
-        await SaveQuietly(Snapshot with { Issues = observed, IssuesSyncedAt = issuesCursor, CommentsSyncedAt = commentsCursor }).ConfigureAwait(true);
-        foreach (var signal in signals) { await PublishAsync(signal).ConfigureAwait(true); }
-    }
+        await SaveQuietly(Snapshot with { KnownIssues = known, IssuesSyncedAt = issuesCursor, CommentsSyncedAt = commentsCursor }).ConfigureAwait(true);
 
-    internal (LinearIssueSnapshot[] Issues, Signal? Signal) Apply(LinearIssueSnapshot[] issues, LinearWebhookEvent receipt, DateTimeOffset now)
-    {
-        if (receipt.Type == "Comment")
+        if (touchedTeams.Count == 0)
         {
-            return receipt.Action == "create" && receipt.CommentId is { } commentId && receipt.IssueId is { } commented
-                ? (issues, new LinearCommentAdded(commentId, commented, receipt.Identifier ?? issues.FirstOrDefault(i => i.Id == commented)?.Identifier ?? "",
-                    receipt.CommentAuthor ?? "", SubjectOf(commented), receipt.Url ?? ""))
-                : (issues, null);
+            await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain))
+                .RecordSyncMetadata(Snapshot.OrganizationId, Snapshot.OrganizationName, syncedAt: issuesCursor, ct: cancellationToken)
+                .ConfigureAwait(true);
         }
-
-        if (receipt.Type != "Issue" || receipt.IssueId is not { } issueId) { return (issues, null); }
-        if (receipt.Action == "remove")
-        {
-            var removed = issues.FirstOrDefault(i => i.Id == issueId);
-            return ([.. issues.Where(i => i.Id != issueId)], IssueSignal(removed ?? new LinearIssueSnapshot(issueId, receipt.Identifier ?? "", receipt.Title ?? "", receipt.Url ?? "", receipt.State ?? "", null, receipt.Team, now), "remove"));
-        }
-
-        var existing = issues.FirstOrDefault(i => i.Id == issueId);
-        var snapshot = new LinearIssueSnapshot(
-            issueId,
-            receipt.Identifier ?? "",
-            receipt.Title ?? "",
-            receipt.Url ?? "",
-            receipt.State ?? "",
-            receipt.Assignee,
-            receipt.Team,
-            receipt.UpdatedAt ?? now,
-            receipt.Priority,
-            existing?.CreatedAt,
-            receipt.Blocks ?? existing?.Blocks,
-            receipt.BlockedBy ?? existing?.BlockedBy);
-        return (Upsert(issues, snapshot), IssueSignal(snapshot, receipt.Action));
     }
-
-    private LinearIssueChanged IssueSignal(LinearIssueSnapshot issue, string action)
-        => new(issue.Id, issue.Identifier, action, issue.UpdatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture),
-            SubjectOf(issue.Id), issue.Title, issue.Url, issue.State, issue.Assignee, issue.Team, issue.Blocks, issue.BlockedBy);
-
-    // The newest MaxIssues issues by update time.
-    private static LinearIssueSnapshot[] Upsert(LinearIssueSnapshot[] issues, LinearIssueSnapshot issue)
-        => [.. issues.Where(known => known.Id != issue.Id).Append(issue).OrderByDescending(static known => known.UpdatedAt).Take(MaxIssues)];
 
     private LinearWorkspaceState WithIdentity(LinearIdentity identity)
     {
         var changed = !string.Equals(identity.OrganizationId, Snapshot.OrganizationId, StringComparison.Ordinal);
-        var basis = changed ? Snapshot with { Issues = [], ProcessedDeliveries = [], IssuesSyncedAt = null, CommentsSyncedAt = null, LastWebhookAt = null } : Snapshot;
+        var basis = changed ? Snapshot with { KnownIssues = [], ProcessedDeliveries = [], IssuesSyncedAt = null, CommentsSyncedAt = null, LastWebhookAt = null } : Snapshot;
         return basis with
         {
             OrganizationId = identity.OrganizationId,
@@ -634,13 +793,14 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         };
     }
 
-    private LinearWorkspaceView View() => new(
+    private LinearConnectionView View() => new(
         Key.Connection,
         Snapshot.Status == ConnectionStatus.Connected,
+        Snapshot.OrganizationId.Length > 0 ? Snapshot.OrganizationId : null,
         Snapshot.OrganizationName.Length > 0 ? Snapshot.OrganizationName : null,
         Snapshot.UrlKey.Length > 0 ? Snapshot.UrlKey : null,
         Snapshot.ViewerName.Length > 0 ? Snapshot.ViewerName : null,
-        Snapshot.Issues.Length,
+        Snapshot.KnownIssues.Length,
         Snapshot.IssuesSyncedAt,
         Snapshot.LastWebhookAt,
         Snapshot.PendingRevokes.Any(static p => !p.Stopped && !p.NoClient),

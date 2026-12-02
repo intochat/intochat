@@ -1,10 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using DigitalBrain.Flows;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Synapses;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
@@ -167,7 +165,7 @@ public static partial class CreatorStateSpaceInspector
         return Math.Clamp((double)passed / (passed + failed), 0.0, 1.0);
     }
 
-    public static int ResolvePassPercent(Inspection inspection, string? transcript = null, FlowView? activeFlow = null)
+    public static int ResolvePassPercent(Inspection inspection, string? transcript = null)
     {
         ArgumentNullException.ThrowIfNull(inspection);
 
@@ -179,16 +177,6 @@ public static partial class CreatorStateSpaceInspector
         if (inspection.ScenarioPassRate is { } explicitRate)
         {
             return (int)Math.Round(Math.Clamp(explicitRate, 0.0, 1.0) * 100.0);
-        }
-
-        if (activeFlow is not null)
-        {
-            return activeFlow.Status switch
-            {
-                FlowStatus.Completed => 100,
-                FlowStatus.Failed or FlowStatus.Cancelled => 0,
-                _ => (int)Math.Round(Math.Clamp(activeFlow.Fraction, 0.0, 1.0) * 100.0),
-            };
         }
 
         if (inspection.IntrospectedGraph is { } introspected)
@@ -234,12 +222,10 @@ public static partial class CreatorStateSpaceInspector
 
     public static bool HasInspectableUnitOrSynapse(
         CreatorWorkspaceState state,
-        Inspection inspection,
-        FlowView[] flows)
+        Inspection inspection)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
-        ArgumentNullException.ThrowIfNull(flows);
 
         if (state.Selected is { Kind: Selection.Node })
         {
@@ -252,18 +238,15 @@ public static partial class CreatorStateSpaceInspector
             }
         }
 
-        return state.ActiveRunId is { Length: > 0 } runId
-            && flows.Any(f => string.Equals(f.FlowId, runId, StringComparison.Ordinal));
+        return false;
     }
 
     public static bool ShouldProjectLiveSynapseScene(
         CreatorWorkspaceState state,
-        Inspection inspection,
-        FlowView[] flows)
+        Inspection inspection)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
-        ArgumentNullException.ThrowIfNull(flows);
 
         if (state.Selected is { Kind: Selection.Node } sel)
         {
@@ -281,9 +264,7 @@ public static partial class CreatorStateSpaceInspector
             }
         }
 
-        return state.Selected is null
-            && state.ActiveRunId is { Length: > 0 } runId
-            && flows.Any(f => string.Equals(f.FlowId, runId, StringComparison.Ordinal));
+        return false;
     }
 
     public static Card RenderUnitSummaryCard(string alias, IReadOnlyDictionary<string, string> files)
@@ -341,17 +322,12 @@ public static partial class CreatorStateSpaceInspector
 
     public static BrainSceneNode RenderInspectionScene(
         CreatorWorkspaceState state,
-        Inspection inspection,
-        FlowView[] flows)
+        Inspection inspection)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
-        ArgumentNullException.ThrowIfNull(flows);
 
-        var activeFlow = state.ActiveRunId is { Length: > 0 } runId
-            ? flows.FirstOrDefault(f => string.Equals(f.FlowId, runId, StringComparison.Ordinal))
-            : null;
-        var passPct = ResolvePassPercent(inspection, state.Transcript, activeFlow);
+        var passPct = ResolvePassPercent(inspection, state.Transcript);
 
         if (inspection.Files.Length > 0 && inspection.Alias is { Length: > 0 } fileAlias)
         {
@@ -365,15 +341,7 @@ public static partial class CreatorStateSpaceInspector
 
         if (inspection.Synapse is { Form: SynapseForm.Flow or SynapseForm.Workflow } flowOrWorkflow)
         {
-            var matchedFlow = activeFlow
-                ?? flows.FirstOrDefault(f => string.Equals(f.Type, flowOrWorkflow.Name, StringComparison.Ordinal)
-                    || string.Equals(f.Subject, flowOrWorkflow.Name, StringComparison.Ordinal));
-            return RenderWorkflowOrFlowScene(flowOrWorkflow.Name, flowOrWorkflow, matchedFlow, passPct);
-        }
-
-        if (activeFlow is not null && state.Selected is null)
-        {
-            return RenderWorkflowOrFlowScene(activeFlow.Title, null, activeFlow, passPct);
+            return RenderWorkflowOrFlowScene(flowOrWorkflow.Name, flowOrWorkflow, passPct);
         }
 
         if (inspection.Synapse is { } syn)
@@ -569,14 +537,10 @@ public static partial class CreatorStateSpaceInspector
     private static BrainSceneNode RenderWorkflowOrFlowScene(
         string name,
         SynapseDefinition? definition,
-        FlowView? flow,
         int passPct)
     {
         var clampedPct = Math.Clamp(passPct, 0, 100);
-        var steps = flow is { Steps.Length: > 0 }
-            ? flow.Steps
-            : ["trigger", "execute", "approval-gate", "complete"];
-        var doneSet = flow?.Done.ToHashSet(StringComparer.Ordinal) ?? new HashSet<string>(StringComparer.Ordinal);
+        string[] steps = ["trigger", "execute", "approval-gate", "complete"];
         var nodes = new List<BrainGraphNode>(steps.Length);
         var synapses = new List<BrainGraphSynapse>();
 
@@ -585,16 +549,10 @@ public static partial class CreatorStateSpaceInspector
             var step = steps[i];
             var stepId = $"step:{i}:{step}";
             var x = (i - ((steps.Length - 1) / 2.0)) * 220.0;
-            var isDone = flow is null
-                ? (definition?.Runs > 0 && string.Equals(definition.LastRun, "Succeeded", StringComparison.OrdinalIgnoreCase))
-                : doneSet.Contains(step);
-            var isCurrent = flow is not null && string.Equals(flow.Current, step, StringComparison.Ordinal);
-            var stepPct = isDone ? 100 : (isCurrent ? Math.Max(25, clampedPct) : (flow is null ? clampedPct : 0));
+            var isDone = definition?.Runs > 0 && string.Equals(definition.LastRun, "Succeeded", StringComparison.OrdinalIgnoreCase);
             var status = isDone
                 ? "done · 100%"
-                : isCurrent
-                    ? string.Create(CultureInfo.InvariantCulture, $"working · {stepPct}%")
-                    : string.Create(CultureInfo.InvariantCulture, $"idle · {stepPct}%");
+                : string.Create(CultureInfo.InvariantCulture, $"idle · {clampedPct}%");
             var kind = i == 0
                 ? "initial"
                 : step.Contains("verify", StringComparison.OrdinalIgnoreCase)
@@ -612,29 +570,24 @@ public static partial class CreatorStateSpaceInspector
                 Y: 0,
                 Z: 0,
                 Status: status,
-                Subtitle: flow?.Title ?? $"{definition?.Form.ToString() ?? "Flow"} · {name}"));
+                Subtitle: $"{definition?.Form.ToString() ?? "Workflow"} · {name}"));
 
             if (i > 0)
             {
                 var prevId = $"step:{i - 1}:{steps[i - 1]}";
-                var activeEdge = isDone || isCurrent || (flow is null && i == 1);
+                var activeEdge = isDone || i == 1;
                 var label = activeEdge ? $"advance:{step}" : $"candidate:{step}";
                 synapses.Add(new BrainGraphSynapse(prevId, stepId, label, Active: activeEdge));
             }
 
             if (step.Contains("approv", StringComparison.OrdinalIgnoreCase)
-                || step.Contains("install", StringComparison.OrdinalIgnoreCase)
-                || (flow is not null && string.Equals(flow.WaitingStep, step, StringComparison.Ordinal)))
+                || step.Contains("install", StringComparison.OrdinalIgnoreCase))
             {
                 synapses.Add(new BrainGraphSynapse(stepId, stepId, $"{step} [refused: person_confirmation_required]", Active: false));
             }
         }
 
-        var selectedId = flow?.Current is { Length: > 0 } cur
-            ? nodes.FirstOrDefault(n => string.Equals(n.Label, cur, StringComparison.Ordinal))?.Id ?? nodes[0].Id
-            : nodes[0].Id;
-
-        return new BrainSceneNode(nodes, synapses, selectedId)
+        return new BrainSceneNode(nodes, synapses, nodes[0].Id)
         {
             PauseRotation = true,
         };

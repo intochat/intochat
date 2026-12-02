@@ -264,7 +264,6 @@
     "IntoChat.OS.Modules.Microsoft.Aspire.CandidateVerified": "CandidateVerified",
     "IntoChat.OS.Modules.Microsoft.Aspire.DeploymentChanged": "DeploymentChanged",
     "IntoChat.OS.Modules.Microsoft.GitHub.GitHubRepositoryIndexChanged": "GitHubRepositoryIndexChanged",
-    "IntoChat.OS.Modules.Microsoft.GitHub.Signals.PullRequestChanged": "PullRequestChanged",
     "IntoChat.OS.Modules.Microsoft.Orleans.ClusterChanged": "ClusterChanged",
     "IntoChat.OS.Modules.Microsoft.Playwright.BrowserReady": "BrowserReady",
     "IntoChat.OS.Modules.Microsoft.Playwright.BrowserUnavailable": "BrowserUnavailable",

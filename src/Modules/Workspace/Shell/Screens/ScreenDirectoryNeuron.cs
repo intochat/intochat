@@ -40,7 +40,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         : this(proxies, logger, targetResolver)
         => _brainOverride = brainOverride;
 
-    private string Brain => _brainOverride ?? Id.Brain.Value;
+    private string BrainId => _brainOverride ?? Id.Brain.Value;
 
     private T ResolveNeuron<T>(NeuronId id) where T : class => proxies?.Get<T>(id) ?? Get<T>(id);
     private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
@@ -48,7 +48,7 @@ internal sealed partial class ScreenDirectoryNeuron(
     [DigitalBrain.Contracts.ReadOnlyCall]
     public async Task<ScreenSummary[]> List()
     {
-        var brainId = Brain;
+        var brainId = BrainId;
         var summaries = new Dictionary<string, ScreenSummary>(StringComparer.OrdinalIgnoreCase);
 
         // 1. Read Workspace
@@ -189,7 +189,7 @@ internal sealed partial class ScreenDirectoryNeuron(
     public async Task<ScreenSnapshot?> Read(string appId, string instanceId = "main")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
-        var brainId = Brain;
+        var brainId = BrainId;
         var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
 
         long generation = 1L;
@@ -197,7 +197,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         View? viewObject = null;
         JsonElement? viewJson = null;
 
-        ResolvedScreen? resolved = BrainId.IsValid(brainId)
+        ResolvedScreen? resolved = DigitalBrain.BrainId.IsValid(brainId)
             ? await ScreenViewResolver.ResolveAsync(new BrainId(brainId), normalizedApp, targetResolver, hosted: null)
             : null;
 
@@ -406,7 +406,7 @@ internal sealed partial class ScreenDirectoryNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(appId);
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
-        var brainId = Brain;
+        var brainId = BrainId;
         var normalizedApp = ScreenViewResolver.NormalizeAppId(brainId, appId);
 
         var current = await Read(appId, instanceId);

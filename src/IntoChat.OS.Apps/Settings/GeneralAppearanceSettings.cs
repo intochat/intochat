@@ -1,5 +1,10 @@
+/*
+# GeneralAppearanceSettings
+Sub-screen for profile preferences, theme, regional format, and Ino pause controls under System Settings.
+*/
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -138,18 +143,30 @@ public sealed record InoStopStatus(DateTimeOffset At, string Reason, bool Cancel
 /// <summary>
 /// Bounded-context Settings sub-screen for General (Appearance &amp; Regional Preferences),
 /// Desktop &amp; Dock, and the Danger zone with its portable brain archive export/import.
-/// Binds directly to <see cref="IUserSettings"/> (<c>&lt;= 5 [Slot]</c>s, zero mutable grain fields).
+/// Binds directly to <see cref="IUserSettings"/> via <see cref="IBrain"/> (zero mutable grain fields).
 /// </summary>
 [Neuron("settings.general")]
 [DigitalBrain.Access.OwnerSurface]
-public sealed partial class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanceState>
+public sealed class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanceState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "profile", Required = false)] private partial IProfile? Profile { get; }
-    [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Required = false)] private partial IntoChat.OS.Modules.Apps.Social.IPosts? Posts { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IProfile? Profile => OptionalNeuron<IProfile>("profile");
+    private ISynapseStudio? SynapseStudio => OptionalNeuron<ISynapseStudio>("ino/synapses");
+    private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
     // The security posture: Stop Ino writes the owner's interrupt there as the person, and only the owner's is accepted.
-    [Slot(Key = SecurityPosture.Key, Required = false)] private partial IAgentContext? Posture { get; }
+    private IAgentContext? Posture => OptionalNeuron<IAgentContext>(SecurityPosture.Key);
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
+
+    private T? OptionalSingleton<T>() where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>() : null;
+    }
 
     public BrainPreferenceStore? PreferenceStore { get; }
 

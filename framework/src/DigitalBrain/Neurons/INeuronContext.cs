@@ -40,8 +40,8 @@ public interface INeuronContext
     /// <summary>A typed interface to another neuron of the same brain.</summary>
     T Get<T>(NeuronId id) where T : class;
 
-    /// <summary>The slot bindings active for this neuron activation.</summary>
-    IReadOnlyList<Binding> Bindings => [];
+    /// <summary>The signal history of this neuron's brain when exposed by the host runtime, or null.</summary>
+    ISignalHistory? SignalHistory => null;
 
     /// <summary>The standing <see cref="IOffers"/> registry of this neuron's brain.</summary>
     IOffers Offers => Get<IOffers>(new NeuronId(Id.Brain, "component.offers", IOffers.DefaultKey));

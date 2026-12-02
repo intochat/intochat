@@ -185,7 +185,7 @@ public sealed partial class DesktopApp
         if (string.IsNullOrWhiteSpace(winId)) { return Task.CompletedTask; }
         return TryInvokeOptionalSlotAsync(async () =>
         {
-            var viewport = Viewports[AppRef.Of(new BrainId(brain), AppName).ChildNeuron(UIVocabulary.ViewportType, $"window/{winId}")];
+            var viewport = Brain.Get<IViewport>(AppRef.Of(new BrainId(brain), AppName).ChildNeuron(UIVocabulary.ViewportType, $"window/{winId}"));
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 var currentVp = await viewport.Read();

@@ -26,40 +26,7 @@ public sealed class InoThinScreenFacts
     private static readonly Type[] ComposedInoTypes =
     [
         typeof(InoApp),
-        typeof(InoMessengerStore),
-        typeof(InoModelRuntime),
-        typeof(InoSpecialistsSquads),
-        typeof(InoPrPreviewDrawer),
-        typeof(InoWorkspaceTools),
     ];
-
-    // The one owner-approved exception: InoApp also holds ITasks and ICodeOrchestration, because TasksNeuron.AnswerAsk and
-    // CodeOrchestrationSynapse.CrystallizeAsync accept a relayed person only when the call's Via is app.ino itself.
-    private static readonly Dictionary<Type, (int Max, string[] Extra)> SlotExceptions = new()
-    {
-        [typeof(InoApp)] = (7, ["Tasks", "CodeOrchestrations"]),
-    };
-
-    [Fact]
-    public void EveryInoScreenAndSubScreenHasAtMostFiveSlots()
-    {
-        var violations = new List<string>();
-        foreach (var type in ComposedInoTypes)
-        {
-            var slots = type
-                .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Where(static p => p.IsDefined(typeof(SlotAttribute), inherit: false))
-                .Select(static p => p.Name)
-                .ToArray();
-            var (max, extra) = SlotExceptions.GetValueOrDefault(type, (5, []));
-            if (slots.Length > max || slots.Except(extra, StringComparer.Ordinal).Count() > 5)
-            {
-                violations.Add($"{type.Name}: {slots.Length} [Slot]s (max allowed: {max}; beyond 5 only {string.Join(", ", extra)})");
-            }
-        }
-
-        Assert.True(violations.Count == 0, "Composed Ino screen/neuron exceeded 5 [Slot] limit:\n" + string.Join('\n', violations));
-    }
 
     [Fact]
     public void EveryInoScreenAndSubScreenHasZeroMutableInstanceFieldsOrProperties()

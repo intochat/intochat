@@ -96,9 +96,9 @@ public sealed class CompiledProgramCheckFacts
         var id = IdOf("ino");
         var app = os.Get<IApp>(id);
         await app.Import(InoWith(typeof(IntoChat.OS.Apps.Ino.InoApp).AssemblyQualifiedName), Shipped("ino", "1.0.0"));
-        await app.SaveSpec("my own ino", Guid.NewGuid());
+        await app.Rollback("1.0.0");
 
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Replace(InoWith(Stale) with { Version = "1.2.0", Spec = "my own ino" }));
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => app.Replace(InoWith(Stale) with { Version = "1.2.0" }));
         Assert.Equal($"Compiled app type '{Stale}' could not be resolved.", error.Message);
     }
 

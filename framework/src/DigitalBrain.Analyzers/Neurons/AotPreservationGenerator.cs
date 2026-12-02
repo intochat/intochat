@@ -350,9 +350,7 @@ public sealed class AotPreservationGenerator : IIncrementalGenerator
             return true;
         }
 
-        var full = Rules.FullName(symbol);
-        return full is "DigitalBrain.Flows.IFlowCallbacks"
-            || symbol.Name is "INotifications" or "IFolder" or "ITableHandle" or "ILocalDisk";
+        return symbol.Name is "INotifications" or "IFolder" or "ITableHandle" or "ILocalDisk";
     }
 
     private static ContractProxySpec? TryBuildProxySpec(INamedTypeSymbol iface, string contractTypeDisplay, IAssemblySymbol currentAssembly)

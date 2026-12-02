@@ -24,8 +24,6 @@ public sealed class BrainAndPresenceFacts
 
         Assert.Equal(IMemory.DefaultKey, TargetOf(brain.Get<IMemory>()).Key);
         Assert.Equal(ITasks.DefaultKey, TargetOf(brain.Get<ITasks>()).Key);
-        Assert.Equal("connection/linear/main", TargetOf(brain.Get<ILinearWorkspace>()).Key);
-        Assert.Equal("connection/github/main", TargetOf(brain.Get<IRepository>()).Key);
     }
 
     private static readonly string HomeVariable = CliProof.Variable(PresenceFile.HomeKey);

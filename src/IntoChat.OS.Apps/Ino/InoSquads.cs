@@ -1,6 +1,5 @@
 using DigitalBrain.UI;
 using DigitalBrain.UI.Controls;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.UI;
@@ -10,7 +9,7 @@ using TaskStatus = IntoChat.OS.Modules.Apps.Tasks.TaskStatus;
 namespace IntoChat.OS.Apps.Ino;
 
 /// <summary>
-/// Compact persisted summary of a live <see cref="IEngineerRuns"/> execution linked to a Squad thread.
+/// Compact persisted summary of a live engineer execution linked to a Squad thread.
 /// </summary>
 public sealed record InoEngineerRunSummary(
     string FlowId,
@@ -270,42 +269,7 @@ public static class InoSquads
         return new KanbanProps(boardTitle, BoardColumns, cards, SelectedCardId: selected, AutomationName: "Squad Plan Kanban");
     }
 
-    /// <summary>Projects a live <see cref="EngineerRunSummary"/> into a compact persisted <see cref="InoEngineerRunSummary"/>.</summary>
-    public static InoEngineerRunSummary FromEngineerRun(EngineerRunSummary run)
-    {
-        ArgumentNullException.ThrowIfNull(run);
-        var normalizedStatus = run.Status.ToString().ToLowerInvariant();
-        var phase = string.IsNullOrWhiteSpace(run.CurrentStage) ? normalizedStatus : run.CurrentStage.Trim();
-        var progress = normalizedStatus switch
-        {
-            "completed" or "done" or "succeeded" => 1.0,
-            "failed" or "cancelled" or "error" => 1.0,
-            _ => phase.ToLowerInvariant() switch
-            {
-                "plan" or "planning" => 0.2,
-                "implement" or "running" or "executing" => 0.55,
-                "verify" or "verifying" or "self-review" => 0.8,
-                "approval" or "awaiting-approval" => 0.9,
-                _ => 0.45,
-            },
-        };
-        var workerCount = Math.Max(1, Math.Max(run.ParallelInstances, run.Instances?.Length ?? 0));
-        var branch = !string.IsNullOrWhiteSpace(run.PushedRef) ? run.PushedRef : null;
-        var summary = !string.IsNullOrWhiteSpace(run.SummaryText)
-            ? run.SummaryText
-            : $"{workerCount} worker(s) · {phase}";
-        return new InoEngineerRunSummary(
-            FlowId: run.FlowId,
-            Title: string.IsNullOrWhiteSpace(run.Goal) ? $"Engineer Run {run.FlowId}" : run.Goal,
-            Status: normalizedStatus,
-            Phase: phase,
-            Progress: progress,
-            Summary: summary,
-            Branch: branch,
-            WorkerCount: workerCount);
-    }
-
-    /// <summary>Renders an inline <see cref="JobCardNode"/> reflecting parallel worker / <see cref="IEngineerRuns"/> progress.</summary>
+    /// <summary>Renders an inline <see cref="JobCardNode"/> reflecting parallel worker progress.</summary>
     public static JobCardNode RenderEngineerRunJobCard(InoEngineerRunSummary run)
     {
         ArgumentNullException.ThrowIfNull(run);

@@ -96,12 +96,13 @@ public sealed class NeuronsEdge : IDisposable
     }
 
     // intochat.os.SignalEnvelope as Follow fills it: type, publisher, the brain position and the JSON payload.
-    public sealed record Envelope(string Type, string Publisher, long Sequence, byte[] Payload)
+    public sealed record Envelope(string Type, string Publisher, long Sequence, byte[] Payload, long ServerTimeMs = 0)
     {
         internal static Envelope Decode(byte[] message)
         {
             string type = "", publisher = "";
             long sequence = 0;
+            long serverTimeMs = 0;
             var payload = Array.Empty<byte>();
             var at = 0;
             while (at < message.Length)
@@ -111,6 +112,7 @@ public sealed class NeuronsEdge : IDisposable
                 {
                     var value = NeuronCall.Varint(message, ref at);
                     if (tag >> 3 == 4) { sequence = (long)value; }
+                    else if (tag >> 3 == 6) { serverTimeMs = (long)value; }
                     continue;
                 }
                 if ((tag & 7) != 2) { throw new InvalidDataException($"SignalEnvelope carries an unexpected wire type {tag & 7}."); }
@@ -124,7 +126,7 @@ public sealed class NeuronsEdge : IDisposable
                     case 5: payload = field; break;
                 }
             }
-            return new Envelope(type, publisher, sequence, payload);
+            return new Envelope(type, publisher, sequence, payload, serverTimeMs);
         }
     }
 
@@ -224,6 +226,5 @@ public sealed partial class CliRequestJsonContext : JsonSerializerContext;
 [JsonSerializable(typeof(RunView[]))]
 [JsonSerializable(typeof(AppRunView))]
 [JsonSerializable(typeof(WorkflowRunView))]
-[JsonSerializable(typeof(CodeOrchestrationView))]
 [JsonSerializable(typeof(JsonElement))]
 public sealed partial class CliReplyJsonContext : JsonSerializerContext;

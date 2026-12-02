@@ -22,8 +22,7 @@ internal sealed partial class SalesforceNeuron : ConnectionNeuron<SalesforceStat
     private readonly ISalesforceProvider _provider;
     private readonly TimeProvider _time;
 
-    [DigitalBrain.Slot(Key = "default")]
-    private partial DigitalBrain.Limits.IPolicies Policies { get; }
+    private DigitalBrain.Limits.IPolicies Policies => Brain.Get<DigitalBrain.Limits.IPolicies>("default");
 
     public SalesforceNeuron(
         ISalesforceProvider provider,

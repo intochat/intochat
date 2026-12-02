@@ -22,8 +22,7 @@ internal sealed partial class GmailNeuron()
     private bool _recoveredDrafts;
 
     private IGmailApi Api => ServiceProvider.GetRequiredService<IGmailApi>();
-    [DigitalBrain.Slot(Key = "default")]
-    private partial DigitalBrain.Limits.IPolicies Policies { get; }
+    private DigitalBrain.Limits.IPolicies Policies => Brain.Get<DigitalBrain.Limits.IPolicies>("default");
     private TimeProvider GmailClock =>
         (ServiceProvider as IKeyedServiceProvider ?? ServiceProvider.GetService<IKeyedServiceProvider>())
         ?.GetKeyedService<TimeProvider>(GmailModule.ClockKey)

@@ -586,7 +586,7 @@ public sealed class ConversationNeuronFacts(AiFixture fixture) : IClassFixture<A
             {
                 token.ThrowIfCancellationRequested();
                 yield return new ChatResponseUpdate(ChatRole.Assistant, $"w{i} ");
-                if (i == 25) { await Task.Delay(TurnRunner.ProgressInterval + TimeSpan.FromMilliseconds(50), token); }
+                if (i == 25) { await Task.Delay(TimeSpan.FromMilliseconds(350), token); }
             }
         }
 

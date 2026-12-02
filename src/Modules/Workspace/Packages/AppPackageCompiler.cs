@@ -399,27 +399,6 @@ internal sealed class AppPackageCompiler
                         schedules.Add(every);
                     }
                 }
-
-                foreach (var paramHandle in methodDef.GetParameters())
-                {
-                    var param = reader.GetParameter(paramHandle);
-                    var paramName = reader.GetString(param.Name);
-                    foreach (var attrHandle in param.GetCustomAttributes())
-                    {
-                        var attr = reader.GetCustomAttribute(attrHandle);
-                        if (AttributeTypeName(reader, attr) != typeof(DigitalBrain.SlotAttribute).FullName)
-                        {
-                            continue;
-                        }
-
-                        var decoded = attr.DecodeValue(provider);
-                        var slotName = NamedArg<string>(decoded, nameof(DigitalBrain.SlotAttribute.Name)) ?? paramName;
-                        if (!string.IsNullOrWhiteSpace(slotName) && slots.All(s => !string.Equals(s.Name, slotName, StringComparison.Ordinal)))
-                        {
-                            slots.Add(new AppSlotSpec(slotName, string.Empty, true, string.Empty, FolderAccess.Read, string.Empty));
-                        }
-                    }
-                }
             }
         }
 

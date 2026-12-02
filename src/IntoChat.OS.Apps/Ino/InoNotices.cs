@@ -25,19 +25,24 @@ public sealed record InoNoticeSent(string Category, string Title, string DedupeK
 // One notice the policy kept: what the inbox shows.
 public sealed record InoNotice(string Title, string Body, NotificationPriority Priority, string Category, string? Url, string DedupeKey);
 
-// Ino following the brain's GitHub and Linear connections. Declared [Reacts]: the kernel wakes this brain's one follower on the
-// first PullRequestChanged, IssueChanged or IssueReplyDrafted a GitHub connection journals, or LinearIssueChanged or
-// LinearCommentAdded a Linear workspace journals, with no activation step; the notices the person's policy keeps go to the inbox.
+// Ino following the brain's GitHub and Linear twins. Declared [Reacts]: the kernel wakes this brain's one follower on
+// GitHub issue/PR signals and Linear issue/comment signals, with no activation step; the notices the person's policy keeps go to the inbox.
 [Neuron(TypeName)]
-[Reacts(typeof(IRepository), typeof(PullRequestChanged))]
-[Reacts(typeof(IRepository), typeof(IssueChanged))]
-[Reacts(typeof(IRepository), typeof(IssueReplyDrafted))]
-[Reacts(typeof(ILinearWorkspace), typeof(LinearIssueChanged))]
-[Reacts(typeof(ILinearWorkspace), typeof(LinearCommentAdded))]
-internal sealed partial class InoNotices : Neuron<InoNoticesState>
+[Reacts(typeof(IGitHubIssue), typeof(GitHubIssueOpened))]
+[Reacts(typeof(IGitHubIssue), typeof(GitHubIssueCommented))]
+[Reacts(typeof(IGitHubIssue), typeof(GitHubIssueClosed))]
+[Reacts(typeof(IGitHubPullRequest), typeof(GitHubPrOpened))]
+[Reacts(typeof(IGitHubPullRequest), typeof(GitHubPrReviewed))]
+[Reacts(typeof(IGitHubPullRequest), typeof(GitHubPrChecksChanged))]
+[Reacts(typeof(IGitHubPullRequest), typeof(GitHubPrMerged))]
+[Reacts(typeof(ILinearIssue), typeof(LinearIssueCreated))]
+[Reacts(typeof(ILinearIssue), typeof(LinearIssueTransitioned))]
+[Reacts(typeof(ILinearIssue), typeof(LinearIssueUpdated))]
+[Reacts(typeof(ILinearIssue), typeof(LinearCommentAdded))]
+internal sealed class InoNotices : Neuron<InoNoticesState>
 {
-    [Slot(Key = IUserSettings.DefaultKey, Required = false)] private partial IUserSettings? Settings { get; }
-    [Slot(Key = INotificationsInbox.DefaultKey)] private partial INotificationsInbox Inbox { get; }
+    private IUserSettings Settings => Brain.Get<IUserSettings>(IUserSettings.DefaultKey);
+    private INotificationsInbox Inbox => Brain.Get<INotificationsInbox>(INotificationsInbox.DefaultKey);
 
     public const string TypeName = "ino.notices";
     // A declarative follower is the brain's singleton at the "default" key.
@@ -47,75 +52,155 @@ internal sealed partial class InoNotices : Neuron<InoNoticesState>
     public const string LinearPolicyVariable = "ino.notices.linear";
     internal const int MaxSeen = 256;
 
-    [On] public Task On(PullRequestChanged changed) => NotifyAsync(GitHubPolicyVariable, ForPullRequest(changed, Important: false), ForPullRequest(changed, Important: true));
-
-    [On] public Task On(IssueChanged changed) => NotifyAsync(GitHubPolicyVariable, ForIssue(changed, Important: false), ForIssue(changed, Important: true));
-
-    [On] public Task On(IssueReplyDrafted drafted) => NotifyAsync(GitHubPolicyVariable, ForDraft(drafted), ForDraft(drafted));
-
-    [On] public Task On(LinearIssueChanged changed) => NotifyAsync(LinearPolicyVariable, ForLinearIssue(changed, Important: false), ForLinearIssue(changed, Important: true));
-
-    [On] public Task On(LinearCommentAdded added) => NotifyAsync(LinearPolicyVariable, ForLinearComment(added), ForLinearComment(added));
-
-    // all: everything a connection reports; important: CI failures, review requests and submitted reviews, assignments, new
-    // issues, reply drafts waiting for the person, and comments on Linear issues.
-    internal static InoNotice? ForPullRequest(PullRequestChanged changed, bool Important)
+    [On]
+    public Task On(GitHubIssueOpened opened)
     {
-        var where = Where(changed.Repository, $"#{changed.Number}");
-        var title = string.IsNullOrWhiteSpace(changed.Title) ? where : $"{where} {changed.Title}";
-        var key = $"{changed.SubjectKey}|{changed.Kind}|{changed.Version}";
-        InoNotice Notice(string headline, NotificationPriority priority) => new(headline, title, priority, "github", Blank(changed.Url), key);
-        return changed.Kind switch
+        var notice = ForGitHubIssueOpened(opened);
+        return NotifyAsync(GitHubPolicyVariable, notice, notice);
+    }
+
+    [On]
+    public Task On(GitHubIssueCommented commented)
+        => NotifyAsync(GitHubPolicyVariable, ForGitHubIssueCommented(commented), important: null);
+
+    [On]
+    public Task On(GitHubIssueClosed closed)
+        => NotifyAsync(GitHubPolicyVariable, ForGitHubIssueClosed(closed), important: null);
+
+    [On]
+    public Task On(GitHubPrOpened opened)
+        => NotifyAsync(GitHubPolicyVariable, ForGitHubPrOpened(opened), important: null);
+
+    [On]
+    public Task On(GitHubPrReviewed reviewed)
+    {
+        var notice = ForGitHubPrReviewed(reviewed);
+        return NotifyAsync(GitHubPolicyVariable, notice, notice);
+    }
+
+    [On]
+    public Task On(GitHubPrChecksChanged checks)
+        => NotifyAsync(GitHubPolicyVariable, ForGitHubPrChecks(checks, important: false), ForGitHubPrChecks(checks, important: true));
+
+    [On]
+    public Task On(GitHubPrMerged merged)
+        => NotifyAsync(GitHubPolicyVariable, ForGitHubPrMerged(merged), important: null);
+
+    [On]
+    public Task On(LinearIssueCreated created)
+    {
+        var notice = ForLinearIssueCreated(created);
+        return NotifyAsync(LinearPolicyVariable, notice, notice);
+    }
+
+    [On]
+    public Task On(LinearIssueTransitioned transitioned)
+        => NotifyAsync(LinearPolicyVariable, ForLinearIssueTransitioned(transitioned), important: null);
+
+    [On]
+    public Task On(LinearIssueUpdated updated)
+        => NotifyAsync(LinearPolicyVariable, ForLinearIssueUpdated(updated), important: null);
+
+    [On]
+    public Task On(LinearCommentAdded added)
+    {
+        var notice = ForLinearComment(added);
+        return NotifyAsync(LinearPolicyVariable, notice, notice);
+    }
+
+    internal static InoNotice ForGitHubIssueOpened(GitHubIssueOpened opened)
+    {
+        var where = Where(opened.Repository, $"#{opened.Number}");
+        var body = string.IsNullOrWhiteSpace(opened.Title) ? where : $"{where} {opened.Title}";
+        var key = $"{opened.Repository}#{opened.Number}|opened|{opened.EventId ?? opened.Title}";
+        return new($"New issue: {where}", body, NotificationPriority.Normal, "github", Blank(opened.Url), key);
+    }
+
+    internal static InoNotice ForGitHubIssueCommented(GitHubIssueCommented commented)
+    {
+        var where = Where(commented.Repository, $"#{commented.Number}");
+        var body = string.IsNullOrWhiteSpace(commented.Title) ? where : $"{where} {commented.Title}";
+        var key = $"{commented.Repository}#{commented.Number}|comment|{commented.CommentId}";
+        return new($"{Who(commented.Author)} commented on {where}", body, NotificationPriority.Low, "github", Blank(commented.CommentUrl) ?? Blank(commented.Url), key);
+    }
+
+    internal static InoNotice ForGitHubIssueClosed(GitHubIssueClosed closed)
+    {
+        var where = Where(closed.Repository, $"#{closed.Number}");
+        var body = string.IsNullOrWhiteSpace(closed.Title) ? where : $"{where} {closed.Title}";
+        var key = $"{closed.Repository}#{closed.Number}|closed|{closed.EventId ?? closed.Title}";
+        return new($"Issue closed: {where}", body, NotificationPriority.Low, "github", Blank(closed.Url), key);
+    }
+
+    internal static InoNotice ForGitHubPrOpened(GitHubPrOpened opened)
+    {
+        var where = Where(opened.Repository, $"#{opened.Number}");
+        var body = string.IsNullOrWhiteSpace(opened.Title) ? where : $"{where} {opened.Title}";
+        var key = $"{opened.Repository}#{opened.Number}|opened|{opened.EventId ?? opened.HeadSha}";
+        return new($"PR opened: {where}", body, NotificationPriority.Low, "github", Blank(opened.Url), key);
+    }
+
+    internal static InoNotice ForGitHubPrReviewed(GitHubPrReviewed reviewed)
+    {
+        var where = Where(reviewed.Repository, $"#{reviewed.Number}");
+        var body = string.IsNullOrWhiteSpace(reviewed.Title) ? where : $"{where} {reviewed.Title}";
+        var headline = reviewed.Verdict switch
         {
-            PullRequestKind.ChecksChanged when changed.CiStatus == "failure" => Notice($"CI failed on {where}", NotificationPriority.High),
-            PullRequestKind.ChecksChanged when !Important && changed.CiStatus == "success" => Notice($"CI passed on {where}", NotificationPriority.Low),
-            PullRequestKind.ReviewRequested => Notice($"Review requested on {where}" + (changed.RequestedReviewer is { Length: > 0 } who ? $" from {who}" : ""), NotificationPriority.High),
-            PullRequestKind.Reviewed => Notice(ReviewHeadline(changed, where), changed.ReviewState == "changes_requested" ? NotificationPriority.High : NotificationPriority.Normal),
-            PullRequestKind.Commented when !Important => Notice($"{Who(changed.CommentAuthor)} commented on {where}", NotificationPriority.Low),
-            PullRequestKind.Opened when !Important => Notice($"PR opened: {where}", NotificationPriority.Low),
-            PullRequestKind.ReadyForReview when !Important => Notice($"Ready for review: {where}", NotificationPriority.Normal),
-            PullRequestKind.Closed when !Important => Notice($"PR closed: {where}", NotificationPriority.Low),
+            GitHubReviewVerdict.Approve => $"{Who(reviewed.Reviewer)} approved {where}",
+            GitHubReviewVerdict.RequestChanges => $"{Who(reviewed.Reviewer)} requested changes on {where}",
+            _ => $"{Who(reviewed.Reviewer)} reviewed {where}",
+        };
+        var priority = reviewed.Verdict == GitHubReviewVerdict.RequestChanges ? NotificationPriority.High : NotificationPriority.Normal;
+        var key = $"{reviewed.Repository}#{reviewed.Number}|reviewed|{reviewed.ReviewId}";
+        return new(headline, body, priority, "github", Blank(reviewed.Url), key);
+    }
+
+    internal static InoNotice? ForGitHubPrChecks(GitHubPrChecksChanged checks, bool important)
+    {
+        var where = Where(checks.Repository, $"#{checks.Number}");
+        var body = string.IsNullOrWhiteSpace(checks.Title) ? where : $"{where} {checks.Title}";
+        var key = $"{checks.Repository}#{checks.Number}|checks|{checks.HeadSha}|{checks.CiStatus}";
+        return checks.CiStatus switch
+        {
+            "failure" => new($"CI failed on {where}", body, NotificationPriority.High, "github", Blank(checks.Url), key),
+            "success" when !important => new($"CI passed on {where}", body, NotificationPriority.Low, "github", Blank(checks.Url), key),
             _ => null,
         };
     }
 
-    internal static InoNotice? ForIssue(IssueChanged changed, bool Important)
+    internal static InoNotice ForGitHubPrMerged(GitHubPrMerged merged)
     {
-        var where = Where(changed.Repository, $"#{changed.Number}");
-        var title = string.IsNullOrWhiteSpace(changed.Title) ? where : $"{where} {changed.Title}";
-        var key = $"{changed.SubjectKey}|{changed.Action}|{changed.Version}";
-        InoNotice Notice(string headline, NotificationPriority priority) => new(headline, title, priority, "github", Blank(changed.Url), key);
-        return changed.Action switch
-        {
-            "opened" => Notice($"New issue: {where}", NotificationPriority.Normal),
-            "assigned" => Notice($"Issue {where} assigned to {Who(changed.Assignee)}", NotificationPriority.High),
-            "created" when !Important => Notice($"{Who(changed.CommentAuthor)} commented on {where}", NotificationPriority.Low),
-            "reopened" or "closed" when !Important => Notice($"Issue {changed.Action}: {where}", NotificationPriority.Low),
-            _ => null,
-        };
+        var where = Where(merged.Repository, $"#{merged.Number}");
+        var body = string.IsNullOrWhiteSpace(merged.Title) ? where : $"{where} {merged.Title}";
+        var key = $"{merged.Repository}#{merged.Number}|merged|{merged.MergeSha}";
+        return new($"PR merged: {where}", body, NotificationPriority.Low, "github", Blank(merged.Url), key);
     }
 
-    internal static InoNotice ForDraft(IssueReplyDrafted drafted)
+    internal static InoNotice ForLinearIssueCreated(LinearIssueCreated created)
     {
-        var where = Where(drafted.Repository, $"#{drafted.Number}");
-        return new($"Reply drafted for {where}: ask Ino to post or dismiss it",
-            string.IsNullOrWhiteSpace(drafted.Title) ? where : $"{where} {drafted.Title}",
-            NotificationPriority.High, "github", Blank(drafted.Url), $"{drafted.SubjectKey}|drafted|{drafted.PreviewId}");
+        var where = string.IsNullOrWhiteSpace(created.Identifier) ? "a Linear issue" : created.Identifier;
+        var body = string.IsNullOrWhiteSpace(created.Title) ? where : $"{where} {created.Title}";
+        var key = $"{created.SubjectKey}|created|{created.Version}";
+        return new($"New Linear issue {where}", body, NotificationPriority.Normal, "linear", Blank(created.Url), key);
     }
 
-    internal static InoNotice? ForLinearIssue(LinearIssueChanged changed, bool Important)
+    internal static InoNotice ForLinearIssueTransitioned(LinearIssueTransitioned transitioned)
     {
-        var where = string.IsNullOrWhiteSpace(changed.Identifier) ? "a Linear issue" : changed.Identifier;
-        var key = $"{changed.SubjectKey}|{changed.Action}|{changed.Version}";
-        InoNotice Notice(string headline, NotificationPriority priority) => new(headline, string.IsNullOrWhiteSpace(changed.Title) ? where : $"{where} {changed.Title}",
-            priority, "linear", Blank(changed.Url), key);
-        return changed.Action switch
-        {
-            "create" => Notice($"New Linear issue {where}", NotificationPriority.Normal),
-            "update" when !Important => Notice($"{where} updated" + (changed.State is { Length: > 0 } state ? $" · {state}" : ""), NotificationPriority.Low),
-            "remove" when !Important => Notice($"{where} removed", NotificationPriority.Low),
-            _ => null,
-        };
+        var where = string.IsNullOrWhiteSpace(transitioned.Identifier) ? "a Linear issue" : transitioned.Identifier;
+        var body = string.IsNullOrWhiteSpace(transitioned.Title) ? where : $"{where} {transitioned.Title}";
+        var key = $"{transitioned.SubjectKey}|transition|{transitioned.ToStatus}|{transitioned.Version}";
+        return new($"{where} moved to {transitioned.ToStatus}", body, NotificationPriority.Low, "linear", Blank(transitioned.Url), key);
+    }
+
+    internal static InoNotice ForLinearIssueUpdated(LinearIssueUpdated updated)
+    {
+        var where = string.IsNullOrWhiteSpace(updated.Identifier) ? "a Linear issue" : updated.Identifier;
+        var body = string.IsNullOrWhiteSpace(updated.Title) ? where : $"{where} {updated.Title}";
+        var key = $"{updated.SubjectKey}|{(updated.Removed ? "remove" : "update")}|{updated.Version}";
+        var headline = updated.Removed
+            ? $"{where} removed"
+            : $"{where} updated" + (updated.Status is { Length: > 0 } state ? $" · {state}" : "");
+        return new(headline, body, NotificationPriority.Low, "linear", Blank(updated.Url), key);
     }
 
     internal static InoNotice ForLinearComment(LinearCommentAdded added)
@@ -137,8 +222,7 @@ internal sealed partial class InoNotices : Neuron<InoNoticesState>
     {
         try
         {
-            if (Settings is not { } source) { return "important"; }
-            var settings = await source.Read().ConfigureAwait(true);
+            var settings = await Settings.Read().ConfigureAwait(true);
             var value = settings.Variables?.FirstOrDefault(v => string.Equals(v.Key, variable, StringComparison.Ordinal))?.Value?.Trim().ToLowerInvariant();
             return value is "all" or "off" ? value : "important";
         }
@@ -148,14 +232,6 @@ internal sealed partial class InoNotices : Neuron<InoNoticesState>
             return "important";
         }
     }
-
-    private static string ReviewHeadline(PullRequestChanged changed, string where) => changed.ReviewState switch
-    {
-        "approved" => $"{Who(changed.CommentAuthor)} approved {where}",
-        "changes_requested" => $"{Who(changed.CommentAuthor)} requested changes on {where}",
-        "dismissed" => $"A review was dismissed on {where}",
-        _ => $"{Who(changed.CommentAuthor)} reviewed {where}",
-    };
 
     private static string Where(string repository, string item) => string.IsNullOrWhiteSpace(repository) ? item : $"{repository}{item}";
 

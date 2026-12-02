@@ -22,3 +22,10 @@ public sealed class PerAccountAttribute : AccessAttribute;
 
 /// <summary>Reachable only from inside the cluster (module code), never from an edge caller.</summary>
 public sealed class InternalAttribute : AccessAttribute;
+
+/// <summary>Marks a contract interface or method as requiring a direct person or kernel caller, rejecting agent and app callers.</summary>
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Method, Inherited = false)]
+public sealed class PersonOnlyAttribute(string? reason = null) : Attribute
+{
+    public string? Reason { get; } = reason;
+}

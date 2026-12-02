@@ -104,23 +104,6 @@ public sealed class WorkspaceSandboxRouterFacts
     }
 
     [Fact]
-    public void The_engineering_stack_keeps_a_host_build_ahead_of_the_built_in_engineer_build_verifier()
-    {
-        var hostFirst = new ServiceCollection().AddSingleton<IWorkspaceSandbox>(new Fake(WorkspaceSandboxKind.LocalSlot, "host", builds: true));
-        hostFirst.AddEngineering();
-        var engineeringFirst = new ServiceCollection().AddEngineering();
-        engineeringFirst.AddSingleton<IWorkspaceSandbox>(new Fake(WorkspaceSandboxKind.LocalSlot, "host", builds: true));
-
-        foreach (var services in new[] { hostFirst, engineeringFirst })
-        {
-            using var provider = services.BuildServiceProvider();
-            var builders = provider.GetRequiredService<WorkspaceSandboxRouter>().Adapters.Where(static a => a is Fake or EngineerBuildVerifier).ToArray();
-            Assert.Equal("host", Assert.IsType<Fake>(builders[0]).Name);
-            Assert.IsType<EngineerBuildVerifier>(builders[1]);
-        }
-    }
-
-    [Fact]
     public void A_built_in_adapter_is_added_once_by_type_and_once_by_factory_return_type()
     {
         var byType = new ServiceCollection();

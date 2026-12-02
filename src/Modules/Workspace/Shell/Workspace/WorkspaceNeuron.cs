@@ -19,11 +19,8 @@ namespace IntoChat.OS.Modules.Flutter.Workspace;
 internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
     : UiNeuron<WorkspaceStorage>, IWorkspace
 {
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<IApp> Apps { get; }
-
     // The brain's one workspace, keyed {brain}/main (R4-19); its signals and paths name the brain.
-    private string Brain => Id.Brain.Value;
+    private string BrainId => Id.Brain.Value;
 
     // False when the operation was already applied: a replay changes nothing and announces nothing.
     private async Task<bool> Commit(string operationId, long expectedRevision, Func<WorkspaceStorage, WorkspaceStorage> change, Func<WorkspaceStorage, DigitalBrain.Signal> changed)
@@ -74,11 +71,11 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
                 Pins = next.Pins,
                 Windows = windows,
                 Favourites = next.Favourites ?? state.Favourites ?? [],
-                Path = [Brain],
+                Path = [BrainId],
                 Open = [],
                 Receipts = [.. state.Receipts.TakeLast(63), new WorkspaceReceipt(operationId, digest)],
             };
-        }, state => new WorkspaceChanged(Brain, state.Revision));
+        }, state => new WorkspaceChanged(BrainId, state.Revision));
         return await Read();
     }
 
@@ -106,7 +103,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         if (matchedName is null) { return false; }
 
         var appKey = IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, matchedName).Key;
-        return ShippedApps.Is(await (proxies is not null ? proxies.Get<IApp>(appKey) : Apps[DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IApp), appKey)]).Read(), matchedName);
+        return ShippedApps.Is(await (proxies is not null ? proxies.Get<IApp>(appKey) : Brain.Get<IApp>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IApp), appKey))).Read(), matchedName);
     }
 
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}$")]
@@ -146,7 +143,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         { throw new ArgumentException("Provide at most 64 uniquely identified views of apps in this brain."); }
     }
     private WorkspaceStorage Seed(WorkspaceStorage state) => state.Path.Length == 0
-        ? state with { Path = [Brain, IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, "ino").Key], Open = [IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, "ino").Key] } : state;
+        ? state with { Path = [BrainId, IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, "ino").Key], Open = [IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, "ino").Key] } : state;
 
     public Task<WorkspaceState> Show(string app, string operationId, long expectedRevision)
     {
@@ -173,7 +170,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
                 {
                     var appName = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, app, out var appRef)
                         ? appRef.Name
-                        : (AppUiEndpoints.UnitAlias(Brain, app) ?? app);
+                        : (AppUiEndpoints.UnitAlias(BrainId, app) ?? app);
                     var viewId = appName;
                     var takenIds = openViews.Select(v => v.Id).ToHashSet(StringComparer.Ordinal);
                     for (var n = 2; !takenIds.Add(viewId); n++) { viewId = $"{appName}-{n}"; }
@@ -207,7 +204,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         => Change(operationId, expectedRevision, state => state with { Path = state.Path.Length > 1 ? state.Path[..^1] : state.Path });
 
     public Task<WorkspaceState> Home(string operationId, long expectedRevision)
-        => Change(operationId, expectedRevision, state => state with { Path = [Brain] });
+        => Change(operationId, expectedRevision, state => state with { Path = [BrainId] });
 
     public Task<WorkspaceState> Close(string app, string operationId, long expectedRevision)
     {
@@ -262,14 +259,14 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
         if (operationId.Length > 256) { throw new ArgumentException("An operation id has at most 256 characters.", nameof(operationId)); }
 #pragma warning disable DB0033
-        await Commit(operationId, expectedRevision, state => change(Seed(state)), state => new WorkspaceChanged(Brain, state.Revision));
+        await Commit(operationId, expectedRevision, state => change(Seed(state)), state => new WorkspaceChanged(BrainId, state.Revision));
 #pragma warning restore DB0033
         return await Read();
     }
 
     private bool IsApp(string key) =>
         IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, key, out _)
-        || (IntoChat.OS.Host.Primitives.UnitAlias.TryFromAddress(Id.Brain, key, out var unit) && key.StartsWith(Brain + "/", StringComparison.Ordinal)
+        || (IntoChat.OS.Host.Primitives.UnitAlias.TryFromAddress(Id.Brain, key, out var unit) && key.StartsWith(BrainId + "/", StringComparison.Ordinal)
             && unit.Value is not ("units" or "profile" or "posts" or "main" or "confirmations"));
 
     private void ValidateKey(string key)
@@ -279,7 +276,7 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         if (key.Length > 512 || segments.Any(segment => segment.Length == 0 || segment is "." or ".."))
         { throw new ArgumentException("Provide a safe neuron key.", nameof(key)); }
         var friend = key.EndsWith("/profile", StringComparison.Ordinal) || key.Contains("/posts/", StringComparison.Ordinal);
-        if (!key.StartsWith(Brain + "/", StringComparison.Ordinal) && !friend)
+        if (!key.StartsWith(BrainId + "/", StringComparison.Ordinal) && !friend)
         { throw new ArgumentException("A workspace shows its own neurons or a member profile or post.", nameof(key)); }
     }
 }

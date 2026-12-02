@@ -44,7 +44,7 @@ public sealed class SettingsAppFacts
     private static readonly BrainId Brain = new("local");
 
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> Operations
-        => ScreenBaseline.Cases(typeof(SettingsApp), os => os.RegisterCatalog().RegisterSettingsSubScreens().Register(typeof(UiModule).Assembly));
+        => ScreenBaseline.Cases(typeof(SettingsApp), os => os.RegisterCatalog().RegisterSettingsSubScreens().Register(typeof(UiModule).Assembly).Register<InMemoryPortableSynapseStudio>());
 
     [Theory, MemberData(nameof(Operations))]
     public Task Baseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
@@ -181,7 +181,7 @@ public sealed class SettingsAppFacts
 
             var settings = await os.Install<SettingsApp>();
             await os.Get<ISynapseStudio>(new NeuronId(Brain, "ino.synapses", "ino/synapses"))
-                .DeployFiles("watch.web", IntoChat.OS.Apps.ShippedUnits.Files("watch.web"), new Dictionary<string, string>(StringComparer.Ordinal));
+                .DeployFiles("watch.web", new Dictionary<string, string>(StringComparer.Ordinal) { ["WebWatch.cs"] = "// watch.web" }, new Dictionary<string, string>(StringComparer.Ordinal));
 
             await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Linus", Theme: "dark", DefaultModel: "claude-opus-4-6"));
             await settings.Request("set-variable", new SettingsSetVariable("ANTHROPIC_API_KEY", "vault://ANTHROPIC_API_KEY"));
@@ -650,7 +650,7 @@ public sealed class SettingsAppFacts
 
             var settings = await os.Install<SettingsApp>();
             await os.Get<ISynapseStudio>(new NeuronId(Brain, "ino.synapses", "ino/synapses"))
-                .DeployFiles("watch.web", IntoChat.OS.Apps.ShippedUnits.Files("watch.web"), new Dictionary<string, string>(StringComparer.Ordinal));
+                .DeployFiles("watch.web", new Dictionary<string, string>(StringComparer.Ordinal) { ["WebWatch.cs"] = "// watch.web" }, new Dictionary<string, string>(StringComparer.Ordinal));
 
             await settings.Request("save-preferences", new SettingsSavePreferences(DisplayName: "Linus", Theme: "dark", DefaultModel: "claude-opus-4-6"));
             await settings.Request("set-variable", new SettingsSetVariable("ANTHROPIC_API_KEY", "vault://ANTHROPIC_API_KEY"));

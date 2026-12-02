@@ -105,7 +105,7 @@ public sealed class ConversationDecouplingFacts
         Assert.Equal(["Plan Bergen trip", "Here is your Bergen itinerary."], result.Entries!.OfType<Said>().Select(s => s.Text));
 
         var applied = ConversationMigrationService.ApplyToState(
-            new ConversationState(),
+            new IntoChat.OS.Modules.AI.Conversations.ConversationState(),
             result,
             new AccountId("owner"),
             "assistant",

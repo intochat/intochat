@@ -8,7 +8,7 @@ namespace DigitalBrain.Time;
 public sealed record ScheduleRegistration(string Owner, string Schedule);
 
 /// <summary>The time neuron of a brain: turns registered schedules into durable <see cref="Tick"/> signals.</summary>
-[NeuronAlias("time")]
+[NeuronAlias("time"), DefaultNeuronType("time"), DefaultNeuronKey("default")]
 public interface ITime
 {
     /// <summary>Registers <paramref name="schedule"/> for <paramref name="owner"/>; registering the same pair again does nothing.</summary>

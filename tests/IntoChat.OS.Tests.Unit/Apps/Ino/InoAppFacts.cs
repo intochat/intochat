@@ -199,14 +199,12 @@ public sealed class InoAppFacts
         Assert.Contains(typeof(IMemory).FullName!, def.Contracts);
         Assert.Contains(typeof(IAspire).FullName!, def.Contracts);
         Assert.Contains(typeof(ITraceReader).FullName!, def.Contracts);
-        Assert.Contains(typeof(IFlows).FullName!, def.Contracts);
         Assert.Contains("IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph", def.Contracts);
         Assert.Contains("`studio_propose_change`", def.Instructions, StringComparison.Ordinal);
-        Assert.Contains("`engineer_runs_start_engineer_run`", def.Instructions, StringComparison.Ordinal);
-        Assert.Contains("`engineer_runs_inspect_engineer_run`", def.Instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("`studio_create_issue_triage_synapse`", def.Instructions, StringComparison.Ordinal);
         Assert.Contains("GitHub MCP tools", def.Instructions, StringComparison.Ordinal);
-        Assert.Contains("`github_repository_dismiss_issue_draft`", def.Instructions, StringComparison.Ordinal);
+        Assert.Contains("`github_repo_open_issues`", def.Instructions, StringComparison.Ordinal);
+        Assert.Contains("`github_issue_comment`", def.Instructions, StringComparison.Ordinal);
         Assert.Contains("`ai_memory_remember_preference`", def.Instructions, StringComparison.Ordinal);
         Assert.Contains("`aspire_resources`", def.Instructions, StringComparison.Ordinal);
         Assert.Contains("`aspire_console_log`", def.Instructions, StringComparison.Ordinal);
@@ -347,16 +345,7 @@ public sealed class InoAppFacts
         var view = await os.Get<IConversation>(ConversationOf(ino.App)).Read();
         var said = Assert.Single(view.Entries.OfType<Said>(), static e => e.By is Participant.Human);
         Assert.Equal("hello there", said.Text);
-        if (ino.App.State.ActiveRunId is not null)
-        {
-            Assert.Equal(view.Active?.RunId, ino.App.State.ActiveRunId);
-        }
-        else
-        {
-            Assert.Single(view.Runs);
-            Assert.Equal(InoModel.Failed, ino.App.State.Status);
-            Assert.NotNull(ino.App.State.Error);
-        }
+        Assert.Empty(view.Runs);
     }
 
     [Fact]

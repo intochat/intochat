@@ -25,7 +25,7 @@ public sealed record NeuronInstance(string Contract, string Key, DateTimeOffset 
 public sealed class NeuronSurface
 {
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
-    private static readonly MethodInfo GetNeuron = typeof(INeuronProxies).GetMethod(nameof(INeuronProxies.Get))!;
+    private static readonly MethodInfo GetNeuron = typeof(INeuronProxies).GetMethod(nameof(INeuronProxies.Get), [typeof(NeuronId)])!;
 
     private readonly INeuronProxies? _proxies;
     private readonly IBrainObserver? _observer;

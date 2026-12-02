@@ -38,7 +38,24 @@ internal sealed class SynapseRegistry : INudge
                 alias => _os.TypeOf(alias),
                 _os.Clock,
                 _counters,
-                delivery => _os.NoteDelivery(delivery),
+                observed =>
+                {
+                    _os.NoteDelivery(observed);
+                    if (_os.ActivityTap is { IsEnabled: true } tap)
+                    {
+                        tap.Record(new BrainActivityEvent(
+                            BrainActivityKind.SignalDelivered,
+                            id.Brain,
+                            NeuronId.TryParse(observed.From, out var src) ? src : null,
+                            id,
+                            observed.Signal,
+                            Method: null,
+                            TestCause.Stamp().TraceId,
+                            DurationUs: 0,
+                            IsError: false,
+                            _os.Clock.GetUtcNow()));
+                    }
+                },
                 acceptBrainWide: isDeclarative
                     ? (publisher, alias) => _os.DeclarativeReacts.Accepts(id, publisher, alias, _os.ClassOf, _os.TypeOf)
                     : null);

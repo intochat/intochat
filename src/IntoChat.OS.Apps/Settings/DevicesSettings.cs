@@ -1,6 +1,11 @@
+/*
+# DevicesSettings
+Sub-screen for local runtimes, paired PCs, consented folders, and local model management under System Settings.
+*/
 using DigitalBrain.Rules;
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
@@ -81,11 +86,17 @@ public sealed record DevicesSettingsState(
 // The owner manages this brain's devices in person through this screen (as through SettingsApp): the device neurons admit
 // only the owner present, so a hop through here keeps them present and anyone else stays delegated.
 [DigitalBrain.Access.OwnerSurface]
-public sealed partial class DevicesSettings : AggregateScreen<DevicesSettingsState>
+public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "device-link", Required = false)] private partial IDeviceLink? DeviceLink { get; }
-    [Slot(Key = "device-enrollment", Required = false)] private partial IDeviceEnrollment? DeviceEnrollment { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IDeviceLink? DeviceLink => OptionalNeuron<IDeviceLink>("device-link");
+    private IDeviceEnrollment? DeviceEnrollment => OptionalNeuron<IDeviceEnrollment>("device-enrollment");
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     private IConfiguration? Configuration { get; }
     private IConnectedComputeRouter? ConnectedComputeRouter { get; }

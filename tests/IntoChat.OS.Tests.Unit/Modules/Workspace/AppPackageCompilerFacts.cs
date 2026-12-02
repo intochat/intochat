@@ -117,10 +117,41 @@ public sealed class AppPackageCompilerFacts
         Assert.Contains(compiled.Errors, err => err.Contains("System.IO.File", StringComparison.Ordinal));
     }
 
+    private static AppPackage SampleDownloadsInvoicesPackage() => new(
+        "downloads-invoices",
+        "1.0.0",
+        "Downloads Invoices",
+        "Processes invoices from Downloads",
+        "folder",
+        "Automation",
+        "alice",
+        [
+            new AppSourceFile("DownloadsInvoicesApp.cs", """
+                using System.Threading.Tasks;
+                using IntoChat.Sdk;
+
+                namespace Sample;
+
+                public sealed record InvoicesState { public int Processed { get; init; } }
+                public sealed record InvoicesSettings;
+
+                [App("downloads-invoices", Title = "Downloads Invoices")]
+                [AppSlot("downloads", typeof(IFolder), Description = "Downloads folder", Access = FolderAccess.ReadWrite)]
+                public sealed class DownloadsInvoicesApp : BrainApp<InvoicesState, InvoicesSettings>
+                {
+                    [OnCommand("scan")]
+                    public Task Scan() => Brain.LogAsync("scanned");
+                }
+                """),
+        ],
+        new AppPackageNeeds([new AppSlotSpec("downloads", typeof(IFolder).FullName!, true, "Downloads folder", FolderAccess.ReadWrite, "%USERPROFILE%/Downloads")], [], [], []),
+        "{}",
+        "sha256:sample-invoices");
+
     [Fact]
     public async Task DeterministicDigestMatchesAcrossCompilationsAndFakeBrainVerifiesFlow()
     {
-        var invoices = ShippedPackages.Find("downloads-invoices")!;
+        var invoices = SampleDownloadsInvoicesPackage();
         var first = _compiler.Compile(invoices);
         var second = _compiler.Compile(invoices);
 
@@ -148,7 +179,7 @@ public sealed class AppPackageCompilerFacts
     public async Task SlotResolverProposesWindowsOrSuggestsDownloadsBinding()
     {
         var resolver = new SlotResolver();
-        var downloads = ShippedPackages.Find("downloads-invoices")!;
+        var downloads = SampleDownloadsInvoicesPackage();
 
         var resolution = await resolver.ResolveAsync("local", downloads, cancellationToken: Ct);
         if (OperatingSystem.IsWindows())

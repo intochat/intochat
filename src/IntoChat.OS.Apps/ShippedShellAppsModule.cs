@@ -14,6 +14,7 @@ public sealed class ShippedShellAppsModule : Module
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(Ino.InoJson.Default);
         services.AddSingleton(new CompiledAppsRegistration(typeof(ShippedShellAppsModule).Assembly));
     }
 }

@@ -49,7 +49,7 @@ public sealed class IntoChatOsTarget : OrleansFrameworkTarget
                     .Select(static module => module.Contracts)
                     .OfType<Assembly>())
                 .Append(typeof(Signal).Assembly)
-                .Append(typeof(IBrain).Assembly)
+                .Append(typeof(DigitalBrain.Brains.IBrain).Assembly)
                 .Append(typeof(IConnection).Assembly)
                 .Append(typeof(IConnectionRequests).Assembly)
                 .Distinct(),

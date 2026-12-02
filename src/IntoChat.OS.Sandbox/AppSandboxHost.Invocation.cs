@@ -29,18 +29,16 @@ public sealed partial class AppSandboxHost
         {
             var param = parameters[i];
             var paramType = param.ParameterType;
-            if (param.GetCustomAttribute<DigitalBrain.SlotAttribute>(inherit: false) is { } slotAttr)
+            if (paramType == typeof(ISandboxBrain))
             {
-                if (paramType.IsGenericType && paramType.GetGenericTypeDefinition() == typeof(Asks<>))
-                {
-                    throw new NotSupportedException(
-                        $"Synapse '{descriptor.Name}' uses legacy Asks<T>; declare the typed capability contract directly with [Slot].");
-                }
-
-                var logicalName = slotAttr.Name ?? param.Name ?? string.Empty;
-                var targetSlot = loaded.SlotBindings.TryGetValue(logicalName, out var mapped) ? mapped : logicalName;
-                args[i] = client.Slot(paramType, string.IsNullOrWhiteSpace(targetSlot) ? null : targetSlot);
+                args[i] = client;
                 continue;
+            }
+
+            if (paramType.IsGenericType && paramType.GetGenericTypeDefinition() == typeof(Asks<>))
+            {
+                throw new NotSupportedException(
+                    $"Synapse '{descriptor.Name}' uses legacy Asks<T>; declare the typed capability contract directly.");
             }
 
             if (paramType == loaded.StateType)
@@ -67,6 +65,14 @@ public sealed partial class AppSandboxHost
                 var raw = string.IsNullOrWhiteSpace(payloadJson) ? "{}" : payloadJson;
                 args[i] = JsonSerializer.Deserialize(raw, paramType, RuntimeProtocol.OptionsFor(paramType))
                     ?? DeserializeOrCreate(null, paramType);
+                continue;
+            }
+
+            if (paramType.IsInterface)
+            {
+                var logicalName = param.Name ?? string.Empty;
+                var targetSlot = loaded.SlotBindings.TryGetValue(logicalName, out var mapped) ? mapped : logicalName;
+                args[i] = client.Slot(paramType, string.IsNullOrWhiteSpace(targetSlot) ? null : targetSlot);
                 continue;
             }
 

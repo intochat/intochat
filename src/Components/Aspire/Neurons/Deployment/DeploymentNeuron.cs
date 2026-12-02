@@ -1,36 +1,31 @@
 using DigitalBrain;
 using DigitalBrain.Contracts;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using IntoChat.Aspire.Candidates;
-using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace IntoChat.Aspire.Deployment;
 
-// A plain neuron (06-08): reminders through Context.Reminders, the retained last DeploymentChanged is the runtime's.
+// A plain neuron (06-08): reminders through Context.Reminders drive rolling upgrades directly, the retained last DeploymentChanged is the runtime's.
 [DigitalBrain.Neurons.Neuron("aspire.deployment")]
-internal sealed partial class DeploymentNeuron(
+internal sealed class DeploymentNeuron(
     IClusterHost host,
     IntoChat.OS.Host.Cluster.IClusterMembershipFeed membership,
-    ILogger<DeploymentNeuron> log)
+    ILogger<DeploymentNeuron> log,
+    IOptions<AspireOptions>? options = null)
     : DigitalBrain.Neurons.Neuron<AspireDeploymentState>, IDeployment, IDeploymentDriver
 {
-    [DigitalBrain.Slot(Key = IntoChat.OS.Modules.Apps.Flows.IFlows.DefaultKey)]
-    private partial IntoChat.OS.Modules.Apps.Flows.IFlows Flows { get; }
+    private ICandidates CandidatesSlot => Brain.Get<ICandidates>(ICandidates.Relative);
 
-    [DigitalBrain.Slot(Key = ICandidates.Relative, Required = false)]
-    private partial ICandidates? CandidatesSlot { get; }
+    private ICandidate CandidatePeer(string sha) => Brain.Get<ICandidate>(ICandidate.Relative(sha));
 
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<ICandidate> CandidateSlots { get; }
-
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<IDeploymentDriver> Drivers { get; }
+    private IDeploymentDriver SelfDriver => Brain.Get<IDeploymentDriver>(Id);
 
     // The state, loaded on activation; a step that moves nothing visible saves it without a signal.
     private AspireDeploymentState Snapshot => State;
-    private string BrainId => Id.Brain.Value;
+    private TimeSpan StepBudget => options?.Value.SiloStepBudget ?? TimeSpan.FromMinutes(2);
     private readonly Guid activation = Guid.NewGuid();
     private IAsyncDisposable? membershipSubscription;
     private long membershipVersion = long.MinValue;
@@ -63,8 +58,7 @@ internal sealed partial class DeploymentNeuron(
 
     private static bool Moving(DeploymentStage stage) => stage is DeploymentStage.Rolling or DeploymentStage.RollingBack;
 
-    // Validates and records the roll, points live.json at sha, starts its DeployFlow and answers: the flow drives the steps, this
-    // neuron folds the flow's signals into AspireDeploymentState.
+    // Validates and records the roll, points live.json at sha, and schedules direct roll steps via Context.Reminders.
     public async Task<DeploymentSnapshot> Roll(string sha)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sha);
@@ -79,18 +73,18 @@ internal sealed partial class DeploymentNeuron(
         var instances = await host.Instances(CancellationToken.None);
         // The roll ends on the silo running it: a process that is none of the instances could never hand over.
         if (host.Self is not { } self || !instances.Contains(self)) { throw new InvalidOperationException("this process is not a cluster instance"); }
-        await Context.Wires.EnsureBrainWide(typeof(FlowStep), typeof(FlowDone));
-        var key = FlowKey(sha);
-        await Save(new AspireDeploymentState { CurrentSha = previous, Stage = DeploymentStage.Rolling, TargetSha = sha, PreviousSha = previous, Remaining = instances, FlowId = FlowIdOf(key) },
+        var ordered = OrderInstances(instances, self);
+        await Save(new AspireDeploymentState { CurrentSha = previous, Stage = DeploymentStage.Rolling, TargetSha = sha, PreviousSha = previous, Remaining = ordered },
             Changed(previous, DeploymentStage.Rolling));
         try
         {
             await host.SetLive(sha, CancellationToken.None);
-            await StartFlow(key, $"Roll onto {sha}");
+            await Context.Reminders.Start(RollReminder, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(5));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             log.LogWarning(error, "Cluster {Deployment} could not start rolling onto {Target}.", Id.ToString(), sha);
+            await Guarded(() => Context.Reminders.Stop(RollReminder), "stop roll reminder");
             await Guarded(() => host.SetLive(previous, CancellationToken.None), "point live.json back");
             await Save(new AspireDeploymentState { CurrentSha = previous, Failure = error.Message }, Changed(previous, DeploymentStage.Steady));
             throw;
@@ -98,67 +92,181 @@ internal sealed partial class DeploymentNeuron(
         return Describe();
     }
 
-    // The flow's key: unique per roll, so a roll onto a build rolled before (or rolled back from) starts a new flow.
-    private static string FlowKey(string sha) => $"deploy-{sha}-{Guid.NewGuid():N}";
-
-    private string FlowIdOf(string key) => new NeuronId(Id.Brain, DeployFlow.Alias, key).ToString();
-
-    private Task StartFlow(string key, string title)
+    protected override async Task OnReminder(string name, CancellationToken cancellationToken)
     {
-        var inner = new DeployInner { TargetSha = Snapshot.TargetSha!, PreviousSha = Snapshot.PreviousSha, Remaining = Snapshot.Remaining };
-        return Flows
-            .Start(DeployFlow.Alias, title, null, System.Text.Json.JsonSerializer.Serialize(inner, DeployFlow.Json), CancellationToken.None, key);
-    }
-
-    private bool Ours(string flowId) => Moving(Snapshot.Stage) && Snapshot.FlowId == flowId;
-
-    // An instance's ready step completing moved it; a roll step failing names the instance the roll back starts with.
-    [On]
-    public async Task OnDeployFlowStep(FlowStep step)
-    {
-        ArgumentNullException.ThrowIfNull(step);
-        if (!Ours(step.FlowId) || DeployFlow.InstanceOf(step.Step) is not { } name) { return; }
-        if (step.Outcome == StepOutcome.Failed)
+        if (name != RollReminder)
         {
-            await SaveQuietly(Snapshot with { FailedInstance = name });
             return;
         }
-        if (step.Outcome != StepOutcome.Completed || step.Step != DeployFlow.ReadyStep(name) || !Snapshot.Remaining.Contains(name)) { return; }
-        await SaveQuietly(Snapshot with { Remaining = [.. Snapshot.Remaining.Where(remaining => remaining != name)], Rolled = [.. Snapshot.Rolled, name] });
+
+        if (!Moving(Snapshot.Stage))
+        {
+            await StopRollReminderAsync();
+            return;
+        }
+
+        await StepRollAsync(cancellationToken);
     }
 
-    // The flow's end is the roll's end. A roll that fails goes back over every instance it moved, the failed one first, as a second
-    // DeployFlow onto PreviousSha. A roll back that fails as well stops there, Steady on the build it was going back to, naming both.
-    [On]
-    public async Task OnDeployFlowDone(FlowDone done)
+    private async Task StepRollAsync(CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(done);
-        if (!Ours(done.FlowId)) { return; }
-        if (done.Outcome == FlowOutcome.Completed) { await Finish(Snapshot.Failure); return; }
-        var reason = done.Detail ?? done.Outcome.ToString();
+        var target = Snapshot.TargetSha;
+        if (string.IsNullOrEmpty(target))
+        {
+            await StopRollReminderAsync();
+            return;
+        }
+
+        // If waiting on self handover, settle or time out.
+        if (Snapshot.Handover is { } handedOver)
+        {
+            if (host.Self == handedOver && Snapshot.HandoverAt is { } at && host.SelfStarted > at)
+            {
+                var remaining = Snapshot.Remaining.Where(name => name != handedOver).ToArray();
+                await SaveQuietly(Snapshot with { Remaining = remaining, Rolled = [.. Snapshot.Rolled, handedOver], Handover = null, HandoverAt = null });
+                if (remaining.Length == 0)
+                {
+                    await Finish(Snapshot.Failure);
+                    await StopRollReminderAsync();
+                }
+                return;
+            }
+
+            if (Snapshot.HandoverAt is { } issuedAt && Context.Time.GetUtcNow() - issuedAt >= StepBudget)
+            {
+                await HandleRollFailureAsync(handedOver, $"{handedOver} never became ready on {target}: its process did not restart within {StepBudget}", ct);
+            }
+            return;
+        }
+
+        var next = Snapshot.Remaining.FirstOrDefault();
+        if (next is null)
+        {
+            await Finish(Snapshot.Failure);
+            await StopRollReminderAsync();
+            return;
+        }
+
+        try
+        {
+            await RollInstanceAsync(next, target, ct);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            log.LogWarning(error, "Rolling instance {Instance} failed.", next);
+            await HandleRollFailureAsync(next, error.Message, ct);
+        }
+    }
+
+    private async Task RollInstanceAsync(string name, string target, CancellationToken ct)
+    {
+        if (await host.CurrentSha(ct) != target)
+        {
+            await host.SetLive(target, ct);
+        }
+
+        var mark = Context.Time.GetUtcNow();
+        DateTimeOffset? started = await host.StartedAt(name, ct);
+        if (started is null)
+        {
+            throw new InvalidOperationException($"{name} never became ready on {target}: its start time is unknown");
+        }
+
+        if (name == host.Self)
+        {
+            await SaveQuietly(Snapshot with { Handover = name, HandoverAt = mark });
+            await DrainAndRestartAsync(name, target, ct);
+            return;
+        }
+
+        await DrainAndRestartAsync(name, target, ct);
+        await host.WaitInstance(name, mark, StepBudget, ct);
+        var restartedAt = await host.StartedAt(name, ct);
+        if (restartedAt is not { } s || s <= mark)
+        {
+            throw new InvalidOperationException($"{name} never became ready on {target}: it did not restart");
+        }
+
+        var remaining = Snapshot.Remaining.Where(r => r != name).ToArray();
+        var rolled = Snapshot.Rolled.Contains(name) ? Snapshot.Rolled : [.. Snapshot.Rolled, name];
+        await SaveQuietly(Snapshot with { Remaining = remaining, Rolled = rolled });
+
+        if (remaining.Length == 0)
+        {
+            await Finish(Snapshot.Failure);
+            await StopRollReminderAsync();
+        }
+    }
+
+    private async Task DrainAndRestartAsync(string name, string target, CancellationToken ct)
+    {
+        await host.DrainInstance(name, ct);
+        var instances = await host.Instances(ct);
+        if (instances.Any(peer => peer != name && AspireCliClusterHost.RoleOf(peer) == AspireCliClusterHost.RoleOf(name)))
+        {
+            await host.WaitOutOfFront(name, StepBudget, ct);
+        }
+
+        using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        bounded.CancelAfter(StepBudget);
+        try
+        {
+            await host.RestartInstance(name, bounded.Token);
+        }
+        catch (OperationCanceledException) when (bounded.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException($"{name} never became ready on {target}: instance {name} did not restart within {StepBudget}");
+        }
+    }
+
+    private async Task HandleRollFailureAsync(string failedInstance, string reason, CancellationToken ct)
+    {
         if (Snapshot.Stage == DeploymentStage.RollingBack)
         {
             log.LogError("Cluster {Deployment}: rolling back failed: {Reason}.", Id.ToString(), reason);
             await Finish($"{Snapshot.Failure}; rolling back: {reason}");
+            await StopRollReminderAsync();
             return;
         }
+
         log.LogWarning("Cluster {Deployment}: {Reason}; rolling back to {Previous}.", Id.ToString(), reason, Snapshot.PreviousSha);
-        // The failed instance (named by its failed step) first, then the moved ones newest first: silos come back before the MCP
-        // servers that wait for them to start. The rollback flow still moves the silo hosting it last.
-        var failed = Snapshot.FailedInstance;
-        string[] back = [.. failed is null ? Array.Empty<string>() : [failed], .. Snapshot.Rolled.Reverse().Where(rolled => rolled != failed)];
-        var key = FlowKey(Snapshot.PreviousSha!);
-        await Save(Snapshot with { Stage = DeploymentStage.RollingBack, TargetSha = Snapshot.PreviousSha, PreviousSha = Snapshot.TargetSha, Remaining = back, Rolled = [], Handover = null, HandoverAt = null, FailedInstance = null, Failure = reason, FlowId = FlowIdOf(key) },
+        string[] back = [failedInstance, .. Snapshot.Rolled.Reverse().Where(rolled => rolled != failedInstance)];
+        await Save(
+            Snapshot with
+            {
+                Stage = DeploymentStage.RollingBack,
+                TargetSha = Snapshot.PreviousSha,
+                PreviousSha = Snapshot.TargetSha,
+                Remaining = back,
+                Rolled = [],
+                Handover = null,
+                HandoverAt = null,
+                FailedInstance = failedInstance,
+                Failure = reason,
+            },
             Changed(Snapshot.CurrentSha, DeploymentStage.RollingBack));
-        try { await StartFlow(key, $"Roll back onto {Snapshot.TargetSha}"); }
+        try
+        {
+            await host.SetLive(Snapshot.TargetSha!, ct);
+        }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             log.LogError(error, "Cluster {Deployment} could not start rolling back.", Id.ToString());
             await Finish($"{reason}; rolling back: {error.Message}");
+            await StopRollReminderAsync();
         }
     }
 
-    private ICandidate CandidatePeer(string sha) => CandidateSlots[ICandidate.Relative(sha)];
+    private static string[] OrderInstances(string[] remaining, string self)
+        => [.. remaining.Where(name => name != self), .. remaining.Where(name => name == self).Take(1)];
+
+    private async Task StopRollReminderAsync()
+    {
+        if ((await Context.Reminders.Names()).Contains(RollReminder))
+        {
+            await Context.Reminders.Stop(RollReminder);
+        }
+    }
 
     private async Task Finish(string? failure)
     {
@@ -168,22 +276,35 @@ internal sealed partial class DeploymentNeuron(
         if (rolledForward) { await Guarded(() => CandidatePeer(current).Finish(), "finish the promoted candidate"); }
     }
 
-    // Runs on every activation: completes a restart the previous build began, and sweeps container orphans.
-    // The reminder the roll loop drove itself with before rolls were flows; an activation stops what is left of it.
-    internal const string LegacyRollReminder = "aspire.deployment.roll";
+    // Runs on every activation: completes a roll or restart the previous build began, and sweeps container orphans.
+    internal const string RollReminder = "aspire.deployment.roll";
 
     internal async Task Reconcile(CancellationToken ct)
     {
-        if ((await Context.Reminders.Names()).Contains(LegacyRollReminder)) { await Context.Reminders.Stop(LegacyRollReminder); }
         var current = await host.CurrentSha(ct);
         string? finished = null;
         string? abandoned = null;
         if (Moving(Snapshot.Stage))
         {
-            // A roll outlives its activation: its flow continues by itself and this neuron folds its signals. A roll the reminder loop
-            // drove has no flow: one that reached its own silo's handover on its target is complete; any other ends Steady on what runs.
-            if (Snapshot.FlowId is null && Snapshot is { Remaining.Length: 0, Handover: not null } && current == Snapshot.TargetSha) { await Finish(Snapshot.Failure); }
-            else if (Snapshot.FlowId is null) { await Save(new AspireDeploymentState { CurrentSha = current, Failure = "the roll was interrupted" }, Changed(current, DeploymentStage.Steady)); }
+            if (Snapshot.Handover is { } handedOver && host.Self == handedOver && Snapshot.HandoverAt is { } at && host.SelfStarted > at)
+            {
+                var remaining = Snapshot.Remaining.Where(name => name != handedOver).ToArray();
+                await SaveQuietly(Snapshot with { Remaining = remaining, Rolled = [.. Snapshot.Rolled, handedOver], Handover = null, HandoverAt = null });
+                if (remaining.Length == 0 && current == Snapshot.TargetSha)
+                {
+                    await Finish(Snapshot.Failure);
+                    await StopRollReminderAsync();
+                }
+            }
+            else if (Snapshot is { Remaining.Length: 0, Handover: not null } && current == Snapshot.TargetSha)
+            {
+                await Finish(Snapshot.Failure);
+                await StopRollReminderAsync();
+            }
+            else if (!(await Context.Reminders.Names()).Contains(RollReminder))
+            {
+                await Context.Reminders.Start(RollReminder, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(5));
+            }
         }
         else if (Snapshot.Stage == DeploymentStage.Restarting && current == Snapshot.TargetSha)
         {
@@ -197,9 +318,13 @@ internal sealed partial class DeploymentNeuron(
             abandoned = Snapshot.TargetSha;
             await Save(new AspireDeploymentState { CurrentSha = current }, Changed(current, DeploymentStage.Steady));
         }
-        else if (Snapshot.CurrentSha != current)
+        else
         {
-            await SaveQuietly(Snapshot with { CurrentSha = current });
+            await StopRollReminderAsync();
+            if (Snapshot.CurrentSha != current)
+            {
+                await SaveQuietly(Snapshot with { CurrentSha = current });
+            }
         }
         // The candidate whose Promote was cut off by the restart ends here; its container is removed with it.
         if (finished is not null) { await Guarded(() => CandidatePeer(finished).Finish(), "finish the promoted candidate"); }
@@ -207,11 +332,8 @@ internal sealed partial class DeploymentNeuron(
         {
             await Guarded(() => CandidatePeer(abandoned).Abandon($"the cluster restarted onto {current}, not {abandoned}"), "fail the abandoned promotion");
         }
-        if (CandidatesSlot is { } candidates)
-        {
-            await Guarded(candidates.Heal, "heal the candidate queue");
-        }
-        var receiver = Drivers[Id];
+        await Guarded(CandidatesSlot.Heal, "heal the candidate queue");
+        var receiver = SelfDriver;
         membershipSubscription = membership.Subscribe(snapshot => receiver.MembershipChanged(activation, snapshot));
         try { await MembershipChanged(activation, membership.Current); }
         catch (Exception error) when (error is not OperationCanceledException)

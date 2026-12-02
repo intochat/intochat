@@ -45,7 +45,6 @@ internal static class AppsEndpoints
         MapUnits(apps);
         MapRuns(apps);
         MapCatalog(apps);
-        MapAuthoring(apps);
         MapScreens(apps);
         MapMarketplace(apps);
     }
@@ -98,7 +97,6 @@ internal static class AppsEndpoints
         apps.MapPost("/units/import-zip", (
             HttpRequest httpRequest,
             INeuronProxies brain,
-            [FromServices] IUnitVerifier verifier,
             CancellationToken ct) => Respond(async () =>
         {
             if (!IsPerson(HttpCaller.Current(httpRequest.HttpContext)))
@@ -111,7 +109,6 @@ internal static class AppsEndpoints
             var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
             var result = await AppPackageArchive.ImportZipAsync(
                 ms.ToArray(),
-                verifier,
                 studio,
                 aliasOverride,
                 ct: ct).ConfigureAwait(false);
@@ -193,9 +190,8 @@ internal static class AppsEndpoints
 
         apps.MapGet("/{name}", (string name, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
         {
-            var key = AppKey(name);
             var app = App(brain, name);
-            var snapshot = await AppBuildStatus.Of(await app.Read().WaitAsync(ct), app, brain.Get<Flows.IFlows>(Flows.IFlows.Key(BrainScope.CurrentId()).ToString()), ct);
+            var snapshot = await app.Read().WaitAsync(ct);
             return snapshot.Manifest.Title.Length == 0
                 ? throw new KeyNotFoundException($"No app named {name} exists in this brain.")
                 : JsonResult(View(snapshot), WorkspaceAppsJsonContext.Default.AppViewResponse);
@@ -229,31 +225,6 @@ internal static class AppsEndpoints
         {
             _ = await installer.Remove(name, ct);
             return JsonResult(new AppDeletedResponse(name), WorkspaceAppsJsonContext.Default.AppDeletedResponse);
-        }));
-    }
-
-    // Authoring: create from a prompt, revise the definition, build.
-    private static void MapAuthoring(IEndpointRouteBuilder apps)
-    {
-        apps.MapPost("", (TextRequest request, [FromServices] ICreator creator, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(request?.Text);
-            return JsonResult(View(await creator.Author(brain, BrainScope.CurrentId(), null, request.Text, ct)), WorkspaceAppsJsonContext.Default.AppViewResponse);
-        }));
-
-        apps.MapPost("/{name}/author", (string name, TextRequest request, [FromServices] ICreator creator, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(request?.Text);
-            return JsonResult(View(await creator.Author(brain, BrainScope.CurrentId(), name, request.Text, ct)), WorkspaceAppsJsonContext.Default.AppViewResponse);
-        }));
-
-        apps.MapPost("/{name}/implement", (string name, TextRequest request, [FromServices] ICreator creator, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            var snapshot = await creator.Implement(brain, AppKey(name), request?.Text, ct);
-            return new AcceptedJsonResult<AppViewResponse>(
-                $"/brains/{BrainScope.CurrentId()}/apps/{name}",
-                View(snapshot),
-                WorkspaceAppsJsonContext.Default.AppViewResponse);
         }));
     }
 

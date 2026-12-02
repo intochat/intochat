@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Testing;
-using IntoChat.OS.Apps.Calculator;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.Apps;
 
@@ -39,28 +38,11 @@ public sealed class FakeComputeNeuron : DigitalBrain.Neurons.Neuron, IntoChat.OS
 
 public sealed class CalculatorAndUsageAppFacts
 {
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> CalculatorOperations
-        => ScreenBaseline.Cases(typeof(CalculatorApp), os => os.RegisterCatalog());
-
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> UsageOperations
         => ScreenBaseline.Cases(typeof(UsageApp), os => os.RegisterCatalog());
 
-    [Theory, MemberData(nameof(CalculatorOperations))]
-    public Task CalculatorBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
     [Theory, MemberData(nameof(UsageOperations))]
     public Task UsageBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
-
-    [Fact]
-    public async Task CalculatorScenariosPass()
-    {
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
-        await using var os = TestOS.Local();
-        os.RegisterCatalog();
-        os.Register(typeof(CalculatorApp).Assembly);
-        var screen = os.Get<IScreen>(new NeuronId(new BrainId("test"), "app.calculator", "default"));
-        Assert.NotNull(await screen.Read());
-    }
 
     [Fact]
     public async Task UsageScenariosPass()
@@ -109,7 +91,6 @@ public sealed class CalculatorAndUsageAppFacts
         }
     }
 
-    // The spend chart is a `chart` data node drawn from Usage's own state; no ui.chart neuron is mounted (step P-Data/Usage).
     [Fact]
     public async Task UsageDrawsItsSpendChartFromState()
     {
@@ -154,7 +135,7 @@ public sealed class CalculatorAndUsageAppFacts
     };
 
     [Fact]
-    public async Task InoAndCreatorPauseExecutionWhenMonthlyComputeBudgetIsExceeded()
+    public async Task InoPausesExecutionWhenMonthlyComputeBudgetIsExceeded()
     {
         FakeComputeNeuron.Reset();
         try

@@ -1,9 +1,9 @@
 using System.Net.Http.Json;
 using DigitalBrain;
 using Grpc.Core;
+using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Workflows;
 using IntoChat.OS.Modules.Apps.AppRuns;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Runs;
 
 namespace IntoChat.OS.Cli;
@@ -83,11 +83,8 @@ public static class CliCommands
                 string? outcome = runId.StartsWith("workflows/", StringComparison.Ordinal)
                     ? (await edge.Call(typeof(IWorkflowRun), new NeuronId(new BrainId(brain), "workflow.run", runId).FullKey(), nameof(IWorkflowRun.Cancel),
                         reason, CliRequestJsonContext.Default.CancelRunArgs, CliReplyJsonContext.Default.WorkflowRunView))?.Status.ToString()
-                    : runId.StartsWith("code-orchestration/", StringComparison.Ordinal)
-                        ? (await edge.Call(typeof(ICodeOrchestration), new NeuronId(new BrainId(brain), "flow.code-orchestration", runId).FullKey(), nameof(ICodeOrchestration.CancelAsync),
-                            reason, CliRequestJsonContext.Default.CancelRunArgs, CliReplyJsonContext.Default.CodeOrchestrationView))?.Status.ToString()
-                        : null;
-                await output.WriteLineAsync(outcome is null ? $"No cancellable run {runId}: workflows/ and code-orchestration/ runs can be cancelled." : $"{outcome} {runId}");
+                    : null;
+                await output.WriteLineAsync(outcome is null ? $"No cancellable run {runId}: workflows/ runs can be cancelled." : $"{outcome} {runId}");
                 return outcome is null ? 1 : 0;
             default:
                 return await Fail(error, $"{options.Verb}: missing arguments.", 2);

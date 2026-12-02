@@ -39,7 +39,6 @@ public sealed class CloudCatalogIsolationFacts
     {
         var tiles = await List("local", Edge.Person("local", "local", new BrainId("local")), []);
 
-        Assert.Contains(tiles, tile => tile.Id == "calculator");
         Assert.Contains(tiles, tile => tile.Id == "gallery");
     }
 
@@ -47,9 +46,7 @@ public sealed class CloudCatalogIsolationFacts
     [InlineData("orleans", false)]
     [InlineData("aspire", false)]
     [InlineData("devui", false)]
-    [InlineData("widgetbook", true)]
     [InlineData("gallery", true)]
-    [InlineData("calculator", true)]
     public void CloudDeveloperModeListsADashboardToolOnlyWhenItsDashboardIsServed(string id, bool visible)
     {
         var bare = Policy(new() { ["IntoChatOS:Topology"] = "cloud", ["IntoChatOS:DeveloperMode"] = "true" });

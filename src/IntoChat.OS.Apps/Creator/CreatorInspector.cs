@@ -1,11 +1,9 @@
 using System.Globalization;
-using DigitalBrain.Flows;
 using DigitalBrain.UI;
+using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.UI;
-using IntoChat.OS.Host.Visuals;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -19,14 +17,12 @@ public static class CreatorInspector
         CreatorWorkspaceState state,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        FlowView[] flows,
         Approval[] approvals,
         CreatorView.Children? controls = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(inspection);
         ArgumentNullException.ThrowIfNull(timelineHops);
-        ArgumentNullException.ThrowIfNull(flows);
         ArgumentNullException.ThrowIfNull(approvals);
 
         List<Node> children =
@@ -54,12 +50,12 @@ public static class CreatorInspector
         {
             "source" => RenderSourceTab(state, inspection),
             "signals" => RenderSignalsTab(state, inspection, timelineHops, controls),
-            "state-graph" => RenderStateGraphTab(state, inspection, flows),
+            "state-graph" => RenderStateGraphTab(state, inspection),
             "scenarios" => RenderScenariosTab(state, inspection),
-            _ => RenderStateTab(state, inspection, timelineHops, flows),
+            _ => RenderStateTab(state, inspection, timelineHops),
         });
 
-        RenderApprovalGates(children, state, inspection, flows, approvals);
+        RenderApprovalGates(children, state, inspection, approvals);
 
         return VStack(Space.Sm, [.. children]);
     }
@@ -67,8 +63,7 @@ public static class CreatorInspector
     private static IEnumerable<Node> RenderStateTab(
         CreatorWorkspaceState state,
         Inspection inspection,
-        IReadOnlyList<TraceHop> timelineHops,
-        FlowView[] flows)
+        IReadOnlyList<TraceHop> timelineHops)
     {
         if (state.Selected is { Kind: Selection.Node })
         {
@@ -115,17 +110,6 @@ public static class CreatorInspector
                             .Small()
                             .Sends(new CreatorShare(alias))
                     ];
-                }
-
-                var flow = flows.Where(f => f.Subject == alias).OrderByDescending(f => f.Started).FirstOrDefault();
-                if (flow is not null)
-                {
-                    yield return new Button("open-unit-flow", $"Build flow: {flow.Status.ToString().ToLowerInvariant()}", Intent: AppSignals.OpenApp("tasks", flow.FlowId))
-                    {
-                        Small = true,
-                        Icon = "tasks",
-                        Style = OsMixStyles.LinkAction(),
-                    };
                 }
             }
             else
@@ -269,13 +253,13 @@ public static class CreatorInspector
         }
     }
 
-    private static IEnumerable<Node> RenderStateGraphTab(CreatorWorkspaceState state, Inspection inspection, FlowView[] flows)
+    private static IEnumerable<Node> RenderStateGraphTab(CreatorWorkspaceState state, Inspection inspection)
     {
-        if (CreatorStateSpaceInspector.HasInspectableUnitOrSynapse(state, inspection, flows))
+        if (CreatorStateSpaceInspector.HasInspectableUnitOrSynapse(state, inspection))
         {
             var targetAlias = inspection.Alias ?? inspection.Synapse?.Name ?? state.ActiveRunId ?? "synapse";
             yield return CreatorStateSpaceInspector.RenderUnitSummaryCard(targetAlias, inspection.FileMap(), inspection, state.Transcript);
-            yield return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection, flows);
+            yield return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection);
             yield break;
         }
 
@@ -318,7 +302,6 @@ public static class CreatorInspector
         List<Node> children,
         CreatorWorkspaceState state,
         Inspection inspection,
-        FlowView[] flows,
         Approval[] approvals)
     {
         if (approvals.Length == 0)
@@ -327,17 +310,13 @@ public static class CreatorInspector
         }
 
         var alias = inspection.Alias;
-        var flow = alias is not null
-            ? flows.Where(f => f.Subject == alias).OrderByDescending(f => f.Started).FirstOrDefault()
-            : null;
 
         var relevant = state.Selected is null
             ? approvals
             : approvals.Where(a =>
                 (alias is not null && a.Subject == alias) ||
                 a.Subject == App ||
-                a.Detail.Contains(App, StringComparison.OrdinalIgnoreCase) ||
-                a.PlanId == flow?.ConfirmationPlanId).ToArray();
+                a.Detail.Contains(App, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         if (relevant.Length == 0)
         {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Components;
@@ -15,7 +16,6 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
 {
     private readonly TestNeuronHost _host;
     private readonly KernelState _state;
-    private IReadOnlyList<Binding> _bindings = [];
 
     public TestNeuronContext(TestNeuronHost host)
     {
@@ -74,7 +74,24 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
             await PublishEphemeral(signal).ConfigureAwait(false);
             return;
         }
+        if (_host.OS.ActivityTap is not { IsEnabled: true } tap)
+        {
+            await _state.Publish(signal).ConfigureAwait(false);
+            return;
+        }
+        var start = Stopwatch.GetTimestamp();
         await _state.Publish(signal).ConfigureAwait(false);
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.SignalPublished,
+            Id.Brain,
+            Id,
+            Id,
+            SignalAliases.Of(signal),
+            Method: null,
+            TraceId,
+            (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+            IsError: false,
+            Time.GetUtcNow()));
     }
 
     public Task PublishEphemeral(Signal signal)
@@ -86,9 +103,7 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
 
     public Type? ClassOf(string neuronType) => _host.OS.ClassOf(neuronType);
 
-    public IReadOnlyList<Binding> Bindings => _bindings;
-
-    internal void SetBindings(IReadOnlyList<Binding> bindings) => _bindings = bindings;
+    ISignalHistory? INeuronContext.SignalHistory => _host.OS.Journal(Id.Brain);
 
     public T Get<T>(NeuronId id) where T : class
     {
@@ -125,9 +140,66 @@ internal sealed class TestNeuronContext : INeuronContext, INeuronSeat
         }));
     }
 
-    public Task<T?> Load<T>() where T : class => _state.Load<T>();
+    public async Task<T?> Load<T>() where T : class
+    {
+        if (_host.OS.ActivityTap is not { IsEnabled: true } tap)
+        {
+            return await _state.Load<T>().ConfigureAwait(false);
+        }
+        var start = Stopwatch.GetTimestamp();
+        var loaded = await _state.Load<T>().ConfigureAwait(false);
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.MemoryRead,
+            Id.Brain,
+            Id,
+            Id,
+            typeof(T).Name,
+            Method: "Load",
+            TraceId,
+            (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+            IsError: false,
+            Time.GetUtcNow()));
+        return loaded;
+    }
 
-    public Task Save<T>(T next, IReadOnlyList<Signal> signals) where T : class => _state.Save(next, signals);
+    public async Task Save<T>(T next, IReadOnlyList<Signal> signals) where T : class
+    {
+        if (_host.OS.ActivityTap is not { IsEnabled: true } tap)
+        {
+            await _state.Save(next, signals).ConfigureAwait(false);
+            return;
+        }
+        var start = Stopwatch.GetTimestamp();
+        await _state.Save(next, signals).ConfigureAwait(false);
+        var durationUs = (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+        var now = Time.GetUtcNow();
+        var traceId = TraceId;
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.MemoryWrite,
+            Id.Brain,
+            Id,
+            Id,
+            typeof(T).Name,
+            Method: "Save",
+            traceId,
+            durationUs,
+            IsError: false,
+            now));
+        for (var i = 0; i < signals.Count; i++)
+        {
+            tap.Record(new BrainActivityEvent(
+                BrainActivityKind.SignalPublished,
+                Id.Brain,
+                Id,
+                Id,
+                SignalAliases.Of(signals[i]),
+                Method: null,
+                traceId,
+                DurationUs: 0,
+                IsError: false,
+                now));
+        }
+    }
 
     public Task Clear() => _state.Clear();
 

@@ -42,7 +42,7 @@ public sealed class OsBrainRouteInitializerFacts
         Assert.Equal(1, brain.CreateEphemeralCalls);
     }
 
-    private sealed class FakeBrains(IBrain brain) : IIntoChatOSBrains
+    private sealed class FakeBrains(DigitalBrain.Brains.IBrain brain) : IIntoChatOSBrains
     {
         public ISignalWatch Open(string brainId) => throw new NotSupportedException();
         public object Get(Type contract, string key) => brain;
@@ -81,7 +81,7 @@ public sealed class OsBrainRouteInitializerFacts
         public void MarkPromoted(string brainId, string ownerPrincipalId) { }
     }
 
-    private sealed class FakeBrain : IBrain
+    private sealed class FakeBrain : DigitalBrain.Brains.IBrain
     {
         public bool FailNext { get; set; }
         public int CreateCalls { get; private set; }

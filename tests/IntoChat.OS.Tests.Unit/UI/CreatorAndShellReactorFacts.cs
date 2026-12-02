@@ -17,7 +17,6 @@ namespace IntoChat.OS.Tests.Unit.UI;
 public sealed class CreatorAndShellReactorFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-    private static readonly SynapseCompiler HostCompiler = new(ReferenceSet.FromDefaultContext());
 
     [Fact]
     public void CreatorWorkspaceState_AggregateExplorer_UnfoldsHealthyStateSpaceAndRuleRefusals()
@@ -27,7 +26,6 @@ public sealed class CreatorAndShellReactorFacts
             render: s => CreatorView.Render(
                 s,
                 new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
-                [],
                 [],
                 Inspection.None).Root);
 
@@ -91,20 +89,6 @@ public sealed class CreatorAndShellReactorFacts
     }
 
     [Fact]
-    public void CreatorStateSpaceInspector_ExtractsGitHubTriagerSynapseWithoutHardcodedIssueChangedSniffing()
-    {
-        var files = IntoChat.OS.Apps.ShippedUnits.Files("triage.github.issues");
-        var summary = CreatorStateSpaceInspector.AnalyzeUnitSource("triage.github.issues", files);
-
-        Assert.Equal("IssueState", summary.StateType);
-        Assert.Contains("github.issue-changed", summary.Triggers);
-        Assert.Contains(summary.Commands, c => c.Contains("OnIssueChanged", StringComparison.Ordinal));
-        Assert.DoesNotContain("untrusted_evidence", summary.Rules);
-        Assert.DoesNotContain("policy_guard", summary.Rules);
-        Assert.Empty(summary.Candidates);
-    }
-
-    [Fact]
     public void TasksState_AggregateExplorer_VerifiesViewModeInvariantsAndKitRenderer()
     {
         var graph = AggregateExplorer<TasksWorkspaceState>.ExploreScreen<TasksApp>(maxStates: 24).EnsureHealthy();
@@ -136,27 +120,6 @@ public sealed class CreatorAndShellReactorFacts
         var desktopGraph = AggregateExplorer<DesktopAppState>.Explore(maxStates: 16);
         Assert.True(desktopGraph.IsHealthy, string.Join("\n", desktopGraph.Violations));
         Assert.Contains(desktopGraph.RejectedTransitions, t => t.BrokenRules.Contains("core_dock_app"));
-    }
-
-    [Theory]
-    [InlineData("Create a Hello World greeting app", "hello.world")]
-    [InlineData("Build a budget expense tracker", "budget.app")]
-    [InlineData("Interactive todo list tracker", "todo.app")]
-    [InlineData("Reactive workflow watch every 5m", "flow.watch")]
-    public async Task OfflineUnitSynthesizer_EmitsDesignTokenTagPillsAndPassesCompilerScenarios(string prompt, string expectedAlias)
-    {
-        var authored = OfflineUnitSynthesizer.SynthesizeAuthoredUnit(prompt);
-        Assert.Equal(expectedAlias, authored.Alias);
-
-        var files = OfflineUnitSynthesizer.SynthesizeUnitFiles(JsonSerializer.Serialize(authored));
-        var cs = files["UnitApp.cs"];
-        Assert.Contains("new TagPill(", cs, StringComparison.Ordinal);
-        Assert.Contains("new Surface(", cs, StringComparison.Ordinal);
-
-        var check = await BuilderTools.Check(HostCompiler, authored.Alias, files, authored.Needs, authored.Scenarios, Ct);
-        Assert.True(
-            check.Passed,
-            string.Join("\n", check.Diagnostics.Select(d => $"{d.Id}: {d.Message}").Concat(check.Failures)));
     }
 
     private static IEnumerable<Node> AllNodes(object? value) => value switch

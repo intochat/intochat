@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Kernel.Sandbox;
@@ -47,7 +48,7 @@ public sealed class AppTokenScopingFacts
     [Fact]
     public void ContractDiscoveryFindsNeuronContractInterfacesAndPersonOnlyMethods()
     {
-        var contracts = NeuronContractDiscovery.Discover([typeof(IDemoWidgetContract).Assembly, typeof(IRepository).Assembly, typeof(INotificationsInbox).Assembly]);
+        var contracts = NeuronContractDiscovery.Discover([typeof(IDemoWidgetContract).Assembly, typeof(IGitHubRepo).Assembly, typeof(INotificationsInbox).Assembly]);
 
         var demo = Assert.Single(contracts, c => c.FullName == typeof(IDemoWidgetContract).FullName);
         Assert.Equal("demo.widgets", demo.Alias);
@@ -62,11 +63,11 @@ public sealed class AppTokenScopingFacts
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IConfirmationRequests).FullName);
         Assert.DoesNotContain(contracts, c => c.FullName == typeof(IApprovals).FullName);
 
-        // Real OS contracts (github, notifications) are discoverable and filterable by alias.
+        // Real OS contracts (github.repo, notifications) are discoverable and filterable by alias.
         var scoped = NeuronContractDiscovery.Discover(
-            [typeof(IRepository).Assembly, typeof(INotificationsInbox).Assembly],
-            filterAliases: ["github", "notifications"]);
-        Assert.Contains(scoped, c => c.FullName == typeof(IRepository).FullName);
+            [typeof(IGitHubRepo).Assembly, typeof(INotificationsInbox).Assembly],
+            filterAliases: ["github.repo", "notifications"]);
+        Assert.Contains(scoped, c => c.FullName == typeof(IGitHubRepo).FullName);
         Assert.Contains(scoped, c => c.FullName == typeof(IBrainNotifications).FullName || c.FullName == typeof(INotificationsInbox).FullName);
         Assert.DoesNotContain(scoped, c => c.FullName == typeof(IFolder).FullName);
 
@@ -130,16 +131,16 @@ public sealed class AppTokenScopingFacts
     public async Task SandboxEdgeEndpointsRejectsOutOfScopeContractsWith403AndAllowsGrantedScope()
     {
         var tokens = CreateTokens();
-        var token = tokens.IssueScoped(new BrainId("brain-scope"), "orch-run-1", ["github", "notifications"]);
+        var token = tokens.IssueScoped(new BrainId("brain-scope"), "orch-run-1", ["github.repo", "notifications"]);
         Assert.True(tokens.TryVerify(token, out var identity));
         Assert.NotNull(identity);
 
         // In-scope contracts pass scope enforcement.
         SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IBrainNotifications).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(INotificationsInbox).FullName!);
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IRepository).FullName!);
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, typeof(IGitHubRepo).FullName!);
         SandboxEdgeEndpoints.EnforceTokenScope(identity, "notifications");
-        SandboxEdgeEndpoints.EnforceTokenScope(identity, "github");
+        SandboxEdgeEndpoints.EnforceTokenScope(identity, "github.repo");
 
         // Out-of-scope contracts are rejected with 403 Forbidden by InvokeEdgeAsync.
         var services = new ServiceCollection().BuildServiceProvider();

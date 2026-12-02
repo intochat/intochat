@@ -352,7 +352,6 @@ public sealed class SignalTelemetryAndReactsFacts
             typeof(ManifestOnlyReactorNeuron),
             new ComponentManifest(
                 new ComponentId("probe.os09.manifest-reactor"),
-                [],
                 Reacts: [typeof(TelemetryPing)]));
 
         await using var os = TestOS.Local();

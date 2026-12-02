@@ -2,7 +2,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Components;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
@@ -10,7 +9,6 @@ using DigitalBrain.UI.Controls;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -75,41 +73,6 @@ public sealed class InoInlineDrawerAndDockFacts
     }
 
     [Fact]
-    public async Task InoApp_PinArtifact_CallsCodeOrchestrationCrystallizeAsync_AndDisplaysConfirmation()
-    {
-        FakeCodeOrchestrationNeuron.LastAlias = null;
-        FakeCodeOrchestrationNeuron.LastTitle = null;
-
-        await using var os = TestOS.Local();
-        os.Register<FakeCodeOrchestrationNeuron>();
-        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-        var ino = await os.Install<InoApp>();
-
-        await ino.Request("open-drawer", new InoOpenDrawer(
-            ArtifactId: "code-orch:run-99",
-            FlowId: "run-99",
-            Title: "Tip Calculator",
-            LiveViewPath: "apps/tip-calculator/view",
-            Kind: "code-orchestration"));
-
-        Assert.True(ino.App.State.DrawerOpen);
-        Assert.Equal("Tip Calculator", ino.App.State.ActiveContextName);
-        Assert.Equal("run-99", ino.App.State.ActiveContextTarget);
-
-        await ino.Request("pin-artifact", new InoPinArtifact(FlowId: "run-99", Title: "Tip Calculator"));
-
-        Assert.Equal("tip-calculator", FakeCodeOrchestrationNeuron.LastAlias);
-        Assert.Equal("Tip Calculator", FakeCodeOrchestrationNeuron.LastTitle);
-        Assert.Equal("tip-calculator", ino.App.State.ActiveArtifact?.PinnedAppAlias);
-        Assert.Null(ino.App.State.ActiveArtifact?.PinError);
-        Assert.Contains("Pinned 'Tip Calculator'", ino.App.State.Status, StringComparison.Ordinal);
-
-        var rendered = JsonSerializer.Serialize(ino.App.Render(), WebJson);
-        Assert.Contains("Pinned as App", rendered, StringComparison.Ordinal);
-        Assert.Contains("Open Pinned App", rendered, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ActiveContextChip_AttachesPlainEnglishFollowUpContext_AndClearsOnClearContext()
     {
         var artifact = new InoDrawerArtifact(
@@ -136,47 +99,6 @@ public sealed class InoInlineDrawerAndDockFacts
         Assert.Null(cleared.ActiveContextTarget);
         Assert.Null(InoView.ThreadProps(cleared, VoiceAbilities.None, cleared.ConversationId).ActiveContextLabel);
         Assert.Equal("add a reset button", InoModel.AttachActiveContext("add a reset button", cleared));
-    }
-
-    [Fact]
-    public void InoThread_CodeOrchestrationReturn_EmitsJobCardWithOpenArtifactAction()
-    {
-        var orchView = new CodeOrchestrationView(
-            FlowId: "flow-77",
-            Title: "Expense Splitter",
-            Status: FlowStatus.Completed,
-            CompiledScript: "public static class OrchestrationScript {}",
-            ScopedContracts: ["files"],
-            Result: new CodeOrchestrationResult("ok", "Built expense splitter.", [], []),
-            Error: null,
-            LiveViewPath: "apps/expense-splitter/view",
-            ExecutionTarget: "sandbox");
-
-        var owner = new Participant.Human(new AccountId("local"));
-        var inoAgent = new Participant.Assistant("ino");
-        var convId = ConversationId.Parse("main");
-        var convView = new ConversationView(
-            convId,
-            1,
-            [owner, inoAgent],
-            [
-                new Said(EntryIds.Said("r1"), owner, DateTimeOffset.UnixEpoch, "Build an expense splitter"),
-                new Returned(EntryIds.Result("r1", "c1"), inoAgent, DateTimeOffset.UnixEpoch, "code_orchestration_run_async", JsonSerializer.Serialize(orchView, WebJson), true, null),
-                new Said(EntryIds.Reply("r1"), inoAgent, DateTimeOffset.UnixEpoch, "Done!"),
-            ],
-            null,
-            [],
-            false,
-            []);
-
-        var messages = InoThread.Messages(convView, new Dictionary<string, AppManifest?>(), null);
-        var assistant = Assert.Single(messages, m => m.Role == "assistant");
-        var jobCard = Assert.Single(assistant.Cards.OfType<JobCardNode>());
-        Assert.Equal("Expense Splitter", jobCard.Title);
-        Assert.Equal("done", jobCard.Status);
-        Assert.NotNull(jobCard.OpenArtifact);
-        Assert.Equal("Open artifact", jobCard.OpenArtifact!.Label);
-        Assert.Equal("ino.open-drawer", jobCard.OpenArtifact.Command?.Signal);
     }
 
     [Fact]
@@ -382,51 +304,5 @@ public sealed class InoInlineDrawerAndDockFacts
             => Task.FromResult(CurrentRecord());
 
         public Task<int> ClearCompleted() => Task.FromResult(0);
-    }
-
-    [Neuron("flow.code-orchestration")]
-    private sealed class FakeCodeOrchestrationNeuron : Neuron, ICodeOrchestration
-    {
-        public static string? LastAlias { get; set; }
-        public static string? LastTitle { get; set; }
-
-        public Task<CodeOrchestrationView> RunAsync(
-            string title,
-            string goal,
-            string inputJson = "{}",
-            string[]? allowedContracts = null,
-            string? preauthoredScript = null,
-            CancellationToken ct = default)
-            => Task.FromResult(new CodeOrchestrationView(Id.Key, title, FlowStatus.Completed, preauthoredScript, allowedContracts ?? [], null, null));
-
-        public Task<CodeOrchestrationView?> ReadAsync(CancellationToken ct = default)
-            => Task.FromResult<CodeOrchestrationView?>(new CodeOrchestrationView(
-                FlowId: Id.Key,
-                Title: "Tip Calculator",
-                Status: FlowStatus.Completed,
-                CompiledScript: "public static class OrchestrationScript {}",
-                ScopedContracts: ["files"],
-                Result: new CodeOrchestrationResult("ok", "Ready", [], []),
-                Error: null,
-                LiveViewPath: "apps/tip-calculator/view",
-                ExecutionTarget: "sandbox"));
-
-        public Task<CrystallizedAppReceipt> CrystallizeAsync(string alias, string? title = null, CancellationToken ct = default)
-        {
-            LastAlias = alias;
-            LastTitle = title;
-            return Task.FromResult(new CrystallizedAppReceipt(
-                Alias: alias,
-                Title: title ?? alias,
-                LiveViewPath: $"apps/{alias}/view",
-                EventTarget: $"apps/{alias}",
-                ScopedContracts: ["files"],
-                Succeeded: true,
-                AppKey: $"local/apps/{alias}",
-                ExecutionTarget: "sandbox"));
-        }
-
-        public Task<CodeOrchestrationView?> CancelAsync(string reason, CancellationToken ct = default)
-            => Task.FromResult<CodeOrchestrationView?>(null);
     }
 }

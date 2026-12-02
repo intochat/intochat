@@ -1,5 +1,9 @@
+/*
+# AppsSettings
+Sub-screen for installed applications and per-app settings under System Settings.
+*/
 using DigitalBrain;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
@@ -26,13 +30,18 @@ public sealed record AppsSettingsState(
 }
 
 [Neuron("settings.apps")]
-public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
+public sealed class AppsSettings : AggregateScreen<AppsSettingsState>
 {
     public const string TogglePrefix = "app-toggle-";
 
-    [Slot(Key = IInstalledApps.DefaultKey, Required = false)] private partial IInstalledApps? InstalledApps { get; }
-    [Slot(Key = "ino/synapses", Required = false)] private partial ISynapseStudio? SynapseStudio { get; }
-    [Slot(Required = false)] private partial SlotCollection<IAppSettings> AppPages { get; }
+    private IInstalledApps? InstalledApps => OptionalNeuron<IInstalledApps>(IInstalledApps.DefaultKey);
+    private ISynapseStudio? SynapseStudio => OptionalNeuron<ISynapseStudio>("ino/synapses");
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     public AppsSettings() { }
 
@@ -111,7 +120,7 @@ public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
 
         try
         {
-            var page = await AppPages[IAppSettings.NeuronIdOf(b, app)].Apply(change);
+            var page = await Brain.Get<IAppSettings>(IAppSettings.NeuronIdOf(b, app)).Apply(change);
             await FollowTogglesAsync(page);
             await Show(State with { Page = page, Error = null });
             await Publish(new SettingsSubScreenOutcome(page.Notice ?? $"Saved {TitleOf(State, app)} settings."));
@@ -151,7 +160,7 @@ public sealed partial class AppsSettings : AggregateScreen<AppsSettingsState>
         if (brain is not { } b) { return null; }
 
         // An app without settings of its own has no app-settings neuron: its page is the frame alone.
-        try { return await AppPages[IAppSettings.NeuronIdOf(b, app)].Read(); }
+        try { return await Brain.Get<IAppSettings>(IAppSettings.NeuronIdOf(b, app)).Read(); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             Log.LogDebug(error, "{App} has no settings of its own.", app);

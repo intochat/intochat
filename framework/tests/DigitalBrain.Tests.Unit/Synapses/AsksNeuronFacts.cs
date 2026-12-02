@@ -5,6 +5,18 @@ using DigitalBrain.Tests.Unit.Neurons;
 
 namespace DigitalBrain.Tests.Unit.Synapses;
 
+[State("asker")]
+public sealed record AskerFactState(int Count = 0)
+{
+    public AskerFactState() : this(0) { }
+}
+
+public static class AskerFactFunctions
+{
+    [Synapse(typeof(Charging), "asker")]
+    public static AskerFactState OnCharge(Charging c, AskerFactState s) => s with { Count = s.Count + 1 };
+}
+
 public sealed class AsksNeuronFacts
 {
     private static readonly NeuronId Id = new(new BrainId("alice"), "unit.asks", "asker");
@@ -27,10 +39,10 @@ public sealed class AsksNeuronFacts
     private FakeBatch B1 { get; } = new();
     private FakeBatch B2 { get; } = new();
     private FakeBatch B3 { get; } = new();
-    private SynapseCatalogSource Catalog { get; } = new(SynapseCatalog.Scan([typeof(Asker), typeof(AskerFunctions)]));
+    private SynapseCatalogSource Catalog { get; } = new(SynapseCatalog.Scan([typeof(AskerFactState), typeof(AskerFactFunctions)]));
     private AsksNeuron? _asks;
 
-    private static Ask Ask(string key, string slot = "feed") => new(slot, "Get", JsonElement.Parse("""{"id":"1"}"""), key);
+    private static Ask Ask(string key, string slot = "u.feed") => new(slot, "Get", JsonElement.Parse("""{"id":"1"}"""), key);
 
     private static Asked Batch(string id, int count) =>
         new("asker", id, [.. Enumerable.Range(0, count).Select(i => Ask($"k{i}"))]);
@@ -48,7 +60,7 @@ public sealed class AsksNeuronFacts
             batch,
             index,
             attempt,
-            "feed",
+            "u.feed",
             "Get",
             $"k{index}",
             repeatable,
@@ -172,7 +184,7 @@ public sealed class AsksNeuronFacts
         await SettledByBatch(asks, Settle("b1", 0, attempt: 1));
         await SettledByBatch(asks, Settle("b1", 0, attempt: 1));                          // a second copy
         var answer = Assert.Single(Sent());
-        Assert.Equal(("feed", "Get", "k0", AnswerStatus.Ok, 0), (answer.Slot, answer.Operation, answer.Key, answer.Status, answer.Remaining));
+        Assert.Equal(("u.feed", "Get", "k0", AnswerStatus.Ok, 0), (answer.Slot, answer.Operation, answer.Key, answer.Status, answer.Remaining));
         Assert.True(B1.Dropped);
         Assert.Contains("asks-nudge", Timers.StoppedReminders);
     }
@@ -404,7 +416,7 @@ public sealed class AsksNeuronFacts
     public async Task LiveUnitResolverValidatesAsksWhenStaticCatalogIsEmpty()
     {
         var emptyCatalog = new SynapseCatalogSource(SynapseCatalog.Scan());
-        var liveCatalog = SynapseCatalog.Scan([typeof(Asker), typeof(AskerFunctions)]);
+        var liveCatalog = SynapseCatalog.Scan([typeof(AskerFactState), typeof(AskerFactFunctions)]);
         var resolver = new StubUnitResolver(liveCatalog);
         var asks = new AsksNeuron(emptyCatalog, resolver);
         NeuronAttachment.Attach(asks, Context);

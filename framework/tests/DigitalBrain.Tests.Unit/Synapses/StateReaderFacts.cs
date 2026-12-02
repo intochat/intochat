@@ -15,7 +15,7 @@ public sealed class StateReaderFacts
     public async Task ReadReturnsTheStateRecordAsJson()
     {
         var context = new RecordingContext(Id);
-        var neuron = new UnitNeuron<Ledger>(new SynapseCatalogSource(SynapseCatalog.Scan([typeof(Ledger), typeof(Books)])), new UnboundSlotResolver());
+        var neuron = new UnitNeuron<Ledger>(new SynapseCatalogSource(SynapseCatalog.Scan([typeof(Ledger), typeof(Books)])));
         NeuronAttachment.Attach(neuron, context);
         await neuron.Receive(new Charging(5m), TestContext.Current.CancellationToken);
         IStateReader reader = neuron;

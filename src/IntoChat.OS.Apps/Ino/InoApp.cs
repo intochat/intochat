@@ -6,6 +6,7 @@ Operations: open, send, retry, stop, smart, use-local, choose-model, save-provid
 Note: approve-engineer-pr is a [PersonOnly] UI-only drawer command and is intentionally omitted from InoModelSetup.BuildBundle.
 */
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Identity.Local.Machine;
@@ -15,14 +16,12 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.UI.Controls;
 using IntoChat.OS.Apps.AgentApp;
-using IntoChat.OS.Apps.Ino.Contracts;
 using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -40,16 +39,6 @@ namespace IntoChat.OS.Apps.Ino;
 [Screen("app.ino", Title = "Chat", Icon = Icons.MessageSquare, Category = "Social", Dock = 1)]
 public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<InoNavArgs>, INavigatedFrom
 {
-    [Slot(Key = InoMessengerStore.DefaultKey)] private partial IInoMessengerStore Messenger { get; }
-    [Slot(Key = InoModelRuntime.DefaultKey)] private partial IInoModelRuntime ModelRuntime { get; }
-    [Slot(Key = InoSpecialistsSquads.DefaultKey)] private partial IInoSpecialistsSquads Specialists { get; }
-    [Slot(Key = InoPrPreviewDrawer.DefaultKey)] private partial IInoPrPreviewDrawer PrPreviewDrawer { get; }
-    [Slot(Key = InoWorkspaceTools.DefaultKey)] private partial IInoWorkspaceTools WorkspaceTools { get; }
-    // The two callees that accept a relayed person only through app.ino itself (TasksNeuron.AnswerAsk, CodeOrchestration
-    // CrystallizeAsync): the one owner-approved exception to the five-slot rule, see InoThinScreenFacts.
-    [Slot(Key = ITasks.DefaultKey, Required = false)] private partial ITasks? Tasks { get; }
-    [Slot(Required = false)] private partial SlotCollection<ICodeOrchestration> CodeOrchestrations { get; }
-
     private ILogger<InoApp>? Logger { get; }
     private TimeProvider? Clock { get; }
     private MachineId? ThisMachine { get; }
@@ -164,17 +153,17 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         string? linksJson = null)
         => await CommitRead(await WithThreadListsAsync(next), liveView, appManifests, linksJson);
 
-    // The shelf and the open history page are read from ino.messenger for each save and drawn from render-only inputs that are never
+    // The shelf and the open history page are read from IThreadDirectory for each save and drawn from render-only inputs that are never
     // serialized; a read that fails keeps the last drawn list rather than blanking the sidebar.
     private async Task<InoAppState> WithThreadListsAsync(InoAppState next)
     {
-        var shelf = await Messenger.ReadShelfAsync();
-        if (shelf is null && string.Equals(next.ActiveSection, "chats", StringComparison.Ordinal) && await Messenger.ReadSessionsAsync() is { } page)
+        var shelf = await ReadShelfAsync();
+        if (shelf is null && string.Equals(next.ActiveSection, "chats", StringComparison.Ordinal) && await ReadSessionsAsync() is { } page)
         {
             shelf = new ThreadShelf([], [], [], page.Entries, 0);
         }
 
-        var archived = next.HistoryOpen ? await Messenger.ReadArchivedSessionsAsync() ?? next.ArchivedSessions : null;
+        var archived = next.HistoryOpen ? await ReadArchivedSessionsAsync() ?? next.ArchivedSessions : null;
         return next with { Shelf = shelf ?? next.Shelf, ArchivedSessions = archived };
     }
 
@@ -228,16 +217,16 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
     private async Task<(ConversationView? View, string? LinksJson, IReadOnlyDictionary<string, AppManifest?> AppManifests)> ReadThreadInputsAsync(string conversationId)
     {
-        var view = await Messenger.ReadConversationAsync(conversationId);
+        var view = await ReadConversationAsync(conversationId);
         if (view is null || !string.Equals(view.Id.Value, conversationId, StringComparison.Ordinal))
         {
             return (null, null, new Dictionary<string, AppManifest?>(StringComparer.Ordinal));
         }
 
-        var linksJson = InoThread.HasLinkPosts(view) ? await Messenger.ReadLinksJsonAsync() : null;
+        var linksJson = InoThread.HasLinkPosts(view) ? await ReadLinksJsonAsync() : null;
         var referenced = InoThread.ReferencedAppNames(view, linksJson);
         IReadOnlyDictionary<string, AppManifest?> appManifests = referenced.Count > 0
-            ? await Specialists.ReadAppManifestsAsync([.. referenced])
+            ? await ReadAppManifestsAsync([.. referenced])
             : new Dictionary<string, AppManifest?>(StringComparer.Ordinal);
         return (view, linksJson, appManifests);
     }
@@ -293,9 +282,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         {
             await TryOptionalAsync("device-installs", () => Follow<IDevice, InstallChanged>($"devices/{machine.Value}"));
         }
-        await TryOptionalAsync("confirmations-synapses", () => Context.Wires.EnsureBrainWide([typeof(ConfirmationRequested), typeof(ConfirmationResolved), typeof(FlowsChanged), typeof(TasksChanged), typeof(TaskAsked)]));
+        await TryOptionalAsync("confirmations-synapses", () => Context.Wires.EnsureBrainWide([typeof(ConfirmationRequested), typeof(ConfirmationResolved), typeof(TasksChanged), typeof(TaskAsked)]));
 
-        var settings = await ReadOptionalAsync<UserSettingsState?>("settings-read", null, ModelRuntime.ReadSettingsAsync);
+        var settings = await ReadSettingsAsync();
         var runtime = await ReadRuntimeViewSafeAsync(settings);
         var initialized = ApplyRuntimeView(State, runtime);
         if (string.IsNullOrWhiteSpace(initialized.SelectedModel) && settings is not null && runtime.ResolvedModel is { } resolved)
@@ -315,7 +304,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             await Show(initialized with { Messages = null });
         }
 
-        await Messenger.OpenSessionAsync(State.ConversationId);
+        await OpenSessionAsync(State.ConversationId);
         await FollowConversationAsync(State.ConversationId);
         await EnsureSeatedFromSettingsAsync(State.ConversationId, settings, runtime.ResolvedModel);
         await RefreshTasksAsync(commit: false);
@@ -327,9 +316,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     public async Task Open(InoOpen request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var settings = await ModelRuntime.ReadRequiredSettingsAsync();
+        var settings = await ReadRequiredSettingsAsync();
         var runtime = await ReadRuntimeViewSafeAsync();
-        var resolved = await ModelRuntime.ResolveModelForSettingsAsync(settings);
+        var resolved = await ResolveModelForSettingsAsync(settings);
         var (nextState, migrate) = InoModel.DecideOpen(
             ApplyRuntimeView(State, runtime),
             request.Mode,
@@ -345,14 +334,13 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
         await TryOptionalAsync("conversation", async () =>
         {
-            await ModelRuntime.EnsureProfileContextAsync();
             if (migrate)
             {
-                await Messenger.PostAsync(State.ConversationId, InoModel.MigrationNote, InoModel.MigrationId);
+                await PostConversationAsync(State.ConversationId, InoModel.MigrationNote, InoModel.MigrationId);
                 await Commit(State with { AgentKey = InoModel.AgentKeyOf(State.ConversationId) });
             }
             await EnsureSeatedAsync(State.ConversationId, settings, resolved.EffectiveModel);
-            await Messenger.OpenSessionAsync(State.ConversationId);
+            await OpenSessionAsync(State.ConversationId);
             await FollowConversationAsync(State.ConversationId);
         });
         await RefreshConversationAsync();
@@ -384,15 +372,6 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     {
         if (resolved is not { PlanId.Length: > 0 }) { return; }
         await RefreshApprovalsAsync();
-        await RefreshActiveEngineerDrawerIfMatchingAsync(planId: resolved.PlanId, flowId: null);
-    }
-
-    [On]
-    public async Task OnFlowsChanged(FlowsChanged? changed)
-    {
-        if (changed is not { FlowId.Length: > 0 }) { return; }
-        await RefreshApprovalsAsync(skipWhenBothEmpty: true);
-        await RefreshActiveEngineerDrawerIfMatchingAsync(planId: null, flowId: changed.FlowId);
     }
 
     [On] public Task OnTasksChanged(TasksChanged? changed) => changed is { TaskId.Length: > 0 } ? RefreshTasksAsync() : Task.CompletedTask;
@@ -413,7 +392,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     public async Task CreateSpecialist(InoCreateSpecialist request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var outcome = await Specialists.CreateSpecialistAsync(request);
+        var outcome = await CreateSpecialistAsync(request);
         await ApplySpecialistAuthoringOutcomeAsync(outcome, panelMode: "new");
     }
 
@@ -421,7 +400,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     public async Task ImportSkill(InoImportSkill request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var outcome = await Specialists.ImportSkillAsync(request);
+        var outcome = await ImportSkillAsync(request);
         await ApplySpecialistAuthoringOutcomeAsync(outcome, panelMode: "import");
     }
 
@@ -451,7 +430,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             return;
         }
 
-        await Messenger.OpenSessionAsync(outcome.ConversationId, outcome.Title);
+        await OpenSessionAsync(outcome.ConversationId, outcome.Title);
         await Commit(State with { SpecialistPanelMode = null, SpecialistError = null });
         await SwitchConversationAsync(outcome.ConversationId, allowSameThreadRefresh: true);
     }
@@ -478,17 +457,17 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             throw new UnauthorizedAccessException("Only a signed-in person may answer a task question.");
         }
 
-        if (Tasks is { } tasks)
+        await TryOptionalAsync("tasks-answer-ask", async () =>
         {
-            await tasks.AnswerAsk(taskId, option);
+            await Tasks.AnswerAsk(taskId, option);
             await RefreshTasksAsync();
-        }
+        });
     }
 
     private async Task RefreshTasksAsync(bool commit = true)
     {
         var isSquad = State.ActiveThreadHeader is { Kind: ThreadKind.Squad } || State.ConversationId.StartsWith("squad-", StringComparison.Ordinal);
-        var projection = await Specialists.ReadTasksAndRunsAsync(State.ConversationId, isSquad, State.SquadEngineerRuns);
+        var projection = await ReadTasksAndRunsAsync(State.ConversationId, isSquad, State.SquadEngineerRuns);
         if (!projection.HasTasksService) { return; }
 
         var clearChatAbout = !string.IsNullOrWhiteSpace(State.ChattingAboutChoiceTaskId)
@@ -535,22 +514,17 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
                 return;
             }
 
-            var inspected = await PrPreviewDrawer.InspectEngineerRunAsync(flowId);
-            if (!inspected.Succeeded || inspected.Artifact is null)
+            if (State.ActiveArtifact is { Kind: InoDrawerArtifact.EngineerPrKind } existingPr && string.Equals(existingPr.FlowId, flowId, StringComparison.Ordinal))
             {
-                await RecordRejectionAsync(new Rejected("open-drawer", [inspected.ErrorCode ?? "engineer_run_not_found"], [inspected.ErrorMessage ?? $"Engineer run '{flowId}' was not found."]));
+                await Commit(State.OpenArtifactDrawer(existingPr) with { DrawerTab = "preview" });
                 return;
             }
 
-            await Commit(State.OpenArtifactDrawer(inspected.Artifact) with { DrawerTab = "preview" });
+            await RecordRejectionAsync(new Rejected("open-drawer", ["engineer_runs_unavailable"], ["Engineer run inspection is not available."]));
             return;
         }
 
-        InoDrawerArtifact? artifact = !string.IsNullOrWhiteSpace(flowId)
-            ? await PrPreviewDrawer.ReadCodeOrchestrationArtifactAsync(flowId)
-            : null;
-
-        artifact ??= State.ActiveArtifact is { } current
+        var artifact = State.ActiveArtifact is { } current
             && ((!string.IsNullOrWhiteSpace(request.ArtifactId) && string.Equals(current.Id, request.ArtifactId, StringComparison.Ordinal))
                 || (!string.IsNullOrWhiteSpace(flowId) && string.Equals(current.FlowId, flowId, StringComparison.Ordinal)))
             ? current
@@ -591,36 +565,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             return;
         }
 
-        var outcome = await PrPreviewDrawer.ApproveEngineerPrAsync(flowId, expectedSha, request.BaseBranch);
-        if (outcome.Succeeded && outcome.Artifact is not null)
-        {
-            await Commit(State.OpenArtifactDrawer(outcome.Artifact) with { Status = outcome.Status ?? State.Status });
-            return;
-        }
-
-        if (outcome.Artifact is not null)
-        {
-            await Commit(State.OpenArtifactDrawer(outcome.Artifact));
-        }
-        else if (State.ActiveArtifact is { Kind: InoDrawerArtifact.EngineerPrKind } active && outcome.ErrorMessage is not null)
-        {
-            await Commit(State with { ActiveArtifact = active with { ApprovalError = outcome.ErrorMessage } });
-        }
-
-        await RecordRejectionAsync(new Rejected("approve-engineer-pr", [outcome.ErrorCode ?? "approval_failed"], [outcome.ErrorMessage ?? "Could not approve Draft PR."]));
-    }
-
-    private async Task RefreshActiveEngineerDrawerIfMatchingAsync(string? planId, string? flowId)
-    {
-        if (!State.DrawerOpen || State.ActiveArtifact is not { Kind: InoDrawerArtifact.EngineerPrKind, FlowId.Length: > 0 } active) { return; }
-        if (!string.IsNullOrWhiteSpace(flowId) && !string.Equals(active.FlowId, flowId, StringComparison.Ordinal)) { return; }
-        if (!string.IsNullOrWhiteSpace(planId) && !string.IsNullOrWhiteSpace(active.ConfirmationPlanId)
-            && !string.Equals(active.ConfirmationPlanId, planId, StringComparison.Ordinal)) { return; }
-
-        if (await PrPreviewDrawer.TryRefreshEngineerRunAsync(active.FlowId) is { } refreshed && !active.Equals(refreshed))
-        {
-            await Commit(State.OpenArtifactDrawer(refreshed));
-        }
+        await RejectEngineerApprovalAsync("engineer_runs_unavailable", "Engineer PR approval is not available.");
     }
 
     private async Task RejectEngineerApprovalAsync(string code, string message)
@@ -654,7 +599,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         {
             if (State.ActiveArtifact is { } missingFlow)
             {
-                await Commit(State with { ActiveArtifact = missingFlow with { PinError = "No active code orchestration flow to pin." } });
+                await Commit(State with { ActiveArtifact = missingFlow with { PinError = "No active code orchestration run to pin." } });
             }
             return;
         }
@@ -664,36 +609,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             throw new UnauthorizedAccessException("PinArtifact is [PersonOnly] and may only be invoked directly by the brain owner.");
         }
 
-        var title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title.Trim() : State.ActiveArtifact?.Title ?? flowId;
-        var alias = InoModel.SlugifyAlias(request.Alias ?? title, "pinned-app");
-        var baseArtifact = State.ActiveArtifact ?? new InoDrawerArtifact($"code-orch:{flowId}", title, "code-orchestration", "done", FlowId: flowId);
-        try
+        if (State.ActiveArtifact is { } current)
         {
-            var receipt = await CodeOrchestrations[InoPrPreviewDrawer.ResolveCodeOrchestrationId(CurrentBrain, flowId)].CrystallizeAsync(alias, title);
-            if (!receipt.Succeeded)
-            {
-                await Commit(State with { ActiveArtifact = baseArtifact with { PinError = receipt.Error ?? "Could not pin app." } });
-                return;
-            }
-
-            var updated = baseArtifact with
-            {
-                Title = string.IsNullOrWhiteSpace(receipt.Title) ? baseArtifact.Title : receipt.Title,
-                PinnedAppAlias = receipt.Alias,
-                LiveViewPath = string.IsNullOrWhiteSpace(receipt.LiveViewPath) ? baseArtifact.LiveViewPath : receipt.LiveViewPath,
-                ScopedContracts = receipt.ScopedContracts ?? baseArtifact.ScopedContracts,
-                PinError = null,
-                ExecutionTarget = receipt.ExecutionTarget ?? baseArtifact.ExecutionTarget,
-            };
-            await Commit(State.OpenArtifactDrawer(updated) with { Status = $"Pinned '{updated.Title}' as app '{receipt.Alias}'" });
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            LogOptional(error, "code-orchestration-crystallize");
-            if (State.ActiveArtifact is { } current)
-            {
-                await Commit(State with { ActiveArtifact = current with { PinError = error.Message } });
-            }
+            await Commit(State with { ActiveArtifact = current with { PinError = "App pinning is unavailable for legacy flow runs." } });
         }
     }
 
@@ -704,7 +622,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         if (request.Request == Guid.Empty || !InoLinkCard.IsAppName(request.App)) { return; }
         var input = request.Input ?? string.Empty;
         if (input.Length > InoLinkCard.MaxInput) { throw new ArgumentException("The link input is too long."); }
-        await Messenger.PasteLinkAsync(State.ConversationId, request.Request, request.App!, input, request.Text ?? string.Empty);
+        await PasteLinkAsync(State.ConversationId, request.Request, request.App!, input, request.Text ?? string.Empty);
     }
 
     [On]
@@ -718,9 +636,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             return;
         }
 
-        var settings = await ModelRuntime.ReadRequiredSettingsAsync();
+        var settings = await ReadRequiredSettingsAsync();
         if (text.StartsWith('/')) { await HandleSlashCommandAsync(text, settings); return; }
-        if (await ModelRuntime.IsBudgetExceededAsync())
+        if (await IsBudgetExceededAsync())
         {
             await Commit(InoModel.BudgetExceeded(State));
             return;
@@ -750,7 +668,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             }
         }
 
-        var selected = await ModelRuntime.ApplyLocalModelAsync(explicitModel);
+        var selected = await ApplyLocalModelAsync(explicitModel);
         await ReseatConversationAsync(selected, State.ConversationId);
         var shouldRetry = State.Error?.Code is "no-provider" or "provider-rejected-key";
         await Commit(InoModel.ModelSelected(State, selected, $"Switched model to {selected}"));
@@ -767,7 +685,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             return;
         }
 
-        var result = await ModelRuntime.ChooseModelAsync(request.Model!, request.MakeDefault);
+        var result = await ChooseModelAsync(request.Model!, request.MakeDefault);
         if (result.Installed)
         {
             var runtime = await ReadRuntimeViewSafeAsync();
@@ -783,7 +701,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         if (result.SelectedModel is { } modelId)
         {
             await ReseatConversationAsync(modelId, State.ConversationId);
-            await Messenger.SetSessionModelAsync(State.ConversationId, modelId);
+            await SetSessionModelAsync(State.ConversationId, modelId);
             var runtime = await ReadRuntimeViewSafeAsync();
             await Commit(ApplyRuntimeView(InoModel.ModelSelected(State, modelId, result.Status), runtime));
         }
@@ -807,7 +725,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             return;
         }
 
-        var result = await ModelRuntime.SaveProviderCredentialAsync(request.Provider, request.Value!.Trim());
+        var result = await SaveProviderCredentialAsync(request.Provider, request.Value!.Trim());
         var runtime = await ReadRuntimeViewSafeAsync();
         if (!result.Saved || result.SelectedModel is null)
         {
@@ -821,13 +739,13 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         if (shouldRetry) { await Retry(new InoRetry()); }
     }
 
-    [On] public Task Stop(InoStop request) { ArgumentNullException.ThrowIfNull(request); return Messenger.StopAsync(State.ConversationId); }
+    [On] public Task Stop(InoStop request) { ArgumentNullException.ThrowIfNull(request); return StopConversationAsync(State.ConversationId); }
 
     [On]
     public async Task Smart(InoSmart request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var isSmart = await ModelRuntime.SetSmartAsync(request.On);
+        var isSmart = await SetSmartAsync(request.On);
         await Commit(State with { Smart = isSmart });
     }
 
@@ -835,7 +753,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     public async Task QueryDb(InoQueryDb request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var outcome = await WorkspaceTools.QueryDbAsync(request.Sql?.Trim() ?? string.Empty);
+        var outcome = await QueryDbAsync(request.Sql?.Trim() ?? string.Empty);
         await Commit(outcome.Succeeded && outcome.Table is not null
             ? InoModel.DecideQueryDbSuccess(State, outcome.Table)
             : State with { Status = $"Could not run the query: {outcome.ErrorMessage}" });
@@ -847,7 +765,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         ArgumentNullException.ThrowIfNull(request);
         var sentence = string.IsNullOrWhiteSpace(request.Sentence) ? "Update focused app" : request.Sentence.Trim();
         var defaultTarget = request.Focus is { Length: > 0 } ? request.Focus[0] : "scratch";
-        var target = await WorkspaceTools.MakeAsync(sentence, defaultTarget);
+        var target = await MakeWorkspaceAsync(sentence, defaultTarget);
         await Commit(InoModel.DecideMake(State, target, sentence, CurrentBrain.Value));
     }
 
@@ -856,9 +774,8 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     {
         if (changed is null || (string.IsNullOrEmpty(changed.DisplayName) && string.IsNullOrEmpty(changed.DefaultModel))) { return; }
         var runtime = await ReadRuntimeViewSafeAsync();
-        var settings = await ModelRuntime.ReadRequiredSettingsAsync();
-        var resolved = await ModelRuntime.ResolveModelForSettingsAsync(settings);
-        await ModelRuntime.EnsureProfileContextAsync();
+        var settings = await ReadRequiredSettingsAsync();
+        var resolved = await ResolveModelForSettingsAsync(settings);
         await EnsureSeatedAsync(State.ConversationId, settings, resolved.EffectiveModel);
         var synced = InoModel.SyncedSettings(ApplyRuntimeView(State, runtime), InoModelSetup.IsSmart(settings), resolved.DisplayModel, changed.DisplayName, resolved.DisplayModel);
         await Commit(synced);
@@ -866,7 +783,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
     private async Task RetryTurnAsync(string? id)
     {
-        var liveView = await Messenger.ReadConversationAsync(State.ConversationId);
+        var liveView = await ReadConversationAsync(State.ConversationId);
         var latestRun = liveView?.Runs.LastOrDefault(static r => !r.Posted);
         if (!string.IsNullOrEmpty(id))
         {
@@ -890,7 +807,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         try
         {
             await FollowConversationAsync(State.ConversationId);
-            await Messenger.RegenerateAsync(State.ConversationId, reply);
+            await RegenerateConversationAsync(State.ConversationId, reply);
             await RefreshConversationAsync();
         }
         catch (InvalidOperationException error) when (error.Message.StartsWith(InoModel.BlockedPrefix, StringComparison.Ordinal))
@@ -901,7 +818,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         {
             if (Logger is { } log) { InoLog.LogTurnStartFailed(log, error, conversationKey); }
             var code = AgentFailures.CodeOf(AgentFailures.Classify(error));
-            if (code == "provider-unavailable" && await ModelRuntime.IsMissingLocalOllamaAsync()) { code = "no-provider"; }
+            if (code == "provider-unavailable" && await IsMissingLocalOllamaAsync()) { code = "no-provider"; }
             await Commit(InoModel.StartFailed(State, new InoError(code)));
         }
     }
@@ -910,7 +827,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     {
         var conversationId = State.ConversationId;
         var conversationKey = InoModel.ConversationKeyOf(conversationId);
-        var resolved = await ModelRuntime.ResolveModelForSettingsAsync(settings);
+        var resolved = await ResolveModelForSettingsAsync(settings);
         var selectedTrimmed = string.IsNullOrWhiteSpace(State.SelectedModel) ? null : State.SelectedModel.Trim();
         var hasOverride = selectedTrimmed is not null && !string.Equals(selectedTrimmed, resolved.DisplayModel, StringComparison.Ordinal);
         var effectiveModel = hasOverride ? selectedTrimmed : resolved.EffectiveModel;
@@ -918,13 +835,12 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
         try
         {
-            await ModelRuntime.EnsureProfileContextAsync();
             await EnsureSeatedAsync(conversationId, settings, effectiveModel);
-            await Messenger.OpenSessionAsync(conversationId);
+            await OpenSessionAsync(conversationId);
             await FollowConversationAsync(conversationId);
 
             ModelId? turnModel = string.IsNullOrWhiteSpace(effectiveModel) ? null : new ModelId(effectiveModel);
-            await Messenger.SayAsync(conversationId, InoModel.AttachActiveContext(pending.Text, State), turnModel);
+            await SayAsync(conversationId, InoModel.AttachActiveContext(pending.Text, State), turnModel);
             if (!string.Equals(State.SelectedModel, displayModel, StringComparison.Ordinal))
             {
                 await Commit(State with { SelectedModel = displayModel });
@@ -939,7 +855,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         {
             if (Logger is { } log) { InoLog.LogTurnStartFailed(log, error, conversationKey); }
             var code = AgentFailures.CodeOf(AgentFailures.Classify(error));
-            if (code == "provider-unavailable" && await ModelRuntime.IsMissingLocalOllamaAsync()) { code = "no-provider"; }
+            if (code == "provider-unavailable" && await IsMissingLocalOllamaAsync()) { code = "no-provider"; }
             await Commit(InoModel.StartFailed(State, new InoError(code)));
         }
     }
@@ -961,7 +877,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
                 {
                     await EnsureSeatedAsync(State.ConversationId, settings, State.SelectedModel);
                     await FollowConversationAsync(State.ConversationId);
-                    await Messenger.SayAsync(State.ConversationId, rawCommand.Trim());
+                    await SayAsync(State.ConversationId, rawCommand.Trim());
                     await RefreshConversationAsync();
                 }
                 catch (Exception error) when (error is not OperationCanceledException)
@@ -977,17 +893,17 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
             case "rename":
                 var renamed = InoModel.DecideSlashRename(State, arg);
-                await Messenger.RenameSessionAsync(State.ConversationId, renamed.Title);
+                await RenameSessionAsync(State.ConversationId, renamed.Title);
                 await Commit(renamed);
                 return;
 
             case "model":
                 var nextModel = string.IsNullOrWhiteSpace(arg) ? KnownModels.Defaults.Device[ModelRole.Chat].Value : arg.Trim();
-                var result = await ModelRuntime.ChooseModelAsync(nextModel, makeDefault: true, statusOverride: $"Switched model to {nextModel}");
+                var result = await ChooseModelAsync(nextModel, makeDefault: true, statusOverride: $"Switched model to {nextModel}");
                 if (result.SelectedModel is { } modelId)
                 {
                     await ReseatConversationAsync(modelId, State.ConversationId);
-                    await Messenger.SetSessionModelAsync(State.ConversationId, modelId);
+                    await SetSessionModelAsync(State.ConversationId, modelId);
                     await Commit(InoModel.ModelSelected(State, modelId, result.Status));
                 }
                 else
@@ -1008,7 +924,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         var (incoming, linksJson, appManifests) = await ReadThreadInputsAsync(State.ConversationId);
         if (incoming is null) { return; }
 
-        await Messenger.MarkReadAsync(State.ConversationId, incoming.Revision);
+        await MarkReadAsync(State.ConversationId, incoming.Revision);
 
         var hadRunningOrPending = State.ActiveRunId is not null || State.Pending is not null;
         var next = InoModel.FromConversation(State, incoming) with
@@ -1016,7 +932,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             ActiveThreadHeader = InoConversationHeader.FromView(incoming),
         };
         next = await WithStopOwnerAsync(next);
-        if (next.Error?.Code == "provider-unavailable" && await ModelRuntime.IsMissingLocalOllamaAsync())
+        if (next.Error?.Code == "provider-unavailable" && await IsMissingLocalOllamaAsync())
         {
             next = next with { Error = new InoError("no-provider") };
         }
@@ -1026,30 +942,12 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             var lastCompleted = incoming.Runs.LastOrDefault(static r => !r.Posted && r.Status == AgentRunStatus.Completed);
             if (lastCompleted is not null && !string.Equals(next.LastCompletedRunId, lastCompleted.RunId, StringComparison.Ordinal))
             {
-                await ModelRuntime.RecordComputeTokensAsync(ComputeRunTokens(lastCompleted));
+                await RecordComputeTokensAsync(ComputeRunTokens(lastCompleted));
                 next = next with
                 {
                     LastCompletedRunId = lastCompleted.RunId,
                     Approvals = await ReadApprovalsOrKeepAsync(next.Approvals),
                 };
-            }
-        }
-
-        if (InoThread.LatestCodeOrchestrationArtifact(incoming) is { FlowId.Length: > 0 } latestArtifact)
-        {
-            var unseenFlow = !string.Equals(next.LastAutoOpenedFlowId, latestArtifact.FlowId, StringComparison.Ordinal);
-            if (unseenFlow)
-            {
-                next = next.OpenArtifactDrawer(latestArtifact) with { LastAutoOpenedFlowId = latestArtifact.FlowId };
-            }
-            else if (next.ActiveArtifact is { } existing && string.Equals(existing.FlowId, latestArtifact.FlowId, StringComparison.Ordinal))
-            {
-                var updated = latestArtifact with
-                {
-                    PinnedAppAlias = existing.PinnedAppAlias ?? latestArtifact.PinnedAppAlias,
-                    PinError = existing.PinError,
-                };
-                if (!existing.Equals(updated)) { next = next with { ActiveArtifact = updated }; }
             }
         }
 
@@ -1059,7 +957,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     private async Task StartConversationAsync()
     {
         var conversationId = InoModel.MintConversationId();
-        await Messenger.OpenSessionAsync(conversationId);
+        await OpenSessionAsync(conversationId);
         await FollowConversationAsync(conversationId);
         var runtime = await ReadRuntimeViewSafeAsync();
         var recents = await ReadRecentsOrKeepAsync(State.RecentConversations);
@@ -1085,9 +983,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         }
 
         var conversationId = InoModel.ConversationIdOf(rawConversationId!);
-        var specialist = await Specialists.ReadSpecialistProfileAsync(conversationId);
+        var specialist = await ReadSpecialistProfileAsync(conversationId);
 
-        await Messenger.OpenSessionAsync(conversationId, specialist?.Title);
+        await OpenSessionAsync(conversationId, specialist?.Title);
         await FollowConversationAsync(conversationId);
         var runtime = await ReadRuntimeViewSafeAsync();
         var recents = await ReadRecentsOrKeepAsync(State.RecentConversations);
@@ -1112,29 +1010,28 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
     private async Task EnsureSeatedFromSettingsAsync(string conversationId, UserSettingsState? cachedSettings = null, InoResolvedModel? resolvedModel = null)
     {
-        var settings = cachedSettings ?? await ReadOptionalAsync<UserSettingsState?>("settings-read", null, ModelRuntime.ReadSettingsAsync);
+        var settings = cachedSettings ?? await ReadSettingsAsync();
         if (settings is null)
         {
             if (AgentAppPolicy.IsSpecialistConversationId(conversationId))
             {
-                await Specialists.EnsureSpecialistSeatedAsync(conversationId, effectiveModel: null);
+                await EnsureSpecialistSeatedAsync(conversationId, effectiveModel: null);
             }
             return;
         }
 
-        var resolved = resolvedModel ?? await ModelRuntime.ResolveModelForSettingsAsync(settings);
+        var resolved = resolvedModel ?? await ResolveModelForSettingsAsync(settings);
         await EnsureSeatedAsync(conversationId, settings, resolved.EffectiveModel);
     }
 
     private Task EnsureSeatedAsync(string conversationId, UserSettingsState settings, string? effectiveModel)
         => AgentAppPolicy.IsSpecialistConversationId(conversationId)
-            ? Specialists.EnsureSpecialistSeatedAsync(conversationId, effectiveModel)
-            : Messenger.SeatInoAsync(conversationId, settings, effectiveModel);
+            ? EnsureSpecialistSeatedAsync(conversationId, effectiveModel)
+            : SeatInoAsync(conversationId, settings, effectiveModel);
 
     private async Task ReseatConversationAsync(string model, string conversationId)
     {
-        var settings = await ReadOptionalAsync<UserSettingsState?>("settings-read", null, ModelRuntime.ReadSettingsAsync);
-        await ModelRuntime.EnsureProfileContextAsync();
+        var settings = await ReadSettingsAsync();
         if (settings is not null)
         {
             await EnsureSeatedAsync(conversationId, settings, model);
@@ -1150,7 +1047,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     }
 
     private async Task<InoRuntimeView> ReadRuntimeViewSafeAsync(UserSettingsState? settings = null)
-        => await ReadOptionalAsync("model-runtime", new InoRuntimeView(null, VoiceAbilities.None, [], null), () => ModelRuntime.ReadRuntimeViewAsync(settings));
+        => await ReadOptionalAsync("model-runtime", new InoRuntimeView(null, VoiceAbilities.None, [], null), () => ReadRuntimeViewAsync(settings));
 
     private static InoAppState ApplyRuntimeView(InoAppState state, InoRuntimeView runtime)
         => state with
@@ -1163,13 +1060,13 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         };
 
     private async Task<Approval[]> ReadApprovalsOrKeepAsync(Approval[] fallback)
-        => await Messenger.ReadApprovalsAsync() ?? fallback;
+        => await ReadApprovalsAsync() ?? fallback;
 
     private async Task<string[]> ReadGrantsOrKeepAsync(string[] fallback)
-        => await Messenger.ReadGrantSummariesAsync() ?? fallback;
+        => await ReadGrantSummariesAsync() ?? fallback;
 
     private async Task<string[]> ReadRecentsOrKeepAsync(string[] fallback)
-        => await Messenger.ReadRecentConversationsAsync() ?? fallback;
+        => await ReadRecentConversationsAsync() ?? fallback;
 
     private Task FollowConversationAsync(string conversationId)
         => TryOptionalAsync("conversation-synapses", () => Follow<IConversation, ConversationChanged>(InoModel.ConversationKeyOf(conversationId)));
@@ -1191,7 +1088,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     private async Task TryOptionalAsync(string target, Func<Task> action) { try { await action(); } catch (Exception error) when (error is not OperationCanceledException) { LogOptional(error, target); } }
     // Whether a block is the owner's stop is read from the posture each time Ino is blocked; unblocked, it is never set.
     private async Task<InoAppState> WithStopOwnerAsync(InoAppState next)
-        => next with { StoppedByOwner = next.Blocked && await ReadOptionalAsync("security-posture", false, WorkspaceTools.IsStoppedByOwnerAsync) };
+        => next with { StoppedByOwner = next.Blocked && await IsStoppedByOwnerAsync() };
 
     private async Task<T> ReadOptionalAsync<T>(string target, T fallback, Func<Task<T>> action) { try { return await action(); } catch (Exception error) when (error is not OperationCanceledException) { LogOptional(error, target); return fallback; } }
     private void LogOptional(Exception error, string target) { if (Logger is { } log) { InoLog.LogOptionalUnavailable(log, error, target); } }

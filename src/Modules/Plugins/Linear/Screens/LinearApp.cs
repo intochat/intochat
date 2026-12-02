@@ -4,10 +4,11 @@ Role: Operator
 Shipped: true
 Operations: open, sync, sign-in
 
-Built-in Linear app (`app.linear`) over the brain's Linear workspace connection (`{brain}/connection/linear/{id}`). Not connected,
-it offers Sign in with Linear (OAuth, PKCE, as the IntoChat app) and a personal API key through a server-side FormControl;
-connected, it lists the workspace's recently changed issues. Its connection, MCP tools, Ino access and notifications live in
-Settings > Apps > Linear (`LinearSettings`).
+Built-in Linear app (`app.linear`) over the brain's Linear workspace connection (`{brain}/connection/linear/{id}`) and 1:1
+Linear aggregate twins (`linear.team`, `linear.project`, `linear.issue`). Not connected, it offers Sign in with Linear (OAuth,
+PKCE, as the IntoChat app) and a personal API key through a server-side FormControl; connected, it lists the workspace's
+issues from the team aggregate twin. Its connection, MCP tools, Ino access and notifications live in Settings > Apps > Linear
+(`LinearSettings`).
 */
 using System.Globalization;
 using DigitalBrain;
@@ -36,7 +37,7 @@ public sealed record LinearAppState(
     ConnectionStatus Status = ConnectionStatus.Disconnected,
     string? Workspace = null,
     string? Viewer = null,
-    LinearIssueSnapshot[]? Issues = null,
+    LinearIssueSummary[]? Issues = null,
     DateTimeOffset? SyncedAt = null,
     string? Notice = null,
     string LastTransition = "",
@@ -51,16 +52,13 @@ public sealed record LinearAppState(
 
 [Neuron("app.linear")]
 [Screen("app.linear", Title = "Linear", Icon = "list-checks", Category = "Business")]
-public sealed partial class LinearApp : AggregateScreen<LinearAppState>
+public sealed class LinearApp : AggregateScreen<LinearAppState>
 {
     public const string AppName = "linear";
     public const string ApiKeyFormKey = "linear-api-key";
     // The kernel's own browser sign-in (OAuth, public PKCE client, loopback callback): what a local-only install uses, and the
     // fallback when the cloud does not broker it.
     public const string SignInRoute = "/connections/login/" + LinearModule.ManifestName;
-
-    [Slot(Key = "main", Required = false)] private partial IConnectionCatalog? Catalog { get; }
-    [Slot(Required = false)] private partial SlotCollection<ILinearWorkspace> Workspaces { get; }
 
     private IConnectionSecretBinder? Binder { get; }
 
@@ -72,7 +70,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
     public static AppBundle Bundle => AppBundle.FromScreen<LinearApp>(
         AppName,
         "1.0.0",
-        description: "Linear issues from your connected workspace; Ino works on them through the Linear MCP tools.",
+        description: "Linear issues from your connected workspace; Ino works on them through the Linear aggregate twins and MCP tools.",
         operations:
         [
             new("open", "Show the connected Linear workspace's recently changed issues."),
@@ -91,7 +89,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
         AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<ILinearFormControl, Submitted>(ApiKeyFormKey);
-        await Show(await HydrateAsync(State));
+        await Show(await HydrateAsync(State, cancellationToken));
     }
 
     [On]
@@ -107,7 +105,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         string? url = null;
-        try { url = await Workspaces[WorkspaceId("main")].BeginSignIn(); }
+        try { url = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain)).BeginSignIn(); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
             GetLogger().LogWarning(error, "The cloud could not start the Linear sign-in; using this kernel's own sign-in.");
@@ -133,7 +131,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
 
         try
         {
-            await Workspaces[WorkspaceId(basis.ConnectionId!)].Sync();
+            await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, basis.ConnectionId!)).Sync();
             await Show(await HydrateAsync(basis with { Notice = "Synced with Linear." }));
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -155,7 +153,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
             return;
         }
 
-        var key = ConnectionKeys.For(Id.Brain.Value, LinearModule.ManifestName, "main");
+        var key = ConnectionKeys.For(Id.Brain.Value, LinearModule.ManifestName, LinearKeys.DefaultConnectionId);
         try
         {
             var view = await Binder.BindAsync(Id.Brain, LinearModule.ManifestName, key, "api-key", keyRef, probe: true);
@@ -180,7 +178,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
                 [new FormInput("apiKey", "Personal API key", FormFieldKind.Secret, Placeholder: "lin_api_…")],
                 "Connect with API key",
                 AutomationName: "Connect Linear with an API key"));
-            var card = Card("Connect Linear", "Sign in once; Ino then follows your issues and can work on them with the Linear tools.")
+            var card = Card("Connect Linear", "Sign in once; Ino then follows your issues and can work on them with the Linear twins and tools.")
                 .Style(OsMixStyles.Card())[
                 VStack(Space.Md)[
                     state.Notice is { Length: > 0 } notice ? Banner("Linear", notice, tone: state.Status is ConnectionStatus.Failing or ConnectionStatus.Expired ? "error" : "neutral") : null,
@@ -203,7 +201,7 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
         [
             SectionHeader(state.Workspace ?? "Linear", issues.Length == 0
                 ? "No recent issue changes."
-                : string.Create(CultureInfo.InvariantCulture, $"{issues.Length} recently changed issue(s)")),
+                : string.Create(CultureInfo.InvariantCulture, $"{issues.Length} issue(s)")),
             state.Notice is { Length: > 0 } shown ? Banner("Linear", shown) : null,
             state.RevokePending ? Banner("Linear", RevokePendingNotice, tone: "error") : null,
             state.RevokeByHand is { Length: > 0 } ? Banner("Linear", RevokeByHandNotice(state.RevokeByHand), tone: "error") : null,
@@ -220,11 +218,11 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
     }
 
     // Titles are the workspace's own text, shown as plain text only.
-    private static Node? IssueRow(LinearIssueSnapshot issue)
+    private static Node? IssueRow(LinearIssueSummary issue)
     {
         List<Node?> cells =
         [
-            StatusPill(StateKind(issue.State), string.IsNullOrWhiteSpace(issue.State) ? "Issue" : issue.State),
+            StatusPill(StateKind(issue.Status), string.IsNullOrWhiteSpace(issue.Status) ? "Issue" : issue.Status),
             Text(issue.Identifier),
             Text(issue.Title),
             FlexSpacer(),
@@ -259,21 +257,18 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
         return $"IntoChat cannot revoke its access to {which} automatically. Revoke it yourself: in that workspace open Linear > {RevokePath}.";
     }
 
-    private NeuronId WorkspaceId(string connectionId)
-        => new(Id.Brain, LinearModule.ManifestName, $"connection/{LinearModule.ManifestName}/{Uri.EscapeDataString(connectionId)}");
-
-    private async Task<LinearAppState> HydrateAsync(LinearAppState basis)
+    private async Task<LinearAppState> HydrateAsync(LinearAppState basis, CancellationToken ct = default)
     {
         try
         {
-            if (Catalog is not { } catalog) { return basis; }
-            var rows = (await catalog.Read()).Rows.Where(static row => row.ConnectorId == LinearModule.ManifestName).ToArray();
-            // Any removed workspace whose grant Linear has not confirmed revoked yet is shown, whether or not another one is connected.
+            var rows = (await Brain.Get<IConnectionCatalog>().Read()).Rows
+                .Where(static row => row.ConnectorId == LinearModule.ManifestName)
+                .ToArray();
             var revokePending = false;
             var byHand = new List<string>();
             foreach (var removed in rows.Where(static r => r.Status != ConnectionStatus.Connected))
             {
-                var removedView = await Workspaces[WorkspaceId(removed.ConnectionId)].ReadWorkspace();
+                var removedView = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, removed.ConnectionId)).ReadConnection(ct);
                 revokePending |= removedView.RevokePending;
                 byHand.AddRange(removedView.RevokeByHand ?? []);
             }
@@ -286,16 +281,17 @@ public sealed partial class LinearApp : AggregateScreen<LinearAppState>
             {
                 return basis with { ConnectionId = row.ConnectionId, Status = row.Status, Issues = null, RevokePending = revokePending, RevokeByHand = revokeByHand };
             }
-            var workspace = Workspaces[WorkspaceId(row.ConnectionId)];
-            var view = await workspace.ReadWorkspace();
+
+            var view = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, row.ConnectionId)).ReadConnection(ct);
+            var teamState = await Brain.Get<ILinearTeam>().State(ct);
             return basis with
             {
                 ConnectionId = row.ConnectionId,
                 Status = view.Connected ? ConnectionStatus.Connected : row.Status,
-                Workspace = view.Organization ?? row.Account,
+                Workspace = view.Organization ?? row.Account ?? teamState.OrganizationName,
                 Viewer = view.Viewer,
-                Issues = await workspace.ReadIssues(),
-                SyncedAt = view.LastSyncedAt,
+                Issues = teamState.Issues,
+                SyncedAt = teamState.LastSyncedAt ?? view.LastSyncedAt,
                 RevokePending = revokePending,
                 RevokeByHand = revokeByHand,
             };

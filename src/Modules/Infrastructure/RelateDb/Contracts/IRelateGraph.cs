@@ -123,4 +123,18 @@ public interface IRelateGraph : IRelateGraphStore
 {
     const string TypeName = "relate.graph";
     const string DefaultKey = "default";
+
+    /// <summary>Executes a read-only parameterized Cypher 25 query with a bounded timeout and row limit.</summary>
+    [ReadOnlyCall, Interleaves]
+    Task<RelateQueryResult> QueryRead(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        int maxRows = 1000,
+        CancellationToken ct = default);
+
+    /// <summary>Executes a write-gated parameterized Cypher 25 mutation with a bounded timeout.</summary>
+    Task<RelateQueryResult> Mutate(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default);
 }

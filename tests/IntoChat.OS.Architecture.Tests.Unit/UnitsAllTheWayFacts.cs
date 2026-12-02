@@ -12,14 +12,9 @@ public sealed partial class UnitsAllTheWayFacts
     // Roslyn is the Roslyn module's product (workspace queries and edits for developer tooling); it never compiles a unit.
     private const string RoslynModule = "IntoChat.OS.Modules.Roslyn";
 
-    // The only production code that holds the SynapseCompiler: the Creator's Builder (check_unit), the Apps module's authoring helpers
-    // that run the same analyzers, the build flow that verifies a unit before it installs, and Ino's synapse studio tool. The sandbox worker never compiles.
+    // The only production code that holds the SynapseCompiler: AppPackageCompiler compiles and validates behavior units. The sandbox worker never compiles.
     private static readonly string[] CompilerCallers =
     [
-        "Creator/Creator.cs",
-        "Flows/BuildFlow.cs",
-        "Studio/SynapseStudioNeuron.cs",
-        "Units/BuilderTools.cs",
         "Packages/AppPackageCompiler.cs",
     ];
 

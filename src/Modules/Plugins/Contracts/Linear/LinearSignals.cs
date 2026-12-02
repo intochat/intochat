@@ -1,24 +1,62 @@
 namespace IntoChat.OS.Modules.Linear.Signals;
 
-// Action is create, update or remove (Linear's webhook actions; polling reports create or update). SubjectKey is
-// "linear:{organization}:issue:{id}", the same across hops so a consumer dedupes on it with Version.
-[DigitalBrain.Signal("linear.issue-changed")]
-public sealed record LinearIssueChanged(
+/// <summary>Published when a Linear issue is created (via webhook, sync, or <see cref="ILinearTeam.CreateIssue"/>).</summary>
+[DigitalBrain.Signal("linear.issue.created")]
+public sealed record LinearIssueCreated(
     string IssueId,
     string Identifier,
-    string Action,
-    string Version,
-    string SubjectKey,
-    string Title = "",
+    string Title,
     string Url = "",
-    string? State = null,
+    string Status = "Todo",
+    int Priority = 0,
     string? Assignee = null,
     string? Team = null,
+    string? Project = null,
+    string? Milestone = null,
+    string[]? Labels = null,
     string[]? Blocks = null,
-    string[]? BlockedBy = null) : DigitalBrain.Signal;
+    string[]? BlockedBy = null,
+    string SubjectKey = "",
+    string Version = "") : DigitalBrain.Signal;
+
+/// <summary>Published when a Linear issue transitions between workflow states.</summary>
+[DigitalBrain.Signal("linear.issue.transitioned")]
+public sealed record LinearIssueTransitioned(
+    string IssueId,
+    string Identifier,
+    string FromStatus,
+    string ToStatus,
+    string Title = "",
+    string Url = "",
+    string? Assignee = null,
+    string? Team = null,
+    string? Project = null,
+    string? Milestone = null,
+    string SubjectKey = "",
+    string Version = "") : DigitalBrain.Signal;
+
+/// <summary>Published when a Linear issue's specification, assignment, priority, relations, or removal changes.</summary>
+[DigitalBrain.Signal("linear.issue.updated")]
+public sealed record LinearIssueUpdated(
+    string IssueId,
+    string Identifier,
+    string Title = "",
+    string Url = "",
+    string? Status = null,
+    int Priority = 0,
+    string? Assignee = null,
+    string? Team = null,
+    string? Project = null,
+    string? Milestone = null,
+    string[]? Labels = null,
+    string[]? Blocks = null,
+    string[]? BlockedBy = null,
+    bool Removed = false,
+    string SubjectKey = "",
+    string Version = "") : DigitalBrain.Signal;
 
 // The comment text is untrusted workspace content and is not carried; Author is the commenter's display name.
-[DigitalBrain.Signal("linear.comment-added")]
+[DigitalBrain.Signal("linear.comment.added")]
 public sealed record LinearCommentAdded(
     string CommentId,
     string IssueId,

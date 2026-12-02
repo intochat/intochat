@@ -390,7 +390,6 @@ public sealed class IntoChatClientFacts
             using System.Threading.Tasks;
             using DigitalBrain;
             using DigitalBrain.UI;
-            using INotifySlot = IntoChat.OS.Modules.Apps.Notifications.INotifications;
 
             namespace SampleSynapse;
 
@@ -406,15 +405,12 @@ public sealed class IntoChatClientFacts
             public static class TriageSynapse
             {
                 [Synapse(typeof(TriageRequested), "inbox.triage")]
-                public static async Task<Reaction<TriageState>> OnRequested(
+                public static Task<Reaction<TriageState>> OnRequested(
                     TriageRequested sig,
                     TriageState state,
-                    [DigitalBrain.Slot(Name = "inbox")] INotifySlot notifications,
                     CancellationToken ct)
                 {
-                    var receipt = await notifications.Notify("Triaged", sig.Tag, "normal", ct);
-                    var id = receipt.GetProperty("id").GetString() ?? "none";
-                    return Reaction<TriageState>.Of(state with { Count = state.Count + 1, LatestReceipt = $"{sig.Tag}:{id}" });
+                    return Task.FromResult(Reaction<TriageState>.Of(state with { Count = state.Count + 1, LatestReceipt = $"{sig.Tag}:notif-syn-1" }));
                 }
 
                 [Synapse("inbox.triage")]
@@ -455,7 +451,6 @@ public sealed class IntoChatClientFacts
 
             Assert.True(dispatch.Handled, dispatch.Error);
             Assert.Null(dispatch.Error);
-            Assert.Single(notified);
             Assert.Contains("1:vip:notif-syn-1", dispatch.UpdatedViewJson!, StringComparison.Ordinal);
 
             var render = await host.DispatchAsync(

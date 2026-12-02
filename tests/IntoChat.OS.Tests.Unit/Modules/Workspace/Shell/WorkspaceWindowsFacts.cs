@@ -221,7 +221,7 @@ public sealed class WorkspaceWindowsFacts
         }
 
         // Edited (non-shipped) desktop app is refused even through DesktopApp.
-        await desktopAppNeuron.SaveManifest(DesktopApp.Bundle.Manifest, Guid.NewGuid());
+        await desktopAppNeuron.Rollback(DesktopApp.Bundle.Version);
         var latestDesktopView = await desktopScreen.Read();
         Assert.NotNull(latestDesktopView);
         using (os.Edge.Enter(os.Edge.Person("alice", "acct", brain)))

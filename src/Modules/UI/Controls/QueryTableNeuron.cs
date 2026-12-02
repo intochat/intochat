@@ -20,7 +20,6 @@ no row ids, so it refuses every SelectRow. Named QueryTable because a `dataTable
 queryTableView.
 */
 using DigitalBrain;
-using DigitalBrain.Components;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
@@ -34,9 +33,6 @@ namespace IntoChat.OS.Modules.UI.Controls;
 [Neuron("control.queryTable"), Publishes(typeof(TableChanged)), Publishes(typeof(RowSelected))]
 public sealed partial class QueryTableNeuron : ControlNeuron<QueryTableState, QueryTableProps>, IQueryTableControl
 {
-    [Slot(Required = false)]
-    private partial SlotCollection<ITableSource> TableSources { get; }
-
     // The page read for the current query: the only rows the table holds, in memory and never saved.
     private Shown? _shown;
 
@@ -98,14 +94,14 @@ public sealed partial class QueryTableNeuron : ControlNeuron<QueryTableState, Qu
         if (props.Rows is not null) { return new Shown(columnIds, [], 0, null); }
         // Only a table source of this brain is called: an address naming anything else is drawn as the error line, never called.
         var source = props.SourceAddress ?? "";
-        if (!NeuronId.TryParse(source, out var address) || !TableSources.Exists(address))
+        if (!NeuronId.TryParse(source, out var address) || !Implements<ITableSource>(address))
         {
             Log.NotASource(GetLogger(), source, Id.ToString());
             return new Shown(columnIds, [], 0, "The table's source is not a table source.");
         }
         try
         {
-            var page = await TableSources[address].Query(new TableQuery(query.Filter, query.SortBy, query.Descending, query.Page, QueryTableState.PageSize)).ConfigureAwait(true);
+            var page = await Brain.Get<ITableSource>(address).Query(new TableQuery(query.Filter, query.SortBy, query.Descending, query.Page, QueryTableState.PageSize)).ConfigureAwait(true);
             IReadOnlyList<IReadOnlyList<string>> rows = [.. page.Rows.Select(row => (IReadOnlyList<string>)[.. columnIds.Select(id => row.TryGetValue(id, out var value) ? value : "")])];
             return new Shown(columnIds, rows, page.Total, null);
         }

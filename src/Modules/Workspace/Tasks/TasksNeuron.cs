@@ -138,11 +138,6 @@ internal sealed class TasksNeuron : Neuron<TasksNeuronState>, ITasks
 
         var boundFlowId = current.FlowId;
         var planId = current.ConfirmationPlanId;
-        if (Context.Caller?.Via is { } via && string.Equals(via.Type, Flows.TaskWorkerFlow.Alias, StringComparison.Ordinal))
-        {
-            boundFlowId ??= via.ToString();
-            planId ??= $"task-ask:{via.Key}";
-        }
 
         var updated = current with
         {

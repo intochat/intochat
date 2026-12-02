@@ -15,6 +15,28 @@ public sealed record ConversationChanged(ConversationId Id, long Revision) : Sig
     public string? LatestLine { get; init; }
 }
 
+[Signal("conversation.user-message-posted")]
+public sealed record UserMessagePosted(
+    ConversationId Id,
+    EntryId EntryId,
+    string Text,
+    string AuthorAccount,
+    ThreadTrustPosture TrustPosture,
+    long Revision,
+    AttachmentRef[]? Attachments = null,
+    string? ClientMessageId = null,
+    string? TargetAgentHandle = null) : Signal;
+
+[Signal("conversation.assistant-reply-posted")]
+public sealed record AssistantReplyPosted(
+    ConversationId Id,
+    EntryId EntryId,
+    string ReplyId,
+    string AgentHandle,
+    string Text,
+    long Revision,
+    UiCardPayload[]? Cards = null) : Signal;
+
 [Signal("conversation.text-delta"), EphemeralSignal]
 public sealed record TextDelta(ConversationId Id, EntryId Entry, string Delta) : Signal
 {
@@ -28,3 +50,19 @@ public sealed record ReplyRequested(
     string Text,
     string RunId,
     string AgentId) : Signal;
+
+[Signal("conversation.direct-reply-requested")]
+public sealed record DirectAssistantReplyRequested(
+    ConversationId Id,
+    EntryId EntryId,
+    string Text,
+    string? SystemContext = null,
+    string? ModelId = null,
+    string? ConversationKey = null) : Signal;
+
+[Signal("conversation.experience-routed")]
+public sealed record ExperienceRequestRouted(
+    ConversationId Id,
+    EntryId EntryId,
+    string ExperienceId,
+    string Text) : Signal;

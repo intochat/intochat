@@ -11,7 +11,7 @@ namespace IntoChat.OS.Modules.AI;
 // questions to hosted TypeSafe (if configured) or the brain's local System 2 chat model,
 // and feeds high-confidence escalations back into VENN so recurring decisions self-accelerate.
 [Neuron("ai.systemone")]
-internal sealed partial class SystemOneNeuron(
+internal sealed class SystemOneNeuron(
     HttpSystemOne? client = null,
     IModelInference? inference = null) : DigitalBrain.Neurons.Neuron, ISystemOne
 {
@@ -19,8 +19,7 @@ internal sealed partial class SystemOneNeuron(
     private const double LearnConfidenceThreshold = 0.6;
     internal const string VennModelName = "venn-local";
 
-    [DigitalBrain.Slot(Key = "default")]
-    private partial IVennSystemOne Venn { get; }
+    private IVennSystemOne Venn => Brain.Get<IVennSystemOne>(IVennSystemOne.DefaultKey(Id.Brain));
 
     public async Task<SystemOneResult> Ask(SystemOneRequest request, CancellationToken ct = default)
     {

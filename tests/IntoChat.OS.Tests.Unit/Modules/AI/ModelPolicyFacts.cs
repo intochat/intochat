@@ -235,7 +235,7 @@ public sealed partial class ModelPolicyFacts
         var literalHits = new List<string>();
         foreach (var path in ownedDirectories)
         {
-            var files = File.Exists(path) ? [path] : Directory.GetFiles(path, "*.cs", SearchOption.AllDirectories);
+            var files = File.Exists(path) ? [path] : Directory.Exists(path) ? Directory.GetFiles(path, "*.cs", SearchOption.AllDirectories) : [];
             foreach (var file in files)
             {
                 if (File.ReadLines(file).Any(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)

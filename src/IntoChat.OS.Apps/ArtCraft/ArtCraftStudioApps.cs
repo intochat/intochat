@@ -12,6 +12,7 @@ interactive WASM Web UI page (wasm-ui).
 */
 using System.Text.Json.Serialization;
 using DigitalBrain;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -117,16 +118,22 @@ internal static class ArtCraftConsoleLog
     internal static readonly ILogger Instance = IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(ArtCraftStudioAppOpen));
 }
 
-public abstract partial class ArtCraftStudioAppCore<TState>(string appId, ILogger? logger = null) : AggregateScreen<TState>
+public abstract class ArtCraftStudioAppCore<TState>(string appId, ILogger? logger = null) : AggregateScreen<TState>
     where TState : class, new()
 {
     private readonly ILogger _appLogger = logger ?? ArtCraftConsoleLog.Instance;
 
-    [Slot(Key = IArtCraftStudio.StudioKey, Required = false)] private partial IArtCraftStudio? Studio { get; }
-    [Slot(Key = "apps/artcraft-engine", Required = false)] private partial IArtCraftEngine? Engine { get; }
-    [Slot(Required = false)] private partial IUserSettings? UserSettings { get; }
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
+
+    private IArtCraftStudio? Studio => OptionalNeuron<IArtCraftStudio>(IArtCraftStudio.StudioKey);
+    private IArtCraftEngine? Engine => OptionalNeuron<IArtCraftEngine>("apps/artcraft-engine");
+    private IUserSettings? UserSettings => OptionalNeuron<IUserSettings>("settings");
     // The brain's workspace files: the document a studio opens is a workspace file when there is one.
-    [Slot(Key = WorkspaceFilesDefaults.Key, Required = false)] private partial IWorkspaceFiles? WorkspaceFiles { get; }
+    private IWorkspaceFiles? WorkspaceFiles => OptionalNeuron<IWorkspaceFiles>(WorkspaceFilesDefaults.Key);
 
     private ILogger AppLogger => _appLogger;
 

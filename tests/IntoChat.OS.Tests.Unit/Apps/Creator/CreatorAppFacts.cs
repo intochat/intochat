@@ -1,6 +1,5 @@
 using System.Text.Json;
 using DigitalBrain;
-using DigitalBrain.Flows;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
@@ -10,7 +9,6 @@ using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.UI;
 
@@ -125,22 +123,6 @@ public sealed class CreatorAppFacts
         var scene = Assert.Single(Nodes(creator.App.Render()).OfType<BrainSceneNode>());
         Assert.Equal(("creator.select", "{}"), (scene.Select!.Signal, scene.Select.Args!.Value.GetRawText()));
         Assert.Equal(scene.Select, Assert.Single(Nodes(creator.App.Render()).OfType<Button>(), b => b.Key == "clear-selection").Command);
-    }
-
-    [Fact]
-    public async Task TheDraftAppearsAsAGhostAfterAuthor()
-    {
-        await using var os = FakeOs();
-        FakeFlows.Views = [Build("weather", ["author"]), Build("early", [])];
-        var creator = await os.Install<CreatorApp>();
-
-        await creator.Request("open", new CreatorOpen());
-
-        var scene = Assert.Single(Nodes(creator.App.Render()).OfType<BrainSceneNode>());
-        var ghost = Assert.Single(scene.Nodes, n => n.Kind == BrainGraph.Draft);
-        Assert.Equal(BrainGraph.DraftId("weather"), ghost.Id);
-        Assert.Contains(scene.Nodes, n => n.Id == Unit && n.Kind == BrainGraph.Unit);
-        Assert.Equal("creator.select", scene.Nodes.Single(n => n.Id == Unit).Select!.Command!.Signal);
     }
 
     [Fact]
@@ -354,10 +336,6 @@ public sealed class CreatorAppFacts
     private static TraceEntry Entry(string publisher, long sequence, string? cause, string signal = "test.hop", string payload = "{}")
         => new(publisher, sequence, signal, T0.AddMilliseconds(sequence * 10), "t1", cause, payload);
 
-    private static FlowView Build(string alias, string[] done)
-        => new($"local/flow.build/{alias}", BuildFlow.Alias, $"Build {alias}", "owner", $"trace-{alias}", FlowStatus.Running,
-            ["author", "draft", "verify", "deploy", "install"], done, "draft", null, null, null, 0.2, [], [], null, T0, null, null, Subject: done.Length > 0 ? alias : null);
-
     // #698: answering a gated promotion is the owner's act in person. The inspector's Approve/Reject buttons are commands to Creator
     // itself (its own call, and Creator is an owner surface), so the owner's press reaches the confirmations inbox present. A member,
     // a delegated caller or a reaction pressing them is refused by the inbox; the question stays open and Creator says so.
@@ -410,7 +388,6 @@ public sealed class CreatorAppFacts
 
     private static void Register(TestOS os)
     {
-        os.Register<FakeFlows>();
         os.Register<FakeApprovals>();
         os.Register<FakeSynapses>();
         os.Register<FakeReads>();
@@ -422,8 +399,6 @@ public sealed class CreatorAppFacts
 
     private static TestOS FakeOs()
     {
-        FakeFlows.Started.Clear();
-        FakeFlows.Views = [];
         FakeSynapses.Files = [];
         FakeSynapses.SidecarFiles = [];
         FakeSynapses.Deployed.Clear();
@@ -454,24 +429,6 @@ public sealed class CreatorAppFacts
         Node or View => value.GetType().GetProperties().Where(p => p.GetIndexParameters().Length == 0).SelectMany(p => Strings(p.GetValue(value))),
         _ => [],
     };
-
-    [Neuron("flows")]
-    private sealed class FakeFlows : Neuron, IFlows
-    {
-        public static List<(string Type, string Title, string InnerJson)> Started { get; } = [];
-        public static FlowView[] Views { get; set; } = [];
-
-        public Task<FlowView[]> List(FlowQuery query, CancellationToken ct = default) => Task.FromResult(Views);
-        public Task<FlowView?> Read(string flowId, CancellationToken ct = default) => Task.FromResult(Views.FirstOrDefault(v => v.FlowId == flowId));
-        public Task<string> Start(string type, string title, string? parentFlowId, string innerJson, CancellationToken ct = default, string? flowId = null)
-        {
-            Started.Add((type, title, innerJson));
-            return Task.FromResult($"local/{type}/{Started.Count}");
-        }
-        public Task Resume(string flowId, string step, WaitOutcome outcome, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Cancel(string flowId, string reason, CancellationToken ct = default) => Task.CompletedTask;
-        public Task Relate(string flowId, FlowRelation relation, CancellationToken ct = default) => Task.CompletedTask;
-    }
 
     [Neuron("approvals")]
     private sealed class FakeApprovals : Neuron, IApprovals

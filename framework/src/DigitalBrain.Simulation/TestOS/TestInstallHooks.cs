@@ -32,14 +32,5 @@ internal sealed class TestInstallHooks(TestOS os) : IInstallHooks
 
     public Task UnregisterSchedules(NeuronId state, CancellationToken ct) => Time(state.Brain).Unregister(state.Type, ct);
 
-    // A binding is the name of a capability fake bound for the slot's contract.
-    public Task<string?> ValidateBinding(NeuronId state, SlotDescriptor slot, string binding, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(slot);
-        return os.Capabilities.Find(slot.Contract, binding) is not null
-            ? Task.FromResult<string?>(null)
-            : TestConnections.Problem(os.Options.Services, state, slot, binding, ct);
-    }
-
     private ITime Time(BrainId brain) => os.Get<ITime>(new NeuronId(brain, TimeType, "default"));
 }

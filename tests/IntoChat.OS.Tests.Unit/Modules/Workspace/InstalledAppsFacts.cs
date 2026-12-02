@@ -162,7 +162,7 @@ public sealed class InstalledAppsFacts
         Assert.DoesNotContain(tiles, t => t.Id == "desktop");
         Assert.DoesNotContain(tiles, t => t.Id == "bg-sync");
 
-        // Compiled apps include standalone bundle ("files"), [Screen] + Bundle ("photocraft", "ino"), and bundle-less [Screen] ("customer-researcher")
+        // Compiled apps include standalone bundle ("files") and [Screen] + Bundle ("photocraft", "ino")
         var files = Assert.Single(tiles, t => t.Id == "files");
         Assert.Equal("Files", files.Title);
         Assert.Equal("Workspace", files.Category);
@@ -176,11 +176,6 @@ public sealed class InstalledAppsFacts
         Assert.Null(photo.Dock);
         Assert.Equal(AppLaunch.Maximized, photo.Launch);
         Assert.Equal("compiled", photo.Kind);
-
-        var researcher = Assert.Single(tiles, t => t.Id == "customer-researcher");
-        Assert.Equal("Customer Researcher", researcher.Title);
-        Assert.Equal("Workspace", researcher.Category);
-        Assert.Equal("compiled", researcher.Kind);
 
         // Runtime app appears once with Kind == "runtime"
         var notes = Assert.Single(tiles, t => t.Id == "notes");

@@ -278,12 +278,7 @@ public sealed class SkillImportFacts
         os.Register<RecordingConversation>();
         os.Register<ChatThreadNeuron>();
         os.Register<IntoChat.OS.Modules.Flutter.Conversations.ThreadDirectoryNeuron>();
-        os.Register<IntoChat.OS.Apps.Ino.InoApp>()
-            .Register<IntoChat.OS.Apps.Ino.InoMessengerStore>()
-            .Register<IntoChat.OS.Apps.Ino.InoModelRuntime>()
-            .Register<IntoChat.OS.Apps.Ino.InoSpecialistsSquads>()
-            .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
-            .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
+        os.Register<IntoChat.OS.Apps.Ino.InoApp>();
 
         using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
 
@@ -346,12 +341,7 @@ public sealed class SkillImportFacts
         os.Register<RecordingConversation>();
         os.Register<ChatThreadNeuron>();
         os.Register<IntoChat.OS.Modules.Flutter.Conversations.ThreadDirectoryNeuron>();
-        os.Register<IntoChat.OS.Apps.Ino.InoApp>()
-            .Register<IntoChat.OS.Apps.Ino.InoMessengerStore>()
-            .Register<IntoChat.OS.Apps.Ino.InoModelRuntime>()
-            .Register<IntoChat.OS.Apps.Ino.InoSpecialistsSquads>()
-            .Register<IntoChat.OS.Apps.Ino.InoPrPreviewDrawer>()
-            .Register<IntoChat.OS.Apps.Ino.InoWorkspaceTools>();
+        os.Register<IntoChat.OS.Apps.Ino.InoApp>();
 
         using var person = os.Edge.Enter(DigitalBrain.Testing.TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
 

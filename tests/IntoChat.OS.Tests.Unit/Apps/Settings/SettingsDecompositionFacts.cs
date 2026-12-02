@@ -50,14 +50,9 @@ public sealed class SettingsDecompositionFacts
         Assert.Null(appsAssembly.GetType("IntoChat.OS.Apps.Settings.SettingsHostServices"));
         Assert.Null(typeof(SettingsApp).GetMethod("RefreshSectionProjectionAsync", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public));
 
-        // 2. SettingsApp and each bounded sub-screen have <= 5 [Slot]s and zero mutable cached domain fields.
+        // 2. SettingsApp and each bounded sub-screen have zero mutable cached domain fields.
         foreach (var screenType in AllSettingsScreens)
         {
-            var slotCount = screenType
-                .GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
-                .Count(p => p.IsDefined(typeof(SlotAttribute), inherit: false));
-            Assert.True(slotCount <= 5, $"{screenType.Name} declares {slotCount} [Slot]s (max 5).");
-
             var mutableFields = screenType
                 .GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
                 .Where(f => !f.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false) && !f.IsInitOnly)

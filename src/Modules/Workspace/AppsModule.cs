@@ -13,7 +13,6 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.Apps.Routing;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.AspNetCore.Builder;
@@ -57,8 +56,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IHostedAppTypes, CatalogHostedAppTypes>();
         services.TryAddSingleton<FeatureLoader>();
         services.TryAddSingleton<AppPackageCompiler>();
-        services.TryAddSingleton<Flows.CodeOrchestrationCompiler>();
-        services.TryAddSingleton<Flows.ICodeOrchestrationModel, Flows.ModelInferenceCodeOrchestrationModel>();
         services.TryAddSingleton<SlotResolver>();
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
@@ -71,8 +68,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IFriendCheck>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
         services.TryAddSingleton<IFriendPeerDirectory>(static sp => sp.GetRequiredService<FriendsFriendCheck>());
 
-        services.AddEngineering();
-        services.TryAddSingleton<ICodeOrchestrationAstSanitizer>(UnavailableCodeOrchestrationAstSanitizer.Instance);
         services.AddHostedService<AppMenuHost>();
         services.AddNeuronProxies();
         StorageContentHosting.AddServices(services);

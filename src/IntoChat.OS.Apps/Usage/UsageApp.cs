@@ -77,9 +77,9 @@ public sealed record UsageAppState(
 }
 
 [Neuron("app.usage"), Screen("app.usage", Title = "Usage", Icon = "wallet", Category = "System")]
-public sealed partial class UsageApp : AggregateScreen<UsageAppState>
+public sealed class UsageApp : AggregateScreen<UsageAppState>
 {
-    [Slot(Key = "compute", Required = false)] private partial ICompute? Compute { get; }
+    private ICompute? Compute => Context.ClassOf("ui.compute") is not null ? Brain.Get<ICompute>("compute") : null;
     public static AppBundle Bundle => AppBundle.FromScreen<UsageApp>(
         "usage",
         "1.0.0",

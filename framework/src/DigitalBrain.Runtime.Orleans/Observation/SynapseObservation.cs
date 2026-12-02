@@ -52,8 +52,7 @@ public static class SynapseObservation
             var subscriber = subs.Subscriber.ToString();
             foreach (var entry in subs.Entries)
             {
-                if (entry.IsBrainWide || entry.Source is null) { continue; }
-                var source = entry.Source.Value.ToString();
+                var source = entry.IsBrainWide || entry.Source is null ? "*" : entry.Source.Value.ToString();
                 foreach (var alias in entry.Aliases)
                 {
                     if (alias.Length > 0) { rows.Add(new ObservedWire(source, subscriber, alias)); }

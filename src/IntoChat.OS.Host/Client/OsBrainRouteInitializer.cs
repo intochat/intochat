@@ -24,7 +24,7 @@ internal sealed class OsBrainRouteInitializer(
         var scope = BrainScope.Create(accountId, brainId).Id;
         var creating = _created.GetOrAdd(scope, _ => new Lazy<Task>(() =>
         {
-            var brain = brains.Get<IBrain>(IBrain.Key(scope));
+            var brain = brains.Get<DigitalBrain.Brains.IBrain>(DigitalBrain.Brains.IBrain.Key(scope));
             return residencyRegistry is not null && residencyRegistry.TryGetEphemeral(scope, out var ephemeral)
                 ? brain.CreateEphemeral(new Owner(accountId), ephemeral)
                 : brain.Create(new Owner(accountId));

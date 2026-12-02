@@ -314,10 +314,10 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
         string[] contracts =
         [
             typeof(IStudio).FullName!,
-            typeof(IFlows).FullName!,
+            typeof(IntoChat.OS.Modules.AI.Memory.IMemory).FullName!,
             typeof(ISynapseStudio).FullName!,
             typeof(IUserSettings).FullName!,
-            typeof(IRuns).FullName!,
+            typeof(IntoChat.OS.Modules.Apps.Tasks.ITasks).FullName!,
             typeof(IFocus).FullName!,
             typeof(IFiles).FullName!,
         ];

@@ -145,38 +145,14 @@ public sealed record AppManifest(
         var operations = manifest.Operations
             .Select(static op => new AppOperation(op.Name, op.Description))
             .ToArray();
-        var capabilities = new List<string>();
-        var connectors = new List<string>();
-        var slots = new AppSlot[manifest.Slots.Length];
-        for (var i = 0; i < manifest.Slots.Length; i++)
-        {
-            var slot = manifest.Slots[i];
-            if (slot.Contract.GetCustomAttribute<CapabilityAttribute>(inherit: false) is { } capability)
-            {
-                var capabilityId = capability.Id.ToString();
-                slots[i] = new AppSlot(slot.Name, Connector: "", Capability: capabilityId, Required: slot.Required);
-                if (slot.Required && !capabilities.Contains(capabilityId, StringComparer.Ordinal)) { capabilities.Add(capabilityId); }
-            }
-            else
-            {
-                var connector = ContractIdOf(slot.Contract);
-                slots[i] = new AppSlot(slot.Name, Connector: connector, Required: slot.Required);
-                if (slot.Required && !connectors.Contains(connector, StringComparer.Ordinal)) { connectors.Add(connector); }
-            }
-        }
-        var requires = capabilities.Count > 0 || connectors.Count > 0
-            ? new AppRequirements(
-                Connectors: connectors.Count > 0 ? [.. connectors] : null,
-                Capabilities: capabilities.Count > 0 ? [.. capabilities] : null)
-            : null;
         return new AppManifest(
             Title: title,
             Description: description,
             Operations: operations,
             Settings: [],
-            Slots: slots,
+            Slots: [],
             Icon: manifest.Face?.Icon,
-            Requires: requires,
+            Requires: null,
             Dock: manifest.Face?.Dock,
             Category: manifest.Face?.Category,
             Launch: manifest.Face?.Maximized == true ? AppLaunch.Maximized : AppLaunch.Windowed);
@@ -200,11 +176,6 @@ public sealed record AppManifest(
             Category: category,
             Agent: agent).Validated();
     }
-
-    private static string ContractIdOf(Type contract)
-        => contract.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type
-            ?? contract.GetCustomAttribute<NeuronAliasAttribute>(inherit: false)?.Alias
-            ?? contract.Name;
 
     // The dock renders only what the app can answer: every entry names a declared operation with one of the four kinds.
     public AppManifest Validated()

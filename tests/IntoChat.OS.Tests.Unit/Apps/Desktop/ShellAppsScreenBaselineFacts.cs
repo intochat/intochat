@@ -8,7 +8,6 @@ using DigitalBrain.Screens;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.ArtCraft;
-using IntoChat.OS.Apps.Calculator;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Desktop;
@@ -34,7 +33,6 @@ public sealed class ShellAppsScreenBaselineFacts
     public static readonly IReadOnlyList<Type> Standalone14Apps =
     [
         typeof(IntoChat.Aspire.Screens.AspireApp),
-        typeof(CalculatorApp),
         typeof(CreatorApp),
         typeof(DataStudioApp),
         typeof(DesktopApp),
@@ -47,8 +45,7 @@ public sealed class ShellAppsScreenBaselineFacts
         typeof(PhotoCraftApp),
         typeof(SettingsApp),
         typeof(TasksApp),
-        typeof(UsageApp),
-        typeof(IntoChat.OS.Apps.Widgetbook.WidgetbookApp)
+        typeof(UsageApp)
     ];
 
     public static readonly IReadOnlyList<Type> ArtCraftStudio15Apps =
@@ -94,13 +91,13 @@ public sealed class ShellAppsScreenBaselineFacts
     public void All29ShellApps_DiscoveredAndMatchExpectedInventory()
     {
         // The shell apps assembly plus the components whose Screens left it (the Aspire app).
-        var concreteScreens = typeof(CalculatorApp).Assembly.GetTypes()
+        var concreteScreens = typeof(DesktopApp).Assembly.GetTypes()
             .Concat(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.GetTypes())
             .Where(t => t is { IsClass: true, IsAbstract: false } && IsScreenType(t))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(39, concreteScreens.Count);
+        Assert.Equal(36, concreteScreens.Count);
         foreach (var expected in All29ShellApps)
         {
             Assert.Contains(expected, concreteScreens);
@@ -165,7 +162,7 @@ public sealed class ShellAppsScreenBaselineFacts
             os.Register<TestViewportNeuron>();
             os.Register<TestWorkspaceNeuron>();
             os.RegisterCatalog();
-            os.Register(typeof(CalculatorApp).Assembly);
+            os.Register(typeof(DesktopApp).Assembly);
             // The shell apps mount the control neurons of the UI module.
             os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
             os.Register(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly);
@@ -255,20 +252,20 @@ public sealed class ShellAppsScreenBaselineFacts
         await os.Idle();
         Assert.Equal(initialLayout, desktop.App.State.LayoutMode);
 
-        // 3. Open verb - opens calculator and creator
-        await desktop.Request("open", new DesktopOpen("calculator"));
+        // 3. Open verb - opens usage and creator
+        await desktop.Request("open", new DesktopOpen("usage"));
         await os.Idle();
-        Assert.Contains(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id == "calculator"));
+        Assert.Contains(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id == "usage"));
 
         await desktop.Request("open", new DesktopOpen("creator", "3d"));
         await os.Idle();
         Assert.Contains(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id == "creator"));
 
         // 4. Focus verb
-        var calcWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "calculator"));
+        var calcWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "usage"));
         await desktop.Request("focus", new DesktopFocus(calcWin.Id));
         await os.Idle();
-        Assert.Equal("calculator", desktop.App.State.FocusedViewId);
+        Assert.Equal("usage", desktop.App.State.FocusedViewId);
 
         // 5. NewTab verb
         await desktop.Request("newtab", new DesktopNewTab(calcWin.Id));
@@ -327,9 +324,9 @@ public sealed class ShellAppsScreenBaselineFacts
         Assert.DoesNotContain(desktop.App.State.Windows, w => w.Id == winToClose.Id);
 
         // 12. Close-App verb
-        await desktop.Request("close-app", new DesktopCloseApp("calculator"));
+        await desktop.Request("close-app", new DesktopCloseApp("usage"));
         await os.Idle();
-        Assert.DoesNotContain(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id.StartsWith("calculator", StringComparison.OrdinalIgnoreCase)));
+        Assert.DoesNotContain(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id.StartsWith("usage", StringComparison.OrdinalIgnoreCase)));
     }
 
     [Fact]
@@ -345,23 +342,23 @@ public sealed class ShellAppsScreenBaselineFacts
 
         var desktop = await os.Install<DesktopApp>();
 
-        // Open calculator window
-        await desktop.Request("open", new DesktopOpen("calculator"));
+        // Open usage window
+        await desktop.Request("open", new DesktopOpen("usage"));
         await os.Idle();
 
-        var calcWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "calculator"));
+        var calcWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "usage"));
         var winId = calcWin.Id;
         var vpId = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId("local"), DesktopApp.AppName).ChildNeuron(UIVocabulary.ViewportType, $"window/{winId}");
 
         // Manually assign a non-null target to the viewport of window winId
         var viewport = os.Get<IViewport>(vpId);
         var initialVpState = await viewport.Read();
-        var sampleRef = new WorkspaceViewRef("calculator-view", "apps/calculator", "full", "");
+        var sampleRef = new WorkspaceViewRef("usage-view", "apps/usage", "full", "");
         await viewport.Set(sampleRef, initialVpState.Revision);
 
         var vpAfterSet = await viewport.Read();
         Assert.NotNull(vpAfterSet.Target);
-        Assert.Equal("calculator-view", vpAfterSet.Target.Id);
+        Assert.Equal("usage-view", vpAfterSet.Target.Id);
 
         // Close window winId via desktop "close"
         await desktop.Request("close", new DesktopClose(winId));

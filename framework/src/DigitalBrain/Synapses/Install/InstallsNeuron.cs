@@ -78,10 +78,11 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         return (await Check(request, ct).ConfigureAwait(true)).Problem;
     }
 
-    // Why the request would be refused (unknown alias, an unbound slot, a binding the host rejects), or null; with the needs sentence.
+    // Why the request would be refused (unknown alias), or null; with the needs sentence.
     private async Task<(string Sentence, string? Problem, SynapseCatalog? Source)> Check(InstallRequest request, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(hooks);
         var alias = request.Alias;
         using var handle = units is not null
             ? (await units.Resolve(Id.Brain, alias, UnitView.Proposed, ct).ConfigureAwait(true)
@@ -94,21 +95,6 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         }
 
         var sentence = source.NeedsOf(alias).Sentence();
-        var bindings = request.Bindings ?? new Dictionary<string, string>();
-        if (source.NeedsOf(alias).Slots.FirstOrDefault(slot => !bindings.ContainsKey(slot.Name)) is { } unbound)
-        {
-            return (sentence, $"slot '{unbound.Name}' has no binding", source);
-        }
-
-        ArgumentNullException.ThrowIfNull(hooks);
-        foreach (var slot in source.For(alias).SelectMany(d => d.Slots).DistinctBy(s => (s.Name, s.Contract)))
-        {
-            if (await hooks.ValidateBinding(StateOf(alias), slot, bindings[slot.Name], ct).ConfigureAwait(true) is { } problem)
-            {
-                return (sentence, problem, source);
-            }
-        }
-
         return (sentence, null, source);
     }
 

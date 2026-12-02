@@ -377,26 +377,6 @@
             "description": "OK"
           }
         }
-      },
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
       }
     },
     "/brains/{brainId}/apps/connect": {
@@ -628,38 +608,6 @@
         }
       }
     },
-    "/brains/{brainId}/apps/{name}/author": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/brains/{brainId}/apps/{name}/children/{path}": {
       "get": {
         "tags": [
@@ -757,38 +705,6 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/{name}/implement": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TextRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK"
@@ -4523,20 +4439,6 @@
             "type": "string"
           },
           "payloadJson": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "TextRequest": {
-        "required": [
-          "text"
-        ],
-        "type": "object",
-        "properties": {
-          "text": {
             "type": [
               "null",
               "string"

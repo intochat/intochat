@@ -24,7 +24,6 @@ using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Tests.Support.Fakes.AI;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Flows;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -93,8 +92,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
     public DeterministicChatClient Model { get; } = new(SyntheticSecretValue);
 
     public DeterministicSandboxBridge Sandbox { get; } = new();
-
-    public ConcurrentDictionary<string, EngineerRunSummary> EngineerRuns { get; } = new(StringComparer.Ordinal);
 
     public IServiceProvider Services => (_kernelApp ?? throw new InvalidOperationException("Kernel host is not started.")).Services;
 
@@ -212,7 +209,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             kernelBuilder.Host.UseOrleans(silo =>
             {
                 RegisterDeterministicOverrides(silo.Services, chatClient, Inference, Sandbox, voiceClients, secretSource, astSanitizer, _brainOwners);
-                silo.AddIncomingGrainCallFilter(new DeterministicEngineerRunsFilter(EngineerRuns));
             });
 
             _kernelApp = kernelBuilder.Build();
@@ -580,29 +576,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
                 _channel.Writer.TryComplete();
                 return ValueTask.CompletedTask;
             }
-        }
-    }
-
-    private sealed class DeterministicEngineerRunsFilter(ConcurrentDictionary<string, EngineerRunSummary> runs) : IIncomingGrainCallFilter
-    {
-        public Task Invoke(IIncomingGrainCallContext context)
-        {
-            if (context.Request.GetArgumentCount() > 0
-                && context.Request.GetArgument(0) is DigitalBrain.Invocation.RuntimeInvocation call
-                && string.Equals(call.Method, nameof(IEngineerRuns.InspectEngineerRun), StringComparison.Ordinal)
-                && call.Key.Contains("/engineer.runs/", StringComparison.Ordinal)
-                && call.Arguments.Length > 0
-                && call.Arguments[0].ValueKind == JsonValueKind.String)
-            {
-                var flowId = call.Arguments[0].GetString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(flowId) && runs.TryGetValue(flowId, out var summary))
-                {
-                    context.Result = DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(summary, typeof(EngineerRunSummary));
-                    return Task.CompletedTask;
-                }
-            }
-
-            return context.Invoke();
         }
     }
 }

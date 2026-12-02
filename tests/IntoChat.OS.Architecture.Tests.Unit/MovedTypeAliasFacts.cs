@@ -192,7 +192,6 @@ internal sealed record MovedTypes(string Old, string? Alias, bool Persisted)
         ("IntoChat.OS.Integrations.ConnectorOffer", typeof(DigitalBrain.Capabilities.Connections.Requests.ConnectorOffer), null, false),
         ("IntoChat.OS.Integrations.IConnectionRequests", typeof(DigitalBrain.Capabilities.Connections.Requests.IConnectionRequests), null, false),
         ("IntoChat.OS.Owner", typeof(DigitalBrain.Brains.Owner), null, false),
-        ("IntoChat.OS.Primitives.StepResultExtensions", typeof(DigitalBrain.Flows.StepResultExtensions), null, false),
         ("IntoChat.OS.Runtime.ConnectionContractAttribute", typeof(DigitalBrain.Contracts.ConnectionContractAttribute), null, false),
         ("IntoChat.OS.Runtime.PlainNeuronContracts", typeof(DigitalBrain.Contracts.PlainNeuronContracts), null, false),
         ("IntoChat.OS.ServiceUnavailableException", typeof(DigitalBrain.Errors.ServiceUnavailableException), "framework.service-unavailable", true),

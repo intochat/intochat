@@ -209,7 +209,7 @@ public sealed class BrainResidencyFacts
         var brainIdTyped = new BrainId(brainId);
         await os.Edge.AsKernel(brainIdTyped, async () =>
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
 
             await brain.CreateEphemeral(new Owner(brainId), BrainResidency.Ephemeral.Default);
 
@@ -425,7 +425,7 @@ public sealed class BrainResidencyFacts
         var brainIdTyped = new BrainId(brainId);
         await os.Edge.AsKernel(brainIdTyped, async () =>
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
             await brain.CreateEphemeral(new Owner(brainId), BrainResidency.Ephemeral.Default);
             return true;
         });
@@ -434,7 +434,7 @@ public sealed class BrainResidencyFacts
         var aliceCaller = os.Edge.Person("alice", "acct-guid-123", brainIdTyped);
         using (os.Edge.Enter(aliceCaller))
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
             // Cannot claim for someone else's principal even if matching own account or not.
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => brain.Claim("bob", "acct-guid-123"));
             // Cannot claim using own Account GUID as the principal id.
@@ -448,7 +448,7 @@ public sealed class BrainResidencyFacts
         // Kernel attempting to claim the already-persistent brain using the AccountId as ownerPrincipalId must be rejected.
         await os.Edge.AsKernel(brainIdTyped, async () =>
         {
-            var brain = os.Get<IBrain>(new NeuronId(brainIdTyped, IBrain.Type, "main"));
+            var brain = os.Get<DigitalBrain.Brains.IBrain>(new NeuronId(brainIdTyped, DigitalBrain.Brains.IBrain.Type, "main"));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => brain.Claim("acct-guid-123", "acct-guid-123"));
             return true;
         });

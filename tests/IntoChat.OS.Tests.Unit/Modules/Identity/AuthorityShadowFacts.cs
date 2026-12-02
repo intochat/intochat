@@ -100,8 +100,6 @@ public sealed class AuthorityShadowFacts
             ["agent for the owner via app.ino"] = TestCallers.Hop(Stood(edge.Agent(Ada, Brain), Membership(Ada, MemberRole.Owner)), At("app.ino"), typeof(InoApp)),
             ["app for the owner"] = Stood(edge.App("app.notes", Ada, Brain), Membership(Ada, MemberRole.Owner)),
             ["foreign person"] = Stood(edge.Person(Eve.Principal, Eve.Account, Brain), null),
-            ["delegated engineer flow"] = edge.OnBehalfOf(Ada, Brain, typeof(EngineerFlow), via: At(EngineerFlow.Alias, "run-1")),
-            ["delegated connected engineering"] = edge.OnBehalfOf(Ada, Brain, typeof(LocalConnectedEngineeringExecutor), via: At("devices.link", "device-link")),
             ["delegated code block"] = edge.OnBehalfOf(Ada, Brain, typeof(CodeBlockDelegate), via: At("flow.code-orchestration", "block-1")),
             ["cli, owner's live session"] = Stood(edge.App(ShippedGrants.CliApp, Ada, Brain), Membership(Ada, MemberRole.Owner), presentEdgeApp: true),
             ["cli, member's session"] = Stood(edge.App(ShippedGrants.CliApp, Bob, Brain), Membership(Bob, MemberRole.Member), presentEdgeApp: true),
@@ -140,8 +138,6 @@ public sealed class AuthorityShadowFacts
         new("person-acts", "agent for the owner via app.ino", false, false, null),
         new("person-acts", "app for the owner", false, false, null),
         new("person-acts", "foreign person", false, false, null),
-        new("person-acts", "delegated engineer flow", false, false, null),
-        new("person-acts", "delegated connected engineering", false, false, null),
         new("person-acts", "delegated code block", false, false, null),
         new("person-acts", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("person-acts", "cli, member's session", false, false, null),
@@ -168,8 +164,6 @@ public sealed class AuthorityShadowFacts
         new("interrupt", "agent for the owner via app.ino", false, false, null),
         new("interrupt", "app for the owner", false, false, null),
         new("interrupt", "foreign person", false, false, null),
-        new("interrupt", "delegated engineer flow", false, false, null),
-        new("interrupt", "delegated connected engineering", false, false, null),
         new("interrupt", "delegated code block", false, false, null),
         new("interrupt", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("interrupt", "cli, member's session", false, false, null),
@@ -190,7 +184,6 @@ public sealed class AuthorityShadowFacts
         new("friend-relay", "member direct", false, false, null),
         new("friend-relay", "agent for the owner", false, false, null),
         new("friend-relay", "foreign person", false, false, null),
-        new("friend-relay", "delegated engineer flow", false, false, null),
         new("friend-relay", "owner relayed through the shared-with-me relay", true, false, StandingOnlyFromDecide),
         new("friend-relay", "remote verified owner through the relay", true, false, RemoteRelayUnproven),
         new("friend-relay", "owner via app.files then another brain's relay", false, false, null),
@@ -214,8 +207,6 @@ public sealed class AuthorityShadowFacts
         new("webhooks-tunnel", "agent for the owner via app.ino", false, false, null),
         new("webhooks-tunnel", "app for the owner", false, false, null),
         new("webhooks-tunnel", "foreign person", false, false, null),
-        new("webhooks-tunnel", "delegated engineer flow", false, false, null),
-        new("webhooks-tunnel", "delegated connected engineering", false, false, null),
         new("webhooks-tunnel", "delegated code block", false, false, null),
         new("webhooks-tunnel", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("webhooks-tunnel", "cli, member's session", false, false, null),
@@ -241,7 +232,6 @@ public sealed class AuthorityShadowFacts
         new("directory", "agent for the owner", false, false, null),
         new("directory", "app for the owner", false, false, null),
         new("directory", "foreign person", false, false, null),
-        new("directory", "delegated engineer flow", false, false, null),
         new("directory", "delegated code block", false, false, null),
         new("directory", "cli, owner's live session", false, true, CliIsAnOwnerSurface),
         new("directory", "cli, member's session", false, false, null),
@@ -309,8 +299,6 @@ public sealed class AuthorityShadowFacts
     // ---- Audits: the three OnBehalfOf sites and the cli ----
 
     [Theory]
-    [InlineData(typeof(EngineerFlow))]
-    [InlineData(typeof(LocalConnectedEngineeringExecutor))]
     [InlineData(typeof(CodeBlockDelegate))]
     public void EachFlowActingForTheOwnerIsADeclaredDelegateThatDeclaresNoOwnerActYet(Type flow)
     {

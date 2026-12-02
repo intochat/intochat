@@ -57,13 +57,7 @@ internal static class OrleansRuntimeAot
         AddEnum<DigitalBrain.Confirmation.ConfirmationOutcome>(services);
         AddEnum<DigitalBrain.Confirmation.ConfirmationDenyReason>(services);
         AddEnum<DigitalBrain.Confirmation.PrincipalKind>(services);
-        AddEnum<DigitalBrain.Flows.StepOutcome>(services);
-        AddEnum<DigitalBrain.Flows.WaitOutcome>(services);
-        AddEnum<DigitalBrain.Flows.FlowOutcome>(services);
-        AddEnum<DigitalBrain.Flows.FlowStatus>(services);
-        AddEnum<DigitalBrain.Flows.WaitReason>(services);
-        AddEnum<DigitalBrain.Flows.RelationKind>(services);
-        AddEnum<DigitalBrain.Flows.StepDisposition>(services);
+        AddEnum<BrainActivityKind>(services);
         AddEnum<InvocationResultKind>(services);
         AddEnum<DigitalBrain.Modules.NeedKind>(services);
         AddEnum<DeactivationCause>(services);

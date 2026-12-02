@@ -14,8 +14,7 @@ internal sealed partial class WebReadNeuron(
     IHttpClientFactory? clients = null,
     IOptions<WebModuleOptions>? options = null) : Neuron, IWebRead
 {
-    [DigitalBrain.Slot(Key = "web/browser", Required = false)]
-    private partial IPlaywright? Browser { get; }
+    private IPlaywright Browser => Brain.Get<IPlaywright>("web/browser");
     private const int MinLettersBeforeBrowserFallback = 400;
     private static readonly HttpClient FallbackClient = HostBoundHttp.Fallback();
 
@@ -69,10 +68,7 @@ internal sealed partial class WebReadNeuron(
     {
         try
         {
-            if (Browser is not { } browser)
-            {
-                return (url, title, markdown);
-            }
+            var browser = Browser;
             await browser.Start().ConfigureAwait(true);
             var observed = await browser.Navigate(url.AbsoluteUri).ConfigureAwait(true);
             var resolvedUrl = Uri.TryCreate(observed.Url, UriKind.Absolute, out var parsed) ? parsed : url;

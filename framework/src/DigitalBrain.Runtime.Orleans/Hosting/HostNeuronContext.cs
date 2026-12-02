@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DigitalBrain.Components;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Invocation;
@@ -30,7 +31,8 @@ internal sealed class HostNeuronContext : INeuronContext, INeuronSeat, IHostNeur
     private readonly HostTimers _timers;
     private readonly IHostTicks _ticks;
     private readonly KernelState _state;
-    private IReadOnlyList<Binding> _bindings = [];
+    private readonly IBrainActivityTap? _activityTap;
+    private ISignalHistory? _signalHistory;
 
     public HostNeuronContext(
         NeuronId id,
@@ -55,6 +57,7 @@ internal sealed class HostNeuronContext : INeuronContext, INeuronSeat, IHostNeur
         _ticks = ticks;
         _defer = defer;
         Delivery = delivery;
+        _activityTap = services.GetService<IBrainActivityTap>();
 
         Admission = new GrainAdmission(grains, types);
         var time = (TimeProvider?)services.GetService(typeof(TimeProvider)) ?? TimeProvider.System;
@@ -96,26 +99,64 @@ internal sealed class HostNeuronContext : INeuronContext, INeuronSeat, IHostNeur
 
     public string Silo { get; }
 
-    public Task Publish(Signal signal) => _state.Publish(signal);
+    public async Task Publish(Signal signal)
+    {
+        if (_activityTap is not { IsEnabled: true } tap)
+        {
+            await _state.Publish(signal).ConfigureAwait(true);
+            return;
+        }
+
+        var start = Stopwatch.GetTimestamp();
+        await _state.Publish(signal).ConfigureAwait(true);
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.SignalPublished,
+            Id.Brain,
+            Id,
+            Id,
+            SignalAliases.Of(signal),
+            Method: null,
+            TraceId,
+            (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+            IsError: false,
+            Time.GetUtcNow()));
+    }
 
     public Task PublishEphemeral(Signal signal) => _state.PublishEphemeral(signal);
 
     public Type? ClassOf(string neuronType) => _types.TryGet(neuronType, out var neuronClass) ? neuronClass : null;
 
-    public IReadOnlyList<Binding> Bindings => _bindings;
-
-    internal void SetBindings(IReadOnlyList<Binding> bindings) => _bindings = bindings;
+    ISignalHistory? INeuronContext.SignalHistory => _signalHistory ??= _services.GetService<BrainSignalHistories>()?.For(Id.Brain);
 
     public T Get<T>(NeuronId target) where T : class
     {
         if (target.Brain != Id.Brain) { throw new ArgumentException($"Neuron {target} belongs to another brain than {Id}.", nameof(target)); }
-        return NeuronProxy.Create<T>(target, new OrleansInvocationSink(_grains, _types, Id, Access.OrleansCallerAmbient.Instance, callerClass: _registration.Class));
+        return NeuronProxy.Create<T>(
+            target,
+            new OrleansInvocationSink(
+                _grains,
+                _types,
+                Id,
+                Access.OrleansCallerAmbient.Instance,
+                callerClass: _registration.Class,
+                activityTap: _activityTap,
+                time: Time));
     }
 
     public T Get<T>(BindingTarget target) where T : class => target switch
     {
         BindingTarget.Local local => Get<T>(local.Neuron),
-        BindingTarget.Offered offered => NeuronProxy.Create<T>(offered.Neuron, new OrleansInvocationSink(_grains, _types, Id, Access.OrleansCallerAmbient.Instance, callerClass: _registration.Class, transport: _services.GetService<IBrainTransport>())),
+        BindingTarget.Offered offered => NeuronProxy.Create<T>(
+            offered.Neuron,
+            new OrleansInvocationSink(
+                _grains,
+                _types,
+                Id,
+                Access.OrleansCallerAmbient.Instance,
+                callerClass: _registration.Class,
+                transport: _services.GetService<IBrainTransport>(),
+                activityTap: _activityTap,
+                time: Time)),
         _ => throw new NotSupportedException($"Binding target {target.GetType().Name} is not supported by this context."),
     };
 
@@ -152,9 +193,68 @@ internal sealed class HostNeuronContext : INeuronContext, INeuronSeat, IHostNeur
         });
     }
 
-    public Task<TState?> Load<TState>() where TState : class => _state.Load<TState>();
+    public async Task<TState?> Load<TState>() where TState : class
+    {
+        if (_activityTap is not { IsEnabled: true } tap)
+        {
+            return await _state.Load<TState>().ConfigureAwait(true);
+        }
 
-    public Task Save<TState>(TState next, IReadOnlyList<Signal> signals) where TState : class => _state.Save(next, signals);
+        var start = Stopwatch.GetTimestamp();
+        var loaded = await _state.Load<TState>().ConfigureAwait(true);
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.MemoryRead,
+            Id.Brain,
+            Id,
+            Id,
+            typeof(TState).Name,
+            Method: "Load",
+            TraceId,
+            (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+            IsError: false,
+            Time.GetUtcNow()));
+        return loaded;
+    }
+
+    public async Task Save<TState>(TState next, IReadOnlyList<Signal> signals) where TState : class
+    {
+        if (_activityTap is not { IsEnabled: true } tap)
+        {
+            await _state.Save(next, signals).ConfigureAwait(true);
+            return;
+        }
+
+        var start = Stopwatch.GetTimestamp();
+        await _state.Save(next, signals).ConfigureAwait(true);
+        var durationUs = (long)Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+        var now = Time.GetUtcNow();
+        var traceId = TraceId;
+        tap.Record(new BrainActivityEvent(
+            BrainActivityKind.MemoryWrite,
+            Id.Brain,
+            Id,
+            Id,
+            typeof(TState).Name,
+            Method: "Save",
+            traceId,
+            durationUs,
+            IsError: false,
+            now));
+        for (var i = 0; i < signals.Count; i++)
+        {
+            tap.Record(new BrainActivityEvent(
+                BrainActivityKind.SignalPublished,
+                Id.Brain,
+                Id,
+                Id,
+                SignalAliases.Of(signals[i]),
+                Method: null,
+                traceId,
+                DurationUs: 0,
+                IsError: false,
+                now));
+        }
+    }
 
     public Task Clear() => _state.Clear();
 

@@ -128,8 +128,7 @@ internal static class ScreenViewResolver
     }
 
     /// <summary>
-    /// Pre-checks whether all required <c>[Slot]</c> neuron types declared on the compiled screen class
-    /// are hosted in the current runtime so Orleans never attempts an activation doomed to throw <see cref="ActivationRefusedException"/>.
+    /// Pre-checks whether the compiled screen class is available to activate in the current runtime.
     /// </summary>
     internal static bool AreRequiredSlotsHosted(NeuronId screenId, IHostedNeuronTypes? hostedNeurons)
     {

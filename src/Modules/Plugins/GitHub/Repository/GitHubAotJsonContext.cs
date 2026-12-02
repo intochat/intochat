@@ -32,6 +32,27 @@ internal sealed record CreateIssuePayload(
     [property: JsonPropertyName("labels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Labels,
     [property: JsonPropertyName("assignees"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? Assignees);
 
+internal sealed record EditIssuePayload(
+    [property: JsonPropertyName("title"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Title,
+    [property: JsonPropertyName("body"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Body,
+    [property: JsonPropertyName("state"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? State);
+
+internal sealed record IssueLabelsPayload(
+    [property: JsonPropertyName("labels")] string[] Labels);
+
+internal sealed record IssueAssigneesPayload(
+    [property: JsonPropertyName("assignees")] string[] Assignees);
+
+internal sealed record ClosePullRequestPayload(
+    [property: JsonPropertyName("state")] string State);
+
+internal sealed record GraphQlReadyForReviewVariables(
+    [property: JsonPropertyName("id")] string Id);
+
+internal sealed record GraphQlReadyForReviewPayload(
+    [property: JsonPropertyName("query")] string Query,
+    [property: JsonPropertyName("variables")] GraphQlReadyForReviewVariables Variables);
+
 internal sealed record IssueRevisionPayload(
     [property: JsonPropertyName("RepositoryId")] long RepositoryId,
     [property: JsonPropertyName("number")] int Number,
@@ -39,6 +60,7 @@ internal sealed record IssueRevisionPayload(
     [property: JsonPropertyName("body")] string Body,
     [property: JsonPropertyName("isOpen")] bool IsOpen,
     [property: JsonPropertyName("labels")] string[] Labels,
+    [property: JsonPropertyName("assignees")] string[] Assignees,
     [property: JsonPropertyName("commentCount")] int CommentCount,
     [property: JsonPropertyName("updatedAt")] DateTimeOffset? UpdatedAt);
 
@@ -46,5 +68,10 @@ internal sealed record IssueRevisionPayload(
 [JsonSerializable(typeof(PullRequestCiRevisionPayload))]
 [JsonSerializable(typeof(CheckEvidencePayload))]
 [JsonSerializable(typeof(CreateIssuePayload))]
+[JsonSerializable(typeof(EditIssuePayload))]
+[JsonSerializable(typeof(IssueLabelsPayload))]
+[JsonSerializable(typeof(IssueAssigneesPayload))]
+[JsonSerializable(typeof(ClosePullRequestPayload))]
+[JsonSerializable(typeof(GraphQlReadyForReviewPayload))]
 [JsonSerializable(typeof(IssueRevisionPayload))]
 internal sealed partial class GitHubAotJsonContext : JsonSerializerContext;

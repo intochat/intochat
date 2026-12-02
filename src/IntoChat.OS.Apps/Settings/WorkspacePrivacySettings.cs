@@ -1,6 +1,10 @@
+/*
+# WorkspacePrivacySettings
+Sub-screen for workspace export/import, friend circle permissions, and privacy controls under System Settings.
+*/
 using System.Text.Json.Serialization;
 using DigitalBrain;
-using DigitalBrain.Components;
+using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -54,12 +58,17 @@ public sealed record WorkspacePrivacySettingsState(
 /// Notifications &amp; Approvals, and Keyboard shortcuts.
 /// </summary>
 [Neuron("settings.workspace")]
-public sealed partial class WorkspacePrivacySettings : AggregateScreen<WorkspacePrivacySettingsState>
+public sealed class WorkspacePrivacySettings : AggregateScreen<WorkspacePrivacySettingsState>
 {
-    [Slot(Key = "settings")] private partial IUserSettings UserSettings { get; }
-    [Slot(Key = "approvals/index", Required = false)] private partial IApprovals? Approvals { get; }
-    [Slot(Key = FriendsDefaults.KeyPart, Required = false)] private partial IFriends? Friends { get; }
-    [Slot(Required = false)] private partial SlotCollection<IHandleDirectory> Handles { get; }
+    private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
+    private IApprovals? Approvals => OptionalNeuron<IApprovals>("approvals/index");
+    private IFriends? Friends => OptionalNeuron<IFriends>(FriendsDefaults.KeyPart);
+
+    private T? OptionalNeuron<T>(string key) where T : class
+    {
+        var type = DefaultNeuronTypeAttribute.Of(typeof(T));
+        return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
+    }
 
     public WorkspacePrivacySettings() { }
 
@@ -202,7 +211,7 @@ public sealed partial class WorkspacePrivacySettings : AggregateScreen<Workspace
 
         var normalized = IHandleDirectory.Normalize(raw);
         string? resolvedBrain = null;
-        try { resolvedBrain = await Handles[IHandleDirectory.IdOf(normalized)].Resolve(); }
+        try { resolvedBrain = await Brain.Get<IHandleDirectory>(IHandleDirectory.IdOf(normalized)).Resolve(); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Handle lookup unavailable."); }
 
         var roster = State.TeamRoster ?? await TryReadTeamRosterAsync();

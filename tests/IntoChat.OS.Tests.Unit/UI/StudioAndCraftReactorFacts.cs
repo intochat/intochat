@@ -7,7 +7,6 @@ using DigitalBrain.Rules;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.ArtCraft;
-using IntoChat.OS.Apps.Calculator;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.FilmCraft;
 using IntoChat.OS.Apps.Markdraw;
@@ -21,17 +20,6 @@ namespace IntoChat.OS.Tests.Unit.UI;
 public sealed class StudioAndCraftReactorFacts
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    [Fact]
-    public void CalculatorAggregateExplorerVerifiesInvariantsTransitionsAndClearGuard()
-    {
-        var graph = AggregateExplorer<CalculatorAppState>.ExploreScreen<CalculatorApp>(maxStates: 32);
-        graph.EnsureHealthy();
-
-        Assert.True(graph.IsHealthy);
-        Assert.NotEmpty(graph.AcceptedTransitions);
-        Assert.Contains(graph.RejectedTransitions, t => t.BrokenRules.Contains("display_already_empty"));
-    }
 
     [Fact]
     public void DataStudioAggregateExplorerVerifiesChartKindsAndEmptyDatasetExportGuards()
@@ -121,50 +109,11 @@ public sealed class StudioAndCraftReactorFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
-        os.Register(typeof(CalculatorApp).Assembly);
-
-        var rejectedHeard = new List<Rejected>();
-        await using var sub = await os.ClusterListeners.Listen<Rejected>(
-            "w2-studio-rejected-listener",
-            (_, signal, _) =>
-            {
-                rejectedHeard.Add(signal);
-                return Task.CompletedTask;
-            });
+        os.Register(typeof(DataStudioApp).Assembly);
 
         var brain = new BrainId("test");
 
-        // 1. Calculator: guard disables Clear on empty display; keypad buttons compute 7 + 2 = 9
-        var calcId = new NeuronId(brain, "app.calculator", "main");
-        var calc = os.Get<IScreen>(calcId);
-        var c0 = (await calc.Open())!;
-        Assert.False(FindNodeByKey(c0.View, "clear-display").GetProperty("enabled").GetBoolean());
-
-        await calc.Click("clear-display");
-        await os.Idle();
-        Assert.Contains(rejectedHeard, r => r.Rules.Contains("display_already_empty"));
-
-        var c1 = (await calc.Open())!;
-        await calc.Click("key-0");  // 7
-        await os.Idle();
-        var c2 = (await calc.Open())!;
-        await calc.Click("key-15"); // +
-        await os.Idle();
-        var c3 = (await calc.Open())!;
-        await calc.Click("key-9");  // 2
-        await os.Idle();
-        var c4 = (await calc.Open())!;
-        await calc.Click("key-14"); // =
-        await os.Idle();
-
-        var c5 = (await calc.Open())!;
-        Assert.True(FindNodeByKey(c5.View, "clear-display").GetProperty("enabled").GetBoolean());
-        var calcState = (await ((IBrainObserver)os).State(calcId, Ct))!.Value
-            .Deserialize<CalculatorAppState>(RuntimeProtocol.OptionsFor(typeof(CalculatorAppState)))!;
-        Assert.Equal("9", calcState.Expression);
-        Assert.Contains("7+2 = 9", calcState.History!);
-
-        // 2. DataStudio: export buttons guarded when empty; SwitchChart("line") activates cleanly; no Mono SQL text
+        // DataStudio: export buttons guarded when empty; SwitchChart("line") activates cleanly; no Mono SQL text
         var dataId = new NeuronId(brain, "app.data", "main");
         var data = os.Get<IScreen>(dataId);
         var d0 = (await data.Open())!;

@@ -6,9 +6,16 @@ namespace IntoChat.OS.Modules.AI.Conversations;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ConversationState))]
+[JsonSerializable(typeof(IntoChat.OS.Modules.Flutter.Conversations.ConversationState), TypeInfoPropertyName = "ContractConversationState")]
 [JsonSerializable(typeof(ConversationView))]
 [JsonSerializable(typeof(ConversationEntry))]
+[JsonSerializable(typeof(ReplyHandle))]
+[JsonSerializable(typeof(UiCardPayload))]
 [JsonSerializable(typeof(ConversationChanged))]
+[JsonSerializable(typeof(UserMessagePosted))]
+[JsonSerializable(typeof(AssistantReplyPosted))]
 [JsonSerializable(typeof(TextDelta))]
 [JsonSerializable(typeof(ReplyRequested))]
+[JsonSerializable(typeof(DirectAssistantReplyRequested))]
+[JsonSerializable(typeof(ExperienceRequestRouted))]
 internal sealed partial class ConversationJsonContext : JsonSerializerContext;

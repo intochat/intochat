@@ -14,8 +14,6 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
     private const string TaskType = "System.Threading.Tasks.Task`1";
     private const string ReactionType = "DigitalBrain.Reaction`1";
     private const string EnvelopeType = "DigitalBrain.SignalEnvelope";
-    private const string AsksType = "DigitalBrain.Asks`1";
-    private const string LegacyAsksType = "DigitalBrain.Units.Asks`1";
     private const string AnswerType = "DigitalBrain.Answer";
     private const string LegacyAnswerType = "DigitalBrain.Units.Answer";
     private const string AnsweredType = "DigitalBrain.Answered";
@@ -85,8 +83,6 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
         var envelopes = 0;
         var stateCount = 0;
         var tokens = 0;
-        var deferredSlots = 0;
-        var callingSlots = 0;
         var answers = 0;
         var unknown = false;
         var misplacedToken = false;
@@ -95,19 +91,7 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
         for (var i = 0; i < method.Parameters.Length; i++)
         {
             var type = method.Parameters[i].Type;
-            if (Rules.Has(method.Parameters[i], Rules.SlotAttribute))
-            {
-                var deferred = type is INamedTypeSymbol { IsGenericType: true, TypeArguments.Length: 1 } asks
-                    && (Rules.FullName(asks.OriginalDefinition) == AsksType || Rules.FullName(asks.OriginalDefinition) == LegacyAsksType);
-                var contract = deferred ? ((INamedTypeSymbol)type).TypeArguments[0] : type;
-                if (contract.TypeKind != TypeKind.Interface || !Rules.Has(contract, Rules.CapabilityAttribute))
-                {
-                    return $"a {Rules.SynapseReasons.SlotContractNeedsCapability}.";
-                }
-
-                if (deferred) { deferredSlots++; } else { callingSlots++; }
-            }
-            else if (Rules.IsOrDerivesFrom(type, Rules.SignalType))
+            if (Rules.IsOrDerivesFrom(type, Rules.SignalType))
             {
                 signals++;
                 hasSignalParameter = true;
@@ -162,19 +146,10 @@ public sealed class SynapseShapeAnalyzer : DiagnosticAnalyzer
                 && Rules.FullName(generic.OriginalDefinition) == ReactionType
                 && SymbolEqualityComparer.Default.Equals(generic.TypeArguments[0], state));
         var isAsync = !SymbolEqualityComparer.Default.Equals(returned, method.ReturnType);
-        if (deferredSlots > 0 && (!isReaction || isAsync || tokens > 0))
-        {
-            return $"an {Rules.SynapseReasons.AsksNeedSyncReaction}.";
-        }
-
-        if (deferredSlots > 0 && callingSlots > 0)
-        {
-            return $"an {Rules.SynapseReasons.AsksExcludeCallingSlot}.";
-        }
 
         var declared = hasSignal && !byAlias ? args[0].Value as INamedTypeSymbol : null;
         var declaredFullName = Rules.FullName(declared);
-        if (answers > 0 && (answers > 1 || (declaredFullName != AnsweredType && declaredFullName != LegacyAnsweredType) || !isReaction || isAsync || tokens > 0 || callingSlots > 0))
+        if (answers > 0 && (answers > 1 || (declaredFullName != AnsweredType && declaredFullName != LegacyAnsweredType) || !isReaction || isAsync || tokens > 0))
         {
             return $"an {Rules.SynapseReasons.AnswerNeedsAnswered}.";
         }

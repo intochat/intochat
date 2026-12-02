@@ -15,7 +15,7 @@ namespace IntoChat.OS.Apps.Tests.Unit.Desktop;
 [Collection(nameof(RecordingApp))]
 public sealed class DesktopAppFacts
 {
-    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> DesktopOperations => ScreenBaseline.Cases(typeof(DesktopApp), os => os.Register<DesktopRecordsNeuron>().Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly));
+    public static IEnumerable<TheoryDataRow<ScreenOperationCase>> DesktopOperations => ScreenBaseline.Cases(typeof(DesktopApp), os => os.RegisterCatalog().Register<DesktopRecordsNeuron>().Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly));
 
     [Theory, MemberData(nameof(DesktopOperations))]
     public async Task DesktopBaseline(ScreenOperationCase operation)
@@ -86,7 +86,6 @@ public sealed class DesktopAppFacts
             Assert.Equal(AppLaunch.Maximized, entry.Launch);
         }
 
-        Assert.Contains(tiles, c => c.AppId == "calculator" && c.Icon == "calculator");
         Assert.Contains(tiles, c => c.AppId == "photocraft" && c.Icon == "artcraft:photocraft");
         Assert.Contains(tiles, c => c.AppId == "filmcraft" && c.Icon == "artcraft:filmcraft");
         Assert.Contains(tiles, c => c.AppId == "markdraw");
@@ -99,7 +98,6 @@ public sealed class DesktopAppFacts
         Assert.Equal("artcraft:filmcraft", manifests.IconKey("filmcraft"));
         Assert.Equal("artcraft:vectorcraft", manifests.IconKey("vectorcraft"));
         Assert.Equal("artcraft:solidcraft", manifests.IconKey("solidcraft"));
-        Assert.Equal("capability:calculator", manifests.IconKey("calculator"));
     }
 
     [Fact]

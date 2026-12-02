@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DigitalBrain;
 using DigitalBrain.Log;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Tools;
@@ -30,18 +31,15 @@ internal sealed partial class PageToolsNeuron : DigitalBrain.Neurons.Neuron<Page
             """{"type":"object","properties":{"method":{"type":"string"},"params":{"type":"object"}},"required":["method"]}""", false),
     ];
 
-    [DigitalBrain.Slot(Required = false)]
-    private partial DigitalBrain.Components.SlotCollection<IPlaywright> Browsers { get; }
-
-    private string Brain => Id.Brain.Value;
+    private string BrainId => Id.Brain.Value;
 
     public async Task<PageToolsState> Configure(PageToolsSpec spec, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentException.ThrowIfNullOrWhiteSpace(spec.Title);
         if (!ApiName().IsMatch(spec.Api)) { throw new ArgumentException($"'{spec.Api}' is not a JavaScript identifier.", nameof(spec)); }
-        if (!spec.Driver.StartsWith(Brain + "/", StringComparison.Ordinal))
-        { throw new UnauthorizedAccessException($"The driver '{spec.Driver}' is not in brain '{Brain}'."); }
+        if (!spec.Driver.StartsWith(BrainId + "/", StringComparison.Ordinal))
+        { throw new UnauthorizedAccessException($"The driver '{spec.Driver}' is not in brain '{BrainId}'."); }
         var state = new PageToolsState(spec.Title, spec.Driver, spec.Api, true);
         await Save(new PageToolsStore { State = state }, new PageToolsChanged(state));
         return state;
@@ -69,7 +67,7 @@ internal sealed partial class PageToolsNeuron : DigitalBrain.Neurons.Neuron<Page
         // The page answers from its frame loop: a hidden page never settles, so bound it inside the page.
         var expression = $"Promise.race([{call}, new Promise((_, reject) => setTimeout(() => reject(new Error('page not rendering')), {RenderingBudgetMs}))])";
         string json;
-        try { json = await Browsers[state.Driver[(Brain.Length + 1)..]].Evaluate(expression, ct); }
+        try { json = await Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct); }
         catch (Exception error) when (error.Message.Contains("page not rendering", StringComparison.Ordinal))
         {
             OsConsoleLog.For<PageToolsNeuron>().LogSwallowed(error, "running Playwright page tool while page is hidden");

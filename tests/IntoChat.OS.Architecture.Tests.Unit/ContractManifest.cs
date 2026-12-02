@@ -43,6 +43,12 @@ internal sealed record ContractManifest(
         // The router's own state (deleted with ai.router, OS-51); rows already written under the ai.router type stay in storage, unread.
         ("IntoChat.OS.Modules.AI.Routing.RouteRecord", "ai.router.record; Request=0, Contract=1, Method=2"),
         ("IntoChat.OS.Modules.AI.Routing.RouterStorage", "ai.router.storage; Recent=0, Asked=1"),
+        // Retired IRepository DTOs replaced by aggregate GitHub Twins (IGitHubRepo, IGitHubIssue, IGitHubPullRequest).
+        ("IntoChat.OS.Modules.Microsoft.GitHub.CreatePullRequest", "github.create-pull-request; Title=0, HeadBranch=1, BaseBranch=2, Body=3, Draft=4"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.MergePullRequest", "github.merge-pull-request; PullRequestNumber=0, ExpectedHeadSha=1, MergeMethod=2, CommitTitle=3, CommitMessage=4"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.PullRequestView", "github.pull-request-view; Number=0, Title=1, Url=2, HeadSha=3, BaseSha=4, IsOpen=5, IsDraft=6, MergeSha=7"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.PushBranchRequest", "github.push-branch-request; Branch=0, CommitSha=1, Force=2"),
+        ("IntoChat.OS.Modules.Microsoft.GitHub.ReplyReviewComment", "github.reply-review-comment; PullRequestNumber=0, CommentId=1, Body=2"),
     ];
 
     // OS types whose CLR name changed while their persisted identity did not (identity break-up, 2026-11-20: identity's

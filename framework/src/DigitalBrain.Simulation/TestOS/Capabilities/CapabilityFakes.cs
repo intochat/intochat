@@ -152,7 +152,6 @@ internal sealed class TestOSServices(
     CapabilityFakes fakes,
     IServiceProvider inner,
     DigitalBrain.Units.IInstallHooks hooks,
-    DigitalBrain.Units.ISlotResolver slots,
     ISynapseCatalogSource catalog,
     Func<IReadOnlyList<ActionDescriptor>> actions,
     Func<IUnitLoader>? loader = null,
@@ -178,7 +177,6 @@ internal sealed class TestOSServices(
         if (serviceType == typeof(DigitalBrain.Neurons.INeuronProxies)) { return inner.GetService(serviceType) ?? proxies; }
         if (serviceType == typeof(IAskProgress) || serviceType == typeof(AskProgressHub)) { return inner.GetService(serviceType) ?? askProgress; }
         if (serviceType == typeof(IReadOnlyList<ActionDescriptor>)) { return inner.GetService(serviceType) ?? actions(); }
-        if (serviceType == typeof(DigitalBrain.Units.ISlotResolver)) { return inner.GetService(serviceType) ?? slots; }
         if (serviceType == typeof(DigitalBrain.Units.IInstallHooks)) { return inner.GetService(serviceType) ?? hooks; }
         if (serviceType == typeof(IUnitLoader) || serviceType == typeof(UnitLoader)) { return inner.GetService(serviceType) ?? loader?.Invoke(); }
         if (serviceType == typeof(UnitResolver) || serviceType == typeof(IUnitResolver)) { return inner.GetService(serviceType) ?? resolver?.Invoke(); }

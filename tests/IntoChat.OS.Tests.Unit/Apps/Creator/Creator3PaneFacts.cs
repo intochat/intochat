@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
-using DigitalBrain.Flows;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
@@ -72,34 +71,9 @@ public sealed class Creator3PaneFacts
             [new BrainTopologyNode("local/unit1/default", "Unit 1", BrainGraph.Unit)],
             []);
 
-        FlowView[] flows =
-        [
-            new FlowView(
-                "cf-run-99",
-                IEngineerRuns.EngineerFlow,
-                "Update Unit1",
-                "admin",
-                "trace-99",
-                FlowStatus.Waiting,
-                ["clone", "branch", "synthesize-patch", "build", "test", "diff-review", "approval-gate"],
-                ["clone", "branch", "synthesize-patch", "build", "test", "diff-review"],
-                "approval-gate",
-                null,
-                "approval-gate",
-                "plan-cf-99",
-                6.0 / 7.0,
-                [],
-                [],
-                null,
-                T0,
-                null,
-                "Waiting for approval",
-                Subject: "unit1")
-        ];
-
         Approval[] approvals =
         [
-            new Approval("plan-cf-99", ApprovalKind.FlowStep, "creator", "Approve Change Run", "Change run for creator: Update Unit1", T0, T0.AddDays(2), "trace-99")
+            new Approval("plan-cf-99", ApprovalKind.SynapseStaged, "creator", "Approve Change Run", "Change run for creator: Update Unit1", T0, T0.AddDays(2), "trace-99")
         ];
 
         var inspection = new Inspection(Selection.Node, "local/unit1/default")
@@ -110,7 +84,7 @@ public sealed class Creator3PaneFacts
             Files = [new("spec.md", "# Unit1 Specification"), new("unit1.cs", "// unit1 code")],
         };
 
-        var view = CreatorView.Render(state, topology, flows, approvals, inspection, transition: IntoChat.OS.UI.ViewTransition.FadeThrough);
+        var view = CreatorView.Render(state, topology, approvals, inspection, transition: IntoChat.OS.UI.ViewTransition.FadeThrough);
         Assert.Equal("Creator", view.Title);
 
         // Verify top-level AppShellNode with full-bleed BrainSceneNode in Body and zero card wall below
@@ -122,7 +96,6 @@ public sealed class Creator3PaneFacts
         // Left sidebar uses clean vertical NavItems (zero overflowing horizontal HStacks)
         var leftNavItems = AllNodes(shell.Sidebar).OfType<NavItemNode>().ToArray();
         Assert.Contains(leftNavItems, n => n.Key == "unit:local/unit1/default" && n.Selected);
-        Assert.Contains(leftNavItems, n => n.Key == "run:cf-run-99" && n.Selected);
 
         // A view drawn without the screen has no control children (the slider, tabs and signals table are children); the state tab's
         // JSON is a jsonTree data node, and no ui.* control is mounted.
@@ -148,7 +121,7 @@ public sealed class Creator3PaneFacts
             [new BrainTopologyNode("owner/apps/files", "Files", BrainGraph.App)],
             []);
 
-        var idleView = CreatorView.Render(idleState, topology, [], [], Inspection.None);
+        var idleView = CreatorView.Render(idleState, topology, [], Inspection.None);
         var idleShell = Assert.IsType<AppShellNode>(idleView.Root);
         Assert.IsType<BrainSceneNode>(idleShell.Body);
 
@@ -160,7 +133,6 @@ public sealed class Creator3PaneFacts
         var liveView = CreatorView.Render(
             liveState,
             topology,
-            [],
             [],
             new Inspection(Selection.Node, "owner/apps/files") { Notice = "Compiled app." });
         var liveShell = Assert.IsType<AppShellNode>(liveView.Root);
@@ -197,36 +169,12 @@ public sealed class Creator3PaneFacts
     }
 
     [Fact]
-    public void CreatorViewDoesNotFabricateRoslynOrScenarioVerificationOnCompletedF2prFlow()
+    public void CreatorViewDoesNotFabricateRoslynOrScenarioVerificationOnIdleRender()
     {
         var state = new CreatorWorkspaceState();
         var topology = new BrainTopology([], []);
-        FlowView[] flows =
-        [
-            new FlowView(
-                "cf-run-100",
-                IEngineerRuns.EngineerFlow,
-                "Update Unit1",
-                "admin",
-                "trace-100",
-                FlowStatus.Completed,
-                EngineerFlow.Names,
-                EngineerFlow.Names,
-                null,
-                null,
-                null,
-                "plan-cf-100",
-                1.0,
-                [],
-                [],
-                null,
-                T0,
-                T0,
-                "Published draft PR",
-                Subject: "unit1")
-        ];
 
-        var view = CreatorView.Render(state, topology, flows, [], Inspection.None);
+        var view = CreatorView.Render(state, topology, [], Inspection.None);
         var viewJson = System.Text.Json.JsonSerializer.Serialize(view);
         Assert.DoesNotContain("Roslyn synapse compile passed", viewJson, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Scenario verification passed", viewJson, StringComparison.OrdinalIgnoreCase);

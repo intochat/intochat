@@ -9,11 +9,39 @@ namespace IntoChat.OS.Modules.RelateDb;
 [Neuron(IRelateGraph.TypeName)]
 internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateGraph
 {
+    internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
+
     private IRelateGraphStore Graph => graphs.For(Id.Brain);
 
     public bool IsAvailable => Graph.IsAvailable;
 
     public string? UnavailableReason => Graph.UnavailableReason;
+
+    public async Task<RelateQueryResult> QueryRead(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        int maxRows = 1000,
+        CancellationToken ct = default)
+    {
+        CypherReadOnlyValidator.EnsureReadOnly(cypher);
+        var boundedRows = Math.Clamp(maxRows, 1, 10_000);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DefaultQueryTimeout);
+        return await Graph.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(boundedRows, AllowWrites: false), timeout.Token)
+            .WaitAsync(timeout.Token);
+    }
+
+    public async Task<RelateQueryResult> Mutate(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cypher);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DefaultQueryTimeout);
+        return await Graph.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: true), timeout.Token)
+            .WaitAsync(timeout.Token);
+    }
 
     public Task<RelateQueryResult> QueryAsync(
         string cypher,
