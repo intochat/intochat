@@ -81,6 +81,14 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
         await FollowChild<ITreeControl, SelectionChanged>("tree");
         await FollowChild<ITreeControl, NodeExpanded>("tree");
         await FollowChild<ISliderControl, ValueChanged>("slider");
+        await FollowChild<IMarkdrawCanvas, CanvasElementAdded>("canvas");
+        await FollowChild<IMarkdrawCanvas, CanvasEdgeConnected>("canvas");
+        await FollowChild<IMarkdrawCanvas, CanvasElementUpdated>("canvas");
+        await FollowChild<IMarkdrawCanvas, CanvasSceneImported>("canvas");
+        await FollowChild<IMarkdrawCanvas, CanvasCleared>("canvas");
+        await FollowChild<IMarkdrawCanvas, SelectionChanged>("canvas");
+        await FollowChild<IDiffControl, DiffUpdated>("codeDiff");
+        await FollowChild<IDiffControl, DiffCommentAdded>("codeDiff");
         foreach (var thread in ThreadSlots)
         {
             await FollowChild<IChatThreadControl, MessageAppended>(thread);
@@ -158,6 +166,14 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
     [On] public Task OnMessageUpdated(MessageUpdated updated) => Show(Log(updated));
     [On] public Task OnRetryRequested(RetryRequested requested) => Show(Log(requested));
     [On] public Task OnStopRequested(StopRequested requested) => Show(Log(requested));
+    [On] public Task OnClicked(Clicked clicked) => Show(Log(clicked));
+    [On] public Task OnCanvasElementAdded(CanvasElementAdded added) => Show(Log(added));
+    [On] public Task OnCanvasEdgeConnected(CanvasEdgeConnected connected) => Show(Log(connected));
+    [On] public Task OnCanvasElementUpdated(CanvasElementUpdated updated) => Show(Log(updated));
+    [On] public Task OnCanvasSceneImported(CanvasSceneImported imported) => Show(Log(imported));
+    [On] public Task OnCanvasCleared(CanvasCleared cleared) => Show(Log(cleared));
+    [On] public Task OnDiffUpdated(DiffUpdated updated) => Show(Log(updated));
+    [On] public Task OnDiffCommentAdded(DiffCommentAdded added) => Show(Log(added));
 
     private GalleryState Log<TSignal>(TSignal signal) where TSignal : Signal
     {
@@ -243,6 +259,8 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
                 [new("src", "src", IsFolder: true), new("app", "app.cs", "src"), new("docs", "docs", IsFolder: true), new("guide", "guide.md", "docs"), new("readme", "README.md")],
                 AutomationName: "Files"))],
             "slider" => [Child<ISliderControl, SliderProps>("slider", new SliderProps("Volume", 0, 100, 5, "%"))],
+            "canvas" => [Child<IMarkdrawCanvas, CanvasProps>("canvas", new CanvasProps("System Architecture", "/work/architecture.markdraw"))],
+            "codeDiff" => [Child<IDiffControl, CodeDiffProps>("codeDiff", new CodeDiffProps("Code Diff"))],
             "chatThread" => [Thread("chatThread", new ChatThreadProps("Write a message", AutomationName: "Chat thread"))],
             GalleryPages.Message => [Thread(page.Id, new ChatThreadProps(AutomationName: "Message"))],
             GalleryPages.FailedReply => [Thread(page.Id, new ChatThreadProps(Status: "failed", AutomationName: "Failed reply"))],

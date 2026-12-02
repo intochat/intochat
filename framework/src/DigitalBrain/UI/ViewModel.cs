@@ -72,6 +72,8 @@ public sealed class ViewNodeAttribute(string kind) : Attribute
         ["stepperView"] = typeof(Controls.StepperView),
         ["treeView"] = typeof(Controls.TreeView),
         ["sliderView"] = typeof(Controls.SliderView),
+        ["canvasView"] = typeof(Controls.CanvasView),
+        ["codeDiffView"] = typeof(Controls.CodeDiffView),
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>The polymorphic <c>kind</c> discriminator written in JSON.</summary>
@@ -151,6 +153,8 @@ public sealed record View(string Title, Node Root)
 [JsonDerivedType(typeof(Controls.StepperView), "stepperView")]
 [JsonDerivedType(typeof(Controls.TreeView), "treeView")]
 [JsonDerivedType(typeof(Controls.SliderView), "sliderView")]
+[JsonDerivedType(typeof(Controls.CanvasView), "canvasView")]
+[JsonDerivedType(typeof(Controls.CodeDiffView), "codeDiffView")]
 [JsonDerivedType(typeof(SettingsPageNode), "settingsPage")]
 [JsonDerivedType(typeof(SettingsSectionNode), "settingsSection")]
 [JsonDerivedType(typeof(SettingRowNode), "settingRow")]

@@ -8,7 +8,6 @@ Interactive data analysis, SQL/CSV/JSON exploration, and chart visualization stu
 Queries run through the data door (IData, ino/data) over workspace datasets (/work/*.csv, *.tsv, *.json); exports and
 diagrams are written through IWorkspaceFiles, and synchronized with Ino chat and Markdraw Studio (apps/markdraw).
 */
-using IntoChat.OS.Host.Apps;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Contracts;
@@ -16,11 +15,13 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Markdraw;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.UI;
+using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Logging;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.UI;
 
 namespace IntoChat.OS.Apps.Data;
 
@@ -29,6 +30,12 @@ public sealed record DataStudioOpen(string? Source = null) : Signal;
 
 [Signal("data.query")]
 public sealed record DataStudioQuery(string? Query = null) : Signal;
+
+[Signal("data.edit-query")]
+public sealed record DataStudioEditQuery(string? Value = null) : Signal;
+
+[Signal("data.execute-query")]
+public sealed record DataStudioExecuteQuery(string? Query = null) : Signal;
 
 [Signal("data.group-by")]
 public sealed record DataStudioGroupBy(string? Column = null, string? Function = null) : Signal;
@@ -62,6 +69,9 @@ public sealed record DataStudioAppState(
 {
     public DataStudioAppState() : this("", "", "", "bar", [], [], [], 0, 0, 0, 0, "No dataset loaded.", "neuron://local/apps/data", []) { }
 
+    public string DraftQuery { get; init; } = "";
+    public string? SelectedRowId { get; init; }
+
     [Invariant("ChartKind is bar, line, or pie."), JsonIgnore]
     public bool ValidChartKind => ChartKind is "bar" or "line" or "pie";
 
@@ -91,6 +101,9 @@ public sealed record DataStudioAppState(
 [Neuron("app.data"), Screen("app.data", Title = "Data Studio", Icon = "bar-chart-2", Category = "Studio")]
 public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
 {
+    public const string DatasetComboKey = "dataset-selector";
+    public const string ResultsTableKey = "results-table";
+
     private T? OptionalNeuron<T>(string key) where T : class
     {
         var type = DefaultNeuronTypeAttribute.Of(typeof(T));
@@ -103,10 +116,17 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
     // The brain's workspace files: datasets are listed from it, exports and diagrams written to it.
     private IWorkspaceFiles? WorkspaceFiles => OptionalNeuron<IWorkspaceFiles>(WorkspaceFilesDefaults.Key);
 
-    protected override Task OnActivate(CancellationToken cancellationToken)
+    private DataStudioChildren ChildBuilders => new(
+        Child<IComboBoxControl, ComboBoxProps>,
+        Child<IQueryTableControl, QueryTableProps>);
+
+    protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         AppActivationScope.Notify(this);
-        return base.OnActivate(cancellationToken);
+        await base.OnActivate(cancellationToken);
+        await FollowChild<IComboBoxControl, SelectionChanged>(DatasetComboKey);
+        await FollowChild<IQueryTableControl, TableChanged>(ResultsTableKey);
+        await FollowChild<IQueryTableControl, RowSelected>(ResultsTableKey);
     }
 
     public const string AppName = "data";
@@ -165,12 +185,32 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
     }
 
     [On]
+    public Task EditQuery(DataStudioEditQuery request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Show(State with { DraftQuery = request.Value ?? "" });
+    }
+
+    [On]
+    public Task ExecuteQuery(DataStudioExecuteQuery request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var queryText = !string.IsNullOrWhiteSpace(request.Query)
+            ? request.Query.Trim()
+            : !string.IsNullOrWhiteSpace(State.DraftQuery)
+                ? State.DraftQuery.Trim()
+                : !string.IsNullOrWhiteSpace(State.ActiveQuery)
+                    ? State.ActiveQuery
+                    : DataStudioDecisions.BuildDefaultQueryForSource(State.ActiveSource);
+        return RunAndSetQueryResultAsync(State.ActiveSource, queryText, State.ChartKind);
+    }
+
+    [On]
     public Task GroupBy(DataStudioGroupBy request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var col = string.IsNullOrWhiteSpace(request.Column) ? (State.Columns.Length > 2 ? State.Columns[2] : State.Columns.FirstOrDefault() ?? "Stage") : request.Column.Trim();
-        var fn = string.IsNullOrWhiteSpace(request.Function) ? "SUM" : request.Function.Trim().ToUpperInvariant();
-        return RunAndSetQueryResultAsync(State.ActiveSource, $"SELECT {col}, {fn}(Amount) FROM {State.ActiveSource} GROUP BY {col}", State.ChartKind);
+        var sql = DataStudioDecisions.BuildGroupByQuery(State, request.Column, request.Function);
+        return RunAndSetQueryResultAsync(State.ActiveSource, sql, State.ChartKind);
     }
 
     [On]
@@ -200,16 +240,39 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
     {
         ArgumentNullException.ThrowIfNull(request);
         if (State.HasDatasetRows().Broken) { await ApplyDecisionAsync(State.RecordMarkdrawLineage("/work/data-lineage.markdraw")); return; }
-        var docPath = string.IsNullOrWhiteSpace(request.Document) ? "/work/data-lineage.markdraw" : MarkdrawApp.NormalizeDocumentPath(request.Document);
-        var summary = $"{State.Rows.Length} rows · Total €{State.Total:N0} · Avg €{State.Average:N0}";
-        var failed = await WriteToWorkspaceAsync(docPath, MarkdrawSceneEngine.BuildDataLineageMarkdraw(State.ChartTitle, State.Columns, summary, State.SourceNeuronUri));
+        var docPath = string.IsNullOrWhiteSpace(request.Document) ? "/work/data-lineage.markdraw" : DataStudioDecisions.NormalizeMarkdrawDocumentPath(request.Document);
+        var summary = $"{State.Rows.Length} rows · Total {DataStudioDecisions.FormatMetric(State.Total)} · Avg {DataStudioDecisions.FormatMetric(State.Average)}";
+        var failed = await WriteToWorkspaceAsync(docPath, DataStudioDecisions.BuildDataLineageMarkdraw(State.ChartTitle, State.Columns, summary, State.SourceNeuronUri));
         var next = DataStudioDecisions.DecideToMarkdraw(State, docPath);
         await Show(failed is null ? next : next with { Summary = $"{next.Summary} It is kept in this screen only: {failed}" });
     }
 
+    [On]
+    public Task OnSelectionChanged(SelectionChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        return SignalChild == DatasetComboKey && !string.IsNullOrWhiteSpace(changed.Id)
+            ? Open(new DataStudioOpen(changed.Id))
+            : Task.CompletedTask;
+    }
 
-    protected override Node Render(DataStudioAppState state) => DataStudioViewRenderer.RenderNode(state);
+    [On]
+    public Task OnRowSelected(RowSelected selected)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        return SignalChild == ResultsTableKey
+            ? Show(State with { SelectedRowId = selected.RowId })
+            : Task.CompletedTask;
+    }
 
+    [On]
+    public Task OnTableChanged(TableChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        return Task.CompletedTask;
+    }
+
+    protected override Node Render(DataStudioAppState state) => DataStudioViewRenderer.RenderNode(state, ChildBuilders);
 
     private async Task RunAndSetQueryResultAsync(string source, string queryText, string preferredChartKind)
     {

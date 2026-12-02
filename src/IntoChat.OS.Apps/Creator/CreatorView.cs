@@ -4,6 +4,7 @@ using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
@@ -72,7 +73,7 @@ public static class CreatorView
             body: center,
             toolbar: toolbar,
             inspector: right,
-            automationName: "Creator Topology & State Studio",
+            automationName: "Creator Behavior Workbench & Studio",
             transition: transition);
     }
 
@@ -80,6 +81,32 @@ public static class CreatorView
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(timelineHops);
+
+        var activeBehavior = state.ActiveBehavior;
+        var behaviorId = activeBehavior?.ScriptId ?? CreatorBehaviorCatalog.DefaultRouterId;
+        var mountedBadge = activeBehavior is { IsMounted: true } mounted
+            ? StatusPill(
+                mounted.MountStatus == BehaviorMountStatus.Faulted ? StatusKind.Error : StatusKind.Done,
+                $"Mounted · {(mounted.MountedSha256 ?? mounted.Sha256)[..Math.Min(8, (mounted.MountedSha256 ?? mounted.Sha256).Length)]}")
+            : StatusPill(StatusKind.Idle, activeBehavior?.Origin ?? "builtin");
+
+        var behaviorActionRow = HStack(Space.Xs)[
+            PrimaryButton("Run Scenarios", Icons.Play)
+                .Key("behavior-run-scenarios")
+                .Small()
+                .Sends(new CreatorRunScenarios(behaviorId)),
+            Button("Hot-Mount to Brain", "zap")
+                .Key("behavior-hot-mount")
+                .Small()
+                .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
+            Button("Package & Share Experience", "share-2")
+                .Key("behavior-share-experience")
+                .Small()
+                .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
+            mountedBadge,
+            FlexSpacer(),
+            MutedText(state.Status)
+        ];
 
         var activeGraphMode = state.ShowStateGraph || state.CanvasMode == "state" ? "state" : "brain";
         var modeSwitcher = children?.TabStrip(GraphModeKey, new TabStripProps(
@@ -143,7 +170,9 @@ public static class CreatorView
 
         // Extent index 8 gives the replay slider child a compact 144px inline width inside the single <=44px row.
         double[] extents = [0, 0, 0, 0, 0, 0, 0, 0, 144, 0];
-        return new Row(items) { Gap = Space.Xs, Extents = extents };
+        var replayRow = new Row(items) { Gap = Space.Xs, Extents = extents };
+
+        return VStack(Space.Xs, behaviorActionRow, replayRow);
     }
 
     // Creator owns the cursor: the slider draws it (step n of the timeline is value n) and signals where the person let go.
@@ -176,6 +205,35 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(approvals);
 
         var children = new List<Node>();
+
+        // 0. Creator v2 Behavior Scripts & Experiences
+        var behaviors = state.Behaviors.Length > 0 ? state.Behaviors : CreatorBehaviorCatalog.BuiltInBehaviors();
+        children.Add(SectionHeader("Behaviors & Experiences"));
+        children.Add(Button("+ New Behavior", Icons.Plus)
+            .Key("behavior-new")
+            .Small()
+            .Sends(new CreatorNewBehavior()));
+
+        var seenBehaviorIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var b in behaviors.Take(24))
+        {
+            if (!seenBehaviorIds.Add(b.ScriptId)) { continue; }
+            var isSelected = state.Selected is null
+                && !state.ShowStateGraph
+                && state.CanvasMode == "brain"
+                && string.Equals(state.ActiveBehavior?.ScriptId, b.ScriptId, StringComparison.Ordinal);
+            var badge = b.IsMounted
+                ? (b.MountStatus == BehaviorMountStatus.Faulted ? "Faulted" : $"Mounted · {(b.MountedSha256 ?? b.Sha256)[..Math.Min(6, (b.MountedSha256 ?? b.Sha256).Length)]}")
+                : b.Origin;
+            children.Add(NavItem(
+                key: $"behavior:{b.ScriptId}",
+                label: b.ScriptId,
+                icon: b.IsMounted ? "zap" : "file-code",
+                action: $"behavior:{b.ScriptId}",
+                selected: isSelected,
+                badge: badge,
+                command: Sends(new CreatorSelectBehavior(b.ScriptId))));
+        }
 
         // 1. Installed Apps (Clean vertical NavItems — zero horizontal overflow!)
         var appNodes = topology.Nodes
@@ -383,6 +441,11 @@ public static class CreatorView
         ArgumentNullException.ThrowIfNull(inspection);
         ArgumentNullException.ThrowIfNull(timelineHops);
 
+        if (state.ShareSheet.IsOpen)
+        {
+            return CreatorWorkbenchView.RenderWorkbench(state);
+        }
+
         if (state.CanvasMode == "live")
         {
             return RenderLiveStudioPreview(state, inspection, children);
@@ -398,6 +461,11 @@ public static class CreatorView
         if (timelineHops.Count == 0 && CreatorStateSpaceInspector.ShouldProjectLiveSynapseScene(state, inspection))
         {
             return CreatorStateSpaceInspector.RenderInspectionScene(state, inspection);
+        }
+
+        if (state.Selected is null && timelineHops.Count == 0)
+        {
+            return CreatorWorkbenchView.RenderWorkbench(state);
         }
 
         var graph = BrainGraph.Build(topology, state.Selected is { Kind: Selection.Node } node ? node.Id : null, key => Sends(new CreatorSelect(key)));

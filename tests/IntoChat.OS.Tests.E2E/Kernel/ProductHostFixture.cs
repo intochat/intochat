@@ -77,6 +77,7 @@ public sealed class ProductHostFixture : IAsyncLifetime
             typeof(IMemory).Assembly,
             typeof(AspireModule).Assembly,
             typeof(IAspire).Assembly,
+            typeof(IntoChat.Markdraw.MarkdrawModule).Assembly,
             typeof(FlutterModule).Assembly,
             typeof(IView).Assembly,
         }.Distinct().ToArray();
@@ -105,6 +106,7 @@ public sealed class ProductHostFixture : IAsyncLifetime
                     typeof(AuthorityPlainNeurons),
                     typeof(AIModule),
                     typeof(AspireModule),
+                    typeof(IntoChat.Markdraw.MarkdrawModule),
                     typeof(FlutterModule),
                 ],
             },

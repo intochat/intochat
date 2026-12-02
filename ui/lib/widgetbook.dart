@@ -421,10 +421,7 @@ class _CatalogNodePreviewState extends State<_CatalogNodePreview> {
             for (final ev in _events)
               Text(
                 ev,
-                style: const TextStyle(
-                  fontFamily: 'JetBrains Mono',
-                  fontSize: 12,
-                ),
+                style: const TextStyle(fontFamily: UiType.mono, fontSize: 12),
               ),
           ],
         ],
@@ -455,8 +452,8 @@ final class _TypographyShowcase extends StatelessWidget {
           Text('Label Small · Inter Medium', style: tt.labelSmall),
           const SizedBox(height: 12),
           const Text(
-            'Code · JetBrains Mono — const surface = UiControlSurface();',
-            style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 13),
+            'Code · Monospace — const surface = UiControlSurface();',
+            style: TextStyle(fontFamily: UiType.mono, fontSize: 13),
           ),
         ],
       ),
@@ -573,10 +570,7 @@ class _ControlSurfacePlaygroundState extends State<_ControlSurfacePlayground> {
           for (final item in _log)
             Text(
               item,
-              style: const TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 12,
-              ),
+              style: const TextStyle(fontFamily: UiType.mono, fontSize: 12),
             ),
         ],
       ),
@@ -665,10 +659,7 @@ class _MixButtonPlaygroundState extends State<_MixButtonPlayground> {
           for (final e in _events)
             Text(
               e,
-              style: const TextStyle(
-                fontFamily: 'JetBrains Mono',
-                fontSize: 12,
-              ),
+              style: const TextStyle(fontFamily: UiType.mono, fontSize: 12),
             ),
         ],
       ),
@@ -892,7 +883,7 @@ class _MixActionButtonPlaygroundState
                 Text(
                   e,
                   style: TextStyle(
-                    fontFamily: 'JetBrains Mono',
+                    fontFamily: UiType.mono,
                     fontSize: 12,
                     color: c.muted,
                   ),
@@ -981,7 +972,7 @@ class _MixFieldPlaygroundState extends State<_MixFieldPlayground> {
               'Value: "${_controller.text}"'
               '${_lastSubmitted.isEmpty ? '' : ' · Submitted: "$_lastSubmitted"'}',
               style: TextStyle(
-                fontFamily: 'JetBrains Mono',
+                fontFamily: UiType.mono,
                 fontSize: 12,
                 color: c.muted,
               ),
@@ -1080,7 +1071,7 @@ class _MixSelectPlaygroundState extends State<_MixSelectPlayground> {
             Text(
               'Selected: $effectiveValue',
               style: TextStyle(
-                fontFamily: 'JetBrains Mono',
+                fontFamily: UiType.mono,
                 fontSize: 12,
                 color: c.muted,
               ),
@@ -1225,7 +1216,7 @@ class _SegmentedControlPlaygroundState
             Text(
               'Active segment: $_mode',
               style: TextStyle(
-                fontFamily: 'JetBrains Mono',
+                fontFamily: UiType.mono,
                 fontSize: 12,
                 color: c.muted,
               ),
@@ -1361,7 +1352,7 @@ class _AdaptiveSheetPlaygroundState extends State<_AdaptiveSheetPlayground> {
           Text(
             _lastResult,
             style: TextStyle(
-              fontFamily: 'JetBrains Mono',
+              fontFamily: UiType.mono,
               fontSize: 12,
               color: c.muted,
             ),

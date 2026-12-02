@@ -115,6 +115,38 @@ public static class SettingsRules
         static x => string.IsNullOrWhiteSpace(x.Provided) && string.IsNullOrWhiteSpace(x.Cached),
         "No portable brain archive JSON provided to import.");
 
+    public static Rule MemoryForgetConfirmationRule(string? confirmation) => Decision.Require(
+        "memory_forget_confirmation",
+        confirmation,
+        static c => string.Equals(c?.Trim(), "forget", StringComparison.Ordinal),
+        "Type \"forget\" to confirm clearing all memories.");
+
+    public static Rule MemorySubjectRequiredRule(string? subject) => Decision.Require(
+        "memory_subject_required",
+        subject,
+        static s => !string.IsNullOrWhiteSpace(s),
+        "A subject is required for a memory item.");
+
+    public static Rule MemoryTextRequiredRule(string? text) => Decision.Require(
+        "memory_text_required",
+        text,
+        static t => !string.IsNullOrWhiteSpace(t),
+        "Rule or fact text cannot be empty.");
+
+    public static Rule InstallLinkUrlRule(string? url) => Decision.Require(
+        "invalid_install_link",
+        url,
+        static u => !string.IsNullOrWhiteSpace(u)
+            && Uri.TryCreate(u.Trim(), UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps,
+        "Smart App link must be a valid https:// URL.");
+
+    public static Rule SheetResetConfirmationRule(string? confirmation) => Decision.Require(
+        "confirm_brain_reset",
+        confirmation,
+        static c => string.Equals(c?.Trim(), "RESET", StringComparison.Ordinal),
+        "Type \"RESET\" to confirm resetting this brain.");
+
     public static bool IsSecretKey(string key) =>
         key.EndsWith("_KEY", StringComparison.OrdinalIgnoreCase)
         || key.EndsWith("_SECRET", StringComparison.OrdinalIgnoreCase)

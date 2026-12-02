@@ -4,26 +4,28 @@ Role: Default
 Shipped: true
 Operations: open, read-canvas, sync-scene, patch-elements, from-data, save, export
 
-Excalidraw-inspired interactive diagram, architecture, and data-flow canvas studio powered by the Flutter markdraw package.
+Excalidraw-inspired interactive diagram, architecture, and data-flow canvas studio powered by the control.canvas neuron.
 Keeps the active .markdraw scene in its own state and saves and exports it as workspace files (/work/*, through
 IWorkspaceFiles), and exposes co-drawing operations (read-canvas, patch-elements, from-data, sync-scene) so both the user and Ino can inspect
 and mutate the exact same live canvas without overwriting hand-drawn strokes.
 */
-using IntoChat.OS.Host.Apps;
 using System.Globalization;
+using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
+using IntoChat.Markdraw.Contracts;
+using IntoChat.OS.Host.Apps;
+using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
-using Microsoft.Extensions.DependencyInjection;
-using IntoChat.OS.Host.Logging;
 using static IntoChat.OS.UI.Kit;
 
-namespace IntoChat.OS.Apps.Markdraw;
+namespace IntoChat.Markdraw.Screens;
 
 [Signal("markdraw.open")]
 public sealed record MarkdrawOpen(string? Document = null, string? Template = null) : Signal;
@@ -61,6 +63,10 @@ public sealed record MarkdrawSwitchTemplate(string? Template = null) : Signal;
 [Neuron("app.markdraw"), Screen("app.markdraw", Title = "Markdraw", Icon = "pen-tool", Category = "Studio")]
 public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 {
+    public const string CanvasChildKey = "markdraw-canvas";
+
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     // The brain's workspace files: a saved scene and an export are written there, and an existing document is opened from it.
     private IWorkspaceFiles? WorkspaceFiles
     {
@@ -71,10 +77,16 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
     }
 
-    protected override Task OnActivate(CancellationToken cancellationToken)
+    protected override async Task OnActivate(CancellationToken cancellationToken)
     {
         AppActivationScope.Notify(this);
-        return base.OnActivate(cancellationToken);
+        await base.OnActivate(cancellationToken);
+        await FollowChild<IMarkdrawCanvasMount, CanvasElementAdded>(CanvasChildKey);
+        await FollowChild<IMarkdrawCanvasMount, CanvasEdgeConnected>(CanvasChildKey);
+        await FollowChild<IMarkdrawCanvasMount, CanvasElementUpdated>(CanvasChildKey);
+        await FollowChild<IMarkdrawCanvasMount, CanvasSceneImported>(CanvasChildKey);
+        await FollowChild<IMarkdrawCanvasMount, CanvasCleared>(CanvasChildKey);
+        await FollowChild<IMarkdrawCanvasMount, SelectionChanged>(CanvasChildKey);
     }
 
     public const string DefaultArchitectureScene =
@@ -125,7 +137,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         [
             new("open", "Open a .markdraw or .excalidraw file of the workspace or initialize an architecture/data-flow template."),
             new("read-canvas", "Inspect all shapes, nodes, text labels, and arrows currently on the active Markdraw canvas."),
-            new("sync-scene", "Synchronize interactive user canvas edits from the Flutter MarkdrawEditor widget."),
+            new("sync-scene", "Synchronize interactive user canvas edits from the live Canvas control."),
             new("patch-elements", "Co-draw on the active canvas by adding, updating, or connecting nodes and arrows without losing user strokes."),
             new("from-data", "Generate or update an interactive data-flow or schema diagram on the canvas from a dataset or SQL table."),
             new("save", "Save the active .markdraw or .excalidraw document to the workspace (/work/*)."),
@@ -153,7 +165,9 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
             elements = MarkdrawSceneEngine.ParseSceneElements(content);
         }
 
-        await Show(State with { ActiveDocument = doc, Format = InferFormat(doc, content), Content = content, Elements = elements, WorkspaceDrawings = drawings, Status = $"Opened {doc} ({elements.Length} canvas element(s), rev {State.Revision})" });
+        var next = State with { ActiveDocument = doc, Format = InferFormat(doc, content), Content = content, Elements = elements, WorkspaceDrawings = drawings, Status = $"Opened {doc} ({elements.Length} canvas element(s), rev {State.Revision})" };
+        await Show(next);
+        await SyncCanvasChildAsync(next);
     }
 
     [On]
@@ -188,7 +202,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         var format = NormalizeSceneFormat(request.Format, doc, rawContent);
         var (savedDoc, drawings) = (doc, State.WorkspaceDrawings);
         var nextRev = State.Revision + 1;
-        await Show(State with
+        var next = State with
         {
             ActiveDocument = savedDoc,
             Format = format,
@@ -198,7 +212,9 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
             WorkspaceDrawings = drawings,
             LastMutationSummary = $"Synced live canvas to {savedDoc} ({elements.Length} element(s), rev {nextRev})",
             Status = $"Synced {savedDoc} · {elements.Length} element(s) · rev {nextRev}",
-        });
+        };
+        await Show(next);
+        await SyncCanvasChildAsync(next);
     }
 
     [On]
@@ -216,7 +232,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 
         var (savedDoc, drawings) = (doc, State.WorkspaceDrawings);
         var nextRev = State.Revision + 1;
-        await Show(State with
+        var next = State with
         {
             ActiveDocument = savedDoc,
             Format = InferFormat(savedDoc, mergedContent),
@@ -226,7 +242,9 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
             WorkspaceDrawings = drawings,
             LastMutationSummary = mutationSummary,
             Status = $"{mutationSummary} · Saved to {savedDoc} (rev {nextRev})",
-        });
+        };
+        await Show(next);
+        await SyncCanvasChildAsync(next);
     }
 
     [On]
@@ -244,7 +262,9 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         var elements = MarkdrawSceneEngine.ParseSceneElements(generated);
         var nextRev = State.Revision + 1;
         var summary = $"Generated data-flow diagram '{title}' ({elements.Length} elements) in {savedDoc}";
-        await Show(State with { ActiveDocument = savedDoc, Format = "markdraw", Content = generated, Revision = nextRev, Elements = elements, WorkspaceDrawings = drawings, LastMutationSummary = summary, Status = $"{summary} (rev {nextRev})" });
+        var next = State with { ActiveDocument = savedDoc, Format = "markdraw", Content = generated, Revision = nextRev, Elements = elements, WorkspaceDrawings = drawings, LastMutationSummary = summary, Status = $"{summary} (rev {nextRev})" };
+        await Show(next);
+        await SyncCanvasChildAsync(next);
     }
 
     [On]
@@ -326,10 +346,81 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     }
 
     [On]
-    public Task SwitchTemplate(MarkdrawSwitchTemplate request)
+    public async Task SwitchTemplate(MarkdrawSwitchTemplate request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ApplyDecisionAsync(State.SwitchTemplate(request.Template ?? string.Empty));
+        var decision = State.SwitchTemplate(request.Template ?? string.Empty);
+        await ApplyDecisionAsync(decision);
+        if (decision.IsAccepted && decision.Next is { } next)
+        {
+            await SyncCanvasChildAsync(next);
+        }
+    }
+
+    [On]
+    public Task OnCanvasSelectionChanged(SelectionChanged signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        return signal.Id == State.SelectedElementId ? Task.CompletedTask : Show(State with { SelectedElementId = signal.Id });
+    }
+
+    [On]
+    public Task OnCanvasElementAdded(CanvasElementAdded signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        return Show(State with
+        {
+            SelectedElementId = signal.Id,
+            Status = $"Canvas element '{signal.Id}' added (canvas rev {signal.Revision})",
+        });
+    }
+
+    [On]
+    public Task OnCanvasEdgeConnected(CanvasEdgeConnected signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        return Show(State with
+        {
+            Status = $"Connected {signal.FromNodeId} -> {signal.ToNodeId} (canvas rev {signal.Revision})",
+        });
+    }
+
+    [On]
+    public Task OnCanvasElementUpdated(CanvasElementUpdated signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        return Show(State with
+        {
+            SelectedElementId = signal.Id,
+            Status = $"Updated canvas element '{signal.Id}' (canvas rev {signal.Revision})",
+        });
+    }
+
+    [On]
+    public Task OnCanvasSceneImported(CanvasSceneImported signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        return Show(State with
+        {
+            Status = $"Imported {signal.NodeCount} node(s) and {signal.EdgeCount} edge(s) (canvas rev {signal.Revision})",
+        });
+    }
+
+    [On]
+    public Task OnCanvasCleared(CanvasCleared signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        return Show(State with
+        {
+            SelectedElementId = null,
+            Status = $"Canvas cleared (canvas rev {signal.Revision})",
+        });
     }
 
     protected override Node Render(MarkdrawAppState state)
@@ -402,10 +493,15 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
                     !string.IsNullOrWhiteSpace(state.LastExportPath) ? Card("Last Export", state.LastExportPath)[MutedText("Last export path")].ToNode() : null
                 ],
                 trailing: VStack(Space.Md)[
-                    MarkdrawSceneEngine.BuildMarkdrawCanvasCard(
-                        $"markdraw-canvas-{state.Revision}", $"Markdraw Canvas · {Path.GetFileName(state.ActiveDocument)}",
-                        state.ActiveDocument, state.Format, state.Content, state.Revision, state.Status,
-                        state.Elements, state.WorkspaceDrawings, state.LastExportPath),
+                    Child<IMarkdrawCanvasMount, CanvasProps>(
+                        CanvasChildKey,
+                        new CanvasProps(
+                            Title: $"Markdraw · {Path.GetFileName(state.ActiveDocument)}",
+                            Document: state.ActiveDocument,
+                            ShowGrid: true,
+                            IsEnabled: true,
+                            AutomationName: $"Markdraw Canvas {Path.GetFileName(state.ActiveDocument)}",
+                            SelectedElementId: state.SelectedElementId)),
                     Table(
                         $"Canvas Elements Inventory ({state.Elements.Length} items in {state.ActiveDocument})",
                         ["ID", "Kind", "Label / Connection", "Geometry"],
@@ -424,6 +520,46 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         ];
     }
 
+    private async Task SyncCanvasChildAsync(MarkdrawAppState state)
+    {
+        try
+        {
+            if (Context.ClassOf("control.canvas") is null)
+            {
+                return;
+            }
+        }
+        catch (InvalidOperationException error)
+        {
+            OsConsoleLog.For<MarkdrawApp>().LogSwallowed(error, "Unattached neuron has no runtime context in isolated tests.");
+            return;
+        }
+
+        await Send(new Command(CanvasChildKey, "control.clear"));
+        var nodeIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var el in state.Elements.Where(e => e.Kind is not ("arrow" or "line")))
+        {
+            nodeIds.Add(el.Id);
+            await Send(new Command(
+                CanvasChildKey,
+                "control.addNode",
+                JsonSerializer.SerializeToElement(
+                    new AddNode(el.Id, el.Kind, string.IsNullOrWhiteSpace(el.Label) ? el.Id : el.Label, el.X, el.Y, Math.Max(40, el.Width), Math.Max(32, el.Height), el.Color),
+                    WebJson)));
+        }
+        foreach (var edge in state.Elements.Where(e => e.Kind is "arrow" or "line"))
+        {
+            if (string.IsNullOrWhiteSpace(edge.FromId) || string.IsNullOrWhiteSpace(edge.ToId)) { continue; }
+            if (!nodeIds.Contains(edge.FromId) || !nodeIds.Contains(edge.ToId)) { continue; }
+            await Send(new Command(
+                CanvasChildKey,
+                "control.connectEdge",
+                JsonSerializer.SerializeToElement(
+                    new ConnectEdge(edge.Id, edge.FromId, edge.ToId, string.IsNullOrWhiteSpace(edge.Label) ? null : edge.Label, Directed: edge.Kind != "line"),
+                    WebJson)));
+        }
+    }
+
     private string ResolveTargetDoc(string? requestedDoc) =>
         string.IsNullOrWhiteSpace(requestedDoc)
             ? (string.IsNullOrWhiteSpace(State.ActiveDocument) ? "/work/architecture.markdraw" : State.ActiveDocument)
@@ -433,8 +569,6 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         template.Trim().ToLowerInvariant() is "pipeline" or "crm" or "sales" || targetDoc.Contains("pipeline", StringComparison.OrdinalIgnoreCase)
             ? DefaultPipelineScene
             : DefaultArchitectureScene;
-
-
 
     private static string UnescapeIncomingScene(string content)
     {
@@ -455,11 +589,11 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     private static string InferFormat(string docPath, string content) =>
         docPath.EndsWith(".excalidraw", StringComparison.OrdinalIgnoreCase) || content.TrimStart().StartsWith('{') ? "excalidraw" : "markdraw";
 
-    internal static string NormalizeDocumentPath(string raw)
-        => IntoChat.OS.Apps.Data.DataStudioDecisions.StoredPath(raw, "/work/architecture.markdraw", ".markdraw");
+    public static string NormalizeDocumentPath(string raw)
+        => MarkdrawSceneEngine.StoredPath(raw, "/work/architecture.markdraw", ".markdraw");
 
     private static string NormalizeExportPath(string raw, string defaultFormat)
-        => IntoChat.OS.Apps.Data.DataStudioDecisions.StoredPath(raw, $"/work/architecture.{defaultFormat}", $".{defaultFormat}");
+        => MarkdrawSceneEngine.StoredPath(raw, $"/work/architecture.{defaultFormat}", $".{defaultFormat}");
 
     private string[] Drawn(string path) => [.. State.WorkspaceDrawings.Append(path).Distinct(StringComparer.OrdinalIgnoreCase)];
 

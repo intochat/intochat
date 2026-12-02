@@ -3,9 +3,9 @@ using DigitalBrain;
 using DigitalBrain.Invocation;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using IntoChat.Markdraw;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Gallery;
-using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Apps.Settings;
 
 namespace IntoChat.OS.Apps.Tests.Unit;
@@ -20,43 +20,6 @@ public sealed class AppsJsonParityFacts
         new("b", "FromId", "calls", 0, 0, 0, 0, FromId: "a", ToId: "c"),
         new("c", "ellipse", "DB", 300, 20, 120, 80),
     ];
-
-    [Fact]
-    public void Markdraw_canvas_metadata_keeps_its_json()
-    {
-        string[] drawings = ["arch.md", Tricky];
-        var card = MarkdrawSceneEngine.BuildMarkdrawCanvasCard("k", "Title " + Tricky, "arch.md", "markdraw", "content " + Tricky, 3, "ready", Elements, drawings);
-
-        var legacy = JsonSerializer.Serialize(new
-        {
-            _ui = "markdraw",
-            key = "k",
-            title = "Title " + Tricky,
-            activeDocument = "arch.md",
-            format = "markdraw",
-            content = "content " + Tricky,
-            revision = 3,
-            status = "ready",
-            lastExportPath = (string?)null,
-            height = 560,
-            workspaceDrawings = drawings,
-            elements = Elements.Select(e => new
-            {
-                id = e.Id,
-                kind = e.Kind,
-                label = e.Label,
-                x = e.X,
-                y = e.Y,
-                width = e.Width,
-                height = e.Height,
-                fromId = e.FromId,
-                toId = e.ToId,
-                color = e.Color,
-            }).ToArray(),
-        });
-
-        Assert.Equal(legacy, card.Body);
-    }
 
     [Fact]
     public void Markdraw_excalidraw_export_keeps_its_json()

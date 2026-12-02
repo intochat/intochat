@@ -58,6 +58,26 @@ public sealed class StoredControlStateFacts
             ["control.chatThread"] = (typeof(ChatThreadNeuron),
                 """{"messages":[{"id":"m1","role":"user","text":"hello","status":"completed","activities":[],"cards":[]}],"showsStop":false,"showsRetry":false,"acceptsText":true}""",
                 node => Assert.Equal("hello", Assert.Single(Assert.IsType<ChatThreadView>(node).Messages).Text)),
+            ["control.canvas"] = (typeof(CanvasNeuron),
+                """{"revision":4,"elements":[{"id":"api","shape":"Rect","label":"API","x":20,"y":30,"width":160,"height":64}],"edges":[],"selectedElementId":"api"}""",
+                node =>
+                {
+                    var canvas = Assert.IsType<CanvasView>(node);
+                    Assert.Equal(4, canvas.Revision);
+                    Assert.Equal("API", Assert.Single(canvas.Elements).Label);
+                    Assert.Equal("api", canvas.SelectedElementId);
+                }
+            ),
+            ["control.codeDiff"] = (typeof(DiffNeuron),
+                """{"files":[{"path":"Auth/TokenService.cs","changeKind":"Modified","additions":1,"deletions":0,"hunks":[]}],"reviewRound":2,"maxRounds":3,"verdict":"Passed","comments":[{"id":"c1","filePath":"Auth/TokenService.cs","lineNumber":5,"author":"@reviewer","body":"Clean."}]}""",
+                node =>
+                {
+                    var diff = Assert.IsType<CodeDiffView>(node);
+                    Assert.Equal((2, 3, DiffVerdict.Passed), (diff.ReviewRound, diff.MaxRounds, diff.Verdict));
+                    Assert.Equal("Auth/TokenService.cs", Assert.Single(diff.Files).Path);
+                    Assert.Equal("@reviewer", Assert.Single(diff.Comments).Author);
+                }
+            ),
         };
 
     [Fact]

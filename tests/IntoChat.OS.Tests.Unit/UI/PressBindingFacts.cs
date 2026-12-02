@@ -131,7 +131,13 @@ public sealed class PressBindingFacts
 
     // Every concrete compiled screen of the shipped apps and components that can be built without a host.
     private static IEnumerable<Type> CompiledScreens() =>
-        new[] { typeof(IntoChat.OS.Apps.Tasks.TasksApp).Assembly, typeof(IntoChat.Aspire.Screens.AspireApp).Assembly, typeof(IntoChat.Muncly.Screens.MunclyApp).Assembly }
+        new[]
+        {
+            typeof(IntoChat.OS.Apps.Tasks.TasksApp).Assembly,
+            typeof(IntoChat.Aspire.Screens.AspireApp).Assembly,
+            typeof(IntoChat.Markdraw.Screens.MarkdrawApp).Assembly,
+            typeof(IntoChat.Muncly.Screens.MunclyApp).Assembly,
+        }
             .SelectMany(assembly => assembly.GetTypes())
             .Where(type => type is { IsAbstract: false, IsGenericTypeDefinition: false } && type.GetConstructor(Type.EmptyTypes) is not null)
             .Where(IsAggregateScreen)

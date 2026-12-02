@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -58,15 +58,18 @@ internal static class FilesUi
 
     // A files request as the screen takes it: the verb, the revision the person saw and the item index it names.
     public static Command Act(string revision, string verb, int? index = null)
-        => new(".", FilesRun.Alias, DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(new FilesRun(
+        => ScreenCommands.Sends(new FilesRun(
             verb == "search-all" ? "search" : verb,
             long.Parse(revision, CultureInfo.InvariantCulture),
             index,
-            Everywhere: verb == "search-all"), typeof(FilesRun)));
+            Everywhere: verb == "search-all"));
 
     // The command a Files field sends with its text: FilesType for that field.
     public static Command Typing(string field)
-        => new(".", FilesType.Alias, DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(new FilesType(field), typeof(FilesType)));
+        => ScreenCommands.Sends(new FilesType(field));
+
+    public static Command Send<TSignal>(TSignal signal) where TSignal : DigitalBrain.Signal
+        => ScreenCommands.Sends(signal);
 
     public static Node Text(string text) => Kit.Text(text);
 

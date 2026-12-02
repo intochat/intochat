@@ -49,6 +49,10 @@ internal static class SettingsControls
     public const string FriendRedeem = "friend-redeem";
     public const string ReasoningEffort = "reasoning-effort";
     public const string VoicePersona = "voice-persona";
+    public const string MemoryScope = "memory-scope";
+    public const string MemoryAddRuleForm = "memory-add-rule";
+    public const string MemoryAddFactForm = "memory-add-fact";
+    public const string MemoryEditItemForm = "memory-edit-item";
     public const string WebSearchProviderVariable = "web.search.provider";
     public const string WebSearxngUrlVariable = "web.search.searxng-url";
     public const string ReasoningEffortVariable = "ai.reasoning.effort";
@@ -264,4 +268,14 @@ internal static class SettingsControls
             "Connect Muncly CRM",
             IsEnabled: !state.IsManaged(MunclyConnect),
             AutomationName: "Connect Muncly CRM"));
+
+    public static string SheetFormKey(string sheet)
+    {
+        var chars = (sheet ?? "sheet")
+            .Trim()
+            .Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? char.ToLowerInvariant(ch) : '-')
+            .ToArray();
+        var slug = new string(chars).Trim('-');
+        return "sheet-form-" + (slug.Length > 0 ? slug : "sheet");
+    }
 }

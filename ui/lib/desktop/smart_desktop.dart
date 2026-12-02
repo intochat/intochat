@@ -14,7 +14,9 @@ class SmartDesktop extends StatefulWidget {
     this.hasOpenWindows = false,
     this.stylePreset = IcStylePreset.warmPaper,
     this.barLayout = BarLayout.floatingGlass,
-    this.tokensToday = 14800,
+    this.tokensToday = 0,
+    this.pendingSignalTitle,
+    this.pendingSignalDetail,
     this.apps = const [],
     this.totalAppsCount,
     this.onLaunchApp,
@@ -43,6 +45,8 @@ class SmartDesktop extends StatefulWidget {
   final IcStylePreset stylePreset;
   final BarLayout barLayout;
   final int tokensToday;
+  final String? pendingSignalTitle;
+  final String? pendingSignalDetail;
   final List<SmartAppTileSpec> apps;
   final int? totalAppsCount;
   final ValueChanged<String>? onLaunchApp;
@@ -582,6 +586,10 @@ class SmartDesktopState extends State<SmartDesktop> {
   }
 
   Widget _buildSignalApprovalCardContent(UiColors c) {
+    final pendingTitle = widget.pendingSignalTitle?.trim();
+    final hasPending = pendingTitle != null && pendingTitle.isNotEmpty;
+    final detail = widget.pendingSignalDetail?.trim();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -604,15 +612,19 @@ class SmartDesktopState extends State<SmartDesktop> {
             ),
             const SizedBox(width: 8),
             TagPill(
-              label: _briefApproved ? 'Approved' : 'Needs you',
-              tone: _briefApproved ? TagTone.done : TagTone.accent,
-              icon: _briefApproved ? LucideIcons.check : LucideIcons.hand,
+              label: !hasPending || _briefApproved ? 'Clear' : 'Needs you',
+              tone: !hasPending || _briefApproved
+                  ? TagTone.done
+                  : TagTone.accent,
+              icon: !hasPending || _briefApproved
+                  ? LucideIcons.check
+                  : LucideIcons.hand,
             ),
           ],
         ),
         const SizedBox(height: 10),
         Text(
-          'Nordlys Q4 Renewal · Close date shift',
+          hasPending ? pendingTitle : 'No pending approvals',
           style: UiType.textStyle(
             14,
             weight: FontWeight.w600,
@@ -621,7 +633,11 @@ class SmartDesktopState extends State<SmartDesktop> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Salesforce sync detected an email from Kari Holm confirming 15 Nov 2026 (480,000 NOK).',
+          hasPending
+              ? (detail != null && detail.isNotEmpty
+                    ? detail
+                    : 'Review and approve this signal before syncing.')
+              : 'Connected apps and background flows will surface items needing your confirmation here.',
           style: UiType.textStyle(12.5, color: c.textBody, height: 1.4),
         ),
         const SizedBox(height: 12),
@@ -629,23 +645,24 @@ class SmartDesktopState extends State<SmartDesktop> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            UiMixButton.preset(
-              label: _briefApproved ? 'Updated in CRM' : 'Approve & Sync',
-              compact: true,
-              style: !_briefApproved
-                  ? UiMixButtonStyle.primary
-                  : UiMixButtonStyle.secondary,
-              iconData: LucideIcons.check,
-              onPressed: _briefApproved
-                  ? null
-                  : () {
-                      setState(() => _briefApproved = true);
-                      widget.onApproveSignal?.call();
-                      _toast(
-                        'Approved signal on neuron://local/os.confirmations/inbox',
-                      );
-                    },
-            ),
+            if (hasPending)
+              UiMixButton.preset(
+                label: _briefApproved ? 'Approved' : 'Approve & Sync',
+                compact: true,
+                style: !_briefApproved
+                    ? UiMixButtonStyle.primary
+                    : UiMixButtonStyle.secondary,
+                iconData: LucideIcons.check,
+                onPressed: _briefApproved
+                    ? null
+                    : () {
+                        setState(() => _briefApproved = true);
+                        widget.onApproveSignal?.call();
+                        _toast(
+                          'Approved signal on neuron://local/os.confirmations/inbox',
+                        );
+                      },
+              ),
             UiMixButton.preset(
               label: 'Open in Ino',
               style: UiMixButtonStyle.secondary,
@@ -755,7 +772,9 @@ class SmartDesktopState extends State<SmartDesktop> {
             ),
             const SizedBox(width: 8),
             Text(
-              '${(widget.tokensToday / 1000).toStringAsFixed(1)}k tok',
+              widget.tokensToday >= 1000
+                  ? '${(widget.tokensToday / 1000).toStringAsFixed(1)}k tok'
+                  : '${widget.tokensToday} tok',
               style: UiType.textStyle(
                 11.5,
                 weight: FontWeight.w600,

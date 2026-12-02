@@ -28,8 +28,32 @@ public sealed record CreatorWorkspaceState(
     public bool ScenarioInFlight { get; init; }
     public Inspection Inspection { get; init; } = Inspection.None;
 
+    // ── Creator v2 Behavior Workbench State ───────────────────────────────────
+    public string? SelectedBehaviorId { get; init; } = CreatorBehaviorCatalog.DefaultRouterId;
+    public CreatorBehaviorEntry[] Behaviors { get; init; } = [];
+    public bool ShowScriptEditor { get; init; } = true;
+    public CreatorScenarioRunReport? LastScenarioRun { get; init; }
+    public CreatorShareSheetState ShareSheet { get; init; } = new();
+    public string? PendingMountConsentPlanId { get; init; }
+    public string? PendingMountConsentScriptId { get; init; }
+
     [JsonIgnore]
     public bool IsReplayActive => ReplayCursor is not null;
+
+    [JsonIgnore]
+    public CreatorBehaviorEntry? ActiveBehavior
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(SelectedBehaviorId))
+            {
+                return Behaviors.FirstOrDefault();
+            }
+
+            return Array.Find(Behaviors, b => string.Equals(b.ScriptId, SelectedBehaviorId, StringComparison.Ordinal))
+                ?? Behaviors.FirstOrDefault();
+        }
+    }
 
     // ── Domain Invariants & Rules ────────────────────────────────────────────
 
@@ -52,6 +76,10 @@ public sealed record CreatorWorkspaceState(
     [Invariant("ShowStateGraph flag stays synchronized with state CanvasMode."), JsonIgnore]
     public bool ConsistentStateGraphFlag =>
         ShowStateGraph == (CanvasMode == "state");
+
+    [Invariant("ShareSheet step stays within 1..3."), JsonIgnore]
+    public bool ValidShareSheetStep =>
+        ShareSheet.Step is >= 1 and <= 3;
 
     [JsonIgnore]
     public Rule RequiresSelectedNode => Decision.Rule(
@@ -93,6 +121,7 @@ public sealed record CreatorWorkspaceState(
         return this with
         {
             Selected = parsed,
+            ShareSheet = ShareSheet with { IsOpen = false },
             Transcript = null,
             SelectedSourceFile = null,
             ReplayCursor = null,
@@ -118,6 +147,7 @@ public sealed record CreatorWorkspaceState(
         {
             ShowStateGraph = nextShow,
             CanvasMode = nextShow ? "state" : "brain",
+            ShareSheet = ShareSheet with { IsOpen = false },
             Status = nextShow ? "Showing Accordant State Graph" : "Showing Live Brain Topology",
         };
     }
@@ -131,6 +161,7 @@ public sealed record CreatorWorkspaceState(
         SelectedSourceFile = null,
         ReplayCursor = null,
         ReplayStepCount = 0,
+        ShareSheet = ShareSheet with { IsOpen = false },
         Status = "Ready",
     };
 
@@ -163,6 +194,7 @@ public sealed record CreatorWorkspaceState(
         {
             CanvasMode = normalized,
             ShowStateGraph = normalized == "state",
+            ShareSheet = ShareSheet with { IsOpen = false },
             Status = $"Canvas · {normalized}",
         });
     }
@@ -202,6 +234,47 @@ public sealed record CreatorWorkspaceState(
     // ── Non-explored Runtime Helpers ─────────────────────────────────────────
 
     [IgnoreExplore]
+    public CreatorWorkspaceState SelectBehavior(string scriptId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        return this with
+        {
+            SelectedBehaviorId = scriptId.Trim(),
+            Selected = null,
+            ShowStateGraph = false,
+            CanvasMode = "brain",
+            ShareSheet = ShareSheet with { IsOpen = false },
+            Status = $"Behavior · {scriptId.Trim()}",
+        };
+    }
+
+    [IgnoreExplore]
+    public CreatorWorkspaceState UpsertBehavior(CreatorBehaviorEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var nextList = new List<CreatorBehaviorEntry>(Behaviors.Length + 1);
+        var replaced = false;
+        foreach (var existing in Behaviors)
+        {
+            if (string.Equals(existing.ScriptId, entry.ScriptId, StringComparison.Ordinal))
+            {
+                nextList.Add(entry);
+                replaced = true;
+            }
+            else
+            {
+                nextList.Add(existing);
+            }
+        }
+        if (!replaced)
+        {
+            nextList.Add(entry);
+        }
+
+        return this with { Behaviors = [.. nextList] };
+    }
+
+    [IgnoreExplore]
     public CreatorWorkspaceState SelectSelection(Selection? selection, int stepCount = 0)
     {
         var defaultTab = selection?.Kind switch
@@ -218,6 +291,7 @@ public sealed record CreatorWorkspaceState(
             ReplayStepCount = Math.Max(0, stepCount),
             Transcript = null,
             SelectedSourceFile = null,
+            ShareSheet = ShareSheet with { IsOpen = false },
         };
     }
 
@@ -234,7 +308,14 @@ public sealed record CreatorWorkspaceState(
                 TraceId = traceId,
                 InspectorTab = "signals",
                 ReplayCursor = null,
+                ShareSheet = ShareSheet with { IsOpen = false },
             };
+        }
+
+        if (input.StartsWith("behavior:", StringComparison.Ordinal)
+            && input["behavior:".Length..].Trim() is { Length: > 0 } behaviorId)
+        {
+            return SelectBehavior(behaviorId);
         }
 
         if (input.StartsWith("node:", StringComparison.Ordinal) && Selection.Parse(input) is { } node)
@@ -243,6 +324,7 @@ public sealed record CreatorWorkspaceState(
             {
                 Selected = node,
                 ReplayCursor = null,
+                ShareSheet = ShareSheet with { IsOpen = false },
             };
         }
 
@@ -252,6 +334,7 @@ public sealed record CreatorWorkspaceState(
             {
                 Selected = selected,
                 ReplayCursor = null,
+                ShareSheet = ShareSheet with { IsOpen = false },
             };
         }
 
@@ -306,6 +389,7 @@ public sealed record CreatorWorkspaceState(
         {
             CanvasMode = normalized,
             ShowStateGraph = normalized == "state",
+            ShareSheet = ShareSheet with { IsOpen = false },
         };
     }
 

@@ -105,6 +105,10 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
   Offset _panStart = Offset.zero;
   Offset _cameraStart = Offset.zero;
 
+  // Local canvas-space bounds so panning/sorting on the spatial canvas never
+  // mutates DesktopWindowController.windowStates with canvas coordinates.
+  final Map<String, Rect> _canvasBounds = {};
+
   // Animation controller for Smart Sort
   late final AnimationController _sortController = AnimationController(
     vsync: this,
@@ -114,10 +118,19 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
   Map<String, Rect> _sortTo = {};
   String? _menuOpenWindowId;
 
+  Rect _boundsFor(String winId, DesktopWindowState w) =>
+      _canvasBounds.putIfAbsent(winId, () => w.bounds);
+
   @override
   void initState() {
     super.initState();
     _sortController.addListener(_onSortTick);
+  }
+
+  @override
+  void didUpdateWidget(SpatialAppCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _canvasBounds.removeWhere((id, _) => !widget.windowStates.containsKey(id));
   }
 
   @override
@@ -129,15 +142,15 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
 
   void _onSortTick() {
     final t = Curves.easeInOutCubic.transform(_sortController.value);
-    for (final entry in _sortTo.entries) {
-      final winId = entry.key;
-      final st = widget.windowStates[winId];
-      final from = _sortFrom[winId];
-      if (st != null && from != null) {
-        final cur = Rect.lerp(from, entry.value, t)!;
-        st.setBounds(cur);
+    setState(() {
+      for (final entry in _sortTo.entries) {
+        final winId = entry.key;
+        final from = _sortFrom[winId];
+        if (from != null) {
+          _canvasBounds[winId] = Rect.lerp(from, entry.value, t)!;
+        }
       }
-    }
+    });
   }
 
   /// Organizes all unpinned windows into their semantic sectors (Intelligence, Studio, Workspace, Social).
@@ -153,7 +166,8 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
     };
 
     _sortFrom = {
-      for (final id in activeIds) id: widget.windowStates[id]!.bounds,
+      for (final id in activeIds)
+        id: _boundsFor(id, widget.windowStates[id]!),
     };
     _sortTo = {};
 
@@ -161,24 +175,24 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
       final st = widget.windowStates[id]!;
       if (st.isPinned) {
         // Pinned windows don't move
-        _sortTo[id] = st.bounds;
+        _sortTo[id] = _sortFrom[id]!;
       } else {
         final sec = CanvasSector.sectorForApp(st.appId);
         sectorGroups[sec]!.add(id);
       }
     }
 
-    // Layout each sector
-    final centerOrigin = Offset(
-      viewportSize.width / 2,
-      viewportSize.height / 2,
-    );
+    // Layout each sector in positive world coordinates so cards stay reachable
+    // without corrupting floating desktop bounds.
+    final quadW = math.max(500.0, viewportSize.width * 0.48);
+    final quadH = math.max(360.0, viewportSize.height * 0.48);
 
     for (final sector in CanvasSector.values) {
       final ids = sectorGroups[sector]!;
       if (ids.isEmpty) continue;
 
-      final basePos = centerOrigin + sector.center;
+      final originX = sector.center.dx < 0 ? 24.0 : 24.0 + quadW + 24.0;
+      final originY = sector.center.dy < 0 ? 24.0 : 24.0 + quadH + 24.0;
       for (var i = 0; i < ids.length; i++) {
         final id = ids[i];
         final current = _sortFrom[id]!;
@@ -186,8 +200,8 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
         final h = current.height.clamp(340.0, 520.0);
         final col = i % 2;
         final row = i ~/ 2;
-        final targetX = basePos.dx + (col * (w + 24.0)) - (w / 2);
-        final targetY = basePos.dy + (row * (h + 24.0)) - (h / 2);
+        final targetX = math.max(24.0, originX + col * (w + 24.0));
+        final targetY = math.max(24.0, originY + row * (h + 24.0));
         _sortTo[id] = Rect.fromLTWH(targetX, targetY, w, h);
       }
     }
@@ -221,7 +235,7 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
           HardwareKeyboard.instance.isMetaPressed;
       if (isControlPressed) {
         final zoomDelta = event.scrollDelta.dy < 0 ? 1.12 : 0.89;
-        _zoomBy(zoomDelta, event.position);
+        _zoomBy(zoomDelta, event.localPosition);
       } else {
         // Plain canvas scroll pans the camera
         setState(() {
@@ -294,6 +308,7 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
                       painter: _ActiveSynapsesPainter(
                         windows: widget.windows,
                         windowStates: widget.windowStates,
+                        canvasBounds: Map<String, Rect>.unmodifiable(_canvasBounds),
                         cameraOffset: _cameraOffset,
                         zoom: _zoom,
                         accentColor: c.accent,
@@ -340,7 +355,7 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
     return ListenableBuilder(
       listenable: w,
       builder: (context, _) {
-        final worldRect = w.bounds;
+        final worldRect = _boundsFor(winId, w);
 
         // Convert world rect to screen rect via camera matrix
         final screenLeft = worldRect.left * _zoom + _cameraOffset.dx;
@@ -407,7 +422,12 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
                       },
                       onMoveDelta: (delta) {
                         final worldDelta = delta / _zoom;
-                        w.setBounds(w.bounds.shift(worldDelta));
+                        setState(() {
+                          _canvasBounds[winId] = _boundsFor(
+                            winId,
+                            w,
+                          ).shift(worldDelta);
+                        });
                       },
                     ),
 
@@ -423,7 +443,7 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
                         child: isLOD
                             ? _buildLODPreview(w, c)
                             : (widget.windowBuilders[winId]?.call(context) ??
-                                  const SizedBox.shrink()),
+                                  _buildSpatialPreview(w, c, actions)),
                       ),
                     ),
                   ],
@@ -433,6 +453,59 @@ class SpatialAppCanvasState extends State<SpatialAppCanvas>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSpatialPreview(
+    DesktopWindowState w,
+    UiColors c,
+    DesktopWindowActions actions,
+  ) {
+    final sector = CanvasSector.sectorForApp(w.appId);
+    return Container(
+      color: c.surfacePage.withValues(alpha: 0.45),
+      padding: const EdgeInsets.all(20),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IcAppIcon(appId: w.appId, accentHex: w.accentHex, size: 42),
+          const SizedBox(height: 10),
+          Text(
+            w.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: UiType.textStyle(
+              15,
+              weight: FontWeight.w700,
+              color: c.textStrong,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            w.neuronUri,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: UiType.tabularStyle(12, color: c.textMuted),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              TagPill(label: sector.name, tone: TagTone.neutral),
+              UiMixButton.preset(
+                label: 'Focus window',
+                style: UiMixButtonStyle.secondary,
+                compact: true,
+                iconData: LucideIcons.arrowUpRight,
+                onPressed: actions.focus,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -798,6 +871,7 @@ class _ActiveSynapsesPainter extends CustomPainter {
   _ActiveSynapsesPainter({
     required this.windows,
     required this.windowStates,
+    required this.canvasBounds,
     required this.cameraOffset,
     required this.zoom,
     required this.accentColor,
@@ -805,6 +879,7 @@ class _ActiveSynapsesPainter extends CustomPainter {
 
   final List<String> windows;
   final Map<String, DesktopWindowState> windowStates;
+  final Map<String, Rect> canvasBounds;
   final Offset cameraOffset;
   final double zoom;
   final Color accentColor;
@@ -815,7 +890,7 @@ class _ActiveSynapsesPainter extends CustomPainter {
     for (final id in windows) {
       final st = windowStates[id];
       if (st != null && !st.minimized) {
-        final wRect = st.bounds;
+        final wRect = canvasBounds[id] ?? st.bounds;
         final screenCenter = Offset(
           (wRect.left + wRect.width / 2) * zoom + cameraOffset.dx,
           (wRect.top + wRect.height / 2) * zoom + cameraOffset.dy,

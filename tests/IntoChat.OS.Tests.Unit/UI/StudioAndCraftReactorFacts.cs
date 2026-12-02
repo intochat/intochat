@@ -6,10 +6,11 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Rules;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
+using IntoChat.Markdraw;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.ArtCraft;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.FilmCraft;
-using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.Apps;
@@ -110,6 +111,8 @@ public sealed class StudioAndCraftReactorFacts
         await using var os = TestOS.Local();
         os.RegisterCatalog();
         os.Register(typeof(DataStudioApp).Assembly);
+        os.Register(typeof(MarkdrawApp).Assembly);
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
 
         var brain = new BrainId("test");
 

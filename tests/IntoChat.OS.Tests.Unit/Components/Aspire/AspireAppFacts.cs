@@ -54,7 +54,7 @@ public sealed class AspireAppFacts
     }
 
     private static FeatureCatalog DefaultCatalog()
-        => new(RegisteredBy(AppsModule.ConfigureServices, ShippedShellAppsModule.ConfigureServices, AspireModule.ConfigureServices));
+        => new(RegisteredBy(AppsModule.ConfigureServices, ShippedShellAppsModule.ConfigureServices, AspireModule.ConfigureServices, IntoChat.Markdraw.MarkdrawModule.ConfigureServices));
 
     [Fact]
     public async Task TheAspireAppIsShippedByTheAspireComponent()

@@ -6,6 +6,7 @@ import '../primitives/layout_primitives.dart';
 import '../primitives/selection_primitives.dart';
 import 'mix_tokens.dart';
 import 'ui_colors.dart';
+import 'ui_theme.dart';
 import 'ui_tokens.dart';
 
 /// Curated Fluent-inspired accent swatches for [ThemeStudioPanel].
@@ -84,11 +85,10 @@ final class ThemeStudioPanel extends StatelessWidget {
                       ),
                       child: Text(
                         '${ratio.toStringAsFixed(1)}:1 · $grade',
-                        style: TextStyle(
+                        style: UiType.tabularStyle(
+                          12,
+                          weight: FontWeight.w600,
                           color: seeds.onAccent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          fontFamily: 'JetBrains Mono',
                         ),
                       ),
                     ),

@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using DigitalBrain;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
@@ -8,9 +10,9 @@ using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Modules.Apps;
 
-// Finder-style Files screen built on IntoChat.OS.UI.Kit (`UK-17` / `INT-1365`):
+// Finder-style Files screen built on IntoChat.OS.UI.Kit:
 // HeaderBar, clickable path breadcrumb bar, SearchField, list/grid view-mode toggle,
-// ResponsiveSplit (Table/Grid file listing + right-hand QuickView inspector), and crisp Empty states.
+// ITreeControl directory sidebar, IQueryTableControl file list, ResponsiveSplit + rich QuickView inspector.
 internal static class FilesScreen
 {
     internal sealed record Model(Node Side, Node Main, CollectionDefinition Files, string? ImageUrl);
@@ -19,16 +21,15 @@ internal static class FilesScreen
         FilesState state,
         int width,
         bool previewOpen,
-        long revision = 0,
         string appKey = "owner/apps/files",
         int pageOffset = 0,
-        string viewMode = "list")
+        string viewMode = "list",
+        Node? treeNode = null,
+        Node? tableNode = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         var narrow = width <= 390;
         var isGridView = string.Equals(viewMode, "grid", StringComparison.OrdinalIgnoreCase);
-        var rev = (revision != 0 ? revision : state.Revision).ToString(CultureInfo.InvariantCulture);
-        Command Act(string verb, int? index = null) => FilesUi.Act(rev, verb, index);
 
         if (state.Storages.Length == 0 && state.Connection is null && !state.Loading && !state.Searching)
         {
@@ -36,7 +37,7 @@ internal static class FilesScreen
                 HeaderBar("Files", "Connected storages & hybrid local mounts"),
                 Empty(FilesCopy.NoStorageHeading, FilesCopy.NoStorageBody),
                 HStack(Space.Sm)[
-                    FilesUi.Button("open-settings", FilesCopy.OpenSettings, Act("open-settings"), style: FilesUi.Primary, icon: "plug")
+                    FilesUi.Button("open-settings", FilesCopy.OpenSettings, FilesUi.Send(new FilesOpenSettings()), style: FilesUi.Primary, icon: "plug")
                 ]
             ].ToNode();
             var emptySide = VStack(Space.Sm)[
@@ -60,21 +61,27 @@ internal static class FilesScreen
                     FilesUi.Button(
                         "storage-open-" + index,
                         storage.Error is null ? "Browse" : FilesCopy.TryAgain,
-                        Act(storage.Error is null ? "storage" : "retry", index),
+                        storage.Error is null ? FilesUi.Send(new FilesOpenStorage(storage.Connection, index)) : FilesUi.Send(new FilesRetry()),
                         style: isCurrentStorage ? FilesUi.Primary : FilesUi.Secondary,
                         icon: storage.Kind == "google-drive" ? "cloud" : "hard-drive")
                 ]
             ].ToNode();
         }).ToArray();
 
-        var side = VStack(
-            Space.Sm,
-            [
-                Heading(FilesCopy.StorageHeading, 3, $"{state.Storages.Length} location(s)"),
-                .. sideRows,
-                Divider(),
-                FilesUi.Button("side-open-settings", FilesCopy.OpenSettings, Act("open-settings"), style: FilesUi.Ghost, icon: "plug"),
-            ]).ToNode();
+        List<Node?> sideItems =
+        [
+            Heading(FilesCopy.StorageHeading, 3, $"{state.Storages.Length} location(s)"),
+            .. sideRows,
+        ];
+        if (treeNode is not null)
+        {
+            sideItems.Add(Divider("Directory tree"));
+            sideItems.Add(treeNode);
+        }
+        sideItems.Add(Divider());
+        sideItems.Add(FilesUi.Button("side-open-settings", FilesCopy.OpenSettings, FilesUi.Send(new FilesOpenSettings()), style: FilesUi.Ghost, icon: "plug"));
+
+        var side = VStack(Space.Sm, [.. sideItems]).ToNode();
 
         var selected = state.Selected;
         var folder = state.Breadcrumbs.LastOrDefault()?.Item.Flags ?? ItemFlags.None;
@@ -83,19 +90,20 @@ internal static class FilesScreen
         var one = selected is not null;
         var file = selected?.Item.Kind == ItemKind.File;
 
-        Node Button(
+        Node Button<TSignal>(
             string key,
             string text,
-            string verb,
+            TSignal signal,
             bool enabled,
             string style = FilesUi.Secondary,
-            int? index = null,
             string? icon = null,
-            Rule? guard = null)
-            => FilesUi.Button(key, text, Act(verb, index), enabled, style, icon, guard);
+            Rule? guard = null) where TSignal : Signal
+            => FilesUi.Button(key, text, FilesUi.Send(signal), enabled, style, icon, guard);
 
-        Node CopyOrDisabled(string key, string label, string? value, string disabledVerb)
-            => value is { Length: > 0 } ? FilesUi.CopyButton(key, label, value) : Button(key, label, disabledVerb, false, FilesUi.Ghost);
+        Node CopyOrDisabled(string key, string label, string? value)
+            => value is { Length: > 0 }
+                ? FilesUi.CopyButton(key, label, value)
+                : Button(key, label, new FilesAskIno(), false, FilesUi.Ghost);
 
         var headerTitle = ActiveFolderDisplayPath(state) ?? "Files";
         var headerSubtitle = state.Searching
@@ -105,29 +113,29 @@ internal static class FilesScreen
         var finderHeader = HeaderBar(
             headerTitle,
             headerSubtitle,
-            Button("up", FilesCopy.Up, "up", state.Connection is not null, icon: "arrow-up"),
-            Button("view-list", "List", "view-list", true, !isGridView ? FilesUi.Primary : FilesUi.Ghost, icon: "list"),
-            Button("view-grid", "Grid", "view-grid", true, isGridView ? FilesUi.Primary : FilesUi.Ghost, icon: "layout-grid"),
-            Button("search-all", "Search All Storages", "search-all", true, icon: Icons.Search),
-            Button("apply-filter", "Filter", "filter", true, FilesUi.Ghost, icon: "filter"));
+            Button("up", FilesCopy.Up, new FilesNavigateUp(), state.Connection is not null, icon: "arrow-up"),
+            Button("view-list", "List", new FilesSetViewMode("list"), true, !isGridView ? FilesUi.Primary : FilesUi.Ghost, icon: "list"),
+            Button("view-grid", "Grid", new FilesSetViewMode("grid"), true, isGridView ? FilesUi.Primary : FilesUi.Ghost, icon: "layout-grid"),
+            Button("search-all", "Search All Storages", new FilesSearchQuery(state.Search, Everywhere: true), true, icon: Icons.Search),
+            Button("apply-filter", "Filter", new FilesFilterQuery(state.Filter), true, FilesUi.Ghost, icon: "filter"));
 
         var toolbar = Toolbar(
-            Button("upload", FilesCopy.Upload, "upload", writable, FilesUi.Primary, icon: "upload", guard: FilesPathRules.CanWriteFolder(folder)),
-            Button("mkdir", FilesCopy.NewFolder, "mkdir", create, icon: "folder-plus", guard: FilesPathRules.CanCreateSubfolder(folder)),
-            Button("rename", FilesCopy.Rename, "rename", one && selected!.Item.Flags.HasFlag(ItemFlags.Rename), icon: "pencil"),
-            Button("move", FilesCopy.Move, "move", one && selected!.Item.Flags.HasFlag(ItemFlags.Move)),
-            Button("copy", FilesCopy.Copy, "copy", one && selected!.Item.Flags.HasFlag(ItemFlags.Copy), icon: "copy"),
-            CopyOrDisabled("copy-neuron-id", FilesCopy.CopyNeuronId, state.SelectedNeuronUri, "copy-neuron-id"),
-            CopyOrDisabled("copy-display-path", FilesCopy.CopyDisplayPath, selected is not null ? DisplayPath(state, selected) : null, "copy-display-path"),
-            Button("ask-ino-toolbar", FilesCopy.AskInoAboutFile, "ask-ino", one || state.Connection is not null || state.Items.Length > 0, FilesUi.Primary, icon: Icons.Sparkles),
-            Button("download", FilesCopy.Download, "download", file && selected!.Item.Flags.HasFlag(ItemFlags.Read), FilesUi.Link, icon: "download"),
-            Button("delete", FilesCopy.Delete, "delete", one && selected!.Item.Flags.HasFlag(ItemFlags.Trash), FilesUi.Danger, icon: Icons.Trash2));
+            Button("upload", FilesCopy.Upload, new FilesUploadFile(), writable, FilesUi.Primary, icon: "upload", guard: FilesPathRules.CanWriteFolder(folder)),
+            Button("mkdir", FilesCopy.NewFolder, new FilesCreateFolder(), create, icon: "folder-plus", guard: FilesPathRules.CanCreateSubfolder(folder)),
+            Button("rename", FilesCopy.Rename, new FilesRenameItem(), one && selected!.Item.Flags.HasFlag(ItemFlags.Rename), icon: "pencil"),
+            Button("move", FilesCopy.Move, new FilesClipboardSet(Move: true), one && selected!.Item.Flags.HasFlag(ItemFlags.Move)),
+            Button("copy", FilesCopy.Copy, new FilesClipboardSet(Move: false), one && selected!.Item.Flags.HasFlag(ItemFlags.Copy), icon: "copy"),
+            CopyOrDisabled("copy-neuron-id", FilesCopy.CopyNeuronId, state.SelectedNeuronUri),
+            CopyOrDisabled("copy-display-path", FilesCopy.CopyDisplayPath, selected is not null ? DisplayPath(state, selected) : null),
+            Button("ask-ino-toolbar", FilesCopy.AskInoAboutFile, new FilesAskIno(), one || state.Connection is not null || state.Items.Length > 0, FilesUi.Primary, icon: Icons.Sparkles),
+            Button("download", FilesCopy.Download, new FilesDownloadFile(), file && selected!.Item.Flags.HasFlag(ItemFlags.Read), FilesUi.Link, icon: "download"),
+            Button("delete", FilesCopy.Delete, new FilesDeleteItem(), one && selected!.Item.Flags.HasFlag(ItemFlags.Trash), FilesUi.Danger, icon: Icons.Trash2));
 
         var files = state.Searching ? SearchCollection(state) : FolderCollection(state);
         var headers = HStack(Space.Sm)[
-            Button("sort-name", FilesCopy.NameHeader, "sort-name", true, state.Sort == "name" ? FilesUi.Primary : FilesUi.Ghost),
-            Button("sort-size", FilesCopy.SizeHeader, "sort-size", true, state.Sort == "size" ? FilesUi.Primary : FilesUi.Ghost),
-            Button("sort-modified", FilesCopy.ModifiedHeader, "sort-modified", true, state.Sort == "modified" ? FilesUi.Primary : FilesUi.Ghost),
+            Button("sort-name", FilesCopy.NameHeader, new FilesSortBy("name"), true, state.Sort == "name" ? FilesUi.Primary : FilesUi.Ghost),
+            Button("sort-size", FilesCopy.SizeHeader, new FilesSortBy("size"), true, state.Sort == "size" ? FilesUi.Primary : FilesUi.Ghost),
+            Button("sort-modified", FilesCopy.ModifiedHeader, new FilesSortBy("modified"), true, state.Sort == "modified" ? FilesUi.Primary : FilesUi.Ghost),
             StatusPill(StatusKind.Idle, isGridView ? "Grid view" : "List view")
         ].ToNode();
 
@@ -155,7 +163,7 @@ internal static class FilesScreen
             if (state.StatusSeverity == "warning")
             {
                 notices.Add(HStack(Space.Sm)[
-                    FilesUi.Button("try-again", FilesCopy.TryAgain, Act("retry"), style: FilesUi.Primary, icon: Icons.RefreshCw)
+                    FilesUi.Button("try-again", FilesCopy.TryAgain, FilesUi.Send(new FilesRetry()), style: FilesUi.Primary, icon: Icons.RefreshCw)
                 ]);
             }
         }
@@ -164,7 +172,7 @@ internal static class FilesScreen
         {
             notices.Add(Empty(FilesCopy.NoMatchHeading, FilesCopy.NoMatchBody(state.Filter)));
             notices.Add(HStack(Space.Sm)[
-                FilesUi.Button("clear-filter", FilesCopy.ClearFilter, Act("clear-filter"), style: FilesUi.Primary, icon: "x")
+                FilesUi.Button("clear-filter", FilesCopy.ClearFilter, FilesUi.Send(new FilesFilterQuery("")), style: FilesUi.Primary, icon: "x")
             ]);
         }
 
@@ -180,12 +188,12 @@ internal static class FilesScreen
 
         if (!state.Searching && state.PreviousConnection is not null)
         {
-            notices.Add(FilesUi.Button("back-folder", FilesCopy.BackToFolder, Act("back-folder"), icon: "arrow-left"));
+            notices.Add(FilesUi.Button("back-folder", FilesCopy.BackToFolder, FilesUi.Send(new FilesBackToFolder()), icon: "arrow-left"));
         }
 
         if (state.Pages.Any(page => !page.Complete))
         {
-            notices.Add(FilesUi.Button("more", FilesCopy.LoadMore, Act("more"), icon: "chevrons-down"));
+            notices.Add(FilesUi.Button("more", FilesCopy.LoadMore, FilesUi.Send(new FilesLoadMore()), icon: "chevrons-down"));
         }
 
         if (state.DownloadUrl is { } download)
@@ -204,10 +212,18 @@ internal static class FilesScreen
             ]);
         }
 
-        var preview = Preview(state, revision);
-        var itemsNode = BuildItemList(state, rev, pageOffset, isGridView);
+        var preview = Preview(state);
+        var itemsNode = BuildItemList(state, pageOffset, isGridView);
+        var listChildren = new List<Node?> { headers, Divider() };
+        listChildren.AddRange(notices);
+        if (tableNode is not null && !isGridView)
+        {
+            listChildren.Add(tableNode);
+        }
+        listChildren.Add(itemsNode);
+
         var list = Surface(SurfaceKind.Elevated)[
-            VStack(Space.Sm, [headers, Divider(), .. notices, itemsNode])
+            VStack(Space.Sm, [.. listChildren])
         ].ToNode();
 
         var searchBarRow = Grid(2, Space.Sm)[
@@ -218,14 +234,14 @@ internal static class FilesScreen
         var chrome = new Node[]
         {
             finderHeader,
-            Crumbs(state, revision, BrainOf(appKey)),
+            Crumbs(state, BrainOf(appKey)),
             toolbar,
             searchBarRow,
         };
 
         var main = narrow && previewOpen && preview is not null
             ? VStack(Space.Md)[
-                FilesUi.Button("back-files", FilesCopy.BackToFiles, Act("back-files"), icon: "arrow-left"),
+                FilesUi.Button("back-files", FilesCopy.BackToFiles, FilesUi.Send(new FilesBackToFiles()), icon: "arrow-left"),
                 preview
             ].ToNode()
             : VStack(
@@ -244,7 +260,7 @@ internal static class FilesScreen
             state.PreviewUrl is { } previewUrl && FilesApp.IsImage(state.Selected?.Item.Name ?? "") ? previewUrl : null);
     }
 
-    private static Node BuildItemList(FilesState state, string rev, int pageOffset, bool isGridView)
+    private static Node BuildItemList(FilesState state, int pageOffset, bool isGridView)
     {
         var rows = new List<Node>();
         if (state.Searching)
@@ -264,7 +280,9 @@ internal static class FilesScreen
                         FilesUi.Button(
                             "search-item-" + itemIdx,
                             entry.Item.Name,
-                            FilesUi.Act(rev, isFolder ? "browse" : "select", rawIndex),
+                            isFolder
+                                ? FilesUi.Send(new FilesBrowseFolder(entry.Connection, entry.Item.Id, rawIndex))
+                                : FilesUi.Send(new FilesSelectItem(entry.Connection, entry.Item.Id, rawIndex)),
                             style: isSelected ? FilesUi.Primary : FilesUi.Ghost,
                             icon: isFolder ? Icons.Folder : "file"),
                         FlexSpacer(),
@@ -303,13 +321,15 @@ internal static class FilesScreen
                             FilesUi.Button(
                                 "item-open-" + i,
                                 entry.Item.Name,
-                                FilesUi.Act(rev, isFolder ? "browse" : "select", rawIndex),
+                                isFolder
+                                    ? FilesUi.Send(new FilesBrowseFolder(entry.Connection, entry.Item.Id, rawIndex))
+                                    : FilesUi.Send(new FilesSelectItem(entry.Connection, entry.Item.Id, rawIndex)),
                                 style: isSelected ? FilesUi.Primary : FilesUi.Ghost,
                                 icon: isFolder ? Icons.Folder : "file"),
                             FilesUi.Button(
                                 "item-select-" + i,
                                 isFolder ? "Select" : (isSelected ? "Selected" : "Inspect"),
-                                FilesUi.Act(rev, "select", rawIndex),
+                                FilesUi.Send(new FilesSelectItem(entry.Connection, entry.Item.Id, rawIndex)),
                                 style: isSelected ? FilesUi.Primary : FilesUi.Secondary)
                         ]
                     ]
@@ -332,7 +352,9 @@ internal static class FilesScreen
                     FilesUi.Button(
                         "item-open-" + i,
                         entry.Item.Name,
-                        FilesUi.Act(rev, isFolder ? "browse" : "select", rawIndex),
+                        isFolder
+                            ? FilesUi.Send(new FilesBrowseFolder(entry.Connection, entry.Item.Id, rawIndex))
+                            : FilesUi.Send(new FilesSelectItem(entry.Connection, entry.Item.Id, rawIndex)),
                         style: isSelected ? FilesUi.Primary : FilesUi.Ghost,
                         icon: isFolder ? Icons.Folder : "file"),
                     FlexSpacer(),
@@ -340,7 +362,7 @@ internal static class FilesScreen
                     FilesUi.Button(
                         "item-select-" + i,
                         isFolder ? "Select" : (isSelected ? "Selected" : "Inspect"),
-                        FilesUi.Act(rev, "select", rawIndex),
+                        FilesUi.Send(new FilesSelectItem(entry.Connection, entry.Item.Id, rawIndex)),
                         style: isSelected ? FilesUi.Primary : FilesUi.Secondary),
                 ], gap: Space.Sm));
             }
@@ -349,22 +371,22 @@ internal static class FilesScreen
         if (ordered.Count > 40)
         {
             rows.Add(HStack(Space.Sm)[
-                FilesUi.Button("page-prev", "Previous 40", FilesUi.Act(rev, "previous"), enabled: start > 0, style: FilesUi.Secondary),
+                FilesUi.Button("page-prev", "Previous 40", FilesUi.Send(new FilesPageMove(-40)), enabled: start > 0, style: FilesUi.Secondary),
                 FilesUi.Badge($"{start + 1}-{Math.Min(ordered.Count, start + slice.Length)} of {ordered.Count}", FilesUi.Neutral),
-                FilesUi.Button("page-next", "Next 40", FilesUi.Act(rev, "next"), enabled: start + 40 < ordered.Count, style: FilesUi.Secondary)
+                FilesUi.Button("page-next", "Next 40", FilesUi.Send(new FilesPageMove(40)), enabled: start + 40 < ordered.Count, style: FilesUi.Secondary)
             ]);
         }
 
         return FilesUi.List([.. rows]);
     }
 
-    private static string FileExtensionBadge(string name)
+    internal static string FileExtensionBadge(string name)
     {
         var ext = Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
         return ext.Length > 0 ? ext : "FILE";
     }
 
-    private static string FormatItemSize(Item item)
+    internal static string FormatItemSize(Item item)
     {
         if (item.Kind == ItemKind.Folder) { return "--"; }
         return item.Size is { } bytes
@@ -375,7 +397,7 @@ internal static class FilesScreen
             : "--";
     }
 
-    private static string FormatItemModified(Item item)
+    internal static string FormatItemModified(Item item)
         => item.Modified is { } mod
             ? mod.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
             : "—";
@@ -522,15 +544,14 @@ internal static class FilesScreen
         return builder.ToString().Trim('-');
     }
 
-    private static Node Crumbs(FilesState state, long revision, string brain)
+    private static Node Crumbs(FilesState state, string brain)
     {
-        var rev = (revision != 0 ? revision : state.Revision).ToString(CultureInfo.InvariantCulture);
         var pathSegments = new List<Node>
         {
             FilesUi.Button(
                 "crumb-root",
                 FilesCopy.StorageHeading,
-                FilesUi.Act(rev, "open"),
+                FilesUi.Send(new FilesOpenRoot()),
                 style: state.Connection is null ? FilesUi.Primary : FilesUi.Ghost,
                 icon: "hard-drive"),
         };
@@ -539,7 +560,9 @@ internal static class FilesScreen
         {
             var storageIdx = Array.FindIndex(state.Storages, s => string.Equals(s.Connection, activeConn, StringComparison.Ordinal));
             var storageLabel = storageIdx >= 0 ? FormatStorageLabel(state.Storages[storageIdx]) : HumanizeOpaqueIdentifier(activeConn, "Storage");
-            var storageAction = storageIdx >= 0 ? FilesUi.Act(rev, "storage", storageIdx) : FilesUi.Act(rev, "open");
+            var storageAction = storageIdx >= 0
+                ? FilesUi.Send(new FilesOpenStorage(activeConn, storageIdx))
+                : FilesUi.Send(new FilesOpenRoot());
             pathSegments.Add(FilesUi.Button(
                 "crumb-storage",
                 storageLabel,
@@ -554,7 +577,7 @@ internal static class FilesScreen
             pathSegments.Add(FilesUi.Button(
                 "crumb-" + index,
                 item.Item.Name,
-                FilesUi.Act(rev, "breadcrumb", index),
+                FilesUi.Send(new FilesNavigateBreadcrumb(index)),
                 style: index == state.Breadcrumbs.Length - 1 ? FilesUi.Primary : FilesUi.Ghost,
                 icon: Icons.Folder));
         }
@@ -570,19 +593,19 @@ internal static class FilesScreen
         }
         else
         {
-            trailing.Add(FilesUi.Button("crumb-copy-neuron-uri", FilesCopy.CopyNeuronUri + " (" + FilesCopy.CopyNeuronUriShortcut + ")", FilesUi.Act(rev, "copy-neuron-uri"), enabled: false, style: FilesUi.Ghost));
+            trailing.Add(FilesUi.Button("crumb-copy-neuron-uri", FilesCopy.CopyNeuronUri + " (" + FilesCopy.CopyNeuronUriShortcut + ")", FilesUi.Send(new FilesAskIno()), enabled: false, style: FilesUi.Ghost));
         }
 
         trailing.Add(activeDisplayPath is { Length: > 0 }
             ? FilesUi.CopyButton("crumb-copy-display-path", FilesCopy.CopyDisplayPath, activeDisplayPath)
-            : FilesUi.Button("crumb-copy-display-path", FilesCopy.CopyDisplayPath, FilesUi.Act(rev, "copy-display-path"), enabled: false, style: FilesUi.Ghost));
+            : FilesUi.Button("crumb-copy-display-path", FilesCopy.CopyDisplayPath, FilesUi.Send(new FilesAskIno()), enabled: false, style: FilesUi.Ghost));
 
         return Surface(SurfaceKind.Recessed, padding: Space.Sm)[
             HStack(Space.Xs, [Breadcrumb([.. pathSegments]), FlexSpacer(), .. trailing])
         ];
     }
 
-    private static Node? Preview(FilesState state, long revision)
+    private static Node? Preview(FilesState state)
     {
         var selected = state.Selected;
         if (selected is null && state.PreviewApp is null && state.PreviewUrl is null && state.Preview is null)
@@ -590,7 +613,6 @@ internal static class FilesScreen
             return null;
         }
 
-        var rev = (revision != 0 ? revision : state.Revision).ToString(CultureInfo.InvariantCulture);
         var children = new List<Node>
         {
             StatusPill(StatusKind.Done, FilesCopy.QuickViewHeading),
@@ -598,7 +620,8 @@ internal static class FilesScreen
 
         if (selected is not null)
         {
-            var kindText = selected.Item.Kind == ItemKind.Folder
+            var isFolder = selected.Item.Kind == ItemKind.Folder;
+            var kindText = isFolder
                 ? "Folder"
                 : (Path.GetExtension(selected.Item.Name).TrimStart('.').ToUpperInvariant() is { Length: > 0 } ext ? ext + " file" : "File");
             var sizeText = selected.Item.Size is { } bytes ? $" · {bytes} B" : "";
@@ -613,6 +636,12 @@ internal static class FilesScreen
                     ["Modified", FormatItemModified(selected.Item)],
                     ["Storage", selected.Connection],
                 ]));
+
+            var caps = FormatCapabilities(selected.Item.Flags);
+            if (caps.Length > 0)
+            {
+                children.Add(HStack(Space.Xs, [.. caps.Select(c => (Node)StatusPill(StatusKind.Idle, c))]));
+            }
         }
 
         if (state.SelectedNeuronUri is { } qvUri)
@@ -620,15 +649,44 @@ internal static class FilesScreen
             children.Add(MutedText(qvUri).Tabular());
         }
 
-        children.Add(HStack(Space.Xs)[
-            FilesUi.Button("ask-ino", FilesCopy.AskInoAboutFile, FilesUi.Act(rev, "ask-ino"), enabled: selected is not null, style: FilesUi.Primary, icon: Icons.Sparkles),
+        var actionButtons = new List<Node?>
+        {
+            FilesUi.Button("ask-ino", FilesCopy.AskInoAboutFile, FilesUi.Send(new FilesAskIno()), enabled: selected is not null, style: FilesUi.Primary, icon: Icons.Sparkles),
             state.SelectedNeuronUri is { } copyUri
                 ? FilesUi.CopyButton("quick-view-copy-neuron-uri", FilesCopy.CopyNeuronUri, copyUri)
-                : FilesUi.Button("quick-view-copy-neuron-uri", FilesCopy.CopyNeuronUri, FilesUi.Act(rev, "copy-neuron-uri"), enabled: false, style: FilesUi.Ghost),
+                : FilesUi.Button("quick-view-copy-neuron-uri", FilesCopy.CopyNeuronUri, FilesUi.Send(new FilesAskIno()), enabled: false, style: FilesUi.Ghost),
             selected is not null
                 ? FilesUi.CopyButton("quick-view-copy-display-path", FilesCopy.CopyDisplayPath, DisplayPath(state, selected))
-                : FilesUi.Button("quick-view-copy-display-path", FilesCopy.CopyDisplayPath, FilesUi.Act(rev, "copy-display-path"), enabled: false, style: FilesUi.Ghost)
-        ]);
+                : FilesUi.Button("quick-view-copy-display-path", FilesCopy.CopyDisplayPath, FilesUi.Send(new FilesAskIno()), enabled: false, style: FilesUi.Ghost),
+        };
+
+        if (selected is { Item.Kind: ItemKind.Folder })
+        {
+            actionButtons.Add(FilesUi.Button("quick-view-open-folder", "Open folder", FilesUi.Send(new FilesBrowseFolder(selected.Connection, selected.Item.Id)), style: FilesUi.Secondary, icon: Icons.Folder));
+        }
+        else if (selected is { Item.Kind: ItemKind.File } && selected.Item.Flags.HasFlag(ItemFlags.Read))
+        {
+            actionButtons.Add(FilesUi.Button("quick-view-download", FilesCopy.Download, FilesUi.Send(new FilesDownloadFile(selected.Connection, selected.Item.Id)), style: FilesUi.Secondary, icon: "download"));
+            if (state.DownloadUrl is { Length: > 0 } dlUrl)
+            {
+                actionButtons.Add(Button("Open file URL", "external-link")
+                    .Key("quick-view-open-url")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, dlUrl)
+                    .ToNode());
+            }
+        }
+
+        if (selected is not null && selected.Item.Flags.HasFlag(ItemFlags.Rename))
+        {
+            actionButtons.Add(FilesUi.Button("quick-view-rename", FilesCopy.Rename, FilesUi.Send(new FilesRenameItem()), style: FilesUi.Ghost, icon: "pencil"));
+        }
+        if (selected is not null && selected.Item.Flags.HasFlag(ItemFlags.Trash))
+        {
+            actionButtons.Add(FilesUi.Button("quick-view-delete", FilesCopy.Delete, FilesUi.Send(new FilesDeleteItem(selected.Connection, selected.Item.Id)), style: FilesUi.Danger, icon: Icons.Trash2));
+        }
+
+        children.Add(HStack(Space.Xs, [.. actionButtons]));
 
         if (state.InoHandoffPrompt is { } handoff)
         {
@@ -638,7 +696,7 @@ internal static class FilesScreen
         if (state.PreviewApp is { } app)
         {
             children.Add(Card(app, "Smart App source folder")[
-                FilesUi.Button("open-app", FilesCopy.OpenApp, FilesUi.Act(rev, "open-app"), style: FilesUi.Primary)
+                FilesUi.Button("open-app", FilesCopy.OpenApp, FilesUi.Send(new FilesOpenApp()), style: FilesUi.Primary)
             ]);
         }
         else if (state.PreviewUrl is { } url)
@@ -668,16 +726,23 @@ internal static class FilesScreen
         {
             var fileName = selected?.Item.Name ?? "";
             var kind = FilesApp.IsMarkdown(fileName) ? "markdown" : (FilesApp.IsCode(fileName) ? "code" : "text");
-            var renderedPreview = kind switch
-            {
-                "markdown" => new Markdown(text),
-                "code" => CodeBlock(text, CodeLanguageFor(fileName)),
-                _ => (Node)Surface(SurfaceKind.Recessed, padding: Space.Sm)[Text(text).Tabular()],
-            };
+            var lineCount = text.Length == 0 ? 0 : text.Count(static c => c == '\n') + 1;
+            var renderedPreview = fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && IsValidJson(text)
+                ? JsonTree(fileName, text)
+                : kind switch
+                {
+                    "markdown" => new Markdown(text),
+                    "code" => CodeBlock(text, CodeLanguageFor(fileName)),
+                    _ => (Node)Surface(SurfaceKind.Recessed, padding: Space.Sm)[Text(text).Tabular()],
+                };
+
             var previewNodes = new List<Node>
             {
+                HStack(Space.Xs)[
+                    StatusPill(StatusKind.Idle, kind),
+                    StatusPill(StatusKind.Idle, $"{lineCount.ToString(CultureInfo.InvariantCulture)} lines · {text.Length.ToString(CultureInfo.InvariantCulture)} chars")
+                ],
                 renderedPreview,
-                MutedText(kind),
             };
             if (state.PreviewNote is { } note)
             {
@@ -691,6 +756,31 @@ internal static class FilesScreen
             selected?.Item.Name ?? FilesCopy.QuickViewHeading,
             state.SelectedNeuronUri ?? FilesCopy.QuickViewHeading,
             [.. children]);
+    }
+
+    private static bool IsValidJson(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) { return false; }
+        try
+        {
+            using var _ = JsonDocument.Parse(text);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string[] FormatCapabilities(ItemFlags flags)
+    {
+        var caps = new List<string>(5);
+        if (flags.HasFlag(ItemFlags.Read)) { caps.Add("Read"); }
+        if (flags.HasFlag(ItemFlags.Write)) { caps.Add("Write"); }
+        if (flags.HasFlag(ItemFlags.CreateFolder)) { caps.Add("New Folder"); }
+        if (flags.HasFlag(ItemFlags.Rename)) { caps.Add("Rename"); }
+        if (flags.HasFlag(ItemFlags.Trash)) { caps.Add("Trash"); }
+        return [.. caps];
     }
 
     private static string CodeLanguageFor(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch

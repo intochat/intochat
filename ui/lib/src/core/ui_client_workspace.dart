@@ -176,10 +176,6 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     );
   }
 
-  /// The brain's scenes over this client's authenticated session.
-  SceneClient scenes(String workspace) =>
-      SceneClient(_http, baseUri, workspace);
-
   Future<Map<String, dynamic>> appRequest(
     String workspace,
     String path, {

@@ -4,10 +4,10 @@ using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Modules.LocalDisk;
 
@@ -160,6 +160,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
     {
         var os = TestOS.Local();
         os.RegisterCatalog();
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         os.With<IStorage>(BrainWorkspaceFiles.ConnectionKey(new BrainId(brain)), new ConfinedDiskStorage([new LocalRoot(LocalCloudNeuron.RootId, _workspace)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(),
             shape: ConfinedDiskShape.Workspace(null, WorkspaceNames.IsHiddenOrSecretSegment)));
         return os;

@@ -173,9 +173,6 @@ class _ViewHostState extends State<ViewHost> {
   Stream<void> Function(String kind, String name)? get _effectiveWatch {
     final explicit = _overrides?.watch;
     if (explicit != null) return explicit;
-    // A child has no watchable name of its own: it reloads with its parent's
-    // events and on the refresh timer rather than subscribing via session.watchNode.
-    if (widget.kind == 'child') return null;
     final session = _session;
     return session != null && session.hasNodeWatch ? session.watchNode : null;
   }
@@ -237,7 +234,23 @@ class _ViewHostState extends State<ViewHost> {
     }
   }
 
+  String? _childWatchRoot() {
+    final act = widget.actNeuron?.trim();
+    if (act != null && act.isNotEmpty) return act;
+    final idx = widget.name.indexOf('/children/');
+    if (idx > 0) return widget.name.substring(0, idx);
+    return null;
+  }
+
   (String, String) _initialWatchTarget() {
+    if (widget.kind == 'child') {
+      final root = _childWatchRoot();
+      final key = root == null
+          ? null
+          : IntoChatOSUiClient.screenNeuronKey('', root);
+      if (key != null) return ('screen', key);
+      if (root != null && root.isNotEmpty) return ('view', root);
+    }
     if (widget.kind == 'screen' ||
         (widget.kind == 'view' &&
             IntoChatOSUiClient.isExplicitScreenAddress(widget.name))) {
@@ -251,18 +264,24 @@ class _ViewHostState extends State<ViewHost> {
 
   void _syncWatchForPayload(UiNodePayload payload) {
     final watch = _effectiveWatch;
-    if (watch == null || (widget.kind != 'view' && widget.kind != 'screen')) {
+    if (watch == null ||
+        (widget.kind != 'view' &&
+            widget.kind != 'screen' &&
+            widget.kind != 'child')) {
       return;
     }
     if (payload is! PublishedViewPayload) return;
+    final targetName = widget.kind == 'child'
+        ? (_childWatchRoot() ?? widget.name)
+        : widget.name;
     final isScreen =
         payload.isScreenView ||
         widget.kind == 'screen' ||
-        IntoChatOSUiClient.isExplicitScreenAddress(widget.name);
+        IntoChatOSUiClient.isExplicitScreenAddress(targetName);
     if (!isScreen) return;
     final screenKey = IntoChatOSUiClient.screenNeuronKey(
       '',
-      widget.name,
+      targetName,
       alias: payload.alias,
     );
     if (screenKey == null) return;
@@ -321,7 +340,9 @@ class _ViewHostState extends State<ViewHost> {
       FocusRegistry.instance.register(_focusTarget, _focusKey);
     }
     if (moved || old.revision != widget.revision) _reload();
-    final watchChanged = old.overrides?.watch != widget.overrides?.watch;
+    final watchChanged =
+        old.overrides?.watch != widget.overrides?.watch ||
+        old.actNeuron != widget.actNeuron;
     if (moved || watchChanged) {
       _timer?.cancel();
       _timer = null;
@@ -502,9 +523,7 @@ class _ViewHostState extends State<ViewHost> {
       childProps: props,
       kind: isChild ? 'child' : 'view',
       name: resolvedName,
-      // A child has no watchable name of its own: it reloads with its parent's
-      // events and on the refresh timer.
-      overrides: isChild ? forwarded?.withoutWatch() : forwarded,
+      overrides: forwarded,
       events: _events,
       refreshEvery: widget.refreshEvery,
       ancestors: {...widget.ancestors, identity},

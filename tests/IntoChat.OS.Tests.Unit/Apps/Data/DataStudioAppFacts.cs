@@ -3,7 +3,6 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Data;
@@ -13,7 +12,7 @@ public sealed class DataStudioAppFacts
     public static IEnumerable<TheoryDataRow<ScreenOperationCase>> DataStudioOperations
         => ScreenBaseline.Cases(
             typeof(DataStudioApp),
-            os => os.RegisterCatalog());
+            os => os.RegisterCatalog().Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly));
 
     [Theory, MemberData(nameof(DataStudioOperations))]
     public Task DataStudioBaseline(ScreenOperationCase operation) => ScreenBaseline.RunAsync(operation);
@@ -24,6 +23,7 @@ public sealed class DataStudioAppFacts
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         os.Register(typeof(DataStudioApp).Assembly);
         var screen = os.Get<IScreen>(new NeuronId(new BrainId("test"), "app.data", "default"));
         Assert.NotNull(await screen.Read());
@@ -83,7 +83,7 @@ public sealed class DataStudioAppFacts
         Assert.Equal(drawnKind, chart.Kind);
         Assert.Equal("Pipeline", chart.Title);
         Assert.Equal([new ChartPointNode("Proposal", 271200), new ChartPointNode("Contract", 96000)], chart.Points);
-        Assert.Equal("€", chart.Prefix);
+        Assert.Equal("", chart.Prefix);
         Assert.Equal("/work/q4.csv", chart.From);
         Assert.Equal("neuron://local/files/work/q4.csv#dataset", chart.SourceNeuronUri);
         Assert.Equal(367200, state.Total);

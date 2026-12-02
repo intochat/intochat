@@ -838,15 +838,9 @@ class _DiffFileSection extends StatelessWidget {
                       file.path,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: 'JetBrains Mono',
-                        fontFamilyFallback: const [
-                          'JetBrainsMono',
-                          'Consolas',
-                          'monospace',
-                        ],
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
+                      style: UiType.tabularStyle(
+                        12.5,
+                        weight: FontWeight.w500,
                         color: c.textStrong,
                       ),
                     ),
@@ -930,8 +924,8 @@ class _DiffHunkBlock extends StatelessWidget {
     final c = UiColors.of(context);
     final rows = _parsedLines();
     const codeBase = TextStyle(
-      fontFamily: 'JetBrains Mono',
-      fontFamilyFallback: ['JetBrainsMono', 'Consolas', 'monospace'],
+      fontFamily: UiType.monoFamily,
+      fontFamilyFallback: UiType.monoFallback,
       fontSize: 12,
       height: 1.45,
       fontFeatures: UiType.tabular,

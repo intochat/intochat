@@ -107,6 +107,8 @@ public static class GalleryPages
         Control<ITreeControl>(),
         Control<ISliderControl>(),
         Control<IChatThreadControl>(),
+        Control<IMarkdrawCanvas>(),
+        Control<IDiffControl>(),
     ];
 
     /// <summary>The data node kinds, each with the node type whose [Showcase] examples its page shows.</summary>
@@ -174,6 +176,8 @@ public static class GalleryPages
         Node<DigitalBrain.UI.Controls.StepperView>("stepperView"),
         Node<DigitalBrain.UI.Controls.TreeView>("treeView"),
         Node<DigitalBrain.UI.Controls.SliderView>("sliderView"),
+        Node<DigitalBrain.UI.Controls.CanvasView>("canvasView"),
+        Node<DigitalBrain.UI.Controls.CodeDiffView>("codeDiffView"),
     ];
 
     /// <summary>Every page, in nav order.</summary>

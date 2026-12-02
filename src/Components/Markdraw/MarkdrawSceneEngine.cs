@@ -3,54 +3,21 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using DigitalBrain.UI;
+using IntoChat.Markdraw.Screens;
+using IntoChat.OS.Host.Primitives;
 
-namespace IntoChat.OS.Apps.Markdraw;
+namespace IntoChat.Markdraw;
 
 public static partial class MarkdrawSceneEngine
 {
-    public static Card BuildMarkdrawCanvasCard(
-        string key,
-        string title,
-        string activeDocument,
-        string format,
-        string content,
-        int revision,
-        string status,
-        MarkdrawElementSummary[] elements,
-        string[] workspaceDrawings,
-        string? lastExportPath = null,
-        int height = 560)
+    public static string StoredPath(string? raw, string fallback, string extension)
     {
-        var metaJson = new JsonObject
-        {
-            ["_ui"] = "markdraw",
-            ["key"] = key,
-            ["title"] = title,
-            ["activeDocument"] = activeDocument,
-            ["format"] = format,
-            ["content"] = content,
-            ["revision"] = revision,
-            ["status"] = status,
-            ["lastExportPath"] = lastExportPath,
-            ["height"] = height,
-            ["workspaceDrawings"] = new JsonArray([.. workspaceDrawings.Select(drawing => (JsonNode?)drawing)]),
-            ["elements"] = new JsonArray([.. elements.Select(e => (JsonNode?)new JsonObject
-            {
-                ["id"] = e.Id,
-                ["kind"] = e.Kind,
-                ["label"] = e.Label,
-                ["x"] = e.X,
-                ["y"] = e.Y,
-                ["width"] = e.Width,
-                ["height"] = e.Height,
-                ["fromId"] = e.FromId,
-                ["toId"] = e.ToId,
-                ["color"] = e.Color,
-            })]),
-        }.ToJsonString();
-
-        return new Card(title, metaJson, [new Text($"{status} · {activeDocument} (rev {revision})") { Tone = "muted", Tabular = true }]);
+        var text = (raw ?? string.Empty).Trim().Trim('"', '\'', '`').Replace('\\', '/');
+        if (text.StartsWith("/work/", StringComparison.OrdinalIgnoreCase)) { text = text["/work/".Length..]; }
+        if (!SafeRelativePath.TryParse(text.TrimStart('/'), out var safe) || safe.Value.Length == 0) { return fallback; }
+        var clean = safe.Value;
+        if (!Path.HasExtension(clean)) { clean += extension; }
+        return $"/work/{clean}";
     }
 
     public static (string MergedContent, string Summary) ApplyCoDrawingPatch(

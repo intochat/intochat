@@ -5,6 +5,8 @@ import 'app_shell_view.dart';
 import 'surface_nodes.dart';
 
 import 'card_nodes.dart';
+import 'canvas_view.dart';
+import 'diff_view.dart';
 import 'text_nodes.dart';
 import 'node_common.dart' show keyedControl;
 import 'brain_scene.dart';
@@ -82,7 +84,9 @@ abstract final class NodeRenderer {
     ApprovalCardNode(:final key) ||
     ButtonNode(:final key) ||
     ButtonViewNode(:final key) ||
+    CanvasViewNode(:final key) ||
     CheckBoxViewNode(:final key) ||
+    CodeDiffViewNode(:final key) ||
     ExpanderViewNode(:final key) ||
     TabStripViewNode(:final key) ||
     ComboBoxViewNode(:final key) ||
@@ -156,7 +160,9 @@ abstract final class NodeRenderer {
       AppTileNode() => renderAppTile(node, ctx),
       DiffCardNode() => renderDiffCard(node, ctx),
       ButtonViewNode() => renderButtonView(node, ctx),
+      CanvasViewNode() => renderCanvasView(node, ctx),
       CheckBoxViewNode() => renderCheckBoxView(node, ctx),
+      CodeDiffViewNode() => renderCodeDiffView(node, ctx),
       ToggleSwitchViewNode() => renderToggleSwitchView(node, ctx),
       ExpanderViewNode() => renderExpanderView(node, ctx),
       TabStripViewNode() => renderTabStripView(node, ctx),

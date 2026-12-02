@@ -4,8 +4,9 @@ using System.Text.RegularExpressions;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Controls;
+using IntoChat.Markdraw;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.AgentApp;
-using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -1465,14 +1466,22 @@ public static partial class InoView
                 var content = ColumnOr(card, 3, MarkdrawApp.DefaultArchitectureScene);
                 var exportPath = card.Columns is { Length: >= 5 } && !string.IsNullOrWhiteSpace(card.Columns[4]) ? card.Columns[4] : null;
                 var elements = MarkdrawSceneEngine.ParseSceneElements(content);
+                List<RecordFieldNode> markdrawFields =
+                [
+                    new("Status", card.Status),
+                    new("Workspace File", activeDoc),
+                    new("Format", format),
+                    new("Elements", $"{elements.Length} item(s) · rev {rev}"),
+                ];
+                if (exportPath is not null)
+                {
+                    markdrawFields.Add(new("Last Export", exportPath));
+                }
                 yield return new RecordCardNode(
                     "Markdraw · Diagram & Canvas Studio", card.Title,
-                    [new RecordFieldNode("Status", card.Status), new RecordFieldNode("Workspace File", activeDoc), new RecordFieldNode("Elements", $"{elements.Length} item(s) · rev {rev}")],
+                    markdrawFields,
                     Subtitle: card.Summary, LinkLabel: "Open Markdraw Studio",
                     Open: Button("Open Markdraw Studio").Small().Style(OsMixStyles.LinkAction()).Key("open-markdraw").EmitsOrIntent(AppSignals.OpenApp("markdraw", activeDoc)));
-                yield return MarkdrawSceneEngine.BuildMarkdrawCanvasCard(
-                    $"{card.Id}-canvas-rev-{rev}", card.Title, activeDoc, format, content, rev, card.Summary, elements,
-                    [activeDoc, "/work/architecture.markdraw", "/work/pipeline-flow.markdraw"], exportPath, 460);
                 break;
 
             case "engineer":

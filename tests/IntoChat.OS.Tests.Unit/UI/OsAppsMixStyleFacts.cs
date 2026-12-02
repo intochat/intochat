@@ -219,7 +219,7 @@ public sealed class OsAppsMixStyleFacts
             expectedMinStyles: 1);
         AssertStructuredMixStyles(
             "Markdraw",
-            AggregateExplorer<IntoChat.OS.Apps.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.OS.Apps.Markdraw.MarkdrawApp>(new IntoChat.OS.Apps.Markdraw.MarkdrawAppState()),
+            AggregateExplorer<IntoChat.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.Markdraw.Screens.MarkdrawApp>(new IntoChat.Markdraw.MarkdrawAppState()),
             expectedMinStyles: 14);
         AssertStructuredMixStyles(
             "Desktop",

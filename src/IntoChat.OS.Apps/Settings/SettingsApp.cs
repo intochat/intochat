@@ -409,6 +409,150 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("workspace", req);
     [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("workspace", req);
 
+    [On]
+    public async Task OnSetConflictPolicy(SettingsSetConflictPolicy request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var policy = (request.Policy ?? "").Trim().ToLowerInvariant();
+        if (policy is not ("fail" or "rename" or "overwrite"))
+        {
+            await RejectAsync(new Rejected("set-conflict-policy", ["invalid_conflict_policy"], ["Conflict policy must be 'fail', 'rename', or 'overwrite'."]));
+            return;
+        }
+
+        await UserSettings.SetVariable("files.conflict-policy", policy);
+        await UpdateAsync(State with { Sheet = null, Status = $"Saved file conflict policy: {policy}." });
+    }
+
+    [On]
+    public async Task OnSubmitSheet(SettingsSubmitSheet request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var sheet = string.IsNullOrWhiteSpace(request.Sheet) ? (State.Sheet ?? "") : request.Sheet.Trim();
+        var values = request.Values;
+        string Val(string key) => values is not null && values.TryGetValue(key, out var v) ? v?.Trim() ?? "" : "";
+
+        switch (sheet)
+        {
+            case "install-link":
+                var link = Val("link");
+                if (Decision.Check("install-link", SettingsRules.InstallLinkUrlRule(link)) is { } refusedLink)
+                {
+                    await RejectAsync(refusedLink.Rejection);
+                    return;
+                }
+
+                await UserSettings.SetVariable("apps.last-install-link", link);
+                await UpdateAsync(State with { Sheet = null, Status = $"Inspecting Smart App manifest from {link}." });
+                return;
+
+            case "add-connection":
+            case "google-drive":
+            case "google_drive":
+                var connectorId = Val("connectorId");
+                if (string.IsNullOrWhiteSpace(connectorId))
+                {
+                    connectorId = sheet is "google-drive" or "google_drive" ? "google-drive" : "";
+                }
+
+                if (Decision.Check("add-connection", SettingsRules.ValidateConnectionKey(connectorId)) is { } refusedConn)
+                {
+                    await RejectAsync(refusedConn.Rejection);
+                    return;
+                }
+
+                var connectionId = SettingsRules.NormalizeConnectionSlug(Val("connectionId"), fallback: "main");
+                await ForwardAsync("connections", new SettingsRefreshConnections($"{connectorId}/{connectionId}"));
+                await UpdateAsync(State with { Sheet = null, Status = $"Registered connection '{connectorId}/{connectionId}'." });
+                return;
+
+            case "ollama-config":
+                var endpoint = Val("endpoint");
+                if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
+                {
+                    await RejectAsync(new Rejected("ollama-config", ["invalid_endpoint"], ["Local server endpoint must be an absolute http or https URL."]));
+                    return;
+                }
+
+                await UserSettings.SetVariable("OLLAMA_HOST", endpoint);
+                var effort = SettingsControls.TryNormalizeReasoningEffort(Val("reasoningEffort"));
+                if (effort is not null)
+                {
+                    await UserSettings.SetVariable(SettingsControls.ReasoningEffortVariable, effort);
+                }
+
+                await SyncActiveSubScreenAsync(State.Section, State.SubPage);
+                await UpdateAsync(State with { Sheet = null, Status = $"Saved local model endpoint {endpoint}." });
+                return;
+
+            case "invite":
+                var handle = Val("handle");
+                if (string.IsNullOrWhiteSpace(handle))
+                {
+                    await RejectAsync(new Rejected("invite-teammate", ["handle_required"], ["Enter a teammate @handle to invite."]));
+                    return;
+                }
+
+                var role = Val("role");
+                if (!string.IsNullOrWhiteSpace(role))
+                {
+                    await UserSettings.SetVariable("team.last-invite-role", role);
+                }
+
+                await ForwardAsync("workspace", new SettingsLookupHandle(handle));
+                await UpdateAsync(State with { Sheet = null, Status = $"Looked up {handle} for invite." });
+                return;
+
+            case "export-archive":
+                var archiveJson = Val("archiveJson");
+                if (string.IsNullOrWhiteSpace(archiveJson))
+                {
+                    await ForwardAsync("general", new SettingsExportBrain());
+                }
+                else
+                {
+                    await ForwardAsync("general", new SettingsImportBrain(archiveJson));
+                }
+
+                await UpdateAsync(State with { Sheet = null });
+                return;
+
+            case "confirm-delete":
+                var confirmation = Val("confirmation");
+                if (Decision.Check("confirm-delete", SettingsRules.SheetResetConfirmationRule(confirmation)) is { } refusedReset)
+                {
+                    await RejectAsync(refusedReset.Rejection);
+                    return;
+                }
+
+                try
+                {
+                    await ForwardAsync("general", new SettingsStopIno(CancelFlows: true, Confirmed: true));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.LogDebug(ex, "Security posture stop optional during brain reset confirmation.");
+                }
+
+                await UpdateAsync(State with { Sheet = null, Status = "Brain reset confirmed." });
+                return;
+
+            case "conflict":
+                await OnSetConflictPolicy(new SettingsSetConflictPolicy(Val("policy")));
+                return;
+
+            default:
+                var value = Val("value");
+                if (!string.IsNullOrWhiteSpace(sheet) && !string.IsNullOrWhiteSpace(value))
+                {
+                    await UserSettings.SetVariable($"settings.sheet.{SettingsControls.SheetFormKey(sheet)}", value);
+                }
+
+                await UpdateAsync(State with { Sheet = null, Status = $"Applied {sheet} configuration." });
+                return;
+        }
+    }
+
     protected override Node Render(SettingsAppState state)
     {
         var activeChild = SubScreenOf(state.Section, state.SubPage) switch
@@ -421,7 +565,11 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
             _ => Child<WorkspacePrivacySettings>("workspace"),
         };
 
-        return SettingsViewRenderer.RenderRoot(state, activeChild, state.LastRejection ?? base.LastRejection);
+        return SettingsViewRenderer.RenderRoot(
+            state,
+            activeChild,
+            state.LastRejection ?? base.LastRejection,
+            Child<IFormControl, FormProps>);
     }
 
     // The child key of the sub-screen that draws a section; its neuron type is "settings.<key>".

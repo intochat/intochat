@@ -41,7 +41,9 @@ public sealed class FilesWorkspaceScreenFacts
 
         var view = await ViewOf(os);
         Assert.True(view.Contains("\"storage-open-0\"", StringComparison.Ordinal), view);
-        Assert.DoesNotContain("\"neuronRef\"", view, StringComparison.Ordinal);
+        Assert.Contains("\"neuronRef\"", view, StringComparison.Ordinal);
+        Assert.Contains("control.tree", view, StringComparison.Ordinal);
+        Assert.Contains("control.queryTable", view, StringComparison.Ordinal);
 
         await Press(os, "storage-open-0");
         await Press(os, Key(await ViewOf(os), "disk"));
@@ -134,7 +136,13 @@ public sealed class FilesWorkspaceScreenFacts
         var old = await ViewOf(os);
         await Press(os, "storage-open-0");
 
-        var stale = Command(old, "storage-open-0");
+        // Typed navigation signals (FilesOpenStorage) succeed safely under concurrent view revisions.
+        var typedOpen = Command(old, "storage-open-0");
+        var typedResult = await AppUiEndpoints.Act(new($"{Brain}/apps/files", typedOpen.Target, typedOpen.Signal, typedOpen.Args), new Proxies(os), Brain, Ct, Caller());
+        Assert.Equal(StatusCodes.Status200OK, Assert.IsAssignableFrom<IStatusCodeHttpResult>(typedResult).StatusCode);
+
+        // Legacy revision-stamped FilesRun commands drawn at an older revision remain refused with 422.
+        var stale = FilesUi.Act("1", "storage", 0);
         var result = await AppUiEndpoints.Act(new($"{Brain}/apps/files", stale.Target, stale.Signal, stale.Args), new Proxies(os), Brain, Ct, Caller());
 
         Assert.Equal(StatusCodes.Status422UnprocessableEntity, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
@@ -206,6 +214,7 @@ public sealed class FilesWorkspaceScreenFacts
         os.With<IStorage>("disk", storage);
         os.Register<FilesWorkspaceScreen>();
         os.Register(typeof(FlutterModule).Assembly);
+        os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         return os;
     }
 

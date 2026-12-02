@@ -377,7 +377,6 @@ final class _PresenceGame extends FlameGame {
   _PresenceGame(this._layer);
 
   final PresenceLayerState _layer;
-  final sphere = GlassSphere(radius: PresenceLayerState.sphereRadius);
   final ring = HighlightRing();
 
   @override
@@ -386,18 +385,11 @@ final class _PresenceGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     await add(ring);
-    await add(sphere);
   }
 
   @override
   void update(double dt) {
     if (_layer.mounted) {
-      final center = _layer.sphereCenter;
-      sphere
-        ..state = _layer.state
-        ..neuronKind = _layer.neuronKind
-        ..animations = !_layer.reducedMotion;
-      if (center != null) sphere.position.setValues(center.dx, center.dy);
       final rect = _layer.ringRect;
       ring
         ..visible = rect != null

@@ -155,6 +155,10 @@ class BrainSessionController extends ChangeNotifier {
   bool _notificationsLoaded = false;
   bool _notificationsLoading = false;
 
+  ComputeSummary? _computeSummary;
+  bool _computeLoaded = false;
+  bool _computeLoading = false;
+
   StreamSubscription<void>? _desktopSub;
   Timer? _desktopReopen;
   StreamSubscription<void>? _settingsSub;
@@ -173,6 +177,9 @@ class BrainSessionController extends ChangeNotifier {
   int get unreadNotifications => _unreadNotifications;
   bool get notificationsLoaded => _notificationsLoaded;
   bool get notificationsLoading => _notificationsLoading;
+  ComputeSummary? get computeSummary => _computeSummary;
+  bool get computeLoaded => _computeLoaded;
+  bool get computeLoading => _computeLoading;
   Set<String> get installedApps => Set.unmodifiable(_installedApps);
 
   /// Memoized catalog of all launchable apps (projection tiles, open windows,
@@ -288,7 +295,6 @@ class BrainSessionController extends ChangeNotifier {
     _catalogById = Map<String, SmartAppTileSpec>.unmodifiable(byId);
   }
 
-  SceneClient? get scenes => _client?.scenes(_brainId);
   VoiceTranscriber? get transcribe =>
       _transcribeOverride ?? _client?.transcribe;
   VoiceTalker? get talk => _talkOverride ?? _client?.talk;
@@ -298,7 +304,8 @@ class BrainSessionController extends ChangeNotifier {
   SecretStore? get storeSecret =>
       _storeSecretOverride ?? _client?.storeSecretReference;
 
-  bool get hasNodeWatch => _watchNodeOverride != null || _client != null;
+  bool get hasNodeWatch =>
+      _watchNodeOverride != null || (_client != null && _client.grpcLive);
 
   bool knowsApp(String app) {
     final norm = app.trim().toLowerCase();
@@ -385,7 +392,7 @@ class BrainSessionController extends ChangeNotifier {
   Stream<void> watchNode(String kind, String name) {
     if (_watchNodeOverride != null) return _watchNodeOverride(kind, name);
     final client = _client;
-    if (client == null) return const Stream.empty();
+    if (client == null || !client.grpcLive) return const Stream.empty();
     return client.watchNode(_brainId, kind, name).map((_) {});
   }
 
@@ -398,7 +405,7 @@ class BrainSessionController extends ChangeNotifier {
       return _watchSignalOverride(contract, key, signal);
     }
     final client = _client;
-    if (client == null) return const Stream.empty();
+    if (client == null || !client.grpcLive) return const Stream.empty();
     final scopedKey = key.startsWith('$_brainId/') ? key : '$_brainId/$key';
     return client
         .watches(_brainId)
@@ -582,6 +589,7 @@ class BrainSessionController extends ChangeNotifier {
     _subscribeSettings(epoch);
     _subscribeNotifications(epoch);
     unawaited(loadNotifications(notifyStart: false));
+    unawaited(loadCompute(notifyStart: false));
   }
 
   void _teardownDesktopSubscriptions() {
@@ -612,6 +620,9 @@ class BrainSessionController extends ChangeNotifier {
     _unreadNotifications = 0;
     _notificationsLoaded = false;
     _notificationsLoading = false;
+    _computeSummary = null;
+    _computeLoaded = false;
+    _computeLoading = false;
   }
 
   void _subscribeDesktop(int epoch) {
@@ -837,6 +848,35 @@ class BrainSessionController extends ChangeNotifier {
           }, onError: (Object _) {});
     } catch (_) {
       // Live watch is optional; opening the popover refreshes over HTTP.
+    }
+  }
+
+  Future<void> loadCompute({bool notifyStart = true}) async {
+    final client = _client;
+    if (client == null || _disposed) return;
+    final epoch = _epoch;
+    final brain = _brainId;
+    if (!_computeLoaded) {
+      _computeLoading = true;
+      if (notifyStart) _notify();
+    }
+    try {
+      final now = DateTime.now();
+      final dayStart = DateTime(now.year, now.month, now.day);
+      final summary = await client.readCompute(
+        brain,
+        by: 'app',
+        since: dayStart,
+      );
+      if (_disposed || epoch != _epoch) return;
+      _computeSummary = summary;
+      _computeLoaded = true;
+      _computeLoading = false;
+      _notify();
+    } catch (_) {
+      if (_disposed || epoch != _epoch) return;
+      _computeLoading = false;
+      _notify();
     }
   }
 

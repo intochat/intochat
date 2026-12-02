@@ -1,8 +1,8 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Synapses;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
@@ -10,16 +10,57 @@ using static IntoChat.OS.UI.Kit;
 namespace IntoChat.OS.Apps.Creator;
 
 /// <summary>
-/// Accordant-inspired State-Space &amp; Live Synapse 3D Graph Inspector for Creator: unfolds <see cref="CreatorWorkspaceState"/> via
-/// <see cref="AggregateExplorer{TState}"/>, projects <see cref="UiStateGraphSnapshot"/> graphs from <see cref="IUiIntrospector"/>,
-/// and synthesizes 3D <see cref="BrainSceneNode"/> state/trigger/guard graphs with <c>0–100%</c> scenario pass-rate rings from runtime Synapse units.
+/// Accordant-inspired State-Space &amp; Live Behavior Graph Inspector for Creator v2:
+/// unfolds <see cref="CreatorWorkspaceState"/> via <see cref="AggregateExplorer{TState}"/>,
+/// projects <see cref="UiStateGraphSnapshot"/> graphs from <see cref="IUiIntrospector"/>,
+/// and synthesizes 3D <see cref="BrainSceneNode"/> capability/signal/guard graphs from
+/// <see cref="IBehaviorHost.InspectCapabilities"/> and structural C# syntax inspection.
 /// </summary>
-public static partial class CreatorStateSpaceInspector
+public static class CreatorStateSpaceInspector
 {
     private static readonly Lazy<StateGraph<CreatorWorkspaceState>> CachedCreatorGraph = new(() =>
         AggregateExplorer<CreatorWorkspaceState>.Explore(maxStates: 24));
 
     public static StateGraph<CreatorWorkspaceState> CreatorGraph => CachedCreatorGraph.Value;
+
+    /// <summary>
+    /// Inspects a C# behavior script using <see cref="BehaviorCapabilities"/> from <see cref="IBehaviorHost.InspectCapabilities"/>
+    /// (falling back to structural C# syntax inspection when no host capability snapshot is provided).
+    /// </summary>
+    public static UnitStateSpaceSummary AnalyzeBehaviorSource(
+        string scriptId,
+        string csharpSource,
+        BehaviorCapabilities? capabilities = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        var source = csharpSource ?? string.Empty;
+        var structural = ScanCSharpStructure(source);
+
+        var triggers = capabilities?.SubscribedSignals is { Length: > 0 } sigs
+            ? sigs
+            : [.. structural.Triggers];
+        var caps = capabilities?.ScopedContracts is { Length: > 0 } scoped
+            ? scoped
+            : [.. structural.Capabilities];
+        var commands = structural.Commands.Length > 0
+            ? structural.Commands
+            : triggers.Select(static s => $"On<{s}>").ToArray();
+        var events = structural.Events;
+        var rules = capabilities?.PersonOnlyCalls is { Length: > 0 } personOnly
+            ? [.. structural.Rules.Concat(personOnly.Select(static p => $"person_only:{p}")).Distinct(StringComparer.Ordinal)]
+            : structural.Rules;
+
+        return new UnitStateSpaceSummary(
+            scriptId,
+            structural.StateType,
+            commands,
+            rules,
+            events)
+        {
+            Triggers = triggers,
+            Capabilities = caps,
+        };
+    }
 
     public static UnitStateSpaceSummary AnalyzeUnitSource(string alias, IReadOnlyDictionary<string, string> files)
     {
@@ -36,97 +77,16 @@ public static partial class CreatorStateSpaceInspector
             return new UnitStateSpaceSummary(alias, null, [], [], []);
         }
 
-        string? stateType = null;
-        if (StateRecordRegex().Match(csText) is { Success: true } stateMatch)
-        {
-            stateType = stateMatch.Groups["type"].Value;
-        }
-        else if (NeuronStateBaseRegex().Match(csText) is { Success: true } neuronStateMatch)
-        {
-            stateType = neuronStateMatch.Groups["type"].Value;
-        }
-        else if (AnyRecordRegex().Match(csText) is { Success: true } recMatch)
-        {
-            stateType = recMatch.Groups["type"].Value;
-        }
-
-        var triggers = new List<string>();
-        var commands = new List<string>();
-
-        foreach (Match m in SynapseReactionRegex().Matches(csText))
-        {
-            var sig = m.Groups["signal"].Value.Trim();
-            var method = m.Groups["method"].Value.Trim();
-            var ret = m.Groups["ret"].Value.Trim();
-            if (string.Equals(ret, "View", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(sig))
-            {
-                triggers.Add(sig);
-            }
-
-            commands.Add($"{method} ({sig})");
-        }
-
-        foreach (Match m in OnHandlerRegex().Matches(csText))
-        {
-            var sig = m.Groups["signal"].Value.Trim();
-            var method = m.Groups["method"].Value.Trim();
-            if (!string.IsNullOrEmpty(sig))
-            {
-                triggers.Add(sig);
-            }
-
-            commands.Add($"{method} ({sig})");
-        }
-
-        foreach (Match m in FollowSubscriptionRegex().Matches(csText))
-        {
-            var sig = m.Groups["signal"].Value.Trim();
-            if (!string.IsNullOrEmpty(sig))
-            {
-                triggers.Add(sig);
-            }
-        }
-
-        foreach (Match m in DecisionMethodRegex().Matches(csText))
-        {
-            commands.Add(m.Groups["method"].Value.Trim());
-        }
-
-        var rules = new List<string>();
-        foreach (Match m in RuleNameRegex().Matches(csText))
-        {
-            rules.Add(m.Groups["rule"].Value.Trim());
-        }
-
-        foreach (Match m in PolicyGuardRegex().Matches(csText))
-        {
-            var policy = m.Groups["policy"].Value.Trim();
-            rules.Add("policy_guard");
-            if (!string.IsNullOrEmpty(policy))
-            {
-                rules.Add($"policy:{policy}");
-            }
-        }
-
-        var events = EmittedSignalRegex().Matches(csText)
-            .Select(m => m.Groups["signal"].Value.Trim())
-            .Concat(PublishedSignalNewRegex().Matches(csText).Select(m => m.Groups["signal"].Value.Trim()))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
+        var scanned = ScanCSharpStructure(csText);
         return new UnitStateSpaceSummary(
             alias,
-            stateType,
-            [.. commands.Distinct(StringComparer.Ordinal)],
-            [.. rules.Distinct(StringComparer.Ordinal)],
-            events)
+            scanned.StateType,
+            scanned.Commands,
+            scanned.Rules,
+            scanned.Events)
         {
-            Triggers = [.. triggers.Distinct(StringComparer.Ordinal)],
+            Triggers = scanned.Triggers,
+            Capabilities = scanned.Capabilities,
         };
     }
 
@@ -283,7 +243,7 @@ public static partial class CreatorStateSpaceInspector
         var subtitle = summary.StateType is { Length: > 0 } st
             ? string.Create(CultureInfo.InvariantCulture, $"State: {st} · {summary.Commands.Count} transition(s) · {summary.Rules.Count} guard rule(s) · {passPct}% pass")
             : summary.Commands.Count > 0 || summary.Triggers.Count > 0
-                ? string.Create(CultureInfo.InvariantCulture, $"Synapse: {alias} · {summary.Triggers.Count} trigger(s) · {summary.Commands.Count} reaction(s) · {passPct}% pass")
+                ? string.Create(CultureInfo.InvariantCulture, $"Behavior: {alias} · {summary.Triggers.Count} trigger(s) · {summary.Commands.Count} reaction(s) · {passPct}% pass")
                 : string.Create(CultureInfo.InvariantCulture, $"Creator Aggregate: {creatorGraph.States.Count} reachable state(s), {creatorGraph.AcceptedTransitions.Count} accepted / {creatorGraph.RejectedTransitions.Count} refused edge(s)");
 
         var pills = new List<Node>
@@ -352,7 +312,7 @@ public static partial class CreatorStateSpaceInspector
         if (inspection.Alias is { Length: > 0 } unitAlias && inspection.DeployedUnit is not null)
         {
             return RenderCatalogSynapseScene(
-                new SynapseDefinition($"reaction:{unitAlias}", SynapseForm.Reaction, unitAlias, "Deployed Synapse unit", 1, "Succeeded"),
+                new SynapseDefinition($"reaction:{unitAlias}", SynapseForm.Reaction, unitAlias, "Deployed behavior unit", 1, "Succeeded"),
                 passPct);
         }
 
@@ -383,7 +343,6 @@ public static partial class CreatorStateSpaceInspector
         var nodes = new List<BrainGraphNode>();
         var synapses = new List<BrainGraphSynapse>();
 
-        // 1. Trigger Signal Nodes (left column X = -250) -> accepted path into State/Reaction hub
         for (var t = 0; t < summary.Triggers.Count; t++)
         {
             var trigger = summary.Triggers[t];
@@ -402,7 +361,6 @@ public static partial class CreatorStateSpaceInspector
             synapses.Add(new BrainGraphSynapse(triggerId, stateNodeId, trigger, Active: true));
         }
 
-        // 2. Central State / Reaction Unit Hub (X = 0) with 0–100% scenario pass-rate ring
         var opTotal = summary.Commands.Count + summary.Capabilities.Count;
         nodes.Add(new BrainGraphNode(
             Id: stateNodeId,
@@ -415,7 +373,6 @@ public static partial class CreatorStateSpaceInspector
             Status: string.Create(CultureInfo.InvariantCulture, $"{coreStatus} · {clampedPct}%"),
             Subtitle: string.Create(CultureInfo.InvariantCulture, $"{opTotal} transition(s) · {clampedPct}% pass")));
 
-        // 3. Accepted Operation / Capability Nodes + Candidate Branches (right column X = 250)
         var operations = summary.Commands
             .Concat(summary.Capabilities.Where(cap => !summary.Commands.Any(c => c.Contains(cap, StringComparison.Ordinal))))
             .Distinct(StringComparer.Ordinal)
@@ -461,7 +418,6 @@ public static partial class CreatorStateSpaceInspector
             synapses.Add(new BrainGraphSynapse(stateNodeId, candId, $"candidate:{cand}", Active: false));
         }
 
-        // 4. Policy & Domain Rule Guard Edges (`refused` `✕ <rule>`)
         foreach (var rule in summary.Rules)
         {
             synapses.Add(new BrainGraphSynapse(stateNodeId, stateNodeId, $"Guard [refused: {rule}]", Active: false));
@@ -661,38 +617,295 @@ public static partial class CreatorStateSpaceInspector
         };
     }
 
-    [GeneratedRegex(@"\[State\([^\)]*\)\]\s*public\s+(?:sealed\s+)?record\s+(?<type>[A-Za-z0-9_]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex StateRecordRegex();
+    // ── Deterministic Structural C# Scanner (replaces legacy regex scraping) ──
 
-    [GeneratedRegex(@"class\s+[A-Za-z0-9_]+\s*:\s*(?:Neuron|AggregateScreen|ConnectionNeuron)<\s*(?<type>[A-Za-z0-9_]+)\s*>", RegexOptions.CultureInvariant)]
-    private static partial Regex NeuronStateBaseRegex();
+    private static StructuralScan ScanCSharpStructure(string csText)
+    {
+        if (string.IsNullOrWhiteSpace(csText))
+        {
+            return new StructuralScan(null, [], [], [], [], []);
+        }
 
-    [GeneratedRegex(@"public\s+sealed\s+record\s+(?<type>[A-Za-z0-9_]*State)\b", RegexOptions.CultureInvariant)]
-    private static partial Regex AnyRecordRegex();
+        string? stateType = null;
+        var triggers = new List<string>();
+        var commands = new List<string>();
+        var capabilities = new List<string>();
+        var rules = new List<string>();
+        var events = new List<string>();
 
-    [GeneratedRegex(@"\[Synapse\(\s*(?:typeof\((?<signal>[A-Za-z0-9_.]+)\)|""(?<signal>[^""]+)"")[^\]]*\)\]\s*public\s+static\s+(?:async\s+)?(?<ret>[^\s\(]+)\s+(?<method>[A-Za-z0-9_]+)", RegexOptions.CultureInvariant)]
-    private static partial Regex SynapseReactionRegex();
+        var lines = csText.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var nextIsOnHandler = false;
 
-    [GeneratedRegex(@"\[(?:DigitalBrain\.Neurons\.)?On\]\s*public\s+(?:async\s+)?[^\s\(]+\s+(?<method>[A-Za-z0-9_]+)\s*\(\s*(?<signal>[A-Za-z0-9_]+)\b", RegexOptions.CultureInvariant)]
-    private static partial Regex OnHandlerRegex();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].Trim();
+            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal))
+            {
+                continue;
+            }
 
-    [GeneratedRegex(@"Follow<\s*[^,>]+,\s*(?<signal>[A-Za-z0-9_]+)\s*>", RegexOptions.CultureInvariant)]
-    private static partial Regex FollowSubscriptionRegex();
+            // State record / Neuron<TState>
+            if (stateType is null)
+            {
+                if (TryExtractTypeAfterToken(line, "record ", out var recName)
+                    && (line.Contains("State", StringComparison.Ordinal) || (i > 0 && lines[i - 1].Contains("[State", StringComparison.Ordinal))))
+                {
+                    stateType = recName;
+                }
+                else if (TryExtractGenericArgument(line, "Neuron<", out var nState)
+                    || TryExtractGenericArgument(line, "AggregateScreen<", out nState)
+                    || TryExtractGenericArgument(line, "ConnectionNeuron<", out nState))
+                {
+                    stateType = nState;
+                }
+            }
 
-    [GeneratedRegex(@"public\s+Decision<[^>]+>\s+(?<method>[A-Za-z0-9_]+)\s*\(", RegexOptions.CultureInvariant)]
-    private static partial Regex DecisionMethodRegex();
+            // Canonical Behavior Script: Brain.On<TSignal>(...)
+            ScanAllGenericCalls(line, "Brain.On<", sig =>
+            {
+                triggers.Add(sig);
+                commands.Add($"On<{sig}>");
+            });
 
-    [GeneratedRegex(@"Decision\.Rule\(\s*""(?<rule>[^""]+)""", RegexOptions.CultureInvariant)]
-    private static partial Regex RuleNameRegex();
+            // Canonical Behavior Script: Brain.Get<TContract>(...) / Get<TContract>(...)
+            ScanAllGenericCalls(line, "Brain.Get<", capabilities.Add);
+            if (!line.Contains("Brain.Get<", StringComparison.Ordinal))
+            {
+                ScanAllGenericCalls(line, "Get<", capabilities.Add);
+            }
 
-    [GeneratedRegex(@"Policies\.Guard\(\s*""(?<policy>[^""]+)""", RegexOptions.CultureInvariant)]
-    private static partial Regex PolicyGuardRegex();
+            // Follow<TContract, TSignal>(...)
+            if (TryExtractGenericArguments(line, "Follow<", out var followArgs) && followArgs.Length >= 2)
+            {
+                capabilities.Add(followArgs[0]);
+                triggers.Add(followArgs[1]);
+            }
 
-    [GeneratedRegex(@"\[Signal\(\s*""(?<signal>[^""]+)""\s*\)\]", RegexOptions.CultureInvariant)]
-    private static partial Regex EmittedSignalRegex();
+            // [On] handler method
+            if (line.Contains("[On]", StringComparison.Ordinal) || line.Contains("[DigitalBrain.Neurons.On]", StringComparison.Ordinal))
+            {
+                nextIsOnHandler = true;
+            }
+            if (nextIsOnHandler && TryExtractMethodAndFirstParam(line, out var methodName, out var paramType))
+            {
+                nextIsOnHandler = false;
+                if (!string.IsNullOrEmpty(paramType))
+                {
+                    triggers.Add(paramType);
+                    commands.Add($"{methodName} ({paramType})");
+                }
+                else
+                {
+                    commands.Add(methodName);
+                }
+            }
 
-    [GeneratedRegex(@"(?:PublishAsync|Reaction<[^>]+>\.Of)\([^\)]*new\s+(?<signal>[A-Za-z0-9_]+)\s*\(", RegexOptions.CultureInvariant)]
-    private static partial Regex PublishedSignalNewRegex();
+            // Reaction<TState> static method
+            if (line.Contains("Reaction<", StringComparison.Ordinal)
+                && TryExtractMethodAndFirstParam(line, out var reactionMethod, out _))
+            {
+                commands.Add(reactionMethod);
+            }
+
+            // Decision<TState> method
+            if (line.Contains("Decision<", StringComparison.Ordinal)
+                && TryExtractMethodAndFirstParam(line, out var decisionMethod, out _))
+            {
+                commands.Add(decisionMethod);
+            }
+
+            // Rules & policy guards
+            if (TryExtractQuotedArgument(line, "Decision.Rule(", out var ruleName))
+            {
+                rules.Add(ruleName);
+            }
+            if (TryExtractQuotedArgument(line, "Policies.Guard(", out var policyName))
+            {
+                rules.Add("policy_guard");
+                if (!string.IsNullOrEmpty(policyName))
+                {
+                    rules.Add($"policy:{policyName}");
+                }
+            }
+
+            // Emitted signals: [Signal("...")] or Brain.Publish(new ...) or PublishAsync(..., new ...)
+            if (TryExtractQuotedArgument(line, "[Signal(", out var signalAlias))
+            {
+                events.Add(signalAlias);
+            }
+            if ((line.Contains("Brain.Publish(", StringComparison.Ordinal)
+                 || line.Contains("PublishAsync(", StringComparison.Ordinal)
+                 || line.Contains("Reaction<", StringComparison.Ordinal))
+                && TryExtractTypeAfterToken(line, "new ", out var publishedSignal)
+                && !string.Equals(publishedSignal, "CancellationToken", StringComparison.Ordinal))
+            {
+                events.Add(publishedSignal);
+            }
+        }
+
+        return new StructuralScan(
+            stateType,
+            [.. commands.Distinct(StringComparer.Ordinal)],
+            [.. rules.Distinct(StringComparer.Ordinal)],
+            [.. events.Distinct(StringComparer.Ordinal)],
+            [.. triggers.Distinct(StringComparer.Ordinal)],
+            [.. capabilities.Distinct(StringComparer.Ordinal)]);
+    }
+
+    private static void ScanAllGenericCalls(string line, string marker, Action<string> onMatch)
+    {
+        var idx = 0;
+        while ((idx = line.IndexOf(marker, idx, StringComparison.Ordinal)) >= 0)
+        {
+            var start = idx + marker.Length;
+            var end = line.IndexOf('>', start);
+            if (end > start)
+            {
+                var inner = line[start..end].Trim();
+                if (inner.Length > 0 && !inner.Contains(',', StringComparison.Ordinal))
+                {
+                    onMatch(StripNamespace(inner));
+                }
+                idx = end + 1;
+            }
+            else
+            {
+                break;
+            }
+        }
+    }
+
+    private static bool TryExtractGenericArgument(string line, string marker, out string typeName)
+    {
+        var idx = line.IndexOf(marker, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            var start = idx + marker.Length;
+            var end = line.IndexOf('>', start);
+            if (end > start)
+            {
+                typeName = StripNamespace(line[start..end].Trim());
+                return typeName.Length > 0;
+            }
+        }
+
+        typeName = string.Empty;
+        return false;
+    }
+
+    private static bool TryExtractGenericArguments(string line, string marker, out string[] typeNames)
+    {
+        var idx = line.IndexOf(marker, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            var start = idx + marker.Length;
+            var end = line.IndexOf('>', start);
+            if (end > start)
+            {
+                typeNames = [.. line[start..end].Split(',').Select(static s => StripNamespace(s.Trim())).Where(static s => s.Length > 0)];
+                return typeNames.Length > 0;
+            }
+        }
+
+        typeNames = [];
+        return false;
+    }
+
+    private static bool TryExtractTypeAfterToken(string line, string token, out string typeName)
+    {
+        var idx = line.IndexOf(token, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            var rest = line[(idx + token.Length)..].TrimStart();
+            var end = 0;
+            while (end < rest.Length && (char.IsLetterOrDigit(rest[end]) || rest[end] is '_' or '.'))
+            {
+                end++;
+            }
+            if (end > 0)
+            {
+                typeName = StripNamespace(rest[..end]);
+                return typeName.Length > 0;
+            }
+        }
+
+        typeName = string.Empty;
+        return false;
+    }
+
+    private static bool TryExtractMethodAndFirstParam(string line, out string methodName, out string paramType)
+    {
+        methodName = string.Empty;
+        paramType = string.Empty;
+
+        var openParen = line.IndexOf('(', StringComparison.Ordinal);
+        if (openParen <= 0)
+        {
+            return false;
+        }
+
+        var beforeParen = line[..openParen].TrimEnd();
+        var lastSpace = beforeParen.LastIndexOf(' ');
+        if (lastSpace < 0 || lastSpace + 1 >= beforeParen.Length)
+        {
+            return false;
+        }
+
+        var candidateName = beforeParen[(lastSpace + 1)..].Trim();
+        if (candidateName.Length == 0 || !char.IsLetter(candidateName[0]))
+        {
+            return false;
+        }
+
+        methodName = candidateName;
+        var closeParen = line.IndexOf(')', openParen + 1);
+        if (closeParen > openParen + 1)
+        {
+            var firstParam = line[(openParen + 1)..closeParen].Split(',')[0].Trim();
+            var parts = firstParam.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length >= 2)
+            {
+                paramType = StripNamespace(parts[^2]);
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryExtractQuotedArgument(string line, string marker, out string value)
+    {
+        var idx = line.IndexOf(marker, StringComparison.Ordinal);
+        if (idx >= 0)
+        {
+            var q1 = line.IndexOf('"', idx + marker.Length);
+            if (q1 >= 0)
+            {
+                var q2 = line.IndexOf('"', q1 + 1);
+                if (q2 > q1)
+                {
+                    value = line[(q1 + 1)..q2];
+                    return true;
+                }
+            }
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    private static string StripNamespace(string name)
+    {
+        var dot = name.LastIndexOf('.');
+        return dot >= 0 && dot + 1 < name.Length ? name[(dot + 1)..] : name;
+    }
+
+    private sealed record StructuralScan(
+        string? StateType,
+        string[] Commands,
+        string[] Rules,
+        string[] Events,
+        string[] Triggers,
+        string[] Capabilities);
 }
 
 public sealed record UnitStateSpaceSummary(

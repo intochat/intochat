@@ -206,7 +206,7 @@ internal sealed partial class AppPackageCompiler
         }
 
         var files = PrepareBehaviorFiles(scriptId, source);
-        var build = _compiler.Compile(new SynapseSource($"behavior-{scriptId}", files, null));
+        var build = _compiler.Compile(new SynapseSource($"behavior-{SanitizeScriptFileName(scriptId)}", files, null));
         if (!build.Success)
         {
             var buildErrors = build.Diagnostics

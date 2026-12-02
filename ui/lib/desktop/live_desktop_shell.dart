@@ -360,6 +360,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     });
     if (_popover == DesktopPopoverKind.notifications) {
       unawaited(_session.loadNotifications());
+    } else if (_popover == DesktopPopoverKind.tokens) {
+      unawaited(_session.loadCompute());
     }
   }
 
@@ -498,14 +500,30 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
             size.width < kDesktopExpandedBreakpoint;
         final focusMode =
             size.width < kDesktopExpandedBreakpoint || size.height < 640;
+        final isSplitTop = widget.barLayout == BarLayout.splitTop;
+        final hasFloatingSplitDock =
+            isSplitTop &&
+            launcherApps.any((spec) => openAppIds.contains(spec.id));
+        final topInset = isSplitTop ? kOsBarHeight : 0.0;
+        final bottomReserve = isSplitTop
+            ? (hasFloatingSplitDock ? kOsBarHeight + 8.0 : 0.0)
+            : (kOsBarHeight + 8.0);
+        final rawDeskHeight = size.height - topInset - bottomReserve;
         final desk = Size(
           size.width,
-          size.height - kOsBarHeight - 8 < 320.0
-              ? 320.0
-              : size.height - kOsBarHeight - 8,
+          rawDeskHeight < 320.0 ? 320.0 : rawDeskHeight,
         );
         _scheduleDeskSizeSync(desk);
         final guestChrome = _guestChromeFor(session.brainId);
+        OsNotificationItem? pendingSignal;
+        for (final item in session.notifications) {
+          if (!item.read &&
+              (item.priority == OsNotificationPriority.urgent ||
+                  item.priority == OsNotificationPriority.high)) {
+            pendingSignal = item;
+            break;
+          }
+        }
 
         if (isCompact || isMedium) {
           return DesktopAdaptiveShell(
@@ -558,7 +576,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               // SmartDesktop (3D Orbital Neural Graph + Whiteboard Sticky Cards)
               Positioned(
                 left: 0,
-                top: 0,
+                top: topInset,
                 width: desk.width,
                 height: desk.height,
                 child: SmartDesktop(
@@ -566,6 +584,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   openAppIds: openAppIds,
                   stylePreset: widget.stylePreset,
                   barLayout: widget.barLayout,
+                  pendingSignalTitle: pendingSignal?.title,
+                  pendingSignalDetail: pendingSignal?.body,
                   apps: dockApps,
                   totalAppsCount: launcherApps.length,
                   openCardIds: openWidgets,
@@ -587,7 +607,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               // Floating, Draggable, Resizable Acrylic Windows
               Positioned(
                 left: 0,
-                top: 0,
+                top: topInset,
                 width: desk.width,
                 height: desk.height,
                 child: Stack(
@@ -612,18 +632,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                                   windowStates: wc.windowStates,
                                   windowActions: windowActionsById,
                                   topWindowId: topWindow?.id,
+                                  windowBuilders: {
+                                    for (final w in visibleWindows)
+                                      if (w.id != spec.id)
+                                        w.id: (_) => _buildWindowViewHost(
+                                          w,
+                                          keyPrefix: 'spatial-canvas',
+                                        ),
+                                  },
                                   tabs: {
                                     for (final w in visibleWindows)
                                       if (w.id != spec.id)
                                         w.id: _buildWindowTabs(w),
-                                  },
-                                  windowBuilders: {
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id)
-                                        w.id: (context) => _buildWindowViewHost(
-                                          w,
-                                          keyPrefix: 'canvas-viewport',
-                                        ),
                                   },
                                 )
                               : _buildWindowViewHost(
@@ -639,7 +659,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               if (session.smart)
                 Positioned(
                   left: 0,
-                  top: 0,
+                  top: topInset,
                   width: desk.width,
                   height: desk.height,
                   child: _buildPresenceLayer(session),
@@ -649,7 +669,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
               Positioned(
                 left: 0,
                 right: 0,
-                bottom: widget.barLayout == BarLayout.classicBottom ? 0 : 6,
+                top: isSplitTop ? 0 : null,
+                bottom: isSplitTop
+                    ? null
+                    : (widget.barLayout == BarLayout.classicBottom ? 0 : 6),
                 height: kOsBarHeight,
                 child: OsBar(
                   barLayout: widget.barLayout,
@@ -663,6 +686,8 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   themeStudioOpen: _themeStudioOpen,
                   notifications: session.unreadNotifications,
                   presence: session.smart ? session.presenceState : null,
+                  computeSummary: session.computeSummary,
+                  showDock: !isSplitTop,
                   profileMenu: widget.profileMenu,
                   statusChip: guestChrome.showPill
                       ? GuestStatusPill(
@@ -739,6 +764,42 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                 ),
               ),
 
+              if (hasFloatingSplitDock)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 6,
+                  height: kOsBarHeight,
+                  child: Center(
+                    child: OsFloatingDock(
+                      apps: launcherApps,
+                      openAppIds: openAppIds,
+                      focusedAppId: topWindow?.appId,
+                      onLaunchApp: (appId) {
+                        setState(() {
+                          _popover = DesktopPopoverKind.none;
+                          _allAppsOpen = false;
+                        });
+                        _launchOrFocusApp(appId);
+                      },
+                      onSecondaryTapApp: (appId, globalPos) => _togglePopover(
+                        DesktopPopoverKind.dockMenu,
+                        anchorX: globalPos.dx,
+                        appId: appId,
+                      ),
+                      onHoverTooltip: (label, anchorX) {
+                        if (_barTooltipLabel != label ||
+                            _barTooltipAnchorX != anchorX) {
+                          setState(() {
+                            _barTooltipLabel = label;
+                            _barTooltipAnchorX = anchorX;
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                ),
+
               // Hover Tooltip Above OsBar
               Positioned.fill(
                 child: IgnorePointer(
@@ -768,6 +829,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           dockAppTitle: _dockMenuAppId == null
                               ? null
                               : session.titleForAppId(_dockMenuAppId!),
+                          computeSummary: session.computeSummary,
+                          computeLoading: session.computeLoading,
+                          backdropTop:
+                              isSplitTop &&
+                                  _popover != DesktopPopoverKind.dockMenu
+                              ? kOsBarHeight
+                              : 0,
+                          backdropBottom:
+                              isSplitTop &&
+                                  _popover != DesktopPopoverKind.dockMenu
+                              ? 0
+                              : kOsBarHeight,
                           notificationsCount: session.unreadNotifications,
                           notifications: session.notifications,
                           notificationsLoaded: session.notificationsLoaded,
@@ -828,11 +901,13 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                   themeStudioOpen: _themeStudioOpen,
                   onCloseThemeStudio: () =>
                       setState(() => _themeStudioOpen = false),
-                  themeStudioBottom:
-                      (widget.barLayout == BarLayout.classicBottom ? 0 : 6) +
-                      kOsBarHeight +
-                      8,
-                  themeStudioBackdropBottom: kOsBarHeight,
+                  themeStudioTop: isSplitTop ? kOsBarHeight + 8.0 : null,
+                  themeStudioBottom: isSplitTop
+                      ? null
+                      : (widget.barLayout == BarLayout.classicBottom ? 0 : 6) +
+                            kOsBarHeight +
+                            8,
+                  themeStudioBackdropBottom: isSplitTop ? 0 : kOsBarHeight,
                   // The expanded desktop docks the guest chip into the OS bar.
                 ),
               ),

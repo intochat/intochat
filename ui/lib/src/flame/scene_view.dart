@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flame/game.dart';
@@ -22,9 +21,7 @@ class SceneView extends StatefulWidget {
   const SceneView({
     super.key,
     required this.sceneKey,
-    this.client,
     this.state,
-    this.refresh,
     this.animateChanges = true,
     this.onInput,
     this.loadIcon,
@@ -34,9 +31,7 @@ class SceneView extends StatefulWidget {
   });
 
   final String sceneKey;
-  final SceneClient? client;
   final SceneState? state;
-  final Stream<void>? refresh;
 
   final bool animateChanges;
   final SceneInputHandler? onInput;
@@ -79,9 +74,6 @@ class _SceneViewState extends State<SceneView> {
   final Map<int, _TrackedPointer> _pointers = {};
   double _lastPanZoomScale = 1.0;
   Size _viewportSize = const Size(800, 500);
-  StreamSubscription<void>? _refresh;
-  Object? _error;
-  int? _revision;
 
   @override
   void initState() {
@@ -89,8 +81,6 @@ class _SceneViewState extends State<SceneView> {
     HardwareKeyboard.instance.addHandler(_onHardwareKey);
     final state = widget.state;
     if (state != null) _show(state);
-    _listen();
-    if (state == null) unawaited(_read());
   }
 
   @override
@@ -115,40 +105,14 @@ class _SceneViewState extends State<SceneView> {
     }
     final state = widget.state;
     if (state != null && !identical(state, old.state)) _show(state);
-    if (old.refresh != widget.refresh) _listen();
-    if (old.sceneKey != widget.sceneKey || old.client != widget.client) {
-      _revision = null;
-      if (state == null) unawaited(_read());
-    }
-  }
-
-  void _listen() {
-    unawaited(_refresh?.cancel());
-    _refresh = widget.refresh?.listen((_) => unawaited(_read()));
   }
 
   void _show(SceneState state) {
-    _revision = state.revision;
     final animations = _game.animations;
     if (!widget.animateChanges) _game.animations = false;
     _game.apply(state);
     _game.animations = animations;
     _game.host();
-  }
-
-  Future<void> _read() async {
-    final client = widget.client;
-    if (client == null) return;
-    try {
-      final state = await client.read(widget.sceneKey);
-      if (!mounted) return;
-      final hadError = _error != null;
-      _error = null;
-      if (state.revision != _revision) _show(state);
-      if (hadError) setState(() {});
-    } catch (error) {
-      if (mounted) setState(() => _error = error);
-    }
   }
 
   void _report(
@@ -158,17 +122,7 @@ class _SceneViewState extends State<SceneView> {
     double y,
     String? payload,
   ) {
-    if (widget.onInput != null) {
-      widget.onInput!(nodeId, kind, x, y, payload);
-      return;
-    }
-    final client = widget.client;
-    if (client == null) return;
-    unawaited(
-      client
-          .report(widget.sceneKey, nodeId, kind, x, y, payload: payload)
-          .catchError((Object _) {}),
-    );
+    widget.onInput?.call(nodeId, kind, x, y, payload);
   }
 
   bool _isTextInputFocused() {
@@ -399,7 +353,6 @@ class _SceneViewState extends State<SceneView> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _focusNode.dispose();
-    unawaited(_refresh?.cancel());
     super.dispose();
   }
 
@@ -451,17 +404,6 @@ class _SceneViewState extends State<SceneView> {
                       const SizedBox(height: 6),
                       _FlameCameraHud(game: _game, viewportSize: _viewportSize),
                     ],
-                  ),
-                ),
-              if (_error != null)
-                Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      'This scene could not be read.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
                   ),
                 ),
             ],

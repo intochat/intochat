@@ -7,7 +7,7 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public async Task EveryShippedAppShowsItsManifestTitleAndIcon()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Markdraw.MarkdrawModule).Assembly]);
         var manifests = await ShippedManifests.Of(catalog);
         (string App, string Title, string Icon)[] expected =
         [
@@ -28,7 +28,7 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public async Task OnlyCreatorAndGalleryWidenTheSidePanel()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Markdraw.MarkdrawModule).Assembly]);
         var widths = (await catalog.Bundles()).ToDictionary(entry => entry.Key.Name, entry => ShippedManifests.SideWidth(entry.Value.Manifest), StringComparer.Ordinal);
         Assert.Equal(340d, widths["creator"]);
         Assert.Equal(268d, widths["gallery"]);
@@ -38,7 +38,7 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public async Task TheDockHoldsTheShellAppsInTheirOrderAndFourAppsAreStudios()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Markdraw.MarkdrawModule).Assembly]);
         var manifests = await ShippedManifests.Of(catalog);
         Assert.Equal(["ino", "files", "gridcraft", "settings"], manifests.DockApps());
         Assert.Equal(["data", "filmcraft", "markdraw", "photocraft"], manifests.Studios().Select(studio => studio.App));

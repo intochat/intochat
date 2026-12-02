@@ -237,11 +237,13 @@ public sealed class WaveDBoundedContextFacts
             ("IntoChat.OS.Modules.Workspace", "DebuggerReadsNeuron", "creator.reads"),
             ("IntoChat.OS.Modules.Workspace", "TraceReaderNeuron", "trace.reader"),
 
-            // UI Bounded Context (all 15 server-side UI widget Orleans grains preserved intact)
+            // UI Bounded Context (all 17 server-side UI widget Orleans grains preserved intact)
             ("IntoChat.OS.Modules.UI", "ButtonNeuron", "control.button"),
+            ("IntoChat.OS.Modules.UI", "CanvasNeuron", "control.canvas"),
             ("IntoChat.OS.Modules.UI", "ChatThreadNeuron", "control.chatThread"),
             ("IntoChat.OS.Modules.UI", "CheckBoxNeuron", "control.checkBox"),
             ("IntoChat.OS.Modules.UI", "ComboBoxNeuron", "control.comboBox"),
+            ("IntoChat.OS.Modules.UI", "DiffNeuron", "control.codeDiff"),
             ("IntoChat.OS.Modules.UI", "ExpanderNeuron", "control.expander"),
             ("IntoChat.OS.Modules.UI", "FormNeuron", "control.form"),
             ("IntoChat.OS.Modules.UI", "KanbanNeuron", "control.kanban"),
@@ -277,13 +279,13 @@ public sealed class WaveDBoundedContextFacts
             }
         }
 
-        // Verify all 15 server-side UI widget Orleans grains remain in IntoChat.OS.Modules.UI.
+        // Verify all 17 server-side UI widget Orleans grains remain in IntoChat.OS.Modules.UI.
         var uiControls = typeof(UiModule).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false }
                 && t.Namespace == typeof(ICheckBoxControl).Namespace
                 && t.GetCustomAttribute<NeuronAttribute>(inherit: false)?.Type.StartsWith("control.", StringComparison.Ordinal) == true)
             .ToArray();
-        Assert.Equal(15, uiControls.Length);
+        Assert.Equal(17, uiControls.Length);
     }
 
     [Fact]

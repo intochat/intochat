@@ -7,6 +7,7 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Screens;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.ArtCraft;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
@@ -14,7 +15,6 @@ using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.FilmCraft;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.Markdraw;
 using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
@@ -90,9 +90,10 @@ public sealed class ShellAppsScreenBaselineFacts
     [Fact]
     public void All29ShellApps_DiscoveredAndMatchExpectedInventory()
     {
-        // The shell apps assembly plus the components whose Screens left it (the Aspire app).
+        // The shell apps assembly plus the components whose Screens left it (Aspire, Markdraw).
         var concreteScreens = typeof(DesktopApp).Assembly.GetTypes()
             .Concat(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.GetTypes())
+            .Concat(typeof(MarkdrawApp).Assembly.GetTypes())
             .Where(t => t is { IsClass: true, IsAbstract: false } && IsScreenType(t))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
@@ -166,6 +167,7 @@ public sealed class ShellAppsScreenBaselineFacts
             // The shell apps mount the control neurons of the UI module.
             os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
             os.Register(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly);
+            os.Register(typeof(MarkdrawApp).Assembly);
 
             var neuronType = appType.GetCustomAttribute<NeuronAttribute>()?.Type ?? appType.Name;
             var screenId = new NeuronId(new BrainId("local"), neuronType, "default");

@@ -26,7 +26,9 @@ class OsBar extends StatelessWidget {
     this.themeStudioOpen = false,
     this.notifications = 0,
     this.presence,
-    this.tokensToday = 14800,
+    this.tokensToday = 0,
+    this.computeSummary,
+    this.showDock = true,
     this.connected = true,
     this.onTogglePalette,
     this.onToggleAllApps,
@@ -60,6 +62,8 @@ class OsBar extends StatelessWidget {
   /// Ino's presence; a dot in its colour shows beside the bell while smart mode is on.
   final PresenceState? presence;
   final int tokensToday;
+  final ComputeSummary? computeSummary;
+  final bool showDock;
   final bool connected;
   final VoidCallback? onTogglePalette;
   final VoidCallback? onToggleAllApps;
@@ -169,29 +173,30 @@ class OsBar extends StatelessWidget {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final spec in activeApps)
-                  _DockAppItem(
-                    key: ValueKey('dock-item-${spec.id}'),
-                    spec: spec,
-                    isOpen: openAppIds.contains(spec.id),
-                    isWorking: workingAppIds.contains(spec.id),
-                    isFocused: focusedAppId == spec.id,
-                    onTap: () => onLaunchApp?.call(spec.id),
-                    onSecondaryTapDown: (d) =>
-                        onSecondaryTapApp?.call(spec.id, d.globalPosition),
-                    onHoverChange: (hover, globalX) => onHoverTooltip?.call(
-                      hover ? '${spec.name} (${spec.neuronUri})' : null,
-                      globalX,
+          if (showDock)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final spec in activeApps)
+                    _DockAppItem(
+                      key: ValueKey('dock-item-${spec.id}'),
+                      spec: spec,
+                      isOpen: openAppIds.contains(spec.id),
+                      isWorking: workingAppIds.contains(spec.id),
+                      isFocused: focusedAppId == spec.id,
+                      onTap: () => onLaunchApp?.call(spec.id),
+                      onSecondaryTapDown: (d) =>
+                          onSecondaryTapApp?.call(spec.id, d.globalPosition),
+                      onHoverChange: (hover, globalX) => onHoverTooltip?.call(
+                        hover ? '${spec.name} (${spec.neuronUri})' : null,
+                        globalX,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           Align(
             alignment: Alignment.centerRight,
             child: SingleChildScrollView(
@@ -209,6 +214,7 @@ class OsBar extends StatelessWidget {
                     notifications: notifications,
                     presence: presence,
                     tokensToday: tokensToday,
+                    computeSummary: computeSummary,
                     connected: connected,
                     onCycleStylePreset: onCycleStylePreset,
                     onToggleThemeStudio: onToggleThemeStudio,
@@ -267,10 +273,91 @@ class OsBar extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: c.chrome,
-              border: Border(top: BorderSide(color: c.chromeBorder)),
+              border: barLayout == BarLayout.splitTop
+                  ? Border(bottom: BorderSide(color: c.chromeBorder))
+                  : Border(top: BorderSide(color: c.chromeBorder)),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: innerRow,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating centered glass dock for [BarLayout.splitTop] when open apps are
+/// hosted separately from the top system bar.
+class OsFloatingDock extends StatelessWidget {
+  const OsFloatingDock({
+    super.key,
+    required this.apps,
+    this.openAppIds = const {},
+    this.workingAppIds = const {},
+    this.focusedAppId,
+    this.onLaunchApp,
+    this.onSecondaryTapApp,
+    this.onHoverTooltip,
+  });
+
+  final List<SmartAppTileSpec> apps;
+  final Set<String> openAppIds;
+  final Set<String> workingAppIds;
+  final String? focusedAppId;
+  final ValueChanged<String>? onLaunchApp;
+  final void Function(String appId, Offset globalPos)? onSecondaryTapApp;
+  final void Function(String? label, double anchorX)? onHoverTooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeApps = apps
+        .where((spec) => openAppIds.contains(spec.id))
+        .toList(growable: false);
+    if (activeApps.isEmpty) return const SizedBox.shrink();
+    final c = UiColors.of(context);
+    return RepaintBoundary(
+      key: const ValueKey('os-floating-dock'),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(UiTokens.of(context).pill),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: c.blurSigma > 0 ? c.blurSigma : 18,
+            sigmaY: c.blurSigma > 0 ? c.blurSigma : 18,
+          ),
+          child: Container(
+            height: kOsBarHeight - 4,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: c.chrome,
+              borderRadius: BorderRadius.circular(UiTokens.of(context).pill),
+              border: Border.all(
+                color: c.isGlass ? c.specularBorder : c.chromeBorder,
+              ),
+              boxShadow: UiShadows.md(c),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final spec in activeApps)
+                    _DockAppItem(
+                      key: ValueKey('dock-item-${spec.id}'),
+                      spec: spec,
+                      isOpen: openAppIds.contains(spec.id),
+                      isWorking: workingAppIds.contains(spec.id),
+                      isFocused: focusedAppId == spec.id,
+                      onTap: () => onLaunchApp?.call(spec.id),
+                      onSecondaryTapDown: (d) =>
+                          onSecondaryTapApp?.call(spec.id, d.globalPosition),
+                      onHoverChange: (hover, globalX) => onHoverTooltip?.call(
+                        hover ? '${spec.name} (${spec.neuronUri})' : null,
+                        globalX,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -391,6 +478,7 @@ class _StatusTray extends StatelessWidget {
     required this.notifications,
     this.presence,
     required this.tokensToday,
+    this.computeSummary,
     required this.connected,
     this.onCycleStylePreset,
     this.onToggleThemeStudio,
@@ -406,7 +494,21 @@ class _StatusTray extends StatelessWidget {
   final int notifications;
   final PresenceState? presence;
   final int tokensToday;
+  final ComputeSummary? computeSummary;
   final bool connected;
+
+  String _computePillLabel() {
+    if (tokensToday >= 1000) {
+      return '${(tokensToday / 1000).toStringAsFixed(1)}k';
+    }
+    if (tokensToday > 0) return '$tokensToday';
+    final spent = computeSummary?.spentMicros ?? 0;
+    if (spent > 0) {
+      final dollars = spent / 1e6;
+      return '\$${dollars.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '')}';
+    }
+    return '0';
+  }
   final VoidCallback? onCycleStylePreset;
   final VoidCallback? onToggleThemeStudio;
   final VoidCallback? onOpenNotifications;
@@ -463,7 +565,7 @@ class _StatusTray extends StatelessWidget {
         ],
         _BarButton(
           key: const ValueKey('os-bar-compute'),
-          tooltip: 'Compute tokens used today',
+          tooltip: 'Compute & usage today',
           onTap: onOpenCompute ?? () {},
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -471,7 +573,7 @@ class _StatusTray extends StatelessWidget {
               Icon(LucideIcons.zap, size: 13, color: c.accent),
               const SizedBox(width: 4),
               Text(
-                '${(tokensToday / 1000).toStringAsFixed(1)}k',
+                _computePillLabel(),
                 style: UiType.textStyle(
                   11.5,
                   weight: FontWeight.w600,

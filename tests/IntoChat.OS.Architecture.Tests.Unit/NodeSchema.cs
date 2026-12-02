@@ -95,7 +95,10 @@ internal static class NodeSchema
     // When a stateless [ViewNode] already owns that short kind (e.g. Button -> "button"), prefix with "control.".
     internal static string NeuronKind(Type type)
     {
-        var name = JsonNamingPolicy.CamelCase.ConvertName(ControlName(type));
+        var declared = type.GetCustomAttribute<NeuronAttribute>(false)?.Type;
+        var name = declared is not null && declared.StartsWith("control.", StringComparison.Ordinal)
+            ? declared["control.".Length..]
+            : JsonNamingPolicy.CamelCase.ConvertName(ControlName(type));
         return ViewNodeAttribute.DiscoverAll().ContainsKey(name) ? $"control.{name}" : name;
     }
 
