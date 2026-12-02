@@ -4,10 +4,12 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Identity;
+using DigitalBrain.Confirmation;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Kernel.Auth;
+using IntoChat.OS.Kernel.Mcp.Tools;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Screens;
@@ -43,4 +45,13 @@ namespace IntoChat.OS.Kernel.Mcp;
 [JsonSerializable(typeof(AppBundle))]
 [JsonSerializable(typeof(NotificationRequest))]
 [JsonSerializable(typeof(InternalPageReport))]
+[JsonSerializable(typeof(ConfirmationInbox))]
+[JsonSerializable(typeof(ConfirmationRequested))]
+[JsonSerializable(typeof(ConfirmationRequested[]))]
+[JsonSerializable(typeof(ConfirmationPlan))]
+[JsonSerializable(typeof(ConfirmationPrincipal))]
+[JsonSerializable(typeof(ConfirmationPolicy))]
+[JsonSerializable(typeof(ConfirmationAction))]
+[JsonSerializable(typeof(PrincipalKind))]
+[JsonSerializable(typeof(ConfirmationDecisionResult))]
 internal sealed partial class KernelMcpJsonContext : JsonSerializerContext;

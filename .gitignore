@@ -10,8 +10,6 @@ TestResults/
 .vs/
 logs/
 .codegraph/
-.grok/*
-!.grok/lsp.json
 .digitalbrain/
 .intochat-os/
 .agents/

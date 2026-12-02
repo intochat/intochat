@@ -16,7 +16,6 @@ internal sealed class AspireCliClusterHost : IClusterHost
     internal const string LegacySiloResource = KernelNames.Legacy;
     // The order a lookup tries them: the new name wins when both exist.
     private static readonly string[] SiloRoles = [SiloResource, LegacySiloResource];
-    public const string McpResource = "intochat-os-mcp";
     // `otel spans` caps its result; a verification run's spans must not fall off that window.
     private const string SpanLimit = "10000";
     private const string AppHostProject = "src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj";
@@ -86,17 +85,12 @@ internal sealed class AspireCliClusterHost : IClusterHost
         LiveBuildFile.Write(await DeploymentWorkdir(ct), sha);
     }
 
-    // The MCP servers are Orleans clients of the same build: they restart onto live.json's build first, then the
-    // silos. This call runs inside one silo, so that silo restarts last: its restart ends the caller. Stopping
-    // the silo signals its console, and a CLI sharing that console cancels the restart between stop and start
-    // (seen live): the caller's own restart is issued detached and is not awaited.
+    // MCP is hosted in-process by the kernel silos on /mcp. This call runs inside one silo, so that silo restarts last:
+    // its restart ends the caller. Stopping the silo signals its console, and a CLI sharing that console cancels the
+    // restart between stop and start (seen live): the caller's own restart is issued detached and is not awaited.
     public async Task RestartSilos(CancellationToken ct)
     {
         var names = (await Describe(ct)).Select(resource => Text(resource, "displayName", "name")).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
-        foreach (var mcp in names.Where(name => Instance(name, McpResource)))
-        {
-            await Aspire(["resource", mcp, "restart"], ct);
-        }
         var silos = Silos(names);
         var own = self is not null && silos.Contains(self) ? self : null;
         foreach (var silo in silos.Where(name => name != own))
@@ -115,7 +109,7 @@ internal sealed class AspireCliClusterHost : IClusterHost
     public async Task<string[]> Instances(CancellationToken ct)
     {
         var names = (await Describe(ct)).Select(resource => Text(resource, "displayName", "name")).OfType<string>().Distinct().Order(StringComparer.Ordinal).ToArray();
-        return [.. names.Where(name => Instance(name, McpResource)), .. Silos(names)];
+        return Silos(names);
     }
 
     public DateTimeOffset SelfStarted { get; } = new(System.Diagnostics.Process.GetCurrentProcess().StartTime.ToUniversalTime());

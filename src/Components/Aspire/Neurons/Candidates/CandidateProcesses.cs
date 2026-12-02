@@ -162,12 +162,11 @@ internal sealed class CandidateProcessHandle : IDisposable
 }
 
 // The local slot's process boot: each candidate as an isolated headless local OS process on its slot lease's loopback
-// HTTP port (never 5080/5081) with an isolated temp home (never ~/.intochat). LocalSlotCandidateSandbox leases the slot.
+// HTTP port (never 5080) with an isolated temp home (never ~/.intochat). LocalSlotCandidateSandbox leases the slot.
 internal sealed class CandidateProcesses
 {
     private const string OsProject = "src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj";
     private const int LiveHttpPort = 5080;
-    private const int LiveMcpPort = 5081;
     private static readonly TimeSpan HealthPollInterval = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan ProcessExitTimeout = TimeSpan.FromSeconds(5);
 
@@ -401,7 +400,7 @@ internal sealed class CandidateProcesses
     // A lease's port range never holds the live OS's own ports, nor a port another candidate here runs on.
     private int SafeLoopbackPort(int httpPort)
     {
-        if (httpPort is LiveHttpPort or LiveMcpPort)
+        if (httpPort == LiveHttpPort)
         {
             throw new CandidateHostException("run", $"Port {httpPort} is the live OS's own; a candidate never runs on it.");
         }

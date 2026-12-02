@@ -10,12 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.Aspire.Candidates;
 
 // Lock-free / atomic pool of leased devcontainer slots for Plane 2 (agent-dev-slots).
-// Manages isolated slot IDs, dynamic non-overlapping host port ranges (never 5080/5081/5190),
+// Manages isolated slot IDs, dynamic non-overlapping host port ranges (never 5080/5190),
 // scrubbed ephemeral $HOME directories, lease timeouts, deterministic reclamation, and warm-slot reuse.
 internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
 {
     private const int LiveHttpPort = 5080;
-    private const int LiveMcpPort = 5081;
     private const int LegacyDockerFirstPort = 5190;
     private const int LegacyDockerBlockSize = 6;
     private const int MaxPortSearchWindows = 512;
@@ -544,7 +543,7 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
     }
 
     private bool AreCandidateEntryPortsFree(CandidateSlotPortRange range)
-        => !OverlapsReservedPorts(range) && !_isPortInUse(range.HttpPort) && !_isPortInUse(range.McpPort);
+        => !OverlapsReservedPorts(range) && !_isPortInUse(range.HttpPort);
 
     private bool IsAnyPortInRangeListening(CandidateSlotPortRange range)
     {
@@ -561,7 +560,7 @@ internal sealed class CandidateSlotLeasePool : ICandidateSlotPool
 
     internal static bool OverlapsReservedPorts(CandidateSlotPortRange range)
     {
-        if (range.Contains(LiveHttpPort) || range.Contains(LiveMcpPort))
+        if (range.Contains(LiveHttpPort))
         {
             return true;
         }

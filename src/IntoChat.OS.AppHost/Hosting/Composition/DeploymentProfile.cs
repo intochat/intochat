@@ -8,12 +8,11 @@ namespace IntoChat.OS.Aspire.Hosting;
 
 // One deployment's runtime shape, resolved once from configuration: the topology (IntoChatOS:Topology, unset = local)
 // picks the side (Device, Cloud, or both) and storage; module enablement (IntoChatOS:Modules:<id>:Enabled, defaulted by
-// LocalRunDefaults) gates each module hosting in the AppHost chain. The kernel and MCP apply the same defaults themselves,
-// so only explicit overrides are projected.
+// LocalRunDefaults) gates each module hosting in the AppHost chain. The kernel applies the same defaults itself
+// (and hosts MCP in-process on /mcp), so only explicit overrides are projected.
 public sealed record DeploymentProfile
 {
     public const string UiPortKey = "IntoChatOS:Http:UiPort";
-    public const string McpPortKey = "IntoChatOS:Http:McpPort";
     public const string ConfigFileKey = "IntoChatOS:ConfigFile";
 
     public required string Topology { get; init; }
@@ -22,7 +21,6 @@ public sealed record DeploymentProfile
     public bool UsesCloud => Topology is IntoChatOSNames.TopologyCloud or IntoChatOSNames.TopologyLocalCloud;
     public required string Home { get; init; }
     public int UiPort { get; init; } = 5080;
-    public int McpPort { get; init; } = 5081;
     public bool ShellEnabled { get; init; } = true;
     public bool FrontEnabled { get; init; } = true;
     public required IReadOnlyList<string> ModuleOverrides { get; init; }
@@ -57,7 +55,6 @@ public sealed record DeploymentProfile
             Topology = topology,
             Home = IntoChatOSHome.Resolve(configuration),
             UiPort = configuration.GetValue(UiPortKey, 5080),
-            McpPort = configuration.GetValue(McpPortKey, 5081),
             ShellEnabled = configuration.GetValue(IntoChatOSNames.ShellEnabledKey, hasLocalFlutterUi),
             FrontEnabled = configuration.GetValue(IntoChatOSNames.FrontEnabledKey, true),
             ModuleOverrides = overrides,

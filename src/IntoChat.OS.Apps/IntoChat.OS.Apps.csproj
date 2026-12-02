@@ -27,39 +27,4 @@
     <ProjectReference Include="../Modules/UI/IntoChat.OS.Modules.UI.csproj" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
   </ItemGroup>
-  <!-- Shipped unit sources: synapse units the OS deploys through the synapse studio, never compiled into this assembly. -->
-  <ItemGroup>
-    <Compile Remove="Units/**/*.cs" />
-    <None Remove="Units/**" />
-    <EmbeddedResource Include="Units/CircleRoom/CircleRoom.cs" LogicalName="IntoChat.OS.Apps.Units.circleroom/CircleRoom.cs" />
-    <EmbeddedResource Include="Units/CircleRoom/spec.md" LogicalName="IntoChat.OS.Apps.Units.circleroom/spec.md" />
-    <EmbeddedResource Include="Units/CircleRoom/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.circleroom/scenarios.json" />
-    <EmbeddedResource Include="Units/WebWatch/WebWatch.cs" LogicalName="IntoChat.OS.Apps.Units.watch.web/WebWatch.cs" />
-    <EmbeddedResource Include="Units/WebWatch/spec.md" LogicalName="IntoChat.OS.Apps.Units.watch.web/spec.md" />
-    <EmbeddedResource Include="Units/WebWatch/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.watch.web/scenarios.json" />
-    <EmbeddedResource Include="Units/DailyBrief/DailyBrief.cs" LogicalName="IntoChat.OS.Apps.Units.brief.daily/DailyBrief.cs" />
-    <EmbeddedResource Include="Units/DailyBrief/spec.md" LogicalName="IntoChat.OS.Apps.Units.brief.daily/spec.md" />
-    <EmbeddedResource Include="Units/DailyBrief/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.brief.daily/scenarios.json" />
-    <EmbeddedResource Include="Units/CsvExplorer/CsvExplorer.cs" LogicalName="IntoChat.OS.Apps.Units.data.csv/CsvExplorer.cs" />
-    <EmbeddedResource Include="Units/CsvExplorer/spec.md" LogicalName="IntoChat.OS.Apps.Units.data.csv/spec.md" />
-    <EmbeddedResource Include="Units/CsvExplorer/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.data.csv/scenarios.json" />
-    <EmbeddedResource Include="Units/WebhookRelay/WebhookRelay.cs" LogicalName="IntoChat.OS.Apps.Units.relay.webhook/WebhookRelay.cs" />
-    <EmbeddedResource Include="Units/WebhookRelay/spec.md" LogicalName="IntoChat.OS.Apps.Units.relay.webhook/spec.md" />
-    <EmbeddedResource Include="Units/WebhookRelay/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.relay.webhook/scenarios.json" />
-    <EmbeddedResource Include="Units/watch.x.elonmusk/XWatch.cs" LogicalName="IntoChat.OS.Apps.Units.watch.x.elonmusk/XWatch.cs" />
-    <EmbeddedResource Include="Units/watch.x.elonmusk/spec.md" LogicalName="IntoChat.OS.Apps.Units.watch.x.elonmusk/spec.md" />
-    <EmbeddedResource Include="Units/watch.x.elonmusk/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.watch.x.elonmusk/scenarios.json" />
-    <EmbeddedResource Include="Units/triage.github.issues/GithubIssueTriager.cs" LogicalName="IntoChat.OS.Apps.Units.triage.github.issues/GithubIssueTriager.cs" />
-    <EmbeddedResource Include="Units/triage.github.issues/spec.md" LogicalName="IntoChat.OS.Apps.Units.triage.github.issues/spec.md" />
-    <EmbeddedResource Include="Units/triage.github.issues/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.triage.github.issues/scenarios.json" />
-    <EmbeddedResource Include="Units/digest.hn.top/HnDigest.cs" LogicalName="IntoChat.OS.Apps.Units.digest.hn.top/HnDigest.cs" />
-    <EmbeddedResource Include="Units/digest.hn.top/spec.md" LogicalName="IntoChat.OS.Apps.Units.digest.hn.top/spec.md" />
-    <EmbeddedResource Include="Units/digest.hn.top/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.digest.hn.top/scenarios.json" />
-    <EmbeddedResource Include="Units/organizer.work.notes/WorkNotesOrganizer.cs" LogicalName="IntoChat.OS.Apps.Units.organizer.work.notes/WorkNotesOrganizer.cs" />
-    <EmbeddedResource Include="Units/organizer.work.notes/spec.md" LogicalName="IntoChat.OS.Apps.Units.organizer.work.notes/spec.md" />
-    <EmbeddedResource Include="Units/organizer.work.notes/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.organizer.work.notes/scenarios.json" />
-    <EmbeddedResource Include="Units/fx.rates.monitor/FxRatesMonitor.cs" LogicalName="IntoChat.OS.Apps.Units.fx.rates.monitor/FxRatesMonitor.cs" />
-    <EmbeddedResource Include="Units/fx.rates.monitor/spec.md" LogicalName="IntoChat.OS.Apps.Units.fx.rates.monitor/spec.md" />
-    <EmbeddedResource Include="Units/fx.rates.monitor/scenarios.json" LogicalName="IntoChat.OS.Apps.Units.fx.rates.monitor/scenarios.json" />
-  </ItemGroup>
 </Project>

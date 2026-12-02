@@ -18,7 +18,7 @@
     },
     "intochat-os-mcp": {
       "type": "http",
-      "url": "http://localhost:5081/mcp"
+      "url": "http://localhost:5080/mcp"
     },
     "codegraph": {
       "command": "cmd",

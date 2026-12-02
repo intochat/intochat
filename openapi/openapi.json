@@ -2993,52 +2993,6 @@
         }
       }
     },
-    "/widgetbook": {
-      "get": {
-        "tags": [
-          "Untyped"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/widgetbook/index.html": {
-      "get": {
-        "tags": [
-          "Untyped"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/widgetbook/{assetPath}": {
-      "get": {
-        "tags": [
-          "Untyped"
-        ],
-        "parameters": [
-          {
-            "name": "assetPath",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/{handle}/{collection}/{key}": {
       "get": {
         "tags": [

@@ -76,7 +76,7 @@ internal static class FlutterClientTargets
                         "Ubuntu-24.04",
                         "--",
                         "env",
-                        "INTOCHATOS_DESKTOP_PORT=5081",
+                        "INTOCHATOS_DESKTOP_PORT=5080",
                         "/home/vlad/.intochat/bin/intochat")
                     .WithExplicitStart()
                     .ExcludeFromManifest()

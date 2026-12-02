@@ -7,7 +7,7 @@ namespace IntoChat.OS.LocalSetup.Checks;
 public sealed partial class PortsCheck : IPreflightCheck
 {
     public const string Id = "ports";
-    public static readonly IReadOnlyList<int> FixedPorts = [5080, 5081, 15100, 17197, 21123, 21124, 22146];
+    public static readonly IReadOnlyList<int> FixedPorts = [5080, 15100, 17197, 21123, 21124, 22146];
     public static readonly IReadOnlyList<int> ShellPorts = [54721, 54722, 54723];
 
     [GeneratedRegex(@"^\s*(\d+)\s+(\d+)\s*\*?\s*$", RegexOptions.CultureInvariant | RegexOptions.Multiline)]

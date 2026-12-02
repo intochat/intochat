@@ -1,12 +1,10 @@
 using DigitalBrain.Modules;
-using DigitalBrain.Runtime.Http.Surface;
-using Microsoft.AspNetCore.Routing;
 
 namespace IntoChat.OS.Modules.UI;
 
-// The control neurons (control.*) a screen mounts as children, the read-only legacy ui.chat reader, and the Widgetbook site.
+// The control neurons (control.*) a screen mounts as children, and the read-only legacy ui.chat reader.
 [DigitalBrain.Modules.Module(UiModule.ModuleName)]
-public sealed class UiModule : DigitalBrain.Modules.Module, IHttpModule
+public sealed class UiModule : DigitalBrain.Modules.Module
 {
     internal const string ModuleName = "ui";
 
@@ -18,11 +16,4 @@ public sealed class UiModule : DigitalBrain.Modules.Module, IHttpModule
         Needs: [],
         Settings: [],
         Secrets: []);
-
-    // The Widgetbook static site at /widgetbook, beside the widgetbook neuron.
-    public void Configure(IEndpointRouteBuilder endpoints)
-    {
-        ArgumentNullException.ThrowIfNull(endpoints);
-        Widgetbook.WidgetbookWebEndpoints.Map(endpoints);
-    }
 }

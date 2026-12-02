@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# The unified IntoChat OS image (Kernel + embedded Flutter web shell + ArtCraft bundles).
+# The unified IntoChat OS image (Kernel + embedded Flutter web shell).
 #
 # Build (repo root):
 #   docker build -f src/IntoChat.OS.Kernel/Dockerfile -t os:local .
@@ -32,56 +32,7 @@ COPY ui/ ./
 # --no-wasm-dry-run: the dry run is a second whole-program compile (dart2wasm) beside dart2js, and the two together
 # exhausted the release runner's memory. The JavaScript build ships; the dry run only prints a hint.
 RUN flutter build web --release --base-href "/" --no-tree-shake-icons --no-pub --no-wasm-dry-run \
-    && rm -rf /workspace/.dart_tool \
-    && for spec in \
-        "photocraft:0.21.0" \
-        "filmcraft:0.18.0" \
-        "vectorcraft:0.22.0" \
-        "lightcraft:0.19.0" \
-        "effectcraft:0.22.0" \
-        "designcraft:0.18.0" \
-        "pdfcraft:0.19.0" \
-        "wordcraft:0.16.0" \
-        "soundcraft:0.18.0" \
-        "deckcraft:0.16.0" \
-        "cadcraft:0.18.0" \
-        "gridcraft:0.17.0" \
-        "figcraft:0.16.0" \
-        "texturecraft:0.4.0" \
-        "materialcraft:0.2.0"; do \
-      app="${spec%%:*}"; ver="${spec##*:}"; \
-      mkdir -p "/workspace/build/web/artcraft/${app}" "/tmp/artcraft-${app}"; \
-      curl -fsSL "https://github.com/storytold/${app}/releases/download/v${ver}/${app}-web-${ver}.zip" -o "/tmp/artcraft-${app}.zip" \
-      && unzip -q "/tmp/artcraft-${app}.zip" -d "/tmp/artcraft-${app}" \
-      && cp -r "/tmp/artcraft-${app}/${app}-web-${ver}/." "/workspace/build/web/artcraft/${app}/" \
-      && rm -rf "/tmp/artcraft-${app}" "/tmp/artcraft-${app}.zip"; \
-    done
-
-# The studios are served by ArtCraftWebEndpoints (base href, VFS bridge, MIME types, cache policy). Two build-time steps:
-# 1. Every static relative import of each bundle must resolve as the endpoint resolves it (ArtCraftBundleLayout.Resolve: the
-#    path itself, or a nested ./snippets/ import from the bundle root), so a release whose modules would not load fails here.
-# 2. Brotli and gzip sidecars for the compressible assets (ArtCraftBundleLayout's list); the endpoint sends them as they are.
-#    PhotoCraft's app/*.part-* are gzip data already and are served byte for byte. The wasm modules are hundreds of MB:
-#    brotli -q 11 over them one at a time took 26 minutes and timed the release out, so the files compress in parallel at
-#    -q 10 (about half the time of -q 11, under 4% larger).
-RUN <<'ARTCRAFT'
-set -eu
-for bundle in /workspace/build/web/artcraft/*/; do
-  find "$bundle" -type f \( -name '*.html' -o -name '*.js' -o -name '*.mjs' \) | while read -r file; do
-    dir=$(dirname "$file")
-    grep -oE "(from|import|module_or_path:|src=|href=)[[:space:]]*\(?[[:space:]]*['\"]\./[^'\"?#[:space:]]+\.(m?js|wasm)['\"]" "$file" \
-      | grep -oE "\./[^'\"]+" | while read -r ref; do
-        rel=${ref#./}
-        [ -f "$dir/$rel" ] && continue
-        case "$rel" in snippets/*) [ -f "$bundle$rel" ] && continue ;; esac
-        echo "artcraft: ${file#/workspace/build/web/} imports $ref, which its bundle does not hold" >&2
-        exit 1
-      done
-  done
-done
-find /workspace/build/web/artcraft -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' \) \
-  -print0 | xargs -0 -n 1 -P "$(nproc)" sh -c 'gzip -9 -k -f "$1" && brotli -q 10 -k -f "$1"' _
-ARTCRAFT
+    && rm -rf /workspace/.dart_tool
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0.100 AS build
 WORKDIR /src
