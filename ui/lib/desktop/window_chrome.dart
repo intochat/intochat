@@ -199,6 +199,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
 
   void _showAppBrain(DesktopWindowState w) {
     widget.actions.focus();
+    final telemetry = BrainSessionScope.readOf(context)?.brainTelemetry;
     showDialog<void>(
       context: context,
       barrierColor: Colors.transparent,
@@ -207,6 +208,7 @@ class _WindowHeaderBarState extends State<WindowHeaderBar>
           appId: w.appId,
           title: w.title,
           neuronUri: w.neuronUri,
+          dataSource: telemetry,
           tabs: [
             for (final tab in widget.tabs)
               (key: tab.key, label: tab.label, selected: tab.selected),

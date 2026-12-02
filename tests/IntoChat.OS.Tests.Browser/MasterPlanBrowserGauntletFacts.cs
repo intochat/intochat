@@ -107,9 +107,10 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await WaitForSemanticsTextContainsAsync(page, folderName, ct);
             await WaitForSemanticsTextContainsAsync(page, "Release Checklist", ct);
 
-            // 4. Verify retirement parity: app.friends is absent from desktop dock & hosted types, and agentapp routes to app.ino.
+            // 4. Verify desktop dock & hosted types: app.friends is hosted in the dock, and agentapp routes to app.ino.
             var hostedTypes = host.Services.GetRequiredService<IHostedNeuronTypes>();
-            Assert.False(hostedTypes.IsHosted("app.friends"), "Retired app.friends must not be hosted.");
+            Assert.True(hostedTypes.IsHosted("app.friends"), "Restored app.friends must be hosted.");
+            Assert.True(hostedTypes.IsHosted("app.marketplace"), "Marketplace app.marketplace must be hosted.");
             Assert.False(hostedTypes.IsHosted("app.agent"), "Retired agentapp screen must not be hosted.");
 
             using (var kernel = host.CreateKernelClient())
@@ -117,10 +118,10 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
                 var desktopViewJson = await kernel.GetStringAsync($"/brains/{host.Scope}/apps/desktop/view", ct);
                 Assert.Contains("\"dock-ino\"", desktopViewJson, StringComparison.Ordinal);
                 Assert.Contains("\"dock-settings\"", desktopViewJson, StringComparison.Ordinal);
-                Assert.DoesNotContain("\"dock-friends\"", desktopViewJson, StringComparison.Ordinal);
+                Assert.Contains("\"dock-friends\"", desktopViewJson, StringComparison.Ordinal);
 
-                using var retiredFriendsResp = await kernel.GetAsync($"/brains/{host.Scope}/apps/friends/view", ct);
-                Assert.Equal(HttpStatusCode.NotFound, retiredFriendsResp.StatusCode);
+                using var friendsResp = await kernel.GetAsync($"/brains/{host.Scope}/apps/friends/view", ct);
+                Assert.Equal(HttpStatusCode.OK, friendsResp.StatusCode);
             }
 
             // 5. Verify Settings People & Team section renders cleanly in Chromium (replacement for retired FriendsApp roster/codes).

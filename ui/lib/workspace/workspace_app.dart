@@ -624,11 +624,14 @@ class WorkspaceAppState extends State<WorkspaceApp>
         case 'palette':
           setState(() => _paletteOpen = !_paletteOpen);
         case 'smart-desktop':
+          final brainDataSource = _session?.brainTelemetry;
           navigator.push(
             MaterialPageRoute<void>(
               builder: (_) => Scaffold(
                 appBar: AppBar(title: const Text('Smart Desktop · Brain')),
                 body: SmartDesktop(
+                  initialBrainMode: true,
+                  brainDataSource: brainDataSource,
                   stylePreset: _currentStylePreset(),
                   barLayout: _barLayout,
                   onLaunchApp: (appId) {

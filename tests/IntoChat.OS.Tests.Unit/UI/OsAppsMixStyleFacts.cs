@@ -210,13 +210,25 @@ public sealed class OsAppsMixStyleFacts
     {
         // Code-first verification of all flagship shell apps without committed static views/*/open.json dumps.
         AssertStructuredMixStyles(
-            "PhotoCraft",
-            AggregateExplorer<IntoChat.OS.Apps.PhotoCraft.PhotoCraftAppState>.PreviewNode<IntoChat.OS.Apps.PhotoCraft.PhotoCraftApp>(new IntoChat.OS.Apps.PhotoCraft.PhotoCraftAppState()),
+            "CreativeStudio:PhotoCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.CreativeStudioApp>(
+                IntoChat.CreativeStudio.CreativeStudioAppState.For("photocraft", "mcp")),
             expectedMinStyles: 1);
         AssertStructuredMixStyles(
-            "FilmCraft",
-            AggregateExplorer<IntoChat.OS.Apps.FilmCraft.FilmCraftAppState>.PreviewNode<IntoChat.OS.Apps.FilmCraft.FilmCraftApp>(new IntoChat.OS.Apps.FilmCraft.FilmCraftAppState()),
+            "CreativeStudio:FilmCraft",
+            AggregateExplorer<IntoChat.CreativeStudio.CreativeStudioAppState>.PreviewNode<IntoChat.CreativeStudio.Screens.CreativeStudioApp>(
+                IntoChat.CreativeStudio.CreativeStudioAppState.For("filmcraft", "mcp")),
             expectedMinStyles: 1);
+        AssertStructuredMixStyles(
+            "Marketplace",
+            AggregateExplorer<IntoChat.OS.Apps.Marketplace.MarketplaceAppState>.PreviewNode<IntoChat.OS.Apps.Marketplace.MarketplaceApp>(
+                new IntoChat.OS.Apps.Marketplace.MarketplaceAppState()),
+            expectedMinStyles: 2);
+        AssertStructuredMixStyles(
+            "Friends",
+            AggregateExplorer<IntoChat.OS.Apps.Friends.FriendsAppState>.PreviewNode<IntoChat.OS.Apps.Friends.FriendsApp>(
+                new IntoChat.OS.Apps.Friends.FriendsAppState()),
+            expectedMinStyles: 2);
         AssertStructuredMixStyles(
             "Markdraw",
             AggregateExplorer<IntoChat.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.Markdraw.Screens.MarkdrawApp>(new IntoChat.Markdraw.MarkdrawAppState()),

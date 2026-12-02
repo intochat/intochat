@@ -46,6 +46,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.ScriptHostJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.BehaviorHostJsonContext.Default);
@@ -75,7 +76,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton(new IntoChat.OS.Host.Conversations.ConversationDefaults(
             DefaultAgentId: "ino",
             LegacyAgentKeyPrefix: "ino/conversations/",
-            AllowedInviteSurfaces: ["app.ino", "app.settings"]));
+            AllowedInviteSurfaces: ["app.ino", "app.settings", "app.friends"]));
         // FeatureBoot runs once the silo is active, as an Orleans startup task did.
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FeatureBootLifecycle>();
         services.AddSingleton<ILifecycleParticipant<ISiloLifecycle>, FilesLifecycle>();

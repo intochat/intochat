@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using DigitalBrain;
 using DigitalBrain.Access;
@@ -12,6 +13,7 @@ using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
+using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using IntoChat.OS.Modules.Identity.Contracts.Keys;
 using IntoChat.OS.Runtime;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,6 +38,12 @@ internal sealed class FriendsRecord
     // more: a roster that still holds them hands them over on its next use and stores null here (OWED.md).
     public byte[]? SigningKeyPkcs8 { get; set; }
     public byte[]? ExchangeKeyPkcs8 { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FriendRequest[]? IncomingRequests { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FriendRequest[]? OutgoingRequests { get; set; }
 }
 
 // Only the hash of a code is kept (local HMAC hash plus optional SHA-256 cloud rendezvous hash).
@@ -49,6 +57,12 @@ internal sealed record PendingFriendCode(
 internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsRecord>, IFriends
 {
     private const int KeptCodes = 5;
+    private static readonly TimeSpan ShortCodeValidity = TimeSpan.FromMinutes(15);
+
+    static FriendsNeuron()
+    {
+        RuntimeProtocol.Register(FriendsJson.Default);
+    }
 
     private IBrainOwners Owners => services.GetRequiredService<IBrainOwners>();
     private ICodeBook Book => services.GetRequiredService<ICodeBook>();
@@ -67,7 +81,11 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
     private string? ResolveRelayHint()
         => services.GetService<IBrainRelayClientProvider>()?.RelayBaseUri?.GetLeftPart(UriPartial.Authority);
 
-    public async Task<Code> Mint()
+    public Task<Code> Mint() => MintWithValidityAsync(Code.Validity);
+
+    public Task<Code> MintShortCode() => MintWithValidityAsync(ShortCodeValidity);
+
+    private async Task<Code> MintWithValidityAsync(TimeSpan validity)
     {
         await Owner();
         await EnsureImported();
@@ -75,7 +93,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         await EnsurePublicKeys();
         var now = Context.Time.GetUtcNow();
         var code = Code.New();
-        var expires = now + Code.Validity;
+        var expires = now + validity;
         var hash = await Book.Bind(code, CodePurpose.Friend, Id.Brain, "", expires);
 
         string? cloudCodeHash = null;
@@ -544,6 +562,16 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
 
     private async Task<string> Owner()
     {
+        if (Context.Caller is { Actor: Actor.Person person, Via: { } via } caller
+            && caller.Brain == Id.Brain
+            && via.Brain == Id.Brain
+            && string.Equals(via.Type, "app.friends", StringComparison.Ordinal)
+            && !string.IsNullOrEmpty(person.Account)
+            && string.Equals(await Owners.OwnerAccount(Id.Brain), person.Account, StringComparison.Ordinal))
+        {
+            return person.Account;
+        }
+
         var (account, brain) = await PersonActs.Require(Context.Caller, Owners, GetLogger());
         return brain == Id.Brain ? account : throw PersonActs.Refused();
     }
@@ -596,7 +624,9 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         Friend[]? friends = null,
         int? misses = null,
         DateTimeOffset? missesSince = null,
-        GroupInvite[]? groups = null)
+        GroupInvite[]? groups = null,
+        FriendRequest[]? incomingRequests = null,
+        FriendRequest[]? outgoingRequests = null)
         => new()
         {
             Pending = pending ?? State.Pending,
@@ -608,6 +638,8 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             // Carried while a roster of an earlier version still holds them; only WithoutPrivateKeys drops them.
             SigningKeyPkcs8 = State.SigningKeyPkcs8,
             ExchangeKeyPkcs8 = State.ExchangeKeyPkcs8,
+            IncomingRequests = incomingRequests ?? State.IncomingRequests,
+            OutgoingRequests = outgoingRequests ?? State.OutgoingRequests,
         };
 
     private FriendsRecord WithoutPrivateKeys()
@@ -619,7 +651,399 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             Misses = State.Misses,
             MissesSince = State.MissesSince,
             Groups = State.Groups,
+            IncomingRequests = State.IncomingRequests,
+            OutgoingRequests = State.OutgoingRequests,
         };
+
+    [DigitalBrain.Contracts.ReadOnlyCall]
+    public async Task<FriendHandleLookup> LookupHandle(string targetHandle)
+    {
+        RequireSameBrain(PersonActs.Refused);
+        await EnsureImported();
+
+        var raw = targetHandle?.Trim().TrimStart('@').Trim() ?? string.Empty;
+        if (!IHandleDirectory.IsValid(IHandleDirectory.Normalize(raw)))
+        {
+            return new FriendHandleLookup(raw, Found: false);
+        }
+
+        var normalized = IHandleDirectory.Normalize(raw);
+        var resolvedBrainId = await ResolveHandleBrainAsync(normalized).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(resolvedBrainId))
+        {
+            return new FriendHandleLookup(normalized, Found: false);
+        }
+
+        var targetBrain = new BrainId(resolvedBrainId);
+        string? displayName = null;
+        if (Context.ClassOf("apps.marketplace") is not null)
+        {
+            try
+            {
+                var marketplace = Brain.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+                var profile = await marketplace.ReadPublicProfile(normalized).ConfigureAwait(true);
+                displayName = profile?.DisplayName;
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                OsConsoleLog.For<FriendsNeuron>().LogSwallowed(error, "optional public profile lookup during handle search");
+            }
+        }
+
+        var alreadyFriend = (State.Friends ?? []).Any(f => f.Brain == targetBrain);
+        var hasPending = (State.OutgoingRequests ?? []).Any(r => r.ToBrain == targetBrain && r.Status == FriendRequestStatus.Pending)
+            || (State.IncomingRequests ?? []).Any(r => r.FromBrain == targetBrain && r.Status == FriendRequestStatus.Pending);
+
+        return new FriendHandleLookup(
+            Handle: normalized,
+            Found: true,
+            Brain: targetBrain,
+            DisplayName: string.IsNullOrWhiteSpace(displayName) ? normalized : displayName,
+            AlreadyFriend: alreadyFriend,
+            HasPendingRequest: hasPending);
+    }
+
+    public async Task<FriendRequest> SendFriendRequest(string targetHandle, string? note = null)
+    {
+        var owner = await Owner();
+        await EnsureImported();
+        await MoveGroupsToRooms();
+
+        var raw = targetHandle?.Trim().TrimStart('@').Trim() ?? string.Empty;
+        var normalized = IHandleDirectory.Normalize(raw);
+        if (!IHandleDirectory.IsValid(normalized))
+        {
+            throw new ArgumentException("Handles must be 3-32 lowercase letters, digits, or hyphens.", nameof(targetHandle));
+        }
+
+        var resolvedBrainId = await ResolveHandleBrainAsync(normalized).ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(resolvedBrainId))
+        {
+            throw new KeyNotFoundException($"Handle '@{normalized}' was not found.");
+        }
+
+        var targetBrain = new BrainId(resolvedBrainId);
+        if (targetBrain == Id.Brain)
+        {
+            throw new InvalidOperationException("You cannot send a friend request to yourself.");
+        }
+
+        if ((State.Friends ?? []).Any(f => f.Brain == targetBrain))
+        {
+            throw new InvalidOperationException($"@{normalized} is already in your friends list.");
+        }
+
+        var now = Context.Time.GetUtcNow();
+        var me = await Profile.Read();
+        var myHandle = !string.IsNullOrWhiteSpace(me.Handle) ? IHandleDirectory.Normalize(me.Handle) : owner;
+        var myName = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName
+            : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : owner;
+        var myPublicKeys = await EnsurePublicKeys();
+        var myRelayHint = ResolveRelayHint();
+        var targetAccount = await Owners.OwnerAccount(targetBrain) ?? targetBrain.Value;
+        var requestId = Guid.NewGuid().ToString("N");
+        var cleanNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+        string? signatureBase64 = null;
+        if (services.GetService<IBrainKeySigner>() is { } signer)
+        {
+            var payload = FriendRequestPayloadBytes(requestId, Id.Brain, targetBrain, now);
+            var sig = await signer.SignDataAsync(Id.Brain, payload).ConfigureAwait(true);
+            signatureBase64 = Convert.ToBase64String(sig);
+        }
+
+        var request = new FriendRequest(
+            RequestId: requestId,
+            FromAccount: new AccountId(owner),
+            FromBrain: Id.Brain,
+            FromHandle: myHandle,
+            FromName: myName,
+            ToAccount: new AccountId(targetAccount),
+            ToBrain: targetBrain,
+            ToHandle: normalized,
+            CreatedAt: now,
+            Status: FriendRequestStatus.Pending,
+            Note: cleanNote,
+            FromPublicKeys: myPublicKeys,
+            FromRelayHint: myRelayHint,
+            SignatureBase64: signatureBase64);
+
+        await Brain.Get<IFriends>(FriendsDefaults.Id(targetBrain.Value))
+            .ReceiveFriendRequest(request);
+
+        var remaining = (State.OutgoingRequests ?? [])
+            .Where(r => !(r.ToBrain == targetBrain && r.Status == FriendRequestStatus.Pending))
+            .ToList();
+        remaining.Add(request);
+        await Store(With(outgoingRequests: [.. remaining]));
+        return request;
+    }
+
+    public async Task ReceiveFriendRequest(FriendRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await EnsureImported();
+        var (account, brain) = await FriendRelay.Require(
+            Context.Caller,
+            FriendsDefaults.TypeName,
+            Owners,
+            ResolveFriendAccountAsync,
+            allowVerifiedRemoteHandshake: true,
+            logger: GetLogger());
+        if (brain == Id.Brain || request.FromBrain != brain || request.ToBrain != Id.Brain)
+        {
+            throw PersonActs.Refused();
+        }
+
+        if (request.FromPublicKeys is not null)
+        {
+            BrainPublicKeyValidation.ValidateNistP256(request.FromPublicKeys);
+            if (!string.IsNullOrWhiteSpace(request.SignatureBase64))
+            {
+                VerifyFriendRequestSignature(request, request.FromPublicKeys);
+            }
+        }
+
+        var normalizedRequest = request with
+        {
+            FromAccount = new AccountId(account),
+            Status = FriendRequestStatus.Pending,
+        };
+
+        var remaining = (State.IncomingRequests ?? [])
+            .Where(r => !string.Equals(r.RequestId, normalizedRequest.RequestId, StringComparison.Ordinal)
+                && !(r.FromBrain == brain && r.Status == FriendRequestStatus.Pending))
+            .ToList();
+        remaining.Add(normalizedRequest);
+
+        using (PersonActs.AsFilesModule(services, Id.Brain))
+        {
+            await Save(
+                With(incomingRequests: [.. remaining]),
+                new FriendRequestReceived(normalizedRequest.RequestId, normalizedRequest.FromAccount, normalizedRequest.FromHandle));
+        }
+
+        if (normalizedRequest.FromPublicKeys is not null && services.GetService<IBrainKeyDirectory>() is { } keyDir)
+        {
+            using (PersonActs.AsFilesModule(services, Id.Brain))
+            {
+                await keyDir.PinForAsync(Id.Brain, brain, normalizedRequest.FromPublicKeys).ConfigureAwait(true);
+            }
+        }
+    }
+
+    public async Task<Friend> AcceptFriendRequest(string requestId)
+    {
+        var owner = await Owner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
+        await EnsureImported();
+        await MoveGroupsToRooms();
+
+        var existing = (State.IncomingRequests ?? []).FirstOrDefault(r =>
+            string.Equals(r.RequestId, requestId.Trim(), StringComparison.Ordinal)
+            && r.Status == FriendRequestStatus.Pending);
+        if (existing is null)
+        {
+            throw new KeyNotFoundException($"Pending friend request '{requestId}' was not found.");
+        }
+
+        if (existing.FromPublicKeys is not null)
+        {
+            BrainPublicKeyValidation.ValidateNistP256(existing.FromPublicKeys);
+        }
+
+        var now = Context.Time.GetUtcNow();
+        var myPublicKeys = await EnsurePublicKeys();
+        var me = await Profile.Read();
+        var myName = !string.IsNullOrWhiteSpace(me.DisplayName) ? me.DisplayName
+            : !string.IsNullOrWhiteSpace(me.Handle) ? me.Handle : owner;
+        var myRelayHint = ResolveRelayHint();
+        var accepterCard = new Friend(new AccountId(owner), Id.Brain, myName, now, myPublicKeys, myRelayHint);
+
+        var addedName = !string.IsNullOrWhiteSpace(existing.FromName) ? existing.FromName
+            : !string.IsNullOrWhiteSpace(existing.FromHandle) ? existing.FromHandle : existing.FromAccount.Value;
+        var added = new Friend(existing.FromAccount, existing.FromBrain, addedName, now, existing.FromPublicKeys, existing.FromRelayHint);
+
+        var nextIncoming = (State.IncomingRequests ?? [])
+            .Select(r => string.Equals(r.RequestId, existing.RequestId, StringComparison.Ordinal)
+                ? r with { Status = FriendRequestStatus.Accepted }
+                : r)
+            .ToArray();
+
+        await Save(
+            With(friends: UpsertFriend(State.Friends ?? [], added), incomingRequests: nextIncoming),
+            new FriendAdded(added.Account));
+
+        if (added.PublicKeys is not null && services.GetService<IBrainKeyDirectory>() is { } keyDir)
+        {
+            await keyDir.PinForAsync(Id.Brain, added.Brain, added.PublicKeys).ConfigureAwait(true);
+        }
+
+        await Brain.Get<IFriends>(FriendsDefaults.Id(existing.FromBrain.Value))
+            .FriendRequestAccepted(existing.RequestId, accepterCard);
+
+        return added;
+    }
+
+    public async Task FriendRequestAccepted(string requestId, Friend accepter)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
+        ArgumentNullException.ThrowIfNull(accepter);
+        await EnsureImported();
+
+        var (account, brain) = await FriendRelay.Require(
+            Context.Caller,
+            FriendsDefaults.TypeName,
+            Owners,
+            ResolveFriendAccountAsync,
+            allowVerifiedRemoteHandshake: true,
+            logger: GetLogger());
+        if (brain == Id.Brain || accepter.Brain != brain)
+        {
+            throw PersonActs.Refused();
+        }
+
+        var outgoing = (State.OutgoingRequests ?? []).FirstOrDefault(r =>
+            string.Equals(r.RequestId, requestId.Trim(), StringComparison.Ordinal)
+            && r.ToBrain == brain
+            && r.Status == FriendRequestStatus.Pending);
+        if (outgoing is null)
+        {
+            throw PersonActs.Refused();
+        }
+
+        if (accepter.PublicKeys is not null)
+        {
+            BrainPublicKeyValidation.ValidateNistP256(accepter.PublicKeys);
+        }
+
+        var now = Context.Time.GetUtcNow();
+        var friendName = !string.IsNullOrWhiteSpace(accepter.Name) ? accepter.Name : account;
+        var added = new Friend(new AccountId(account), brain, friendName, now, accepter.PublicKeys, accepter.RelayHint);
+        var nextOutgoing = (State.OutgoingRequests ?? [])
+            .Select(r => string.Equals(r.RequestId, outgoing.RequestId, StringComparison.Ordinal)
+                ? r with { Status = FriendRequestStatus.Accepted }
+                : r)
+            .ToArray();
+
+        using (PersonActs.AsFilesModule(services, Id.Brain))
+        {
+            await Save(
+                With(friends: UpsertFriend(State.Friends ?? [], added), outgoingRequests: nextOutgoing),
+                new FriendAdded(added.Account));
+        }
+
+        if (added.PublicKeys is not null && services.GetService<IBrainKeyDirectory>() is { } keyDir)
+        {
+            using (PersonActs.AsFilesModule(services, Id.Brain))
+            {
+                await keyDir.PinForAsync(Id.Brain, brain, added.PublicKeys).ConfigureAwait(true);
+            }
+        }
+    }
+
+    public async Task DeclineFriendRequest(string requestId)
+    {
+        await Owner();
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
+        await EnsureImported();
+
+        var existing = (State.IncomingRequests ?? []).FirstOrDefault(r =>
+            string.Equals(r.RequestId, requestId.Trim(), StringComparison.Ordinal)
+            && r.Status == FriendRequestStatus.Pending);
+        if (existing is null)
+        {
+            return;
+        }
+
+        var nextIncoming = (State.IncomingRequests ?? [])
+            .Select(r => string.Equals(r.RequestId, existing.RequestId, StringComparison.Ordinal)
+                ? r with { Status = FriendRequestStatus.Declined }
+                : r)
+            .ToArray();
+        await Store(With(incomingRequests: nextIncoming));
+
+        try
+        {
+            await Brain.Get<IFriends>(FriendsDefaults.Id(existing.FromBrain.Value))
+                .FriendRequestDeclined(existing.RequestId);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            OsConsoleLog.For<FriendsNeuron>().LogSwallowed(error, "best-effort decline notification failed");
+        }
+    }
+
+    public async Task FriendRequestDeclined(string requestId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(requestId);
+        await EnsureImported();
+
+        var (_, brain) = await FriendRelay.Require(
+            Context.Caller,
+            FriendsDefaults.TypeName,
+            Owners,
+            ResolveFriendAccountAsync,
+            allowVerifiedRemoteHandshake: true,
+            logger: GetLogger());
+        if (brain == Id.Brain)
+        {
+            throw PersonActs.Refused();
+        }
+
+        var nextOutgoing = (State.OutgoingRequests ?? [])
+            .Select(r => string.Equals(r.RequestId, requestId.Trim(), StringComparison.Ordinal) && r.ToBrain == brain
+                ? r with { Status = FriendRequestStatus.Declined }
+                : r)
+            .ToArray();
+
+        using (PersonActs.AsFilesModule(services, Id.Brain))
+        {
+            await Store(With(outgoingRequests: nextOutgoing));
+        }
+    }
+
+    [DigitalBrain.Contracts.ReadOnlyCall]
+    public async Task<FriendRequest[]> IncomingRequests()
+    {
+        RequireSameBrain(PersonActs.Refused);
+        await EnsureImported();
+        return State.IncomingRequests ?? [];
+    }
+
+    [DigitalBrain.Contracts.ReadOnlyCall]
+    public async Task<FriendRequest[]> OutgoingRequests()
+    {
+        RequireSameBrain(PersonActs.Refused);
+        await EnsureImported();
+        return State.OutgoingRequests ?? [];
+    }
+
+    private async Task<string?> ResolveHandleBrainAsync(string normalizedHandle)
+    {
+        if (Context.ClassOf(IHandleDirectory.TypeName) is null)
+        {
+            return null;
+        }
+
+        var handleId = IHandleDirectory.IdOf(normalizedHandle);
+        return await Brain.Get<IHandleDirectory>(handleId).Resolve();
+    }
+
+    private static byte[] FriendRequestPayloadBytes(string requestId, BrainId fromBrain, BrainId toBrain, DateTimeOffset createdAt)
+        => Encoding.UTF8.GetBytes($"friend-req-v1|{requestId}|{fromBrain.Value}|{toBrain.Value}|{createdAt.ToUnixTimeSeconds()}");
+
+    private static void VerifyFriendRequestSignature(FriendRequest request, BrainPublicKeys keys)
+    {
+        var sigBytes = Convert.FromBase64String(request.SignatureBase64!);
+        using var verify = ECDsa.Create();
+        verify.ImportSubjectPublicKeyInfo(keys.SigningKey, out _);
+        var payload = FriendRequestPayloadBytes(request.RequestId, request.FromBrain, request.ToBrain, request.CreatedAt);
+        if (!verify.VerifyData(payload, sigBytes, HashAlgorithmName.SHA256))
+        {
+            throw new CryptographicException($"Friend request '{request.RequestId}' signature verification failed.");
+        }
+    }
 }
 
 internal sealed class FriendsFriendCheck(INeuronProxies proxies) : IFriendCheck, IFriendPeerDirectory

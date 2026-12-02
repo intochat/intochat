@@ -28,13 +28,11 @@ public sealed class AspireAppFacts
     // typeof(AspireApp).AssemblyQualifiedName before the move, as every brain created before it stores in __CompiledType.
     private const string PreMoveCompiledType = "IntoChat.OS.Apps.Aspire.AspireApp, IntoChat.OS.Apps, Version=0.23.3.0, Culture=neutral, PublicKeyToken=null";
 
-    // The shipped app names a brain got in the default composition before the move (Catalog, the shell apps and, in it then, aspire).
+    // The shipped app names a brain gets in the default composition (Catalog, the shell apps and aspire).
     private static readonly string[] PreMoveShippedApps =
     [
-        "artcraft", "aspire", "cadcraft", "creator", "data", "deckcraft", "designcraft", "desktop", "devui",
-        "effectcraft", "figcraft", "files", "filmcraft", "gallery", "gridcraft", "ino", "lightcraft", "markdraw",
-        "materialcraft", "orleans", "pdfcraft", "photocraft", "settings", "solidcraft", "soundcraft", "tasks", "texturecraft", "usage",
-        "vectorcraft", "wordcraft",
+        "aspire", "creator", "data", "desktop", "devui", "files", "friends", "gallery",
+        "ino", "markdraw", "marketplace", "orleans", "settings", "tasks", "usage",
     ];
 
     private static readonly BrainId TestBrain = new("infra-test");

@@ -15,13 +15,12 @@ using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Views;
 using DigitalBrain.UI;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.FilmCraft;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
@@ -136,44 +135,32 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.NotNull(galleryView);
         Assert.DoesNotContain("\"ui.", galleryView.View.GetRawText(), StringComparison.Ordinal);
 
-        // 4. PhotoCraftApp honest disconnected backend + local UI mode/layer lifecycle on the real silo.
-        var photo = fixture.AttachSilo<PhotoCraftApp>(brain);
-        await photo.Open(new PhotoCraftStudioOpen("/work/hero-product.png", "native-linux"));
-        Assert.Contains("not connected", photo.State.Status, StringComparison.OrdinalIgnoreCase);
+        // 4. CreativeStudioApp (PhotoCraft + FilmCraft profiles) honest disconnected backend + local UI mode/layer lifecycle on the real silo.
+        var studio = fixture.AttachSilo<CreativeStudioApp>(brain);
+        await studio.Open(new CreativeStudioOpen("photocraft", "/work/hero-product.png", "native-linux"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
 
-        await photo.RemoveBackground(new PhotoCraftRemoveBackground("/work/hero-product.png", "native-linux"));
-        // The retired native-linux mode reads as mcp.
-        Assert.Equal("mcp", photo.State.ExecutionMode);
-        Assert.Contains("not connected", photo.State.Status, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(photo.State.History);
+        await studio.ApplyPreset(new CreativeStudioApplyPreset("cutout", "photocraft", "/work/hero-product.png", "native-linux"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        Assert.Contains("not connected", studio.State.Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(studio.State.History);
 
-        await photo.SwitchMode(new PhotoCraftSwitchMode("mcp"));
-        Assert.Equal("mcp", photo.State.ExecutionMode);
-        await photo.ToggleLayer(new PhotoCraftToggleLayer(LayerIndex: 0));
-        Assert.Contains(0, photo.State.HiddenLayerIndices!);
+        await studio.SwitchMode(new CreativeStudioSwitchMode("mcp"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        await studio.ToggleLayer(new CreativeStudioToggleLayer(LayerIndex: 0));
+        Assert.Contains(0, studio.State.HiddenLayerIndices!);
 
-        await fixture.PublishAppViewToSiloAsync(brain, "photocraft", null, photo.Render());
-        var photoView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/photocraft/view").Read();
-        Assert.NotNull(photoView);
+        await studio.Open(new CreativeStudioOpen("filmcraft", "/work/launch-trailer.fcproj", "native-linux"));
+        await studio.Edit(new CreativeStudioEdit("razor split timeline at 00:00:03:12", "filmcraft", "/work/launch-trailer.fcproj", "native-linux"));
+        Assert.Equal("mcp", studio.State.ExecutionMode);
+        Assert.Contains("not connected", studio.State.Status, StringComparison.OrdinalIgnoreCase);
 
-        // 5. FilmCraftApp honest disconnected backend + local UI mode lifecycle on the real silo.
-        var film = fixture.AttachSilo<FilmCraftApp>(brain);
-        await film.Open(new FilmCraftStudioOpen("/work/launch-trailer.fcproj", "native-linux"));
-        Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
+        await studio.RunCommand(new CreativeStudioRunCommand("sequence.exportMp4", null, "filmcraft", "/work/launch-trailer.fcproj", "mcp"));
+        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", studio.State.Status, StringComparison.Ordinal);
 
-        await film.Edit(new FilmCraftStudioEdit("razor split timeline at 00:00:03:12", "/work/launch-trailer.fcproj", "native-linux"));
-        Assert.Equal("mcp", film.State.ExecutionMode);
-        Assert.Contains("not connected", film.State.Status, StringComparison.OrdinalIgnoreCase);
-
-        await film.SwitchMode(new FilmCraftSwitchMode("mcp"));
-        Assert.Equal("mcp", film.State.ExecutionMode);
-        await film.Export(new FilmCraftExport("h264-1080p60", "/work/launch-trailer.fcproj", "mcp"));
-        Assert.Contains("MCP server 'filmcraft-mcp' is not connected", film.State.Status, StringComparison.Ordinal);
-        Assert.Equal("/work/launch-trailer.cut.mp4", film.State.OutputFile);
-
-        await fixture.PublishAppViewToSiloAsync(brain, "filmcraft", null, film.Render());
-        var filmView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/filmcraft/view").Read();
-        Assert.NotNull(filmView);
+        await fixture.PublishAppViewToSiloAsync(brain, "creative-studio", null, studio.Render());
+        var studioView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/creative-studio/view").Read();
+        Assert.NotNull(studioView);
 
         // 6. MarkdrawApp and DataStudioApp lifecycle on the real silo.
         var markdraw = fixture.AttachSilo<MarkdrawApp>(brain);

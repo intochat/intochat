@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
+import '../brain_viz/brain_viz_models.dart';
+import '../brain_viz/grpc_brain_telemetry_data_source.dart';
 import '../core/neuron_method_caller.dart';
 import '../design/app_tile.dart' show IcAppIcon;
 import '../design/smart_app_tile_spec.dart';
@@ -73,6 +75,7 @@ class BrainSessionController extends ChangeNotifier {
     SecretStore? storeSecret,
     ValueChanged<IcStylePreset>? onRemoteStylePreset,
     void Function(Object error)? onDesktopActionError,
+    BrainTelemetryDataSource? brainTelemetry,
     this.reconnectDelay = const Duration(seconds: 2),
     bool desktopEnabled = false,
   }) : _loadProjectionOverride = loadProjection,
@@ -92,7 +95,8 @@ class BrainSessionController extends ChangeNotifier {
        _speakOverride = speak,
        _storeSecretOverride = storeSecret,
        _onRemoteStylePresetCallback = onRemoteStylePreset,
-       _onDesktopActionErrorCallback = onDesktopActionError {
+       _onDesktopActionErrorCallback = onDesktopActionError,
+       _brainTelemetryOverride = brainTelemetry {
     if (desktopEnabled) {
       enableDesktopSession(true);
     }
@@ -125,6 +129,7 @@ class BrainSessionController extends ChangeNotifier {
   final SecretStore? _storeSecretOverride;
   final ValueChanged<IcStylePreset>? _onRemoteStylePresetCallback;
   final void Function(Object error)? _onDesktopActionErrorCallback;
+  final BrainTelemetryDataSource? _brainTelemetryOverride;
 
   final Duration reconnectDelay;
 
@@ -133,6 +138,8 @@ class BrainSessionController extends ChangeNotifier {
   bool _disposed = false;
   bool _desktopEnabled = false;
   Set<String> _installedApps;
+  BrainTelemetryDataSource? _brainTelemetry;
+  String? _brainTelemetryBrainId;
 
   DesktopShellProjection? _projection;
   Object? _desktopError;
@@ -461,7 +468,34 @@ class BrainSessionController extends ChangeNotifier {
   void activate(ShellActivation activation) =>
       _onActivateCallback?.call(activation);
 
-  /// Only the Creator's view gets the journal tail for live brain graph pulses.
+  /// Brain-wide live telemetry & inspection data source for `WholeBrainScene`.
+  BrainTelemetryDataSource? get brainTelemetry {
+    if (_brainTelemetryOverride != null) return _brainTelemetryOverride;
+    if (_client == null &&
+        _readContractOverride == null &&
+        _journalOverride == null) {
+      return null;
+    }
+    final activeBrain = _brainId.isEmpty ? 'local' : _brainId;
+    if (_brainTelemetry == null || _brainTelemetryBrainId != activeBrain) {
+      _brainTelemetryBrainId = activeBrain;
+      _brainTelemetry = GrpcBrainTelemetryDataSource(
+        brainId: activeBrain,
+        client: _client,
+        readContract: readContract,
+        watchJournal:
+            _journalOverride ??
+            (_client == null
+                ? null
+                : (String b, int since) =>
+                      _client.watchJournal(b, since: since)),
+      );
+    }
+    return _brainTelemetry;
+  }
+
+  /// Live journal tail stream for brain graph pulses across desktop, popover,
+  /// and Creator surfaces scoped to the active brain.
   Stream<List<JournalTailSignal>> Function()? journalFor(String view) {
     final watchJournal =
         _journalOverride ??
@@ -470,7 +504,10 @@ class BrainSessionController extends ChangeNotifier {
             : (String b, int since) => _client.watchJournal(b, since: since));
     if (watchJournal == null ||
         (_readContractOverride == null && _client == null) ||
-        !view.startsWith('$_brainId/apps/creator/')) {
+        (_brainId.isNotEmpty &&
+            view.isNotEmpty &&
+            view.contains('/') &&
+            !view.startsWith('$_brainId/'))) {
       return null;
     }
     final brain = _brainId;
@@ -623,6 +660,8 @@ class BrainSessionController extends ChangeNotifier {
     _computeSummary = null;
     _computeLoaded = false;
     _computeLoading = false;
+    _brainTelemetry = null;
+    _brainTelemetryBrainId = null;
   }
 
   void _subscribeDesktop(int epoch) {

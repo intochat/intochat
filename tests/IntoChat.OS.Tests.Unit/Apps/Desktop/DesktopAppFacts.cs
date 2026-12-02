@@ -79,25 +79,19 @@ public sealed class DesktopAppFacts
             .Where(t => t.Key.StartsWith("catalog-", StringComparison.Ordinal))
             .ToArray();
 
-        foreach (var studio in IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.All)
-        {
-            var entry = Assert.Single(tiles, c => c.AppId == studio.Id);
-            Assert.Equal($"artcraft:{studio.Id}", entry.Icon);
-            Assert.Equal(AppLaunch.Maximized, entry.Launch);
-        }
-
-        Assert.Contains(tiles, c => c.AppId == "photocraft" && c.Icon == "artcraft:photocraft");
-        Assert.Contains(tiles, c => c.AppId == "filmcraft" && c.Icon == "artcraft:filmcraft");
+        Assert.Contains(tiles, c => c.AppId == "marketplace" && c.Icon == "store");
+        Assert.Contains(tiles, c => c.AppId == "friends" && c.Icon == "users");
         Assert.Contains(tiles, c => c.AppId == "markdraw");
         Assert.Contains(tiles, c => c.AppId == "creator");
         Assert.Contains(tiles, c => c.AppId == "settings");
+        Assert.DoesNotContain(tiles, c => c.AppId == "photocraft");
+        Assert.DoesNotContain(tiles, c => c.AppId == "filmcraft");
 
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(DesktopApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(DesktopApp).Assembly, typeof(IntoChat.CreativeStudio.Screens.CreativeStudioApp).Assembly]);
         var manifests = await ShippedManifests.Of(catalog);
-        Assert.Equal("artcraft:photocraft", manifests.IconKey("photocraft"));
-        Assert.Equal("artcraft:filmcraft", manifests.IconKey("filmcraft"));
-        Assert.Equal("artcraft:vectorcraft", manifests.IconKey("vectorcraft"));
-        Assert.Equal("artcraft:solidcraft", manifests.IconKey("solidcraft"));
+        Assert.Equal("artcraft:artcraft", manifests.IconKey("creative-studio"));
+        Assert.Equal("capability:marketplace", manifests.IconKey("marketplace"));
+        Assert.Equal("capability:friends", manifests.IconKey("friends"));
     }
 
     [Fact]
@@ -123,10 +117,11 @@ public sealed class DesktopAppFacts
             view,
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         Assert.Contains("dock-ino", viewJson, StringComparison.Ordinal);
-        Assert.DoesNotContain("dock-friends", viewJson, StringComparison.Ordinal);
+        Assert.Contains("dock-marketplace", viewJson, StringComparison.Ordinal);
+        Assert.Contains("dock-friends", viewJson, StringComparison.Ordinal);
         Assert.Contains("dock-files", viewJson, StringComparison.Ordinal);
-        Assert.Contains("dock-gridcraft", viewJson, StringComparison.Ordinal);
         Assert.Contains("dock-settings", viewJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("dock-gridcraft", viewJson, StringComparison.Ordinal);
         Assert.DoesNotContain("dock-creator", viewJson, StringComparison.Ordinal);
         Assert.DoesNotContain("dock-engineer", viewJson, StringComparison.Ordinal);
         Assert.DoesNotContain("dock-tasks", viewJson, StringComparison.Ordinal);

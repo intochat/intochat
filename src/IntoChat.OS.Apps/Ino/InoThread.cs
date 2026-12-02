@@ -2,6 +2,7 @@ using System.Text.Json;
 using DigitalBrain.Log;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.AgentApp;
+using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
@@ -16,6 +17,65 @@ namespace IntoChat.OS.Apps.Ino;
 /// </summary>
 public static class InoThread
 {
+    public const string ExperienceSharePrefix = "experience:";
+    private const string ExperienceMarkerStart = "<!--experience-share:";
+    private const string ExperienceMarkerEnd = "-->";
+
+    public static string NewExperienceSharePostId() => "experience-share-" + Guid.NewGuid().ToString("N");
+
+    public static string EmbedExperienceShare(string summaryText, ExperienceSharePayload payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        var json = JsonSerializer.Serialize(payload, MarketplaceContractsJson.Default.ExperienceSharePayload);
+        var prefix = string.IsNullOrWhiteSpace(summaryText)
+            ? $"Shared Experience: {payload.Title} (v{payload.Version})"
+            : summaryText.Trim();
+        return $"{prefix}\n{ExperienceMarkerStart}{json}{ExperienceMarkerEnd}";
+    }
+
+    public static bool TryExtractExperienceShare(string? rawText, out string cleanText, out ExperienceSharePayload? payload)
+    {
+        cleanText = rawText ?? string.Empty;
+        payload = null;
+        if (string.IsNullOrEmpty(rawText))
+        {
+            return false;
+        }
+
+        var start = rawText.IndexOf(ExperienceMarkerStart, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+
+        var jsonStart = start + ExperienceMarkerStart.Length;
+        var end = rawText.IndexOf(ExperienceMarkerEnd, jsonStart, StringComparison.Ordinal);
+        if (end < 0)
+        {
+            return false;
+        }
+
+        var json = rawText[jsonStart..end].Trim();
+        try
+        {
+            payload = JsonSerializer.Deserialize(json, MarketplaceContractsJson.Default.ExperienceSharePayload);
+        }
+        catch (JsonException)
+        {
+            payload = null;
+        }
+
+        if (payload is null || string.IsNullOrWhiteSpace(payload.ExperienceId))
+        {
+            return false;
+        }
+
+        var before = rawText[..start].TrimEnd();
+        var after = rawText[(end + ExperienceMarkerEnd.Length)..].TrimStart();
+        cleanText = before.Length == 0 ? after : after.Length == 0 ? before : $"{before}\n{after}";
+        return true;
+    }
+
     public static IReadOnlyList<ThreadMessage> Messages(
         ConversationView view,
         IReadOnlyDictionary<string, AppManifest?> apps,
@@ -28,7 +88,8 @@ public static class InoThread
         {
             TransformAssistantText = static raw =>
             {
-                var (cleanText, slots) = InoCards.ExtractInlineSlots(raw);
+                _ = TryExtractExperienceShare(raw, out var withoutExperienceMarker, out _);
+                var (cleanText, slots) = InoCards.ExtractInlineSlots(withoutExperienceMarker);
                 return (cleanText, slots);
             },
             DescribeFailure = InoErrors.Describe,
@@ -72,6 +133,12 @@ public static class InoThread
             },
             AppendSaidCards = (said, cards) =>
             {
+                if (TryExtractExperienceShare(said.Text, out _, out var experiencePayload) && experiencePayload is not null)
+                {
+                    cards.Add(RenderExperienceShareCard(experiencePayload, IsExperienceInstalled(experiencePayload.ExperienceId, apps)));
+                    return;
+                }
+
                 if (InoLinkCard.TryReadLinkPost(said.Id.Value, out var linkRequest)
                     && InoLinkCard.FindLink(links, linkRequest) is { } linkCard)
                 {
@@ -81,14 +148,40 @@ public static class InoThread
             },
         };
 
-        return ConversationThreadProjection.ToThreadMessages(view, options);
+        var messages = ConversationThreadProjection.ToThreadMessages(view, options);
+        var updated = new List<ThreadMessage>(messages.Count);
+        var anyModified = false;
+
+        foreach (var msg in messages)
+        {
+            if (string.Equals(msg.Role, "user", StringComparison.Ordinal)
+                && TryExtractExperienceShare(msg.Text, out var cleanText, out var experiencePayload)
+                && experiencePayload is not null)
+            {
+                anyModified = true;
+                var card = RenderExperienceShareCard(experiencePayload, IsExperienceInstalled(experiencePayload.ExperienceId, apps));
+                updated.Add(msg with
+                {
+                    Text = cleanText,
+                    Cards = [.. msg.Cards, card],
+                });
+            }
+            else
+            {
+                updated.Add(msg);
+            }
+        }
+
+        return anyModified ? updated : messages;
     }
 
     internal static HashSet<EntryId> SupersededIds(ConversationView view)
         => ConversationThreadProjection.SupersededIds(view);
 
     internal static bool HasLinkPosts(ConversationView view)
-        => view.Entries.OfType<Said>().Any(static s => InoLinkCard.TryReadLinkPost(s.Id.Value, out _));
+        => view.Entries.OfType<Said>().Any(static s =>
+            InoLinkCard.TryReadLinkPost(s.Id.Value, out _)
+            && !TryExtractExperienceShare(s.Text, out _, out _));
 
     internal static bool IsCodeOrchestrationTool(string? toolName)
         => string.Equals(toolName, "code_orchestration_run_async", StringComparison.Ordinal)
@@ -140,6 +233,10 @@ public static class InoThread
                     {
                         names.Add(appCard.App);
                     }
+                    break;
+
+                case Said said when TryExtractExperienceShare(said.Text, out _, out var expPayload) && expPayload is not null:
+                    names.Add(ExperienceSharePrefix + expPayload.ExperienceId);
                     break;
 
                 case Said said when InoLinkCard.TryReadLinkPost(said.Id.Value, out var request):
@@ -320,22 +417,71 @@ public static class InoThread
         return slash >= 0 && slash + 1 < trimmed.Length ? trimmed[(slash + 1)..] : trimmed;
     }
 
-    private static Node RenderAppCard(InoLinkCard card) => new RecordCardNode(
-        "App",
-        card.Title,
-        [
-            new RecordFieldNode("App", card.App),
-            new RecordFieldNode("Status", card.Installed ? "Installed" : "Not installed"),
-        ],
-        Subtitle: string.IsNullOrWhiteSpace(card.Input) ? null : card.Input,
-        LinkLabel: card.Installed ? $"Open {card.Title}" : "Install",
-        Open: card.Installed
-            ? Button($"Open {card.Title}")
-                .Small()
-                .Key($"open-app:{card.App}")
-                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp(card.App, string.IsNullOrWhiteSpace(card.Input) ? null : card.Input).Arg)
-                .ToButton()
-            : null);
+    private static bool IsExperienceInstalled(string experienceId, IReadOnlyDictionary<string, AppManifest?> apps)
+        => apps.TryGetValue(ExperienceSharePrefix + experienceId, out var manifest) && manifest is { Title.Length: > 0 };
+
+    private static Node RenderExperienceShareCard(ExperienceSharePayload payload, bool installed)
+    {
+        var shortSha = payload.Sha256.Length > 12 ? payload.Sha256[..12] + "…" : payload.Sha256;
+        var navArgs = installed
+            ? new MarketplaceNavArgs(ExperienceId: payload.ExperienceId, Publisher: payload.Publisher, Tab: "experiences")
+            : new MarketplaceNavArgs(ExperienceId: payload.ExperienceId, Publisher: payload.Publisher, Sha256: payload.Sha256, Tab: "experiences");
+        var openUri = AppSignals.OpenApp(MarketplaceApp.AppName, navArgs).Arg;
+
+        return new RecordCardNode(
+            "Experience",
+            payload.Title,
+            [
+                new RecordFieldNode("Experience", payload.ExperienceId),
+                new RecordFieldNode("Publisher", payload.Publisher),
+                new RecordFieldNode("Version", payload.Version),
+                new RecordFieldNode("Contents", $"{payload.ScriptCount} script(s) · {payload.ScreenCount} screen(s)"),
+                new RecordFieldNode("Capabilities", payload.RequiredContracts is { Length: > 0 } ? string.Join(", ", payload.RequiredContracts) : "None"),
+                new RecordFieldNode("SHA-256", shortSha),
+                new RecordFieldNode("Status", installed ? "Installed" : "Not installed"),
+            ],
+            Subtitle: string.IsNullOrWhiteSpace(payload.Summary) ? null : payload.Summary,
+            LinkLabel: installed ? "Open" : "Install Experience",
+            Open: installed
+                ? Button("Open", "external-link")
+                    .Small()
+                    .Key($"open-experience:{payload.ExperienceId}")
+                    .WithIntent(IntentKind.OpenWindow, openUri)
+                    .ToButton()
+                : PrimaryButton("Install Experience", "download")
+                    .Small()
+                    .Key($"install-experience:{payload.ExperienceId}")
+                    .WithIntent(IntentKind.OpenWindow, openUri)
+                    .ToButton());
+    }
+
+    private static Node RenderAppCard(InoLinkCard card)
+    {
+        var installUri = AppSignals.OpenApp(
+            MarketplaceApp.AppName,
+            new MarketplaceNavArgs(App: card.App, Publisher: card.Publisher, Sha256: card.Release, Tab: "experiences")).Arg;
+
+        return new RecordCardNode(
+            "App",
+            card.Title,
+            [
+                new RecordFieldNode("App", card.App),
+                new RecordFieldNode("Status", card.Installed ? "Installed" : "Not installed"),
+            ],
+            Subtitle: string.IsNullOrWhiteSpace(card.Input) ? null : card.Input,
+            LinkLabel: card.Installed ? $"Open {card.Title}" : "Install Experience",
+            Open: card.Installed
+                ? Button($"Open {card.Title}")
+                    .Small()
+                    .Key($"open-app:{card.App}")
+                    .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp(card.App, string.IsNullOrWhiteSpace(card.Input) ? null : card.Input).Arg)
+                    .ToButton()
+                : PrimaryButton("Install Experience", "download")
+                    .Small()
+                    .Key($"install-app:{card.App}")
+                    .WithIntent(IntentKind.OpenWindow, installUri)
+                    .ToButton());
+    }
 
     private static string? GetString(JsonElement obj, string name)
         => obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;

@@ -38,6 +38,33 @@ final class SessionService extends rpc.NeuronsServiceBase {
     received.add(Map.of(call.clientMetadata ?? {}));
     return rpc.NeuronStateReply();
   }
+
+  @override
+  Stream<rpc.SignalEnvelope> follow(
+    ServiceCall call,
+    rpc.FollowRequest request,
+  ) async* {
+    received.add(Map.of(call.clientMetadata ?? {}));
+    yield rpc.SignalEnvelope();
+  }
+
+  @override
+  Stream<rpc.BrainActivityFrameProto> streamBrainActivity(
+    ServiceCall call,
+    rpc.StreamBrainActivityRequest request,
+  ) async* {
+    received.add(Map.of(call.clientMetadata ?? {}));
+    yield rpc.BrainActivityFrameProto(snapshot: rpc.BrainGraphSnapshotProto());
+  }
+
+  @override
+  Future<rpc.InspectBrainElementReply> inspectBrainElement(
+    ServiceCall call,
+    rpc.InspectBrainElementRequest request,
+  ) async {
+    received.add(Map.of(call.clientMetadata ?? {}));
+    return rpc.InspectBrainElementReply(elementId: request.elementId);
+  }
 }
 
 void main() {

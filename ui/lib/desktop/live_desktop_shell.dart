@@ -582,6 +582,7 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                 child: SmartDesktop(
                   hasOpenWindows: visibleWindows.isNotEmpty,
                   openAppIds: openAppIds,
+                  brainDataSource: session.brainTelemetry,
                   stylePreset: widget.stylePreset,
                   barLayout: widget.barLayout,
                   pendingSignalTitle: pendingSignal?.title,

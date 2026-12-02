@@ -575,6 +575,1276 @@ class NeuronStateReply extends $pb.GeneratedMessage {
   void clearStateJson() => $_clearField(1);
 }
 
+class FollowRequest extends $pb.GeneratedMessage {
+  factory FollowRequest({
+    $core.String? brainId,
+    $core.String? script,
+    $core.Iterable<$core.String>? signalAliases,
+    $core.String? publisher,
+  }) {
+    final result = FollowRequest._();
+    if (brainId != null) result.brainId = brainId;
+    if (script != null) result.script = script;
+    if (signalAliases != null) result.signalAliases.addAll(signalAliases);
+    if (publisher != null) result.publisher = publisher;
+    return result;
+  }
+
+  FollowRequest._();
+
+  factory FollowRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      FollowRequest()..mergeFromBuffer(data, registry);
+  factory FollowRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      FollowRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'FollowRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: FollowRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'script')
+    ..pPS(3, _omitFieldNames ? '' : 'signalAliases')
+    ..aOS(4, _omitFieldNames ? '' : 'publisher')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FollowRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  FollowRequest copyWith(void Function(FollowRequest) updates) =>
+      super.copyWith((message) => updates(message as FollowRequest))
+          as FollowRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use FollowRequest() / FollowRequest.new instead')
+  static FollowRequest create() => FollowRequest._();
+  static $pb.GeneratedMessage $_createMessage() => FollowRequest._();
+  @$core.override
+  FollowRequest createEmptyInstance() => FollowRequest._();
+  @$core.pragma('dart2js:noInline')
+  static FollowRequest getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<FollowRequest>(
+          FollowRequest.$_createMessage);
+  static FollowRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get script => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set script($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasScript() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearScript() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<$core.String> get signalAliases => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $core.String get publisher => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set publisher($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasPublisher() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearPublisher() => $_clearField(4);
+}
+
+class StreamBrainActivityRequest extends $pb.GeneratedMessage {
+  factory StreamBrainActivityRequest({
+    $core.String? brainId,
+    $core.bool? includeTier2Constellations,
+    $core.int? replaySeconds,
+  }) {
+    final result = StreamBrainActivityRequest._();
+    if (brainId != null) result.brainId = brainId;
+    if (includeTier2Constellations != null)
+      result.includeTier2Constellations = includeTier2Constellations;
+    if (replaySeconds != null) result.replaySeconds = replaySeconds;
+    return result;
+  }
+
+  StreamBrainActivityRequest._();
+
+  factory StreamBrainActivityRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StreamBrainActivityRequest()..mergeFromBuffer(data, registry);
+  factory StreamBrainActivityRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StreamBrainActivityRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'StreamBrainActivityRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: StreamBrainActivityRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOB(2, _omitFieldNames ? '' : 'includeTier2Constellations')
+    ..aI(3, _omitFieldNames ? '' : 'replaySeconds')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StreamBrainActivityRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StreamBrainActivityRequest copyWith(
+          void Function(StreamBrainActivityRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as StreamBrainActivityRequest))
+          as StreamBrainActivityRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use StreamBrainActivityRequest() / StreamBrainActivityRequest.new instead')
+  static StreamBrainActivityRequest create() => StreamBrainActivityRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      StreamBrainActivityRequest._();
+  @$core.override
+  StreamBrainActivityRequest createEmptyInstance() =>
+      StreamBrainActivityRequest._();
+  @$core.pragma('dart2js:noInline')
+  static StreamBrainActivityRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<StreamBrainActivityRequest>(
+          StreamBrainActivityRequest.$_createMessage);
+  static StreamBrainActivityRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.bool get includeTier2Constellations => $_getBF(1);
+  @$pb.TagNumber(2)
+  set includeTier2Constellations($core.bool value) => $_setBool(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasIncludeTier2Constellations() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearIncludeTier2Constellations() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.int get replaySeconds => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set replaySeconds($core.int value) => $_setSignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasReplaySeconds() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearReplaySeconds() => $_clearField(3);
+}
+
+class BrainNodeProto extends $pb.GeneratedMessage {
+  factory BrainNodeProto({
+    $core.String? id,
+    $core.String? label,
+    $core.String? kind,
+    $core.int? tier,
+    $core.String? lobeId,
+    $core.String? contractOrType,
+    $core.double? weight,
+    $core.bool? active,
+  }) {
+    final result = BrainNodeProto._();
+    if (id != null) result.id = id;
+    if (label != null) result.label = label;
+    if (kind != null) result.kind = kind;
+    if (tier != null) result.tier = tier;
+    if (lobeId != null) result.lobeId = lobeId;
+    if (contractOrType != null) result.contractOrType = contractOrType;
+    if (weight != null) result.weight = weight;
+    if (active != null) result.active = active;
+    return result;
+  }
+
+  BrainNodeProto._();
+
+  factory BrainNodeProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainNodeProto()..mergeFromBuffer(data, registry);
+  factory BrainNodeProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainNodeProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainNodeProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: BrainNodeProto.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'label')
+    ..aOS(3, _omitFieldNames ? '' : 'kind')
+    ..aI(4, _omitFieldNames ? '' : 'tier')
+    ..aOS(5, _omitFieldNames ? '' : 'lobeId')
+    ..aOS(6, _omitFieldNames ? '' : 'contractOrType')
+    ..aD(7, _omitFieldNames ? '' : 'weight')
+    ..aOB(8, _omitFieldNames ? '' : 'active')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainNodeProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainNodeProto copyWith(void Function(BrainNodeProto) updates) =>
+      super.copyWith((message) => updates(message as BrainNodeProto))
+          as BrainNodeProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BrainNodeProto() / BrainNodeProto.new instead')
+  static BrainNodeProto create() => BrainNodeProto._();
+  static $pb.GeneratedMessage $_createMessage() => BrainNodeProto._();
+  @$core.override
+  BrainNodeProto createEmptyInstance() => BrainNodeProto._();
+  @$core.pragma('dart2js:noInline')
+  static BrainNodeProto getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BrainNodeProto>(
+          BrainNodeProto.$_createMessage);
+  static BrainNodeProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get label => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set label($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasLabel() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearLabel() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get kind => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set kind($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasKind() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearKind() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.int get tier => $_getIZ(3);
+  @$pb.TagNumber(4)
+  set tier($core.int value) => $_setSignedInt32(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTier() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTier() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get lobeId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set lobeId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLobeId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLobeId() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get contractOrType => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set contractOrType($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasContractOrType() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearContractOrType() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.double get weight => $_getN(6);
+  @$pb.TagNumber(7)
+  set weight($core.double value) => $_setDouble(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasWeight() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearWeight() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get active => $_getBF(7);
+  @$pb.TagNumber(8)
+  set active($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasActive() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearActive() => $_clearField(8);
+}
+
+class BrainEdgeProto extends $pb.GeneratedMessage {
+  factory BrainEdgeProto({
+    $core.String? id,
+    $core.String? sourceId,
+    $core.String? targetId,
+    $core.String? kind,
+    $core.String? label,
+  }) {
+    final result = BrainEdgeProto._();
+    if (id != null) result.id = id;
+    if (sourceId != null) result.sourceId = sourceId;
+    if (targetId != null) result.targetId = targetId;
+    if (kind != null) result.kind = kind;
+    if (label != null) result.label = label;
+    return result;
+  }
+
+  BrainEdgeProto._();
+
+  factory BrainEdgeProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainEdgeProto()..mergeFromBuffer(data, registry);
+  factory BrainEdgeProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainEdgeProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainEdgeProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: BrainEdgeProto.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'sourceId')
+    ..aOS(3, _omitFieldNames ? '' : 'targetId')
+    ..aOS(4, _omitFieldNames ? '' : 'kind')
+    ..aOS(5, _omitFieldNames ? '' : 'label')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainEdgeProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainEdgeProto copyWith(void Function(BrainEdgeProto) updates) =>
+      super.copyWith((message) => updates(message as BrainEdgeProto))
+          as BrainEdgeProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use BrainEdgeProto() / BrainEdgeProto.new instead')
+  static BrainEdgeProto create() => BrainEdgeProto._();
+  static $pb.GeneratedMessage $_createMessage() => BrainEdgeProto._();
+  @$core.override
+  BrainEdgeProto createEmptyInstance() => BrainEdgeProto._();
+  @$core.pragma('dart2js:noInline')
+  static BrainEdgeProto getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<BrainEdgeProto>(
+          BrainEdgeProto.$_createMessage);
+  static BrainEdgeProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get sourceId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set sourceId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasSourceId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearSourceId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get targetId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set targetId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasTargetId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearTargetId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get kind => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set kind($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasKind() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearKind() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get label => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set label($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLabel() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLabel() => $_clearField(5);
+}
+
+class BrainGraphSnapshotProto extends $pb.GeneratedMessage {
+  factory BrainGraphSnapshotProto({
+    $core.Iterable<BrainNodeProto>? nodes,
+    $core.Iterable<BrainEdgeProto>? edges,
+    $fixnum.Int64? serverTimeMs,
+  }) {
+    final result = BrainGraphSnapshotProto._();
+    if (nodes != null) result.nodes.addAll(nodes);
+    if (edges != null) result.edges.addAll(edges);
+    if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
+    return result;
+  }
+
+  BrainGraphSnapshotProto._();
+
+  factory BrainGraphSnapshotProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainGraphSnapshotProto()..mergeFromBuffer(data, registry);
+  factory BrainGraphSnapshotProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainGraphSnapshotProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainGraphSnapshotProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: BrainGraphSnapshotProto.$_createMessage)
+    ..pPM<BrainNodeProto>(1, _omitFieldNames ? '' : 'nodes',
+        subBuilder: BrainNodeProto.$_createMessage)
+    ..pPM<BrainEdgeProto>(2, _omitFieldNames ? '' : 'edges',
+        subBuilder: BrainEdgeProto.$_createMessage)
+    ..aInt64(3, _omitFieldNames ? '' : 'serverTimeMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainGraphSnapshotProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainGraphSnapshotProto copyWith(
+          void Function(BrainGraphSnapshotProto) updates) =>
+      super.copyWith((message) => updates(message as BrainGraphSnapshotProto))
+          as BrainGraphSnapshotProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BrainGraphSnapshotProto() / BrainGraphSnapshotProto.new instead')
+  static BrainGraphSnapshotProto create() => BrainGraphSnapshotProto._();
+  static $pb.GeneratedMessage $_createMessage() => BrainGraphSnapshotProto._();
+  @$core.override
+  BrainGraphSnapshotProto createEmptyInstance() => BrainGraphSnapshotProto._();
+  @$core.pragma('dart2js:noInline')
+  static BrainGraphSnapshotProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainGraphSnapshotProto>(
+          BrainGraphSnapshotProto.$_createMessage);
+  static BrainGraphSnapshotProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<BrainNodeProto> get nodes => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<BrainEdgeProto> get edges => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $fixnum.Int64 get serverTimeMs => $_getI64(2);
+  @$pb.TagNumber(3)
+  set serverTimeMs($fixnum.Int64 value) => $_setInt64(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasServerTimeMs() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearServerTimeMs() => $_clearField(3);
+}
+
+class BrainTopologyDeltaProto extends $pb.GeneratedMessage {
+  factory BrainTopologyDeltaProto({
+    $core.Iterable<BrainNodeProto>? upsertedNodes,
+    $core.Iterable<$core.String>? removedNodeIds,
+    $core.Iterable<BrainEdgeProto>? upsertedEdges,
+    $core.Iterable<$core.String>? removedEdgeIds,
+    $fixnum.Int64? serverTimeMs,
+  }) {
+    final result = BrainTopologyDeltaProto._();
+    if (upsertedNodes != null) result.upsertedNodes.addAll(upsertedNodes);
+    if (removedNodeIds != null) result.removedNodeIds.addAll(removedNodeIds);
+    if (upsertedEdges != null) result.upsertedEdges.addAll(upsertedEdges);
+    if (removedEdgeIds != null) result.removedEdgeIds.addAll(removedEdgeIds);
+    if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
+    return result;
+  }
+
+  BrainTopologyDeltaProto._();
+
+  factory BrainTopologyDeltaProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainTopologyDeltaProto()..mergeFromBuffer(data, registry);
+  factory BrainTopologyDeltaProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainTopologyDeltaProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainTopologyDeltaProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: BrainTopologyDeltaProto.$_createMessage)
+    ..pPM<BrainNodeProto>(1, _omitFieldNames ? '' : 'upsertedNodes',
+        subBuilder: BrainNodeProto.$_createMessage)
+    ..pPS(2, _omitFieldNames ? '' : 'removedNodeIds')
+    ..pPM<BrainEdgeProto>(3, _omitFieldNames ? '' : 'upsertedEdges',
+        subBuilder: BrainEdgeProto.$_createMessage)
+    ..pPS(4, _omitFieldNames ? '' : 'removedEdgeIds')
+    ..aInt64(5, _omitFieldNames ? '' : 'serverTimeMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainTopologyDeltaProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainTopologyDeltaProto copyWith(
+          void Function(BrainTopologyDeltaProto) updates) =>
+      super.copyWith((message) => updates(message as BrainTopologyDeltaProto))
+          as BrainTopologyDeltaProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BrainTopologyDeltaProto() / BrainTopologyDeltaProto.new instead')
+  static BrainTopologyDeltaProto create() => BrainTopologyDeltaProto._();
+  static $pb.GeneratedMessage $_createMessage() => BrainTopologyDeltaProto._();
+  @$core.override
+  BrainTopologyDeltaProto createEmptyInstance() => BrainTopologyDeltaProto._();
+  @$core.pragma('dart2js:noInline')
+  static BrainTopologyDeltaProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainTopologyDeltaProto>(
+          BrainTopologyDeltaProto.$_createMessage);
+  static BrainTopologyDeltaProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<BrainNodeProto> get upsertedNodes => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $pb.PbList<$core.String> get removedNodeIds => $_getList(1);
+
+  @$pb.TagNumber(3)
+  $pb.PbList<BrainEdgeProto> get upsertedEdges => $_getList(2);
+
+  @$pb.TagNumber(4)
+  $pb.PbList<$core.String> get removedEdgeIds => $_getList(3);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get serverTimeMs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set serverTimeMs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasServerTimeMs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearServerTimeMs() => $_clearField(5);
+}
+
+class SignalFlightProto extends $pb.GeneratedMessage {
+  factory SignalFlightProto({
+    $core.String? id,
+    $core.String? kind,
+    $core.String? sourceId,
+    $core.String? targetId,
+    $core.String? label,
+    $core.String? traceId,
+    $fixnum.Int64? durationUs,
+    $core.bool? isError,
+    $fixnum.Int64? timestampMs,
+  }) {
+    final result = SignalFlightProto._();
+    if (id != null) result.id = id;
+    if (kind != null) result.kind = kind;
+    if (sourceId != null) result.sourceId = sourceId;
+    if (targetId != null) result.targetId = targetId;
+    if (label != null) result.label = label;
+    if (traceId != null) result.traceId = traceId;
+    if (durationUs != null) result.durationUs = durationUs;
+    if (isError != null) result.isError = isError;
+    if (timestampMs != null) result.timestampMs = timestampMs;
+    return result;
+  }
+
+  SignalFlightProto._();
+
+  factory SignalFlightProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SignalFlightProto()..mergeFromBuffer(data, registry);
+  factory SignalFlightProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SignalFlightProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SignalFlightProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: SignalFlightProto.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'id')
+    ..aOS(2, _omitFieldNames ? '' : 'kind')
+    ..aOS(3, _omitFieldNames ? '' : 'sourceId')
+    ..aOS(4, _omitFieldNames ? '' : 'targetId')
+    ..aOS(5, _omitFieldNames ? '' : 'label')
+    ..aOS(6, _omitFieldNames ? '' : 'traceId')
+    ..aInt64(7, _omitFieldNames ? '' : 'durationUs')
+    ..aOB(8, _omitFieldNames ? '' : 'isError')
+    ..aInt64(9, _omitFieldNames ? '' : 'timestampMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SignalFlightProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SignalFlightProto copyWith(void Function(SignalFlightProto) updates) =>
+      super.copyWith((message) => updates(message as SignalFlightProto))
+          as SignalFlightProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SignalFlightProto() / SignalFlightProto.new instead')
+  static SignalFlightProto create() => SignalFlightProto._();
+  static $pb.GeneratedMessage $_createMessage() => SignalFlightProto._();
+  @$core.override
+  SignalFlightProto createEmptyInstance() => SignalFlightProto._();
+  @$core.pragma('dart2js:noInline')
+  static SignalFlightProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SignalFlightProto>(
+          SignalFlightProto.$_createMessage);
+  static SignalFlightProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get id => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set id($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get kind => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set kind($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasKind() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearKind() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get sourceId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set sourceId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasSourceId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearSourceId() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get targetId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set targetId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTargetId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTargetId() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get label => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set label($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasLabel() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearLabel() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get traceId => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set traceId($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasTraceId() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearTraceId() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get durationUs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set durationUs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasDurationUs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearDurationUs() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $core.bool get isError => $_getBF(7);
+  @$pb.TagNumber(8)
+  set isError($core.bool value) => $_setBool(7, value);
+  @$pb.TagNumber(8)
+  $core.bool hasIsError() => $_has(7);
+  @$pb.TagNumber(8)
+  void clearIsError() => $_clearField(8);
+
+  @$pb.TagNumber(9)
+  $fixnum.Int64 get timestampMs => $_getI64(8);
+  @$pb.TagNumber(9)
+  set timestampMs($fixnum.Int64 value) => $_setInt64(8, value);
+  @$pb.TagNumber(9)
+  $core.bool hasTimestampMs() => $_has(8);
+  @$pb.TagNumber(9)
+  void clearTimestampMs() => $_clearField(9);
+}
+
+class SignalFlightBatchProto extends $pb.GeneratedMessage {
+  factory SignalFlightBatchProto({
+    $core.Iterable<SignalFlightProto>? flights,
+    $fixnum.Int64? serverTimeMs,
+  }) {
+    final result = SignalFlightBatchProto._();
+    if (flights != null) result.flights.addAll(flights);
+    if (serverTimeMs != null) result.serverTimeMs = serverTimeMs;
+    return result;
+  }
+
+  SignalFlightBatchProto._();
+
+  factory SignalFlightBatchProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SignalFlightBatchProto()..mergeFromBuffer(data, registry);
+  factory SignalFlightBatchProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SignalFlightBatchProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SignalFlightBatchProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: SignalFlightBatchProto.$_createMessage)
+    ..pPM<SignalFlightProto>(1, _omitFieldNames ? '' : 'flights',
+        subBuilder: SignalFlightProto.$_createMessage)
+    ..aInt64(2, _omitFieldNames ? '' : 'serverTimeMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SignalFlightBatchProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SignalFlightBatchProto copyWith(
+          void Function(SignalFlightBatchProto) updates) =>
+      super.copyWith((message) => updates(message as SignalFlightBatchProto))
+          as SignalFlightBatchProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use SignalFlightBatchProto() / SignalFlightBatchProto.new instead')
+  static SignalFlightBatchProto create() => SignalFlightBatchProto._();
+  static $pb.GeneratedMessage $_createMessage() => SignalFlightBatchProto._();
+  @$core.override
+  SignalFlightBatchProto createEmptyInstance() => SignalFlightBatchProto._();
+  @$core.pragma('dart2js:noInline')
+  static SignalFlightBatchProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<SignalFlightBatchProto>(
+          SignalFlightBatchProto.$_createMessage);
+  static SignalFlightBatchProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<SignalFlightProto> get flights => $_getList(0);
+
+  @$pb.TagNumber(2)
+  $fixnum.Int64 get serverTimeMs => $_getI64(1);
+  @$pb.TagNumber(2)
+  set serverTimeMs($fixnum.Int64 value) => $_setInt64(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasServerTimeMs() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearServerTimeMs() => $_clearField(2);
+}
+
+enum BrainActivityFrameProto_Payload { snapshot, delta, flights, notSet }
+
+class BrainActivityFrameProto extends $pb.GeneratedMessage {
+  factory BrainActivityFrameProto({
+    BrainGraphSnapshotProto? snapshot,
+    BrainTopologyDeltaProto? delta,
+    SignalFlightBatchProto? flights,
+  }) {
+    final result = BrainActivityFrameProto._();
+    if (snapshot != null) result.snapshot = snapshot;
+    if (delta != null) result.delta = delta;
+    if (flights != null) result.flights = flights;
+    return result;
+  }
+
+  BrainActivityFrameProto._();
+
+  factory BrainActivityFrameProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainActivityFrameProto()..mergeFromBuffer(data, registry);
+  factory BrainActivityFrameProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      BrainActivityFrameProto()..mergeFromJson(json, registry);
+
+  static const $core.Map<$core.int, BrainActivityFrameProto_Payload>
+      _BrainActivityFrameProto_PayloadByTag = {
+    1: BrainActivityFrameProto_Payload.snapshot,
+    2: BrainActivityFrameProto_Payload.delta,
+    3: BrainActivityFrameProto_Payload.flights,
+    0: BrainActivityFrameProto_Payload.notSet
+  };
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'BrainActivityFrameProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: BrainActivityFrameProto.$_createMessage)
+    ..oo(0, [1, 2, 3])
+    ..aOM<BrainGraphSnapshotProto>(1, _omitFieldNames ? '' : 'snapshot',
+        subBuilder: BrainGraphSnapshotProto.$_createMessage)
+    ..aOM<BrainTopologyDeltaProto>(2, _omitFieldNames ? '' : 'delta',
+        subBuilder: BrainTopologyDeltaProto.$_createMessage)
+    ..aOM<SignalFlightBatchProto>(3, _omitFieldNames ? '' : 'flights',
+        subBuilder: SignalFlightBatchProto.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainActivityFrameProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  BrainActivityFrameProto copyWith(
+          void Function(BrainActivityFrameProto) updates) =>
+      super.copyWith((message) => updates(message as BrainActivityFrameProto))
+          as BrainActivityFrameProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use BrainActivityFrameProto() / BrainActivityFrameProto.new instead')
+  static BrainActivityFrameProto create() => BrainActivityFrameProto._();
+  static $pb.GeneratedMessage $_createMessage() => BrainActivityFrameProto._();
+  @$core.override
+  BrainActivityFrameProto createEmptyInstance() => BrainActivityFrameProto._();
+  @$core.pragma('dart2js:noInline')
+  static BrainActivityFrameProto getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<BrainActivityFrameProto>(
+          BrainActivityFrameProto.$_createMessage);
+  static BrainActivityFrameProto? _defaultInstance;
+
+  BrainActivityFrameProto_Payload whichPayload() =>
+      _BrainActivityFrameProto_PayloadByTag[$_whichOneof(0)]!;
+  void clearPayload() => $_clearField($_whichOneof(0));
+
+  @$pb.TagNumber(1)
+  BrainGraphSnapshotProto get snapshot => $_getN(0);
+  @$pb.TagNumber(1)
+  set snapshot(BrainGraphSnapshotProto value) => $_setField(1, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSnapshot() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSnapshot() => $_clearField(1);
+  @$pb.TagNumber(1)
+  BrainGraphSnapshotProto ensureSnapshot() => $_ensure(0);
+
+  @$pb.TagNumber(2)
+  BrainTopologyDeltaProto get delta => $_getN(1);
+  @$pb.TagNumber(2)
+  set delta(BrainTopologyDeltaProto value) => $_setField(2, value);
+  @$pb.TagNumber(2)
+  $core.bool hasDelta() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearDelta() => $_clearField(2);
+  @$pb.TagNumber(2)
+  BrainTopologyDeltaProto ensureDelta() => $_ensure(1);
+
+  @$pb.TagNumber(3)
+  SignalFlightBatchProto get flights => $_getN(2);
+  @$pb.TagNumber(3)
+  set flights(SignalFlightBatchProto value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasFlights() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearFlights() => $_clearField(3);
+  @$pb.TagNumber(3)
+  SignalFlightBatchProto ensureFlights() => $_ensure(2);
+}
+
+class InspectBrainElementRequest extends $pb.GeneratedMessage {
+  factory InspectBrainElementRequest({
+    $core.String? brainId,
+    $core.String? elementId,
+    $core.String? elementKind,
+    $core.String? traceId,
+  }) {
+    final result = InspectBrainElementRequest._();
+    if (brainId != null) result.brainId = brainId;
+    if (elementId != null) result.elementId = elementId;
+    if (elementKind != null) result.elementKind = elementKind;
+    if (traceId != null) result.traceId = traceId;
+    return result;
+  }
+
+  InspectBrainElementRequest._();
+
+  factory InspectBrainElementRequest.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      InspectBrainElementRequest()..mergeFromBuffer(data, registry);
+  factory InspectBrainElementRequest.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      InspectBrainElementRequest()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InspectBrainElementRequest',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: InspectBrainElementRequest.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'brainId')
+    ..aOS(2, _omitFieldNames ? '' : 'elementId')
+    ..aOS(3, _omitFieldNames ? '' : 'elementKind')
+    ..aOS(4, _omitFieldNames ? '' : 'traceId')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectBrainElementRequest clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectBrainElementRequest copyWith(
+          void Function(InspectBrainElementRequest) updates) =>
+      super.copyWith(
+              (message) => updates(message as InspectBrainElementRequest))
+          as InspectBrainElementRequest;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use InspectBrainElementRequest() / InspectBrainElementRequest.new instead')
+  static InspectBrainElementRequest create() => InspectBrainElementRequest._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      InspectBrainElementRequest._();
+  @$core.override
+  InspectBrainElementRequest createEmptyInstance() =>
+      InspectBrainElementRequest._();
+  @$core.pragma('dart2js:noInline')
+  static InspectBrainElementRequest getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InspectBrainElementRequest>(
+          InspectBrainElementRequest.$_createMessage);
+  static InspectBrainElementRequest? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get brainId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set brainId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasBrainId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearBrainId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get elementId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set elementId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasElementId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearElementId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get elementKind => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set elementKind($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasElementKind() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearElementKind() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get traceId => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set traceId($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasTraceId() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearTraceId() => $_clearField(4);
+}
+
+class CausalHopProto extends $pb.GeneratedMessage {
+  factory CausalHopProto({
+    $core.String? sourceId,
+    $core.String? targetId,
+    $core.String? kind,
+    $core.String? label,
+    $fixnum.Int64? durationUs,
+    $core.bool? isError,
+    $fixnum.Int64? timestampMs,
+  }) {
+    final result = CausalHopProto._();
+    if (sourceId != null) result.sourceId = sourceId;
+    if (targetId != null) result.targetId = targetId;
+    if (kind != null) result.kind = kind;
+    if (label != null) result.label = label;
+    if (durationUs != null) result.durationUs = durationUs;
+    if (isError != null) result.isError = isError;
+    if (timestampMs != null) result.timestampMs = timestampMs;
+    return result;
+  }
+
+  CausalHopProto._();
+
+  factory CausalHopProto.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CausalHopProto()..mergeFromBuffer(data, registry);
+  factory CausalHopProto.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      CausalHopProto()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'CausalHopProto',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: CausalHopProto.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'sourceId')
+    ..aOS(2, _omitFieldNames ? '' : 'targetId')
+    ..aOS(3, _omitFieldNames ? '' : 'kind')
+    ..aOS(4, _omitFieldNames ? '' : 'label')
+    ..aInt64(5, _omitFieldNames ? '' : 'durationUs')
+    ..aOB(6, _omitFieldNames ? '' : 'isError')
+    ..aInt64(7, _omitFieldNames ? '' : 'timestampMs')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CausalHopProto clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  CausalHopProto copyWith(void Function(CausalHopProto) updates) =>
+      super.copyWith((message) => updates(message as CausalHopProto))
+          as CausalHopProto;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use CausalHopProto() / CausalHopProto.new instead')
+  static CausalHopProto create() => CausalHopProto._();
+  static $pb.GeneratedMessage $_createMessage() => CausalHopProto._();
+  @$core.override
+  CausalHopProto createEmptyInstance() => CausalHopProto._();
+  @$core.pragma('dart2js:noInline')
+  static CausalHopProto getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<CausalHopProto>(
+          CausalHopProto.$_createMessage);
+  static CausalHopProto? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get sourceId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set sourceId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasSourceId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearSourceId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get targetId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set targetId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTargetId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTargetId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get kind => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set kind($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasKind() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearKind() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get label => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set label($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasLabel() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearLabel() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $fixnum.Int64 get durationUs => $_getI64(4);
+  @$pb.TagNumber(5)
+  set durationUs($fixnum.Int64 value) => $_setInt64(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasDurationUs() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearDurationUs() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.bool get isError => $_getBF(5);
+  @$pb.TagNumber(6)
+  set isError($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasIsError() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearIsError() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $fixnum.Int64 get timestampMs => $_getI64(6);
+  @$pb.TagNumber(7)
+  set timestampMs($fixnum.Int64 value) => $_setInt64(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasTimestampMs() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearTimestampMs() => $_clearField(7);
+}
+
+class InspectBrainElementReply extends $pb.GeneratedMessage {
+  factory InspectBrainElementReply({
+    $core.String? elementId,
+    $core.String? title,
+    $core.String? kind,
+    $core.String? stateJson,
+    $core.String? payloadJson,
+    $core.String? csharpSource,
+    $core.String? featureSource,
+    $core.Iterable<CausalHopProto>? causalChain,
+  }) {
+    final result = InspectBrainElementReply._();
+    if (elementId != null) result.elementId = elementId;
+    if (title != null) result.title = title;
+    if (kind != null) result.kind = kind;
+    if (stateJson != null) result.stateJson = stateJson;
+    if (payloadJson != null) result.payloadJson = payloadJson;
+    if (csharpSource != null) result.csharpSource = csharpSource;
+    if (featureSource != null) result.featureSource = featureSource;
+    if (causalChain != null) result.causalChain.addAll(causalChain);
+    return result;
+  }
+
+  InspectBrainElementReply._();
+
+  factory InspectBrainElementReply.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      InspectBrainElementReply()..mergeFromBuffer(data, registry);
+  factory InspectBrainElementReply.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      InspectBrainElementReply()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'InspectBrainElementReply',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'intochat.os'),
+      createEmptyInstance: InspectBrainElementReply.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'elementId')
+    ..aOS(2, _omitFieldNames ? '' : 'title')
+    ..aOS(3, _omitFieldNames ? '' : 'kind')
+    ..aOS(4, _omitFieldNames ? '' : 'stateJson')
+    ..aOS(5, _omitFieldNames ? '' : 'payloadJson')
+    ..aOS(6, _omitFieldNames ? '' : 'csharpSource')
+    ..aOS(7, _omitFieldNames ? '' : 'featureSource')
+    ..pPM<CausalHopProto>(8, _omitFieldNames ? '' : 'causalChain',
+        subBuilder: CausalHopProto.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectBrainElementReply clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  InspectBrainElementReply copyWith(
+          void Function(InspectBrainElementReply) updates) =>
+      super.copyWith((message) => updates(message as InspectBrainElementReply))
+          as InspectBrainElementReply;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use InspectBrainElementReply() / InspectBrainElementReply.new instead')
+  static InspectBrainElementReply create() => InspectBrainElementReply._();
+  static $pb.GeneratedMessage $_createMessage() =>
+      InspectBrainElementReply._();
+  @$core.override
+  InspectBrainElementReply createEmptyInstance() =>
+      InspectBrainElementReply._();
+  @$core.pragma('dart2js:noInline')
+  static InspectBrainElementReply getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<InspectBrainElementReply>(
+          InspectBrainElementReply.$_createMessage);
+  static InspectBrainElementReply? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get elementId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set elementId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasElementId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearElementId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get title => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set title($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasTitle() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearTitle() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $core.String get kind => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set kind($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasKind() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearKind() => $_clearField(3);
+
+  @$pb.TagNumber(4)
+  $core.String get stateJson => $_getSZ(3);
+  @$pb.TagNumber(4)
+  set stateJson($core.String value) => $_setString(3, value);
+  @$pb.TagNumber(4)
+  $core.bool hasStateJson() => $_has(3);
+  @$pb.TagNumber(4)
+  void clearStateJson() => $_clearField(4);
+
+  @$pb.TagNumber(5)
+  $core.String get payloadJson => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set payloadJson($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasPayloadJson() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearPayloadJson() => $_clearField(5);
+
+  @$pb.TagNumber(6)
+  $core.String get csharpSource => $_getSZ(5);
+  @$pb.TagNumber(6)
+  set csharpSource($core.String value) => $_setString(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasCsharpSource() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearCsharpSource() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.String get featureSource => $_getSZ(6);
+  @$pb.TagNumber(7)
+  set featureSource($core.String value) => $_setString(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasFeatureSource() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearFeatureSource() => $_clearField(7);
+
+  @$pb.TagNumber(8)
+  $pb.PbList<CausalHopProto> get causalChain => $_getList(7);
+}
+
 const $core.bool _omitFieldNames =
     $core.bool.fromEnvironment('protobuf.omit_field_names');
 const $core.bool _omitMessageNames =

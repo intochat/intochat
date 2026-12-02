@@ -6,12 +6,12 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Rules;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
+using IntoChat.CreativeStudio;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw;
 using IntoChat.Markdraw.Screens;
-using IntoChat.OS.Apps.ArtCraft;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.FilmCraft;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
@@ -47,21 +47,16 @@ public sealed class StudioAndCraftReactorFacts
     }
 
     [Fact]
-    public void ArtCraftPhotoCraftFilmCraftAndMarkdrawExplorersVerifyAllCreativeAggregates()
+    public void CreativeStudioAndMarkdrawExplorersVerifyAllCreativeAggregates()
     {
-        var artGraph = AggregateExplorer<ArtCraftStudioAppState>.ExploreScreen<ArtCraftApp>(maxStates: 16).EnsureHealthy();
-        Assert.Contains(artGraph.AcceptedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"mcp\")", StringComparison.Ordinal));
-        Assert.Contains(artGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_execution_mode"));
-
-        var photoGraph = AggregateExplorer<PhotoCraftAppState>.ExploreScreen<PhotoCraftApp>(maxStates: 24).EnsureHealthy();
-        Assert.Contains(photoGraph.AcceptedTransitions, t => t.Command.Contains("ToggleLayerByIndex(0)", StringComparison.Ordinal));
-        Assert.Contains(photoGraph.RejectedTransitions, t => t.BrokenRules.Contains("layer_out_of_range"));
-        Assert.Contains(photoGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_execution_mode"));
-
-        var filmGraph = AggregateExplorer<FilmCraftAppState>.ExploreScreen<FilmCraftApp>(maxStates: 16).EnsureHealthy();
-        Assert.Contains(filmGraph.AcceptedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"mcp\")", StringComparison.Ordinal));
-        Assert.Contains(filmGraph.RejectedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"native-linux\")", StringComparison.Ordinal));
-        Assert.Contains(filmGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_execution_mode"));
+        var studioGraph = AggregateExplorer<CreativeStudioAppState>.ExploreScreen<CreativeStudioApp>(maxStates: 32).EnsureHealthy();
+        Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("SwitchStudio(\"photocraft\")", StringComparison.Ordinal));
+        Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("SwitchStudio(\"filmcraft\")", StringComparison.Ordinal));
+        Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("SwitchExecutionMode(\"mcp\")", StringComparison.Ordinal));
+        Assert.Contains(studioGraph.AcceptedTransitions, t => t.Command.Contains("ToggleLayerByIndex(0)", StringComparison.Ordinal));
+        Assert.Contains(studioGraph.RejectedTransitions, t => t.BrokenRules.Contains("unsupported_studio"));
+        Assert.Contains(studioGraph.RejectedTransitions, t => t.BrokenRules.Contains("layer_out_of_range"));
+        Assert.Contains(studioGraph.RejectedTransitions, t => t.BrokenRules.Contains("invalid_execution_mode"));
 
         var markdrawGraph = AggregateExplorer<MarkdrawAppState>.ExploreScreen<MarkdrawApp>(maxStates: 24).EnsureHealthy();
         Assert.Contains(markdrawGraph.AcceptedTransitions, t => t.Command.Contains("SwitchTemplate(\"pipeline\")", StringComparison.Ordinal));
@@ -70,30 +65,25 @@ public sealed class StudioAndCraftReactorFacts
     }
 
     [Fact]
-    public void All15ArtCraftSuiteAppsRenderCleanStudioAppShellDefaultingToNativeMcpAndSupportingExplicitWasmMode()
+    public async Task All17CreativeStudioProfilesRenderCleanStudioAppShellInWasmAndNativeMcpModes()
     {
-        static ArtCraftStudioAppBase CreateSuiteApp<TApp>() where TApp : ArtCraftStudioAppBase, new()
-            => Activator.CreateInstance<TApp>();
+        await using var os = TestOS.Local();
+        os.RegisterCatalog();
+        os.Register(typeof(CreativeStudioApp).Assembly);
+        var installed = await os.Install<CreativeStudioApp>();
+        var app = installed.App;
+        Assert.Equal(17, CreativeStudioCatalog.All.Count);
 
-        ArtCraftStudioAppBase[] suite =
-        [
-            CreateSuiteApp<ArtCraftApp>(), CreateSuiteApp<VectorCraftApp>(), CreateSuiteApp<LightCraftApp>(), CreateSuiteApp<EffectCraftApp>(), CreateSuiteApp<DesignCraftApp>(),
-            CreateSuiteApp<PdfCraftApp>(), CreateSuiteApp<WordCraftApp>(), CreateSuiteApp<SoundCraftApp>(), CreateSuiteApp<DeckCraftApp>(), CreateSuiteApp<CadCraftApp>(),
-            CreateSuiteApp<GridCraftApp>(), CreateSuiteApp<FigCraftApp>(), CreateSuiteApp<TextureCraftApp>(), CreateSuiteApp<MaterialCraftApp>(), CreateSuiteApp<SolidCraftApp>(),
-        ];
-
-        foreach (var app in suite)
+        foreach (var descriptor in CreativeStudioCatalog.All)
         {
-            var initialState = ArtCraftStudioAppState.For(app.Descriptor.Id);
+            var initialState = CreativeStudioAppState.For(descriptor.Id);
             Assert.Equal("wasm-ui", initialState.ExecutionMode);
 
             var wasmView = app.PreviewView(initialState);
-            Assert.Equal(app.Descriptor.Title, wasmView.Title);
             var wasmJson = JsonSerializer.Serialize(wasmView, RuntimeProtocol.OptionsFor(typeof(View)));
             Assert.Contains("\"kind\":\"webBrowser\"", wasmJson, StringComparison.Ordinal);
 
             var mcpView = app.PreviewView(initialState with { ExecutionMode = "mcp" });
-            Assert.Equal(app.Descriptor.Title, mcpView.Title);
             var json = JsonSerializer.Serialize(mcpView, RuntimeProtocol.OptionsFor(typeof(View)));
             Assert.Contains("\"kind\":\"appShell\"", json, StringComparison.Ordinal);
             Assert.DoesNotContain("data:image/png;base64,", json, StringComparison.Ordinal);
@@ -105,12 +95,13 @@ public sealed class StudioAndCraftReactorFacts
     }
 
     [Fact]
-    public async Task CalculatorDataStudioPhotoCraftAndMarkdrawInteractiveKitCommandsWorkEndToEnd()
+    public async Task CalculatorDataStudioCreativeStudioAndMarkdrawInteractiveKitCommandsWorkEndToEnd()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("test", "test", new BrainId("test")));
         await using var os = TestOS.Local();
         os.RegisterCatalog();
         os.Register(typeof(DataStudioApp).Assembly);
+        os.Register(typeof(CreativeStudioApp).Assembly);
         os.Register(typeof(MarkdrawApp).Assembly);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
 
@@ -133,18 +124,22 @@ public sealed class StudioAndCraftReactorFacts
         var sampleJson = JsonSerializer.Serialize(sampleRendered, RuntimeProtocol.OptionsFor(typeof(View)));
         Assert.DoesNotContain("\"mono\":true", sampleJson, StringComparison.Ordinal);
 
-        // 3. PhotoCraft & Markdraw: direct DDD UI button activations update aggregate state
-        var photoId = new NeuronId(brain, "app.photocraft", "main");
-        var photo = os.Get<IScreen>(photoId);
-        var p0 = (await photo.Open())!;
-        await photo.Click("mode-mcp");
+        // 3. CreativeStudio (PhotoCraft profile) & Markdraw: direct DDD UI button activations update aggregate state
+        var studioId = new NeuronId(brain, "app.creative-studio", "main");
+        var studio = os.Get<IScreen>(studioId);
+        _ = (await studio.Open())!;
+        await studio.Click("mode-mcp");
         await os.Idle();
-        var p1 = (await photo.Open())!;
-        await photo.Click("toggle-layer-0");
+        _ = (await studio.Open())!;
+        await studio.Click("switch-studio-photocraft");
         await os.Idle();
-        var photoState = (await ((IBrainObserver)os).State(photoId, Ct))!.Value
-            .Deserialize<PhotoCraftAppState>(RuntimeProtocol.OptionsFor(typeof(PhotoCraftAppState)))!;
-        Assert.Contains(0, photoState.HiddenLayerIndices!);
+        _ = (await studio.Open())!;
+        await studio.Click("toggle-layer-0");
+        await os.Idle();
+        var studioState = (await ((IBrainObserver)os).State(studioId, Ct))!.Value
+            .Deserialize<CreativeStudioAppState>(RuntimeProtocol.OptionsFor(typeof(CreativeStudioAppState)))!;
+        Assert.Equal("photocraft", studioState.ActiveStudioId);
+        Assert.Contains(0, studioState.HiddenLayerIndices!);
 
         var mdId = new NeuronId(brain, "app.markdraw", "main");
         var md = os.Get<IScreen>(mdId);

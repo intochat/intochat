@@ -35,7 +35,43 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
         };
         await Save(next, new ProfileChanged(next.Handle, next.Posts.Length));
         await TryClaimHandleAsync(previousHandle, normalizedHandle);
+        await TryPublishPublicProfileAsync(next);
         return next;
+    }
+
+    private async Task TryPublishPublicProfileAsync(ProfileState profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.Handle) || string.IsNullOrWhiteSpace(Id.Brain.Value))
+        {
+            return;
+        }
+        if (Context.ClassOf("apps.marketplace") is null)
+        {
+            return;
+        }
+
+        var normalized = IHandleDirectory.Normalize(profile.Handle);
+        if (!IHandleDirectory.IsValid(normalized))
+        {
+            return;
+        }
+
+        try
+        {
+            var marketplaceId = new DigitalBrain.NeuronId(new DigitalBrain.BrainId("system"), "apps.marketplace", "main");
+            var marketplace = Brain.Get<IMarketplace>(marketplaceId);
+            await marketplace.UpsertPublicProfile(new PublicProfileMetadata(
+                Handle: normalized,
+                BrainId: Id.Brain.Value,
+                DisplayName: string.IsNullOrWhiteSpace(profile.DisplayName) ? normalized : profile.DisplayName,
+                Bio: profile.Bio ?? string.Empty,
+                AvatarUrl: profile.AvatarUrl ?? string.Empty,
+                PublishedExperiences: []));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            Log.LogDebug(error, "Skipping optional public profile sync for handle '{Handle}'.", normalized);
+        }
     }
 
     private async Task TryClaimHandleAsync(string previousHandle, string nextHandle)
@@ -70,7 +106,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
     private IHandleDirectory HandleOf(string normalizedHandle)
     {
         var handleId = IHandleDirectory.IdOf(normalizedHandle);
-        return Context.Get<IHandleDirectory>(new BindingTarget.Offered(handleId.Brain, handleId));
+        return Brain.Get<IHandleDirectory>(handleId);
     }
 
     // Retired. Posts live in the post store (IPosts, "social.posts"), which copied what this profile kept; a post written

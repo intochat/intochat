@@ -32,6 +32,7 @@
     <ProjectReference Include="../../src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../../src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Components/Aspire/IntoChat.Aspire.csproj" />
+    <ProjectReference Include="../../src/Components/CreativeStudio/IntoChat.CreativeStudio.csproj" />
     <ProjectReference Include="../../src/Components/Markdraw/IntoChat.Markdraw.csproj" />
     <ProjectReference Include="../../src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../../src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />

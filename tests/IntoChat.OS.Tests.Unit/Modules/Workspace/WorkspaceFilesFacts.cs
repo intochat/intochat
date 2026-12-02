@@ -4,8 +4,8 @@ using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Conformance.Storage;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
-using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Data;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Tests.Unit;
@@ -74,7 +74,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
     [Fact]
     public void TheStudiosAreGrantedTheWorkspaceFiles()
     {
-        foreach (var app in new[] { "data", "markdraw", "ino", "photocraft", "artcraft" })
+        foreach (var app in new[] { "data", "markdraw", "ino", "creative-studio", "photocraft", "artcraft" })
         {
             Assert.Contains(ShippedGrants.For("ada", app), grant => grant.Target == "workspace.files/ada/*");
         }
@@ -143,11 +143,11 @@ public sealed class WorkspaceFilesFacts : IDisposable
     {
         await File.WriteAllBytesAsync(Path.Combine(_workspace, "holiday.png"), [137, 80, 78, 71], Ct);
         await using var os = Host("local");
-        var photo = await os.Install<PhotoCraftApp>();
+        var studio = await os.Install<CreativeStudioApp>();
 
-        await photo.Request("open", new PhotoCraftStudioOpen());
+        await studio.Request("open", new CreativeStudioOpen(StudioId: "photocraft"));
 
-        Assert.Equal("/work/holiday.png", photo.App.State.ActiveDocument);
+        Assert.Equal("/work/holiday.png", studio.App.State.ActiveDocument);
     }
 
     public void Dispose()
@@ -160,6 +160,7 @@ public sealed class WorkspaceFilesFacts : IDisposable
     {
         var os = TestOS.Local();
         os.RegisterCatalog();
+        os.Register(typeof(CreativeStudioApp).Assembly);
         os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         os.With<IStorage>(BrainWorkspaceFiles.ConnectionKey(new BrainId(brain)), new ConfinedDiskStorage([new LocalRoot(LocalCloudNeuron.RootId, _workspace)], new InMemoryOperations(), coordinator: new ConfinedDiskCoordinator(),
             shape: ConfinedDiskShape.Workspace(null, WorkspaceNames.IsHiddenOrSecretSegment)));

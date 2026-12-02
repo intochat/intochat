@@ -14,7 +14,7 @@ public sealed class CompiledProgramCheckFacts
     private static readonly BrainId Owner = new("owner");
 
     private static FeatureCatalog Catalog()
-        => new([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly]);
+        => new([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly]);
 
     private static TestOS Os(bool hosted)
     {
@@ -170,8 +170,9 @@ public sealed class CompiledProgramCheckFacts
         await using var os = Os(hosted);
         AppBundle[] bundles =
         [
-            IntoChat.OS.Apps.ArtCraft.ArtCraftApp.Bundle,
-            IntoChat.OS.Apps.ArtCraft.VectorCraftApp.Bundle,
+            IntoChat.CreativeStudio.Screens.CreativeStudioApp.Bundle,
+            IntoChat.OS.Apps.Marketplace.MarketplaceApp.Bundle,
+            IntoChat.OS.Apps.Friends.FriendsApp.Bundle,
             IntoChat.OS.Apps.Ino.InoModelSetup.BuildBundle(typeof(IntoChat.OS.Apps.Ino.InoApp)),
         ];
         foreach (var bundle in bundles)

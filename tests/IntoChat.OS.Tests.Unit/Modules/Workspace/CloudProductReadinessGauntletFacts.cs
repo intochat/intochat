@@ -3,9 +3,9 @@ using System.Runtime.CompilerServices;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Testing;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Usage;
 using IntoChat.OS.Modules.ArtCraft;
@@ -50,7 +50,9 @@ public sealed class CloudProductReadinessGauntletFacts : IDisposable
         var ids = tiles.Select(static t => t.Id).ToHashSet(StringComparer.Ordinal);
 
         Assert.Equal(17, ArtCraftCatalog.All.Count);
-        Assert.All(ArtCraftCatalog.All, studio => Assert.Contains(studio.Id, ids));
+        Assert.Contains("creative-studio", ids);
+        Assert.Contains("marketplace", ids);
+        Assert.Contains("friends", ids);
         Assert.All(CoreApps, app => Assert.Contains(app, ids));
         Assert.All(DevAndToyApps, app => Assert.DoesNotContain(app, ids));
         Assert.DoesNotContain("usage", ids);
@@ -161,12 +163,13 @@ public sealed class CloudProductReadinessGauntletFacts : IDisposable
     private static async Task<AppTile[]> List(string brain, Caller caller, Dictionary<string, string?> settings)
     {
         using var entered = Edge.Enter(caller);
-        RuntimeHelpers.RunModuleConstructor(typeof(PhotoCraftApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.ManifestModule.ModuleHandle);
 
         var sp = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(PhotoCraftApp).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly]))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp);

@@ -16,13 +16,17 @@ internal static class ShippedGrants
             $"chat/{IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), "ino").ChildKey("transcript")}", $"agent/{brain}/*"]),
         ShippedApps.Settings => Tuples(brain, app, [Apps(brain), $"apps.store/{brain}/*", $"apps.installed-modules/{brain}/*",
             $"integrations.accounts/{brain}/*", $"ai.models/{brain}/*", $"chat-index/{brain}/*"]),
+        "marketplace" => Tuples(brain, app, [Apps(brain), $"apps.store/{brain}/*", $"apps.experiences/{brain}/*", "apps.marketplace/system/*"]),
+        "friends" => Tuples(brain, app, [$"friends.links/{brain}/*", $"chat-index/{brain}/*", $"chat/{brain}/*", "apps.marketplace/system/*"]),
+        "creative-studio" => Tuples(brain, app, [$"apps.artcraft-engine/{brain}/*", $"artcraft/{brain}/*", $"mcp/{brain}/*", WorkspaceFiles(brain)]),
         var craft when ArtCraftCatalog.IsArtCraftApp(craft) => Tuples(
             brain,
             ArtCraftCatalog.NormalizeAppId(craft),
             [$"apps.artcraft-engine/{brain}/*", $"artcraft/{brain}/*", $"mcp/{brain}/*", WorkspaceFiles(brain)]),
         // The studios that open, save and export documents as workspace files (IWorkspaceFiles); Data Studio and Ino query
         // datasets through the data door (IData).
-        "data" or ShippedApps.Ino => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain)]),
+        "data" => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain)]),
+        ShippedApps.Ino => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain), $"apps.experiences/{brain}/*", "apps.marketplace/system/*"]),
         "markdraw" => Tuples(brain, app, [WorkspaceFiles(brain)]),
         _ => [],
     };

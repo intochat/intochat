@@ -53,7 +53,7 @@ public sealed class ShellAppsFacts
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.True(appTypes.Length >= 30, $"Expected at least 30 compiled shell apps, found {appTypes.Length}.");
+        Assert.True(appTypes.Length >= 19, $"Expected at least 19 compiled shell apps, found {appTypes.Length}.");
         Assert.Contains(typeof(DesktopApp), appTypes);
         Assert.Contains(typeof(InoApp), appTypes);
 

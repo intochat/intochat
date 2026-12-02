@@ -10,7 +10,7 @@ namespace IntoChat.OS.Modules.Apps;
 public sealed class FeatureLoader(IServiceProvider plain)
 {
     public Task<AppSnapshot> Create(string brain, string name, AppBundle bundle, AppOrigin origin, AppInstallReceipt installation, CancellationToken ct)
-        => SiloNeurons.Get<IApp>(plain, IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), name).Key).Import(bundle with { Name = name }, origin, installation).WaitAsync(ct);
+        => AppIn(brain, name).Import(bundle with { Name = name }, origin, installation).WaitAsync(ct);
 
     public async Task<AppSnapshot> Load(string brain, string name, AppBundle bundle, AppOrigin origin, CancellationToken ct)
     {
@@ -21,7 +21,7 @@ public sealed class FeatureLoader(IServiceProvider plain)
         span?.SetTag("feature.owner", origin.Publisher);
         span?.SetTag("feature.name", name);
         span?.SetTag("feature.version", bundle.Version);
-        var target = SiloNeurons.Get<IApp>(plain, IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), name).Key);
+        IApp target = AppIn(brain, name);
         var named = bundle with { Name = name };
         // The origin travels with the program in one write: a deploy that fails or outlasts this
         // call still leaves a copy that knows where it came from, and the next load finishes it.
@@ -29,5 +29,14 @@ public sealed class FeatureLoader(IServiceProvider plain)
         return (await target.Read().WaitAsync(ct)).Manifest.Title.Length == 0
             ? await target.Import(named, held).WaitAsync(ct)
             : await target.Replace(named, held).WaitAsync(ct);
+    }
+
+    private IApp AppIn(string brain, string name)
+    {
+        var brainId = new BrainId(brain);
+        var key = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, name).Key;
+        return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
+            ? proxies.Get<IApp>(new NeuronId(brainId, IntoChat.OS.Host.Primitives.AppGrainType.Name, key))
+            : SiloNeurons.Get<IApp>(plain, key);
     }
 }

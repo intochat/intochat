@@ -6,7 +6,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 export 'app_catalog_launcher.dart';
 
-/// Interactive Whiteboard Home Desk with 3D `BrainScene3D` orbital neural graph
+/// Interactive Whiteboard Home Desk with 3D `WholeBrainScene` observatory
 /// and draggable, resizable sticky-note Smart Cards with Pinning and Auto-Arrange.
 class SmartDesktop extends StatefulWidget {
   const SmartDesktop({
@@ -33,6 +33,8 @@ class SmartDesktop extends StatefulWidget {
     this.onCloseCard,
     this.openAppIds = const {},
     this.workingAppIds = const {},
+    this.brainDataSource,
+    this.initialBrainMode = false,
   });
 
   final bool hasOpenWindows;
@@ -61,6 +63,8 @@ class SmartDesktop extends StatefulWidget {
   final List<String>? openCardIds;
   final ValueChanged<String>? onOpenCard;
   final ValueChanged<String>? onCloseCard;
+  final BrainTelemetryDataSource? brainDataSource;
+  final bool initialBrainMode;
 
   @override
   State<SmartDesktop> createState() => SmartDesktopState();
@@ -127,6 +131,14 @@ class SmartDesktopState extends State<SmartDesktop> {
   bool _briefApproved = false;
   bool _initializedBounds = false;
   bool _widgetsMenuOpen = false;
+  late bool _brainMode = widget.initialBrainMode;
+
+  bool get isBrainMode => _brainMode;
+
+  void setBrainMode(bool enabled) {
+    if (_brainMode == enabled) return;
+    setState(() => _brainMode = enabled);
+  }
 
   final Map<String, Rect> _cardBounds = {};
   final Set<String> _pinnedCardIds = {};
@@ -318,32 +330,44 @@ class SmartDesktopState extends State<SmartDesktop> {
           open: widget.openAppIds,
           working: widget.workingAppIds,
         );
+        final resolvedDataSource =
+            widget.brainDataSource ??
+            BrainSessionScope.readOf(context)?.brainTelemetry;
+        final fallbackSnapshot = BrainVizSnapshot.fromLegacyTopology(
+          nodes: brain.nodes,
+          synapses: brain.synapses,
+        );
 
         return Stack(
           clipBehavior: Clip.none,
           children: [
-            // 1. Live Interactive 3D DigitalBrain Layer on the Desktop
+            // 1. Live Interactive 3D Whole-Brain Observatory Layer
             Positioned.fill(
-              child: BrainScene3D(
-                nodes: brain.nodes,
-                synapses: brain.synapses,
-                selectedId: _selectedNeuronId,
-                ambientOpacity: hasOpenWindows ? 0.72 : 0.96,
-                showHud: !hasOpenWindows,
+              child: WholeBrainScene(
+                key: const ValueKey('smart-desktop-whole-brain-scene'),
+                dataSource: resolvedDataSource,
+                initialSnapshot: fallbackSnapshot,
+                selectedElementId: _selectedNeuronId,
+                ambientOpacity: _brainMode
+                    ? 1.0
+                    : (hasOpenWindows ? 0.72 : 0.96),
+                showHud: _brainMode || !hasOpenWindows,
+                showTimeline: _brainMode,
+                showInspector: _brainMode,
                 onSelectNode: (node) {
                   setState(() => _selectedNeuronId = node.id);
-                  if (node.appId != null) {
-                    _launch(node.appId == 'chat' ? 'ino' : node.appId!);
-                  } else {
-                    _toast(
-                      'Neuron ${node.neuronUri} (${node.signalsPerMin} sig/min)',
-                    );
+                  if (!_brainMode) {
+                    if (node.appId != null && node.appId!.isNotEmpty) {
+                      _launch(node.appId == 'chat' ? 'ino' : node.appId!);
+                    } else if (node.neuronUri.isNotEmpty) {
+                      _toast('Neuron ${node.neuronUri}');
+                    }
                   }
                 },
               ),
             ),
 
-            // 2. Whiteboard Desk Toolbar (All Apps + Widgets + Auto-Arrange + Pin Status)
+            // 2. Whiteboard Desk Toolbar (Brain Mode + All Apps + Widgets + Auto-Arrange + Pin Status)
             Positioned(
               top: 12,
               right: 24,
@@ -363,6 +387,19 @@ class SmartDesktopState extends State<SmartDesktop> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        UiMixButton.preset(
+                          key: const ValueKey('whiteboard-brain-mode-btn'),
+                          label: _brainMode ? 'Desk' : 'Brain',
+                          compact: true,
+                          style: _brainMode
+                              ? UiMixButtonStyle.primary
+                              : UiMixButtonStyle.secondary,
+                          iconData: _brainMode
+                              ? LucideIcons.layoutDashboard
+                              : LucideIcons.brainCircuit,
+                          onPressed: () => setBrainMode(!_brainMode),
+                        ),
+                        const SizedBox(width: 8),
                         if (widget.onOpenAllApps != null) ...[
                           UiMixButton.preset(
                             key: const ValueKey('whiteboard-all-apps-btn'),
@@ -375,40 +412,42 @@ class SmartDesktopState extends State<SmartDesktop> {
                           ),
                           const SizedBox(width: 8),
                         ],
-                        TagPill(
-                          key: const ValueKey('whiteboard-pinned-pill'),
-                          label: '${_pinnedCardIds.length} pinned',
-                          tone: _pinnedCardIds.isNotEmpty
-                              ? TagTone.done
-                              : TagTone.neutral,
-                          icon: _pinnedCardIds.isNotEmpty
-                              ? LucideIcons.pin
-                              : LucideIcons.pinOff,
-                        ),
-                        const SizedBox(width: 8),
-                        UiMixButton.preset(
-                          key: const ValueKey('whiteboard-widgets-btn'),
-                          label: 'Widgets (${visibleCardIds.length})',
-                          style: UiMixButtonStyle.secondary,
-                          compact: true,
-                          iconData: LucideIcons.stickyNote,
-                          onPressed: () => setState(
-                            () => _widgetsMenuOpen = !_widgetsMenuOpen,
+                        if (!_brainMode) ...[
+                          TagPill(
+                            key: const ValueKey('whiteboard-pinned-pill'),
+                            label: '${_pinnedCardIds.length} pinned',
+                            tone: _pinnedCardIds.isNotEmpty
+                                ? TagTone.done
+                                : TagTone.neutral,
+                            icon: _pinnedCardIds.isNotEmpty
+                                ? LucideIcons.pin
+                                : LucideIcons.pinOff,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        UiMixButton.preset(
-                          key: const ValueKey('whiteboard-auto-arrange-btn'),
-                          label: 'Auto-Arrange',
-                          style: UiMixButtonStyle.secondary,
-                          compact: true,
-                          iconData: LucideIcons.layoutGrid,
-                          onPressed: () => autoArrangeWhiteboard(canvas),
-                        ),
+                          const SizedBox(width: 8),
+                          UiMixButton.preset(
+                            key: const ValueKey('whiteboard-widgets-btn'),
+                            label: 'Widgets (${visibleCardIds.length})',
+                            style: UiMixButtonStyle.secondary,
+                            compact: true,
+                            iconData: LucideIcons.stickyNote,
+                            onPressed: () => setState(
+                              () => _widgetsMenuOpen = !_widgetsMenuOpen,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          UiMixButton.preset(
+                            key: const ValueKey('whiteboard-auto-arrange-btn'),
+                            label: 'Auto-Arrange',
+                            style: UiMixButtonStyle.secondary,
+                            compact: true,
+                            iconData: LucideIcons.layoutGrid,
+                            onPressed: () => autoArrangeWhiteboard(canvas),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                  if (_widgetsMenuOpen) ...[
+                  if (_widgetsMenuOpen && !_brainMode) ...[
                     const SizedBox(height: 8),
                     UiAcrylicSurface(
                       key: const ValueKey('whiteboard-widgets-menu'),
@@ -446,7 +485,8 @@ class SmartDesktopState extends State<SmartDesktop> {
             ),
 
             // 3. Resizable, Draggable Sticky-Note Smart Cards Layer
-            for (final id in visibleCardIds)
+            if (!_brainMode)
+              for (final id in visibleCardIds)
               Positioned.fromRect(
                 key: ValueKey('sticky-card-pos-$id'),
                 rect: _cardBounds[id]!,

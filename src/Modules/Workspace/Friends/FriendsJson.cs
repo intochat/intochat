@@ -12,4 +12,8 @@ namespace IntoChat.OS.Modules.Apps;
 [JsonSerializable(typeof(GroupInvite))]
 [JsonSerializable(typeof(GroupInvite[]))]
 [JsonSerializable(typeof(BrainPublicKeys))]
+[JsonSerializable(typeof(FriendRequestStatus))]
+[JsonSerializable(typeof(FriendRequest))]
+[JsonSerializable(typeof(FriendRequest[]))]
+[JsonSerializable(typeof(FriendHandleLookup))]
 internal sealed partial class FriendsJson : JsonSerializerContext;

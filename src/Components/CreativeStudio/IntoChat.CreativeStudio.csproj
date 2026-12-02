@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>IntoChat.OS.Components.CreativeStudio</PackageId>
+    <Description>Unified on-demand Creative Studio multiplexing all 17 ArtCraft studios and the Creative Studio Experience Pack.</Description>
+    <NoWarn>$(NoWarn);DB0033;CA1812</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Scripts/**/*.cs" />
+    <EmbeddedResource Include="Scripts/**/*.cs" />
+    <EmbeddedResource Include="creative-studio.feature" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../framework/src/DigitalBrain/DigitalBrain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../IntoChat.OS/IntoChat.OS.csproj" />
+    <ProjectReference Include="../../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
+    <ProjectReference Include="../../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
+    <ProjectReference Include="../../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
+    <ProjectReference Include="../../Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -5,6 +5,7 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
 using DigitalBrain.Units;
 using DigitalBrain.Log;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.RelateDb;
@@ -15,7 +16,8 @@ using IntoChat.OS.Host.Logging;
 namespace IntoChat.OS.Modules.Apps.Debugger;
 
 // The Creator's reads, run inside the brain. State and View forward to the unit's state neuron; Signals finds the journal's head
-// and reads back a window of it; Topology is the loaded synapse catalog, compiled apps, active C# scripts (held synapses), and the brain's own RelateDB.
+// and reads back a window of it; Topology merges the synapse catalog (static + dynamic), compiled/installed apps, live neuron
+// instances & wires (IBrainObserver), mounted C# behaviors (IBehaviorHost), held script cursors, memory, and RelateDB.
 [Neuron("creator.reads"), StatelessNeuron]
 internal sealed class DebuggerReadsNeuron(
     ISignalHistory history,
@@ -24,7 +26,8 @@ internal sealed class DebuggerReadsNeuron(
     UnitResolver? unitResolver = null,
     IHeldSynapses? heldSynapses = null,
     IRelateGraphs? relateGraphs = null,
-    ILogger<DebuggerReadsNeuron>? logger = null) : Neuron, IDebuggerReads
+    ILogger<DebuggerReadsNeuron>? logger = null,
+    IBrainObserver? observer = null) : Neuron, IDebuggerReads
 {
     private readonly ISignalHistory _history = history ?? throw new ArgumentNullException(nameof(history));
     private readonly ISynapseCatalogSource? _catalogSource = catalogSource;
@@ -33,6 +36,7 @@ internal sealed class DebuggerReadsNeuron(
     private readonly IHeldSynapses? _heldSynapses = heldSynapses;
     private readonly IRelateGraphs? _relateGraphs = relateGraphs;
     private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<DebuggerReadsNeuron>();
+    private readonly IBrainObserver? _observer = observer;
 
     public async Task<string?> State(string alias)
     {
@@ -142,13 +146,35 @@ internal sealed class DebuggerReadsNeuron(
 
         var catalog = _catalogSource?.Static;
         var units = catalog?.States.Keys.ToHashSet(StringComparer.Ordinal) ?? [];
+        List<DigitalBrain.Units.SynapseCatalog> catalogs = [];
         if (catalog is not null)
         {
-            foreach (var alias in catalog.States.Keys.Order(StringComparer.Ordinal))
+            catalogs.Add(catalog);
+        }
+        if (_unitResolver is { } resolver)
+        {
+            try
+            {
+                var dynamicCatalogs = await resolver.Catalogs(Id.Brain);
+                catalogs.AddRange(dynamicCatalogs);
+                foreach (var dc in dynamicCatalogs)
+                {
+                    foreach (var alias in dc.States.Keys) { units.Add(alias); }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to resolve dynamic unit catalogs for Topology.");
+            }
+        }
+
+        foreach (var cat in catalogs)
+        {
+            foreach (var alias in cat.States.Keys.Order(StringComparer.Ordinal))
             {
                 AddNode(new BrainTopologyNode(StateNeuron(alias).ToString(), alias, BrainGraph.RoleOf(StateNeuron(alias), units)));
             }
-            foreach (var synapse in catalog.Synapses.Where(s => s.Kind != SynapseKind.View))
+            foreach (var synapse in cat.Synapses.Where(s => s.Kind != SynapseKind.View))
             {
                 var signal = synapse.SignalAlias ?? synapse.Signal?.GetCustomAttribute<SignalAttribute>()?.Alias ?? synapse.Signal?.Name ?? "";
                 if (signal.Length == 0) { continue; }
@@ -161,6 +187,125 @@ internal sealed class DebuggerReadsNeuron(
             if (ShippedApps.Services.Contains(name)) { continue; }
             var app = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), name).Key;
             AddNode(new BrainTopologyNode(app, compiled.Title is { Length: > 0 } title ? title : name, BrainGraph.RoleOf(app, units)));
+        }
+
+        // Runtime-installed non-compiled experiences (e.g. runtime IApp / agent apps).
+        if (Context.ClassOf("apps.installed") is not null)
+        {
+            try
+            {
+                var installed = await Brain.Get<IInstalledApps>(new NeuronId(Id.Brain, "apps.installed", IInstalledApps.DefaultKey)).List();
+                foreach (var tile in installed)
+                {
+                    if (string.IsNullOrWhiteSpace(tile.Id)
+                        || string.Equals(tile.Kind, "compiled", StringComparison.OrdinalIgnoreCase)
+                        || ShippedApps.Services.Contains(tile.Id))
+                    {
+                        continue;
+                    }
+
+                    var appId = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), tile.Id).Key;
+                    AddNode(new BrainTopologyNode(appId, string.IsNullOrWhiteSpace(tile.Title) ? tile.Id : tile.Title, BrainTopologyNode.AppRole)
+                    {
+                        Subtitle = tile.Kind,
+                    });
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to read IInstalledApps for Topology.");
+            }
+        }
+
+        // Live grain instances and durable synapse wires from IBrainObserver.
+        if (_observer is { } observer)
+        {
+            try
+            {
+                await foreach (var instance in observer.Instances(null, CancellationToken.None))
+                {
+                    var neuronId = NeuronId.TryParse(instance.Key, out var parsed)
+                        ? parsed
+                        : new NeuronId(Id.Brain, instance.Type, instance.Key.StartsWith(brain + "/", StringComparison.Ordinal) ? instance.Key[(brain.Length + 1)..] : instance.Key);
+                    var label = neuronId.Key is "default" or "main" ? neuronId.Type : $"{neuronId.Type}/{neuronId.Key}";
+                    AddNode(new BrainTopologyNode(neuronId.ToString(), label, BrainGraph.RoleOf(neuronId, units)));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to enumerate live instances from IBrainObserver for Topology.");
+            }
+
+            try
+            {
+                foreach (var wire in await observer.Wires(CancellationToken.None))
+                {
+                    if (string.IsNullOrWhiteSpace(wire.To) || string.IsNullOrWhiteSpace(wire.Signal)) { continue; }
+                    if (NeuronId.TryParse(wire.To, out var toId))
+                    {
+                        AddNode(new BrainTopologyNode(toId.ToString(), toId.Key is "default" or "main" ? toId.Type : $"{toId.Type}/{toId.Key}", BrainGraph.RoleOf(toId, units)));
+                    }
+                    if (!string.IsNullOrWhiteSpace(wire.From) && wire.From != "*" && NeuronId.TryParse(wire.From, out var fromId))
+                    {
+                        AddNode(new BrainTopologyNode(fromId.ToString(), fromId.Key is "default" or "main" ? fromId.Type : $"{fromId.Type}/{fromId.Key}", BrainGraph.RoleOf(fromId, units)));
+                    }
+                    edges.Add(new BrainTopologyEdge(string.IsNullOrWhiteSpace(wire.From) ? "*" : wire.From, wire.To, wire.Signal, "reaction"));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to enumerate wires from IBrainObserver for Topology.");
+            }
+
+            try
+            {
+                foreach (var type in await observer.Types(CancellationToken.None))
+                {
+                    if (type.Kind == TypeKind.Neuron && type.Alias.StartsWith("ino.", StringComparison.Ordinal))
+                    {
+                        var inoId = new NeuronId(Id.Brain, type.Alias, BrainTopologyNode.UnitStateKey);
+                        AddNode(new BrainTopologyNode(inoId.ToString(), type.Alias, BrainTopologyNode.ScriptRole)
+                        {
+                            Subtitle = "builtin",
+                            Status = "active",
+                        });
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to enumerate built-in Ino neuron types for Topology.");
+            }
+        }
+
+        // Mounted C# behavior scripts from IBehaviorHost.
+        if (Context.ClassOf("behavior.host") is not null)
+        {
+            try
+            {
+                var mounted = await Brain.Get<IBehaviorHost>(new NeuronId(Id.Brain, "behavior.host", IBehaviorHost.DefaultKey)).ListMounted();
+                foreach (var script in mounted)
+                {
+                    if (string.IsNullOrWhiteSpace(script.ScriptId)) { continue; }
+                    var scriptId = IScriptCursor.Subscriber(brain, script.ScriptId, null).ToString();
+                    AddNode(new BrainTopologyNode(scriptId, script.ScriptId, BrainTopologyNode.ScriptRole)
+                    {
+                        Subtitle = $"{script.Status} · {script.ProcessedCount} handled",
+                        Status = script.Status.ToString().ToLowerInvariant(),
+                    });
+                    foreach (var sig in script.SubscribedSignals)
+                    {
+                        if (!string.IsNullOrWhiteSpace(sig))
+                        {
+                            edges.Add(new BrainTopologyEdge("*", scriptId, sig, "script"));
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to list mounted behavior scripts for Topology.");
+            }
         }
 
         // A script is one node, its brain-wide subscriber, however many follows it holds; each follow adds its edges, from its
@@ -192,6 +337,25 @@ internal sealed class DebuggerReadsNeuron(
             }
         }
 
+        // Memory summary node when ai.memory is hosted.
+        if (Context.ClassOf("ai.memory") is not null)
+        {
+            try
+            {
+                var memSnap = await Brain.Get<IMemory>(new NeuronId(Id.Brain, "ai.memory", IMemory.DefaultKey)).Read();
+                var memId = new NeuronId(Id.Brain, "ai.memory", IMemory.DefaultKey).ToString();
+                AddNode(new BrainTopologyNode(memId, "Memory", BrainTopologyNode.KernelRole)
+                {
+                    Subtitle = $"{memSnap.Notes.Length} notes · {memSnap.Facts.Length} facts · {memSnap.Episodes.Length} episodes",
+                    Status = "active",
+                });
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            {
+                _logger.LogSwallowed(ex, "Failed to read IMemory snapshot for Topology.");
+            }
+        }
+
         RelateGraphSummary? relateSummary = null;
         if (_relateGraphs?.For(Id.Brain) is { } relate)
         {
@@ -208,6 +372,22 @@ internal sealed class DebuggerReadsNeuron(
                     Subtitle = $"{snap.Nodes.Count} nodes · {snap.Relationships.Count} rels",
                     Status = "active",
                 });
+                foreach (var rNode in snap.Nodes.Take(40))
+                {
+                    var label = rNode.Labels.Count > 0 ? rNode.Labels[0] : "Node";
+                    var nodeKey = $"relate:{rNode.ElementId}";
+                    AddNode(new BrainTopologyNode(nodeKey, $"{label}:{rNode.ElementId}", BrainTopologyNode.RelateRole));
+                    edges.Add(new BrainTopologyEdge("relate.db", nodeKey, label, "relate"));
+                }
+                foreach (var rEdge in snap.Relationships.Take(80))
+                {
+                    var src = $"relate:{rEdge.StartNodeElementId}";
+                    var dst = $"relate:{rEdge.EndNodeElementId}";
+                    if (nodeIds.Contains(src) && nodeIds.Contains(dst))
+                    {
+                        edges.Add(new BrainTopologyEdge(src, dst, rEdge.Type, "relate"));
+                    }
+                }
             }
         }
 

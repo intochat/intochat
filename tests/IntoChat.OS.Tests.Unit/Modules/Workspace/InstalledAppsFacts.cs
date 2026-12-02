@@ -9,7 +9,8 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Primitives;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -101,7 +102,8 @@ public sealed class InstalledAppsFacts
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(
             IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", new BrainId("local")));
-        RuntimeHelpers.RunModuleConstructor(typeof(PhotoCraftApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
 
         var brainId = new BrainId("local");
@@ -132,7 +134,7 @@ public sealed class InstalledAppsFacts
         var headlessKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "bg-sync").Key;
         var inoKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "ino").Key;
 
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(PhotoCraftApp).Assembly]);
+        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly]);
         var proxies = new FakeNeuronProxies(new Dictionary<string, IApp>(StringComparer.Ordinal)
         {
             [notesKey] = notesAppProxy,
@@ -169,13 +171,13 @@ public sealed class InstalledAppsFacts
         Assert.Equal(2, files.Dock);
         Assert.Equal("compiled", files.Kind);
 
-        var photo = Assert.Single(tiles, t => t.Id == "photocraft");
-        Assert.Equal("PhotoCraft", photo.Title);
-        Assert.Equal("artcraft:photocraft", photo.Icon);
-        Assert.Equal("Studio", photo.Category);
-        Assert.Null(photo.Dock);
-        Assert.Equal(AppLaunch.Maximized, photo.Launch);
-        Assert.Equal("compiled", photo.Kind);
+        var studio = Assert.Single(tiles, t => t.Id == "creative-studio");
+        Assert.Equal("Creative Studio", studio.Title);
+        Assert.Equal("artcraft:artcraft", studio.Icon);
+        Assert.Equal("Studio", studio.Category);
+        Assert.Null(studio.Dock);
+        Assert.Equal(AppLaunch.Maximized, studio.Launch);
+        Assert.Equal("compiled", studio.Kind);
 
         // Runtime app appears once with Kind == "runtime"
         var notes = Assert.Single(tiles, t => t.Id == "notes");

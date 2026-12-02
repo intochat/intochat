@@ -8,8 +8,8 @@ using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Confirmation;
-using IntoChat.OS.Apps.FilmCraft;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.CreativeStudio.Screens;
+using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.AI.Memory;
@@ -449,21 +449,21 @@ public sealed class Tier1_FeatureCoverageFacts
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F9")]
-    public void F9_01_FilmCraftApp_Manifest_DeclaresUniqueId()
+    public void F9_01_CreativeStudioApp_Manifest_DeclaresUniqueId()
     {
-        var bundle = FilmCraftApp.Bundle;
+        var bundle = CreativeStudioApp.Bundle;
         Assert.NotNull(bundle);
-        Assert.Equal("filmcraft", bundle.Name);
+        Assert.Equal("creative-studio", bundle.Name);
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F9")]
-    public void F9_02_PhotoCraftApp_Manifest_DeclaresUniqueId()
+    public void F9_02_MarkdrawApp_Manifest_DeclaresUniqueId()
     {
-        var bundle = PhotoCraftApp.Bundle;
+        var bundle = MarkdrawApp.Bundle;
         Assert.NotNull(bundle);
-        Assert.Equal("photocraft", bundle.Name);
+        Assert.Equal("markdraw", bundle.Name);
     }
 
     [Fact]
@@ -471,25 +471,25 @@ public sealed class Tier1_FeatureCoverageFacts
     [Trait("Feature", "F9")]
     public void F9_03_StudioApps_HaveDistinctManifestIdentities()
     {
-        Assert.NotEqual(FilmCraftApp.Bundle.Name, PhotoCraftApp.Bundle.Name);
+        Assert.NotEqual(CreativeStudioApp.Bundle.Name, MarkdrawApp.Bundle.Name);
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F9")]
-    public void F9_04_FilmCraftApp_AccentAndCategory_AreConfigured()
+    public void F9_04_CreativeStudioApp_AccentAndCategory_AreConfigured()
     {
-        Assert.True(FilmCraftApp.Bundle.Manifest.Studio);
-        Assert.Equal("filmcraft", FilmCraftApp.Bundle.Name);
+        Assert.True(CreativeStudioApp.Bundle.Manifest.Studio);
+        Assert.Equal("creative-studio", CreativeStudioApp.Bundle.Name);
     }
 
     [Fact]
     [Trait("Category", "Tier1_FeatureCoverage")]
     [Trait("Feature", "F9")]
-    public void F9_05_PhotoCraftApp_AccentAndCategory_AreConfigured()
+    public void F9_05_MarkdrawApp_AccentAndCategory_AreConfigured()
     {
-        Assert.True(PhotoCraftApp.Bundle.Manifest.Studio);
-        Assert.Equal("photocraft", PhotoCraftApp.Bundle.Name);
+        Assert.True(MarkdrawApp.Bundle.Manifest.Studio);
+        Assert.Equal("markdraw", MarkdrawApp.Bundle.Name);
     }
 
     #endregion

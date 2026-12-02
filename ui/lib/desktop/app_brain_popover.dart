@@ -130,7 +130,7 @@ List<AppBrainInvariant> appBrainInvariants(
   ];
 }
 
-/// The window chrome's Live Brain popover body: a compact [BrainScene3D] of
+/// The window chrome's Live Brain popover body: a compact [WholeBrainScene] of
 /// one app's brain, and its State & Invariants.
 class AppBrainPopover extends StatefulWidget {
   const AppBrainPopover({
@@ -140,6 +140,7 @@ class AppBrainPopover extends StatefulWidget {
     required this.neuronUri,
     this.tabs = const [],
     this.children,
+    this.dataSource,
   });
 
   final String appId;
@@ -150,6 +151,9 @@ class AppBrainPopover extends StatefulWidget {
   /// The app's mounted UI child neurons; null reads them live from
   /// [LiveChildNeurons].
   final List<String>? children;
+
+  /// Optional live telemetry stream; falls back to the scoped app topology.
+  final BrainTelemetryDataSource? dataSource;
 
   @override
   State<AppBrainPopover> createState() => _AppBrainPopoverState();
@@ -222,12 +226,18 @@ class _AppBrainPopoverState extends State<AppBrainPopover> {
             Expanded(
               child: _invariants
                   ? _invariantList(context, brain)
-                  : BrainScene3D(
-                      nodes: brain.nodes,
-                      synapses: brain.synapses,
-                      selectedId: 'app:$appId',
+                  : WholeBrainScene(
+                      key: ValueKey('app-brain-scene-$appId'),
+                      dataSource: widget.dataSource,
+                      initialSnapshot: BrainVizSnapshot.fromLegacyTopology(
+                        nodes: brain.nodes,
+                        synapses: brain.synapses,
+                      ),
+                      selectedElementId: 'app:$appId',
                       compact: true,
+                      showTimeline: false,
                       showHud: false,
+                      showInspector: false,
                     ),
             ),
           ],

@@ -12,15 +12,17 @@ public static class ShippedApps
     public const string Settings = "settings";
     public const string PhotoCraft = "photocraft";
     public const string FilmCraft = "filmcraft";
+    public const string CreativeStudio = "creative-studio";
+    public const string Marketplace = "marketplace";
+    public const string Friends = "friends";
     public const string Creator = "creator";
     public const string Ino = "ino";
 
     // The OS's own services: the desktop shows none of them as a window.
     public static readonly IReadOnlySet<string> Services = new HashSet<string>(["desktop"], StringComparer.Ordinal);
 
-    // What the OS runs on, which Remove refuses: its services, Settings, Apps, Ino and Creator.
-    // Apps folded into Settings (08-09). The folder is no longer a boot root.
-    public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator], StringComparer.Ordinal);
+    // What the OS runs on, which Remove refuses: its services, Settings, Marketplace, Friends, Ino and Creator.
+    public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator, Marketplace, Friends], StringComparer.Ordinal);
 
     // The units a circle brain is born with: emptied as built-in legacy units are removed.
     public static readonly IReadOnlyList<string> CircleUnits = [];

@@ -126,7 +126,12 @@ internal sealed class ScreenTargetResolver(
 
         if (candidate.StartsWith("app.", StringComparison.Ordinal))
         {
-            return candidate["app.".Length..];
+            candidate = candidate["app.".Length..];
+        }
+
+        if (string.Equals(candidate, "apps", StringComparison.OrdinalIgnoreCase))
+        {
+            return "marketplace";
         }
 
         return candidate;

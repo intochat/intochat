@@ -15,12 +15,11 @@ using DigitalBrain.Testing;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.FilmCraft;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.PhotoCraft;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Devices;
@@ -261,7 +260,9 @@ public sealed class InoAppFacts
         await using var checkOs = TestOS.Local(options => options.Services = WithRedactor());
         checkOs.Register<DesktopRecordsNeuron>();
         checkOs.RegisterCatalog();
-        checkOs.Register(typeof(InoApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+        checkOs.Register(typeof(InoApp).Assembly)
+            .Register(typeof(CreativeStudioApp).Assembly)
+            .Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         checkOs.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
         checkOs.Register(typeof(FlutterModule).Assembly);
 
@@ -269,16 +270,20 @@ public sealed class InoAppFacts
         Assert.NotNull(await desktopScreen.Read());
         var galleryScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.gallery", "default"));
         Assert.NotNull(await galleryScreen.Read());
-        var photoCraftScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.photocraft", "default"));
-        Assert.NotNull(await photoCraftScreen.Read());
-        var filmCraftScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.filmcraft", "default"));
-        Assert.NotNull(await filmCraftScreen.Read());
+        var creativeStudioScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.creative-studio", "default"));
+        Assert.NotNull(await creativeStudioScreen.Read());
+        var marketplaceScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.marketplace", "default"));
+        Assert.NotNull(await marketplaceScreen.Read());
+        var friendsScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.friends", "default"));
+        Assert.NotNull(await friendsScreen.Read());
         var inoScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
         Assert.NotNull(await inoScreen.Read());
 
         await using var os = TestOS.Local();
         os.RegisterCatalog();
-        os.Register(typeof(CreatorApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
+        os.Register(typeof(CreatorApp).Assembly)
+            .Register(typeof(CreativeStudioApp).Assembly)
+            .Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
         var settings = os.Get<IUserSettings>(new NeuronId(Brain, "os.settings", "settings"));
         var updated = await settings.SetProfile("Vlad", "light", "gpt-5");
         Assert.Equal("Vlad", updated.DisplayName);
@@ -300,25 +305,26 @@ public sealed class InoAppFacts
         Assert.Equal("spatial-glass", uiIdentity.StylePreset);
         Assert.Equal("compact-pill", uiIdentity.BarLayout);
 
-        var photoCraftInstalled = await os.Install<PhotoCraftApp>();
-        Assert.Equal("/artcraft/photocraft/index.html", photoCraftInstalled.App.State.WebUrl);
-        await photoCraftInstalled.Request("remove-background", new PhotoCraftRemoveBackground("/work/hero.png", "native-linux"));
-        Assert.Contains("not connected", photoCraftInstalled.App.State.Status, StringComparison.Ordinal);
-        Assert.Contains(photoCraftInstalled.Main.Texts, text => text.Contains("not connected", StringComparison.Ordinal));
-        Assert.Empty(photoCraftInstalled.App.State.History);
+        var creativeStudioInstalled = await os.Install<CreativeStudioApp>();
+        await creativeStudioInstalled.Request("switch-studio", new CreativeStudioSwitchStudio("photocraft"));
+        Assert.Equal("/artcraft/photocraft/index.html", creativeStudioInstalled.App.State.WebUrl);
+        await creativeStudioInstalled.Request("apply-preset", new CreativeStudioApplyPreset("cutout", "photocraft", "/work/hero.png", "native-linux"));
+        Assert.Contains("not connected", creativeStudioInstalled.App.State.Status, StringComparison.Ordinal);
+        Assert.Contains(creativeStudioInstalled.Main.Texts, text => text.Contains("not connected", StringComparison.Ordinal));
+        Assert.Empty(creativeStudioInstalled.App.State.History);
 
-        var filmCraftInstalled = await os.Install<FilmCraftApp>();
-        Assert.Equal("/artcraft/filmcraft/index.html", filmCraftInstalled.App.State.WebUrl);
-        await filmCraftInstalled.Request("export", new FilmCraftExport("h264-1080p60", "/work/clip.fcproj", "native-linux"));
-        Assert.Contains("not connected", filmCraftInstalled.App.State.Status, StringComparison.Ordinal);
-        Assert.Contains(filmCraftInstalled.Main.Texts, text => text.Contains("not connected", StringComparison.Ordinal));
+        await creativeStudioInstalled.Request("switch-studio", new CreativeStudioSwitchStudio("filmcraft"));
+        Assert.Equal("/artcraft/filmcraft/index.html", creativeStudioInstalled.App.State.WebUrl);
+        await creativeStudioInstalled.Request("run-command", new CreativeStudioRunCommand("sequence.exportMp4", null, "filmcraft", "/work/clip.fcproj", "native-linux"));
+        Assert.Contains("not connected", creativeStudioInstalled.App.State.Status, StringComparison.Ordinal);
+        Assert.Contains(creativeStudioInstalled.Main.Texts, text => text.Contains("not connected", StringComparison.Ordinal));
 
         var desktopInstalled = await os.Install<DesktopApp>();
         await desktopInstalled.Request("start");
         Assert.Contains("ino", desktopInstalled.App.State.PinnedApps);
         Assert.DoesNotContain("creator", desktopInstalled.App.State.PinnedApps);
-        await desktopInstalled.Request("pin", new DesktopPinApp("photocraft", true));
-        Assert.Contains("photocraft", desktopInstalled.App.State.PinnedApps);
+        await desktopInstalled.Request("pin", new DesktopPinApp("creative-studio", true));
+        Assert.Contains("creative-studio", desktopInstalled.App.State.PinnedApps);
         await desktopInstalled.Request("auto-arrange", new DesktopAutoArrange());
         Assert.Contains("Auto-Arranged", desktopInstalled.App.State.Status, StringComparison.Ordinal);
     }

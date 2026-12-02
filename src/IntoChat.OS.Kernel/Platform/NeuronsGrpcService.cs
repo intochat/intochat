@@ -8,6 +8,7 @@ using DigitalBrain.Runtime.Orleans.Signalling;
 using DigitalBrain.Signals.Watch;
 using Google.Protobuf;
 using Grpc.Core;
+using IntoChat.OS.Kernel.Platform.BrainTelemetry;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.Extensions.DependencyInjection;
@@ -163,6 +164,65 @@ internal sealed class NeuronsGrpcService(NeuronSurface surface, IBrainObserver k
             }
         }
         catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    public override async Task StreamBrainActivity(StreamBrainActivityRequest request, IServerStreamWriter<BrainActivityFrameProto> responseStream, ServerCallContext context)
+    {
+        var caller = await BrainCall.Enter(context, request.BrainId);
+        using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
+        try
+        {
+            var graph = ResolveGraphService();
+            await graph.StreamAsync(request, responseStream, context.CancellationToken);
+        }
+        catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    public override async Task<InspectBrainElementReply> InspectBrainElement(InspectBrainElementRequest request, ServerCallContext context)
+    {
+        var caller = await BrainCall.Enter(context, request.BrainId);
+        using var entered = services.GetRequiredService<DigitalBrain.Access.EdgeAuthority>().Enter(caller);
+        if (string.IsNullOrWhiteSpace(request.ElementId))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "element_id is required."));
+        }
+
+        try
+        {
+            if (DigitalBrain.NeuronId.TryParse(request.ElementId, out var neuronId))
+            {
+                if (!string.Equals(neuronId.Brain.Value, request.BrainId, StringComparison.Ordinal))
+                {
+                    throw new RpcException(new Status(StatusCode.PermissionDenied, "Element belongs to another brain."));
+                }
+
+                if (string.Equals(neuronId.Type, "identity.brain-keys", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new RpcException(new Status(StatusCode.PermissionDenied, "Internal key store elements cannot be inspected."));
+                }
+
+                await BrainCall.EnforceCapabilityAsync(services, caller, request.BrainId, neuronId.Type, request.ElementId, surface, context.CancellationToken);
+            }
+
+            var graph = ResolveGraphService();
+            return await graph.InspectElementAsync(request, context.CancellationToken);
+        }
+        catch (Exception error) when (error is not RpcException and not OperationCanceledException) { throw BrainCall.Translate(error, logger); }
+    }
+
+    private WholeBrainGraphService ResolveGraphService()
+    {
+        if (services.GetService<WholeBrainGraphService>() is { } registered)
+        {
+            return registered;
+        }
+
+        return new WholeBrainGraphService(
+            kernel,
+            services,
+            services.GetService<BrainActivityHub>() ?? services.GetService<IBrainActivityTap>() as BrainActivityHub,
+            services.GetService<TimeProvider>(),
+            services.GetService<ILogger<WholeBrainGraphService>>());
     }
 
     private const int FollowPage = 256;

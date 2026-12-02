@@ -208,6 +208,38 @@ final class NeuronChannel implements NeuronLink {
     return _client.watch(request).map(NeuronSignal.fromEnvelope);
   }
 
+  /// Streams the 3-tier brain topology snapshot, incremental topology deltas,
+  /// and 60Hz micro-batched signal flights.
+  Stream<pb.BrainActivityFrameProto> streamBrainActivity(
+    String brainId, {
+    bool includeTier2Constellations = false,
+    int replaySeconds = 30,
+  }) => _client.streamBrainActivity(
+    pb.StreamBrainActivityRequest(
+      brainId: brainId,
+      includeTier2Constellations: includeTier2Constellations,
+      replaySeconds: replaySeconds,
+    ),
+  );
+
+  /// Inspects a single brain node, edge, behavior script, memory item, or trace
+  /// causal chain with server-enforced vault secret redaction.
+  Future<pb.InspectBrainElementReply> inspectBrainElement(
+    String brainId, {
+    required String elementId,
+    String elementKind = '',
+    String traceId = '',
+    Duration? timeout,
+  }) => _client.inspectBrainElement(
+    pb.InspectBrainElementRequest(
+      brainId: brainId,
+      elementId: elementId,
+      elementKind: elementKind,
+      traceId: traceId,
+    ),
+    options: timeout == null ? null : grpc.CallOptions(timeout: timeout),
+  );
+
   @override
   Future<void> shutdown() => _channel.shutdown();
 }

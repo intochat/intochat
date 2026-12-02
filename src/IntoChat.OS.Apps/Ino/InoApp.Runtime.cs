@@ -81,6 +81,16 @@ public sealed partial class InoApp
     private IAgentContext Posture => Brain.Get<IAgentContext>(SecurityPosture.Key);
     private ICompute Compute => Brain.Get<ICompute>("compute");
     private ITasks Tasks => Brain.Get<ITasks>(ITasks.DefaultKey);
+    private IExperienceStore? ExperienceStore => Context.ClassOf("apps.experiences") is not null ? Brain.Get<IExperienceStore>(IExperienceStore.DefaultKey) : null;
+    private IMarketplace? MarketplaceDirectory
+    {
+        get
+        {
+            if (Context.ClassOf("apps.marketplace") is null) { return null; }
+            var id = new NeuronId(new BrainId("system"), "apps.marketplace", "main");
+            return Brain.Get<IMarketplace>(id);
+        }
+    }
     private IApp AppOf(string appId) => Brain.Get<IApp>(AppNeuronIdOf(appId));
 
     private NeuronId AppNeuronIdOf(string appId)
@@ -133,6 +143,28 @@ public sealed partial class InoApp
 
     private async Task PasteLinkAsync(string conversationId, Guid requestId, string app, string input, string text)
     {
+        if (InoThread.TryExtractExperienceShare(text, out _, out _))
+        {
+            await ConversationOf(conversationId)
+                .Post(text, InoLinkCard.LinkPostId(requestId));
+            return;
+        }
+
+        if (input.StartsWith(InoThread.ExperienceSharePrefix, StringComparison.OrdinalIgnoreCase)
+            && MarketplaceDirectory is { } marketplace)
+        {
+            var expId = input[InoThread.ExperienceSharePrefix.Length..].Trim();
+            ExperienceBundle? bundle = null;
+            await TryOptionalAsync("marketplace-experience", async () => bundle = await marketplace.ReadExperience(expId));
+            if (bundle is not null)
+            {
+                var embedded = InoThread.EmbedExperienceShare(text, bundle.ToSharePayload());
+                await ConversationOf(conversationId)
+                    .Post(embedded, InoLinkCard.LinkPostId(requestId));
+                return;
+            }
+        }
+
         var id = requestId.ToString("N");
         var kept = await Records.Read();
         if (!kept.Links.Any(link => link.Request == id))
@@ -570,6 +602,24 @@ public sealed partial class InoApp
         foreach (var appName in appNames)
         {
             if (result.ContainsKey(appName)) { continue; }
+            if (appName.StartsWith(InoThread.ExperienceSharePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var expId = appName[InoThread.ExperienceSharePrefix.Length..];
+                AppManifest? expManifest = null;
+                if (ExperienceStore is { } expStore)
+                {
+                    await TryOptionalAsync("experience-installed", async () =>
+                    {
+                        if (await expStore.ReadInstalled(expId) is { } installed)
+                        {
+                            expManifest = installed.ToAppManifest();
+                        }
+                    });
+                }
+                result[appName] = expManifest;
+                continue;
+            }
+
             AppManifest? manifest = null;
             await TryOptionalAsync("app-manifest", async () => manifest = (await AppOf(appName).Read()).Manifest);
             result[appName] = manifest;

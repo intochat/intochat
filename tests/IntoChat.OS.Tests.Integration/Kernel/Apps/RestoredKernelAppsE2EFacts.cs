@@ -15,12 +15,14 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Runtime.Orleans.Testing;
 using DigitalBrain.Signals;
 using DigitalBrain.Testing;
+using IntoChat.CreativeStudio;
+using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Desktop;
-using IntoChat.OS.Apps.FilmCraft;
+using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Apps.PhotoCraft;
+using IntoChat.OS.Apps.Marketplace;
 using IntoChat.OS.Authority;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Memory;
@@ -72,24 +74,33 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
         Assert.Equal("Chat", inoSnapshot.Manifest.Title);
         Assert.Equal(AppStatus.Live, inoSnapshot.Status);
 
-        // 2. Import PhotoCraft and FilmCraft app bundles on the silo and verify snapshots.
-        var photoCraftApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/photocraft");
-        await photoCraftApp.Import(PhotoCraftApp.Bundle);
-        var photoSnapshot = await WaitUntilAsync(
-            async () => await photoCraftApp.Read(),
+        // 2. Import CreativeStudio, Marketplace, and Friends app bundles on the silo and verify snapshots.
+        var studioApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/creative-studio");
+        await studioApp.Import(CreativeStudioApp.Bundle);
+        var studioSnapshot = await WaitUntilAsync(
+            async () => await studioApp.Read(),
             snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
-        Assert.NotNull(photoSnapshot);
-        Assert.Equal("PhotoCraft", photoSnapshot.Manifest.Title);
-        Assert.Equal(AppStatus.Live, photoSnapshot.Status);
+        Assert.NotNull(studioSnapshot);
+        Assert.Equal("Creative Studio", studioSnapshot.Manifest.Title);
+        Assert.Equal(AppStatus.Live, studioSnapshot.Status);
 
-        var filmCraftApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/filmcraft");
-        await filmCraftApp.Import(FilmCraftApp.Bundle);
-        var filmSnapshot = await WaitUntilAsync(
-            async () => await filmCraftApp.Read(),
+        var marketplaceApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/marketplace");
+        await marketplaceApp.Import(MarketplaceApp.Bundle);
+        var marketplaceSnapshot = await WaitUntilAsync(
+            async () => await marketplaceApp.Read(),
             snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
-        Assert.NotNull(filmSnapshot);
-        Assert.Equal("FilmCraft", filmSnapshot.Manifest.Title);
-        Assert.Equal(AppStatus.Live, filmSnapshot.Status);
+        Assert.NotNull(marketplaceSnapshot);
+        Assert.Equal("Marketplace", marketplaceSnapshot.Manifest.Title);
+        Assert.Equal(AppStatus.Live, marketplaceSnapshot.Status);
+
+        var friendsApp = SiloNeurons.Get<IApp>(fixture.Services, $"{brain}/apps/friends");
+        await friendsApp.Import(FriendsApp.Bundle);
+        var friendsSnapshot = await WaitUntilAsync(
+            async () => await friendsApp.Read(),
+            snap => !string.IsNullOrWhiteSpace(snap?.Manifest?.Title));
+        Assert.NotNull(friendsSnapshot);
+        Assert.Equal("Friends", friendsSnapshot.Manifest.Title);
+        Assert.Equal(AppStatus.Live, friendsSnapshot.Status);
 
         // 3. Open Gallery and Creator via IApp on the silo and verify their app snapshots.
         foreach (var (appName, bundle) in new (string Name, AppBundle Bundle)[]
@@ -165,6 +176,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                 typeof(IMemory).Assembly,
                 typeof(AspireModule).Assembly,
                 typeof(IAspire).Assembly,
+                typeof(CreativeStudioModule).Assembly,
                 typeof(FlutterModule).Assembly,
                 typeof(IView).Assembly,
             }.Distinct().ToArray();
@@ -173,6 +185,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                 new BrainStorageRegistration(signalAssemblies),
                 services =>
                 {
+                    CreativeStudioModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                     AppsModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                     foreach (var d in services.Where(d => d.ImplementationType?.Name is "FeatureBootLifecycle").ToList())
                     {
@@ -199,6 +212,7 @@ public sealed class RestoredKernelAppsE2EFacts(RestoredKernelAppsE2EFacts.Kernel
                         typeof(AuthorityPlainNeurons),
                         typeof(AIModule),
                         typeof(AspireModule),
+                        typeof(CreativeStudioModule),
                         typeof(FlutterModule),
                     ],
                 },

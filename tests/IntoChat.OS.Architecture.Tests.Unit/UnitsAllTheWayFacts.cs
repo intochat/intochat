@@ -183,7 +183,7 @@ public sealed partial class UnitsAllTheWayFacts
     // shipped grants are per app; the files workspace hands a file to Ino).
     private static readonly string[] KeyReferenceFiles =
     [
-        "ShippedApps.cs", "SettingsApp.cs", "PhotoCraftApp.cs", "FilmCraftApp.cs", "CreatorApp.cs",
+        "ShippedApps.cs", "SettingsApp.cs", "CreatorApp.cs",
         "ArtCraftEngineRunner.cs",
         "ShippedGrants.cs", "FilesWorkspaceScreen.cs",
     ];
