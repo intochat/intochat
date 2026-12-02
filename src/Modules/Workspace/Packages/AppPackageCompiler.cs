@@ -732,8 +732,7 @@ internal sealed partial class AppPackageCompiler
     }
 
     private static bool DeclaresBehaviorEntryPoint(string source)
-        => source.Contains(nameof(IBehaviorScript), StringComparison.Ordinal)
-            && TypeDeclarationHeader().IsMatch(source);
+        => BehaviorEntryPointHeader().IsMatch(source);
 
     private static (List<string> Usings, List<string> Body, List<string> TrailingTypes) SplitTopLevelBehaviorSource(string source)
     {
@@ -1184,7 +1183,8 @@ internal sealed partial class AppPackageCompiler
                     il.Offset += 8;
                     break;
                 case OperandType.InlineSwitch:
-                    il.Offset += 4 * il.ReadInt32();
+                    var branchCount = il.ReadInt32();
+                    il.Offset += 4 * branchCount;
                     break;
                 case OperandType.InlineNone:
                     break;
@@ -1199,6 +1199,9 @@ internal sealed partial class AppPackageCompiler
 
     [GeneratedRegex(@"^\s*(?:(?:public|internal|private|protected|sealed|abstract|static|partial|readonly|file)\s+)*(?:record|class|struct|interface|enum)\s+", RegexOptions.CultureInvariant)]
     private static partial Regex TypeDeclarationHeader();
+
+    [GeneratedRegex(@"^\s*(?:(?:public|internal|private|protected|sealed|abstract|partial)\s+)*(?:class|record|struct)\s+[A-Za-z_][A-Za-z0-9_]*\s*:[^{;\r\n]*\bIBehaviorScript\b", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    private static partial Regex BehaviorEntryPointHeader();
 
     [GeneratedRegex(@"\b[Bb]rain\s*\.\s*Get\s*<\s*(?<type>[A-Za-z0-9_.]+)\s*>", RegexOptions.CultureInvariant)]
     private static partial Regex BrainGetPattern();

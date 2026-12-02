@@ -25,6 +25,14 @@ public static class InoArcSidebar
     public const string AddFriendKey = "ino:add-friend";
     public const string SaveBrainForFriendsKey = "ino:save-brain-for-friends";
     public const string FriendsSectionTitle = "Friends & Rooms";
+    public const string OpenSweBoardKey = "ino:swe-open-board";
+    public const string SweExperienceHubKey = "exp-swe";
+    public const string SweExperienceHubTitle = "Software Engineering";
+    public const string SweHubBoardKey = "ino:exp:swe:board";
+    public const string SweHubArchitectKey = "ino:exp:swe:architect";
+    public const string SweHubScrumMasterKey = "ino:exp:swe:scrum-master";
+    public const string SweHubDeveloperKey = "ino:exp:swe:developer";
+    public const string SweHubQaKey = "ino:exp:swe:qa";
 
     public static Node RenderSidebar(
         InoAppState s,
@@ -35,6 +43,8 @@ public static class InoArcSidebar
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(shelf);
+
+        var sweActive = IsSoftwareEngineeringActive(s, shelf);
 
         // A flush column (DESIGN.md Ino sidebar): icon actions on top, 32 px thread rows under UPPERCASE labels.
         var items = new List<Node>
@@ -57,10 +67,16 @@ public static class InoArcSidebar
 
         // 1. @Ino, pinned first: the one thread with the OS agent.
         items.Add(RenderInoRow(shelf, currentId));
+        if (sweActive)
+        {
+            items.Add(RenderInoSweStatusPill(s));
+            items.Add(RenderExperienceHubSection(shelf, currentId));
+        }
 
         // 2. Friends & rooms, newest first: always shown, so adding a friend is one tap away.
         var peopleAndRooms = shelf.Entries
-            .Where(static e => e.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom && string.IsNullOrWhiteSpace(e.Folder))
+            .Where(static e => !e.Archived && !IsPrReviewRoom(e)
+                && e.Kind is ThreadKind.DirectPerson or ThreadKind.SharedRoom && string.IsNullOrWhiteSpace(e.Folder))
             .OrderByDescending(static e => e.UpdatedAt)
             .ToArray();
         Node[] friends = peopleAndRooms.Length == 0
@@ -72,7 +88,8 @@ public static class InoArcSidebar
 
         // 3. Other pinned threads (agents and squads; people and rooms are listed above).
         var pinnedLoose = shelf.Pinned
-            .Where(static e => string.IsNullOrWhiteSpace(e.Folder) && e.Kind is not (ThreadKind.DirectPerson or ThreadKind.SharedRoom))
+            .Where(static e => !e.Archived && !IsPrReviewRoom(e)
+                && string.IsNullOrWhiteSpace(e.Folder) && e.Kind is not (ThreadKind.DirectPerson or ThreadKind.SharedRoom))
             .ToArray();
         if (pinnedLoose.Length > 0)
         {
@@ -81,12 +98,15 @@ public static class InoArcSidebar
 
         // 4. Squads & projects.
         var folderedEntries = shelf.Entries
-            .Where(static e => !string.IsNullOrWhiteSpace(e.Folder))
+            .Where(e => !e.Archived && !IsPrReviewRoom(e)
+                && !string.IsNullOrWhiteSpace(e.Folder)
+                && (!sweActive || !string.Equals(e.Folder, SweExperienceHubTitle, StringComparison.OrdinalIgnoreCase)))
             .GroupBy(static e => e.Folder!, StringComparer.Ordinal)
             .OrderBy(static g => g.Key, StringComparer.Ordinal)
             .ToArray();
         var unfolderedSquads = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.Squad && string.IsNullOrWhiteSpace(e.Folder) && !e.IsPinned)
+            .Where(static e => !e.Archived && !IsPrReviewRoom(e)
+                && e.Kind == ThreadKind.Squad && string.IsNullOrWhiteSpace(e.Folder) && !e.IsPinned)
             .ToArray();
         foreach (var group in folderedEntries)
         {
@@ -100,7 +120,8 @@ public static class InoArcSidebar
 
         // 5. Today.
         var today = shelf.Entries
-            .Where(static e => e.Kind == ThreadKind.DirectAssistant && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder)
+            .Where(static e => !e.Archived && !IsPrReviewRoom(e)
+                && e.Kind == ThreadKind.DirectAssistant && !e.IsPinned && string.IsNullOrWhiteSpace(e.Folder)
                 && !string.Equals(e.Id, "main", StringComparison.Ordinal))
             .ToArray();
         Node[] todayRows = today.Length == 0
@@ -111,16 +132,22 @@ public static class InoArcSidebar
             trailing: today.Any(static e => !e.IsFavourite) ? GhostButton("Clear").Small().Key(ClearTodayKey).Sends(new InoClearToday()).ToNode() : null,
             flat: true));
 
-        // 6. History.
-        var archivedCount = archived?.Total ?? 0;
+        // 6. History (including archived/merged #pr-*-review ceremony rooms).
+        var archivedPrRooms = shelf.Entries.Where(static e => e.Archived && IsPrReviewRoom(e)).ToArray();
+        var mergedArchived = (archived?.Entries ?? [])
+            .Concat(archivedPrRooms)
+            .GroupBy(static e => e.Id, StringComparer.Ordinal)
+            .Select(static g => g.First())
+            .ToArray();
+        var archivedCount = Math.Max(archived?.Total ?? 0, mergedArchived.Length);
         var history = new List<Node>
         {
             ThreadRow(HistoryToggleKey, "History", "archive", Sends(new InoToggleHistory()), active: s.HistoryOpen,
                 unread: 0, preview: archivedCount > 0 ? $"{archivedCount} archived" : null),
         };
-        if (s.HistoryOpen && archived is { Entries.Length: > 0 })
+        if (s.HistoryOpen && mergedArchived.Length > 0)
         {
-            foreach (var entry in archived.Entries.Take(12))
+            foreach (var entry in mergedArchived.Take(12))
             {
                 history.Add(SettingRow($"ino:archived:{entry.Id}", DisplayTitle(entry),
                     control: GhostButton("Restore", "rotate-ccw").Key($"ino:restore:{entry.Id}").Small().Sends(new InoRestoreThread(entry.Id))));
@@ -129,6 +156,151 @@ public static class InoArcSidebar
         items.Add(SettingsSection("history", "Earlier", [.. history], flat: true));
 
         return new Column([.. items]) { Gap = 2, Padding = 10 };
+    }
+
+    public static Node RenderExperienceHubSection(
+        ThreadShelf shelf,
+        string currentId,
+        bool expanded = true,
+        Command? toggleCommand = null)
+    {
+        ArgumentNullException.ThrowIfNull(shelf);
+
+        var activePrRooms = shelf.Entries
+            .Where(static e => !e.Archived && IsPrReviewRoom(e))
+            .OrderByDescending(static e => e.UpdatedAt)
+            .ToArray();
+
+        var rows = new List<Node>();
+        if (expanded)
+        {
+            rows.Add(GhostButton("Team Board", "layout-grid")
+                .Key(SweHubBoardKey)
+                .Small()
+                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("swe-board").Arg)
+                .ToNode());
+            rows.Add(RenderSweRoleItem(shelf, currentId, SweHubArchitectKey, "@architect", "compass", "swe-arch"));
+            rows.Add(RenderSweRoleItem(shelf, currentId, SweHubScrumMasterKey, "@scrum-master", "list-checks", "swe-board"));
+            rows.Add(RenderSweRoleItem(shelf, currentId, SweHubDeveloperKey, "@developer", "code-2", "swe-dev"));
+            rows.Add(RenderSweRoleItem(shelf, currentId, SweHubQaKey, "@qa", "shield-check", "swe-qa"));
+
+            foreach (var prRoom in activePrRooms)
+            {
+                rows.Add(RenderThreadRow(prRoom, currentId, "swe-pr"));
+            }
+        }
+
+        Node? trailing = toggleCommand is not null
+            ? IconButton(expanded ? "chevron-down" : "chevron-right", expanded ? "Collapse Software Engineering" : "Expand Software Engineering")
+                .Key("ino:exp:swe:toggle")
+                .Sends(toggleCommand)
+                .ToNode()
+            : Text($"{5 + activePrRooms.Length}").Muted().Tabular().ToNode();
+
+        return SettingsSection(SweExperienceHubKey, SweExperienceHubTitle, [.. rows], trailing: trailing, flat: true);
+    }
+
+    internal static bool IsSoftwareEngineeringActive(InoAppState s, ThreadShelf shelf)
+    {
+        if (shelf.Folders.Any(static f => string.Equals(f, SweExperienceHubTitle, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (shelf.Entries.Any(static e => !e.Archived
+            && (string.Equals(e.Folder, SweExperienceHubTitle, StringComparison.OrdinalIgnoreCase)
+                || IsSoftwareEngineeringEntry(e))))
+        {
+            return true;
+        }
+
+        if (s.GrantSummaries.Any(static g =>
+            g.Contains("software-engineering", StringComparison.OrdinalIgnoreCase)
+            || g.Contains("swe-board", StringComparison.OrdinalIgnoreCase)
+            || g.Contains("swe-arch", StringComparison.OrdinalIgnoreCase)
+            || g.Contains("swe-dev", StringComparison.OrdinalIgnoreCase)
+            || g.Contains("swe-qa", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return s.ActiveTasks.Any(static t =>
+            t.Title.Contains("swe", StringComparison.OrdinalIgnoreCase)
+            || t.Title.Contains("software engineering", StringComparison.OrdinalIgnoreCase)
+            || t.FlowId?.Contains("swe", StringComparison.OrdinalIgnoreCase) == true);
+    }
+
+    internal static bool IsPrReviewRoom(ThreadEntry entry)
+        => MatchesPrReviewName(entry.Id) || MatchesPrReviewName(entry.Title);
+
+    private static bool MatchesPrReviewName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var trimmed = value.Trim();
+        return (trimmed.StartsWith("#pr-", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("pr-", StringComparison.OrdinalIgnoreCase))
+            && trimmed.EndsWith("-review", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsSoftwareEngineeringEntry(ThreadEntry entry)
+        => IsPrReviewRoom(entry)
+            || entry.Id.StartsWith("swe-", StringComparison.OrdinalIgnoreCase)
+            || entry.Title.Contains("@architect", StringComparison.OrdinalIgnoreCase)
+            || entry.Title.Contains("@scrum-master", StringComparison.OrdinalIgnoreCase)
+            || entry.Title.Contains("@developer", StringComparison.OrdinalIgnoreCase)
+            || entry.Title.Contains("@qa", StringComparison.OrdinalIgnoreCase);
+
+    private static Node RenderInoSweStatusPill(InoAppState s)
+    {
+        var activeCount = s.ActiveTasks.Length;
+        var label = activeCount > 0 ? $"Engineering · {activeCount}" : "Engineering active";
+        return HStack(Space.Xs)[
+            StatusPill(activeCount > 0 ? StatusKind.Working : StatusKind.Done, label),
+            FlexSpacer(),
+            GhostButton("Open Board", "kanban")
+                .Key(OpenSweBoardKey)
+                .Small()
+                .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp("swe-board").Arg)
+                .ToNode()
+        ];
+    }
+
+    private static Node RenderSweRoleItem(
+        ThreadShelf shelf,
+        string currentId,
+        string itemKey,
+        string roleHandle,
+        string icon,
+        string appKey)
+    {
+        var bare = roleHandle.TrimStart('@');
+        var match = shelf.Entries.FirstOrDefault(e => !e.Archived
+            && (string.Equals(e.Title.Trim(), roleHandle, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.Title.Trim(), bare, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.Id, roleHandle, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(e.Id, $"swe-{bare}", StringComparison.OrdinalIgnoreCase)));
+        if (match is not null)
+        {
+            return ThreadRow(
+                itemKey,
+                roleHandle,
+                icon,
+                Sends(new InoSwitchConversation(match.Id)),
+                preview: match.Preview,
+                active: string.Equals(match.Id, currentId, StringComparison.Ordinal),
+                unread: match.UnreadCount,
+                pinned: match.IsPinned);
+        }
+
+        return GhostButton(roleHandle, icon)
+            .Key(itemKey)
+            .Small()
+            .WithIntent(IntentKind.OpenWindow, AppSignals.OpenApp(appKey).Arg)
+            .ToNode();
     }
     internal static bool IsGuestBrain(string? hostBrainId) => GuestSurface.IsGuestPrincipal(hostBrainId?.Trim());
 

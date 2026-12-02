@@ -4,17 +4,30 @@ namespace IntoChat.OS.Modules.Apps.Tests.Unit;
 // here changes on screen, so each is pinned.
 public sealed class ShippedPresentationFacts
 {
+    private static FeatureCatalog CreateCatalog()
+        => new(
+        [
+            typeof(AppsModule).Assembly,
+            typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly,
+            typeof(IntoChat.Markdraw.MarkdrawModule).Assembly,
+            typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly,
+            typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly,
+        ]);
+
     [Fact]
     public async Task EveryShippedAppShowsItsManifestTitleAndIcon()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Markdraw.MarkdrawModule).Assembly, typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly]);
+        var catalog = CreateCatalog();
         var manifests = await ShippedManifests.Of(catalog);
         (string App, string Title, string Icon)[] expected =
         [
             ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
             ("desktop", "Desktop", "layout-grid"), ("files", "Files", "folder"), ("friends", "Friends", "users"),
             ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
-            ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"), ("tasks", "Tasks", "tasks"),
+            ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"),
+            ("swe-arch", "SWE Architect", "compass"), ("swe-board", "SWE Scrum Board", "kanban"),
+            ("swe-dev", "SWE Developer Workbench", "code-2"), ("swe-qa", "SWE QA & Release", "shield-check"),
+            ("tasks", "Tasks", "tasks"),
         ];
         foreach (var (app, title, icon) in expected)
         {
@@ -29,7 +42,7 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public async Task OnlyCreatorAndGalleryWidenTheSidePanel()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Markdraw.MarkdrawModule).Assembly, typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly]);
+        var catalog = CreateCatalog();
         var widths = (await catalog.Bundles()).ToDictionary(entry => entry.Key.Name, entry => ShippedManifests.SideWidth(entry.Value.Manifest), StringComparer.Ordinal);
         Assert.Equal(340d, widths["creator"]);
         Assert.Equal(268d, widths["gallery"]);
@@ -39,7 +52,7 @@ public sealed class ShippedPresentationFacts
     [Fact]
     public async Task TheDockHoldsTheShellAppsInTheirOrderAndThreeAppsAreStudios()
     {
-        var catalog = new FeatureCatalog([typeof(AppsModule).Assembly, typeof(IntoChat.OS.Apps.Settings.SettingsApp).Assembly, typeof(IntoChat.Markdraw.MarkdrawModule).Assembly, typeof(IntoChat.CreativeStudio.CreativeStudioModule).Assembly]);
+        var catalog = CreateCatalog();
         var manifests = await ShippedManifests.Of(catalog);
         Assert.Equal(["ino", "files", "marketplace", "friends", "settings"], manifests.DockApps());
         Assert.Equal(["creative-studio", "data", "markdraw"], manifests.Studios().Select(studio => studio.App));

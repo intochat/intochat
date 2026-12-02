@@ -64,6 +64,7 @@
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
     <ProjectReference Include="../Components/CreativeStudio/IntoChat.CreativeStudio.csproj" />
     <ProjectReference Include="../Components/Markdraw/IntoChat.Markdraw.csproj" />
+    <ProjectReference Include="../Components/SoftwareEngineering/IntoChat.SoftwareEngineering.csproj" />
     <ProjectReference Include="../Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
     <ProjectReference Include="../Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" Condition="'$(IntoChatOSAot)' != 'true'" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />

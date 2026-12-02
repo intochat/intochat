@@ -83,11 +83,12 @@ public sealed class CloudCatalogIsolationFacts
         using var entered = Edge.Enter(caller);
         RuntimeHelpers.RunModuleConstructor(typeof(SettingsApp).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(CreativeStudioApp).Assembly.ManifestModule.ModuleHandle);
+        RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(AppsModule).Assembly.ManifestModule.ModuleHandle);
         RuntimeHelpers.RunModuleConstructor(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.ManifestModule.ModuleHandle);
 
         var sp = new ServiceCollection()
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly]))
+            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(SettingsApp).Assembly, typeof(CreativeStudioApp).Assembly, typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule).Assembly]))
             .AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())
             .BuildServiceProvider();
         await using var os = TestOS.Local(o => o.Services = sp);

@@ -28,6 +28,25 @@ internal static class ShippedGrants
         "data" => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain)]),
         ShippedApps.Ino => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain), $"apps.experiences/{brain}/*", "apps.marketplace/system/*"]),
         "markdraw" => Tuples(brain, app, [WorkspaceFiles(brain)]),
+        "swe-board" or "swe-arch" or "swe-dev" or "swe-qa" => Tuples(
+            brain,
+            app,
+            [
+                $"conversation/{brain}/*",
+                $"ai.memory/{brain}/*",
+                $"ai.llm/{brain}/*",
+                $"relate.graph/{brain}/*",
+                $"linear.team/{brain}/*",
+                $"linear.project/{brain}/*",
+                $"linear.issue/{brain}/*",
+                $"devbox/{brain}/*",
+                $"devbox.roslyn/{brain}/*",
+                $"devbox.aspire/{brain}/*",
+                $"control.canvas/{brain}/*",
+                $"control.codeDiff/{brain}/*",
+                $"control.kanban/{brain}/*",
+                WorkspaceFiles(brain),
+            ]),
         _ => [],
     };
 

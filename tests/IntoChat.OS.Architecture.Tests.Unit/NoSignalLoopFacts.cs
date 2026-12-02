@@ -32,7 +32,8 @@ public sealed partial class NoSignalLoopFacts
                 project => !project.Name.Contains(".Tests", StringComparison.Ordinal))
             .Select(path => (Key: Repository.ProjectKey(path), Text: File.ReadAllText(path)))
             .Where(file => !file.Key.Contains("/Experiences/", StringComparison.Ordinal)
-                && !file.Key.StartsWith("IntoChat.CreativeStudio/Scripts/", StringComparison.Ordinal));
+                && !file.Key.StartsWith("IntoChat.CreativeStudio/Scripts/", StringComparison.Ordinal)
+                && !file.Key.StartsWith("IntoChat.SoftwareEngineering/Scripts/", StringComparison.Ordinal));
 
     [Fact]
     public void NoSignalLoops()

@@ -35,6 +35,7 @@
   <Project Path="src/Components/Aspire/IntoChat.Aspire.csproj" />
   <Project Path="src/Components/CreativeStudio/IntoChat.CreativeStudio.csproj" />
   <Project Path="src/Components/Markdraw/IntoChat.Markdraw.csproj" />
+  <Project Path="src/Components/SoftwareEngineering/IntoChat.SoftwareEngineering.csproj" />
   <Project Path="src/IntoChat.DevBox.Agent/IntoChat.DevBox.Agent.csproj" />
   <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
   <Project Path="src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
