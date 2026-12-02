@@ -108,6 +108,9 @@
     <PackageVersion Include="NAudio" Version="3.3.0" />
     <PackageVersion Include="NLayer" Version="3.0.1" />
     <PackageVersion Include="MimeKit.Core" Version="5.0.0" />
+    <PackageVersion Include="Pulumi" Version="3.121.0" />
+    <PackageVersion Include="Pulumi.Automation" Version="3.121.0" />
+    <PackageVersion Include="Pulumi.AzureNative" Version="3.32.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageVersion Include="TngTech.ArchUnitNET.xUnitV3" Version="0.13.5" />

@@ -1,12 +1,10 @@
-using IntoChat.OS.Kernel.Install;
 using IntoChat.OS.Modules.Microsoft.Azure;
 
 namespace IntoChat.OS.Kernel;
 
 /// <summary>
-/// Local Aspire/Docker <see cref="IAzureArm"/> provisioning driver. Translates the same <see cref="InstallPlan"/>,
-/// <see cref="ManifestEnvironment"/> specifications used by Azure Cloud
-/// and <see cref="InMemoryCloud"/> into local Docker container specs, local endpoints, and resolved host environment variables.
+/// Local Aspire/Docker <see cref="IAzureArm"/> provisioning driver. Translates resource specifications
+/// into local Docker container specs, local endpoints, and resolved host environment variables.
 /// </summary>
 public sealed class AspireCloud(string localHost = "localhost", bool autoSeedVaultSecrets = true) : IAzureArm
 {
@@ -80,7 +78,7 @@ public sealed class AspireCloud(string localHost = "localhost", bool autoSeedVau
             endpoint = $"{localHost}:5000";
         }
 
-        var id = ResourceIds.For(subscription, spec);
+        var id = InMemoryCloud.ResourceIdFor(subscription, spec);
         var reference = new ResourceRef(id, spec.Kind, spec.Name, spec.ResourceGroup)
         {
             Endpoint = endpoint,

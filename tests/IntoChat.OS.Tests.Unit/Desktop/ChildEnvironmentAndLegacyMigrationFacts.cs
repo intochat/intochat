@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Kernel;
-using IntoChat.OS.Kernel.Install;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using System.Net;
@@ -15,12 +14,14 @@ namespace IntoChat.OS.Desktop.Tests.Unit;
 
 public sealed class ChildEnvironmentAndLegacyMigrationFacts
 {
+    private const string MasterKeyEnvAlias = "INTOCHATOS_MASTER_KEY";
+
     [Fact]
     public void ChildEnvironmentPolicy_ScrubsMasterKeyPresenceTokenAndSecretsFromProcessStartInfo()
     {
         var start = new ProcessStartInfo("dotnet");
         start.Environment[IntoChatOSNames.MasterKeyEnvironmentVariable] = "secret-master-key";
-        start.Environment[AzureInstaller.MasterKeyVariable] = "secret-azure-master-key";
+        start.Environment[MasterKeyEnvAlias] = "secret-azure-master-key";
         start.Environment[DesktopBootstrap.PresenceTokenEnvVar] = "secret-presence-token";
         start.Environment[PresenceProof.TokenHashEnvironmentVariable] = "deadbeef";
         start.Environment["APP_SECRET"] = "top-secret";
@@ -32,7 +33,7 @@ public sealed class ChildEnvironmentAndLegacyMigrationFacts
         ChildEnvironmentPolicy.Scrub(start);
 
         Assert.False(start.Environment.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
-        Assert.False(start.Environment.ContainsKey(AzureInstaller.MasterKeyVariable));
+        Assert.False(start.Environment.ContainsKey(MasterKeyEnvAlias));
         Assert.False(start.Environment.ContainsKey(DesktopBootstrap.PresenceTokenEnvVar));
         Assert.False(start.Environment.ContainsKey(PresenceProof.TokenHashEnvironmentVariable));
         Assert.False(start.Environment.ContainsKey("APP_SECRET"));

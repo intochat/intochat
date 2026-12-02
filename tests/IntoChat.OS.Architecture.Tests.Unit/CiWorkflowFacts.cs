@@ -136,7 +136,7 @@ public sealed partial class CiWorkflowFacts
     }
 
     [Fact]
-    public void ReleaseBuildsImagesOnceAndHasNoDeployJobs()
+    public void ReleaseBuildsImagesOnceWithParameterizedRegistryAndHasNoDeployDir()
     {
         var release = Workflow("release.yml");
 
@@ -144,13 +144,12 @@ public sealed partial class CiWorkflowFacts
         var package = Job(release, "package");
         Assert.Contains("check-runs", package, StringComparison.Ordinal);
 
-        // Builds images once with BuildKit GHA cache
+        // Builds images once with BuildKit GHA cache and parameterized registry (zero hardcoded personal ACR)
         Assert.Contains("type=gha", package, StringComparison.Ordinal);
-        Assert.Contains("acrintochattest.azurecr.io/os:", package, StringComparison.Ordinal);
-        Assert.Contains("acrintochattest.azurecr.io/sandbox:", package, StringComparison.Ordinal);
-        Assert.Contains("acrintochattest.azurecr.io/devslot:", package, StringComparison.Ordinal);
-        Assert.DoesNotContain("acrintochattest.azurecr.io/os-ui:", package, StringComparison.Ordinal);
-        Assert.DoesNotContain("acrintochattest.azurecr.io/os-sandbox:", package, StringComparison.Ordinal);
+        Assert.Contains("${{ steps.registry.outputs.server }}/os:", package, StringComparison.Ordinal);
+        Assert.Contains("${{ steps.registry.outputs.server }}/sandbox:", package, StringComparison.Ordinal);
+        Assert.Contains("${{ steps.registry.outputs.server }}/devslot:", package, StringComparison.Ordinal);
+        Assert.DoesNotContain("acrintochattest", release, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("release-manifest.json", package, StringComparison.Ordinal);
         Assert.Contains("\"sandboxImage\"", package, StringComparison.Ordinal);
         Assert.Contains("\"devSlotImage\"", package, StringComparison.Ordinal);
@@ -159,7 +158,7 @@ public sealed partial class CiWorkflowFacts
         Assert.Contains("IntoChat.OS.Sandbox/Dockerfile", package, StringComparison.Ordinal);
         Assert.Contains(".devcontainer/Dockerfile", package, StringComparison.Ordinal);
 
-        // Deploy jobs and deploy config live in the private cloud repository.
+        // Legacy YAML deploy directory and deploy-prod do not exist in OS release workflow.
         Assert.DoesNotContain("deploy-test", release, StringComparison.Ordinal);
         Assert.DoesNotContain("deploy-prod", release, StringComparison.Ordinal);
         Assert.DoesNotContain("deploy/", release, StringComparison.Ordinal);
@@ -192,10 +191,10 @@ public sealed partial class CiWorkflowFacts
         }
     }
 
-    // A published release rolls its image digests out to test by dispatching the cloud's release workflow, which owns
-    // the one Pulumi state of the test stack. Nothing here deploys, nothing names prod, and no token means a skip.
+    // Self-hostable rollout: when Azure OIDC and subscription/location vars are configured in test-rollout,
+    // release.yml runs aspire do validate + aspire do pulumi-up against the C# Pulumi stack; otherwise it skips cleanly.
     [Fact]
-    public void ReleaseRollsItsDigestsOutToTestThroughTheCloudDeployOnly()
+    public void ReleaseRollsItsDigestsOutViaSelfHostableAspirePulumiPipeline()
     {
         var release = Workflow("release.yml");
         var package = Job(release, "package");
@@ -204,19 +203,16 @@ public sealed partial class CiWorkflowFacts
         foreach (var output in new[] { "os_image", "sandbox_image", "devslot_image" })
         {
             Assert.Contains($"{output}: ${{{{ steps.manifest.outputs.{output} }}}}", package, StringComparison.Ordinal);
-            Assert.Contains($"-f {output}=", rollout, StringComparison.Ordinal);
+            Assert.Contains($"needs.package.outputs.{output}", rollout, StringComparison.Ordinal);
         }
         Assert.Equal(["package"], Needs(rollout));
         Assert.Contains("if: github.event_name == 'release'", rollout, StringComparison.Ordinal);
-        Assert.Contains("permissions: {}", rollout, StringComparison.Ordinal);
+        Assert.Contains("id-token: write", rollout, StringComparison.Ordinal);
         Assert.Contains("environment: test-rollout", rollout, StringComparison.Ordinal);
-        Assert.Contains("DEPLOY_ENV: test", rollout, StringComparison.Ordinal);
-        Assert.Contains("GH_TOKEN: ${{ secrets.CLOUD_DEPLOY_DISPATCH_TOKEN }}", rollout, StringComparison.Ordinal);
-        Assert.Contains("if [ -z \"${GH_TOKEN}\" ]; then", rollout, StringComparison.Ordinal);
-        Assert.Contains("gh workflow run release.yml --repo intochat/cloud --ref master", rollout, StringComparison.Ordinal);
-        Assert.Contains(@"@sha256:[0-9a-f]{64}$", rollout, StringComparison.Ordinal);
-        Assert.Empty(Uses(rollout));
-        foreach (var forbidden in new[] { "pulumi", "az ", "prod", "PACKAGE_TOKEN" })
+        Assert.Contains("DEPLOY_ENV: ${{ vars.DEPLOY_ENV || 'test' }}", rollout, StringComparison.Ordinal);
+        Assert.Contains("aspire do validate", rollout, StringComparison.Ordinal);
+        Assert.Contains("aspire do pulumi-up", rollout, StringComparison.Ordinal);
+        foreach (var forbidden in new[] { "acrintochattest", "intochat/cloud", "PACKAGE_TOKEN", "deploy/" })
         {
             Assert.DoesNotContain(forbidden, rollout, StringComparison.OrdinalIgnoreCase);
         }

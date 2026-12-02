@@ -105,14 +105,34 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: azure/login@v3
+      - name: Resolve container registry
+        id: registry
+        env:
+          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+          AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+        run: |
+          server="${AZURE_CONTAINER_REGISTRY}"
+          if [ -z "${server}" ] && [ -n "${AZURE_ACR_NAME}" ]; then
+            server="${AZURE_ACR_NAME}.azurecr.io"
+          fi
+          if [ -z "${server}" ]; then
+            owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+            server="ghcr.io/${owner}"
+          fi
+          echo "server=${server}" >> "$GITHUB_OUTPUT"
+          echo "acr_name=${AZURE_ACR_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Azure
+        if: steps.registry.outputs.acr_name != '' && secrets.AZURE_CLIENT_ID != ''
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Log in to Azure Container Registry (Test)
-        run: az acr login --name acrintochattest
+      - name: Log in to Azure Container Registry
+        if: steps.registry.outputs.acr_name != '' && secrets.AZURE_CLIENT_ID != ''
+        run: az acr login --name "${{ steps.registry.outputs.acr_name }}"
 
       - name: Publish IntoChat.OS.Kernel binary
         run: |
@@ -147,8 +167,8 @@ jobs:
           build-args: |
             GITHUB_ACTOR=${{ github.actor }}
           tags: |
-            acrintochattest.azurecr.io/os:${{ steps.version.outputs.version }}
-            acrintochattest.azurecr.io/os:latest
+            ${{ steps.registry.outputs.server }}/os:${{ steps.version.outputs.version }}
+            ${{ steps.registry.outputs.server }}/os:latest
           cache-from: type=gha,scope=os
           cache-to: type=gha,mode=max,scope=os
 
@@ -160,8 +180,8 @@ jobs:
           file: src/IntoChat.OS.Sandbox/Dockerfile
           push: true
           tags: |
-            acrintochattest.azurecr.io/sandbox:${{ steps.version.outputs.version }}
-            acrintochattest.azurecr.io/sandbox:latest
+            ${{ steps.registry.outputs.server }}/sandbox:${{ steps.version.outputs.version }}
+            ${{ steps.registry.outputs.server }}/sandbox:latest
           cache-from: type=gha,scope=sandbox
           cache-to: type=gha,mode=max,scope=sandbox
 
@@ -173,8 +193,8 @@ jobs:
           file: .devcontainer/Dockerfile
           push: true
           tags: |
-            acrintochattest.azurecr.io/devslot:${{ steps.version.outputs.version }}
-            acrintochattest.azurecr.io/devslot:latest
+            ${{ steps.registry.outputs.server }}/devslot:${{ steps.version.outputs.version }}
+            ${{ steps.registry.outputs.server }}/devslot:latest
           cache-from: type=gha,scope=devslot
           cache-to: type=gha,mode=max,scope=devslot
 
@@ -183,9 +203,10 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           COMMIT="${{ steps.version.outputs.commit }}"
-          OS_DIGEST="acrintochattest.azurecr.io/os@${{ steps.build-os.outputs.digest }}"
-          SANDBOX_DIGEST="acrintochattest.azurecr.io/sandbox@${{ steps.build-sandbox.outputs.digest }}"
-          DEVSLOT_DIGEST="acrintochattest.azurecr.io/devslot@${{ steps.build-devslot.outputs.digest }}"
+          REGISTRY="${{ steps.registry.outputs.server }}"
+          OS_DIGEST="${REGISTRY}/os@${{ steps.build-os.outputs.digest }}"
+          SANDBOX_DIGEST="${REGISTRY}/sandbox@${{ steps.build-sandbox.outputs.digest }}"
+          DEVSLOT_DIGEST="${REGISTRY}/devslot@${{ steps.build-devslot.outputs.digest }}"
           cat <<EOF > release-manifest.json
           {
             "version": "${VERSION}",
@@ -246,57 +267,79 @@ jobs:
           NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "artifacts/packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "${NUGET_KEY}"
 
-  # Rolls the release's OS, Sandbox and DevSlot image digests out to the test environment (test.intochat.io) only.
-  # The test stack is deployed by intochat/cloud (one Pulumi state for OS and Cloud), so this dispatches the cloud
-  # release workflow with this release's digests instead of deploying from here. A change to shared contracts still
-  # needs the cloud package bump. Needs CLOUD_DEPLOY_DISPATCH_TOKEN as a secret of the test-rollout environment
-  # (fine-grained, intochat/cloud only, Actions: read and write); without it the job skips with a notice.
+  # Validates and deploys the release's OS, Sandbox, and DevBox images via the C# Pulumi deployment stack
+  # (`IntoChat.OS.Deployment` + `aspire do validate` / `aspire do pulumi-up`) using declarative GitHub Environment
+  # variables and secrets. Skips cleanly if Azure OIDC / environment variables are not configured.
   rollout-test:
     name: rollout-test
     needs: [package]
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
-    # The dispatch token is an environment secret of test-rollout, which deploys from release tags (v*) only,
-    # so no other workflow or branch can read it.
     environment: test-rollout
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
     env:
-      DEPLOY_ENV: test
+      DEPLOY_ENV: ${{ vars.DEPLOY_ENV || 'test' }}
+      AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+      AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
+      AZURE_CONTAINER_REGISTRY: ${{ vars.AZURE_CONTAINER_REGISTRY }}
+      DEPLOYMENT_PREFIX: ${{ vars.DEPLOYMENT_PREFIX || 'intochat' }}
+      ENABLED_INTEGRATIONS: ${{ vars.ENABLED_INTEGRATIONS }}
+      COST_ALERT_EMAILS: ${{ vars.COST_ALERT_EMAILS }}
+      COST_MONTHLY_BUDGET: ${{ vars.COST_MONTHLY_BUDGET }}
+      OS_IMAGE: ${{ needs.package.outputs.os_image }}
+      SANDBOX_IMAGE: ${{ needs.package.outputs.sandbox_image }}
+      DEVBOX_IMAGE: ${{ needs.package.outputs.devslot_image }}
+      KV_MASTER_KEY: ${{ secrets.KV_MASTER_KEY }}
+      KV_SANDBOX_ENROLL_KEY: ${{ secrets.KV_SANDBOX_ENROLL_KEY }}
+      PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE || '' }}
     steps:
-      - name: Dispatch the cloud test deploy with this release's image digests
-        env:
-          GH_TOKEN: ${{ secrets.CLOUD_DEPLOY_DISPATCH_TOKEN }}
-          OS_VERSION: ${{ needs.package.outputs.version }}
-          OS_IMAGE: ${{ needs.package.outputs.os_image }}
-          SANDBOX_IMAGE: ${{ needs.package.outputs.sandbox_image }}
-          DEVSLOT_IMAGE: ${{ needs.package.outputs.devslot_image }}
+      - name: Check Azure deployment configuration
+        id: check
         run: |
-          if [ -z "${GH_TOKEN}" ]; then
-            echo "::notice title=rollout-test skipped::CLOUD_DEPLOY_DISPATCH_TOKEN is not set, so v${OS_VERSION} was not rolled out to test. Set it as a secret of the test-rollout environment (fine-grained token, repository intochat/cloud only, Actions: read and write) to enable it."
-            exit 0
+          if [ -z "${{ secrets.AZURE_CLIENT_ID }}" ] || [ -z "${AZURE_SUBSCRIPTION_ID}" ] || [ -z "${AZURE_LOCATION}" ]; then
+            echo "::notice title=rollout-test skipped::AZURE_CLIENT_ID, AZURE_SUBSCRIPTION_ID, or AZURE_LOCATION is not configured in the test-rollout environment."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           fi
-          [ "${DEPLOY_ENV}" = "test" ] || { echo "::error::rollout-test deploys to test only"; exit 1; }
-          for image in "${OS_IMAGE}" "${SANDBOX_IMAGE}" "${DEVSLOT_IMAGE}"; do
-            echo "${image}" | grep -Eq '^acrintochattest\.azurecr\.io/(os|sandbox|devslot)@sha256:[0-9a-f]{64}$' \
-              || { echo "::error::'${image}' is not an acrintochattest.azurecr.io digest reference"; exit 1; }
-          done
-          gh workflow run release.yml --repo intochat/cloud --ref master \
-            -f os_version="${OS_VERSION}" \
-            -f os_image="${OS_IMAGE}" \
-            -f sandbox_image="${SANDBOX_IMAGE}" \
-            -f devslot_image="${DEVSLOT_IMAGE}"
-          {
-            echo "### Test rollout dispatched"
-            echo ""
-            echo "intochat/cloud \`release\` deploys v${OS_VERSION} to test with:"
-            echo ""
-            echo "- OS: \`${OS_IMAGE}\`"
-            echo "- Sandbox: \`${SANDBOX_IMAGE}\`"
-            echo "- DevSlot: \`${DEVSLOT_IMAGE}\`"
-            echo ""
-            echo "Follow it at https://github.com/intochat/cloud/actions/workflows/release.yml"
-          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.enabled == 'true'
+
+      - uses: actions/setup-dotnet@v6
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+
+      - uses: azure/login@v3
+        if: steps.check.outputs.enabled == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: pulumi/actions@v6
+        if: steps.check.outputs.enabled == 'true'
+
+      - name: Install Aspire CLI
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          curl -sSL https://aspire.dev/install.sh | bash
+          echo "$HOME/.aspire/bin" >> "$GITHUB_PATH"
+
+      - name: Validate deployment preflight
+        if: steps.check.outputs.enabled == 'true'
+        run: aspire do validate
+
+      - name: Deploy C# Pulumi stack
+        if: steps.check.outputs.enabled == 'true'
+        run: aspire do pulumi-up
 
   # The Windows desktop bundle, setup installer, and MSIX package. It runs beside the Linux image and the deploys and none of them wait for it:
   # a packaging failure leaves the release without its Windows assets and leaves the deploys alone.

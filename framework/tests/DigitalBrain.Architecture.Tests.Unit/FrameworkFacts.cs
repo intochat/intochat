@@ -177,8 +177,8 @@ public sealed class NuGetConfigFacts
 // CORE-02: the retired nouns do not come back.
 public sealed partial class VocabularyWordFacts
 {
-    // Connector stays: it is the third type kind beside neuron and signal.
-    [GeneratedRegex(@"\b(ITopologyProfile|LocalProfile|LocalCloudProfile|CloudProfile|Provides|Connectors?)\b", RegexOptions.IgnoreCase)]
+    // Connector stays: it is the third type kind beside neuron and signal; ARM resource IDs carry /providers/Microsoft.*.
+    [GeneratedRegex(@"\b(ITopologyProfile|LocalProfile|LocalCloudProfile|CloudProfile|Provides|Connectors?)\b|/providers/Microsoft\.", RegexOptions.IgnoreCase)]
     private static partial Regex Allowed();
 
     [GeneratedRegex(@"\b(connectors?|providers?|presets?|profiles?)\b", RegexOptions.IgnoreCase)]

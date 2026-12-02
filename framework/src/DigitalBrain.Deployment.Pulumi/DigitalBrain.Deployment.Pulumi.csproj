@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <RootNamespace>DigitalBrain.Deployment.Pulumi</RootNamespace>
+    <PackageId>DigitalBrain.Deployment.Pulumi</PackageId>
+    <Description>Typed Pulumi Azure Native resource factories, deterministic naming, Key Vault secret protection, preflight validation, and Aspire pipeline extensions.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting" />
+    <PackageReference Include="Pulumi" />
+    <PackageReference Include="Pulumi.Automation" />
+    <PackageReference Include="Pulumi.AzureNative" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DigitalBrain.Deployment.Pulumi.Tests.Unit" />
+  </ItemGroup>
+</Project>

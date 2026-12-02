@@ -81,20 +81,4 @@
   <ItemGroup>
     <Protobuf Include="Platform/neurons.proto" GrpcServices="Both" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="../../deploy/templates/stack.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.stack.yaml" Link="Install/Assets/templates/stack.yaml" />
-    <EmbeddedResource Include="../../deploy/templates/stack-config.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.stack-config.yaml" Link="Install/Assets/templates/stack-config.yaml" />
-    <EmbeddedResource Include="../../deploy/command-stop.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.command-stop.yaml" Link="Install/Assets/command-stop.yaml" />
-    <EmbeddedResource Include="../../deploy/command-start.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.command-start.yaml" Link="Install/Assets/command-start.yaml" />
-    <EmbeddedResource Include="../../deploy/policies/deny-aca-session-pools.json" LogicalName="IntoChat.OS.Kernel.Install.Assets.policies.deny-aca-session-pools.json" Link="Install/Assets/policies/deny-aca-session-pools.json" />
-    <EmbeddedResource Include="../../deploy/policies/deny-aca-dedicated-and-runaway-scale.json" LogicalName="IntoChat.OS.Kernel.Install.Assets.policies.deny-aca-dedicated-and-runaway-scale.json" Link="Install/Assets/policies/deny-aca-dedicated-and-runaway-scale.json" />
-    <EmbeddedResource Include="../../deploy/policies/deny-expensive-compute-and-db-skus.json" LogicalName="IntoChat.OS.Kernel.Install.Assets.policies.deny-expensive-compute-and-db-skus.json" Link="Install/Assets/policies/deny-expensive-compute-and-db-skus.json" />
-    <EmbeddedResource Include="../../deploy/runbooks/Stop-IntoChatCostBreaker.ps1" LogicalName="IntoChat.OS.Kernel.Install.Assets.runbooks.Stop-IntoChatCostBreaker.ps1" Link="Install/Assets/runbooks/Stop-IntoChatCostBreaker.ps1" />
-    <EmbeddedResource Include="../../deploy/templates/foundation.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.foundation.yaml" Link="Install/Assets/templates/foundation.yaml" />
-    <EmbeddedResource Include="../../deploy/templates/container-app.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.container-app.yaml" Link="Install/Assets/templates/container-app.yaml" />
-    <EmbeddedResource Include="../../deploy/templates/devslot-job.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.devslot-job.yaml" Link="Install/Assets/templates/devslot-job.yaml" />
-    <EmbeddedResource Include="../../deploy/templates/policy.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.policy.yaml" Link="Install/Assets/templates/policy.yaml" />
-    <EmbeddedResource Include="../../deploy/templates/budget-kill-switch.yaml" LogicalName="IntoChat.OS.Kernel.Install.Assets.templates.budget-kill-switch.yaml" Link="Install/Assets/templates/budget-kill-switch.yaml" />
-    <EmbeddedResource Include="../../scripts/az-retry.sh" LogicalName="IntoChat.OS.Kernel.Install.Assets.az-retry.sh" Link="Install/Assets/az-retry.sh" />
-  </ItemGroup>
 </Project>
