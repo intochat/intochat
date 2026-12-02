@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
@@ -16,10 +17,11 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Sandbox;
 
 /// <summary>
-/// <see cref="ISandboxBrain"/> implementation backed by DigitalBrain <see cref="NeuronProxy"/> and a single
-/// <see cref="IInvocationSink"/> mediating sandbox capability calls through the kernel edge gateway.
+/// <see cref="ISandboxBrain"/> and <see cref="IBrain"/> implementation backed by DigitalBrain <see cref="NeuronProxy"/>
+/// and a single <see cref="IInvocationSink"/> mediating sandbox capability calls and signal streams through the
+/// kernel edge gateway.
 /// </summary>
-public sealed class IntoChatClient : ISandboxBrain
+public sealed class IntoChatClient : ISandboxBrain, IBrain
 {
     internal const string DefaultSlotKey = "slot.default";
     internal static readonly JsonSerializerOptions JsonOptions = JsonSerializerOptions.Web;
@@ -30,6 +32,9 @@ public sealed class IntoChatClient : ISandboxBrain
     private readonly ILogger? _logger;
     private readonly BrainId _neuronBrainId;
     private readonly SandboxInvocationSink _sink;
+    private readonly Lock _signalLock = new();
+    private readonly List<SignalSubscription> _subscriptions = [];
+    private long _nextSignalSequence;
 
     public IntoChatClient(
         string brainId,
@@ -59,6 +64,7 @@ public sealed class IntoChatClient : ISandboxBrain
     }
 
     public string BrainId { get; }
+    public BrainId Id => _neuronBrainId;
     public string AppKey { get; }
     public IBrainNotifications Notifications { get; }
     public IAi Ai { get; }
@@ -72,10 +78,34 @@ public sealed class IntoChatClient : ISandboxBrain
 
     [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user apps with full reflection.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
+    public T Get<T>() where T : class
+    {
+        var contractType = typeof(T);
+        EnsureInterfaceContract(contractType);
+        var defaultKey = ResolveDefaultNeuronKey(contractType);
+        var neuronType = ResolveNeuronType(contractType);
+        return NeuronProxy.Create<T>(new NeuronId(_neuronBrainId, neuronType, defaultKey), _sink);
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user apps with full reflection.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
     public TContract Get<TContract>(string key) where TContract : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        if (NeuronId.TryParse(key.Trim(), out var parsed) && parsed.Brain == _neuronBrainId)
+        {
+            return NeuronProxy.Create<TContract>(parsed, _sink);
+        }
+
         return (TContract)Slot(typeof(TContract), key);
+    }
+
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user apps with full reflection.")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
+    public T Get<T>(NeuronId id) where T : class
+    {
+        EnsureInterfaceContract(typeof(T));
+        return NeuronProxy.Create<T>(id, _sink);
     }
 
     public TContract Slot<TContract>(string? slot = null) where TContract : class
@@ -102,13 +132,149 @@ public sealed class IntoChatClient : ISandboxBrain
     {
         ArgumentNullException.ThrowIfNull(signal);
 
-        var signalName = typeof(TSignal).GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias
-            ?? typeof(TSignal).Name;
-        var payloadJson = JsonSerializer.Serialize(signal, typeof(TSignal), JsonOptions);
+        var signalName = SignalAliasOf(typeof(TSignal));
+        var payloadJson = JsonSerializer.Serialize(signal, typeof(TSignal), RuntimeProtocol.OptionsFor(typeof(TSignal)));
         var requestBody = new SandboxSignalRequest(signalName, payloadJson);
 
         using var response = await SendKernelPostAsync("/edge/sandbox/signals", requestBody, SandboxWireJsonContext.Default.SandboxSignalRequest, cancellationToken).ConfigureAwait(false);
         await EnsureSuccessAsync(response, "/edge/sandbox/signals", cancellationToken, _logger).ConfigureAwait(false);
+    }
+
+    async ValueTask IBrain.Publish<TSignal>(TSignal signal, CancellationToken ct)
+        => await PublishAsync(signal, ct).ConfigureAwait(false);
+
+    IAsyncEnumerable<BrainEvent<TSignal>> IBrain.On<TSignal>(string? from, CancellationToken ct)
+        => StreamTypedSignalsAsync<TSignal>(from, ct);
+
+    IAsyncEnumerable<BrainEvent<Signal>> IBrain.On(Type[] signalTypes, string? from, CancellationToken ct)
+        => StreamSignalsAsync(signalTypes, from, ct);
+
+    internal void EnqueueSignalEvent(
+        string signalAlias,
+        string? payloadJson,
+        long sequence = 0,
+        NeuronId? publisher = null,
+        DateTimeOffset? timestamp = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(signalAlias);
+        var resolvedSequence = sequence > 0 ? sequence : Interlocked.Increment(ref _nextSignalSequence);
+        var resolvedPublisher = publisher ?? new NeuronId(_neuronBrainId, "brain", "main");
+        var resolvedTimestamp = timestamp ?? DateTimeOffset.UtcNow;
+        var entry = new QueuedSignalEvent(signalAlias, payloadJson ?? "{}", resolvedSequence, resolvedPublisher, resolvedTimestamp);
+
+        List<SignalSubscription> targets;
+        lock (_signalLock)
+        {
+            targets = [.. _subscriptions];
+        }
+
+        foreach (var subscription in targets)
+        {
+            if (subscription.Matches(entry))
+            {
+                subscription.Writer.TryWrite(entry);
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<BrainEvent<TSignal>> StreamTypedSignalsAsync<TSignal>(
+        string? from,
+        [EnumeratorCancellation] CancellationToken ct)
+        where TSignal : Signal
+    {
+        await foreach (var ev in StreamSignalsAsync([typeof(TSignal)], from, ct).ConfigureAwait(false))
+        {
+            if (ev.Signal is TSignal typed)
+            {
+                yield return new BrainEvent<TSignal>(ev.Sequence, ev.Publisher, ev.TraceId, ev.Timestamp, typed);
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<BrainEvent<Signal>> StreamSignalsAsync(
+        Type[] signalTypes,
+        string? from,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(signalTypes);
+        var typesByAlias = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+        foreach (var type in signalTypes)
+        {
+            if (type is not null && typeof(Signal).IsAssignableFrom(type))
+            {
+                typesByAlias[SignalAliasOf(type)] = type;
+            }
+        }
+
+        var channel = Channel.CreateUnbounded<QueuedSignalEvent>(new UnboundedChannelOptions
+        {
+            SingleReader = true,
+            SingleWriter = false,
+        });
+        var subscription = new SignalSubscription(typesByAlias, from, channel.Writer);
+        lock (_signalLock)
+        {
+            _subscriptions.Add(subscription);
+        }
+
+        try
+        {
+            await foreach (var entry in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
+            {
+                if (!typesByAlias.TryGetValue(entry.Alias, out var signalType))
+                {
+                    continue;
+                }
+
+                var bytes = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(entry.PayloadJson) ? "{}" : entry.PayloadJson);
+                if (RuntimeProtocol.Deserialize(bytes, signalType) is Signal decoded)
+                {
+                    yield return new BrainEvent<Signal>(
+                        entry.Sequence,
+                        entry.Publisher,
+                        string.Empty,
+                        entry.Timestamp,
+                        decoded);
+                }
+            }
+        }
+        finally
+        {
+            lock (_signalLock)
+            {
+                _subscriptions.Remove(subscription);
+            }
+
+            channel.Writer.TryComplete();
+        }
+    }
+
+    private static string SignalAliasOf(Type signalType)
+        => signalType.GetCustomAttribute<SignalAttribute>(inherit: false)?.Alias ?? signalType.Name;
+
+    private static void EnsureInterfaceContract(Type contractType)
+    {
+        if (!contractType.IsInterface)
+        {
+            throw new ArgumentException($"Contract '{contractType.FullName}' must be an interface.", nameof(contractType));
+        }
+    }
+
+    private static string ResolveDefaultNeuronKey(Type contractType)
+    {
+        var attr = contractType.GetCustomAttribute<DefaultNeuronKeyAttribute>(inherit: false)?.Key;
+        if (!string.IsNullOrWhiteSpace(attr))
+        {
+            return attr.Trim();
+        }
+
+        var field = contractType.GetField("DefaultKey", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
+        if (field?.IsLiteral == true && field.GetRawConstantValue() is string literal && !string.IsNullOrWhiteSpace(literal))
+        {
+            return literal.Trim();
+        }
+
+        return "default";
     }
 
     public async Task LogAsync(string message, CancellationToken cancellationToken = default)
@@ -155,12 +321,32 @@ public sealed class IntoChatClient : ISandboxBrain
         TPayload payload,
         JsonTypeInfo<TPayload> payloadType,
         CancellationToken cancellationToken)
+        => SendKernelPostAsync(
+            relativePath,
+            payload,
+            payloadType,
+            HttpCompletionOption.ResponseContentRead,
+            acceptMediaType: null,
+            cancellationToken);
+
+    private Task<HttpResponseMessage> SendKernelPostAsync<TPayload>(
+        string relativePath,
+        TPayload payload,
+        JsonTypeInfo<TPayload> payloadType,
+        HttpCompletionOption completionOption,
+        string? acceptMediaType,
+        CancellationToken cancellationToken)
     {
         var endpoint = new Uri(_kernelBaseUri.ToString().TrimEnd('/') + relativePath, UriKind.Absolute);
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(JsonSerializer.Serialize(payload, payloadType), Encoding.UTF8, "application/json"),
         };
+
+        if (!string.IsNullOrWhiteSpace(acceptMediaType))
+        {
+            request.Headers.Accept.TryParseAdd(acceptMediaType);
+        }
 
         if (!string.IsNullOrEmpty(_appToken))
         {
@@ -170,7 +356,7 @@ public sealed class IntoChatClient : ISandboxBrain
         request.Headers.TryAddWithoutValidation("X-Brain-Id", BrainId);
         request.Headers.TryAddWithoutValidation("X-App-Key", AppKey);
 
-        return _httpClient.SendAsync(request, cancellationToken);
+        return _httpClient.SendAsync(request, completionOption, cancellationToken);
     }
 
     private static async Task EnsureSuccessAsync(
@@ -293,11 +479,154 @@ public sealed class IntoChatClient : ISandboxBrain
             RuntimeInvocation call,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
-            await Task.CompletedTask.ConfigureAwait(false);
-            throw new NotSupportedException("Streaming neuron calls are not supported over the sandbox edge.");
-#pragma warning disable CS0162
-            yield break;
-#pragma warning restore CS0162
+            ArgumentNullException.ThrowIfNull(call);
+            var slot = string.Equals(target.Key, DefaultSlotKey, StringComparison.Ordinal) ? null : target.Key;
+            var argsJson = JsonSerializer.Serialize(call.Arguments, JsonOptions);
+            var payload = new SandboxInvokeRequest(call.Contract, call.Method, slot, argsJson);
+
+            using var response = await client.SendKernelPostAsync(
+                "/edge/sandbox/invoke",
+                payload,
+                SandboxWireJsonContext.Default.SandboxInvokeRequest,
+                HttpCompletionOption.ResponseHeadersRead,
+                "application/x-ndjson",
+                cancellationToken).ConfigureAwait(false);
+            await EnsureSuccessAsync(response, "/edge/sandbox/invoke", cancellationToken, client._logger).ConfigureAwait(false);
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (string.Equals(mediaType, "application/x-ndjson", StringComparison.OrdinalIgnoreCase))
+            {
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    if (line is null)
+                    {
+                        break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(line))
+                    {
+                        continue;
+                    }
+
+                    using var itemDoc = JsonDocument.Parse(line);
+                    if (itemDoc.RootElement.ValueKind == JsonValueKind.Object
+                        && itemDoc.RootElement.TryGetProperty("error", out var streamError)
+                        && streamError.ValueKind == JsonValueKind.String
+                        && itemDoc.RootElement.EnumerateObject().Count() == 1)
+                    {
+                        throw new InvalidOperationException(streamError.GetString());
+                    }
+
+                    yield return itemDoc.RootElement.Clone();
+                }
+
+                yield break;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                yield break;
+            }
+
+            JsonElement? parsed = null;
+            using (var doc = JsonDocument.Parse(body))
+            {
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    if (doc.RootElement.TryGetProperty("error", out var errorElement)
+                        && errorElement.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(errorElement.GetString()))
+                    {
+                        throw new InvalidOperationException(errorElement.GetString());
+                    }
+
+                    if (doc.RootElement.TryGetProperty("resultJson", out var resultJsonElement))
+                    {
+                        var resultJson = resultJsonElement.ValueKind == JsonValueKind.String
+                            ? resultJsonElement.GetString()
+                            : resultJsonElement.ValueKind == JsonValueKind.Null
+                                ? null
+                                : resultJsonElement.GetRawText();
+
+                        if (!string.IsNullOrWhiteSpace(resultJson))
+                        {
+                            using var resultDoc = JsonDocument.Parse(resultJson);
+                            parsed = resultDoc.RootElement.Clone();
+                        }
+                    }
+                }
+                else
+                {
+                    parsed = doc.RootElement.Clone();
+                }
+            }
+
+            if (parsed is { } element)
+            {
+                if (element.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        yield return item.Clone();
+                    }
+                }
+                else
+                {
+                    yield return element;
+                }
+            }
+        }
+    }
+
+    private sealed record QueuedSignalEvent(
+        string Alias,
+        string PayloadJson,
+        long Sequence,
+        NeuronId Publisher,
+        DateTimeOffset Timestamp);
+
+    private sealed class SignalSubscription(
+        Dictionary<string, Type> aliases,
+        string? from,
+        ChannelWriter<QueuedSignalEvent> writer)
+    {
+        public ChannelWriter<QueuedSignalEvent> Writer => writer;
+
+        public bool Matches(QueuedSignalEvent entry)
+        {
+            if (!aliases.ContainsKey(entry.Alias))
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(from))
+            {
+                return true;
+            }
+
+            var publisher = entry.Publisher;
+            if (string.Equals(publisher.ToString(), from, StringComparison.Ordinal)
+                || string.Equals(publisher.Key, from, StringComparison.Ordinal)
+                || string.Equals(publisher.Type, from, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            var slash = from.IndexOf('/');
+            if (slash > 0)
+            {
+                var left = from.AsSpan(0, slash);
+                var right = from.AsSpan(slash + 1);
+                return right.Equals(publisher.Key, StringComparison.Ordinal)
+                    && (left.Equals(publisher.Brain.Value, StringComparison.Ordinal)
+                        || left.Equals(publisher.Type, StringComparison.Ordinal));
+            }
+
+            return false;
         }
     }
 

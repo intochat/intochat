@@ -1,9 +1,10 @@
-using IntoChat.OS.Modules.Apps.Flows;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Identity.Local.Machine;
+using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Apps.Flows;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 
@@ -353,4 +354,55 @@ internal sealed class PcResourceSynapseHandler(
         => string.IsNullOrWhiteSpace(result.ExecutedByMachineId) ? result with { ExecutedByMachineId = thisMachine.Value } : result;
 
     protected override PcResourceResponse StampChunk(PcResourceResponse chunk) => StampResult(chunk);
+}
+
+// DevBox workspace / Roslyn / Aspire execution on a Paired PC, refused fail-closed unless AllowConnectedEngineering is enabled.
+internal sealed class DevBoxSynapseHandler(
+    ILocalDevBoxExecutor localDevBoxExecutor,
+    DeviceCapabilityReporter capabilities,
+    MachineId thisMachine,
+    ILogger logger,
+    TimeProvider clock)
+    : RemoteSynapseHandler<DevBoxAgentRequest, DevBoxAgentResponse, DevBoxAgentResponse>(logger, clock)
+{
+    public override string Capability => DevBoxTunnelProtocol.RemoteSynapseCapability;
+
+    protected override JsonTypeInfo<DevBoxAgentRequest> RequestJson => DevBoxWireJson.Default.DevBoxAgentRequest;
+
+    protected override JsonTypeInfo<DevBoxAgentResponse> ResultJson => DevBoxWireJson.Default.DevBoxAgentResponse;
+
+    protected override JsonTypeInfo<DevBoxAgentResponse> ChunkJson => DevBoxWireJson.Default.DevBoxAgentResponse;
+
+    protected override string JobId(DevBoxAgentRequest request) => request.JobId;
+
+    protected override string? Refusal(DevBoxAgentRequest request)
+        => capabilities.EffectiveAllowConnectedEngineering()
+            ? null
+            : "consent-disabled: AllowConnectedEngineering is disabled on this PC.";
+
+    protected override TimeSpan? Budget(DevBoxAgentRequest request)
+        => TimeSpan.FromSeconds(Math.Clamp(request.TimeoutSeconds, 15, 900));
+
+    protected override string TimeoutMessage(DevBoxAgentRequest request)
+        => $"Local DevBox operation '{request.Operation}' exceeded {Math.Clamp(request.TimeoutSeconds, 15, 900)}s execution cap.";
+
+    protected override Task<DevBoxAgentResponse> RunAsync(DevBoxAgentRequest request, CancellationToken ct)
+        => localDevBoxExecutor.ExecuteAsync(request, ct);
+
+    protected override DevBoxAgentResponse Failure(DevBoxAgentRequest request, string error)
+        => new(Ok: false, Error: error, ExecutedByMachineId: thisMachine.Value);
+
+    protected override DevBoxAgentResponse Terminal(DevBoxAgentResponse result, string? error)
+        => string.IsNullOrWhiteSpace(error) ? result : result with { Ok = false, Error = error };
+
+    protected override bool IsDone(DevBoxAgentResponse chunk) => true;
+
+    protected override DevBoxAgentResponse? ResultOf(DevBoxAgentResponse chunk) => chunk;
+
+    protected override string? ErrorOf(DevBoxAgentResponse chunk) => chunk.Error;
+
+    protected override DevBoxAgentResponse StampResult(DevBoxAgentResponse result)
+        => string.IsNullOrWhiteSpace(result.ExecutedByMachineId) ? result with { ExecutedByMachineId = thisMachine.Value } : result;
+
+    protected override DevBoxAgentResponse StampChunk(DevBoxAgentResponse chunk) => StampResult(chunk);
 }

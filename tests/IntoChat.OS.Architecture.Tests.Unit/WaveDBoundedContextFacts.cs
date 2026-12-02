@@ -72,6 +72,7 @@ public sealed class WaveDBoundedContextFacts
         Assert.Contains(typeof(AIModule), moduleTypes);
         Assert.Contains(typeof(DevicesModule), moduleTypes);
         Assert.Contains(typeof(AppsModule), moduleTypes);
+        Assert.Contains(typeof(IntoChat.OS.Modules.Workspace.DevBox.DevBoxModule), moduleTypes);
         Assert.Contains(typeof(DiagnosticsModule), moduleTypes);
         Assert.Contains(typeof(FlutterModule), moduleTypes);
         Assert.Contains(typeof(UiModule), moduleTypes);
@@ -80,6 +81,7 @@ public sealed class WaveDBoundedContextFacts
         Assert.Equal("IntoChat.OS.Modules.AI", typeof(AIModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.AI", typeof(DevicesModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(AppsModule).Assembly.GetName().Name);
+        Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(IntoChat.OS.Modules.Workspace.DevBox.DevBoxModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(DiagnosticsModule).Assembly.GetName().Name);
         Assert.Equal("IntoChat.OS.Modules.Workspace", typeof(FlutterModule).Assembly.GetName().Name);
 

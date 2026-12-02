@@ -63,20 +63,10 @@ public sealed class AspireModule : DigitalBrain.Modules.Module
 
         services.TryAddSingleton<Candidates.CandidateWorkspace>();
         services.TryAddSingleton<Candidates.CandidateProcesses>();
-        services.TryAddSingleton<Candidates.IAcaJobTokenProvider, Candidates.DefaultAzureAcaJobTokenProvider>();
         services.TryAddSingleton<Deployment.IClusterHost, Deployment.AspireCliClusterHost>();
 
-        // The one location this installation boots candidates on: a local slot (dev slot or process) or an ACA job. The
-        // durable candidates boot on it and, as an IWorkspaceSandbox, an engineering run's live-verify does too.
-        var modeValue = configuration.GetSection(ModuleConfiguration.ModuleOptionsSection(ManifestName))[nameof(AspireOptions.CandidateHostMode)];
-        if (RuntimeMode(modeValue) == CandidateHostMode.AcaJob)
-        {
-            services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.AcaJobCandidateSandbox>();
-        }
-        else
-        {
-            services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.LocalSlotCandidateSandbox>();
-        }
+        // Local candidate host: leased dev slot or headless process, which is also the IWorkspaceSandbox an engineering run's live-verify boots through.
+        services.TryAddSingleton<Candidates.CandidateSandbox, Candidates.LocalSlotCandidateSandbox>();
 
         services.AddBuiltIn<IWorkspaceSandbox, Candidates.CandidateSandbox>(static sp => sp.GetRequiredService<Candidates.CandidateSandbox>());
         // The Aspire app (Screens/AspireApp) ships with this component.

@@ -6,6 +6,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.UI;
 using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Views;
 using IntoChat.OS.Sandbox.Wire;
@@ -19,7 +20,7 @@ namespace IntoChat.OS.Kernel.Sandbox;
 // local-slot IWorkspaceSandbox for scripts: the dedicated cloud sandbox Container App (SandboxOptions.Url) or the
 // environment-scrubbed local IntoChat.OS.Sandbox --unit-host child process when SandboxOptions.EnableLocalSandbox is on.
 // A consented Paired PC is asked first, by PairedPcWorkspaceAdapter.
-internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IAsyncDisposable
+internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSandboxExecutor, IBehaviorSandboxExecutor, IAsyncDisposable
 {
     private readonly IOptions<SandboxOptions> _options;
     private readonly AppTokenService _tokens;
@@ -85,6 +86,65 @@ internal sealed class HttpSandboxRuntimeBridge : ISandboxRuntimeBridge, ILocalSa
         string contractsDirectory,
         bool? isWindows = null)
         => UnitHostTransport.ResolveLaunchCommand(assemblyPath, contractsDirectory, isWindows);
+
+    public bool IsRemoteConfigured => !string.IsNullOrWhiteSpace(_options.Value.Url);
+
+    public Task<SandboxDeploymentResult> DeployBehaviorAsync(
+        BrainId brainId,
+        string scriptId,
+        string sha256,
+        byte[] assemblyBytes,
+        string[] scopedContracts,
+        string[] subscribedSignals,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId.Value);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
+        ArgumentNullException.ThrowIfNull(assemblyBytes);
+
+        var appKey = $"script.{scriptId}";
+        var settingsJson = JsonSerializer.Serialize(
+            new BehaviorDeploySettings(subscribedSignals ?? []),
+            SandboxEdgeJsonContext.Default.BehaviorDeploySettings);
+
+        var package = new AppPackage(
+            Key: appKey,
+            Version: "1.0.0",
+            Title: scriptId,
+            Summary: string.Empty,
+            Icon: string.Empty,
+            Category: "Behavior",
+            Author: "kernel",
+            SourceFiles: [],
+            DefaultSettingsJson: settingsJson,
+            Digest: sha256,
+            Needs: new AppPackageNeeds([], subscribedSignals ?? [], [], []));
+
+        return DeployScopedPackageAsync(
+            brainId,
+            package,
+            assemblyBytes,
+            stateJson: null,
+            settingsJson: settingsJson,
+            scopedContracts ?? [],
+            cancellationToken);
+    }
+
+    public Task<SandboxDispatchResult> DispatchBehaviorSignalAsync(
+        string brainId,
+        string scriptId,
+        string signalAlias,
+        string payloadJson,
+        CancellationToken cancellationToken = default)
+        => DispatchSignalAsync(brainId, $"script.{scriptId}", signalAlias, payloadJson, cancellationToken);
+
+    public Task UnloadBehaviorAsync(
+        string brainId,
+        string scriptId,
+        CancellationToken cancellationToken = default)
+        => UnloadAsync(brainId, $"script.{scriptId}", cancellationToken);
+
+    internal sealed record BehaviorDeploySettings(string[] Signals);
 
     public Task<SandboxDeploymentResult> DeployPackageAsync(
         string brainId,

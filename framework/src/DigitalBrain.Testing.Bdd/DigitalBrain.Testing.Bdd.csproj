@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <RootNamespace>DigitalBrain.Testing.Bdd</RootNamespace>
+    <PackageId>DigitalBrain.Testing.Bdd</PackageId>
+    <Description>Reqnroll BDD bindings, scenario context, and in-memory Gherkin runner for DigitalBrain TestOS.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DigitalBrain/DigitalBrain.csproj" />
+    <ProjectReference Include="../DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Reqnroll" />
+  </ItemGroup>
+</Project>

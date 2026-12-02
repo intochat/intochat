@@ -1,4 +1,3 @@
-<?xml version="1.0" encoding="utf-8"?>
 <Solution>
   <Folder Name="/framework/examples/">
     <Project Path="framework/examples/Calculator.Tests.Integration/Calculator.Tests.Integration.csproj" />
@@ -13,6 +12,7 @@
     <Project Path="framework/src/DigitalBrain.Runtime.Orleans.Azure/DigitalBrain.Runtime.Orleans.Azure.csproj" />
     <Project Path="framework/src/DigitalBrain.Runtime.Orleans/DigitalBrain.Runtime.Orleans.csproj" />
     <Project Path="framework/src/DigitalBrain.Simulation/DigitalBrain.Simulation.csproj" />
+    <Project Path="framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <Project Path="framework/src/DigitalBrain.Testing.Silo/DigitalBrain.Testing.Silo.csproj" />
     <Project Path="framework/src/DigitalBrain.Testing/DigitalBrain.Testing.csproj" />
     <Project Path="framework/src/DigitalBrain/DigitalBrain.csproj" />
@@ -31,6 +31,7 @@
     <Project Path="framework/tests/DigitalBrain.Tests.Unit/DigitalBrain.Tests.Unit.csproj" />
   </Folder>
   <Project Path="src/Components/Aspire/IntoChat.Aspire.csproj" />
+  <Project Path="src/IntoChat.DevBox.Agent/IntoChat.DevBox.Agent.csproj" />
   <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
   <Project Path="src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
   <Project Path="src/IntoChat.OS.Cli/IntoChat.OS.Cli.csproj" />
@@ -42,8 +43,8 @@
   <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
   <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
   <Project Path="src/IntoChat.OS/IntoChat.OS.csproj" />
-  <Project Path="src/Modules/AI/Generators/IntoChat.OS.Modules.AI.Generators.csproj" />
   <Project Path="src/Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
+  <Project Path="src/Modules/AI/Generators/IntoChat.OS.Modules.AI.Generators.csproj" />
   <Project Path="src/Modules/AI/IntoChat.OS.Modules.AI.csproj" />
   <Project Path="src/Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
   <Project Path="src/Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
@@ -56,6 +57,7 @@
   <Project Path="src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
   <Project Path="src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
   <Project Path="tests/IntoChat.OS.Architecture.Tests.Unit/IntoChat.OS.Architecture.Tests.Unit.csproj" />
+  <Project Path="tests/IntoChat.OS.Bdd.Tests.Unit/IntoChat.OS.Bdd.Tests.Unit.csproj" />
   <Project Path="tests/IntoChat.OS.Tests.Browser/IntoChat.OS.Tests.Browser.csproj" />
   <Project Path="tests/IntoChat.OS.Tests.E2E/IntoChat.OS.Tests.E2E.csproj" />
   <Project Path="tests/IntoChat.OS.Tests.Integration/IntoChat.OS.Tests.Integration.csproj" />

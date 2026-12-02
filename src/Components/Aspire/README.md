@@ -1,6 +1,6 @@
 # IntoChat.Aspire
 
-The Aspire component: telemetry of the running app (`IAspire`), candidate builds (`ICandidate`, `ICandidates`), deployment rolls (`IDeployment`) and the one location candidates boot on per `CandidateHostMode` (`LocalSlotCandidateSandbox`: a leased dev slot or a process; `AcaJobCandidateSandbox`), which is also the `IWorkspaceSandbox` an engineering run's live-verify boots through.
+The Aspire component: telemetry of the running app (`IAspire`), candidate builds (`ICandidate`, `ICandidates`), deployment rolls (`IDeployment`) and the location candidates boot on (`LocalSlotCandidateSandbox`: a leased dev slot or a process), which is also the `IWorkspaceSandbox` an engineering run's live-verify boots through.
 
 Parts: contracts in `Contracts/` (assembly `IntoChat.Aspire.Contracts`, package `IntoChat.OS.Components.Aspire.Contracts`); neurons in `Neurons/` (assembly `IntoChat.Aspire`, package `IntoChat.OS.Components.Aspire`); the screen in `Screens/`; AppHost hosting in `Hosting/`, compiled only into the AppHost.
 
@@ -32,6 +32,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 | --- | --- |
 | `CandidateModel` | no |
 
-Contracts: assembly `IntoChat.Aspire` (`IAcaJobTokenProvider`, `IAspireFeed`, `IAspire`, `ICandidate`, `ICandidates`, `IDeployment`).
+Contracts: assembly `IntoChat.Aspire` (`IAspireFeed`, `IAspire`, `ICandidate`, `ICandidates`, `IDeployment`).
 Hosting: runs in process.
 <!-- END GENERATED -->

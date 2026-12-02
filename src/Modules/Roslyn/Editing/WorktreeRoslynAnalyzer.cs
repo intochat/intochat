@@ -171,33 +171,32 @@ internal sealed class WorktreeRoslynAnalyzer : IWorktreeRoslyn
             return diagnostics;
         }
 
-        // When external NuGet / multi-project references exist on disk, run exact C# syntax + duplicate-member checks
-        // without false-positive missing-assembly CS0246 errors (full MSBuild runs in the build gate).
-        foreach (var (rel, tree) in trees)
+        // When external NuGet / multi-project references exist on disk, run full semantic compilation using
+        // project.assets.json + shared framework references so semantic errors are never missed.
+        var semanticService = new DevBoxRoslynService();
+        var semanticDiagnostics = await semanticService.DiagnosticsAsync(
+            normalizedRoot,
+            relativePath: null,
+            projectName: null,
+            limit: MaxDiagnostics,
+            ct).ConfigureAwait(false);
+
+        foreach (var entry in semanticDiagnostics)
         {
-            if (!targetRelSet.Contains(rel))
+            if (targetRelSet.Count > 0 && !targetRelSet.Contains(entry.RelativePath))
             {
                 continue;
             }
 
-            foreach (var diag in tree.GetDiagnostics(ct))
+            diagnostics.Add(new WorktreeDiagnostic(
+                entry.Id,
+                entry.Severity,
+                entry.Message,
+                entry.RelativePath,
+                entry.Line));
+            if (diagnostics.Count >= MaxDiagnostics)
             {
-                if (diag.Severity < DiagnosticSeverity.Warning)
-                {
-                    continue;
-                }
-
-                var line = diag.Location.GetLineSpan().StartLinePosition.Line + 1;
-                diagnostics.Add(new WorktreeDiagnostic(
-                    diag.Id,
-                    diag.Severity.ToString(),
-                    diag.GetMessage(System.Globalization.CultureInfo.InvariantCulture),
-                    rel,
-                    line));
-                if (diagnostics.Count >= MaxDiagnostics)
-                {
-                    return diagnostics;
-                }
+                return diagnostics;
             }
         }
 

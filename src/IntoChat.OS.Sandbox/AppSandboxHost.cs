@@ -110,7 +110,7 @@ public sealed partial class AppSandboxHost
                 loaded.Title,
                 loaded.Summary,
                 [.. loaded.Commands.Values.Select(c => new SandboxCommandDescriptor(c.Name, c.Description))],
-                [.. loaded.SignalHandlers.Keys.Concat(loaded.SynapseSignals.Keys).Distinct(StringComparer.OrdinalIgnoreCase)],
+                [.. loaded.SignalHandlers.Keys.Concat(loaded.SynapseSignals.Keys).Concat(loaded.BehaviorSignals).Distinct(StringComparer.OrdinalIgnoreCase)],
                 [.. loaded.ScheduleHandlers.Keys.Concat(loaded.SynapseSchedules.Keys).Distinct(StringComparer.OrdinalIgnoreCase)],
                 initialViewJson,
                 initialStateJson);
@@ -151,6 +151,19 @@ public sealed partial class AppSandboxHost
                         break;
 
                     case "signal":
+                        if (loaded.IsBehaviorScript)
+                        {
+                            if (string.IsNullOrWhiteSpace(request.Name))
+                            {
+                                handled = false;
+                                break;
+                            }
+
+                            handled = true;
+                            loaded.BehaviorClient?.EnqueueSignalEvent(request.Name, request.PayloadJson);
+                            break;
+                        }
+
                         if (loaded.IsSynapseUnit)
                         {
                             if (string.IsNullOrWhiteSpace(request.Name)
@@ -289,7 +302,19 @@ public sealed partial class AppSandboxHost
     {
         if (!TryDiscoverAppType(assembly, request.AppKey, out var discovered))
         {
-            return CreateLoadedSynapseUnit(request, assembly, loadContext);
+            var catalog = SynapseCatalog.Scan(assembly);
+            if (catalog.Synapses.Count > 0)
+            {
+                return CreateLoadedSynapseUnit(request, loadContext, catalog);
+            }
+
+            if (TryDiscoverBehaviorScriptType(assembly, out var behaviorType, out var runMethod))
+            {
+                return CreateLoadedBehaviorScript(request, loadContext, behaviorType, runMethod);
+            }
+
+            throw new InvalidOperationException(
+                $"Assembly '{assembly.GetName().Name}' contains no [App] type inheriting BrainApp<TState, TSettings>, no [Synapse] methods, and no IBehaviorScript entry point.");
         }
 
         var (appType, appAttribute, brainAppBaseType) = discovered;
@@ -381,14 +406,11 @@ public sealed partial class AppSandboxHost
             synapseSchedules: new Dictionary<string, List<SynapseDescriptor>>(StringComparer.OrdinalIgnoreCase));
     }
 
-    private LoadedApp CreateLoadedSynapseUnit(DeployAppRequest request, Assembly assembly, AppLoadContext loadContext)
+    private LoadedApp CreateLoadedSynapseUnit(
+        DeployAppRequest request,
+        AppLoadContext loadContext,
+        SynapseCatalog catalog)
     {
-        var catalog = SynapseCatalog.Scan(assembly);
-        if (catalog.Synapses.Count == 0)
-        {
-            throw new InvalidOperationException(
-                $"Assembly '{assembly.GetName().Name}' contains no [App] type inheriting BrainApp<TState, TSettings> and no [Synapse] methods.");
-        }
 
         var stateType = catalog.States.Values.FirstOrDefault()
             ?? catalog.Synapses[0].State;
@@ -558,16 +580,19 @@ public sealed partial class AppSandboxHost
             needsRebind = true;
         }
 
-        if (loaded.IsSynapseUnit)
+        if (loaded.IsBehaviorScript || loaded.IsSynapseUnit)
         {
-            if (!string.IsNullOrWhiteSpace(request.StateJson))
+            if (loaded.IsSynapseUnit)
             {
-                loaded.SynapseState = DeserializeOrCreate(request.StateJson, loaded.StateType);
-            }
+                if (!string.IsNullOrWhiteSpace(request.StateJson))
+                {
+                    loaded.SynapseState = DeserializeOrCreate(request.StateJson, loaded.StateType);
+                }
 
-            if (!string.IsNullOrWhiteSpace(request.SettingsJson))
-            {
-                loaded.SlotBindings = ParseSlotBindings(request.SettingsJson);
+                if (!string.IsNullOrWhiteSpace(request.SettingsJson))
+                {
+                    loaded.SlotBindings = ParseSlotBindings(request.SettingsJson);
+                }
             }
 
             return;
@@ -588,4 +613,136 @@ public sealed partial class AppSandboxHost
         }
     }
 
+    private LoadedApp CreateLoadedBehaviorScript(
+        DeployAppRequest request,
+        AppLoadContext loadContext,
+        Type behaviorType,
+        MethodInfo runMethod)
+    {
+        var instance = Activator.CreateInstance(behaviorType)
+            ?? throw new InvalidOperationException($"Could not instantiate behavior script type '{behaviorType.FullName}'.");
+        var kernelUri = ResolveKernelUri(request.KernelUrl, _defaultKernelUri);
+        var appToken = request.AppToken ?? string.Empty;
+        var client = new IntoChatClient(request.BrainId, request.AppKey, kernelUri, appToken, _httpClient, _logger);
+        var subscribedSignals = ParseBehaviorSignals(request.SettingsJson);
+        var cts = new CancellationTokenSource();
+
+        var loopTask = Task.Run(async () =>
+        {
+            try
+            {
+                var raw = runMethod.Invoke(instance, [client, cts.Token]);
+                if (raw is Task task)
+                {
+                    await task.WaitAsync(cts.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested)
+            {
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is OperationCanceledException && cts.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                var unwrapped = ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
+                _logger.LogWarning(unwrapped, "Sandboxed behavior script {BrainId}/{AppKey} faulted.", request.BrainId, request.AppKey);
+            }
+        });
+
+        return new LoadedApp(
+            loadContext,
+            instance,
+            typeof(object),
+            typeof(Dictionary<string, string>),
+            bindMethod: null,
+            renderMethod: null,
+            stateProperty: null,
+            settingsProperty: null,
+            request.BrainId,
+            request.AppKey,
+            title: request.AppKey,
+            summary: string.Empty,
+            kernelUri,
+            appToken,
+            signalHandlers: new Dictionary<string, List<MethodInfo>>(StringComparer.OrdinalIgnoreCase),
+            scheduleHandlers: new Dictionary<string, List<MethodInfo>>(StringComparer.OrdinalIgnoreCase),
+            commands: new Dictionary<string, CommandEntry>(StringComparer.OrdinalIgnoreCase),
+            isSynapseUnit: false,
+            synapseState: null,
+            slotBindings: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            synapseSignals: new Dictionary<string, List<SynapseDescriptor>>(StringComparer.OrdinalIgnoreCase),
+            synapseSchedules: new Dictionary<string, List<SynapseDescriptor>>(StringComparer.OrdinalIgnoreCase),
+            isBehaviorScript: true,
+            behaviorClient: client,
+            behaviorCts: cts,
+            behaviorTask: loopTask,
+            behaviorSignals: subscribedSignals);
+    }
+
+    private bool TryDiscoverBehaviorScriptType(Assembly assembly, out Type behaviorType, out MethodInfo runMethod)
+    {
+        Type[] types;
+        try
+        {
+            types = assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            types = [.. ex.Types.Where(static t => t is not null).Cast<Type>()];
+        }
+
+        foreach (var type in types)
+        {
+            if (type is not { IsClass: true, IsAbstract: false })
+            {
+                continue;
+            }
+
+            var implementsMarker = type.GetInterfaces().Any(static i =>
+                string.Equals(i.FullName, "IntoChat.OS.Modules.Apps.Scripts.IBehaviorScript", StringComparison.Ordinal));
+            var candidateMethod = type.GetMethod(
+                "RunAsync",
+                BindingFlags.Instance | BindingFlags.Public,
+                binder: null,
+                [typeof(IBrain), typeof(CancellationToken)],
+                modifiers: null);
+            if (candidateMethod is not null
+                && typeof(Task).IsAssignableFrom(candidateMethod.ReturnType)
+                && (implementsMarker || candidateMethod.DeclaringType == type))
+            {
+                behaviorType = type;
+                runMethod = candidateMethod;
+                return true;
+            }
+        }
+
+        behaviorType = null!;
+        runMethod = null!;
+        return false;
+    }
+
+    private static string[] ParseBehaviorSignals(string? settingsJson)
+    {
+        using var doc = TryParseJson(settingsJson);
+        if (doc is null || doc.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        if (TryGetPropertyCaseInsensitive(doc.RootElement, "signals", out var signalsElement)
+            && signalsElement.ValueKind == JsonValueKind.Array)
+        {
+            return
+            [
+                .. signalsElement.EnumerateArray()
+                    .Where(static e => e.ValueKind == JsonValueKind.String)
+                    .Select(static e => e.GetString()!)
+                    .Where(static s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase),
+            ];
+        }
+
+        return [];
+    }
 }

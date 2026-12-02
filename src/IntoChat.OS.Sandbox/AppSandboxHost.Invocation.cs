@@ -7,6 +7,7 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.Sdk;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
 
@@ -376,8 +377,13 @@ public sealed partial class AppSandboxHost
         return JsonSerializer.Serialize(normalized, DigitalBrain.Invocation.RuntimeProtocol.OptionsFor(typeof(View)));
     }
 
-    private static string SerializeState(LoadedApp loaded)
+    private static string? SerializeState(LoadedApp loaded)
     {
+        if (loaded.IsBehaviorScript)
+        {
+            return null;
+        }
+
         var state = loaded.IsSynapseUnit
             ? loaded.SynapseState
             : loaded.StateProperty?.GetValue(loaded.Instance);
@@ -447,8 +453,37 @@ public sealed partial class AppSandboxHost
         return bindings;
     }
 
-    private static async Task UnloadInstanceAsync(LoadedApp loaded, CancellationToken cancellationToken)
+    private async Task UnloadInstanceAsync(LoadedApp loaded, CancellationToken cancellationToken)
     {
+        if (loaded.IsBehaviorScript && loaded.BehaviorCts is not null)
+        {
+            try
+            {
+                await loaded.BehaviorCts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException error)
+            {
+                _logger.LogDebug(error, "Behavior script cancellation source already disposed for {BrainId}/{AppKey}.", loaded.BrainId, loaded.AppKey);
+            }
+
+            if (loaded.BehaviorTask is { } behaviorTask)
+            {
+                try
+                {
+                    await behaviorTask.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (TimeoutException error)
+                {
+                    _logger.LogWarning(error, "Sandboxed behavior script {BrainId}/{AppKey} did not drain cleanly before unload.", loaded.BrainId, loaded.AppKey);
+                }
+            }
+
+            loaded.BehaviorCts.Dispose();
+        }
+
         await loaded.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -507,7 +542,12 @@ public sealed partial class AppSandboxHost
         object? synapseState,
         Dictionary<string, string> slotBindings,
         Dictionary<string, List<SynapseDescriptor>> synapseSignals,
-        Dictionary<string, List<SynapseDescriptor>> synapseSchedules)
+        Dictionary<string, List<SynapseDescriptor>> synapseSchedules,
+        bool isBehaviorScript = false,
+        IntoChatClient? behaviorClient = null,
+        CancellationTokenSource? behaviorCts = null,
+        Task? behaviorTask = null,
+        string[]? behaviorSignals = null)
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public AppLoadContext LoadContext { get; } = loadContext;
@@ -532,5 +572,10 @@ public sealed partial class AppSandboxHost
         public Dictionary<string, string> SlotBindings { get; set; } = slotBindings;
         public Dictionary<string, List<SynapseDescriptor>> SynapseSignals { get; } = synapseSignals;
         public Dictionary<string, List<SynapseDescriptor>> SynapseSchedules { get; } = synapseSchedules;
+        public bool IsBehaviorScript { get; } = isBehaviorScript;
+        public IntoChatClient? BehaviorClient { get; } = behaviorClient;
+        public CancellationTokenSource? BehaviorCts { get; } = behaviorCts;
+        public Task? BehaviorTask { get; } = behaviorTask;
+        public string[] BehaviorSignals { get; } = behaviorSignals ?? [];
     }
 }

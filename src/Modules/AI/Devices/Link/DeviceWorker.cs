@@ -3,6 +3,7 @@ using DigitalBrain.Access;
 using DigitalBrain.Identity.Local.Machine;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
+using IntoChat.OS.Modules.Apps.DevBox;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -56,7 +57,8 @@ internal sealed class DeviceWorker : BackgroundService
         ILocalPcResourceExecutor? localResourceExecutor = null,
         Func<double>? jitterProvider = null,
         IClientEngineeringConsent? engineeringConsent = null,
-        ILocalEngineeringExecutor? localEngineeringExecutor = null)
+        ILocalEngineeringExecutor? localEngineeringExecutor = null,
+        ILocalDevBoxExecutor? localDevBoxExecutor = null)
     {
         _cloud = cloud;
         _credentials = credentials;
@@ -96,6 +98,11 @@ internal sealed class DeviceWorker : BackgroundService
         if (localEngineeringExecutor is not null)
         {
             handlers.Add(new EngineeringSynapseHandler(localEngineeringExecutor, _capabilities, thisMachine, logger, _clock));
+        }
+
+        if (localDevBoxExecutor is not null)
+        {
+            handlers.Add(new DevBoxSynapseHandler(localDevBoxExecutor, _capabilities, thisMachine, logger, _clock));
         }
 
         _tunnel = new RemoteSynapseWorker(cloud, handlers, logger);

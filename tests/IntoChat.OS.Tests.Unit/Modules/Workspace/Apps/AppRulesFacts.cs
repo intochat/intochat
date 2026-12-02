@@ -30,9 +30,11 @@ public sealed class AppRulesFacts
     {
         var rules = typeof(AppNeuron).Assembly.GetTypes().Where(t => t.IsAssignableTo(typeof(Rule)) && !t.IsAbstract).ToArray();
         var names = rules.Select(t => CreateDefault(t).Name).ToArray();
-        Assert.All(names, n => Assert.StartsWith("apps.", n, StringComparison.Ordinal));
+        Assert.All(names, n => Assert.True(
+            n.StartsWith("apps.", StringComparison.Ordinal) || n.StartsWith("devbox.", StringComparison.Ordinal),
+            $"Unexpected rule prefix: {n}"));
         Assert.Equal(names.Length, names.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(20, rules.Length);
+        Assert.Equal(23, rules.Length);
     }
 
     [Fact]

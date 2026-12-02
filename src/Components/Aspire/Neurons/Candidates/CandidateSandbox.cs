@@ -13,8 +13,8 @@ namespace IntoChat.Aspire.Candidates;
 internal sealed record PreparedCandidate(string Sha, string Worktree);
 internal sealed record RunningCandidate(string Sha, CandidateEndpoints Endpoints, string Container);
 
-// One location candidates boot on, as an IWorkspaceSandbox: LocalSlotCandidateSandbox (a dev slot, or a process) or
-// AcaJobCandidateSandbox. A durable candidate (CandidateNeuron) and an engineering run's live-verify (Verify) boot through
+// One location candidates boot on, as an IWorkspaceSandbox: LocalSlotCandidateSandbox (a dev slot, or a process).
+// A durable candidate (CandidateNeuron) and an engineering run's live-verify (Verify) boot through
 // the same Boot: the candidate's gate, then the location's Publish, Run and WaitHealthy. The git and dotnet steps that
 // are the same for every location are CandidateWorkspace's.
 internal abstract class CandidateSandbox(CandidateWorkspace? workspace, IClusterHost? cluster, ILogger? logger) : IWorkspaceSandbox

@@ -27,6 +27,7 @@ public sealed partial class FrameworkBoundaryFacts
         "DigitalBrain.Simulation",
         "DigitalBrain.Templates",
         "DigitalBrain.Testing",
+        "DigitalBrain.Testing.Bdd",
         "DigitalBrain.Testing.Silo",
     ];
 
