@@ -48,6 +48,50 @@ public interface ILLM
 
 public static class LlmExtensions
 {
+    public static ILLM For(this ILLM llm, ModelRole role)
+    {
+        ArgumentNullException.ThrowIfNull(llm);
+        return new ScopedLlm(llm, new ModelSelection(Model: role.ToString().ToLowerInvariant()));
+    }
+
+    public static ILLM For(this ILLM llm, ModelCard model)
+    {
+        ArgumentNullException.ThrowIfNull(llm);
+        ArgumentNullException.ThrowIfNull(model);
+        return new ScopedLlm(llm, new ModelSelection(Model: model.Id.Value));
+    }
+
+    private sealed class ScopedLlm(ILLM inner, ModelSelection defaultSelection) : ILLM
+    {
+        public Task<ModelDescriptor> Describe(ModelSelection? selection = null)
+            => inner.Describe(selection ?? defaultSelection);
+
+        public Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default)
+            => inner.Generate(request.Model is null ? request with { Model = defaultSelection } : request, cancellationToken);
+
+        public IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, CancellationToken cancellationToken = default)
+            => inner.GenerateStreaming(request.Model is null ? request with { Model = defaultSelection } : request, cancellationToken);
+
+        public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
+            => inner.Ask(prompt, systemPrompt, model ?? defaultSelection, cancellationToken);
+
+        public IAsyncEnumerable<string> StreamAsync(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
+            => inner.StreamAsync(prompt, systemPrompt, model ?? defaultSelection, cancellationToken);
+
+        public IAsyncEnumerable<string> StreamTurn(
+            string prompt,
+            string? systemPrompt = null,
+            string[]? toolContracts = null,
+            string? conversationKey = null,
+            ModelSelection? model = null,
+            bool includeOpenAppOperations = false,
+            CancellationToken cancellationToken = default)
+            => inner.StreamTurn(prompt, systemPrompt, toolContracts, conversationKey, model ?? defaultSelection, includeOpenAppOperations, cancellationToken);
+
+        public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
+            => inner.ClassifyJson(prompt, jsonSchema, systemPrompt, model ?? defaultSelection, cancellationToken);
+    }
+
     public static Task<T> ClassifyAsync<T>(
         this ILLM llm,
         string prompt,

@@ -4,9 +4,11 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Secrets;
+using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
 using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Contracts.Infra;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
@@ -69,6 +71,21 @@ public sealed class OsTwinSteps
         await MountBehaviorScriptAsync("ino/ino-router", InoBehaviorScripts.ReadSource(InoBehaviorScripts.RouterScript), "ino").ConfigureAwait(false);
         await MountBehaviorScriptAsync("ino/ino-reply", InoBehaviorScripts.ReadSource(InoBehaviorScripts.ReplyScript), "ino").ConfigureAwait(false);
         await MountBehaviorScriptAsync("ino/memory-consolidator", InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryConsolidatorScript), "ino").ConfigureAwait(false);
+        await MountBehaviorScriptAsync("ino/ino-infra", InoBehaviorScripts.ReadSource(InoBehaviorScripts.InfraScript), "ino").ConfigureAwait(false);
+    }
+
+    [Given(@"Docker is available on this machine")]
+    public void GivenDockerIsAvailableOnThisMachine()
+    {
+        EnsureOsTwinsInitialized();
+        _context.Os.Services.GetRequiredService<FakeInfraState>().DockerAvailable = true;
+    }
+
+    [Given(@"Docker is not available on this machine")]
+    public void GivenDockerIsNotAvailableOnThisMachine()
+    {
+        EnsureOsTwinsInitialized();
+        _context.Os.Services.GetRequiredService<FakeInfraState>().DockerAvailable = false;
     }
 
     [Given(@"the GitHub issue pre-review behavior is active")]
@@ -430,6 +447,7 @@ public sealed class OsTwinSteps
             os.Register(typeof(AppsModule).Assembly);
             os.Register(typeof(AIModule).Assembly);
             os.Register(typeof(GitHubModule).Assembly);
+            os.Register(typeof(OsTwinSteps).Assembly);
             var scope = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
             _context.TrackDisposable(scope);
         });
@@ -509,6 +527,7 @@ public sealed class OsTwinSteps
         services.AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance);
         services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<FakeInfraState>();
 
         var fakeSet = new FakeSet().GitHub();
         fakeSet.Apply(services);

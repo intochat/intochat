@@ -24,7 +24,7 @@ builder.AddIntoChatOS("Modules")
         .Web(w => w.MicrosoftLearn().Brave().SearXng()))
     // Switch any backing to ResourceBacking.LocalContainer to provision local Docker containers on boot, or ExplicitStart for 1-click dashboard start.
     .WithInfrastructure(infra => infra
-        .Postgres(ResourceBacking.Off)
+        .Postgres(ResourceBacking.ExplicitStart)
         .ClickHouse(ResourceBacking.Off)
         .Playwright(ResourceBacking.Off)
         .ArtCraft(ResourceBacking.ExplicitStart)

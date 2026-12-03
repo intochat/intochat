@@ -14,16 +14,19 @@ public static class InoBehaviorScripts
     public const string RouterScriptId = "ino/ino-router";
     public const string ReplyScriptId = "ino/ino-reply";
     public const string MemoryConsolidatorScriptId = "ino/memory-consolidator";
+    public const string InfraScriptId = "ino/ino-infra";
 
     public const string RouterScript = "ino-router.cs";
     public const string ReplyScript = "ino-reply.cs";
     public const string MemoryConsolidatorScript = "memory-consolidator.cs";
+    public const string InfraScript = "ino-infra.cs";
 
     public static IReadOnlyList<string> ScriptNames { get; } =
     [
         RouterScript,
         ReplyScript,
         MemoryConsolidatorScript,
+        InfraScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
@@ -31,6 +34,7 @@ public static class InoBehaviorScripts
         (RouterScriptId, RouterScript),
         (ReplyScriptId, ReplyScript),
         (MemoryConsolidatorScriptId, MemoryConsolidatorScript),
+        (InfraScriptId, InfraScript),
     ];
 
     public static string ReadSource(string scriptFileName)
