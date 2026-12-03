@@ -59,10 +59,22 @@ public sealed class OsModule
         ArgumentNullException.ThrowIfNull(type);
         var manifest = ModuleManifest.Of(type);
         var id = new ModuleId(manifest.Id ?? throw new InvalidOperationException($"{type.FullName} has no module id."));
-        var requiresContainer = Flag(type, "RequiresContainer")
+        var typed = typeof(IOsModule).IsAssignableFrom(type) ? (IOsModule)Activator.CreateInstance(type)! : null;
+        var requiresContainer = (typed?.RequiresContainer ?? Flag(type, "RequiresContainer"))
             || manifest.Needs.Any(need => need.Kind == NeedKind.Sandbox && need.Image is not null);
-        return new OsModule(type, id, requiresContainer, Number(type, "Order"), Text(type, "LicenseProduct"),
-            ContractsOf(type), NeuronsOf(type), Profiles(type), ReadSchemas(type));
+        return new OsModule(
+            type,
+            id,
+            requiresContainer,
+            typed?.Order ?? Number(type, "Order"),
+            typed?.LicenseProduct ?? Text(type, "LicenseProduct"),
+            typed?.Contracts ?? ContractsOf(type),
+            typed?.Neurons ?? NeuronsOf(type),
+            typed is not null ? typed.TopologyProfiles : Profiles(type),
+            ReadSchemas(type))
+        {
+            _runtime = typed,
+        };
     }
 
     public static IReadOnlyList<IntegrationSchema> ReadSchemas(Type module)
@@ -74,6 +86,7 @@ public sealed class OsModule
     // Absent LoadsUnder means the module loads under every topology. A cloud module returns false for local.
     public bool LoadsUnder(string? topology)
     {
+        if (_runtime is IOsModule typed) { return typed.LoadsUnder(topology); }
         var method = Type.GetMethod("LoadsUnder", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy, [typeof(string)]);
         if (method is null || method.ReturnType != typeof(bool)) { return true; }
         return (bool)method.Invoke(null, [topology])!;
@@ -83,6 +96,11 @@ public sealed class OsModule
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+        if (_runtime is IOsModule typed)
+        {
+            typed.ConfigureServices(services, configuration);
+            return;
+        }
         if (Type.GetCustomAttribute<ModuleAttribute>() is null) { return; }
         const BindingFlags Flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
         var two = Type.GetMethod("ConfigureServices", Flags, [typeof(IServiceCollection), typeof(IConfiguration)]);
