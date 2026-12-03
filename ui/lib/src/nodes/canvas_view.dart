@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:markdraw/markdraw.dart' as md;
 
 import '../generated/node_commands.dart';
 import '../primitives/display_primitives.dart';
@@ -12,9 +13,35 @@ import '../theme/ui_theme.dart';
 import '../theme/ui_tokens.dart';
 import 'node_context.dart';
 
-/// Renders a [CanvasViewNode] as an interactive pan/zoom/drag/connect diagram canvas.
+/// Renders a [CanvasViewNode] using the real [md.MarkdrawEditor] (package:markdraw ^0.2.0).
 Widget renderCanvasView(CanvasViewNode node, NodeContext ctx) =>
-    CanvasViewWidget(key: ValueKey('canvas:${node.key}'), node: node, ctx: ctx);
+    MarkdrawCanvasViewWidget(key: ValueKey('canvas:${node.key}'), node: node, ctx: ctx);
+
+/// Live Markdraw editor surface backed by `package:markdraw` ^0.2.0.
+class MarkdrawCanvasViewWidget extends StatefulWidget {
+  const MarkdrawCanvasViewWidget({super.key, required this.node, required this.ctx});
+
+  final CanvasViewNode node;
+  final NodeContext ctx;
+
+  @override
+  State<MarkdrawCanvasViewWidget> createState() => _MarkdrawCanvasViewWidgetState();
+}
+
+class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
+  late final md.MarkdrawController _controller = md.MarkdrawController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return md.MarkdrawEditor(controller: _controller);
+  }
+}
 
 enum _CanvasToolMode { select, pan, connect }
 
