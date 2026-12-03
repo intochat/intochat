@@ -26,10 +26,12 @@ internal static class SettingsControls
     public const string AllowWindowsFolderGateway = ClientComputeConsentPolicy.AllowWindowsFolderGatewayToggleKey;
     public const string AllowConsole = ClientComputeConsentPolicy.AllowConsoleToggleKey;
     public const string AllowConnectedEngineering = ClientComputeConsentPolicy.AllowConnectedEngineeringToggleKey;
+    public const string AllowLanMobile = "allow-lan-mobile";
+    public const string AllowLanMobileVariableKey = "settings.toggle." + AllowLanMobile;
 
     public static readonly string[] DesktopToggleKeys = ["bar-notifications", "bar-compute", "bar-clock"];
     public static readonly string[] NotificationToggleKeys = ["notify-approvals", "notify-jobs", "notify-connections", "quiet-hours"];
-    public static readonly string[] DeviceToggleKeys = [AllowClientCodeSandbox, AllowWindowsFolderGateway, AllowConsole, AllowConnectedEngineering];
+    public static readonly string[] DeviceToggleKeys = [AllowClientCodeSandbox, AllowWindowsFolderGateway, AllowConsole, AllowConnectedEngineering, AllowLanMobile];
 
     public const string ThemeMode = "theme-mode";
     public const string BarLayout = "bar-layout";

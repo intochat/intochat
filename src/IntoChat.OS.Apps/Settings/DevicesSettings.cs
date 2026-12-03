@@ -33,6 +33,7 @@ public sealed record DevicesSettingsState(
     bool AllowWindowsFolderGateway = false,
     bool AllowConsole = false,
     bool AllowConnectedEngineering = false,
+    bool AllowLanMobile = false,
     bool ShowManualPairingForm = false,
     string? DevicePairingFeedback = null,
     bool DevicePairingFeedbackIsError = false,
@@ -395,19 +396,23 @@ public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
             SettingsControls.AllowWindowsFolderGateway => State.AllowWindowsFolderGateway,
             SettingsControls.AllowConsole => State.AllowConsole,
             SettingsControls.AllowConnectedEngineering => State.AllowConnectedEngineering,
+            SettingsControls.AllowLanMobile => State.AllowLanMobile,
             _ => null,
         };
         if (current is null || current == request.IsOn || SettingsRules.IsManaged(State.Variables, request.Key)) { return new SettingsActionResult("Devices"); }
 
         var on = request.IsOn;
-        Func<IDeviceLink, Task> change = request.Key switch
+        if (request.Key != SettingsControls.AllowLanMobile)
         {
-            SettingsControls.AllowClientCodeSandbox => link => link.SetAllowClientCodeSandbox(on),
-            SettingsControls.AllowWindowsFolderGateway => link => link.SetAllowWindowsFolderGateway(on),
-            SettingsControls.AllowConsole => link => link.SetAllowConsole(on),
-            _ => link => link.SetAllowConnectedEngineering(on),
-        };
-        if (await TryCallDeviceLinkAsync(change) is { } refused) { return SettingsActionResult.Refused(refused); }
+            Func<IDeviceLink, Task> change = request.Key switch
+            {
+                SettingsControls.AllowClientCodeSandbox => link => link.SetAllowClientCodeSandbox(on),
+                SettingsControls.AllowWindowsFolderGateway => link => link.SetAllowWindowsFolderGateway(on),
+                SettingsControls.AllowConsole => link => link.SetAllowConsole(on),
+                _ => link => link.SetAllowConnectedEngineering(on),
+            };
+            if (await TryCallDeviceLinkAsync(change) is { } refused) { return SettingsActionResult.Refused(refused); }
+        }
 
         try { await UserSettings.SetVariable($"settings.toggle.{request.Key}", on ? "true" : "false"); }
         catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Skipping device consent persistence."); }
@@ -417,6 +422,7 @@ public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
             SettingsControls.AllowClientCodeSandbox => State with { AllowClientCodeSandbox = on },
             SettingsControls.AllowWindowsFolderGateway => State with { AllowWindowsFolderGateway = on },
             SettingsControls.AllowConsole => State with { AllowConsole = on },
+            SettingsControls.AllowLanMobile => State with { AllowLanMobile = on },
             _ => State with { AllowConnectedEngineering = on },
         };
         switch (request.Key)
@@ -424,6 +430,7 @@ public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
             case SettingsControls.AllowClientCodeSandbox: ClientComputeConsent?.Set(on); break;
             case SettingsControls.AllowWindowsFolderGateway: ClientResourceConsent?.SetAllowWindowsFolderGateway(on); break;
             case SettingsControls.AllowConsole: ClientResourceConsent?.SetAllowConsole(on); break;
+            case SettingsControls.AllowLanMobile: break;
             default: ClientEngineeringConsent?.SetAllowConnectedEngineering(on); break;
         }
         await Show(next);
@@ -463,6 +470,7 @@ public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
             AllowWindowsFolderGateway = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.AllowWindowsFolderGatewayVariableKey, current.AllowWindowsFolderGateway),
             AllowConsole = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.AllowConsoleVariableKey, current.AllowConsole),
             AllowConnectedEngineering = SettingsRules.ResolveStoredBool(vars, ClientComputeConsentPolicy.AllowConnectedEngineeringVariableKey, current.AllowConnectedEngineering),
+            AllowLanMobile = SettingsRules.ResolveStoredBool(vars, SettingsControls.AllowLanMobileVariableKey, current.AllowLanMobile),
             PendingEnrollmentServerOrigin = pending?.ServerOrigin.GetLeftPart(UriPartial.Authority),
             PendingEnrollmentExpiresAt = pending?.ExpiresAt,
         };
