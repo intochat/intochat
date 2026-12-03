@@ -112,7 +112,7 @@ internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? ser
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
         using var serviceScope = services?.CreateScope();
         var scopedServices = serviceScope?.ServiceProvider ?? services;
-        if (scopedServices?.GetService<ModelCatalog>() is null || scopedServices.GetService<NeuronSurface>() is null)
+        if (inference is not InferenceService || scopedServices?.GetService<ModelCatalog>() is null || scopedServices.GetService<NeuronSurface>() is null)
         {
             await foreach (var delta in StreamAsync(prompt, systemPrompt, model, cancellationToken).ConfigureAwait(true))
             {

@@ -33,12 +33,14 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
                 (error, app) => logger.LogWarning(error, "Default app {App} did not install in {Brain}.", app, scope), cancellationToken);
         }
         // Explicitly preserve personal programs. The common updater preserves settings and connections.
+        var shipped = await catalog.BootSet();
         await foreach (var instance in kernel.Instances<IApp>(cancellationToken))
         {
             if (!IntoChat.OS.Host.Primitives.AppRef.TryParse(brainId, instance.Key, out var appRef)) { continue; }
             var name = appRef.Name;
             var app = await Neuron<IApp>(appRef.RelativePath).Read();
             if (app.Edited || app.Origin is not { Source: AppSource.Shipped } origin || !options.Value.TrustedPublishers.Contains(origin.Publisher)) { continue; }
+            if (!shipped.Any(item => string.Equals(item.Publisher, origin.Publisher, StringComparison.Ordinal) && string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase))) { continue; }
             // Never widens: an update that asks for more waits, at the installed version, for the person's consent in Apps.
             try
             {
@@ -55,6 +57,16 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
         {
             logger.LogWarning("The app named ino in {Brain} is not the shipped Ino shell; refusing to open root view.", scope);
             throw new UnauthorizedAccessException($"The app named ino in {scope} is not the shipped Ino shell.");
+        }
+        try
+        {
+            var behaviorHost = brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(
+                new NeuronId(brainId, "behavior.host", IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey));
+            await IntoChat.OS.Apps.Ino.InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(behaviorHost, cancellationToken);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogWarning(error, "Default Ino behaviors could not mount on connect in {Brain}.", scope);
         }
         try
         {

@@ -705,7 +705,10 @@ class BrainSessionController extends ChangeNotifier {
     _desktopSub?.cancel();
     _desktopSub = null;
     if (!hasNodeWatch) return;
-    _desktopSub = watchNode('screen', '$_brainId/app.desktop/default').listen(
+    final stream = _watchNodeOverride != null
+        ? watchNode('screen', '$_brainId/app.desktop/default')
+        : watchNode('os.workspace', 'main');
+    _desktopSub = stream.listen(
       (_) {
         if (!_disposed && epoch == _epoch) unawaited(reloadDesktop());
       },

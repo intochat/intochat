@@ -1,4 +1,5 @@
 using DigitalBrain;
+using DigitalBrain.Components;
 using DigitalBrain.Contracts;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
@@ -15,9 +16,11 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 internal sealed class ScreenTargetResolver(
     INeuronProxies proxies,
     IEnumerable<IHostedAppTypes> hosted,
+    IEnumerable<IHostedNeuronTypes>? hostedNeurons = null,
     ILogger<ScreenTargetResolver>? logger = null) : IScreenTargetResolver
 {
     private readonly IHostedAppTypes[] _hosted = hosted?.ToArray() ?? [];
+    private readonly IHostedNeuronTypes[] _hostedNeurons = hostedNeurons?.ToArray() ?? [];
 
     private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTargetResolver>.Instance;
 
@@ -45,7 +48,8 @@ internal sealed class ScreenTargetResolver(
             return new ScreenTarget(new NeuronId(brainId, "confirmations", "default"), IScreenTargetResolver.ConfirmationsKind);
         }
 
-        if (_hosted.Length > 0 && IsCompiledHostApp(brainId, normalized))
+        if ((_hosted.Length > 0 && IsCompiledHostApp(brainId, normalized))
+            || IsHostedScreenNeuron("app." + normalized))
         {
             return new ScreenTarget(new NeuronId(brainId, "app." + normalized, "default"), IScreenTargetResolver.CompiledScreenKind);
         }
@@ -75,12 +79,26 @@ internal sealed class ScreenTargetResolver(
 
         // An app name no app claims, but a unit with that alias has a view: the unit takes the commands.
         if (HostUnitAlias.TryParse(normalized, out var unit)
+            && (_hostedNeurons.Length == 0 || IsHostedScreenNeuron(unit.StateNeuron(brainId).Type))
             && await Published(() => proxies.Get<IViewReader>(unit.StateNeuron(brainId)).Read(unit.Value), $"unit '{unit.Value}'", ct))
         {
             return new ScreenTarget(unit.StateNeuron(brainId), IScreenTargetResolver.UnitKind);
         }
 
         return null;
+    }
+
+    private bool IsHostedScreenNeuron(string neuronType)
+    {
+        foreach (var item in _hostedNeurons)
+        {
+            if (item.IsHosted(neuronType))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether the read returns a view; a neuron type this brain does not host reads as none.
@@ -134,6 +152,19 @@ internal sealed class ScreenTargetResolver(
             return "marketplace";
         }
 
+        if (IsCreativeStudioAlias(candidate))
+        {
+            return "creative-studio";
+        }
+
         return candidate;
     }
+
+    private static bool IsCreativeStudioAlias(string candidate) => candidate.ToLowerInvariant() switch
+    {
+        "artcraft" or "photocraft" or "filmcraft" or "vectorcraft" or "lightcraft" or "effectcraft"
+            or "designcraft" or "pdfcraft" or "wordcraft" or "soundcraft" or "deckcraft" or "cadcraft"
+            or "gridcraft" or "figcraft" or "texturecraft" or "materialcraft" or "solidcraft" => true,
+        _ => false,
+    };
 }

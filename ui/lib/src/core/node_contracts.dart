@@ -37,6 +37,10 @@ abstract final class NodeContracts {
       'IntoChat.OS.Modules.Apps.IUserSettings',
       'UserSettingsChanged',
     ),
+    'os.workspace': NodeContract.source(
+      'IntoChat.OS.Modules.Flutter.Workspace.IWorkspace',
+      'WorkspaceChanged',
+    ),
   };
 
   static NodeContract? tryResolve(String kind) =>

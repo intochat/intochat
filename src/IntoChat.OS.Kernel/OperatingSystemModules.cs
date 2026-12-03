@@ -114,8 +114,12 @@ public static partial class OperatingSystemModules
         var selected = modules ?? Modules;
         foreach (var module in selected) { server.AddModule(module); }
         server.AddNeuronModule(typeof(IntoChat.OS.Apps.ShippedShellAppsModule));
+        server.AddNeuronModule(typeof(IntoChat.CreativeStudio.CreativeStudioModule));
+        server.AddNeuronModule(typeof(IntoChat.Markdraw.MarkdrawModule));
+        server.AddNeuronModule(typeof(IntoChat.SoftwareEngineering.SoftwareEngineeringModule));
         server.ConfigureServices(services =>
         {
+            IntoChat.OS.Apps.ShippedShellAppsModule.RegisterServices(services);
             services.AddMeteredHttpPipelines(selected);
             services.AddOperatingSystemApps();
         });

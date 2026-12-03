@@ -18,6 +18,7 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
 
     public async Task<(bool HasKey, long Version)> Read(string brainId, AiProvider provider, CancellationToken ct)
     {
+        using var own = edge?.Enter(edge.Module(ModuleId, new DigitalBrain.BrainId(brainId)));
         if (grains is null)
         {
             var hasKey = await credentials.BrainKey(brainId, provider, ct).ConfigureAwait(false) is { Length: > 0 };
@@ -33,13 +34,9 @@ internal sealed class BrainKeyAvailability(IAiCredentials credentials, IGrainFac
     }
 
     // A model is resolved for a brain by workers that hold only its id (a harness worker, the System One escalation, a
-    // realtime voice session) as well as inside a caller's turn. The silo refuses a grain call with no caller, so without
-    // one the change marker is read as the AI module in that brain; a stamped caller is kept as it is.
-    private async Task<long> EntriesVersion(IGrainFactory entries, string brainId, CancellationToken ct)
-    {
-        using var own = edge is { Current: null } ? edge.Enter(edge.Module(ModuleId, new DigitalBrain.BrainId(brainId))) : null;
-        return await entries.GetGrain<IBrainEntries>(brainId).Version().WaitAsync(ct).ConfigureAwait(false);
-    }
+    // realtime voice session) as well as inside a caller's turn. Always read internal entry versions as the AI module.
+    private static async Task<long> EntriesVersion(IGrainFactory entries, string brainId, CancellationToken ct)
+        => await entries.GetGrain<IBrainEntries>(brainId).Version().WaitAsync(ct).ConfigureAwait(false);
 }
 
 // The deployment's credentials as one brain sees them, for availability only: a key-based provider

@@ -29,11 +29,31 @@ internal sealed class GrainNudge(
         SignalTelemetry.LogNudge(logger, subscriber, upTo.Value);
         // A held synapse's subscriber is outside the brain: its readers wake and pull; no neuron is activated for it.
         if (held?.Wake(subscriber) == true) { return; }
-        // Skip nudging retired/unhosted subscriber neuron types persisted in older brain journals when no dynamic UnitResolver is active.
-        if (!types.TryGetRegistration(subscriber.Type, out _) && units is null) { return; }
+        if (!types.TryGetRegistration(subscriber.Type, out _))
+        {
+            if (units is null || subscriber.Type.Contains('.', StringComparison.Ordinal))
+            {
+                return;
+            }
+            var deliveringUnit = DeliveryCaller.Of(OrleansCallerAmbient.Instance.Current, subscriber.Brain);
+            _ = NudgeDynamicUnitIfPresentAsync(subscriber, upTo.Value, deliveringUnit);
+            return;
+        }
         var host = HostOf(subscriber);
         using var delivering = AsBrain(subscriber.Brain);
         _ = host.Nudge(upTo.Value);
+    }
+
+    private async Task NudgeDynamicUnitIfPresentAsync(NeuronId subscriber, long upTo, Caller delivering)
+    {
+        if (units is null) { return; }
+        if (await units.Resolve(subscriber.Brain, subscriber.Type, UnitView.Live).ConfigureAwait(false) is null)
+        {
+            return;
+        }
+        var host = HostOf(subscriber);
+        using var _ = OrleansCallerAmbient.Instance.Enter(delivering);
+        await host.Nudge(upTo).ConfigureAwait(false);
     }
 
     public void Offer(NeuronId subscriber, NeuronId publisher, Signal signal)

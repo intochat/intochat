@@ -52,19 +52,20 @@ public static class InoBehaviorScripts
     {
         ArgumentNullException.ThrowIfNull(host);
         var mounted = await host.ListMounted(ct);
-        var mountedIds = mounted
-            .Select(static m => m.ScriptId)
-            .ToHashSet(StringComparer.Ordinal);
+        var mountedById = mounted
+            .ToDictionary(static m => m.ScriptId, StringComparer.Ordinal);
 
         foreach (var (scriptId, fileName) in DefaultScripts)
         {
-            if (mountedIds.Contains(scriptId))
+            var source = ReadSource(fileName);
+            var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+
+            if (mountedById.TryGetValue(scriptId, out var existing) &&
+                string.Equals(existing.Sha256, sha256, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var source = ReadSource(fileName);
-            var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
             var result = await host.Mount(scriptId, source, sha256, experienceId: ExperienceId, ct);
             if (!result.Succeeded)
             {
