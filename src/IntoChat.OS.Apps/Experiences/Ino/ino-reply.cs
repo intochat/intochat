@@ -14,9 +14,6 @@ await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
         ? IConversation.KeyOf(requested.Id)
         : requested.ConversationKey;
     var conversation = Brain.Get<IConversation>(conversationKey);
-    _ = Brain.Get<IWorkspace>();
-    _ = Brain.Get<IMemory>();
-    _ = Brain.Get<IArtCraftStudio>();
     var llm = Brain.Get<ILLM>();
 
     var handle = await conversation.BeginReply("ino", requested.EntryId.Value, ct);
@@ -26,6 +23,10 @@ await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
 
     try
     {
+        _ = Brain.Get<IWorkspace>(IWorkspace.DefaultKey);
+        _ = Brain.Get<IMemory>();
+        _ = Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
+
         await foreach (var delta in llm.StreamTurn(
             requested.Text,
             requested.SystemContext,
