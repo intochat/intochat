@@ -1,66 +1,89 @@
-using System.Collections.Concurrent;
+using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Modules.Friends;
 
 namespace IntoChat.OS.Modules.Workspace.Friends;
 
+[GenerateSerializer, Alias("workspace.huddle-room-state")]
+internal sealed record HuddleRoomPersistedState(
+    [property: Id(0)] Dictionary<string, HuddleParticipant> Participants)
+{
+    public HuddleRoomPersistedState() : this(new Dictionary<string, HuddleParticipant>(StringComparer.OrdinalIgnoreCase)) { }
+}
+
 /// <summary>
-/// Multi-party Voice Huddle room neuron (<c>huddle.room</c>) supporting You + Friend(s) + Ino.
+/// Persisted multi-party Voice Huddle room neuron (<c>huddle.room</c>) supporting You + Friend(s) + Ino.
 /// Automatically enables passive wake-word listening for Ino when 2+ humans are present.
 /// </summary>
 [Neuron("huddle.room")]
-internal sealed class HuddleRoomNeuron : DigitalBrain.Neurons.Neuron, IHuddleRoom
+internal sealed class HuddleRoomNeuron : Neuron<HuddleRoomPersistedState>, IHuddleRoom
 {
-    private readonly ConcurrentDictionary<string, HuddleParticipant> _participants = new(StringComparer.OrdinalIgnoreCase);
-
     public Task<HuddleRoomState> Read(CancellationToken ct = default)
-        => Task.FromResult(Snapshot());
+        => Task.FromResult(Snapshot(State.Participants));
 
-    public Task<HuddleRoomState> Join(string handle, string displayName, CancellationToken ct = default)
+    public async Task<HuddleRoomState> Join(string handle, string displayName, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(handle);
         var normalized = handle.Trim().StartsWith('@') ? handle.Trim() : "@" + handle.Trim();
-        _participants[normalized] = new HuddleParticipant(
-            Handle: normalized,
-            DisplayName: string.IsNullOrWhiteSpace(displayName) ? normalized : displayName.Trim(),
-            IsAgent: string.Equals(normalized, "@ino", StringComparison.OrdinalIgnoreCase),
-            IsMuted: false,
-            IsSpeaking: false);
-        return Task.FromResult(Snapshot());
+        var next = new Dictionary<string, HuddleParticipant>(State.Participants, StringComparer.OrdinalIgnoreCase)
+        {
+            [normalized] = new HuddleParticipant(
+                Handle: normalized,
+                DisplayName: string.IsNullOrWhiteSpace(displayName) ? normalized : displayName.Trim(),
+                IsAgent: string.Equals(normalized, "@ino", StringComparison.OrdinalIgnoreCase),
+                IsMuted: false,
+                IsSpeaking: false),
+        };
+        await Store(State with { Participants = next });
+        return Snapshot(next);
     }
 
-    public Task<HuddleRoomState> Leave(string handle, CancellationToken ct = default)
+    public async Task<HuddleRoomState> Leave(string handle, CancellationToken ct = default)
     {
         if (!string.IsNullOrWhiteSpace(handle))
         {
             var normalized = handle.Trim().StartsWith('@') ? handle.Trim() : "@" + handle.Trim();
-            _participants.TryRemove(normalized, out _);
-        }
-        return Task.FromResult(Snapshot());
-    }
-
-    public Task<HuddleRoomState> SetMuted(string handle, bool muted, CancellationToken ct = default)
-    {
-        if (!string.IsNullOrWhiteSpace(handle))
-        {
-            var normalized = handle.Trim().StartsWith('@') ? handle.Trim() : "@" + handle.Trim();
-            if (_participants.TryGetValue(normalized, out var existing))
+            if (State.Participants.ContainsKey(normalized))
             {
-                _participants[normalized] = existing with { IsMuted = muted };
+                var next = new Dictionary<string, HuddleParticipant>(State.Participants, StringComparer.OrdinalIgnoreCase);
+                next.Remove(normalized);
+                await Store(State with { Participants = next });
+                return Snapshot(next);
             }
         }
-        return Task.FromResult(Snapshot());
+        return Snapshot(State.Participants);
     }
 
-    public Task PushToAskIno(string handle, string? promptHint = null, CancellationToken ct = default)
+    public async Task<HuddleRoomState> SetMuted(string handle, bool muted, CancellationToken ct = default)
     {
-        _participants["@ino"] = new HuddleParticipant("@ino", "Ino", IsAgent: true, IsMuted: false, IsSpeaking: true);
-        return Task.CompletedTask;
+        if (!string.IsNullOrWhiteSpace(handle))
+        {
+            var normalized = handle.Trim().StartsWith('@') ? handle.Trim() : "@" + handle.Trim();
+            if (State.Participants.TryGetValue(normalized, out var existing))
+            {
+                var next = new Dictionary<string, HuddleParticipant>(State.Participants, StringComparer.OrdinalIgnoreCase)
+                {
+                    [normalized] = existing with { IsMuted = muted },
+                };
+                await Store(State with { Participants = next });
+                return Snapshot(next);
+            }
+        }
+        return Snapshot(State.Participants);
     }
 
-    private HuddleRoomState Snapshot()
+    public async Task PushToAskIno(string handle, string? promptHint = null, CancellationToken ct = default)
     {
-        var list = _participants.Values.OrderBy(static p => p.Handle, StringComparer.OrdinalIgnoreCase).ToArray();
+        var next = new Dictionary<string, HuddleParticipant>(State.Participants, StringComparer.OrdinalIgnoreCase)
+        {
+            ["@ino"] = new HuddleParticipant("@ino", "Ino", IsAgent: true, IsMuted: false, IsSpeaking: true),
+        };
+        await Store(State with { Participants = next });
+    }
+
+    private HuddleRoomState Snapshot(IReadOnlyDictionary<string, HuddleParticipant> participants)
+    {
+        var list = participants.Values.OrderBy(static p => p.Handle, StringComparer.OrdinalIgnoreCase).ToArray();
         var humanCount = list.Count(static p => !p.IsAgent);
         return new HuddleRoomState(
             RoomId: Id.Key,

@@ -46,6 +46,36 @@ internal sealed class TalkToolDispatcher(
             name: BrainTurnToolName,
             description: "Delegate a request to the OS brain (DeepSeek + OS tools, memory, web search, and apps). Use this whenever the user asks to run tools, inspect memory, search the web, or open/build apps.");
 
+    /// <summary>
+    /// Curated direct S2S voice tools registered alongside <see cref="BrainTurnToolName"/>
+    /// so Realtime voice sessions can directly invoke personal memory, behavior authoring,
+    /// live charts, and tasks without an extra proxy round-trip.
+    /// </summary>
+    internal static IReadOnlyList<AITool> CreateCuratedVoiceTools() =>
+    [
+        CreateBrainTurnTool(),
+        AIFunctionFactory.Create(
+            (string query, string? person, int limit) => query,
+            name: "personal_memory_search",
+            description: "Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, summaries, and transcripts)."),
+        AIFunctionFactory.Create(
+            (string nameOrEmail) => nameOrEmail,
+            name: "personal_memory_person_brief",
+            description: "Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."),
+        AIFunctionFactory.Create(
+            (string scriptId, string title, string csharpSource) => scriptId,
+            name: "behavior_authoring_propose",
+            description: "Compile and propose a sandboxed C# reactive behavior script for owner approval."),
+        AIFunctionFactory.Create(
+            (string series, string label, double value) => series,
+            name: "live_chart_append",
+            description: "Append a live data point to a named chart widget at zero LLM tokens."),
+        AIFunctionFactory.Create(
+            (string title, string description) => title,
+            name: "tasks_create",
+            description: "Create a durable task on the owner's task board."),
+    ];
+
     internal static async Task<string> ExecuteBrainTurnAsync(
         IConversation conversation,
         IIntoChatOSBrains brains,

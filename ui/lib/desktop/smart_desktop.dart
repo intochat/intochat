@@ -349,6 +349,17 @@ class SmartDesktopState extends State<SmartDesktop> {
               ),
             ),
 
+            // 1b. Calm Homescreen Ino Voice Persona Card (1-click / Space to talk with Ino)
+            if (!hasOpenWindows && !_brainMode)
+              Positioned(
+                left: 24,
+                bottom: 88,
+                width: 340,
+                child: InoVoicePersonaCard(
+                  onStartVoice: () => _launch('ino'),
+                ),
+              ),
+
             // 2. Whiteboard Desk Toolbar (Brain Mode + All Apps + Widgets + Auto-Arrange + Pin Status)
             Positioned(
               top: 12,

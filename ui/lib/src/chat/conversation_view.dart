@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../design/prompt_dock.dart';
 import '../design/split_stage_canvas.dart';
+import '../design/voice_huddle_strip.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -63,7 +64,11 @@ class ConversationView extends StatefulWidget {
     this.stageAgentHandle,
     this.onStagePopOut,
     this.onStageClose,
+    this.huddleStrip,
   });
+
+  /// Optional multi-party Voice Huddle Strip shown at the top of the conversation.
+  final VoiceHuddleStrip? huddleStrip;
 
   /// Optional docked confirmation/approval prompt replacing the composer.
   final DockedPromptComposer? dockedPrompt;
@@ -531,6 +536,7 @@ class _ConversationViewState extends State<ConversationView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeader(context),
+          if (widget.huddleStrip != null) widget.huddleStrip!,
           Expanded(
             child: hasTimelineEntries
                 ? _buildTimeline(context, messages, error)
