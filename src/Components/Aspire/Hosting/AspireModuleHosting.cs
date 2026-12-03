@@ -7,6 +7,7 @@ using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
+using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.Aspire;
 using AspireSdk = Aspire;
 using Microsoft.Extensions.DependencyInjection;
