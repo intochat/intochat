@@ -28,12 +28,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     await loader.load();
   }
 
-  for (final (family, path) in [
-    ('Schibsted Grotesk', 'assets/fonts/SchibstedGrotesk-Variable.ttf'),
-    ('JetBrains Mono', 'assets/fonts/JetBrainsMono-Variable.ttf'),
-  ]) {
-    await load(family, path);
-  }
   final flutterRoot = Platform.environment['FLUTTER_ROOT'];
   if (flutterRoot != null) {
     await load(

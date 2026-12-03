@@ -11,7 +11,6 @@ import 'package:intochat_os_flutter_shell/desktop/smart_desktop.dart';
 import 'package:intochat_os_flutter_shell/desktop/window_frame.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
-import 'package:intochat_os_flutter_shell/workspace/spatial_app_canvas.dart';
 
 /// Stateful fake desktop projection backend mirroring server `DesktopApp`
 /// transitions without any client-side shadow window state.
@@ -624,76 +623,6 @@ void main() {
           .toList();
       expect(framesAfterPin.last.window.id, 2);
       expect(framesAfterPin.last.window.isPinned, isTrue);
-    },
-  );
-
-  testWidgets(
-    'Workspace app opens SpatialAppCanvas in a window, displays cards with UnifiedAppHeader, and supports Smart Sort',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1440, 900));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      final backend = FakeDesktopBackend();
-      final session = BrainSessionController(
-        brainId: 'brain-1',
-        loadProjection: (_) async => backend.snapshot(),
-        loadNode: (kind, name) async {
-          if (kind == 'viewport') return backend.viewportFor(name);
-          return PublishedViewPayload.fromJson({
-            'generation': 1,
-            'view': {
-              'title': name,
-              'root': {'kind': 'text', 'value': 'Viewport: $name'},
-            },
-          });
-        },
-        watchNode: (_, _) => const Stream.empty(),
-        onAction: (event) async => backend.handleAction(event),
-        onActivate: (_) {},
-        knowsApp: (app) => app == 'ino' || app == 'files',
-      );
-      addTearDown(session.dispose);
-
-      await tester.pumpWidget(wrapShell(session));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.byType(SpatialAppCanvas), findsNothing);
-      expect(find.byType(WindowFrame), findsNWidgets(2));
-      expect(find.byKey(const ValueKey('dock-item-workspace')), findsNothing);
-
-      // 1. Launch Workspace app from the All Apps launcher
-      await tester.tap(find.byKey(const ValueKey('os-bar-all-apps')));
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('all-apps-tile-workspace')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
-
-      expect(find.byType(SpatialAppCanvas), findsOneWidget);
-      expect(find.byType(WindowFrame), findsNWidgets(3));
-      expect(find.byKey(const ValueKey('dock-item-workspace')), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('spatial-card-pos-w-1')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('spatial-card-pos-w-2')),
-        findsOneWidget,
-      );
-
-      expect(
-        find.byKey(const ValueKey('canvas-smart-sort-btn')),
-        findsOneWidget,
-      );
-      expect(find.byKey(const ValueKey('canvas-zoom-in')), findsOneWidget);
-      expect(find.byKey(const ValueKey('canvas-zoom-out')), findsOneWidget);
-      expect(find.byKey(const ValueKey('canvas-reset-camera')), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('canvas-smart-sort-btn')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
     },
   );
 

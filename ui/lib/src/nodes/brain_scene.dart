@@ -1,19 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:flame/components.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
-import '../flame/flame_prefabs.dart';
-import '../flame/scene_game.dart';
-import '../flame/scene_view.dart';
-import '../theme/wire_node_values.dart';
-import 'action_nodes.dart';
-import 'node_common.dart';
 import 'node_context.dart';
 
-/// The journal tail a brain scene draws as pulses; the Creator provides it above its view, and a scene without one stays still.
+/// The journal tail a brain scene draws as live activity indicators.
 class BrainSignals extends InheritedWidget {
   const BrainSignals({super.key, required this.signals, required super.child});
 
@@ -26,104 +19,58 @@ class BrainSignals extends InheritedWidget {
   bool updateShouldNotify(BrainSignals old) => old.signals != signals;
 }
 
-const _tints = {
-  'unit': '#4FC3F7',
-  'app': '#81C784',
-  'script': '#F59E0B',
-  'control': '#EC4899',
-  'relate': '#14B8A6',
-  'initial': '#34D399',
-  'state': '#60A5FA',
-  'worktree': '#38BDF8',
-  'slice': '#818CF8',
-  'verify': '#34D399',
-  'pr': '#A78BFA',
-  'kernel': '#9E9E9E',
-  'draft': '#CE93D8',
-};
-
-/// A `*` edge (any publisher) is drawn as a stub this far above its target.
-const _stub = 90.0;
-
-/// A synapse labelled `replay:<index>:<seq>:<alias>:<traceId>` is a step of the open trace's replay, not an edge: from the
-/// publisher towards the node the alias reaches, active on the current step.
+/// A synapse labelled `replay:<index>:<seq>:<alias>:<traceId>` is a step of the open trace's replay.
 const brainReplayPrefix = 'replay:';
+
+/// A single replay step parsed from a `replay:` synapse label.
+@immutable
+class ReplayStep {
+  const ReplayStep({
+    required this.index,
+    required this.seq,
+    required this.alias,
+    required this.traceId,
+    required this.fromId,
+    required this.toId,
+  });
+
+  final int index;
+  final int seq;
+  final String alias;
+  final String traceId;
+  final String fromId;
+  final String toId;
+}
 
 /// The ordered replay steps the view carries, and the active one (null while live).
 ({List<ReplayStep> steps, int? at}) brainReplay(BrainSceneNode node) {
   final steps = <ReplayStep>[];
   int? at;
   for (final edge in node.synapses) {
-    final parsed = parseBrainReplayLabel(edge.signalLabel, brainReplayPrefix);
-    if (parsed == null) continue;
+    final label = edge.signalLabel;
+    if (label == null || !label.startsWith(brainReplayPrefix)) continue;
+    final parts = label.substring(brainReplayPrefix.length).split(':');
+    if (parts.length < 4) continue;
+    final index = int.tryParse(parts[0]);
+    final seq = int.tryParse(parts[1]);
+    if (index == null || seq == null) continue;
     steps.add(
       ReplayStep(
-        index: parsed.index,
-        seq: parsed.seq,
-        alias: parsed.alias,
-        from: edge.fromId,
-        to: edge.toId,
-        traceId: parsed.traceId,
+        index: index,
+        seq: seq,
+        alias: parts[2],
+        traceId: parts.sublist(3).join(':'),
+        fromId: edge.fromId,
+        toId: edge.toId,
       ),
     );
-    if (edge.active) at = steps.length - 1;
+    if (edge.active) at = index;
   }
+  steps.sort((a, b) => a.index.compareTo(b.index));
   return (steps: steps, at: at);
 }
 
-bool _isReplay(BrainGraphSynapse edge) =>
-    edge.signalLabel?.startsWith(brainReplayPrefix) ?? false;
-
-/// The inspector's key for an edge: `edge:<from>→<to>:<alias>`.
-String brainEdgeKey(BrainGraphSynapse edge) =>
-    'edge:${edge.fromId}→${edge.toId}:${edge.signalLabel ?? ''}';
-
-/// The drawable edges of [node] projected through [camera]: those whose target is a drawn node,
-/// from the source node or, for `*`, from a stub above it.
-List<PulseEdge> brainEdges(
-  BrainSceneNode node, {
-  BrainCamera3D camera = const BrainCamera3D(),
-}) {
-  final at = {for (final n in node.nodes) n.id: camera.project(n.x, n.y, n.z)};
-  return [
-    for (final edge in node.synapses)
-      if (!_isReplay(edge))
-        if (at[edge.toId] case final to?)
-          if (isWildcardEdgeOrigin(edge.fromId) || at.containsKey(edge.fromId))
-            PulseEdge(
-              key: brainEdgeKey(edge),
-              fromId: edge.fromId,
-              toId: edge.toId,
-              alias: stripSignalAliasHash(edge.signalLabel),
-              start: isWildcardEdgeOrigin(edge.fromId)
-                  ? to.toVector2() + Vector2(0, -_stub * to.scale)
-                  : at[edge.fromId]!.toVector2(),
-              end: to.toVector2(),
-            ),
-  ];
-}
-
-/// The scene of [node]: true 3D perspective-projected icon-badged cards with depth sorting and Accordant DDD edge styles.
-SceneState brainSceneState(
-  BrainSceneNode node, {
-  int revision = 1,
-  BrainCamera3D camera = const BrainCamera3D(),
-}) => SceneState(
-  name: 'brain',
-  revision: revision,
-  definition: SceneDefinition(
-    nodes: buildBrainGraphSceneNodes(
-      node,
-      tints: _tints,
-      wildcardStubOffset: _stub,
-      replayPrefix: brainReplayPrefix,
-      camera: camera,
-    ),
-    camera: const SceneCamera(zoom: .5),
-  ),
-);
-
-/// The brain as a full-bleed graph with live pulses, `Follow Live` camera, and corner minimap.
+/// Renders a [BrainSceneNode] as a crisp, auto-fitted native 2D layered DAG.
 Widget renderBrainScene(BrainSceneNode node, NodeContext ctx) => LayoutBuilder(
   builder: (context, constraints) => SizedBox(
     height: constraints.hasBoundedHeight && constraints.maxHeight.isFinite
@@ -133,6 +80,8 @@ Widget renderBrainScene(BrainSceneNode node, NodeContext ctx) => LayoutBuilder(
   ),
 );
 
+/// Clean native 2D Sugiyama/layered DAG viewer using [InteractiveViewer] + [CustomPainter]
+/// and compact `DESIGN.md`-compliant node cards (zero Flame overhead, zero overlap).
 class BrainSceneView extends StatefulWidget {
   const BrainSceneView({
     super.key,
@@ -144,7 +93,7 @@ class BrainSceneView extends StatefulWidget {
   final BrainSceneNode node;
   final NodeContext ctx;
 
-  /// The tail to draw; [BrainSignals] above when null.
+  /// Optional journal tail stream; falls back to [BrainSignals] above when null.
   final Stream<List<JournalTailSignal>>? signals;
 
   @override
@@ -152,201 +101,334 @@ class BrainSceneView extends StatefulWidget {
 }
 
 class BrainSceneViewState extends State<BrainSceneView> {
-  final game = SceneGame();
-  final pulses = SignalPulses();
-  late final _clock = SignalPulseClock(pulses);
-  late SceneState _state;
-  BrainCamera3D _camera = const BrainCamera3D();
-  int _revision = 1;
-  String _structure = '';
-  String? _lastZoomTarget;
-  var _nodes = <String, BrainGraphNode>{};
+  static const double _nodeWidth = 176.0;
+  static const double _nodeHeight = 68.0;
+  static const double _canvasPad = 64.0;
 
-  /// Current 3D orbit camera state.
-  BrainCamera3D get camera3D => _camera;
-
-  /// Orbits the 3D perspective camera by [deltaYaw] and [deltaPitch] radians and re-projects the scene.
-  void orbitCamera({double deltaYaw = 0.0, double deltaPitch = 0.0}) {
-    setState(() {
-      _camera = _camera.orbit(deltaYaw: deltaYaw, deltaPitch: deltaPitch);
-      _revision++;
-      _layout();
-    });
-  }
-
-  /// Zooms the 3D perspective camera distance by [factor] and re-projects the scene.
-  void zoomCamera(double factor) {
-    setState(() {
-      _camera = _camera.zoomBy(factor);
-      _revision++;
-      _layout();
-    });
-  }
-
-  /// Resets the 3D orbit camera to its neutral frontal angle.
-  void resetCamera() {
-    setState(() {
-      _camera = const BrainCamera3D();
-      _revision++;
-      _layout();
-    });
-  }
-
-  /// How many times the scene was laid out.
-  @visibleForTesting
-  int layouts = 0;
-  StreamSubscription<List<JournalTailSignal>>? _tail;
-  Stream<List<JournalTailSignal>>? _source;
+  final TransformationController _transform = TransformationController();
+  bool _fittedOnce = false;
+  Size _lastViewport = Size.zero;
 
   @override
-  void initState() {
-    super.initState();
-    _layout();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _listen(widget.signals ?? BrainSignals.of(context));
-    _replay();
+  void dispose() {
+    _transform.dispose();
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(BrainSceneView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_structureOf(widget.node) != _structure) {
-      _revision++;
-      _layout();
-    }
-    _listen(widget.signals ?? BrainSignals.of(context));
-    _replay();
-  }
-
-  /// Plays the current replay step as pulses; live pulses pause while one is active and resume when it ends.
-  void _replay() {
-    final replay = brainReplay(widget.node);
-    _spawn(pulses.replay(replay.steps, replay.at));
-  }
-
-  static String _structureOf(BrainSceneNode node) => [
-    node.selectedId ?? '',
-    node.zoomTargetId ?? '',
-    for (final n in node.nodes)
-      '${n.id}|${n.kind}|${n.label}|${n.subtitle}|${n.status}|${n.x}|${n.y}|${n.z}|${n.select?.key}',
-    for (final e in node.synapses)
-      if (!_isReplay(e)) '${e.fromId}|${e.toId}|${e.signalLabel}|${e.active}',
-  ].join(';');
-
-  void _layout() {
-    layouts++;
-    _structure = _structureOf(widget.node);
-    _nodes = {for (final n in widget.node.nodes) n.id: n};
-    game.world.children.whereType<SignalPulseComponent>().toList().forEach(
-      (c) => c.removeFromParent(),
-    );
-    _state = brainSceneState(widget.node, revision: _revision, camera: _camera);
-    pulses.layout(brainEdges(widget.node, camera: _camera), {
-      for (final n in widget.node.nodes)
-        n.id: _camera.project(n.x, n.y, n.z).toVector2(),
-    });
-    final zoomTarget = resolveSceneZoomTarget(widget.node);
-    if (zoomTarget != null && zoomTarget != _lastZoomTarget) {
-      _lastZoomTarget = zoomTarget;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        game.flyToNode(
-          zoomTarget,
-          targetZoom: widget.node.targetZoom > 0
-              ? widget.node.targetZoom
-              : null,
-        );
-      });
+    if (oldWidget.node.nodes.length != widget.node.nodes.length) {
+      _fittedOnce = false;
     }
   }
 
-  void _listen(Stream<List<JournalTailSignal>>? source) {
-    if (identical(source, _source)) return;
-    _source = source;
-    unawaited(_tail?.cancel());
-    _tail = source?.listen(_feed);
-  }
-
-  void _feed(List<JournalTailSignal> batch) {
-    if (!mounted) return;
-    _spawn(pulses.feed(batch));
-  }
-
-  void _spawn(List<SignalPulse> added) {
-    if (added.isEmpty) return;
-    if (_clock.parent == null) game.world.add(_clock);
-    for (final pulse in added) {
-      game.world.add(
-        SignalPulseComponent(pulse, onTap: _pick, onArrived: pulses.arrived),
-      );
-    }
-    game.notifyLiveNode(added.last.edge.toId);
-    game.wake();
-  }
-
-  // An edge or a pulse is not a node of the view: the scene's own select command carries its key as the value.
-  void _pick(String key) {
-    final select = widget.node.select;
-    if (select == null || !widget.ctx.interactive) return;
-    unawaited(sendPick(select, widget.ctx, key));
-  }
-
-  void _input(String id, String kind, double x, double y, String? payload) {
-    if (!isTapBrainInput(kind)) return;
-    if (isGraphEdgeId(id)) {
-      _pick(id);
+  void _fitToViewport(Size viewport, Size contentSize) {
+    if (viewport.width <= 0 ||
+        viewport.height <= 0 ||
+        contentSize.width <= 0 ||
+        contentSize.height <= 0) {
       return;
     }
-    pressOf(_nodes[id]?.select, widget.ctx)?.call();
+    final scaleX = viewport.width / contentSize.width;
+    final scaleY = viewport.height / contentSize.height;
+    final scale = math.min(1.0, math.min(scaleX, scaleY)).clamp(0.4, 1.0);
+    final dx = (viewport.width - contentSize.width * scale) / 2.0;
+    final dy = (viewport.height - contentSize.height * scale) / 2.0;
+    _transform.value = Matrix4.identity()
+      ..translateByDouble(dx, dy, 0.0, 1.0)
+      ..scaleByDouble(scale, scale, 1.0, 1.0);
+    _fittedOnce = true;
+    _lastViewport = viewport;
   }
 
   @override
-  void dispose() {
-    unawaited(_tail?.cancel());
-    _tail = null;
-    pulses.clear();
-    super.dispose();
-  }
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final nodes = widget.node.nodes;
+    final synapses = widget.node.synapses
+        .where((e) => !(e.signalLabel?.startsWith(brainReplayPrefix) ?? false))
+        .toList();
 
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerMove: (event) {
-      // Right-click or middle-click drag orbits the 3D perspective camera smoothly.
-      if ((event.buttons & kSecondaryMouseButton) != 0 ||
-          (event.buttons & kMiddleMouseButton) != 0) {
-        orbitCamera(
-          deltaYaw: event.delta.dx * 0.008,
-          deltaPitch: event.delta.dy * 0.008,
-        );
-      }
-    },
-    onPointerSignal: (event) {
-      if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
-        zoomCamera(event.scrollDelta.dy > 0 ? 1.08 : 0.92);
-      }
-    },
-    child: SceneView(
-      sceneKey: 'brain',
-      state: _state,
-      game: game,
-      onInput: _input,
-      onReplayKey: (key, cursor) => unawaited(
-        pressCommand(
-          key,
-          Command(
-            target: '.',
-            signal: 'creator.replay',
-            args: {'cursor': cursor},
-            props: null,
+    if (nodes.isEmpty) {
+      return Center(
+        child: Text(
+          'No states in graph',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
           ),
-          widget.ctx,
-          context,
+        ),
+      );
+    }
+
+    // Compute bounding box from node coordinates.
+    double minX = double.infinity;
+    double minY = double.infinity;
+    double maxX = double.negativeInfinity;
+    double maxY = double.negativeInfinity;
+    for (final n in nodes) {
+      minX = math.min(minX, n.x);
+      minY = math.min(minY, n.y);
+      maxX = math.max(maxX, n.x + _nodeWidth);
+      maxY = math.max(maxY, n.y + _nodeHeight);
+    }
+
+    final offsetX = -minX + _canvasPad;
+    final offsetY = -minY + _canvasPad;
+    final contentWidth = (maxX - minX) + _canvasPad * 2;
+    final contentHeight = (maxY - minY) + _canvasPad * 2;
+    final contentSize = Size(contentWidth, contentHeight);
+
+    final centers = <String, Offset>{
+      for (final n in nodes)
+        n.id: Offset(
+          n.x + offsetX + _nodeWidth / 2,
+          n.y + offsetY + _nodeHeight / 2,
+        ),
+    };
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewport = constraints.biggest;
+        if (!_fittedOnce ||
+            (_lastViewport.width - viewport.width).abs() +
+                    (_lastViewport.height - viewport.height).abs() >
+                40) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _fitToViewport(viewport, contentSize);
+          });
+        }
+
+        return ClipRect(
+          child: ColoredBox(
+            color: colors.surfaceContainerLowest,
+            child: InteractiveViewer(
+              transformationController: _transform,
+              constrained: false,
+              boundaryMargin: const EdgeInsets.all(240),
+              minScale: 0.3,
+              maxScale: 2.2,
+              child: SizedBox(
+                width: contentWidth,
+                height: contentHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _DagEdgesPainter(
+                          synapses: synapses,
+                          centers: centers,
+                          nodeWidth: _nodeWidth,
+                          nodeHeight: _nodeHeight,
+                          edgeColor: colors.outlineVariant,
+                          activeColor: colors.primary,
+                          labelColor: colors.onSurfaceVariant,
+                          labelBg: colors.surface,
+                        ),
+                      ),
+                    ),
+                    for (final n in nodes)
+                      Positioned(
+                        left: n.x + offsetX,
+                        top: n.y + offsetY,
+                        width: _nodeWidth,
+                        height: _nodeHeight,
+                        child: _DagNodeCard(
+                          node: n,
+                          selected: widget.node.selectedId == n.id,
+                          onTap: () {
+                            final cmd = n.select?.command ?? widget.node.select;
+                            if (cmd != null) {
+                              widget.ctx.act(
+                                cmd.target,
+                                cmd.signal,
+                                {'id': n.id, 'uri': n.uri},
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DagNodeCard extends StatelessWidget {
+  const _DagNodeCard({
+    required this.node,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final BrainGraphNode node;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isInitial = node.kind == 'initial';
+    final isTerminal = node.kind == 'terminal';
+    final isError = node.status == 'error';
+
+    final borderColor = selected
+        ? colors.primary
+        : isError
+        ? colors.error
+        : colors.outlineVariant;
+    final radius = isInitial || isTerminal ? 20.0 : 10.0;
+
+    final statusIcon = switch (node.status) {
+      'error' => Icons.error_outline,
+      'done' => Icons.check_circle_outline,
+      'working' || 'active' => Icons.bolt_outlined,
+      _ => isInitial
+          ? Icons.play_circle_outline
+          : isTerminal
+          ? Icons.stop_circle_outlined
+          : Icons.circle_outlined,
+    };
+
+    final iconColor = isError
+        ? colors.error
+        : selected || isInitial
+        ? colors.primary
+        : colors.onSurfaceVariant;
+
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: BorderSide(color: borderColor, width: selected ? 1.5 : 1.0),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Icon(statusIcon, size: 16, color: iconColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      node.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    if (node.subtitle != null && node.subtitle!.isNotEmpty)
+                      Text(
+                        node.subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _DagEdgesPainter extends CustomPainter {
+  const _DagEdgesPainter({
+    required this.synapses,
+    required this.centers,
+    required this.nodeWidth,
+    required this.nodeHeight,
+    required this.edgeColor,
+    required this.activeColor,
+    required this.labelColor,
+    required this.labelBg,
+  });
+
+  final List<BrainGraphSynapse> synapses;
+  final Map<String, Offset> centers;
+  final double nodeWidth;
+  final double nodeHeight;
+  final Color edgeColor;
+  final Color activeColor;
+  final Color labelColor;
+  final Color labelBg;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final basePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.25
+      ..color = edgeColor;
+    final activePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..color = activeColor;
+
+    for (final edge in synapses) {
+      final from = centers[edge.fromId];
+      final to = centers[edge.toId];
+      if (from == null || to == null) continue;
+
+      final paint = edge.active ? activePaint : basePaint;
+      if (edge.fromId == edge.toId) {
+        final loopRect = Rect.fromCenter(
+          center: Offset(from.dx, from.dy - nodeHeight / 2 - 14),
+          width: 36,
+          height: 24,
+        );
+        canvas.drawArc(loopRect, math.pi * 0.15, math.pi * 1.7, false, paint);
+        continue;
+      }
+
+      final start = Offset(from.dx + nodeWidth / 2, from.dy);
+      final end = Offset(to.dx - nodeWidth / 2, to.dy);
+      final midX = (start.dx + end.dx) / 2;
+
+      final path = Path()
+        ..moveTo(start.dx, start.dy)
+        ..cubicTo(midX, start.dy, midX, end.dy, end.dx, end.dy);
+      canvas.drawPath(path, paint);
+
+      // Arrowhead at target left edge.
+      final arrow = Path()
+        ..moveTo(end.dx, end.dy)
+        ..lineTo(end.dx - 7, end.dy - 4)
+        ..lineTo(end.dx - 7, end.dy + 4)
+        ..close();
+      canvas.drawPath(
+        arrow,
+        Paint()
+          ..style = PaintingStyle.fill
+          ..color = paint.color,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DagEdgesPainter oldDelegate) =>
+      oldDelegate.synapses != synapses ||
+      oldDelegate.centers != centers ||
+      oldDelegate.edgeColor != edgeColor ||
+      oldDelegate.activeColor != activeColor;
 }

@@ -37,12 +37,6 @@ export 'src/nodes/node_common.dart' show UiNodeTone, nodeToneOf, toneOf;
 export 'src/nodes/node_context.dart';
 export 'src/composition/child_route.dart';
 export 'src/nodes/node_renderer.dart';
-export 'src/flame/flame_behavior.dart';
-
-export 'src/flame/flame_nodes.dart' hide TextNode;
-export 'src/flame/flame_prefabs.dart';
-export 'src/flame/scene_game.dart';
-export 'src/flame/scene_view.dart';
 export 'src/focus_registry.dart';
 
 export 'src/composition/application_surface.dart';
@@ -60,7 +54,7 @@ export 'package:lucide_icons_flutter/lucide_icons.dart';
 export 'src/design/app_tile.dart';
 export 'src/design/artcraft_web_url.dart';
 export 'src/design/smart_app_tile_spec.dart';
-export 'src/design/brain_scene_3d.dart';
+export 'src/brain_viz/brain_viz_models.dart';
 export 'src/brain_viz/brain_viz.dart';
 
 export 'src/design/cards/cards.dart';

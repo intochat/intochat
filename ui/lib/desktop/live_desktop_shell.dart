@@ -6,7 +6,6 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
 import '../workspace/shell_activation_router.dart';
-import '../workspace/spatial_app_canvas.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
 import 'guest_status_pill.dart';
@@ -624,33 +623,10 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
                           desk: desk,
                           actions: windowActionsById[spec.id],
                           tabs: _buildWindowTabs(spec),
-                          child: spec.appId == 'workspace'
-                              ? SpatialAppCanvas(
-                                  windows: [
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id) w.id,
-                                  ],
-                                  windowStates: wc.windowStates,
-                                  windowActions: windowActionsById,
-                                  topWindowId: topWindow?.id,
-                                  windowBuilders: {
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id)
-                                        w.id: (_) => _buildWindowViewHost(
-                                          w,
-                                          keyPrefix: 'spatial-canvas',
-                                        ),
-                                  },
-                                  tabs: {
-                                    for (final w in visibleWindows)
-                                      if (w.id != spec.id)
-                                        w.id: _buildWindowTabs(w),
-                                  },
-                                )
-                              : _buildWindowViewHost(
-                                  spec,
-                                  keyPrefix: 'viewport',
-                                ),
+                          child: _buildWindowViewHost(
+                            spec,
+                            keyPrefix: 'viewport',
+                          ),
                         ),
                   ],
                 ),

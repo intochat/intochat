@@ -1,8 +1,138 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 
-import '../design/brain_scene_3d.dart';
+import '../theme/scene_palette.dart';
+
+enum BrainNodeStatus {
+  active,
+  working,
+  needsYou,
+  idle,
+  error,
+  healthy,
+  warning,
+}
+
+enum BrainNodeKind { assistant, app, storage, compute, model, workflow }
+
+@immutable
+class BrainNode3D {
+  const BrainNode3D({
+    required this.id,
+    required this.label,
+    String? uri,
+    String? neuronUri,
+    this.kind = BrainNodeKind.app,
+    required this.position,
+    this.status = BrainNodeStatus.idle,
+    this.subtitle,
+    String? moduleId,
+    String? module,
+    this.signalsPerMin = 12,
+    this.appId,
+  }) : uri = uri ?? neuronUri ?? 'neuron://local/$id',
+       moduleId = moduleId ?? module ?? 'IntoChat.OS.Core';
+
+  final String id;
+  final String label;
+  final String uri;
+  final BrainNodeKind kind;
+
+  /// Normalized 3D coordinates in [-1.0, 1.0].
+  final (double x, double y, double z) position;
+  final BrainNodeStatus status;
+  final String? subtitle;
+  final String moduleId;
+  final int signalsPerMin;
+  final String? appId;
+
+  String get neuronUri => uri;
+  String get module => moduleId;
+}
+
+@immutable
+class BrainSynapse3D {
+  const BrainSynapse3D({
+    required this.fromId,
+    required this.toId,
+    this.signalLabel,
+    this.active = false,
+    this.trailStep,
+  });
+
+  static const int maxTrailSteps = 10;
+  static const Color goldTrailColor = BrainScenePalette.goldTrail;
+
+  static double goldTrailOpacity(int step) => step < 0 || step >= maxTrailSteps
+      ? 0.0
+      : (1.0 - step * 0.10).clamp(0.0, 1.0);
+
+  final String fromId;
+  final String toId;
+  final String? signalLabel;
+  final bool active;
+  final int? trailStep;
+
+  String get signalType => signalLabel ?? 'Signal';
+}
+
+/// A Fibonacci-sphere point for the [index]th of [count] nodes, normalized to [-1, 1].
+(double, double, double) fibonacciSpherePoint(int index, int count) {
+  if (count <= 0) return (0.0, 0.0, 0.0);
+  final y = 1 - (2 * index + 1) / count;
+  final ring = math.sqrt(1 - y * y);
+  final theta = math.pi * (3 - math.sqrt(5)) * index;
+  const r = 0.78;
+  return (r * ring * math.cos(theta), r * y, r * ring * math.sin(theta));
+}
+
+/// The live brain of a desktop or an app: a core node and one node per [members] entry
+/// on a Fibonacci sphere, each wired to the core.
+({List<BrainNode3D> nodes, List<BrainSynapse3D> synapses}) liveBrainTopology({
+  required BrainNode3D core,
+  required List<BrainNode3D> members,
+  Set<String> active = const {},
+  Set<String> working = const {},
+}) {
+  final nodes = <BrainNode3D>[core];
+  final synapses = <BrainSynapse3D>[];
+  for (var i = 0; i < members.length; i++) {
+    final m = members[i];
+    final isWorking = working.contains(m.id);
+    final isActive = isWorking || active.contains(m.id);
+    nodes.add(
+      BrainNode3D(
+        id: m.id,
+        label: m.label,
+        uri: m.uri,
+        kind: m.kind,
+        position: fibonacciSpherePoint(i, members.length),
+        status: isWorking
+            ? BrainNodeStatus.working
+            : isActive
+            ? BrainNodeStatus.active
+            : m.status,
+        subtitle: m.subtitle,
+        moduleId: m.moduleId,
+        signalsPerMin: m.signalsPerMin,
+        appId: m.appId,
+      ),
+    );
+    synapses.add(
+      BrainSynapse3D(
+        fromId: core.id,
+        toId: m.id,
+        signalLabel: m.subtitle,
+        active: isActive,
+        trailStep: isWorking ? 0 : null,
+      ),
+    );
+  }
+  return (nodes: nodes, synapses: synapses);
+}
 
 /// Semantic zoom LOD tiers for the Whole-Brain Observatory.
 enum BrainSemanticZoomTier {
