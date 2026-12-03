@@ -11,11 +11,13 @@ using IntoChat.OS.Host.Modules;
 namespace IntoChat.OS.Kernel.Composition;
 
 [Module(OrleansIntegrationNames.Id)]
-public sealed class OrleansModule : Module, ITopologyModule
+public sealed class OrleansModule : Module, IOsModule
 {
     public static int Order => -1;
+    int IOsModule.Order => Order;
 
     public static System.Reflection.Assembly? Contracts => typeof(ICluster).Assembly;
+    System.Reflection.Assembly? IOsModule.Contracts => Contracts;
 
     public static ModuleManifest Manifest { get; } = new(
         Provides: [],
@@ -41,4 +43,7 @@ public sealed class OrleansModule : Module, ITopologyModule
         ArgumentNullException.ThrowIfNull(configuration);
         OrleansHostWiring.ConfigureServices(services);
     }
+
+    void IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration)
+        => ConfigureServices(services, configuration);
 }

@@ -185,12 +185,8 @@ public sealed class OsModule
         => type.GetProperty("Neurons", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null) as Type ?? type;
 
     private static IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> Profiles(Type type)
-    {
-        if (typeof(ITopologyModule).IsAssignableFrom(type))
-        { return ((ITopologyModule)Activator.CreateInstance(type)!).TopologyProfiles; }
-        return type.GetProperty("TopologyProfiles", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null)
+        => type.GetProperty("TopologyProfiles", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)?.GetValue(null)
             as IReadOnlyList<DigitalBrain.Runtime.Orleans.ITopologyProfile> ?? [];
-    }
 
     private static IEnumerable<IntegrationSchema> Declared(Type module, string member)
     {

@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace IntoChat.OS.Modules.Postgres;
 
 [DigitalBrain.Modules.Module("postgres")]
-public sealed class PostgresModule : DigitalBrain.Modules.Module
+public sealed class PostgresModule : DigitalBrain.Modules.Module, IntoChat.OS.Host.Modules.IOsModule
 {
     public static DigitalBrain.Modules.ModuleManifest Manifest { get; } = new(
         Provides: [],
@@ -20,8 +20,11 @@ public sealed class PostgresModule : DigitalBrain.Modules.Module
         Secrets: []);
 
     public static bool RequiresContainer => true;
+    bool IntoChat.OS.Host.Modules.IOsModule.RequiresContainer => RequiresContainer;
 
     public static System.Reflection.Assembly? Contracts => typeof(IPostgresServer).Assembly;
+    System.Reflection.Assembly? IntoChat.OS.Host.Modules.IOsModule.Contracts => Contracts;
+    void IntoChat.OS.Host.Modules.IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration) => ConfigureServices(services, configuration);
 
     public static IntegrationSchema Integration => IntegrationSchema.For("postgres", "Postgres").RequiresSecret("ConnectionString").OffersSecret("AdminConnection");
     public static ConnectorDefinition Connector => new("postgres", "Postgres", ["connection-string"], ["postgres"]) { Neurons = [typeof(IPostgresServer), typeof(ITable)], Signals = [typeof(TableDefined), typeof(RowUpserted), typeof(RowDeleted)] };

@@ -16,7 +16,6 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.UI.Controls;
 using IntoChat.OS.Apps.AgentApp;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
@@ -283,7 +282,6 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await EnsureDefaultBehaviorsAsync(cancellationToken);
         await TryOptionalAsync("conversation-thread", async () =>
@@ -1112,7 +1110,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
 
     private bool _defaultBehaviorsMounted;
 
-    public override async Task<DigitalBrain.UI.PublishedView?> Read(string? alias = null)
+    public override async Task<DigitalBrain.Units.PublishedView?> Read(string? alias = null)
     {
         if (!_defaultBehaviorsMounted)
         {
