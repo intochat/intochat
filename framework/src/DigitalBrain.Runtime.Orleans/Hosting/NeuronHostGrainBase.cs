@@ -254,9 +254,32 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
     /// <inheritdoc />
     public async Task<JsonElement?> Invoke(RuntimeInvocation call, CancellationToken cancellationToken = default)
     {
-        var (neuron, bound, caller) = await Admitted(call, cancellationToken).ConfigureAwait(true);
+        Neuron neuron;
+        CallDescriptor bound;
+        Caller caller;
+        try
+        {
+            (neuron, bound, caller) = await Admitted(call, cancellationToken).ConfigureAwait(true);
+        }
+        catch (UnauthorizedAccessException denied)
+        {
+            return OutcomeEnvelope("AccessDenied", denied.Message);
+        }
+        catch (OperationCanceledException canceled)
+        {
+            return OutcomeEnvelope("Cancelled", canceled.Message);
+        }
+
         using var running = _callers.Enter(caller);
         try { return await bound.InvokeAsync(neuron, call.Arguments, cancellationToken).ConfigureAwait(true); }
+        catch (UnauthorizedAccessException denied)
+        {
+            return OutcomeEnvelope("AccessDenied", denied.Message);
+        }
+        catch (OperationCanceledException canceled)
+        {
+            return OutcomeEnvelope("Cancelled", canceled.Message);
+        }
         catch (InconsistentStateException error)
         {
             LogStateConflict(ServiceProvider.GetRequiredService<ILogger<NeuronHostGrainBase>>(), _key,
@@ -265,6 +288,9 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
         }
         finally { await Drain().ConfigureAwait(true); }
     }
+
+    internal static JsonElement OutcomeEnvelope(string kind, string message)
+        => JsonSerializer.SerializeToElement(new { _digitalBrainOutcome = kind, message });
 
     public Task<JsonElement?> InvokeInterleaved(RuntimeInvocation call, CancellationToken cancellationToken = default)
     {

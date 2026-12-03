@@ -81,8 +81,19 @@ apps.MapPost("/deploy", async (DeployAppRequest request, AppSandboxHost host, Ca
         return Results.BadRequest(new { error = "BrainId, AppKey, and AssemblyBase64 are required." });
     }
 
-    var response = await host.DeployAsync(request, cancellationToken).ConfigureAwait(false);
-    return Results.Ok(response);
+    try
+    {
+        var response = await host.DeployAsync(request, cancellationToken).ConfigureAwait(false);
+        return Results.Ok(response);
+    }
+    catch (FileLoadException error)
+    {
+        return Results.UnprocessableEntity(new { error = error.Message, kind = "DisallowedAssembly", fileName = error.FileName });
+    }
+    catch (Exception error) when (error is BadImageFormatException or InvalidOperationException or ArgumentException)
+    {
+        return Results.BadRequest(new { error = error.Message, kind = error.GetType().Name });
+    }
 });
 
 apps.MapPost("/dispatch", async (DispatchAppRequest request, AppSandboxHost host, CancellationToken cancellationToken) =>
