@@ -35,7 +35,6 @@
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
-    <ProjectReference Include="../Modules/UI/IntoChat.OS.Modules.UI.csproj" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
   </ItemGroup>
 </Project>

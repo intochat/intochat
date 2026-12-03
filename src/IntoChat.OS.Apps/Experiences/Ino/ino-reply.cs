@@ -5,6 +5,7 @@ using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Flutter.Workspace;
 
+_ = (typeof(IWorkspace), typeof(IMemory), typeof(IArtCraftStudio));
 string[] toolContracts = [IWorkspace.Type, "ai.memory", "artcraft.studio"];
 
 await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
@@ -23,10 +24,6 @@ await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
 
     try
     {
-        _ = Brain.Get<IWorkspace>(IWorkspace.DefaultKey);
-        _ = Brain.Get<IMemory>();
-        _ = Brain.Get<IArtCraftStudio>(IArtCraftStudio.StudioKey);
-
         await foreach (var delta in llm.StreamTurn(
             requested.Text,
             requested.SystemContext,

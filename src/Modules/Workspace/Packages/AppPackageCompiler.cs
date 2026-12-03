@@ -637,6 +637,21 @@ internal sealed class AppPackageCompiler
             base.VisitMemberAccessExpression(node);
         }
 
+        public override void VisitTypeOfExpression(TypeOfExpressionSyntax node)
+        {
+            if (semanticModel.GetTypeInfo(node.Type).Type is INamedTypeSymbol { TypeKind: TypeKind.Interface } iface)
+            {
+                CheckTypeSymbol(iface);
+                var resolved = ResolveLoadedType(ClrTypeName(iface));
+                if (resolved is not null && NeuronContractDiscovery.IsDiscoverableContract(resolved))
+                {
+                    RecordScopedContract(iface);
+                }
+            }
+
+            base.VisitTypeOfExpression(node);
+        }
+
         public override void VisitInvocationExpression(InvocationExpressionSyntax node)
         {
             if (semanticModel.GetSymbolInfo(node).Symbol is IMethodSymbol method)

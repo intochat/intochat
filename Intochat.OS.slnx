@@ -55,7 +55,6 @@
   <Project Path="src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />
   <Project Path="src/Modules/Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
   <Project Path="src/Modules/Roslyn/IntoChat.OS.Modules.Roslyn.csproj" />
-  <Project Path="src/Modules/UI/IntoChat.OS.Modules.UI.csproj" />
   <Project Path="src/Modules/Workspace/Contracts/IntoChat.OS.Modules.Workspace.Contracts.csproj" />
   <Project Path="src/Modules/Workspace/IntoChat.OS.Modules.Workspace.csproj" />
   <Project Path="tests/IntoChat.OS.Architecture.Tests.Unit/IntoChat.OS.Architecture.Tests.Unit.csproj" />
