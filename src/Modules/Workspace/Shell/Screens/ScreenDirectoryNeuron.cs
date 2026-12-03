@@ -31,7 +31,7 @@ internal sealed partial class ScreenDirectoryNeuron(
 {
     private readonly string? _brainOverride;
 
-    private ILogger Log => logger ?? ShellConsoleLog.For<ScreenDirectoryNeuron>();
+    private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenDirectoryNeuron>.Instance;
 
     internal ScreenDirectoryNeuron(
         INeuronProxies? proxies,

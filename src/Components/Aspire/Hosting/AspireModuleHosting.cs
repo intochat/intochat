@@ -9,7 +9,6 @@ using IntoChat.OS;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.Aspire;
 using AspireSdk = Aspire;
-using IntoChat.OS.Host.ServiceDefaults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace IntoChat.Aspire.Hosting;

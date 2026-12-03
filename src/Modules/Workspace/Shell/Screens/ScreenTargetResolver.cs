@@ -19,7 +19,7 @@ internal sealed class ScreenTargetResolver(
 {
     private readonly IHostedAppTypes[] _hosted = hosted?.ToArray() ?? [];
 
-    private ILogger Log => logger ?? ShellConsoleLog.For<ScreenTargetResolver>();
+    private ILogger Log => logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTargetResolver>.Instance;
 
     public async Task<ScreenTarget?> ResolveAsync(BrainId brainId, string appName, CancellationToken ct = default)
     {

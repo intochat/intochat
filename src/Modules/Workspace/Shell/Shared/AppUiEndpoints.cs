@@ -34,7 +34,7 @@ namespace IntoChat.OS.Modules.Flutter;
 
 internal static class AppUiEndpoints
 {
-    private static readonly ILogger ConsoleLog = ShellConsoleLog.For(typeof(AppUiEndpoints));
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
     // Retained for test callers serializing view payloads with the same depth limit as ShellUiJsonContext.
     internal static readonly JsonSerializerOptions ViewJson = new(JsonSerializerDefaults.Web) { MaxDepth = 128 };
