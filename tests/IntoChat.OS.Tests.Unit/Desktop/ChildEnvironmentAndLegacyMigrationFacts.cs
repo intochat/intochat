@@ -71,19 +71,15 @@ public sealed class ChildEnvironmentAndLegacyMigrationFacts
             Assert.False(kernelStart.Environment.ContainsKey(IntoChatOSNames.MasterKeyEnvironmentVariable));
             Assert.False(kernelStart.Environment.ContainsKey(DesktopBootstrap.PresenceTokenEnvVar));
 
-            var configArgPrefix = $"--{DesktopBootstrap.ConfigurationFileConfigKey}=";
-            var configArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(configArgPrefix, StringComparison.Ordinal));
-            var configPath = configArg[configArgPrefix.Length..];
-            Assert.True(File.Exists(configPath));
+            var manifestPrefix = "--manifest=";
+            var manifestArg = Assert.Single(kernelStart.ArgumentList, a => a.StartsWith(manifestPrefix, StringComparison.Ordinal));
+            var manifestPath = manifestArg[manifestPrefix.Length..];
+            Assert.True(File.Exists(manifestPath));
 
-            var kernelConfig = new ConfigurationBuilder()
-                .AddJsonFile(configPath, optional: false, reloadOnChange: false)
-                .Build();
-            Assert.Equal(masterKey, kernelConfig[IntoChatOSNames.MasterKeyConfigurationKey]);
-            Assert.Equal(layout.PresenceFilePath, kernelConfig[PresenceProof.TokenFileConfigurationKey]);
-            Assert.Equal(
-                PresenceProof.ComputeTokenHash(presenceToken),
-                kernelConfig[PresenceProof.TokenHashConfigurationKey]);
+            var manifest = IntoChat.OS.Contracts.KernelBootManifest.Read(manifestPath);
+            Assert.Equal(masterKey, manifest.MasterKey);
+            Assert.Equal(layout.PresenceFilePath, manifest.PresenceTokenFile);
+            Assert.Equal(PresenceProof.ComputeTokenHash(presenceToken), manifest.PresenceTokenHash);
 
             var shellStart = DesktopBootstrap.BuildShellStartInfo(
                 Path.Combine(tempDir.FullName, "shell"),
