@@ -1,3 +1,4 @@
+using DigitalBrain;
 using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Behaviors;
@@ -6,28 +7,31 @@ namespace IntoChat.OS.Modules.Behaviors;
 /// Typed signal emitted by external social/feed connectors (e.g. X / RSS / webhooks)
 /// so reactive C# behavior scripts (such as an Elon X tracker) update charts at 0 LLM tokens per event.
 /// </summary>
+[Signal("behaviors.social.post")]
 public sealed record SocialPostReceived(
     string Source,
     string Author,
     string PostId,
     string TextPreview,
-    DateTimeOffset PublishedAt);
+    DateTimeOffset PublishedAt) : DigitalBrain.Signal;
 
 /// <summary>
 /// Typed signal emitted on a recurring schedule for reactive C# behavior scripts.
 /// </summary>
+[Signal("behaviors.cron.tick")]
 public sealed record CronTick(
     string ScheduleId,
-    DateTimeOffset FiredAt);
+    DateTimeOffset FiredAt) : DigitalBrain.Signal;
 
 /// <summary>
 /// Unified routing signal shared by Marketplace C# script skills and declarative <c>AgentAppPolicy</c> specialists.
 /// </summary>
+[Signal("behaviors.agent.routed")]
 public sealed record AgentRequestRouted(
     string ConversationId,
     string EntryId,
     string TargetHandle,
-    string Text);
+    string Text) : DigitalBrain.Signal;
 
 /// <summary>
 /// Reactive chart-mutation contract allowing C# behavior scripts to append live data points

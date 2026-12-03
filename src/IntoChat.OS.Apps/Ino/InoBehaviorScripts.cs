@@ -12,28 +12,26 @@ public static class InoBehaviorScripts
     public const string ExperienceId = "ino";
 
     public const string RouterScriptId = "ino/ino-router";
-    public const string ReplyScriptId = "ino/ino-reply";
-    public const string MemoryConsolidatorScriptId = "ino/memory-consolidator";
     public const string InfraScriptId = "ino/ino-infra";
 
     public const string RouterScript = "ino-router.cs";
-    public const string ReplyScript = "ino-reply.cs";
-    public const string MemoryConsolidatorScript = "memory-consolidator.cs";
     public const string InfraScript = "ino-infra.cs";
+
+    private static readonly string[] RetiredScriptIds =
+    [
+        "ino/ino-reply",
+        "ino/memory-consolidator",
+    ];
 
     public static IReadOnlyList<string> ScriptNames { get; } =
     [
         RouterScript,
-        ReplyScript,
-        MemoryConsolidatorScript,
         InfraScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
     [
         (RouterScriptId, RouterScript),
-        (ReplyScriptId, ReplyScript),
-        (MemoryConsolidatorScriptId, MemoryConsolidatorScript),
         (InfraScriptId, InfraScript),
     ];
 
@@ -58,6 +56,14 @@ public static class InoBehaviorScripts
         var mounted = await host.ListMounted(ct);
         var mountedById = mounted
             .ToDictionary(static m => m.ScriptId, StringComparer.Ordinal);
+
+        foreach (var retiredId in RetiredScriptIds)
+        {
+            if (mountedById.ContainsKey(retiredId))
+            {
+                await host.Unmount(retiredId, ct);
+            }
+        }
 
         foreach (var (scriptId, fileName) in DefaultScripts)
         {

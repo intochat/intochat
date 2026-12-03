@@ -419,8 +419,6 @@ public static partial class CreatorBehaviorVerifier
                 (string Id, string File)[] companions =
                 [
                     (CreatorBehaviorCatalog.DefaultRouterId, InoBehaviorScripts.RouterScript),
-                    (CreatorBehaviorCatalog.DefaultReplyId, InoBehaviorScripts.ReplyScript),
-                    (CreatorBehaviorCatalog.DefaultMemoryConsolidatorId, InoBehaviorScripts.MemoryConsolidatorScript),
                 ];
 
                 foreach (var (companionId, file) in companions)

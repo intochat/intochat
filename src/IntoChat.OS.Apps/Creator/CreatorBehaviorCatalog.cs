@@ -93,8 +93,6 @@ public static class CreatorBehaviorCatalog
     private static CreatorBehaviorEntry[] CreateBuiltInBehaviors()
     {
         var routerSource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.RouterScript);
-        var replySource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.ReplyScript);
-        var consolidatorSource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryConsolidatorScript);
 
         return
         [
@@ -105,20 +103,6 @@ public static class CreatorBehaviorCatalog
                 origin: "builtin",
                 featureText: InoRouterFeature,
                 csharpSource: routerSource),
-            BuildEntry(
-                scriptId: DefaultReplyId,
-                displayName: "ino-reply",
-                experienceId: "ino",
-                origin: "builtin",
-                featureText: InoReplyFeature,
-                csharpSource: replySource),
-            BuildEntry(
-                scriptId: DefaultMemoryConsolidatorId,
-                displayName: "memory-consolidator",
-                experienceId: "ino",
-                origin: "builtin",
-                featureText: MemoryConsolidatorFeature,
-                csharpSource: consolidatorSource),
         ];
     }
 

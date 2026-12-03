@@ -248,12 +248,11 @@ public sealed class BehaviorFirstCapabilitiesFacts
     public async Task DefaultInoBehaviorScriptsAreEmbeddedAndDriveEndToEndRepliesRulesAndRouting()
     {
         var routerSource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.RouterScript);
-        var replySource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.ReplyScript);
-        var consolidatorSource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryConsolidatorScript);
+        var infraSource = InoBehaviorScripts.ReadSource(InoBehaviorScripts.InfraScript);
 
         Assert.Contains("Brain.On<UserMessagePosted>", routerSource, StringComparison.Ordinal);
-        Assert.Contains("Brain.On<DirectAssistantReplyRequested>", replySource, StringComparison.Ordinal);
-        Assert.Contains("Brain.On<AssistantReplyPosted>", consolidatorSource, StringComparison.Ordinal);
+        Assert.Contains("IAgentTurnEngine", routerSource, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(infraSource));
 
         var services = new ServiceCollection()
             .AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance)

@@ -66,6 +66,10 @@ public sealed class InoBehaviorScriptsFacts
         });
         os.Register<ConversationNeuron>();
         os.Register<MemoryNeuron>();
+        os.Register<MemoryConsolidationNeuron>();
+        os.Register<IntoChat.OS.Modules.AI.Venn.VennSystemOneNeuron>();
+        os.Register<ScriptedSystemOneNeuron>();
+        os.Register<AgentTurnEngineNeuron>();
         os.Register<BehaviorHostNeuron>();
         os.Register<ScriptedRouterLlmNeuron>();
 
@@ -73,25 +77,20 @@ public sealed class InoBehaviorScriptsFacts
 
         var host = os.Brain.Get<IBehaviorHost>();
         await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, Ct);
-        // Second call is idempotent and keeps the 3 default scripts mounted.
+        // Second call is idempotent and keeps the 2 default scripts mounted (ino-router + ino-infra).
         await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, Ct);
 
         var mounted = await host.ListMounted(Ct);
-        Assert.Equal(3, mounted.Length);
+        Assert.Equal(2, mounted.Length);
         Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.RouterScriptId);
-        Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.ReplyScriptId);
-        Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.MemoryConsolidatorScriptId);
+        Assert.Contains(mounted, static m => m.ScriptId == InoBehaviorScripts.InfraScriptId);
 
-        await using var directReplyStream = os.Brain.On<DirectAssistantReplyRequested>(ct: Ct).GetAsyncEnumerator(Ct);
         await using var replyPostedStream = os.Brain.On<AssistantReplyPosted>(ct: Ct).GetAsyncEnumerator(Ct);
 
         var conv = os.Brain.Get<IConversation>("conversations/main");
 
-        // 1. Question starting with "Always " classified as {"intent":"reply"} must NOT save a rule.
+        // 1. Question starting with "Always " must stream a real assistant reply via AgentTurnEngineNeuron.
         await conv.PostUserMessage("Always sunny in Philadelphia?", clientMessageId: "q-always", ct: Ct);
-
-        Assert.True(await directReplyStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
-        Assert.Equal("Always sunny in Philadelphia?", directReplyStream.Current.Signal.Text);
 
         Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5), Ct));
         Assert.Equal("Echo: Always sunny in Philadelphia?", replyPostedStream.Current.Signal.Text);
@@ -128,7 +127,7 @@ public sealed class InoBehaviorScriptsFacts
         {
             _ = await ownerOs.Get<IScreen>(new NeuronId(localBrain, "app.ino", "default")).Read();
             var mounted = await ownerOs.Brain.Get<IBehaviorHost>().ListMounted(Ct);
-            Assert.Equal(3, mounted.Length);
+            Assert.Equal(2, mounted.Length);
         }
 
         await using var guestOs = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
@@ -205,6 +204,25 @@ public sealed class InoBehaviorScriptsFacts
             }
 
             return Task.FromResult("""{"subject":"","fact":""}""");
+        }
+    }
+
+    [Neuron("ai.systemone")]
+    private sealed class ScriptedSystemOneNeuron : Neuron, IntoChat.OS.Modules.AI.SystemOne.ISystemOne
+    {
+        public Task<IntoChat.OS.Modules.AI.SystemOne.SystemOneResult> Ask(
+            IntoChat.OS.Modules.AI.SystemOne.SystemOneRequest request,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision> RouteConversationAsync(
+            IntoChat.OS.Modules.AI.SystemOne.ConversationRouteRequest request,
+            CancellationToken ct = default)
+        {
+            var isRule = request.UserMessage.Contains("under 3 bullets", StringComparison.OrdinalIgnoreCase);
+            return Task.FromResult(isRule
+                ? new IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision("StandingOwnerRule")
+                : new IntoChat.OS.Modules.AI.SystemOne.ConversationRouteDecision("DirectInoTurn", TargetAgent: "ino"));
         }
     }
 

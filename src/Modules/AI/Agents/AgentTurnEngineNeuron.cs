@@ -1,17 +1,52 @@
+using System.Text;
+using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http.Surface;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
+using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.AI;
 
 /// <summary>
 /// Kernel Substrate turn engine neuron (<c>ai.turn-engine</c>, Option D Two-Plane OS).
-/// Enforces <c>security.posture</c> interrupts and provides a deterministic entry point for
-/// hot-swappable C# Cortex scripts (<c>ino-router.cs</c>) and the 2s Safe-Mode Watchdog.
+/// Enforces <c>security.posture</c> interrupts, assembles all 10 agent contexts + owner rules,
+/// runs the real <see cref="AgentTurnLoop"/> (or <see cref="ILLM.StreamTurn"/> when a test LLM is bound),
+/// and streams replies into <see cref="IConversation"/>.
 /// </summary>
 [Neuron("ai.turn-engine")]
-internal sealed class AgentTurnEngineNeuron : DigitalBrain.Neurons.Neuron, IAgentTurnEngine
+internal sealed class AgentTurnEngineNeuron(
+    IServiceProvider? services = null,
+    IModelInference? inference = null,
+    ILogger<AgentTurnEngineNeuron>? logger = null)
+    : DigitalBrain.Neurons.Neuron, IAgentTurnEngine
 {
+    private const int MaxModelCalls = 16;
+
+    private static readonly string[] DefaultInoContexts =
+    [
+        "context/user.profile",
+        "context/working.memory",
+        "context/session.journal",
+        "context/conversation.summary",
+        "context/conversation.inference",
+        "context/apps.capabilities",
+        "context/security.posture",
+        "context/ui.focus",
+        "context/ui.state",
+        "context/memory.recall",
+        "context/personal.standing",
+    ];
+
+    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnEngineNeuron>.Instance;
+
     public async Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -31,12 +66,215 @@ internal sealed class AgentTurnEngineNeuron : DigitalBrain.Neurons.Neuron, IAgen
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Context absent on fresh test brains -> allowed.
             System.Diagnostics.Trace.TraceInformation($"ai.turn-engine posture check skipped: {ex.Message}");
         }
 
         var handle = string.IsNullOrWhiteSpace(request.AgentHandle) ? "ino" : request.AgentHandle.Trim().TrimStart('@');
-        var replyId = $"turn-{Guid.NewGuid():N}";
-        return new AgentTurnOutcome(true, ReplyMessageId: replyId);
+        var conversationKey = NormalizeConversationKey(request.ConversationKey, Id.Brain.Value);
+        var conversation = Brain.Get<IConversation>(conversationKey);
+
+        AgentDefinition? seated = null;
+        AiMessage[] transcript = [];
+        try
+        {
+            var view = await conversation.Read().ConfigureAwait(true);
+            transcript = BuildTranscript(view.Entries, request.MessageId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "Could not read conversation view for {ConversationKey}; continuing with empty transcript.", conversationKey);
+        }
+
+        var ownerRulesBlock = await ReadOwnerRulesAsync(request.UserMessage, ct).ConfigureAwait(true);
+        var instructions = BuildInstructions(handle, seated, ownerRulesBlock);
+        var contracts = seated?.Contracts is { Length: > 0 } seatedContracts
+            ? seatedContracts
+            : AppAgentContractPolicy.UniversalBaselineContracts;
+        var contexts = seated?.Contexts is { Length: > 0 } seatedContexts
+            ? [.. seatedContexts.Concat(DefaultInoContexts).Distinct(StringComparer.Ordinal)]
+            : DefaultInoContexts;
+
+        var replyHandle = await conversation.BeginReply(handle, request.MessageId, ct).ConfigureAwait(true);
+        string? singleTool = null;
+        var streamedAny = false;
+
+        try
+        {
+            using var serviceScope = services?.CreateScope();
+            var scopedServices = serviceScope?.ServiceProvider ?? services;
+            var modelInference = inference ?? scopedServices?.GetService<IModelInference>();
+            var canRunTurnLoop = modelInference is InferenceService
+                && scopedServices?.GetService<ModelCatalog>() is not null;
+
+            if (canRunTurnLoop)
+            {
+                var plan = new TurnPlan(
+                    ScopeId: Id.Brain.Value,
+                    Conversation: conversationKey,
+                    RunId: replyHandle.ReplyId,
+                    Transcript: transcript,
+                    Summary: null,
+                    Input: new AiMessage("user", [new AiText(request.UserMessage)]),
+                    Instructions: instructions,
+                    Contracts: contracts,
+                    Contexts: contexts,
+                    Model: seated?.Model,
+                    Options: null,
+                    MaxModelCalls: MaxModelCalls,
+                    Streaming: true)
+                {
+                    AgentName = handle,
+                    IncludeComponentOperations = true,
+                    MemoryScopeKey = seated?.MemoryScopeKey ?? $"memory/bots/{handle.ToLowerInvariant()}",
+                };
+
+                var edge = scopedServices!.GetService<EdgeAuthority>();
+                var capturedCaller = Context.Caller;
+                var loop = new AgentTurnLoop(scopedServices!);
+                var completedTools = new List<string>();
+
+                await using var enumerator = loop.Run(plan, ct).GetAsyncEnumerator(ct);
+                while (true)
+                {
+                    bool moved;
+                    using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
+                    {
+                        moved = await enumerator.MoveNextAsync().ConfigureAwait(true);
+                    }
+                    if (!moved)
+                    {
+                        break;
+                    }
+
+                    switch (enumerator.Current)
+                    {
+                        case AgentTurnEvent.TextChunk { Content.Length: > 0 } chunk:
+                            streamedAny = true;
+                            await conversation.StreamDelta(replyHandle.ReplyId, chunk.Content, ct).ConfigureAwait(true);
+                            break;
+                        case AgentTurnEvent.ToolCompleted toolCompleted:
+                            completedTools.Add(toolCompleted.Name);
+                            break;
+                        case AgentTurnEvent.TurnFailed failed:
+                            if (!streamedAny)
+                            {
+                                await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {failed.Message}", ct).ConfigureAwait(true);
+                            }
+                            break;
+                    }
+                }
+
+                if (completedTools.Count == 1)
+                {
+                    singleTool = completedTools[0];
+                }
+            }
+            else
+            {
+                var llm = Brain.Get<ILLM>();
+                await foreach (var delta in llm.StreamTurn(
+                    request.UserMessage,
+                    instructions,
+                    contracts,
+                    conversationKey,
+                    seated?.Model,
+                    includeOpenAppOperations: true,
+                    ct).ConfigureAwait(true))
+                {
+                    if (!string.IsNullOrEmpty(delta))
+                    {
+                        streamedAny = true;
+                        await conversation.StreamDelta(replyHandle.ReplyId, delta, ct).ConfigureAwait(true);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "AgentTurnEngineNeuron turn failed for {ConversationKey}.", conversationKey);
+            if (!streamedAny)
+            {
+                await conversation.StreamDelta(replyHandle.ReplyId, $"⚠️ {ex.Message}", ct).ConfigureAwait(true);
+            }
+        }
+
+        await conversation.CompleteReply(replyHandle.ReplyId, cards: null, singleTool: singleTool, ct: ct).ConfigureAwait(true);
+        return new AgentTurnOutcome(true, ReplyMessageId: replyHandle.EntryId.Value);
+    }
+
+    private async Task<string> ReadOwnerRulesAsync(string userMessage, CancellationToken ct)
+    {
+        try
+        {
+            var pack = await Brain.Get<IMemory>(IMemory.DefaultKey)
+                .RecallPack(userMessage, activeScope: "owner", limit: 10)
+                .WaitAsync(ct)
+                .ConfigureAwait(true);
+            if (pack.OwnerRules is not { Length: > 0 })
+            {
+                return string.Empty;
+            }
+
+            var sb = new StringBuilder("Standing owner rules (always follow):\n");
+            foreach (var rule in pack.OwnerRules)
+            {
+                if (!string.IsNullOrWhiteSpace(rule.Body))
+                {
+                    sb.Append("- ").AppendLine(rule.Body.Trim());
+                }
+            }
+            return sb.ToString().Trim();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogDebug(ex, "OwnerRules recall skipped during turn setup.");
+            return string.Empty;
+        }
+    }
+
+    private static string BuildInstructions(string handle, AgentDefinition? seated, string ownerRulesBlock)
+    {
+        var basePrompt = !string.IsNullOrWhiteSpace(seated?.Instructions)
+            ? seated.Instructions.Trim()
+            : $"You are @{handle}, the helpful reactive assistant of IntoChat OS.";
+
+        return string.IsNullOrWhiteSpace(ownerRulesBlock)
+            ? basePrompt
+            : basePrompt + "\n\n" + ownerRulesBlock;
+    }
+
+    private static AiMessage[] BuildTranscript(ConversationEntry[]? entries, string? currentMessageId)
+    {
+        if (entries is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var list = new List<AiMessage>();
+        foreach (var entry in entries)
+        {
+            if (entry is Said said && !said.Deleted && !string.IsNullOrWhiteSpace(said.Text))
+            {
+                if (!string.IsNullOrWhiteSpace(currentMessageId) &&
+                    string.Equals(said.Id.Value, currentMessageId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var role = said.By is Participant.Human ? "user" : "assistant";
+                list.Add(new AiMessage(role, [new AiText(said.Text)]));
+            }
+        }
+
+        const int maxRecent = 24;
+        return list.Count <= maxRecent ? [.. list] : [.. list.Skip(list.Count - maxRecent)];
+    }
+
+    private static string NormalizeConversationKey(string conversationKey, string brainId)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(conversationKey) ? "conversations/main" : conversationKey.Trim();
+        return trimmed.StartsWith(brainId + "/", StringComparison.Ordinal)
+            ? trimmed
+            : $"{brainId}/{trimmed.TrimStart('/')}";
     }
 }

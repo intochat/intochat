@@ -15,6 +15,10 @@ public interface IAgentTurnEngine
 
     [Interleaves]
     Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default);
+
+    [OneWayCall]
+    Task TriggerWatchdogTurnAsync(AgentTurnRequest request)
+        => ExecuteTurnAsync(request);
 }
 
 public sealed record AgentTurnRequest(

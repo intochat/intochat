@@ -78,7 +78,7 @@ public interface IConversation
         => throw new NotSupportedException();
 
     [Interleaves]
-    Task CompleteReply(string replyId, UiCardPayload[]? cards = null, CancellationToken ct = default)
+    Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default)
         => throw new NotSupportedException();
 
     [Interleaves]

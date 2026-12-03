@@ -8,6 +8,8 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents;
+using IntoChat.OS.Modules.AI.Agents.Signals;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -27,9 +29,11 @@ internal sealed class ConversationNeuron(
     : AiNeuron<ConversationState>, IConversation
 {
     private const int MaxSayCharacters = 32_000;
+    private static readonly TimeSpan WatchdogDelay = TimeSpan.FromSeconds(2);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly Dictionary<string, DateTimeOffset> _presence = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ConversationSupport.ReplyBuffer> _replies = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _startedReplies = new(StringComparer.Ordinal);
     private ConversationSupport? _sup;
     private string? _announcedLine;
 
@@ -96,7 +100,53 @@ internal sealed class ConversationNeuron(
         finally { _writeGate.Release(); }
         await Publish(signal);
         if (isShared) { await Sup.NudgeDirectoriesAsync(State); }
+        else { ScheduleInoWatchdog(signal); }
         return prep.Entry;
+    }
+
+    private void ScheduleInoWatchdog(UserMessagePosted signal)
+    {
+        if (signal.EntryId.Value.StartsWith("heard/", StringComparison.Ordinal)) { return; }
+        var target = signal.TargetAgentHandle?.Trim().TrimStart('@');
+        if (!string.IsNullOrWhiteSpace(target) && !string.Equals(target, "ino", StringComparison.OrdinalIgnoreCase)) { return; }
+        if (!string.IsNullOrWhiteSpace(State.LeadAgentId) && !string.Equals(State.LeadAgentId.Trim().TrimStart('@'), "ino", StringComparison.OrdinalIgnoreCase)) { return; }
+
+        var entryId = signal.EntryId;
+        var runId = EntryIds.RunOf(entryId);
+        var conversationKey = Id.FullKey();
+        var text = signal.Text;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(WatchdogDelay, Clock);
+                if (HasReplyStarted(entryId, runId)) { return; }
+                Logger.LogWarning(
+                    "2s Safe-Mode Watchdog triggered for conversation {ConversationKey}, entry {EntryId}: no BeginReply observed; invoking IAgentTurnEngine directly.",
+                    conversationKey,
+                    entryId.Value);
+                await Brain.Get<IAgentTurnEngine>().TriggerWatchdogTurnAsync(
+                    new AgentTurnRequest("ino", conversationKey, text, entryId.Value, IsWatchdogFallback: true));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogWarning(ex, "2s Safe-Mode Watchdog fallback failed for {ConversationKey}.", conversationKey);
+            }
+        });
+    }
+
+    private bool HasReplyStarted(EntryId entryId, string? runId)
+    {
+        if (_startedReplies.Contains(entryId.Value)) { return true; }
+        if (!string.IsNullOrWhiteSpace(runId) && _startedReplies.Contains(runId)) { return true; }
+        if (State.ActiveRun is { } active && !string.IsNullOrWhiteSpace(runId) && string.Equals(active.RunId, runId, StringComparison.Ordinal)) { return true; }
+        if (!string.IsNullOrWhiteSpace(runId))
+        {
+            var replyEntryId = EntryIds.Reply(runId);
+            if (State.Log.Any(item => item.Entry.Id == replyEntryId)) { return true; }
+        }
+        return false;
     }
 
     public async Task<ReplyHandle> BeginReply(string agentHandle, string? inReplyToId = null, CancellationToken ct = default)
@@ -106,6 +156,8 @@ internal sealed class ConversationNeuron(
         var cleanHandle = agentHandle.Trim();
         var replyId = !string.IsNullOrWhiteSpace(inReplyToId) && EntryIds.RunOf(new EntryId(inReplyToId.Trim())) is { } parsed ? parsed : Guid.NewGuid().ToString("N");
         var entryId = EntryIds.Reply(replyId);
+        _startedReplies.Add(replyId);
+        if (!string.IsNullOrWhiteSpace(inReplyToId)) { _startedReplies.Add(inReplyToId.Trim()); }
         _replies[replyId] = new ConversationSupport.ReplyBuffer(cleanHandle, entryId);
         await CommitAsync(State with { PostureLocked = true, ActiveRun = new AgentRun(replyId, AgentRunStatus.Running, State.ActiveRun?.UserText ?? "", Clock.GetUtcNow()) }, announce: false);
         return new ReplyHandle(replyId, entryId, cleanHandle, State.Revision);
@@ -128,13 +180,13 @@ internal sealed class ConversationNeuron(
         await PublishEphemeral(new TextDelta(ConvId, buf.EntryId, delta) { At = at });
     }
 
-    public async Task CompleteReply(string replyId, UiCardPayload[]? cards = null, CancellationToken ct = default)
+    public async Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replyId);
         RequireSameBrain();
         _replies.Remove(replyId, out var buf);
         var masked = await Sup.Mask(buf?.Raw.ToString() ?? State.ActiveRun?.Reply ?? string.Empty);
-        await CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, Visibility.Everyone, cards, State.Replacing);
+        await CommitAssistantReplyAsync(replyId, buf?.EntryId ?? EntryIds.Reply(replyId), buf?.AgentHandle ?? Sup.DefaultAgentId, masked, Visibility.Everyone, cards, State.Replacing, singleTool);
     }
 
     public async Task<ConversationEntry> PostReply(string agentHandle, string text, UiCardPayload[]? cards = null, CancellationToken ct = default)
@@ -283,11 +335,29 @@ internal sealed class ConversationNeuron(
         if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared) { await Sup.NudgeDirectoriesAsync(State); }
     }
 
-    private async Task<ConversationEntry> CommitAssistantReplyAsync(string replyId, EntryId entryId, string agentHandle, string maskedText, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces)
+    private async Task<ConversationEntry> CommitAssistantReplyAsync(string replyId, EntryId entryId, string agentHandle, string maskedText, Visibility visibility, UiCardPayload[]? cards, EntryId? replaces, string? singleTool = null)
     {
+        var userText = State.Log.Select(static l => l.Entry).OfType<Said>().LastOrDefault(s => !s.Deleted && s.By is Participant.Human)?.Text
+            ?? State.ActiveRun?.UserText
+            ?? string.Empty;
         var (next, entry, signal) = Sup.PrepareAssistantReply(State, ConvId, replyId, entryId, agentHandle, maskedText, model: null, visibility, cards, replaces);
         await CommitAsync(next, announce: true);
         if (signal is not null) { await Publish(signal); }
+        if (State.TrustPosture != ThreadTrustPosture.CrossBrainShared && (!string.IsNullOrWhiteSpace(userText) || !string.IsNullOrWhiteSpace(maskedText)))
+        {
+            var normalizedAgent = string.IsNullOrWhiteSpace(agentHandle) ? "ino" : agentHandle.Trim().TrimStart('@');
+            var settled = new TurnSettled(
+                ConvId.Value,
+                replyId,
+                normalizedAgent,
+                TurnSettled.Clip(userText),
+                TurnSettled.Clip(maskedText))
+            {
+                MemoryScopeKey = $"memory/bots/{normalizedAgent.ToLowerInvariant()}",
+                SingleTool = string.IsNullOrWhiteSpace(singleTool) ? null : singleTool.Trim(),
+            };
+            await Publish(settled);
+        }
         if (State.TrustPosture == ThreadTrustPosture.CrossBrainShared) { await Sup.NudgeDirectoriesAsync(State); }
         return entry;
     }

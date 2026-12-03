@@ -214,7 +214,7 @@ public sealed class FriendsDmLookupFacts
             => throw new NotSupportedException();
         public Task<ReplyHandle> BeginReply(string agentHandle, string? inReplyToId = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task StreamDelta(string replyId, string textDelta, CancellationToken ct = default) => Task.CompletedTask;
-        public Task CompleteReply(string replyId, UiCardPayload[]? cards = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task CompleteReply(string replyId, UiCardPayload[]? cards = null, string? singleTool = null, CancellationToken ct = default) => Task.CompletedTask;
         public Task<ConversationEntry> PostReply(string agentHandle, string text, UiCardPayload[]? cards = null, CancellationToken ct = default) => throw new NotSupportedException();
         public Task Rename(string title, CancellationToken ct = default) => Task.CompletedTask;
         public Task Archive(bool archived = true, CancellationToken ct = default) => Task.CompletedTask;
