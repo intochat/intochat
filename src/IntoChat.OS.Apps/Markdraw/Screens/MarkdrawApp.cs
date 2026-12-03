@@ -567,7 +567,9 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
                 return null;
             }
 
+#pragma warning disable IL2026, IL3050
             var view = published.View.Deserialize<View>(RuntimeProtocol.OptionsFor(typeof(View)));
+#pragma warning restore IL2026, IL3050
             return view?.Root as CanvasView;
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -597,6 +599,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         {
             await Send(new Command(CanvasChildKey, "control.clear"));
             var nodeIds = new HashSet<string>(StringComparer.Ordinal);
+#pragma warning disable IL2026, IL3050
             foreach (var el in state.Elements.Where(e => e.Kind is not ("arrow" or "line")))
             {
                 nodeIds.Add(el.Id);
@@ -618,6 +621,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
                         new ConnectEdge(edge.Id, edge.FromId, edge.ToId, string.IsNullOrWhiteSpace(edge.Label) ? null : edge.Label, Directed: edge.Kind != "line"),
                         WebJson)));
             }
+#pragma warning restore IL2026, IL3050
 
             if (await TryReadCanvasViewAsync() is { } syncedCanvas)
             {

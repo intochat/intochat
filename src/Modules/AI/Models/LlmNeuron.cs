@@ -110,7 +110,9 @@ internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? ser
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
-        if (services?.GetService<ModelCatalog>() is null || services.GetService<NeuronSurface>() is null)
+        using var serviceScope = services?.CreateScope();
+        var scopedServices = serviceScope?.ServiceProvider ?? services;
+        if (scopedServices?.GetService<ModelCatalog>() is null || scopedServices.GetService<NeuronSurface>() is null)
         {
             await foreach (var delta in StreamAsync(prompt, systemPrompt, model, cancellationToken).ConfigureAwait(true))
             {
@@ -148,8 +150,8 @@ internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? ser
             IncludeComponentOperations = includeOpenAppOperations && allowedContracts.Length > 0,
         };
 
-        var edge = services.GetService<EdgeAuthority>();
-        var loop = new AgentTurnLoop(services);
+        var edge = scopedServices.GetService<EdgeAuthority>();
+        var loop = new AgentTurnLoop(scopedServices);
         var id = Guid.NewGuid().ToString("N");
         var key = FullKey;
         await Signal(new InferenceStarted(key, id)).ConfigureAwait(true);

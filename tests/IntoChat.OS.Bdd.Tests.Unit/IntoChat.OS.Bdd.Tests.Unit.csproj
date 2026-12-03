@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
@@ -7,9 +7,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
-    <ProjectReference Include="../../src/Components/CreativeStudio/IntoChat.CreativeStudio.csproj" />
-    <ProjectReference Include="../../src/Components/Markdraw/IntoChat.Markdraw.csproj" />
-    <ProjectReference Include="../../src/Components/SoftwareEngineering/IntoChat.SoftwareEngineering.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />
     <ProjectReference Include="../../src/IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
     <ProjectReference Include="../../src/Modules/AI/IntoChat.OS.Modules.AI.csproj" />

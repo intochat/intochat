@@ -1,4 +1,4 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/framework/examples/">
     <Project Path="framework/examples/Calculator.Tests.Integration/Calculator.Tests.Integration.csproj" />
     <Project Path="framework/examples/Calculator.Tests.Unit/Calculator.Tests.Unit.csproj" />
@@ -33,9 +33,6 @@
     <Project Path="framework/tests/DigitalBrain.Tests.Unit/DigitalBrain.Tests.Unit.csproj" />
   </Folder>
   <Project Path="src/Components/Aspire/IntoChat.Aspire.csproj" />
-  <Project Path="src/Components/CreativeStudio/IntoChat.CreativeStudio.csproj" />
-  <Project Path="src/Components/Markdraw/IntoChat.Markdraw.csproj" />
-  <Project Path="src/Components/SoftwareEngineering/IntoChat.SoftwareEngineering.csproj" />
   <Project Path="src/IntoChat.DevBox.Agent/IntoChat.DevBox.Agent.csproj" />
   <Project Path="src/IntoChat.OS.AppHost/IntoChat.OS.AppHost.csproj" />
   <Project Path="src/IntoChat.OS.Apps/IntoChat.OS.Apps.csproj" />

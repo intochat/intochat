@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
@@ -8,7 +8,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Experiences/**/*.cs" />
+    <Compile Remove="CreativeStudio/Scripts/**/*.cs" />
+    <Compile Remove="SoftwareEngineering/Scripts/**/*.cs" />
     <EmbeddedResource Include="Experiences/**/*.cs" />
+    <EmbeddedResource Include="CreativeStudio/Scripts/**/*.cs" />
+    <EmbeddedResource Include="CreativeStudio/creative-studio.feature" />
+    <EmbeddedResource Include="SoftwareEngineering/Scripts/**/*.cs" />
+    <EmbeddedResource Include="SoftwareEngineering/*.feature" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="IntoChat.OS.Tests.Unit" />
@@ -31,6 +37,5 @@
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/UI/IntoChat.OS.Modules.UI.csproj" />
     <ProjectReference Include="../Components/Aspire/IntoChat.Aspire.csproj" />
-    <ProjectReference Include="../Components/Markdraw/IntoChat.Markdraw.csproj" />
   </ItemGroup>
 </Project>

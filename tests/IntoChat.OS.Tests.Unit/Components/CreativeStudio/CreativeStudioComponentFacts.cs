@@ -440,6 +440,16 @@ public sealed class CreativeStudioComponentFacts
             await Task.Yield();
         }
 
+        public IAsyncEnumerable<string> StreamTurn(
+            string prompt,
+            string? systemPrompt = null,
+            string[]? toolContracts = null,
+            string? conversationKey = null,
+            ModelSelection? model = null,
+            bool includeOpenAppOperations = false,
+            CancellationToken cancellationToken = default)
+            => StreamAsync(prompt, systemPrompt, model, cancellationToken);
+
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref _classifyCalls);

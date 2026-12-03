@@ -40,8 +40,7 @@ public interface ILLM
         string? conversationKey = null,
         ModelSelection? model = null,
         bool includeOpenAppOperations = false,
-        CancellationToken cancellationToken = default)
-        => StreamAsync(prompt, systemPrompt, model, cancellationToken);
+        CancellationToken cancellationToken = default);
 
     [DigitalBrain.Contracts.CallTimeout(600000)]
     Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default);
