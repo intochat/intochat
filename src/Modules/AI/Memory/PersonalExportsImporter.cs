@@ -310,6 +310,19 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
         return chunks;
     }
 
+    private static async Task<HashSet<string>> GetTableColumnsAsync(SqliteConnection conn, string tableName, CancellationToken ct)
+    {
+        var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"PRAGMA table_info({tableName})";
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(1)) { cols.Add(reader.GetString(1)); }
+        }
+        return cols;
+    }
+
     private static async Task<List<CalendarEventExport>> ReadCalendarSqliteAsync(string sqlitePath, CancellationToken ct)
     {
         var events = new List<CalendarEventExport>();
@@ -318,47 +331,54 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
         await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly");
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
-        try
+        var attCols = await GetTableColumnsAsync(conn, "event_attendees", ct).ConfigureAwait(false);
+        if (attCols.Count > 0)
         {
+            var attKeyCol = attCols.Contains("event_ref") ? "event_ref" : "event_id";
             await using var attCmd = conn.CreateCommand();
-            attCmd.CommandText = "SELECT event_id, COALESCE(display_name, email, '') FROM event_attendees";
+            attCmd.CommandText = $"SELECT {attKeyCol}, COALESCE(display_name, email, '') FROM event_attendees";
             await using var attReader = await attCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await attReader.ReadAsync(ct).ConfigureAwait(false))
             {
-                var eventId = attReader.IsDBNull(0) ? string.Empty : attReader.GetString(0);
+                var eventKey = attReader.IsDBNull(0) ? string.Empty : attReader.GetString(0);
                 var name = attReader.IsDBNull(1) ? string.Empty : attReader.GetString(1);
-                if (!string.IsNullOrWhiteSpace(eventId) && !string.IsNullOrWhiteSpace(name))
+                if (!string.IsNullOrWhiteSpace(eventKey) && !string.IsNullOrWhiteSpace(name))
                 {
-                    if (!attendeesByEvent.TryGetValue(eventId, out var list))
+                    if (!attendeesByEvent.TryGetValue(eventKey, out var list))
                     {
                         list = [];
-                        attendeesByEvent[eventId] = list;
+                        attendeesByEvent[eventKey] = list;
                     }
                     list.Add(name.Trim());
                 }
             }
         }
-        catch (SqliteException)
-        {
-            // event_attendees table optional in minimal test DBs
-        }
+
+        var evCols = await GetTableColumnsAsync(conn, "events", ct).ConfigureAwait(false);
+        var keyExpr = evCols.Contains("event_ref") ? "COALESCE(event_ref, event_id)" : "event_id";
+        var startCol = evCols.Contains("start_iso") ? "start_iso" : (evCols.Contains("start_at") ? "start_at" : "start_raw");
+        var endCol = evCols.Contains("end_iso") ? "end_iso" : (evCols.Contains("end_at") ? "end_at" : "end_raw");
 
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT event_id, COALESCE(calendar_id, 'default'), COALESCE(title, ''), description, start_at, end_at FROM events";
+        cmd.CommandText = $"SELECT {keyExpr}, COALESCE(event_id, ''), COALESCE(calendar_id, 'default'), COALESCE(title, ''), description, {startCol}, {endCol} FROM events";
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            var eventId = reader.IsDBNull(0) ? Guid.NewGuid().ToString("N") : reader.GetString(0);
-            var calId = reader.IsDBNull(1) ? "default" : reader.GetString(1);
-            var title = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
-            var desc = reader.IsDBNull(3) ? null : reader.GetString(3);
-            var startStr = reader.IsDBNull(4) ? null : reader.GetString(4);
-            var endStr = reader.IsDBNull(5) ? null : reader.GetString(5);
+            var eventRef = reader.IsDBNull(0) ? Guid.NewGuid().ToString("N") : reader.GetString(0);
+            var eventId = reader.IsDBNull(1) || string.IsNullOrWhiteSpace(reader.GetString(1)) ? eventRef : reader.GetString(1);
+            var calId = reader.IsDBNull(2) ? "default" : reader.GetString(2);
+            var title = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
+            var desc = reader.IsDBNull(4) ? null : reader.GetString(4);
+            var startStr = reader.IsDBNull(5) ? null : reader.GetString(5);
+            var endStr = reader.IsDBNull(6) ? null : reader.GetString(6);
 
             if (!DateTimeOffset.TryParse(startStr, out var startAt)) { startAt = DateTimeOffset.UtcNow; }
             if (!DateTimeOffset.TryParse(endStr, out var endAt)) { endAt = startAt.AddHours(1); }
 
-            attendeesByEvent.TryGetValue(eventId, out var attendees);
+            if (!attendeesByEvent.TryGetValue(eventRef, out var attendees))
+            {
+                attendeesByEvent.TryGetValue(eventId, out attendees);
+            }
             events.Add(new CalendarEventExport(eventId, calId, title, desc, startAt, endAt, attendees?.ToArray() ?? []));
         }
 
@@ -374,10 +394,12 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
         await using var conn = new SqliteConnection($"Data Source={sqlitePath};Mode=ReadOnly");
         await conn.OpenAsync(ct).ConfigureAwait(false);
 
-        try
+        var coCols = await GetTableColumnsAsync(conn, "content_objects", ct).ConfigureAwait(false);
+        if (coCols.Count > 0)
         {
+            var textCol = coCols.Contains("text_content") ? "text_content" : "content_text";
             await using var sumCmd = conn.CreateCommand();
-            sumCmd.CommandText = "SELECT file_id, content_text FROM content_objects WHERE content_text IS NOT NULL";
+            sumCmd.CommandText = $"SELECT file_id, {textCol} FROM content_objects WHERE {textCol} IS NOT NULL";
             await using var sumReader = await sumCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await sumReader.ReadAsync(ct).ConfigureAwait(false))
             {
@@ -389,15 +411,13 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
                 }
             }
         }
-        catch (SqliteException)
-        {
-            // content_objects optional
-        }
 
-        try
+        var segCols = await GetTableColumnsAsync(conn, "transcript_segments", ct).ConfigureAwait(false);
+        if (segCols.Count > 0)
         {
+            var typeCol = segCols.Contains("content_type") ? "content_type" : "segment_type";
             await using var segCmd = conn.CreateCommand();
-            segCmd.CommandText = "SELECT file_id, COALESCE(segment_type, 'TRANSCRIPT'), speaker, text, COALESCE(start_ms, 0), COALESCE(end_ms, 0) FROM transcript_segments ORDER BY start_ms";
+            segCmd.CommandText = $"SELECT file_id, COALESCE({typeCol}, 'TRANSCRIPT'), speaker, text, COALESCE(start_ms, 0), COALESCE(end_ms, 0) FROM transcript_segments ORDER BY start_ms";
             await using var segReader = await segCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
             while (await segReader.ReadAsync(ct).ConfigureAwait(false))
             {
@@ -417,13 +437,14 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
                 list.Add(new PlaudSegmentExport(segType, speaker, text, startMs, endMs));
             }
         }
-        catch (SqliteException)
-        {
-            // transcript_segments optional
-        }
+
+        var recCols = await GetTableColumnsAsync(conn, "recordings", ct).ConfigureAwait(false);
+        var titleCol = recCols.Contains("name") ? "name" : "title";
+        var summaryCol = recCols.Contains("primary_summary_md") ? "primary_summary_md" : "NULL";
+        var langCol = recCols.Contains("language") ? "language" : "NULL";
 
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT file_id, COALESCE(title, ''), COALESCE(start_at_ms, 0), COALESCE(created_at_ms, 0), language FROM recordings";
+        cmd.CommandText = $"SELECT file_id, COALESCE({titleCol}, ''), COALESCE(start_at_ms, 0), COALESCE(created_at_ms, 0), {langCol}, {summaryCol} FROM recordings";
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -433,8 +454,11 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
             var startMs = reader.IsDBNull(2) ? 0L : reader.GetInt64(2);
             var createdMs = reader.IsDBNull(3) ? startMs : reader.GetInt64(3);
             var lang = reader.IsDBNull(4) ? null : reader.GetString(4);
+            var primarySummary = reader.IsDBNull(5) ? null : reader.GetString(5);
 
-            summaries.TryGetValue(fid, out var summary);
+            var summary = !string.IsNullOrWhiteSpace(primarySummary)
+                ? primarySummary
+                : (summaries.TryGetValue(fid, out var s) ? s : null);
             segmentsByFile.TryGetValue(fid, out var segs);
             recordings.Add(new PlaudRecordingExport(fid, title, startMs, createdMs, summary, lang, segs?.ToArray() ?? []));
         }
