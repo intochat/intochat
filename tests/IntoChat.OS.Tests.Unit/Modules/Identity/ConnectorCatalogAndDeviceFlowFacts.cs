@@ -726,7 +726,6 @@ public sealed class ConnectorCatalogAndDeviceFlowFacts
             });
 
         public Task<IntegrationSnapshot> Configure(ConfigureIntegration input) => Read();
-        public Task<IntegrationSnapshot> Seed(ConfigureIntegration input) => Read();
         public Task<IntegrationSnapshot> Clear(string field) => Read();
         public Task<ReleasedIntegration> Release() => Task.FromResult(new ReleasedIntegration { Values = _values });
     }

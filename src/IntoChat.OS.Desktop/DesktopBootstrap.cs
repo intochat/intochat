@@ -44,7 +44,6 @@ internal static partial class DesktopBootstrap
     private static readonly string[] LegacyAppDataDirectoryNames = ["IntoChatOS", "IntoChat", "intochat"];
     private static readonly string[] LegacyMigratedFiles = ["machine-id"];
     private static readonly string[] LegacyMigratedDirectories = ["state", "behaviors", "brains", "channels", "identity", "config"];
-    private static readonly string[] AspireDashboardEnvVars = ["IntoChatOS__AspireDashboardUrl", "ASPIRE_DASHBOARD_URL", "DOTNET_DASHBOARD_URLS"];
     private static readonly string[] ConfigurableDesktopModules = ["github", "time", "salesforce", "gmail"];
     private static readonly HashSet<string> LegacyExcludedDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -629,38 +628,6 @@ internal static partial class DesktopBootstrap
         }
 
         return start;
-    }
-
-    internal static string WriteKernelConfigFile(DesktopLayout layout, string masterKey, string presenceToken)
-    {
-        Directory.CreateDirectory(layout.RunDirectory);
-        RestrictDirectoryToCurrentUser(layout.RunDirectory);
-        var configPath = KernelConfigFilePath(layout);
-        var tempPath = configPath + ".tmp." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
-        var tokenHash = PresenceProof.ComputeTokenHash(presenceToken);
-
-        using (var buffer = new MemoryStream())
-        {
-            using (var json = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true }))
-            {
-                json.WriteStartObject();
-                json.WriteStartObject("IntoChatOS");
-                json.WriteString("MasterKey", masterKey);
-                json.WriteStartObject("Security");
-                json.WriteString("PresenceTokenFile", layout.PresenceFilePath);
-                json.WriteString("PresenceTokenHash", tokenHash);
-                json.WriteEndObject();
-                json.WriteEndObject();
-                json.WriteEndObject();
-            }
-
-            File.WriteAllBytes(tempPath, buffer.ToArray());
-        }
-
-        RestrictFileToCurrentUser(tempPath);
-        File.Move(tempPath, configPath, overwrite: true);
-        RestrictFileToCurrentUser(configPath);
-        return configPath;
     }
 
     public static ProcessStartInfo BuildShellStartInfo(
