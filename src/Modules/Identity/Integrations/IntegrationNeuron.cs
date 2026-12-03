@@ -52,63 +52,12 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
         {
             Audit("store", field);
             Write(next, field, value);
-            // A person owns this field now: it may not be reconciled and it may not stay cleared.
+            // A person owns this field now: it may not stay cleared.
             next.PersonFields = [.. next.PersonFields.Where(owned => owned != field), field];
             next.ClearedFields = [.. next.ClearedFields.Where(cleared => cleared != field)];
         }
 
         return await Commit(next);
-    }
-
-    public async Task<IntegrationSnapshot> Seed(ConfigureIntegration request)
-    {
-        RefuseAppCalls();
-        var values = Validate(request);
-        var next = CopyOf(_store.State);
-        var changed = false;
-        foreach (var (field, value) in values)
-        {
-            if (!ShouldSeed(next, field, value))
-            {
-                continue;
-            }
-
-            Audit("seed", field);
-            Write(next, field, value);
-            changed = true;
-        }
-
-        // Nothing to reconcile: leave revision and storage untouched.
-        return changed ? await Commit(next) : SnapshotOf(next);
-    }
-
-    // A field is seeded when it is absent, or when no person set it and the deployment's value has
-    // moved. A cleared field stays cleared; a person-set field is never a candidate.
-    private bool ShouldSeed(IntegrationState state, string field, string value)
-    {
-        if (state.ClearedFields.Contains(field, StringComparer.Ordinal))
-        {
-            return false;
-        }
-
-        if (!Has(state, field))
-        {
-            return true;
-        }
-
-        return !state.PersonFields.Contains(field, StringComparer.Ordinal) && Differs(state, field, value);
-    }
-
-    // Settings compare as plaintext; secrets are opened with the sealer and compared in the clear.
-    private bool Differs(IntegrationState state, string field, string value)
-    {
-        if (Definition.IsSetting(field))
-        {
-            return state.Settings.TryGetValue(field, out var stored) && !string.Equals(stored, value, StringComparison.Ordinal);
-        }
-
-        var entry = state.Secrets.FirstOrDefault(secret => secret.Key == field);
-        return entry.Value is null || !string.Equals(_sealer.Open(entry.Value), value, StringComparison.Ordinal);
     }
 
     private Dictionary<string, string> Validate(ConfigureIntegration request)

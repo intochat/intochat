@@ -20,11 +20,5 @@ public interface IIntegration : IGrainWithStringKey
     [PersonOnly("Installed apps cannot use provider registrations.")]
     Task<IntegrationSnapshot> Clear(string field);
 
-    // Reconciles deployment-provided values: applies a field when it is absent from state, or when the
-    // stored value also came from the deployment and now differs. A value a person set or cleared is
-    // never touched.
-    [PersonOnly("Installed apps cannot use provider registrations.")]
-    Task<IntegrationSnapshot> Seed(ConfigureIntegration request);
-
     Task<ReleasedIntegration> Release();
 }

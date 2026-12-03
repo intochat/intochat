@@ -106,20 +106,12 @@ public sealed class InfrastructureBackingBuilder
             }
         }
 
-        if (_policies.TryGetValue("postgres", out var pg) && ShouldProvision(profile, "postgres", pg.Backing))
+        if (_policies.TryGetValue("postgres", out var pg) && pg.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "postgres", pg.Backing))
         {
             ProjectLocalEnablement(os, profile, "postgres", pg.Backing);
             var dbName = pg.DatabaseName ?? DerivePostgresDatabaseName(os.ServiceId);
             var options = new PostgresModuleOptions();
-            if (pg.Backing == ResourceBacking.LocalContainer)
-            {
-                options.WithPostgres(o => o.DatabaseName = dbName);
-            }
-            else
-            {
-                options.Hosting.Enabled = false;
-                options.Hosting.DatabaseName = dbName;
-            }
+            options.WithPostgres(o => o.DatabaseName = dbName);
             os = os.WithModule<PostgresModule, PostgresModuleOptions>(options);
         }
 
