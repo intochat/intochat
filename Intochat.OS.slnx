@@ -45,8 +45,8 @@
   <Project Path="src/IntoChat.OS.Desktop/IntoChat.OS.Desktop.csproj" />
   <Project Path="src/IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
   <Project Path="src/IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj" />
-  <Project Path="src/IntoChat.OS.LocalSetup/IntoChat.OS.LocalSetup.csproj" />
   <Project Path="src/IntoChat.OS.Sandbox/IntoChat.OS.Sandbox.csproj" />
+  <Project Path="src/IntoChat.OS.ServiceDefaults/IntoChat.OS.ServiceDefaults.csproj" />
   <Project Path="src/IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
   <Project Path="src/IntoChat.OS/IntoChat.OS.csproj" />
   <Project Path="src/Modules/AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />

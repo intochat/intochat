@@ -64,15 +64,19 @@ internal static class ScreenViewResolver
                 {
                     return new ResolvedScreen(ScreenResolutionKind.NotLoaded, resolved.ScreenId);
                 }
-                return resolved.Kind switch
+                if (resolved.Kind is not IScreenTargetResolver.UnitKind
+                    || (hostedNeurons?.IsHosted(resolved.ScreenId.Type) ?? false))
                 {
-                    IScreenTargetResolver.ConfirmationsKind => new ResolvedScreen(ScreenResolutionKind.Confirmation, resolved.ScreenId),
-                    IScreenTargetResolver.CompiledScreenKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: false),
-                    IScreenTargetResolver.AgentAppKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: true),
-                    IScreenTargetResolver.ViewKind => new ResolvedScreen(ScreenResolutionKind.View, resolved.ScreenId),
-                    IScreenTargetResolver.UnitKind => new ResolvedScreen(ScreenResolutionKind.Unit, resolved.ScreenId),
-                    _ => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId),
-                };
+                    return resolved.Kind switch
+                    {
+                        IScreenTargetResolver.ConfirmationsKind => new ResolvedScreen(ScreenResolutionKind.Confirmation, resolved.ScreenId),
+                        IScreenTargetResolver.CompiledScreenKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: false),
+                        IScreenTargetResolver.AgentAppKind => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId, IsAgentApp: true),
+                        IScreenTargetResolver.ViewKind => new ResolvedScreen(ScreenResolutionKind.View, resolved.ScreenId),
+                        IScreenTargetResolver.UnitKind => new ResolvedScreen(ScreenResolutionKind.Unit, resolved.ScreenId),
+                        _ => new ResolvedScreen(ScreenResolutionKind.Screen, resolved.ScreenId),
+                    };
+                }
             }
         }
 
@@ -272,9 +276,15 @@ internal static class ScreenViewResolver
         if (!BrainId.IsValid(scope)) { return null; }
         var brainId = new BrainId(scope);
         var withoutView = name.EndsWith("/view", StringComparison.Ordinal) ? name[..^5] : name;
-        return HostAppRef.TryParse(brainId, withoutView, out var app)
-            ? (app.Name.Contains('.', StringComparison.Ordinal) ? app.Name : "app." + app.Name)
-            : null;
+        if (!HostAppRef.TryParse(brainId, withoutView, out var app))
+        {
+            return null;
+        }
+        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(app.Name, out _))
+        {
+            return "app.creative-studio";
+        }
+        return app.Name.Contains('.', StringComparison.Ordinal) ? app.Name : "app." + app.Name;
     }
 
     // A unit's view is named {scope}/{alias}: one segment, a state alias rather than an app area,

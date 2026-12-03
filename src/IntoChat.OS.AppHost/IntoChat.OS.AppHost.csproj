@@ -23,7 +23,7 @@
     <ProjectReference Include="../../framework/src/DigitalBrain.Deployment.Pulumi/DigitalBrain.Deployment.Pulumi.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" IsAspireProjectResource="false" />
-    <ProjectReference Include="../IntoChat.OS.LocalSetup/IntoChat.OS.LocalSetup.csproj" IsAspireProjectResource="false" />
+    <ProjectReference Include="../IntoChat.OS.Cli/IntoChat.OS.Cli.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" IsAspireProjectResource="false" />
     <ProjectReference Include="../Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" IsAspireProjectResource="false" />

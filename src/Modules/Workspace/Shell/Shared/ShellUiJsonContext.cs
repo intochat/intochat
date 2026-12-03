@@ -7,7 +7,18 @@ using IntoChat.OS.Modules.Flutter.Workspace;
 
 namespace IntoChat.OS.Modules.Flutter;
 
-internal sealed record ConnectResponse(ViewRef? Root, string? ActivationApp);
+internal sealed record ConnectResponse(
+    ViewRef? Root,
+    string? ActivationApp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShellMode = null);
+
+internal sealed record WorkspaceCommandRequest(
+    string Operation,
+    string? AppId = null,
+    string? WindowId = null,
+    string? Target = null,
+    int? TabIndex = null,
+    bool? Pinned = null);
 
 internal sealed record ComputeSummaryResponse(long BalanceMicros, long SpentMicros, ComputeRow[] Rows);
 
@@ -51,4 +62,6 @@ internal sealed record TargetedViewportResponse(
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(DigitalBrain.UI.View))]
 [JsonSerializable(typeof(WebBrowserView))]
+[JsonSerializable(typeof(WorkspaceCommandRequest))]
+[JsonSerializable(typeof(WorkspaceState))]
 internal sealed partial class ShellUiJsonContext : JsonSerializerContext;

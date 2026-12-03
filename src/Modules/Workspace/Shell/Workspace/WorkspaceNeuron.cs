@@ -234,6 +234,242 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         });
     }
 
+    public async Task<WorkspaceState> OpenWindow(string appId)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        var normalized = NormalizeAppKey(appId);
+        var bareName = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalized, out var parsedRef)
+            ? parsedRef.Name
+            : appId.Trim().ToLowerInvariant();
+        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(bareName, out var studio))
+        {
+            try
+            {
+                var studioScreenId = new NeuronId(Id.Brain, "app.creative-studio", "default");
+                var args = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["studioId"] = studio.Id });
+                var screen = proxies is not null ? proxies.Get<DigitalBrain.Components.IScreen>(studioScreenId) : Brain.Get<DigitalBrain.Components.IScreen>("default");
+                if (proxies is not null)
+                {
+                    await screen.Dispatch(new DigitalBrain.UI.Command(".", "creative-studio.switch-studio", args));
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // CreativeStudio component may be optional in minimal test harnesses.
+            }
+        }
+        return await Show(normalized, NewOpId("open"), Snapshot.Revision);
+    }
+
+    public Task<WorkspaceState> FocusWindow(string windowId)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(windowId);
+        var cleanId = windowId.Trim();
+        return MutateCurrentAsync("focus", state =>
+        {
+            var openViews = state.OpenViews ?? [];
+            var windows = state.Windows is null or [] ? WorkspaceWindows.Derive(openViews, state.FocusedViewId) : state.Windows;
+            var match = windows.FirstOrDefault(w => string.Equals(w.Id, cleanId, StringComparison.Ordinal))
+                ?? windows.FirstOrDefault(w => w.Tabs.Any(t => string.Equals(t.Id, cleanId, StringComparison.Ordinal)));
+            if (match is null) { return state; }
+            var focused = match.ActiveTabId;
+            return state with
+            {
+                FocusedViewId = focused,
+                Windows = WorkspaceWindows.Reconcile(windows, openViews, focused),
+            };
+        });
+    }
+
+    public Task<WorkspaceState> CloseWindow(string target)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(target);
+        var clean = target.Trim();
+        return MutateCurrentAsync("close-win", state =>
+        {
+            var openViews = state.OpenViews ?? [];
+            var windows = state.Windows is null or [] ? WorkspaceWindows.Derive(openViews, state.FocusedViewId) : state.Windows;
+            var slash = clean.IndexOf('/', StringComparison.Ordinal);
+            HashSet<string> removedViewIds;
+            if (slash > 0 && int.TryParse(clean[(slash + 1)..], out var tabIdx))
+            {
+                var winId = clean[..slash];
+                var win = windows.FirstOrDefault(w => string.Equals(w.Id, winId, StringComparison.Ordinal));
+                if (win is null || tabIdx < 0 || tabIdx >= win.Tabs.Length) { return state; }
+                removedViewIds = [win.Tabs[tabIdx].Id];
+            }
+            else
+            {
+                var win = windows.FirstOrDefault(w => string.Equals(w.Id, clean, StringComparison.Ordinal));
+                removedViewIds = win is not null
+                    ? win.Tabs.Select(static t => t.Id).ToHashSet(StringComparer.Ordinal)
+                    : [clean];
+            }
+
+            var nextOpenViews = openViews.Where(v => !removedViewIds.Contains(v.Id)).ToArray();
+            var remainingApps = nextOpenViews.Select(static v => v.App).ToHashSet(StringComparer.Ordinal);
+            var nextOpen = state.Open.Where(remainingApps.Contains).ToArray();
+            var nextWindows = WorkspaceWindows.Reconcile(windows, nextOpenViews, state.FocusedViewId);
+            var nextFocus = nextOpenViews.Any(v => v.Id == state.FocusedViewId)
+                ? state.FocusedViewId
+                : (nextWindows.LastOrDefault()?.ActiveTabId ?? nextOpenViews.LastOrDefault()?.Id);
+            return state with
+            {
+                Open = nextOpen,
+                OpenViews = nextOpenViews,
+                Windows = nextWindows,
+                FocusedViewId = nextFocus,
+            };
+        });
+    }
+
+    public Task<WorkspaceState> SelectTab(string windowId, int tabIndex)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(windowId);
+        return MutateCurrentAsync("tab", state =>
+        {
+            var openViews = state.OpenViews ?? [];
+            var windows = state.Windows is null or [] ? WorkspaceWindows.Derive(openViews, state.FocusedViewId) : state.Windows;
+            var idx = Array.FindIndex(windows, w => string.Equals(w.Id, windowId.Trim(), StringComparison.Ordinal));
+            if (idx < 0 || tabIndex < 0 || tabIndex >= windows[idx].Tabs.Length) { return state; }
+            var selectedTab = windows[idx].Tabs[tabIndex];
+            var updatedWindows = windows.ToArray();
+            updatedWindows[idx] = updatedWindows[idx] with { ActiveTabId = selectedTab.Id };
+            return state with
+            {
+                Windows = updatedWindows,
+                FocusedViewId = selectedTab.Id,
+            };
+        });
+    }
+
+    public Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino")
+    {
+        RequireSameBrain();
+        var normalizedApp = NormalizeAppKey(string.IsNullOrWhiteSpace(appId) ? "ino" : appId);
+        return MutateCurrentAsync("newtab", state =>
+        {
+            var openViews = state.OpenViews ?? [];
+            if (openViews.Length >= 64) { return state; }
+            var windows = state.Windows is null or [] ? WorkspaceWindows.Derive(openViews, state.FocusedViewId) : state.Windows;
+            var appName = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalizedApp, out var appRef) ? appRef.Name : "app";
+            var viewId = appName;
+            var taken = openViews.Select(static v => v.Id).ToHashSet(StringComparer.Ordinal);
+            for (var n = 2; !taken.Add(viewId); n++) { viewId = $"{appName}-{n}"; }
+            var newView = new WorkspaceViewRef(viewId, normalizedApp, "full", string.Empty);
+            var nextViews = (WorkspaceViewRef[])[.. openViews, newView];
+            WorkspaceWindow[] nextWindows;
+            var targetIdx = !string.IsNullOrWhiteSpace(windowId)
+                ? Array.FindIndex(windows, w => string.Equals(w.Id, windowId.Trim(), StringComparison.Ordinal))
+                : -1;
+            if (targetIdx >= 0 && windows[targetIdx].Tabs.Length < 8)
+            {
+                var copy = windows.ToArray();
+                copy[targetIdx] = copy[targetIdx] with
+                {
+                    Tabs = [.. copy[targetIdx].Tabs, newView],
+                    ActiveTabId = newView.Id,
+                };
+                nextWindows = copy;
+            }
+            else
+            {
+                nextWindows = WorkspaceWindows.Reconcile(windows, nextViews, newView.Id);
+            }
+            var nextOpen = state.Open.Contains(normalizedApp, StringComparer.Ordinal) ? state.Open : [.. state.Open, normalizedApp];
+            return state with
+            {
+                Open = nextOpen,
+                OpenViews = nextViews,
+                Windows = nextWindows,
+                FocusedViewId = newView.Id,
+            };
+        });
+    }
+
+    public Task<WorkspaceState> SetPinned(string appId, bool pinned)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(appId);
+        var normalizedApp = NormalizeAppKey(appId);
+        var shortId = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalizedApp, out var appRef)
+            ? appRef.Name
+            : appId.Trim().ToLowerInvariant();
+        return MutateCurrentAsync("pin", state =>
+        {
+            var currentPins = state.Pins ?? [];
+            WorkspaceViewRef[] nextPins;
+            if (pinned)
+            {
+                if (currentPins.Any(p => string.Equals(p.Id, shortId, StringComparison.OrdinalIgnoreCase) || string.Equals(p.App, normalizedApp, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return state;
+                }
+                nextPins = [.. currentPins, new WorkspaceViewRef(shortId, normalizedApp, "full", string.Empty)];
+            }
+            else
+            {
+                nextPins = currentPins
+                    .Where(p => !string.Equals(p.Id, shortId, StringComparison.OrdinalIgnoreCase) && !string.Equals(p.App, normalizedApp, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+            }
+            return state with { Pins = nextPins };
+        });
+    }
+
+    public Task<WorkspaceState> ToggleFavourite(string windowId)
+    {
+        RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(windowId);
+        return MutateCurrentAsync("fav", state =>
+        {
+            var openViews = state.OpenViews ?? [];
+            var windows = state.Windows is null or [] ? WorkspaceWindows.Derive(openViews, state.FocusedViewId) : state.Windows;
+            var win = windows.FirstOrDefault(w => string.Equals(w.Id, windowId.Trim(), StringComparison.Ordinal));
+            var activeTab = win?.Tabs.FirstOrDefault(t => t.Id == win.ActiveTabId) ?? win?.Tabs.FirstOrDefault();
+            if (activeTab is null) { return state; }
+            var favs = state.Favourites ?? [];
+            var exists = favs.Any(f => string.Equals(f.App, activeTab.App, StringComparison.OrdinalIgnoreCase));
+            var nextFavs = exists
+                ? favs.Where(f => !string.Equals(f.App, activeTab.App, StringComparison.OrdinalIgnoreCase)).ToArray()
+                : (favs.Count(static f => f.Variant.Length > 0) < 5 ? [.. favs, activeTab] : favs);
+            return state with { Favourites = nextFavs };
+        });
+    }
+
+    private void RequireSameBrain()
+    {
+        if (Context.Caller is not { } caller || caller.Brain != Id.Brain)
+        {
+            throw new UnauthorizedAccessException("Workspace mutations require a same-brain caller.");
+        }
+    }
+
+    private string NormalizeAppKey(string appOrKey)
+    {
+        var trimmed = appOrKey.Trim();
+        if (IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, trimmed, out var already))
+        {
+            return already.Key;
+        }
+        if (trimmed.StartsWith("app.", StringComparison.Ordinal))
+        {
+            trimmed = trimmed["app.".Length..];
+        }
+        return IntoChat.OS.Host.Primitives.AppRef.TryOf(Id.Brain, trimmed.ToLowerInvariant(), out var appRef)
+            ? appRef.Key
+            : trimmed;
+    }
+
+    private static string NewOpId(string prefix) => $"{prefix}-{Guid.NewGuid():N}";
+
+    private Task<WorkspaceState> MutateCurrentAsync(string prefix, Func<WorkspaceStorage, WorkspaceStorage> mutator)
+        => Change(NewOpId(prefix), Snapshot.Revision, mutator);
+
     public Task<WorkspaceState> Read()
     {
         var state = Seed(Snapshot);

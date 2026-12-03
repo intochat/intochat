@@ -18,6 +18,7 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
     IOptions<OsAppsOptions> options, FeatureCatalog catalog, FeatureLoader loader,
     ICapabilityBroker capabilities) : IUiRootProvider
 {
+    public string? ShellMode => "desktop";
 
     private T Neuron<T>(string relative) where T : class => brain.Get<T>($"{BrainScope.CurrentId()}/{relative}");
 

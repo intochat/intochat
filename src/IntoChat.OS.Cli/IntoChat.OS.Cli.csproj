@@ -12,7 +12,9 @@
     <PackageReference Include="Grpc.Net.Client.Web" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../IntoChat.OS.Contracts/IntoChat.OS.Contracts.csproj" />
+    <ProjectReference Include="../Modules/AI/IntoChat.OS.Modules.AI.csproj" />
   </ItemGroup>
 </Project>

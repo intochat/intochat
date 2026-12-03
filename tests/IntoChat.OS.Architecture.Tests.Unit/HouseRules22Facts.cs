@@ -1266,7 +1266,6 @@ public sealed class HouseRules22Facts
     {
         string[] targetProjects =
         [
-            "IntoChat.OS.LocalSetup",
             "IntoChat.OS.UI",
             "IntoChat.OS.Sandbox",
             "IntoChat.OS.Desktop",

@@ -1,5 +1,5 @@
 #!/usr/bin/env -S dotnet --
-#:project src/IntoChat.OS.LocalSetup/IntoChat.OS.LocalSetup.csproj
+#:project src/IntoChat.OS.Cli/IntoChat.OS.Cli.csproj
 #:property JsonSerializerIsReflectionEnabledByDefault=true
 #:property PublishAot=false
 // Starts IntoChat.OS: `dotnet run intochat.cs [default|headless|local|preflight|reset|<config>.json] [-- <AppHost arguments>]` from the repository root.

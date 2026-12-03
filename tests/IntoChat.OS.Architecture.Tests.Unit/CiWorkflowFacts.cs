@@ -470,8 +470,8 @@ public sealed partial class CiWorkflowFacts
     [Fact]
     public void LegacyMsixPackagerIsRetiredWithZeroDanglingReferences()
     {
-        var localSetup = Repository.ProjectNamed("IntoChat.OS.LocalSetup");
-        var retiredPath = Path.Combine(localSetup.Directory, "MsixPackager.cs");
+        var localSetup = Repository.ProjectNamed("IntoChat.OS.Cli");
+        var retiredPath = Path.Combine(localSetup.Directory, "LocalSetup", "MsixPackager.cs");
         Assert.False(File.Exists(retiredPath), "Legacy MsixPackager.cs must remain deleted in favor of eng/package.cs.");
 
         var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".cs", ".csproj", ".md", ".yml", ".yaml" };

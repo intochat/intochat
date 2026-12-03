@@ -209,7 +209,7 @@ public sealed partial class ModelPolicyFacts
         var workspaceDir = Assert.Single(projectDirs, d => d.EndsWith("Modules\\Workspace", StringComparison.OrdinalIgnoreCase) || d.EndsWith("Modules/Workspace", StringComparison.OrdinalIgnoreCase));
         var authoringDir = Path.Combine(workspaceDir, "Authoring");
         var appHostDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.AppHost", StringComparison.OrdinalIgnoreCase));
-        var localSetupDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.LocalSetup", StringComparison.OrdinalIgnoreCase));
+        var localSetupDir = Path.Combine(Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.Cli", StringComparison.OrdinalIgnoreCase)), "LocalSetup");
         var hostDir = Assert.Single(projectDirs, d => d.EndsWith("IntoChat.OS.Host", StringComparison.OrdinalIgnoreCase));
 
         string[] ownedDirectories =
