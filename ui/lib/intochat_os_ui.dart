@@ -52,6 +52,8 @@ export 'src/design/keys.dart';
 export 'package:lucide_icons_flutter/lucide_icons.dart';
 
 export 'src/design/app_tile.dart';
+export 'src/design/prompt_dock.dart';
+export 'src/design/window_sheet_host.dart';
 export 'src/design/artcraft_web_url.dart';
 export 'src/design/smart_app_tile_spec.dart';
 export 'src/brain_viz/brain_viz_models.dart';

@@ -163,25 +163,29 @@ internal static class MarketplaceViewRenderer
 
     private static Node RenderConsentSheet(MarketplaceConsentSheet sheet)
     {
-        var shortSha = sheet.ApprovedToken.Length > 16 ? sheet.ApprovedToken[..16] + "…" : sheet.ApprovedToken;
+        var shortSha = sheet.ApprovedToken.Length > 12 ? sheet.ApprovedToken[..12] + "…" : sheet.ApprovedToken;
         var fields = new List<RecordFieldNode>
         {
             new("Publisher", sheet.Publisher),
-            new("Version", sheet.Version),
-            new("Digest / Token", shortSha),
-            new("Required Rights", sheet.RequiredRights.Length == 0 ? "None" : string.Join(", ", sheet.RequiredRights)),
+            new("Version", $"{sheet.Version} ({shortSha})"),
+            new("It works through", sheet.RequiredRights.Length == 0 ? "Local workspace only (no external connectors)" : string.Join(", ", sheet.RequiredRights)),
         };
-        if (sheet.ScriptIds.Length > 0)
-        {
-            fields.Add(new("Behavior Scripts", string.Join(", ", sheet.ScriptIds)));
-        }
+        var additions = new List<string>();
         if (sheet.ScreenKeys.Length > 0)
         {
-            fields.Add(new("Screens", string.Join(", ", sheet.ScreenKeys)));
+            additions.Add($"{sheet.ScreenKeys.Length} window(s): {string.Join(", ", sheet.ScreenKeys)}");
+        }
+        if (sheet.ScriptIds.Length > 0)
+        {
+            additions.Add($"{sheet.ScriptIds.Length} background skill(s)");
         }
         if (sheet.OwnerRuleCount > 0)
         {
-            fields.Add(new("Seed OwnerRules", $"{sheet.OwnerRuleCount} rule(s) → scope experience:{sheet.TargetId}"));
+            additions.Add($"{sheet.OwnerRuleCount} Ino rule(s)");
+        }
+        if (additions.Count > 0)
+        {
+            fields.Add(new("What it adds to Ino & Contacts", string.Join(" · ", additions)));
         }
 
         Node confirmButton = sheet.Kind switch
@@ -204,9 +208,9 @@ internal static class MarketplaceViewRenderer
         };
 
         return Card(
-            sheet.IsUpdate ? $"Consent & SHA-256 Lock · Update {sheet.Title}" : $"Consent & SHA-256 Lock · Install {sheet.Title}",
-            "Review the exact SHA-256 digest and Twin rights before granting execution.")[
-            RecordCard("Install Consent Sheet", sheet.Title, fields, subtitle: $"SHA-256: {sheet.ApprovedToken}"),
+            sheet.IsUpdate ? $"Review & Update · {sheet.Title}" : $"Review & Install · {sheet.Title}",
+            "Review what this package works through and adds to Ino & Contacts before installing.")[
+            RecordCard("Allow Sheet", sheet.Title, fields),
             HStack(Space.Sm)[
                 confirmButton,
                 GhostButton("Cancel")
