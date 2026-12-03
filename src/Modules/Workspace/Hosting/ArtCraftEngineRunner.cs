@@ -268,9 +268,10 @@ public static class ArtCraftEngineRunner
                 $"{descriptor.Title} MCP server '{descriptor.Id}-mcp' is not connected. Connect {descriptor.Title} in Settings to run '{cmdId}'.");
         }
 
+        var saveFormat = ResolveStudioFormat(descriptor.Id);
         try
         {
-            if (descriptor.Id == ShippedApps.PhotoCraft)
+            if (saveFormat is not null)
             {
                 var docResult = await mcpServer.Run(
                     isNewGradient ? "doc_new" : "doc_open",
@@ -291,14 +292,14 @@ public static class ArtCraftEngineRunner
                     $"{descriptor.Title} MCP error running '{cmdId}': {(string.IsNullOrWhiteSpace(cmdResult.Text) ? "unknown error" : cmdResult.Text)}");
             }
 
-            if (descriptor.Id == ShippedApps.PhotoCraft)
+            if (saveFormat is not null)
             {
                 var previewResult = await mcpServer.Run("render_preview", "{\"format\":\"png\"}");
                 if (!previewResult.IsError && previewResult.Blobs is { Length: > 0 } blobs && !string.IsNullOrWhiteSpace(blobs[0].Data))
                 {
                     previewUrl = $"data:{blobs[0].MediaType};base64,{blobs[0].Data}";
                 }
-                await mcpServer.Run("doc_save", JsonSerializer.Serialize(new { path = outputDoc, format = "png" }));
+                await mcpServer.Run("doc_save", JsonSerializer.Serialize(new { path = outputDoc, format = saveFormat }));
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -311,7 +312,7 @@ public static class ArtCraftEngineRunner
         }
 
         string? outputNeuronUri = null;
-        if (vfs is not null && !string.IsNullOrWhiteSpace(outputDoc) && descriptor.Id == ShippedApps.PhotoCraft && !string.IsNullOrWhiteSpace(previewUrl))
+        if (vfs is not null && !string.IsNullOrWhiteSpace(outputDoc) && saveFormat is not null && !string.IsNullOrWhiteSpace(previewUrl))
         {
             try
             {
@@ -513,4 +514,26 @@ public static class ArtCraftEngineRunner
 
     private static bool ContainsAny(string text, params string[] terms)
         => terms.Any(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+
+    private static string? ResolveStudioFormat(string studioId) => studioId.ToLowerInvariant() switch
+    {
+        "photocraft" => "png",
+        "deckcraft" => "pptx",
+        "vectorcraft" => "svg",
+        "wordcraft" => "docx",
+        "sheetcraft" => "xlsx",
+        "pdfcraft" => "pdf",
+        "audiocraft" => "wav",
+        "videocraft" => "mp4",
+        "cadcraft" or "solidcraft" => "stl",
+        "3dcraft" => "glb",
+        "fontcraft" => "ttf",
+        "mapcraft" => "geojson",
+        "musiccraft" => "mid",
+        "codecraft" => "txt",
+        "notecraft" => "md",
+        "animcraft" => "gif",
+        "bookcraft" => "epub",
+        _ => "png",
+    };
 }

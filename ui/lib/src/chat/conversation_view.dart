@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../design/prompt_dock.dart';
+import '../design/split_stage_canvas.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -57,10 +58,22 @@ class ConversationView extends StatefulWidget {
     this.presence,
     this.avatarKind,
     this.dockedPrompt,
+    this.stagePane,
+    this.stageTitle,
+    this.stageAgentHandle,
+    this.onStagePopOut,
+    this.onStageClose,
   });
 
   /// Optional docked confirmation/approval prompt replacing the composer.
   final DockedPromptComposer? dockedPrompt;
+
+  /// Optional 60% collaborative Split-Stage Canvas beside the active chat column.
+  final Widget? stagePane;
+  final String? stageTitle;
+  final String? stageAgentHandle;
+  final VoidCallback? onStagePopOut;
+  final VoidCallback? onStageClose;
 
   /// Who the thread is with, drawn in its header and on a call; null or blank
   /// draws "Chat".
@@ -292,11 +305,12 @@ class _ConversationViewState extends State<ConversationView> {
   Future<void> _pickAttachment() async {
     final uploader = widget.ctx.uploadAttachment;
     if (uploader == null || _uploadingAttachment) return;
-    final picked = await FilePicker.pickFile();
-    if (picked == null || !mounted) return;
+    final result = await FilePicker.platform.pickFiles(withData: true);
+    final picked = result?.files.firstOrNull;
+    if (picked == null || picked.bytes == null || !mounted) return;
     setState(() => _uploadingAttachment = true);
     try {
-      final bytes = await picked.readAsBytes();
+      final bytes = picked.bytes!;
       final uploaded = await uploader(
         bytes,
         picked.name,
@@ -550,13 +564,22 @@ class _ConversationViewState extends State<ConversationView> {
             ],
           );
 
+    final withStage = SplitStageCanvas(
+      chatPane: framed,
+      stagePane: widget.stagePane,
+      documentTitle: widget.stageTitle,
+      activeAgentHandle: widget.stageAgentHandle,
+      onPopOut: widget.onStagePopOut,
+      onClose: widget.onStageClose,
+    );
+
     return Focus(
       autofocus: waiting == null,
       onKeyEvent: _handleConversationKey,
       child: LayoutBuilder(
         builder: (context, constraints) => constraints.hasBoundedHeight
-            ? framed
-            : SizedBox(height: 460, child: framed),
+            ? withStage
+            : SizedBox(height: 460, child: withStage),
       ),
     );
   }
