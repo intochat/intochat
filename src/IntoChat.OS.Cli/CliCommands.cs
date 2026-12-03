@@ -5,13 +5,17 @@ namespace IntoChat.OS.Cli;
 
 public static class CliCommands
 {
-    public const string Usage = "usage: IntoChat.OS.Cli approve <plan> | deny <plan> | link <server> <code> | link status | unlink  [--base url] [--brain id]";
+    public const string Usage = "usage: IntoChat.OS.Cli approve <plan> | deny <plan> | link <server> <code> | link status | unlink | import-exports --calendar <path> --plaud <path> [--brain id]  [--base url] [--brain id]";
 
     // handler replaces the HTTP stack (a test's in-process server); null uses the machine's.
     public static async Task<int> Run(string[] args, TextWriter output, TextWriter error, Func<string, string?> environment, HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
+        if (args.Length > 0 && string.Equals(args[0], "import-exports", StringComparison.OrdinalIgnoreCase))
+        {
+            return await ImportExportsAsync(args[1..], output, error, environment);
+        }
         CliOptions options;
         try { options = CliOptions.Parse(args, environment); }
         catch (ArgumentException invalid)
@@ -137,6 +141,41 @@ public static class CliCommands
 
         request.Headers.Add("Origin", options.Base.GetLeftPart(UriPartial.Authority));
         return request;
+    }
+
+    private static async Task<int> ImportExportsAsync(string[] args, TextWriter output, TextWriter error, Func<string, string?> environment)
+    {
+        string? calendarPath = null;
+        string? plaudPath = null;
+        var brainId = environment("INTOCHAT_BRAIN") ?? "owner";
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (string.Equals(args[i], "--calendar", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                calendarPath = args[++i];
+            }
+            else if (string.Equals(args[i], "--plaud", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                plaudPath = args[++i];
+            }
+            else if (string.Equals(args[i], "--brain", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                brainId = args[++i];
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(calendarPath) && string.IsNullOrWhiteSpace(plaudPath))
+        {
+            return await Fail(error, "import-exports: provide --calendar <path> and/or --plaud <path>", 2);
+        }
+
+        var homeDir = environment("INTOCHAT_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var index = new IntoChat.OS.Modules.AI.Memory.LocalHybridVectorMemoryIndex(Path.Combine(homeDir, "vectors"));
+        var importer = new IntoChat.OS.Modules.AI.Memory.PersonalExportsImporter(index);
+        var report = await importer.ImportSqliteAsync(brainId, calendarPath, plaudPath);
+        await output.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(report));
+        return 0;
     }
 
     private static async Task<int> Fail(TextWriter error, string message, int code)
