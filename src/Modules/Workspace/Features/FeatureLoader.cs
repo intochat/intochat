@@ -33,10 +33,9 @@ public sealed class FeatureLoader(IServiceProvider plain)
 
     private IApp AppIn(string brain, string name)
     {
-        var brainId = new BrainId(brain);
-        var key = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, name).Key;
+        var app = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(brain), name);
         return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
-            ? proxies.Get<IApp>(new NeuronId(brainId, IntoChat.OS.Host.Primitives.AppGrainType.Name, key))
-            : SiloNeurons.Get<IApp>(plain, key);
+            ? proxies.Get<IApp>(app.Neuron)
+            : SiloNeurons.Get<IApp>(plain, app.Neuron);
     }
 }

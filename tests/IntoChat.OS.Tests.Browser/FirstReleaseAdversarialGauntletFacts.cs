@@ -176,7 +176,20 @@ public sealed class FirstReleaseAdversarialGauntletFacts(Item350WebShellFixture 
 
             await WaitForIssueCommentAsync(brainId, issueKey, expectedComment, ct);
 
-            // 5. Open SmartDesktop ("apps/desktop/view") and toggle into 3D Whole-Brain Observatory mode in BOTH Light and Dark themes!
+            // 5. Verify full Aspire /apps/connect root boot (including reconnect over existing shipped desktop) and toggle into 3D Whole-Brain Observatory mode in BOTH Light and Dark themes!
+            using (var connectClient = host.CreateKernelClient())
+            {
+                using var firstConnect = await connectClient.PostAsync($"/brains/{Uri.EscapeDataString(host.Scope)}/apps/connect", content: null, ct);
+                Assert.Equal(HttpStatusCode.OK, firstConnect.StatusCode);
+                var firstJson = JsonDocument.Parse(await firstConnect.Content.ReadAsStringAsync(ct));
+                Assert.Equal($"{host.Scope}/apps/desktop/view", firstJson.RootElement.GetProperty("root").GetProperty("name").GetString());
+
+                using var reconnect = await connectClient.PostAsync($"/brains/{Uri.EscapeDataString(host.Scope)}/apps/connect", content: null, ct);
+                Assert.Equal(HttpStatusCode.OK, reconnect.StatusCode);
+                var reconnectJson = JsonDocument.Parse(await reconnect.Content.ReadAsStringAsync(ct));
+                Assert.Equal($"{host.Scope}/apps/desktop/view", reconnectJson.RootElement.GetProperty("root").GetProperty("name").GetString());
+            }
+
             await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light }).WaitAsync(ct);
             await page.GotoAsync(host.ShellFor("apps/desktop/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await WaitForSemanticsHostAsync(page, ct);

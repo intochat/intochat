@@ -169,11 +169,10 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     // The app of that name in a brain: the one place this installer reaches an app by brain and name.
     private IApp AppIn(string scope, string name)
     {
-        var brainId = new DigitalBrain.BrainId(scope);
-        var key = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, name).Key;
+        var app = IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(scope), name);
         return plain.GetService(typeof(INeuronProxies)) is INeuronProxies proxies
-            ? proxies.Get<IApp>(new NeuronId(brainId, IntoChat.OS.Host.Primitives.AppGrainType.Name, key))
-            : SiloNeurons.Get<IApp>(plain, key);
+            ? proxies.Get<IApp>(app.Neuron)
+            : SiloNeurons.Get<IApp>(plain, app.Neuron);
     }
 
     // The brain of the stamped caller when that caller is a person; an app, an agent, a guest or no caller is refused.
