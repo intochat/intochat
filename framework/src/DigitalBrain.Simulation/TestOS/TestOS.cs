@@ -168,7 +168,7 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         Proxies = new TestNeuronProxies(this);
         Confirmations = new TestConfirmations(this);
         AskProgress = new AskProgressHub(Clock);
-        Services = new TestOSServices(Capabilities, options.Services ?? EmptyServices.Instance, new TestInstallHooks(this), Source, () => [.. _actions.Values], () => Loader, () => Resolver, () => LiveBindings, () => _compiler.Value, () => Synapses, () => new DigitalBrain.Confirmation.ConfirmationPolicies { DefaultPolicy = Confirmations.Policy }, AskProgress, Edge, Callers, Proxies);
+        Services = new TestOSServices(Capabilities, new TestScriptRunnerFallback(options.Services ?? EmptyServices.Instance), new TestInstallHooks(this), Source, () => [.. _actions.Values], () => Loader, () => Resolver, () => LiveBindings, () => _compiler.Value, () => Synapses, () => new DigitalBrain.Confirmation.ConfirmationPolicies { DefaultPolicy = Confirmations.Policy }, AskProgress, Edge, Callers, Proxies);
         Register<InstallsNeuron>();
         Register<OffersNeuron>();
         Register<SourcesNeuron>();
@@ -177,8 +177,6 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
         Register<DigitalBrain.Operations.OperationNeuron>();
         Register<DigitalBrain.Confirmation.ConfirmationsNeuron>();
         Register<UnitDeployment>();
-        Register<AsksNeuron>();
-        Register<AskBatchNeuron>();
 
         _ = Listeners.Listen<Deployed>("testos.live.catalog", async (pub, s, ct) =>
         {
@@ -944,6 +942,15 @@ public sealed partial class TestOS : IAsyncDisposable, IBrainObserver
 
         public IAsyncEnumerable<BrainEvent<Signal>> On(Type[] signalTypes, string? from = null, CancellationToken ct = default)
             => BrainSignalStream.On(os.Journal(brain), signalTypes, from, ct);
+    }
+
+    private sealed class TestScriptRunnerFallback(IServiceProvider inner) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+            => inner.GetService(serviceType)
+               ?? (serviceType == typeof(DigitalBrain.Scripting.ISimulatedScriptRunner)
+                   ? DigitalBrain.Runtime.Synapses.SimulationScriptRunner.Instance
+                   : null);
     }
 
     private sealed class EmptyServices : IServiceProvider

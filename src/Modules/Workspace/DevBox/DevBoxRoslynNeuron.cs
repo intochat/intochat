@@ -14,7 +14,13 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.state", WorktreeId: worktreeId),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "roslyn.state",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot),
             ct);
         return resp.RoslynState ?? new DevBoxRoslynState(
             devBoxKey,
@@ -38,7 +44,15 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.search", WorktreeId: worktreeId, SymbolQuery: query, Limit: limit),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "roslyn.search",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                SymbolQuery: query,
+                Limit: limit),
             ct);
         return resp.Symbols ?? [];
     }
@@ -50,7 +64,14 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.outline", WorktreeId: worktreeId, RelativePath: relativePath),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "roslyn.outline",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                RelativePath: relativePath),
             ct);
         return resp.Outline ?? [];
     }
@@ -62,7 +83,15 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.callers", WorktreeId: worktreeId, SymbolId: symbolId, Limit: limit),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "roslyn.callers",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                SymbolId: symbolId,
+                Limit: limit),
             ct);
         return resp.Callers ?? [];
     }
@@ -79,6 +108,7 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
                 devBoxKey,
                 "roslyn.diagnostics",
                 WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
                 RelativePath: relativePath,
                 ProjectName: projectName,
                 Limit: limit),
@@ -94,9 +124,24 @@ internal sealed class DevBoxRoslynNeuron(DevBoxBackendRouter router) : Neuron, I
         var resp = await router.DispatchAsync(
             Id.Brain,
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "roslyn.apply-edits", WorktreeId: worktreeId, Edits: edits),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "roslyn.apply-edits",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                Edits: edits),
             ct);
-        return resp.EditResult ?? new DevBoxRoslynEditResult(resp.Ok, [], [], string.Empty, resp.Error);
+        var result = resp.EditResult ?? new DevBoxRoslynEditResult(resp.Ok, [], [], string.Empty, resp.Error);
+        await Publish(new DevBoxRoslynEditsApplied(
+            devBoxKey,
+            worktreeId,
+            result.Succeeded,
+            result.TouchedFiles,
+            result.Diagnostics.Length,
+            Context.Time.GetUtcNow()));
+        return result;
     }
 
     private async Task<(string DevBoxKey, string? WorktreeId, DevBoxInfo Info)> ResolveParentAsync(CancellationToken ct)

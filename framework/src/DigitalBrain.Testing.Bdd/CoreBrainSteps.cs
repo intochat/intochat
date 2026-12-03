@@ -36,9 +36,21 @@ public sealed class CoreBrainSteps
     public async Task ThenSignalIsJournaled(string signalAlias)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(signalAlias);
-        await _context.IdleAsync().ConfigureAwait(false);
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
+        IReadOnlyList<DigitalBrain.Kernel.JournaledSignal> signals = [];
+        while (true)
+        {
+            await _context.IdleAsync().ConfigureAwait(false);
+            signals = await _context.ReadJournaledSignalsAsync().ConfigureAwait(false);
+            if (signals.Any(entry => TestOsBddContext.SignalMatches(entry.Signal, signalAlias))
+                || DateTimeOffset.UtcNow >= deadline)
+            {
+                break;
+            }
 
-        var signals = await _context.ReadJournaledSignalsAsync().ConfigureAwait(false);
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
         if (!signals.Any(entry => TestOsBddContext.SignalMatches(entry.Signal, signalAlias)))
         {
             var observed = signals.Count == 0
@@ -57,10 +69,21 @@ public sealed class CoreBrainSteps
     {
         ArgumentOutOfRangeException.ThrowIfNegative(minimumCount);
         ArgumentException.ThrowIfNullOrWhiteSpace(signalAlias);
-        await _context.IdleAsync().ConfigureAwait(false);
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
+        var actualCount = 0;
+        while (true)
+        {
+            await _context.IdleAsync().ConfigureAwait(false);
+            var signals = await _context.ReadJournaledSignalsAsync().ConfigureAwait(false);
+            actualCount = signals.Count(entry => TestOsBddContext.SignalMatches(entry.Signal, signalAlias));
+            if (actualCount >= minimumCount || DateTimeOffset.UtcNow >= deadline)
+            {
+                break;
+            }
 
-        var signals = await _context.ReadJournaledSignalsAsync().ConfigureAwait(false);
-        var actualCount = signals.Count(entry => TestOsBddContext.SignalMatches(entry.Signal, signalAlias));
+            await Task.Delay(20).ConfigureAwait(false);
+        }
+
         if (actualCount < minimumCount)
         {
             throw new BddAssertionException(

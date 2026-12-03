@@ -175,26 +175,6 @@ public sealed class WholeBrainTelemetryFacts
         await using var harness = CreateTelemetryHarness(clock, hub, relateGraphs, redactor);
         harness.Os.Register<SecretBearingProbeNeuron>();
 
-        var scriptArchiveId = new NeuronId(OwnerBrain, "workspace.scripts", IScriptHost.DefaultKey);
-        var scriptArchiveJson = JsonSerializer.Serialize(new
-        {
-            records = new[]
-            {
-                new
-                {
-                    name = "telemetry-secret-check",
-                    title = "Secret Check",
-                    summary = $"Feature: Secret Check\n  # Token {openAiSecret} / {githubSecret}",
-                    entryScript = "main.cs",
-                    version = "1.0.0",
-                    allowedContracts = Array.Empty<string>(),
-                    subscribedSignals = Array.Empty<string>(),
-                    scriptSource = scriptWithCommentSecret,
-                },
-            },
-        });
-        harness.Os.SeedStoredState(scriptArchiveId, scriptArchiveJson);
-
         var probeNeuronId = new NeuronId(OwnerBrain, "test.secret-probe", "default");
 
         string memoryNodeElementId;
@@ -257,7 +237,7 @@ public sealed class WholeBrainTelemetryFacts
         Assert.Contains("[REDACTED]", memoryInspection.StateJson, StringComparison.Ordinal);
         Assert.Contains("[REDACTED]", memoryInspection.PayloadJson, StringComparison.Ordinal);
 
-        // NEG-1c: Inspect mounted/saved behavior script whose C# source and feature text contain raw vault secrets
+        // NEG-1c: Inspect mounted behavior script whose C# source contains raw vault secrets
         var behaviorInspection = await harness.GraphService.InspectElementAsync(
             new InspectBrainElementRequest
             {
@@ -267,7 +247,6 @@ public sealed class WholeBrainTelemetryFacts
             Ct);
         AssertNoRawSecrets(behaviorInspection, openAiSecret, githubSecret);
         Assert.Contains("[REDACTED]", behaviorInspection.CsharpSource, StringComparison.Ordinal);
-        Assert.Contains("[REDACTED]", behaviorInspection.FeatureSource, StringComparison.Ordinal);
     }
 
     private static void AssertNoRawSecrets(InspectBrainElementReply reply, params string[] secrets)

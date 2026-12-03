@@ -89,8 +89,6 @@ internal static class PersistedStateRules
     internal static readonly HashSet<string> UnmigratedConcreteCollections = new(StringComparer.Ordinal)
     {
         "IntoChat.OS.Modules.Identity.Integrations.IntegrationState.Settings",
-        // Legacy [Id(0)] dictionary retained readable for one release while folding into [Id(1)] Records (tracked in OWED.md).
-        "IntoChat.OS.Modules.Apps.Scripts.ScriptHostState.Scripts",
     };
 
     internal static IEnumerable<string> ConcreteCollectionMembers(Type type) => Members(type)

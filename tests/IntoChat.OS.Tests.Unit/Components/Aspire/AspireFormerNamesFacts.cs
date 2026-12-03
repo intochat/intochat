@@ -16,9 +16,6 @@ public sealed class AspireFormerNamesFacts
     public static TheoryData<string, Type> Contracts() => new()
     {
         { Former + "IAspire", typeof(IAspire) },
-        { Former + "ICandidate", typeof(ICandidate) },
-        { Former + "ICandidates", typeof(ICandidates) },
-        { Former + "IDeployment", typeof(IDeployment) },
     };
 
     [Theory]
@@ -37,18 +34,8 @@ public sealed class AspireFormerNamesFacts
     }
 
     [Fact]
-    public void TheInternalDeploymentDriverResolvesByItsFormerFullName()
-    {
-        var driver = typeof(AspireModule).Assembly.GetType("IntoChat.Aspire.Deployment.IDeploymentDriver", throwOnError: true)!;
-        Assert.Same(driver, KernelInvocationSink.ContractOf("IntoChat.OS.Modules.Microsoft.Aspire.Deployment.IDeploymentDriver"));
-    }
-
-    [Fact]
     public void TheAliasesAreUnchanged()
     {
         Assert.Same(typeof(IAspire), KernelInvocationSink.ContractOf("aspire"));
-        Assert.Same(typeof(ICandidate), KernelInvocationSink.ContractOf("aspire.candidate"));
-        Assert.Same(typeof(ICandidates), KernelInvocationSink.ContractOf("aspire.candidates"));
-        Assert.Same(typeof(IDeployment), KernelInvocationSink.ContractOf("aspire.deployment"));
     }
 }

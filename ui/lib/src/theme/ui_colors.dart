@@ -499,7 +499,7 @@ final class UiColors extends ThemeExtension<UiColors> {
     titleBarFocused: Color(0xCC1E293B),
     titleBarBlurred: Color(0xA6131C2E),
     ambientGlow: Color(0xFF38BDF8),
-    secondaryGlow: Color(0xFF818CF8),
+    secondaryGlow: Color(0xFFD97757),
     chartContext: Color(0xFF94A3B8),
   );
 
@@ -540,7 +540,7 @@ final class UiColors extends ThemeExtension<UiColors> {
     titleBarFocused: Color(0xCCE2E8F0),
     titleBarBlurred: Color(0xB3F1F5F9),
     ambientGlow: Color(0xFF0284C7),
-    secondaryGlow: Color(0xFF6366F1),
+    secondaryGlow: Color(0xFFC96442),
     chartContext: Color(0xFF64748B),
   );
 
@@ -671,12 +671,12 @@ final class UiColors extends ThemeExtension<UiColors> {
     muted: Color(0xFF8A8F9E),
     subtle: Color(0xFF5C606E),
     onInk: Color(0xFFF4F5F8),
-    accent: Color(0xFF5E6AD2),
-    accentHover: Color(0xFF4E5AC0),
-    accentTint: Color(0x2E5E6AD2),
-    accentBorder: Color(0x735E6AD2),
+    accent: Color(0xFFD97757),
+    accentHover: Color(0xFFC96442),
+    accentTint: Color(0x2ED97757),
+    accentBorder: Color(0x73D97757),
     onAccent: Color(0xFFFFFFFF),
-    focus: Color(0x735E6AD2),
+    focus: Color(0x73D97757),
     done: Color(0xFF4CB782),
     doneBg: Color(0x294CB782),
     working: Color(0xFFF2C94C),
@@ -693,8 +693,8 @@ final class UiColors extends ThemeExtension<UiColors> {
     chromeBorder: Color(0xFF262934),
     titleBarFocused: Color(0xFF1B1E27),
     titleBarBlurred: Color(0xFF13151B),
-    ambientGlow: Color(0xFF5E6AD2),
-    secondaryGlow: Color(0xFF818CF8),
+    ambientGlow: Color(0xFFD97757),
+    secondaryGlow: Color(0xFFF2C94C),
     chartContext: Color(0xFF8A8F9E),
   );
 

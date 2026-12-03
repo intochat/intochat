@@ -1,28 +1,28 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using DigitalBrain.Capabilities.Storage.Confinement;
-using DigitalBrain.Units;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Modules.Apps;
 
 /// <summary>
-/// Outcome of verifying and optionally deploying an imported micro-app folder or ZIP archive (<c>F-APP-05</c>).
+/// Outcome of verifying and optionally mounting an imported behavior folder or ZIP archive (<c>F-APP-05</c>).
 /// </summary>
 internal sealed record AppPackageImportResult(
     bool Succeeded,
     string Alias,
     IReadOnlyDictionary<string, string> Files,
     IReadOnlyList<string> Errors,
-    DiscoveredAppSkill? Skill = null,
-    UnitDeployResult? DeployResult = null);
+    string? SkillTitle = null,
+    BehaviorMountResult? MountResult = null);
 
 /// <summary>
-/// Exports and imports portable micro-app folders and <c>.zip</c> archives (<c>F-APP-05</c>) preserving
+/// Exports and imports portable behavior folders and <c>.zip</c> archives (<c>F-APP-05</c>) preserving
 /// <c>{*.cs, scenarios.json, SKILL.md, spec.md}</c>, enforcing path-confinement and Roslyn closed-world boundary
-/// verification before deployment.
+/// verification before mounting.
 /// </summary>
 internal static partial class AppPackageArchive
 {
@@ -31,30 +31,17 @@ internal static partial class AppPackageArchive
     public const int MaxSidecarChars = 65_536;
     private const string SpecFileName = "spec.md";
     private const string ScenariosFileName = "scenarios.json";
+    private const string SkillFileName = "SKILL.md";
 
     private static readonly HashSet<string> AllowedSidecarNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ScenariosFileName,
         SpecFileName,
-        SkillDiscovery.FileName,
+        SkillFileName,
     };
 
     private static IReadOnlyDictionary<string, string> CodeFiles(IReadOnlyDictionary<string, string> files)
         => files.Where(file => file.Key.EndsWith(".cs", StringComparison.Ordinal)).ToDictionary(file => file.Key, file => file.Value, StringComparer.Ordinal);
-
-    public static async Task<byte[]> ExportZipAsync(string alias, ISynapseStudio studio, CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
-        ArgumentNullException.ThrowIfNull(studio);
-
-        var files = await CollectUnitFilesAsync(alias.Trim(), studio, ct).ConfigureAwait(false);
-        if (files.Count == 0)
-        {
-            throw new KeyNotFoundException($"No deployed unit files found for '{alias}'.");
-        }
-
-        return ExportZip(alias.Trim(), files);
-    }
 
     public static byte[] ExportZip(string alias, IReadOnlyDictionary<string, string> files)
     {
@@ -80,25 +67,6 @@ internal static partial class AppPackageArchive
         }
 
         return ms.ToArray();
-    }
-
-    public static async Task ExportToDirectoryAsync(
-        string alias,
-        string directoryPath,
-        ISynapseStudio studio,
-        CancellationToken ct = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(alias);
-        ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
-        ArgumentNullException.ThrowIfNull(studio);
-
-        var files = await CollectUnitFilesAsync(alias.Trim(), studio, ct).ConfigureAwait(false);
-        if (files.Count == 0)
-        {
-            throw new KeyNotFoundException($"No deployed unit files found for '{alias}'.");
-        }
-
-        await ExportToDirectoryAsync(alias.Trim(), directoryPath, files, ct).ConfigureAwait(false);
     }
 
     public static async Task ExportToDirectoryAsync(
@@ -137,9 +105,8 @@ internal static partial class AppPackageArchive
 
     public static async Task<AppPackageImportResult> ImportZipAsync(
         byte[] archiveBytes,
-        ISynapseStudio? studio = null,
+        IBehaviorHost? behaviorHost = null,
         string? aliasOverride = null,
-        IReadOnlyDictionary<string, string>? bindings = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(archiveBytes);
@@ -159,14 +126,13 @@ internal static partial class AppPackageArchive
             return new AppPackageImportResult(false, aliasOverride ?? "", new Dictionary<string, string>(), [ex.Message]);
         }
 
-        return await VerifyAndDeployFilesAsync(extracted, studio, aliasOverride, bindings, ct).ConfigureAwait(false);
+        return await VerifyAndDeployFilesAsync(extracted, behaviorHost, aliasOverride, ct).ConfigureAwait(false);
     }
 
     public static async Task<AppPackageImportResult> ImportFromDirectoryAsync(
         string directoryPath,
-        ISynapseStudio? studio = null,
+        IBehaviorHost? behaviorHost = null,
         string? aliasOverride = null,
-        IReadOnlyDictionary<string, string>? bindings = null,
         CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directoryPath);
@@ -197,14 +163,13 @@ internal static partial class AppPackageArchive
         }
 
         var defaultAlias = aliasOverride ?? Path.GetFileName(fullDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        return await VerifyAndDeployFilesAsync(files, studio, defaultAlias, bindings, ct).ConfigureAwait(false);
+        return await VerifyAndDeployFilesAsync(files, behaviorHost, defaultAlias, ct).ConfigureAwait(false);
     }
 
     public static async Task<AppPackageImportResult> VerifyAndDeployFilesAsync(
         IReadOnlyDictionary<string, string> rawFiles,
-        ISynapseStudio? studio = null,
+        IBehaviorHost? behaviorHost = null,
         string? aliasOverride = null,
-        IReadOnlyDictionary<string, string>? bindings = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(rawFiles);
@@ -233,46 +198,32 @@ internal static partial class AppPackageArchive
             alias = inferredAlias;
         }
 
-        var skill = SkillDiscovery.FindSkillSidecar(files) is { Length: > 0 } skillMd
-            ? SkillDiscovery.ParseSkillMarkdown(alias, skillMd, "imported-package")
+        var skillTitle = files.TryGetValue(SkillFileName, out var skillMd) && !string.IsNullOrWhiteSpace(skillMd)
+            ? ExtractSkillTitle(alias, skillMd)
             : null;
 
-        UnitDeployResult? deployResult = null;
-        if (studio is not null)
+        BehaviorMountResult? mountResult = null;
+        if (behaviorHost is not null)
         {
-            deployResult = await studio.DeployFiles(
-                alias,
-                files,
-                bindings ?? new Dictionary<string, string>(StringComparer.Ordinal)).ConfigureAwait(false);
-            if (!deployResult.Ok)
+            var csharpSource = string.Join("\n\n", code.OrderBy(static kv => kv.Key, StringComparer.Ordinal).Select(static kv => kv.Value));
+            var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(csharpSource)));
+            mountResult = await behaviorHost.Mount(alias, csharpSource, sha256, ct: ct).ConfigureAwait(false);
+            if (!mountResult.Succeeded)
             {
-                return new AppPackageImportResult(false, alias, files, [deployResult.Text], skill, deployResult);
+                return new AppPackageImportResult(false, alias, files, mountResult.Errors, skillTitle, mountResult);
             }
         }
 
-        return new AppPackageImportResult(true, alias, files, [], skill, deployResult);
+        return new AppPackageImportResult(true, alias, files, [], skillTitle, mountResult);
     }
 
-    private static async Task<Dictionary<string, string>> CollectUnitFilesAsync(string alias, ISynapseStudio studio, CancellationToken ct)
+    private static string ExtractSkillTitle(string fallbackAlias, string markdown)
     {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (path, content) in await studio.SourceFiles(alias).WaitAsync(ct).ConfigureAwait(false))
-        {
-            if (IsAllowedPackageFileName(path))
-            {
-                files[CanonicalSidecarOrCodeName(path)] = content;
-            }
-        }
-
-        foreach (var (path, content) in await studio.Sidecars(alias).WaitAsync(ct).ConfigureAwait(false))
-        {
-            if (IsAllowedPackageFileName(path))
-            {
-                files[CanonicalSidecarOrCodeName(path)] = content;
-            }
-        }
-
-        return files;
+        var heading = markdown.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n')
+            .Select(static l => l.Trim())
+            .FirstOrDefault(static l => l.StartsWith('#'));
+        return heading is not null ? heading.TrimStart('#').Trim() : fallbackAlias;
     }
 
     private static Dictionary<string, string> ExtractZipEntries(byte[] archiveBytes, int maxSidecarChars)
@@ -396,7 +347,7 @@ internal static partial class AppPackageArchive
     {
         if (string.Equals(name, ScenariosFileName, StringComparison.OrdinalIgnoreCase)) { return ScenariosFileName; }
         if (string.Equals(name, SpecFileName, StringComparison.OrdinalIgnoreCase)) { return SpecFileName; }
-        if (string.Equals(name, SkillDiscovery.FileName, StringComparison.OrdinalIgnoreCase)) { return SkillDiscovery.FileName; }
+        if (string.Equals(name, SkillFileName, StringComparison.OrdinalIgnoreCase)) { return SkillFileName; }
         return name;
     }
 

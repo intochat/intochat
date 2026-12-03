@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="../../framework/src/DigitalBrain/DigitalBrain.csproj" />
     <ProjectReference Include="../../framework/src/DigitalBrain.Identity.Local/DigitalBrain.Identity.Local.csproj" />
+    <ProjectReference Include="../../framework/src/DigitalBrain.Testing.Bdd/DigitalBrain.Testing.Bdd.csproj" />
     <PackageReference Include="Microsoft.Build.Framework" ExcludeAssets="runtime" PrivateAssets="all" />
     <ProjectReference Include="../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />

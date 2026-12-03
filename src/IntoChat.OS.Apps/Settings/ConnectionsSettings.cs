@@ -11,7 +11,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Connections.Connectors;
-using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Contracts;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
@@ -72,7 +71,6 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         return type is not null && Context.ClassOf(type) is not null ? Brain.Get<T>(key) : null;
     }
 
-    public ISecretVaultPort? SecretVaultPort { get; }
     public IOAuthDeviceFlow? OAuthDeviceFlow { get; }
     public IConnectionSecretBinder? ConnectionSecretBinder { get; }
     public IReadOnlyList<ConnectorDefinition>? Connectors { get; }
@@ -82,11 +80,10 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
     public TunnelSwitch? TunnelSwitch { get; }
     public IBrainOwners? Owners { get; }
 
-    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null, null) { }
+    public ConnectionsSettings() : this(null, null, null, null, null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
     public ConnectionsSettings(
-        ISecretVaultPort? secretVaultPort = null,
         IOAuthDeviceFlow? oauthDeviceFlow = null,
         IConnectionSecretBinder? connectionSecretBinder = null,
         IReadOnlyList<ConnectorDefinition>? connectors = null,
@@ -96,7 +93,6 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         TunnelSwitch? tunnelSwitch = null,
         IBrainOwners? owners = null)
     {
-        SecretVaultPort = secretVaultPort;
         OAuthDeviceFlow = oauthDeviceFlow;
         ConnectionSecretBinder = connectionSecretBinder;
         Connectors = connectors;
@@ -451,43 +447,43 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         var slug = SettingsRules.NormalizeConnectionSlug(rawSlug, fallback: "main");
         var connectionKey = $"connection/github/{slug}";
         var patRef = secretRefs?.GetValueOrDefault("PersonalAccessToken");
-
-        var unsealedPat = await TryOpenSecretRefAsync(patRef, "PersonalAccessToken");
-        if (string.IsNullOrWhiteSpace(unsealedPat))
+        if (string.IsNullOrWhiteSpace(patRef))
         {
-            var reason = string.IsNullOrWhiteSpace(patRef) ? "Personal Access Token is required to connect GitHub." : "Failed to unseal GitHub Personal Access Token from vault.";
-            return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, reason);
+            return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Personal Access Token is required to connect GitHub.");
         }
 
-        var payload = new Dictionary<string, string>(StringComparer.Ordinal) { ["auth_kind"] = "pat", ["repository"] = normalizedRepo };
+        if (ConnectionSecretBinder is not { } binder)
+        {
+            return await RecordGitHubOutcomeAsync(connectionKey, slug, normalizedRepo, ConnectionStatus.Failing, "Connection secret binder is unavailable.");
+        }
+
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal) { ["auth_kind"] = "pat", ["repository"] = normalizedRepo };
 
         ConnectionStatus status;
         string? detail = null;
         if (TryBrainOrNull() is { Value.Length: > 0 } brain)
         {
-            var connId = new NeuronId(brain, "github", connectionKey);
+            var fullKey = ConnectionKeys.For(brain.Value, "github", slug);
             try
             {
-                var view = await Brain.Get<IConnectionInbound>(connId).AcceptGrant(new OAuthGrant("pat", unsealedPat, null, null, "issues:write,pull_requests:write,contents:write,metadata:read", normalizedRepo, JsonSerializer.Serialize(payload, SettingsJson.Default.DictionaryStringString)));
+                var view = await binder.BindGrantAsync(
+                    brain,
+                    "github",
+                    fullKey,
+                    "pat",
+                    patRef.Trim(),
+                    normalizedRepo,
+                    "issues:write,pull_requests:write,contents:write,metadata:read",
+                    metadata,
+                    probe: false);
                 status = view.Status;
-                detail = view.Detail ?? detail;
+                detail = view.Detail;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Log.LogDebug(ex, "AcceptGrant failed; falling back to IConnection.Connect.");
-                try
-                {
-                    var cp = new Dictionary<string, string>(StringComparer.Ordinal) { ["repository"] = normalizedRepo, ["token"] = unsealedPat };
-                    var view = await Brain.Get<IConnection>(connId).Connect("pat", JsonSerializer.Serialize(cp, SettingsJson.Default.DictionaryStringString));
-                    status = view.Status;
-                    detail = view.Detail ?? detail;
-                }
-                catch (Exception inner) when (inner is not OperationCanceledException)
-                {
-                    Log.LogWarning(inner, "Failed to connect GitHub {Repo}.", normalizedRepo);
-                    status = ConnectionStatus.Failing;
-                    detail = inner.Message;
-                }
+                Log.LogWarning(ex, "Failed to connect GitHub {Repo}.", normalizedRepo);
+                status = ConnectionStatus.Failing;
+                detail = ex.Message;
             }
         }
         else
@@ -550,7 +546,7 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
                 if (ConnectionSecretBinder is { } binder && !string.IsNullOrWhiteSpace(tokenRef))
                 {
                     var fullKey = ConnectionKeys.For(brain.Value, IMcpToolConnection.TypeName, name);
-                    var view = await binder.BindAsync(brain, IMcpToolConnection.TypeName, fullKey, "bearer-token", tokenRef, token => SerializeMcpBearerPayload(url, title, token), probe: true);
+                    var view = await binder.BindBearerEndpointAsync(brain, IMcpToolConnection.TypeName, fullKey, url, title, tokenRef.Trim(), probe: true);
                     connStatus = view.Status;
                     connDetail = view.Detail;
                     try { serverState = await Brain.Get<IMcpToolConnection>(serverId).ReadState(); }
@@ -558,14 +554,7 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
                 }
                 else if (!string.IsNullOrWhiteSpace(tokenRef))
                 {
-                    var bearer = await TryOpenSecretRefAsync(tokenRef, "token") ?? throw new InvalidOperationException("Failed to unseal MCP Bearer token from vault.");
-                    var view = await Brain.Get<IConnection>(serverId).Connect("bearer-token", SerializeMcpBearerPayload(url, title, bearer));
-                    try { view = await Brain.Get<IConnection>(serverId).Probe(); }
-                    catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "Probe after MCP connect failed."); }
-                    connStatus = view.Status;
-                    connDetail = view.Detail;
-                    try { serverState = await Brain.Get<IMcpToolConnection>(serverId).ReadState(); }
-                    catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ReadState after MCP connect failed."); }
+                    throw new InvalidOperationException("Connection secret binder is unavailable.");
                 }
                 else
                 {
@@ -693,23 +682,6 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         return [.. rows.Values.OrderBy(static r => r.Name, StringComparer.Ordinal)];
     }
 
-    private async Task<string?> TryOpenSecretRefAsync(string? secretRef, string fieldName)
-    {
-        if (string.IsNullOrWhiteSpace(secretRef)) { return null; }
-        var trimmed = secretRef.Trim();
-        if (SecretVaultPort is { } port)
-        {
-            try
-            {
-                var resolved = await port.Resolve(new SecretRef { Reference = trimmed, Label = fieldName, Status = SecretStatus.Set }, CancellationToken.None);
-                if (resolved.Status == SecretVaultStatus.Ok && !string.IsNullOrWhiteSpace(resolved.Value)) { return resolved.Value.Trim(); }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "ISecretVaultPort.Resolve failed for {Field}.", fieldName); }
-        }
-
-        return null;
-    }
-
     private SettingsConnectorOffer[] ResolveAvailableConnectors()
     {
         if (Connectors is not { Count: > 0 }) { return DefaultConnectorOffers; }
@@ -768,9 +740,6 @@ public sealed class ConnectionsSettings : AggregateScreen<ConnectionsSettingsSta
         var idx = trimmed.IndexOf("/connection/", StringComparison.OrdinalIgnoreCase);
         return idx >= 0 ? trimmed[(idx + 1)..] : trimmed;
     }
-
-    private static string SerializeMcpBearerPayload(string url, string title, string bearerToken)
-        => JsonSerializer.Serialize(new Dictionary<string, string>(StringComparer.Ordinal) { ["url"] = url, ["title"] = title, ["bearerToken"] = bearerToken }, SettingsJson.Default.DictionaryStringString);
 
     private static SettingsConnectionRow[] UpsertConnectionRow(SettingsConnectionRow[]? existing, SettingsConnectionRow row)
     {

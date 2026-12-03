@@ -8,7 +8,6 @@ using DigitalBrain.Testing.Conformance.Storage;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Apps.Tasks;
@@ -75,11 +74,7 @@ public sealed class OsAppsMixStyleFacts
         AssertStructuredMixStyles("Settings:General", AggregateExplorer<GeneralAppearanceState>.PreviewNode<GeneralAppearanceSettings>(new GeneralAppearanceState()), expectedMinStyles: 2);
         AssertStructuredMixStyles("Settings:Models", AggregateExplorer<ModelsBillingSettingsState>.PreviewNode<ModelsBillingSettings>(new ModelsBillingSettingsState()), expectedMinStyles: 2);
 
-        // 4. Desktop / Apps Catalog
-        var desktopNode = AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState());
-        AssertStructuredMixStyles("Desktop", desktopNode, expectedMinStyles: 2);
-
-        // 5. Creator
+        // 4. Creator
         var creatorNode = CreatorView.Render(
             new CreatorWorkspaceState(),
             new BrainTopology([new("local/ctr/default", "ctr", BrainGraph.Unit)], []),
@@ -100,7 +95,7 @@ public sealed class OsAppsMixStyleFacts
     }
 
     [Fact]
-    public async Task FilesAppAndShippedUnitsEmitStructuredMixStyles()
+    public async Task FilesAppEmitsStructuredMixStyles()
     {
         var storage = new InMemoryStorage("Workspace Disk", kind: "local");
         var projectsDir = storage.AddFolder(storage.Root, "projects");
@@ -233,10 +228,6 @@ public sealed class OsAppsMixStyleFacts
             "Markdraw",
             AggregateExplorer<IntoChat.Markdraw.MarkdrawAppState>.PreviewNode<IntoChat.Markdraw.Screens.MarkdrawApp>(new IntoChat.Markdraw.MarkdrawAppState()),
             expectedMinStyles: 14);
-        AssertStructuredMixStyles(
-            "Desktop",
-            AggregateExplorer<DesktopAppState>.PreviewNode<DesktopApp>(new DesktopAppState()),
-            expectedMinStyles: 4);
         AssertStructuredMixStyles(
             "Creator",
             CreatorView.Render(

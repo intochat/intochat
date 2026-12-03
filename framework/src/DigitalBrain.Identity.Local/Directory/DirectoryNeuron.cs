@@ -93,9 +93,6 @@ public interface IDirectory
     [DigitalBrain.Access.Shared]
     Task<bool> RevokeGrantAsOwner(string brainId, string grantId);
 
-    /// <summary>Idempotently records platform-shipped grants for <paramref name="brainScopeId"/>; returns newly added grants.</summary>
-    Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants);
-
     /// <summary>Returns a point-in-time snapshot of <paramref name="brainId"/> for policy evaluation.</summary>
     Task<DirectoryBrainSnapshot> SnapshotOf(string brainId);
 
@@ -602,51 +599,6 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     }
 
     /// <inheritdoc />
-    public async Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(brainScopeId);
-        ArgumentNullException.ThrowIfNull(grants);
-
-        if (State.BrainOf(brainScopeId) is null)
-        {
-            return [];
-        }
-
-        var brain = State.Brain(brainScopeId);
-        var now = _clock.GetUtcNow();
-        var added = new List<Grant>();
-        foreach (var grant in grants)
-        {
-            var normalized = Grant.Normalize(grant);
-            var alreadyHeld = brain.Grants.Concat(added).Select(Grant.Normalize).Any(held => !held.Revoked
-                && string.Equals(held.Grantee, normalized.Grantee, StringComparison.Ordinal)
-                && string.Equals(held.Target, normalized.Target, StringComparison.Ordinal)
-                && string.Equals(held.Scope, normalized.Scope, StringComparison.Ordinal));
-            if (alreadyHeld)
-            {
-                continue;
-            }
-
-            added.Add(normalized with
-            {
-                Owner = $"brain:{brainScopeId}",
-                WorkspaceId = brainScopeId,
-                GrantedAt = now,
-                Revoked = false,
-            });
-        }
-
-        if (added.Count == 0)
-        {
-            return [];
-        }
-
-        var updatedBrain = brain with { Grants = [.. brain.Grants, .. added] };
-        await Save(State.With(updatedBrain), new DirectoryChanged(brainScopeId)).ConfigureAwait(true);
-        return [.. added];
-    }
-
-    /// <inheritdoc />
     public Task<DirectoryBrainSnapshot> SnapshotOf(string brainId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -790,7 +742,7 @@ public sealed class DirectoryNeuron(TimeProvider? clock = null, IDirectoryChange
     // caller's own brain only, so a directory call about another brain is never an owner-present one.
     private bool Owns(BrainDirectory brain, Caller caller)
         => AuthorityShadow.Compare("identity.directory.owned-by", brain.OwnedBy(caller),
-            string.Equals(caller.Brain.Value, brain.BrainId, StringComparison.Ordinal) && caller.IsOwnerPresent, caller, GetLogger());
+            string.Equals(caller.Brain.Value, brain.BrainId, StringComparison.Ordinal) && !caller.RemoteVerified && caller.Conversation is null && caller.IsOwnerPresent, caller, GetLogger());
 
     private Caller Stamped() => Context.Caller ?? throw new UnauthorizedAccessException("The directory acts only on a stamped caller.");
 }

@@ -7,10 +7,6 @@ using System.Text.Json.Serialization.Metadata;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Grpc.Net.Client.Web;
-using IntoChat.OS.Modules.AI.Workflows;
-using IntoChat.OS.Modules.Apps.AppRuns;
-using IntoChat.OS.Modules.Apps.Flows;
-using IntoChat.OS.Modules.Apps.Runs;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
@@ -34,7 +30,7 @@ public sealed class NeuronsEdge : IDisposable
         Marshallers.Create<FollowCall>(request => request.Encode(), _ => throw new NotSupportedException()),
         Marshallers.Create(_ => throw new NotSupportedException(), Envelope.Decode));
 
-    public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null, string app = ShippedGrants.CliApp)
+    public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null, string app = CallerApps.Cli)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
@@ -202,20 +198,12 @@ public sealed class NeuronsEdge : IDisposable
     }
 }
 
-public sealed record ListRunsArgs(int Limit);
-public sealed record StartAppRunArgs(AppTrigger Trigger, string App, string Name, string? PayloadJson);
-public sealed record StartWorkflowArgs(string Workflow, string Input);
-public sealed record CancelRunArgs(string Reason);
 public sealed record EmptyArgs;
 public sealed record ApproveConfirmationArgs(bool Approve);
 public sealed record LinkUriArgs(string Uri);
 public sealed record LinkServerCodeArgs(string Server, string Code);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(ListRunsArgs))]
-[JsonSerializable(typeof(StartAppRunArgs))]
-[JsonSerializable(typeof(StartWorkflowArgs))]
-[JsonSerializable(typeof(CancelRunArgs))]
 [JsonSerializable(typeof(EmptyArgs))]
 [JsonSerializable(typeof(ApproveConfirmationArgs))]
 [JsonSerializable(typeof(LinkUriArgs))]
@@ -223,8 +211,5 @@ public sealed record LinkServerCodeArgs(string Server, string Code);
 public sealed partial class CliRequestJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UseStringEnumConverter = true)]
-[JsonSerializable(typeof(RunView[]))]
-[JsonSerializable(typeof(AppRunView))]
-[JsonSerializable(typeof(WorkflowRunView))]
 [JsonSerializable(typeof(JsonElement))]
 public sealed partial class CliReplyJsonContext : JsonSerializerContext;

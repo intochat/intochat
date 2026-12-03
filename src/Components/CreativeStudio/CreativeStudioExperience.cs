@@ -33,41 +33,6 @@ public sealed record CreativeStudioExperienceDescriptor(
 
     public string ReadFeatureSpec() => CreativeStudioExperience.ReadEmbeddedResource(FeatureFileName);
 
-    public AppPackage ToAppPackage()
-    {
-        var files = new List<AppSourceFile>(Scripts.Count + 1);
-        foreach (var script in Scripts)
-        {
-            files.Add(new AppSourceFile($"Scripts/{script.FileName}", script.ReadSource()));
-        }
-
-        files.Add(new AppSourceFile(FeatureFileName, ReadFeatureSpec()));
-
-        var sources = files.ToArray();
-        var digest = AppPackage.ComputeDigest(Id, Version, sources);
-        var needs = new AppPackageNeeds(
-            Slots: [],
-            Signals: ["conversation.experience-routed", "conversation.assistant-reply-posted"],
-            Schedules: [],
-            Commands:
-            [
-                .. AppBundle.Manifest.Operations.Select(static op => new AppCommandSpec(op.Name, op.Description)),
-            ]);
-
-        return new AppPackage(
-            Key: Id,
-            Version: Version,
-            Title: Title,
-            Summary: Description,
-            Icon: AppBundle.Manifest.Icon ?? "artcraft:artcraft",
-            Category: "Experience",
-            Author: "into-chat",
-            SourceFiles: sources,
-            Needs: needs,
-            DefaultSettingsJson: "{}",
-            Digest: digest);
-    }
-
     public ExperienceBundle ToExperienceBundle()
     {
         var scripts = Scripts
@@ -75,7 +40,7 @@ public sealed record CreativeStudioExperienceDescriptor(
             .ToArray();
         string[] screens = [CreativeStudioApp.AppName];
         ExperienceFeatureFile[] features = [new(FeatureFileName, ReadFeatureSpec())];
-        string[] requiredContracts = ["chat", "apps.artcraft-engine", "ui.workspace-files", "control.markdraw-canvas"];
+        string[] requiredContracts = ["ai.llm", "conversation", "apps.artcraft-engine", "control.canvas"];
         ExperienceOwnerRule[] rules =
         [
             new(

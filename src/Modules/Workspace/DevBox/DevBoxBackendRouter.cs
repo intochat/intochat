@@ -4,6 +4,7 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Http;
 using IntoChat.OS.Modules.Apps.DevBox;
 using IntoChat.OS.Modules.Devices;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.Workspace.DevBox;
@@ -15,6 +16,7 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
         var preferred = spec?.PreferredPlacement;
         var preferredMachine = spec?.PreferredMachineId?.Trim();
         var containerEndpoint = spec?.ContainerEndpoint?.Trim();
+        var workspaceRoot = string.IsNullOrWhiteSpace(spec?.WorkspaceRoot) ? null : spec.WorkspaceRoot.Trim();
         var envEndpoint = Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_AGENT_URL")?.Trim();
 
         if (preferred == DevBoxPlacementKind.PairedPc || !string.IsNullOrWhiteSpace(preferredMachine))
@@ -31,18 +33,18 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
                 throw new InvalidOperationException("No eligible online Paired PC is available for DevBox placement.");
             }
 
-            return new DevBoxPlacement(DevBoxPlacementKind.PairedPc, MachineId: target.MachineId, WorkspaceRoot: spec?.WorkspaceRoot);
+            return new DevBoxPlacement(DevBoxPlacementKind.PairedPc, MachineId: target.MachineId, WorkspaceRoot: workspaceRoot);
         }
 
         if (preferred == DevBoxPlacementKind.CloudContainer || !string.IsNullOrWhiteSpace(containerEndpoint))
         {
             var resolvedUrl = ValidateAgentEndpoint(containerEndpoint ?? envEndpoint);
-            return new DevBoxPlacement(DevBoxPlacementKind.CloudContainer, Endpoint: resolvedUrl, WorkspaceRoot: spec?.WorkspaceRoot);
+            return new DevBoxPlacement(DevBoxPlacementKind.CloudContainer, Endpoint: resolvedUrl, WorkspaceRoot: workspaceRoot);
         }
 
         if (preferred == DevBoxPlacementKind.LocalDirect)
         {
-            return new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: spec?.WorkspaceRoot);
+            return new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: workspaceRoot);
         }
 
         // Auto-select once on first activation (sticky thereafter): PairedPc if online & eligible, else CloudContainer if configured, else LocalDirect.
@@ -52,16 +54,16 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
             var eligible = nodes.FirstOrDefault(static n => n.IsEligibleForConnectedEngineering);
             if (eligible is not null)
             {
-                return new DevBoxPlacement(DevBoxPlacementKind.PairedPc, MachineId: eligible.MachineId, WorkspaceRoot: spec?.WorkspaceRoot);
+                return new DevBoxPlacement(DevBoxPlacementKind.PairedPc, MachineId: eligible.MachineId, WorkspaceRoot: workspaceRoot);
             }
         }
 
         if (!string.IsNullOrWhiteSpace(envEndpoint))
         {
-            return new DevBoxPlacement(DevBoxPlacementKind.CloudContainer, Endpoint: ValidateAgentEndpoint(envEndpoint), WorkspaceRoot: spec?.WorkspaceRoot);
+            return new DevBoxPlacement(DevBoxPlacementKind.CloudContainer, Endpoint: ValidateAgentEndpoint(envEndpoint), WorkspaceRoot: workspaceRoot);
         }
 
-        return new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: spec?.WorkspaceRoot);
+        return new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: workspaceRoot);
     }
 
     public async Task<bool> IsPlacementReachableAsync(BrainId brainId, DevBoxPlacement placement, CancellationToken ct)
@@ -148,7 +150,11 @@ internal sealed class DevBoxBackendRouter(IServiceProvider services)
                     Content = JsonContent.Create(boundRequest, DevBoxWireJson.Default.DevBoxAgentRequest),
                 })
                 {
-                    var token = Environment.GetEnvironmentVariable("DEVBOX_AGENT_TOKEN");
+                    var config = services.GetService<IConfiguration>();
+                    var token = config?["INTOCHAT_DEVBOX_AGENT_TOKEN"]
+                        ?? config?["DEVBOX_AGENT_TOKEN"]
+                        ?? Environment.GetEnvironmentVariable("INTOCHAT_DEVBOX_AGENT_TOKEN")
+                        ?? Environment.GetEnvironmentVariable("DEVBOX_AGENT_TOKEN");
                     if (!string.IsNullOrWhiteSpace(token))
                     {
                         reqMsg.Headers.TryAddWithoutValidation("X-DevBox-Token", token);

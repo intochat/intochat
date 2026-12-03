@@ -36,7 +36,7 @@ public sealed class VocabularyRingFacts
 // V-02: no Orleans library anywhere in the restore graph of the core-side projects.
 public sealed class CoreHasNoOrleansFacts
 {
-    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http" };
+    public static readonly TheoryData<string> CoreProjects = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Analyzers", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
 
     [Theory]
     [MemberData(nameof(CoreProjects))]
@@ -55,7 +55,7 @@ public sealed class CoreHasNoOrleansFacts
     }
 
     // 04-03 (CORE-01, T-04-08): the built core assemblies reference no Orleans assembly and declare no Orleans namespace.
-    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Runtime.Http" };
+    public static readonly TheoryData<string> CoreAssemblies = new() { "DigitalBrain", "DigitalBrain.Identity.Local", "DigitalBrain.Simulation", "DigitalBrain.Testing", "DigitalBrain.Testing.Bdd", "DigitalBrain.Runtime.Http", "DigitalBrain.Deployment.Pulumi" };
 
     private static Assembly Anchor(string name) => name switch
     {
@@ -63,7 +63,9 @@ public sealed class CoreHasNoOrleansFacts
         "DigitalBrain.Identity.Local" => typeof(DigitalBrain.Identity.Local.LocalIdentityHosting).Assembly,
         "DigitalBrain.Simulation" => typeof(DigitalBrain.Testing.TestOS).Assembly,
         "DigitalBrain.Testing" => typeof(DigitalBrain.Testing.SiloHost).Assembly,
+        "DigitalBrain.Testing.Bdd" => typeof(DigitalBrain.Testing.Bdd.TestOsBddContext).Assembly,
         "DigitalBrain.Runtime.Http" => typeof(DigitalBrain.Runtime.Http.IModuleHttpSurface).Assembly, // 09-03, R4-06: ASP.NET, never Orleans
+        "DigitalBrain.Deployment.Pulumi" => typeof(DigitalBrain.Deployment.Pulumi.DeploymentNaming).Assembly,
         _ => throw new ArgumentOutOfRangeException(nameof(name)),
     };
 
@@ -120,7 +122,7 @@ public sealed class PackageIdAllowlistFacts
 {
     private static readonly string[] Folders = ["src", "templates"];
 
-    private const int Floor = 10; // Consolidated DigitalBrain package set (Core, Identity.Local, Analyzers, Simulation, Testing, Testing.Silo, Runtime.Http, Runtime.Orleans, Runtime.Orleans.Azure, Templates).
+    private const int Floor = 12; // Consolidated DigitalBrain package set (Core, Identity.Local, Analyzers, Simulation, Testing, Testing.Bdd, Testing.Silo, Runtime.Http, Runtime.Orleans, Runtime.Orleans.Azure, Deployment.Pulumi, Templates).
 
     [Fact]
     public void Packable_ids_are_digitalbrain()
@@ -203,10 +205,10 @@ public sealed partial class VocabularyWordFacts
     }
 }
 
-// The framework names no product: IntoChat appears in src only in the obsolete shim and the obsolete caller aliases.
+// The framework names no product: intochat appears in src only in HardDenyList (.intochat state dir confinement) and UI showcase URLs pinned by showcase_catalog.json.
 public sealed class FrameworkSourceNamesNoProductFacts
 {
-    private static readonly string[] AllowedFiles = ["IntoChatOSNames.cs", "DigitalBrainConnection.cs", "SessionConnection.cs"];
+    private static readonly string[] AllowedFiles = ["ContentNodes.cs", "HardDenyList.cs", "InputNodes.cs"];
 
     [Fact]
     public void FrameworkSourceNamesNoProduct()
@@ -221,7 +223,7 @@ public sealed class FrameworkSourceNamesNoProductFacts
             for (var index = 0; index < lines.Length; index++)
             {
                 var line = lines[index];
-                if (line.Contains("IntoChat", StringComparison.Ordinal))
+                if (line.Contains("intochat", StringComparison.OrdinalIgnoreCase))
                 {
                     offenders.Add($"{Path.GetRelativePath(Repository.Root, path)}:{index + 1}");
                 }

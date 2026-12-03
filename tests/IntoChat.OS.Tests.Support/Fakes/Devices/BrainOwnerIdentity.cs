@@ -39,7 +39,6 @@ public sealed class BrainOwnerIdentity(string brainId, string ownerAccount) : II
     public Task RemovePrincipalMember(string brainScopeId, string principalId) => throw Unsupported();
     public Task<Grant[]> ListGrants(string brainScopeId) => throw Unsupported();
     public Task<Grant> GrantAsOwner(string brainId, Grant grant) => throw Unsupported();
-    public Task<Grant[]> GrantShipped(string brainScopeId, Grant[] grants) => throw Unsupported();
     public Task RevokeAsOwner(string brainId, string grantId) => throw Unsupported();
     public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw Unsupported();
     public Task<BrainProvision> RedeemExternalTicket(string issuer, string email, string? displayName = null) => throw Unsupported();

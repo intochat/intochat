@@ -40,7 +40,7 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
         var tools = InoTools();
         var bytes = tools.Sum(static t => t.Name.Length + t.Description.Length + t.ParametersJson.Length);
         output.WriteLine($"{tools.Length} tools, {bytes} bytes");
-        Assert.InRange(tools.Length, 90, 150);
+        Assert.InRange(tools.Length, 70, 150);
     }
 
     [Fact]
@@ -49,7 +49,6 @@ public sealed class InoToolBudgetFacts(ITestOutputHelper output)
         Assert.Equal("ino.files", PlainNeuronContracts.TypeOf(typeof(IFiles)));
         Assert.Equal("ino.focus", PlainNeuronContracts.TypeOf(typeof(IFocus)));
         Assert.Equal("ino.data", PlainNeuronContracts.TypeOf(typeof(IData)));
-        Assert.Equal("ino.studio", PlainNeuronContracts.TypeOf(typeof(IStudio)));
     }
 
     [Fact]

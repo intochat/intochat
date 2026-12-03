@@ -1,7 +1,9 @@
+using System.Security.Cryptography;
+using System.Text;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
-using DigitalBrain.Units;
+using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -14,35 +16,33 @@ public sealed class AppsModuleOnTestOS : ModuleOnTestOSFacts<AppsModule>
         await using var sourceOs = TestOS.Local();
         sourceOs.Register<UserSettingsNeuron>();
         sourceOs.Register<ProfileNeuron>();
-        sourceOs.Register<InMemoryStudio>();
+        sourceOs.Register<InMemoryBehaviorHost>();
 
         var srcSettings = sourceOs.Get<IUserSettings>(new NeuronId(new BrainId("local"), "os.settings", "settings"));
         var srcProfile = sourceOs.Get<IProfile>(new NeuronId(new BrainId("local"), "os.profile", "profile"));
-        var srcStudio = sourceOs.Get<ISynapseStudio>(ISynapseStudio.Key("local"));
+        var srcHost = sourceOs.Get<IBehaviorHost>(new NeuronId(new BrainId("local"), "behavior.host", IBehaviorHost.DefaultKey));
 
+        var ct = TestContext.Current.CancellationToken;
         await srcSettings.SetProfile("Ada", "dark", "gpt-5.4");
         await srcSettings.SetVariable("ino.smart", "on");
         await srcProfile.UpdateProfile("ada", "Ada Lovelace", "Analytical Engine", ["creator"]);
-        await srcStudio.DeployFiles("watch.web", new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["WebWatch.cs"] = "// unit code",
-            ["spec.md"] = "# Web Watch",
-        }, new Dictionary<string, string>(StringComparer.Ordinal));
+        const string code = "// unit code";
+        await srcHost.Mount("watch.web", code, InMemoryBehaviorHost.Sha256Of(code), ct: ct);
 
-        var exported = await PortableBrainArchive.ExportAsync("local", srcSettings, srcProfile, srcStudio);
+        var exported = await PortableBrainArchive.ExportAsync("local", srcSettings, srcProfile, srcHost);
         var json = PortableBrainArchive.ToJson(exported);
         var parsed = PortableBrainArchive.FromJson(json);
 
         await using var destOs = TestOS.Local();
         destOs.Register<UserSettingsNeuron>();
         destOs.Register<ProfileNeuron>();
-        destOs.Register<InMemoryStudio>();
+        destOs.Register<InMemoryBehaviorHost>();
 
         var dstSettings = destOs.Get<IUserSettings>(new NeuronId(new BrainId("local"), "os.settings", "settings"));
         var dstProfile = destOs.Get<IProfile>(new NeuronId(new BrainId("local"), "os.profile", "profile"));
-        var dstStudio = destOs.Get<ISynapseStudio>(ISynapseStudio.Key("local"));
+        var dstHost = destOs.Get<IBehaviorHost>(new NeuronId(new BrainId("local"), "behavior.host", IBehaviorHost.DefaultKey));
 
-        await PortableBrainArchive.ImportAsync(parsed, dstSettings, dstProfile, dstStudio);
+        await PortableBrainArchive.ImportAsync(parsed, dstSettings, dstProfile, dstHost);
 
         var restoredSettings = await dstSettings.Read();
         Assert.Equal("Ada", restoredSettings.DisplayName);
@@ -52,32 +52,34 @@ public sealed class AppsModuleOnTestOS : ModuleOnTestOSFacts<AppsModule>
         var restoredProfile = await dstProfile.Read();
         Assert.Equal("ada", restoredProfile.Handle);
 
-        var restoredFiles = await dstStudio.SourceFiles("watch.web");
-        Assert.Equal("// unit code", restoredFiles["WebWatch.cs"]);
+        var mounted = await dstHost.ListMounted(ct);
+        Assert.Contains(mounted, m => m.ScriptId == "watch.web" && m.Sha256 == InMemoryBehaviorHost.Sha256Of(code) && m.CSharpSource == code);
     }
 
-    [Neuron("ino.synapses")]
-    private sealed class InMemoryStudio : Neuron, ISynapseStudio
+    [Neuron("behavior.host")]
+    private sealed class InMemoryBehaviorHost : Neuron, IBehaviorHost
     {
-        private readonly Dictionary<string, Dictionary<string, string>> _sources = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, Dictionary<string, string>> _sidecars = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _sources = new(StringComparer.Ordinal);
 
-        public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult("ok"));
-        public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult("ok"));
-        public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
+        public Dictionary<string, string> Sources => _sources;
+
+        public static string Sha256Of(string source)
+            => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
+
+        public Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default)
+            => Task.FromResult(new BehaviorCapabilities(scriptId, Sha256Of(csharpSource), [], [], [], true, []));
+
+        public Task<BehaviorMountResult> Mount(string scriptId, string csharpSource, string approvedSha256, string? experienceId = null, CancellationToken ct = default)
         {
-            _sources[alias] = files.Where(kv => kv.Key.EndsWith(".cs", StringComparison.Ordinal)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-            _sidecars[alias] = files.Where(kv => !kv.Key.EndsWith(".cs", StringComparison.Ordinal)).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
-            return Task.FromResult(new UnitDeployResult(true, "ok", DeployStatus.Deployed, "h1", new Dictionary<string, DigitalBrain.Units.InstallOutcome>()));
+            _sources[scriptId] = csharpSource;
+            var manifest = new BehaviorScriptManifest(scriptId, Sha256Of(csharpSource), [], [], BehaviorMountStatus.Mounted, [], experienceId, CSharpSource: csharpSource);
+            return Task.FromResult(new BehaviorMountResult(true, manifest, []));
         }
-        public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult("ok"));
-        public Task<DeployedSource[]> List()
-            => Task.FromResult(_sources.Keys.Select(k => new DeployedSource(k, "h1", [k], DeployStatus.Deployed, null, DateTimeOffset.UtcNow)).ToArray());
-        public Task<Dictionary<string, string>> Sidecars(string alias)
-            => Task.FromResult(_sidecars.GetValueOrDefault(alias) ?? new Dictionary<string, string>(StringComparer.Ordinal));
-        public Task<Dictionary<string, string>> SourceFiles(string alias)
-            => Task.FromResult(_sources.GetValueOrDefault(alias) ?? new Dictionary<string, string>(StringComparer.Ordinal));
-        public Task<InoToolResult> Failures(string alias)
-            => Task.FromResult(new InoToolResult($"{alias} has no recorded failures.", Ok: true));
+
+        public Task<bool> Unmount(string scriptId, CancellationToken ct = default)
+            => Task.FromResult(_sources.Remove(scriptId));
+
+        public Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default)
+            => Task.FromResult(_sources.Select(kv => new BehaviorScriptManifest(kv.Key, Sha256Of(kv.Value), [], [], BehaviorMountStatus.Mounted, [], CSharpSource: kv.Value)).ToArray());
     }
 }

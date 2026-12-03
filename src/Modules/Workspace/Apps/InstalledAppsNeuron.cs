@@ -10,9 +10,8 @@ using IntoChat.OS.Runtime;
 namespace IntoChat.OS.Modules.Apps;
 
 /// <summary>
-/// Merges compiled apps (<see cref="FeatureCatalog"/> / <see cref="ComponentManifests"/>),
-/// runtime <see cref="IApp"/> instances (concurrently, skipping compiled IDs), and deployed
-/// <see cref="ISynapseStudio"/> micro-app units into a single ordered <see cref="AppTile"/> list.
+/// Merges compiled apps (<see cref="FeatureCatalog"/> / <see cref="ComponentManifests"/>) and
+/// runtime <see cref="IApp"/> instances (concurrently, skipping compiled IDs) into a single ordered <see cref="AppTile"/> list.
 /// Excludes <see cref="AppManifest.Headless"/> apps, <see cref="ShippedApps.Services"/>, and the developer tools
 /// <see cref="AppVisibilityPolicy"/> hides from this caller.
 /// </summary>
@@ -139,37 +138,6 @@ internal sealed class InstalledAppsNeuron(
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
-            }
-        }
-
-        // 4. Deployed Synapse micro-app units from ISynapseStudio
-        if (Context.ClassOf("ino.synapses") is not null)
-        {
-            try
-            {
-                var studio = Context.Get<ISynapseStudio>(ISynapseStudio.Key(scope));
-                var units = await studio.List();
-                foreach (var unit in units)
-                {
-                    var alias = unit.Aliases.FirstOrDefault() ?? unit.SourceKey;
-                    if (string.IsNullOrWhiteSpace(alias) || ShippedApps.Services.Contains(alias) || !seen.Add(alias))
-                    {
-                        continue;
-                    }
-
-                    tiles.Add(new AppTile(
-                        Id: alias,
-                        Title: FormatTitle(alias),
-                        Icon: "zap",
-                        Category: "Micro-App",
-                        Dock: null,
-                        Launch: AppLaunch.Windowed,
-                        Kind: "unit"));
-                }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "SynapseStudio unit enumeration is optional when running standalone.");
             }
         }
 

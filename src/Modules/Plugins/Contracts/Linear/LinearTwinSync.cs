@@ -44,7 +44,7 @@ public interface ILinearProjectSync
 [Internal, DefaultNeuronType("linear.issue")]
 public interface ILinearIssueSync
 {
-    Task SeedFromTeam(LinearIssueState state, string dedupeKey, CancellationToken ct = default);
+    Task SeedFromTeam(LinearIssueState state, string dedupeKey, string? organizationId = null, CancellationToken ct = default);
 
     Task ApplyWebhookEvent(LinearWebhookEvent receipt, string organizationId, CancellationToken ct = default);
 

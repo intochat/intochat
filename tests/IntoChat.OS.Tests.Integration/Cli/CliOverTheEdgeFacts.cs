@@ -6,8 +6,6 @@ using Grpc.Core;
 using Grpc.Net.Client;
 using Grpc.Net.Client.Web;
 using IntoChat.OS.Cli;
-using IntoChat.OS.Kernel.DevUI;
-using IntoChat.OS.Modules.AI.Workflows;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Tests.Integration.Security;
@@ -48,93 +46,6 @@ public sealed class CliOverTheEdgeFacts(CliOverTheEdgeFacts.Kernel kernel) : ICl
         catch (System.Net.Sockets.SocketException) { return false; }
     }
 
-    [Fact]
-    public async Task Runs_ListsTheRunsIndex()
-    {
-        var (code, _, error) = await Cli(kernel.Presence, "runs");
-
-        Assert.True(code == 0, error);
-        Assert.Equal("", error);
-    }
-
-    [Fact]
-    public async Task Send_ReachesTheAppRun_AndReportsItsOutcome()
-    {
-        var (code, output, error) = await Cli(kernel.Presence, "send", "no-such-app", "go", "{}");
-
-        // Not refused at the edge or the gate: the app run itself answers that no such app is installed.
-        Assert.Equal("", error);
-        Assert.StartsWith("Failed ", output, StringComparison.Ordinal);
-        Assert.Equal(1, code);
-    }
-
-    [Fact]
-    public async Task Start_OfAnUnknownWorkflow_IsTheWorkflowRunsAnswer_NotARefusal()
-    {
-        var (code, _, error) = await Cli(kernel.Presence, "start", "no-such-workflow", "input");
-
-        Assert.Equal(1, code);
-        Assert.Contains("InvalidArgument: No workflow named 'no-such-workflow'", error, StringComparison.Ordinal);
-    }
-
-    // The whole confirmation round as a person drives it from a terminal: start a workflow (the app "cli"), see it wait in the
-    // runs list, approve its plan (the person), and the run finishes with the approved branch.
-    [Fact]
-    public async Task Start_ThenRuns_ThenApprove_FinishesTheWorkflow()
-    {
-        // The runs index hears what happens after it first wakes (RunsNeuron): listing once wakes it.
-        Assert.Equal(0, (await Cli(kernel.Presence, "runs")).Code);
-        var (code, started, error) = await Cli(kernel.Presence, "start", ApprovalDemoWorkflow.Name, "hello");
-        Assert.True(code == 0, error);
-        var runId = RunIdOf(started);
-
-        var plan = (await WhenRun(runId, run => run.PlanId is not null)).PlanId!;
-        // The runs index follows the run's signals, so it may lag the run by a moment.
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        string runs;
-        while (!(runs = (await Cli(kernel.Presence, "runs")).Output).Split('\n').Any(line => line.StartsWith("Waiting", StringComparison.Ordinal) && line.Contains(runId, StringComparison.Ordinal)))
-        {
-            Assert.True(DateTimeOffset.UtcNow < deadline, $"runs never listed {runId} as waiting:\n{runs}");
-            await Task.Delay(100, Ct);
-        }
-
-        var (approved, answer, _) = await Cli(kernel.Presence, "approve", plan);
-        Assert.True(approved == 0, answer);
-
-        var done = await WhenRun(runId, run => run.Status is WorkflowRunStatus.Completed or WorkflowRunStatus.Failed);
-        Assert.Equal(WorkflowRunStatus.Completed, done.Status);
-        Assert.Contains("written", done.Output ?? "", StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Cancel_StopsAWaitingWorkflow()
-    {
-        var (_, started, _) = await Cli(kernel.Presence, "start", ApprovalDemoWorkflow.Name, "hello");
-        var runId = RunIdOf(started);
-        await WhenRun(runId, run => run.PlanId is not null);
-
-        var (code, output, error) = await Cli(kernel.Presence, "cancel", runId, "done here");
-
-        Assert.True(code == 0, error);
-        Assert.Equal($"Cancelled {runId}", output.TrimEnd());
-    }
-
-    private static string RunIdOf(string started) => Assert.Single(started.Split(' ', StringSplitOptions.RemoveEmptyEntries), part => part.StartsWith("workflows/", StringComparison.Ordinal));
-
-    private async Task<WorkflowRunView> WhenRun(string runId, Func<WorkflowRunView, bool> condition)
-    {
-        using var asCli = new NeuronsEdge(kernel.Harness.BaseAddress, kernel.Harness.Scope, new CliProof(CliProofKind.Presence, kernel.Harness.PresenceToken));
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (true)
-        {
-            var run = await asCli.Call(typeof(IWorkflowRun), $"{kernel.Harness.Scope}/{runId}", nameof(IWorkflowRun.Read),
-                new EmptyArgs(), CliRequestJsonContext.Default.EmptyArgs, CliReplyJsonContext.Default.WorkflowRunView, Ct);
-            if (run is not null && condition(run)) { return run; }
-            Assert.True(DateTimeOffset.UtcNow < deadline, $"{runId} is still {run?.Status} after 30s.");
-            await Task.Delay(100, Ct);
-        }
-    }
-
     // A script name has no '@': it separates a script from the publisher in a follow's subscriber key, so the edge refuses such a
     // name before it opens any cursor.
     [Fact]
@@ -144,15 +55,6 @@ public sealed class CliOverTheEdgeFacts(CliOverTheEdgeFacts.Kernel kernel) : ICl
         using var follow = asCli.Follow($"poems@{kernel.Harness.Scope}/control.button/send", ["tasks.changed"], null, Ct);
         var refused = await Assert.ThrowsAsync<RpcException>(() => follow.ResponseStream.MoveNext(Ct));
         Assert.Equal(StatusCode.InvalidArgument, refused.StatusCode);
-    }
-
-    [Fact]
-    public async Task Cancel_OfARunThatIsNotCancellable_SaysSo_WithoutCallingTheKernel()
-    {
-        var (code, output, _) = await Cli(kernel.Presence, "cancel", "apps/whatever");
-
-        Assert.Equal(1, code);
-        Assert.StartsWith("No cancellable run apps/whatever", output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -168,25 +70,26 @@ public sealed class CliOverTheEdgeFacts(CliOverTheEdgeFacts.Kernel kernel) : ICl
         Assert.EndsWith($"{(verb == "approve" ? "approved" : "denied")} no-such-plan", output.TrimEnd(), StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("runs")]
-    [InlineData("start", "no-such-workflow")]
-    public async Task WithoutAProof_TheKernelAnswersUnauthenticated(params string[] args)
+    [Fact]
+    public async Task WithoutAProof_TheKernelAnswersUnauthenticated()
     {
-        var (code, _, error) = await Cli(environment: null, args);
+        using var asCli = new NeuronsEdge(kernel.Harness.BaseAddress, kernel.Harness.Scope, proof: null);
+        var refused = await Assert.ThrowsAsync<RpcException>(() =>
+            asCli.Call(typeof(IConfirmationInbox), IConfirmationInbox.Key(kernel.Harness.Scope), nameof(IConfirmationInbox.Read),
+                new EmptyArgs(), CliRequestJsonContext.Default.EmptyArgs, CliReplyJsonContext.Default.JsonElement, Ct));
 
-        Assert.Equal(1, code);
-        Assert.Contains("Unauthenticated", error, StringComparison.Ordinal);
-        Assert.Contains(CliProof.PresenceVariable, error, StringComparison.Ordinal);
+        Assert.Equal(StatusCode.Unauthenticated, refused.StatusCode);
     }
 
     [Fact]
     public async Task WithAWrongPresenceToken_TheKernelAnswersUnauthenticated()
     {
-        var (code, _, error) = await Cli(new() { [CliProof.PresenceVariable] = "not-the-token-not-the-token-not-the-token" }, "runs");
+        using var asCli = new NeuronsEdge(kernel.Harness.BaseAddress, kernel.Harness.Scope, new CliProof(CliProofKind.Presence, "not-the-token-not-the-token-not-the-token"));
+        var refused = await Assert.ThrowsAsync<RpcException>(() =>
+            asCli.Call(typeof(IConfirmationInbox), IConfirmationInbox.Key(kernel.Harness.Scope), nameof(IConfirmationInbox.Read),
+                new EmptyArgs(), CliRequestJsonContext.Default.EmptyArgs, CliReplyJsonContext.Default.JsonElement, Ct));
 
-        Assert.Equal(1, code);
-        Assert.Contains("Unauthenticated", error, StringComparison.Ordinal);
+        Assert.Equal(StatusCode.Unauthenticated, refused.StatusCode);
     }
 
     [Theory]
@@ -293,9 +196,7 @@ public sealed class CliOverTheEdgeFacts(CliOverTheEdgeFacts.Kernel kernel) : ICl
 
         internal Dictionary<string, string> Presence => new() { [CliProof.PresenceVariable] = Harness.PresenceToken };
 
-        // The approval demo workflow is DevUI's; the harness does not load DevUI, so the fixture registers the definition itself.
-        public async ValueTask InitializeAsync() => Harness = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(CancellationToken.None,
-            builder => builder.Services.AddSingleton(new WorkflowDefinition(ApprovalDemoWorkflow.Name, "Waits for a person.", ApprovalDemoWorkflow.Build)));
+        public async ValueTask InitializeAsync() => Harness = await Gate20EdgeApprovalWallFacts.EdgeKernelHarness.StartAsync(CancellationToken.None);
 
         public async ValueTask DisposeAsync()
         {

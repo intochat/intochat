@@ -117,9 +117,18 @@ public interface IRelateGraphStore : IDisposable
         CancellationToken ct = default);
 }
 
+/// <summary>Published when a RelateDB mutation modifies nodes, relationships, or properties in a brain's graph.</summary>
+[Signal("relate.graph-mutated")]
+public sealed record RelateGraphMutated(
+    long NodesCreated,
+    long NodesDeleted,
+    long RelationshipsCreated,
+    long RelationshipsDeleted,
+    long PropertiesSet) : Signal;
+
 /// <summary>Neuron contract for a brain's embedded Cypher 25 graph database.</summary>
 [NeuronAlias(TypeName), DefaultNeuronType(TypeName), DefaultNeuronKey(DefaultKey)]
-public interface IRelateGraph : IRelateGraphStore
+public interface IRelateGraph
 {
     const string TypeName = "relate.graph";
     const string DefaultKey = "default";
@@ -136,5 +145,43 @@ public interface IRelateGraph : IRelateGraphStore
     Task<RelateQueryResult> Mutate(
         string cypher,
         IReadOnlyDictionary<string, object?>? parameters = null,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Runs one statement within <paramref name="bounds"/>. The engine plans it first (<c>EXPLAIN</c>) and classifies it;
+    /// a statement it does not classify as a read is refused unless <see cref="RelateQueryBounds.AllowWrites"/> is set and
+    /// the caller is authorized.
+    /// </summary>
+    Task<RelateQueryResult> QueryBoundedAsync(
+        string cypher,
+        IReadOnlyDictionary<string, object?>? parameters,
+        RelateQueryBounds bounds,
+        CancellationToken ct = default);
+
+    /// <summary>Upserts a node by label and key property, merging any additional properties.</summary>
+    Task<RelateQueryResult> UpsertNodeAsync(
+        string label,
+        string keyProperty,
+        object keyValue,
+        IReadOnlyDictionary<string, object?>? properties = null,
+        CancellationToken ct = default);
+
+    /// <summary>Upserts a directed relationship between two keyed nodes (creating endpoint nodes if absent).</summary>
+    Task<RelateQueryResult> UpsertRelationshipAsync(
+        string fromLabel,
+        string fromKeyProperty,
+        object fromKeyValue,
+        string relationshipType,
+        string toLabel,
+        string toKeyProperty,
+        object toKeyValue,
+        IReadOnlyDictionary<string, object?>? properties = null,
+        CancellationToken ct = default);
+
+    /// <summary>Reads a bounded live snapshot of nodes, relationships, and label counts for Studio and 3D Brain views.</summary>
+    [ReadOnlyCall, Interleaves]
+    Task<RelateGraphSnapshot> SnapshotAsync(
+        int maxNodes = 250,
+        int maxRelationships = 500,
         CancellationToken ct = default);
 }

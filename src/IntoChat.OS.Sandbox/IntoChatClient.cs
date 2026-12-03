@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
@@ -11,29 +12,32 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Log;
 using IntoChat.OS.Sandbox.Wire;
-using IntoChat.Sdk;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Sandbox;
 
 /// <summary>
-/// <see cref="ISandboxBrain"/> and <see cref="IBrain"/> implementation backed by DigitalBrain <see cref="NeuronProxy"/>
-/// and a single <see cref="IInvocationSink"/> mediating sandbox capability calls and signal streams through the
-/// kernel edge gateway.
+/// Pure <see cref="IBrain"/> implementation backed by DigitalBrain <see cref="NeuronProxy"/>
+/// and a single <see cref="IInvocationSink"/> mediating sandbox capability calls and signal streams
+/// through the kernel edge gateway.
 /// </summary>
-public sealed class IntoChatClient : ISandboxBrain, IBrain
+public sealed class IntoChatClient : IBrain
 {
     internal const string DefaultSlotKey = "slot.default";
     internal static readonly JsonSerializerOptions JsonOptions = JsonSerializerOptions.Web;
 
-    private readonly Uri _kernelBaseUri;
-    private readonly string _appToken;
+    private Uri _kernelBaseUri;
+    private string _appToken;
     private readonly HttpClient _httpClient;
     private readonly ILogger? _logger;
     private readonly BrainId _neuronBrainId;
     private readonly SandboxInvocationSink _sink;
     private readonly Lock _signalLock = new();
     private readonly List<SignalSubscription> _subscriptions = [];
+    private readonly HashSet<TaskCompletionSource> _inFlightCompletions = [];
+    private readonly TaskCompletionSource _subscribedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Exception? _fault;
+    private bool _completed;
     private long _nextSignalSequence;
 
     public IntoChatClient(
@@ -57,26 +61,13 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         _logger = logger;
         _neuronBrainId = DigitalBrain.BrainId.IsValid(brainId) ? new BrainId(brainId) : DigitalBrain.BrainId.Kernel;
         _sink = new SandboxInvocationSink(this);
-
-        Notifications = NeuronProxy.Create<IBrainNotifications>(new NeuronId(_neuronBrainId, "notifications", DefaultSlotKey), _sink);
-        Ai = new AiProxy(_sink, _neuronBrainId);
-        Tables = new TablesProxy(_sink, _neuronBrainId);
     }
 
     public string BrainId { get; }
     public BrainId Id => _neuronBrainId;
     public string AppKey { get; }
-    public IBrainNotifications Notifications { get; }
-    public IAi Ai { get; }
-    public ITables Tables { get; }
 
-    public IFolder Folder(string slot = "folder")
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(slot);
-        return NeuronProxy.Create<IFolder>(new NeuronId(_neuronBrainId, "folder", slot.Trim()), _sink);
-    }
-
-    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user apps with full reflection.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user scripts with full reflection.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
     public T Get<T>() where T : class
     {
@@ -87,20 +78,24 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         return NeuronProxy.Create<T>(new NeuronId(_neuronBrainId, neuronType, defaultKey), _sink);
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user apps with full reflection.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user scripts with full reflection.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
-    public TContract Get<TContract>(string key) where TContract : class
+    public T Get<T>(string key) where T : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        if (NeuronId.TryParse(key.Trim(), out var parsed) && parsed.Brain == _neuronBrainId)
+        var contractType = typeof(T);
+        EnsureInterfaceContract(contractType);
+        var trimmed = key.Trim();
+        if (NeuronId.TryParse(trimmed, out var parsed) && parsed.Brain == _neuronBrainId)
         {
-            return NeuronProxy.Create<TContract>(parsed, _sink);
+            return NeuronProxy.Create<T>(parsed, _sink);
         }
 
-        return (TContract)Slot(typeof(TContract), key);
+        var neuronType = ResolveNeuronType(contractType);
+        return NeuronProxy.Create<T>(new NeuronId(_neuronBrainId, neuronType, trimmed), _sink);
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user apps with full reflection.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Sandbox worker executes dynamic user scripts with full reflection.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
     public T Get<T>(NeuronId id) where T : class
     {
@@ -108,26 +103,7 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         return NeuronProxy.Create<T>(id, _sink);
     }
 
-    public TContract Slot<TContract>(string? slot = null) where TContract : class
-        => (TContract)Slot(typeof(TContract), slot);
-
-    [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Sandbox worker binds runtime synapse slot interfaces dynamically.")]
-    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Sandbox worker requires dynamic DispatchProxy generation.")]
-    internal object Slot(Type contractType, string? slot = null)
-    {
-        ArgumentNullException.ThrowIfNull(contractType);
-        if (!contractType.IsInterface)
-        {
-            throw new ArgumentException($"Slot contract '{contractType.FullName}' must be an interface.", nameof(contractType));
-        }
-
-        var neuronType = ResolveNeuronType(contractType);
-        var slotKey = string.IsNullOrWhiteSpace(slot) ? DefaultSlotKey : slot.Trim();
-        var targetId = new NeuronId(_neuronBrainId, neuronType, slotKey);
-        return NeuronProxy.Create(contractType, targetId, _sink);
-    }
-
-    public async Task PublishAsync<TSignal>(TSignal signal, CancellationToken cancellationToken = default)
+    public async ValueTask Publish<TSignal>(TSignal signal, CancellationToken ct = default)
         where TSignal : Signal
     {
         ArgumentNullException.ThrowIfNull(signal);
@@ -136,44 +112,147 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         var payloadJson = JsonSerializer.Serialize(signal, typeof(TSignal), RuntimeProtocol.OptionsFor(typeof(TSignal)));
         var requestBody = new SandboxSignalRequest(signalName, payloadJson);
 
-        using var response = await SendKernelPostAsync("/edge/sandbox/signals", requestBody, SandboxWireJsonContext.Default.SandboxSignalRequest, cancellationToken).ConfigureAwait(false);
-        await EnsureSuccessAsync(response, "/edge/sandbox/signals", cancellationToken, _logger).ConfigureAwait(false);
+        using var response = await SendKernelPostAsync(
+            "/edge/sandbox/signals",
+            requestBody,
+            SandboxWireJsonContext.Default.SandboxSignalRequest,
+            HttpCompletionOption.ResponseContentRead,
+            acceptMediaType: null,
+            ct).ConfigureAwait(false);
+        await EnsureSuccessAsync(response, "/edge/sandbox/signals", ct, _logger).ConfigureAwait(false);
     }
 
-    async ValueTask IBrain.Publish<TSignal>(TSignal signal, CancellationToken ct)
-        => await PublishAsync(signal, ct).ConfigureAwait(false);
-
-    IAsyncEnumerable<BrainEvent<TSignal>> IBrain.On<TSignal>(string? from, CancellationToken ct)
+    public IAsyncEnumerable<BrainEvent<TSignal>> On<TSignal>(string? from = null, CancellationToken ct = default)
+        where TSignal : Signal
         => StreamTypedSignalsAsync<TSignal>(from, ct);
 
-    IAsyncEnumerable<BrainEvent<Signal>> IBrain.On(Type[] signalTypes, string? from, CancellationToken ct)
+    public IAsyncEnumerable<BrainEvent<Signal>> On(Type[] signalTypes, string? from = null, CancellationToken ct = default)
         => StreamSignalsAsync(signalTypes, from, ct);
 
-    internal void EnqueueSignalEvent(
+    internal void UpdateBindings(Uri kernelBaseUri, string? appToken)
+    {
+        ArgumentNullException.ThrowIfNull(kernelBaseUri);
+        Volatile.Write(ref _kernelBaseUri, kernelBaseUri);
+        if (appToken is not null)
+        {
+            Volatile.Write(ref _appToken, appToken);
+        }
+    }
+
+    internal async Task WaitForSubscriptionOrExitAsync(Task behaviorTask, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        delayCts.CancelAfter(timeout);
+        try
+        {
+            await await Task.WhenAny(_subscribedTcs.Task, behaviorTask, Task.Delay(Timeout.InfiniteTimeSpan, delayCts.Token)).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+        }
+    }
+
+    internal async Task<bool> EnqueueSignalEventAsync(
         string signalAlias,
         string? payloadJson,
         long sequence = 0,
         NeuronId? publisher = null,
-        DateTimeOffset? timestamp = null)
+        DateTimeOffset? timestamp = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(signalAlias);
-        var resolvedSequence = sequence > 0 ? sequence : Interlocked.Increment(ref _nextSignalSequence);
-        var resolvedPublisher = publisher ?? new NeuronId(_neuronBrainId, "brain", "main");
-        var resolvedTimestamp = timestamp ?? DateTimeOffset.UtcNow;
-        var entry = new QueuedSignalEvent(signalAlias, payloadJson ?? "{}", resolvedSequence, resolvedPublisher, resolvedTimestamp);
 
-        List<SignalSubscription> targets;
+        List<Task> pendingCompletions;
         lock (_signalLock)
         {
-            targets = [.. _subscriptions];
+            if (_fault is { } fault)
+            {
+                ExceptionDispatchInfo.Throw(fault);
+            }
+
+            if (_completed)
+            {
+                return false;
+            }
+
+            var resolvedSequence = sequence > 0 ? sequence : Interlocked.Increment(ref _nextSignalSequence);
+            var resolvedPublisher = publisher ?? new NeuronId(_neuronBrainId, "brain", "main");
+            var resolvedTimestamp = timestamp ?? DateTimeOffset.UtcNow;
+
+            pendingCompletions = [];
+            foreach (var subscription in _subscriptions)
+            {
+                if (!subscription.Matches(signalAlias, resolvedPublisher))
+                {
+                    continue;
+                }
+
+                var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var entry = new QueuedSignalEvent(signalAlias, payloadJson ?? "{}", resolvedSequence, resolvedPublisher, resolvedTimestamp, completion);
+                if (subscription.Writer.TryWrite(entry))
+                {
+                    pendingCompletions.Add(completion.Task);
+                }
+            }
         }
 
-        foreach (var subscription in targets)
+        if (pendingCompletions.Count == 0)
         {
-            if (subscription.Matches(entry))
-            {
-                subscription.Writer.TryWrite(entry);
-            }
+            return false;
+        }
+
+        await Task.WhenAll(pendingCompletions).WaitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    internal void MarkCompleted()
+    {
+        TaskCompletionSource[] completions;
+        lock (_signalLock)
+        {
+            _completed = true;
+            completions = [.. _inFlightCompletions];
+            _inFlightCompletions.Clear();
+        }
+
+        _subscribedTcs.TrySetResult();
+        foreach (var completion in completions)
+        {
+            completion.TrySetResult();
+        }
+    }
+
+    internal void MarkFaulted(Exception error)
+    {
+        TaskCompletionSource[] completions;
+        lock (_signalLock)
+        {
+            _fault = error;
+            completions = [.. _inFlightCompletions];
+            _inFlightCompletions.Clear();
+        }
+
+        _subscribedTcs.TrySetResult();
+        foreach (var completion in completions)
+        {
+            completion.TrySetException(error);
+        }
+    }
+
+    internal void MarkCanceled(CancellationToken ct)
+    {
+        TaskCompletionSource[] completions;
+        lock (_signalLock)
+        {
+            _completed = true;
+            completions = [.. _inFlightCompletions];
+            _inFlightCompletions.Clear();
+        }
+
+        _subscribedTcs.TrySetResult();
+        foreach (var completion in completions)
+        {
+            completion.TrySetCanceled(ct);
         }
     }
 
@@ -217,17 +296,32 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
             _subscriptions.Add(subscription);
         }
 
+        _subscribedTcs.TrySetResult();
+
         try
         {
             await foreach (var entry in channel.Reader.ReadAllAsync(ct).ConfigureAwait(false))
             {
                 if (!typesByAlias.TryGetValue(entry.Alias, out var signalType))
                 {
+                    entry.Completion.TrySetResult();
                     continue;
                 }
 
                 var bytes = Encoding.UTF8.GetBytes(string.IsNullOrWhiteSpace(entry.PayloadJson) ? "{}" : entry.PayloadJson);
-                if (RuntimeProtocol.Deserialize(bytes, signalType) is Signal decoded)
+                if (RuntimeProtocol.Deserialize(bytes, signalType) is not Signal decoded)
+                {
+                    entry.Completion.TrySetResult();
+                    continue;
+                }
+
+                var bodyCompleted = false;
+                lock (_signalLock)
+                {
+                    _inFlightCompletions.Add(entry.Completion);
+                }
+
+                try
                 {
                     yield return new BrainEvent<Signal>(
                         entry.Sequence,
@@ -235,6 +329,25 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
                         string.Empty,
                         entry.Timestamp,
                         decoded);
+
+                    // Resumes only when the caller's await foreach loop finishes the body and calls MoveNextAsync().
+                    bodyCompleted = true;
+                    lock (_signalLock)
+                    {
+                        _inFlightCompletions.Remove(entry.Completion);
+                    }
+                    entry.Completion.TrySetResult();
+                }
+                finally
+                {
+                    if (!bodyCompleted && ct.IsCancellationRequested)
+                    {
+                        lock (_signalLock)
+                        {
+                            _inFlightCompletions.Remove(entry.Completion);
+                        }
+                        entry.Completion.TrySetCanceled(ct);
+                    }
                 }
             }
         }
@@ -246,6 +359,20 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
             }
 
             channel.Writer.TryComplete();
+            while (channel.Reader.TryRead(out var leftover))
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    leftover.Completion.TrySetCanceled(ct);
+                }
+                else
+                {
+                    lock (_signalLock)
+                    {
+                        _inFlightCompletions.Add(leftover.Completion);
+                    }
+                }
+            }
         }
     }
 
@@ -277,31 +404,6 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         return "default";
     }
 
-    public async Task LogAsync(string message, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-
-        _logger?.LogInformation("Sandbox app {BrainId}/{AppKey}: {Message}", BrainId, AppKey, message);
-
-        try
-        {
-            var payload = new SandboxLogRequest(message, DateTimeOffset.UtcNow);
-            using var response = await SendKernelPostAsync("/edge/sandbox/logs", payload, SandboxWireJsonContext.Default.SandboxLogRequest, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger?.LogDebug(
-                    "Kernel trace endpoint returned {StatusCode} for {BrainId}/{AppKey}.",
-                    (int)response.StatusCode,
-                    BrainId,
-                    AppKey);
-            }
-        }
-        catch (HttpRequestException ex)
-        {
-            _logger?.LogDebug(ex, "Optional kernel trace endpoint unavailable for {BrainId}/{AppKey}.", BrainId, AppKey);
-        }
-    }
-
     private static string ResolveNeuronType(Type contractType)
     {
         var candidate = contractType.GetCustomAttribute<DefaultNeuronTypeAttribute>(inherit: false)?.Type
@@ -320,24 +422,11 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         string relativePath,
         TPayload payload,
         JsonTypeInfo<TPayload> payloadType,
-        CancellationToken cancellationToken)
-        => SendKernelPostAsync(
-            relativePath,
-            payload,
-            payloadType,
-            HttpCompletionOption.ResponseContentRead,
-            acceptMediaType: null,
-            cancellationToken);
-
-    private Task<HttpResponseMessage> SendKernelPostAsync<TPayload>(
-        string relativePath,
-        TPayload payload,
-        JsonTypeInfo<TPayload> payloadType,
         HttpCompletionOption completionOption,
         string? acceptMediaType,
         CancellationToken cancellationToken)
     {
-        var endpoint = new Uri(_kernelBaseUri.ToString().TrimEnd('/') + relativePath, UriKind.Absolute);
+        var endpoint = new Uri(Volatile.Read(ref _kernelBaseUri).ToString().TrimEnd('/') + relativePath, UriKind.Absolute);
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(JsonSerializer.Serialize(payload, payloadType), Encoding.UTF8, "application/json"),
@@ -348,9 +437,10 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
             request.Headers.Accept.TryParseAdd(acceptMediaType);
         }
 
-        if (!string.IsNullOrEmpty(_appToken))
+        var token = Volatile.Read(ref _appToken);
+        if (!string.IsNullOrEmpty(token))
         {
-            request.Headers.TryAddWithoutValidation("X-App-Token", _appToken);
+            request.Headers.TryAddWithoutValidation("X-App-Token", token);
         }
 
         request.Headers.TryAddWithoutValidation("X-Brain-Id", BrainId);
@@ -431,44 +521,17 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
             var argsJson = JsonSerializer.Serialize(call.Arguments, JsonOptions);
             var payload = new SandboxInvokeRequest(call.Contract, call.Method, slot, argsJson);
 
-            using var response = await client.SendKernelPostAsync("/edge/sandbox/invoke", payload, SandboxWireJsonContext.Default.SandboxInvokeRequest, cancellationToken).ConfigureAwait(false);
+            using var response = await client.SendKernelPostAsync(
+                "/edge/sandbox/invoke",
+                payload,
+                SandboxWireJsonContext.Default.SandboxInvokeRequest,
+                HttpCompletionOption.ResponseContentRead,
+                acceptMediaType: null,
+                cancellationToken).ConfigureAwait(false);
             await EnsureSuccessAsync(response, "/edge/sandbox/invoke", cancellationToken, client._logger).ConfigureAwait(false);
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(body))
-            {
-                return null;
-            }
-
-            using var doc = JsonDocument.Parse(body);
-            if (doc.RootElement.ValueKind == JsonValueKind.Object)
-            {
-                if (doc.RootElement.TryGetProperty("error", out var errorElement)
-                    && errorElement.ValueKind == JsonValueKind.String
-                    && !string.IsNullOrWhiteSpace(errorElement.GetString()))
-                {
-                    throw new InvalidOperationException(errorElement.GetString());
-                }
-
-                if (doc.RootElement.TryGetProperty("resultJson", out var resultJsonElement))
-                {
-                    var resultJson = resultJsonElement.ValueKind == JsonValueKind.String
-                        ? resultJsonElement.GetString()
-                        : resultJsonElement.ValueKind == JsonValueKind.Null
-                            ? null
-                            : resultJsonElement.GetRawText();
-
-                    if (string.IsNullOrWhiteSpace(resultJson))
-                    {
-                        return null;
-                    }
-
-                    using var resultDoc = JsonDocument.Parse(resultJson);
-                    return resultDoc.RootElement.Clone();
-                }
-            }
-
-            return doc.RootElement.Clone();
+            return ParseInvokeResponse(body);
         }
 
         public Task Post(NeuronId target, RuntimeInvocation call)
@@ -527,58 +590,58 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
             }
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(body))
+            if (ParseInvokeResponse(body) is { } parsed)
             {
-                yield break;
-            }
-
-            JsonElement? parsed = null;
-            using (var doc = JsonDocument.Parse(body))
-            {
-                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                if (parsed.ValueKind == JsonValueKind.Array)
                 {
-                    if (doc.RootElement.TryGetProperty("error", out var errorElement)
-                        && errorElement.ValueKind == JsonValueKind.String
-                        && !string.IsNullOrWhiteSpace(errorElement.GetString()))
-                    {
-                        throw new InvalidOperationException(errorElement.GetString());
-                    }
-
-                    if (doc.RootElement.TryGetProperty("resultJson", out var resultJsonElement))
-                    {
-                        var resultJson = resultJsonElement.ValueKind == JsonValueKind.String
-                            ? resultJsonElement.GetString()
-                            : resultJsonElement.ValueKind == JsonValueKind.Null
-                                ? null
-                                : resultJsonElement.GetRawText();
-
-                        if (!string.IsNullOrWhiteSpace(resultJson))
-                        {
-                            using var resultDoc = JsonDocument.Parse(resultJson);
-                            parsed = resultDoc.RootElement.Clone();
-                        }
-                    }
-                }
-                else
-                {
-                    parsed = doc.RootElement.Clone();
-                }
-            }
-
-            if (parsed is { } element)
-            {
-                if (element.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var item in element.EnumerateArray())
+                    foreach (var item in parsed.EnumerateArray())
                     {
                         yield return item.Clone();
                     }
                 }
                 else
                 {
-                    yield return element;
+                    yield return parsed;
                 }
             }
+        }
+
+        private static JsonElement? ParseInvokeResponse(string body)
+        {
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (doc.RootElement.TryGetProperty("error", out var errorElement)
+                    && errorElement.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(errorElement.GetString()))
+                {
+                    throw new InvalidOperationException(errorElement.GetString());
+                }
+
+                if (doc.RootElement.TryGetProperty("resultJson", out var resultJsonElement))
+                {
+                    var resultJson = resultJsonElement.ValueKind == JsonValueKind.String
+                        ? resultJsonElement.GetString()
+                        : resultJsonElement.ValueKind == JsonValueKind.Null
+                            ? null
+                            : resultJsonElement.GetRawText();
+
+                    if (string.IsNullOrWhiteSpace(resultJson))
+                    {
+                        return null;
+                    }
+
+                    using var resultDoc = JsonDocument.Parse(resultJson);
+                    return resultDoc.RootElement.Clone();
+                }
+            }
+
+            return doc.RootElement.Clone();
         }
     }
 
@@ -587,7 +650,8 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
         string PayloadJson,
         long Sequence,
         NeuronId Publisher,
-        DateTimeOffset Timestamp);
+        DateTimeOffset Timestamp,
+        TaskCompletionSource Completion);
 
     private sealed class SignalSubscription(
         Dictionary<string, Type> aliases,
@@ -596,9 +660,9 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
     {
         public ChannelWriter<QueuedSignalEvent> Writer => writer;
 
-        public bool Matches(QueuedSignalEvent entry)
+        public bool Matches(string alias, NeuronId publisher)
         {
-            if (!aliases.ContainsKey(entry.Alias))
+            if (!aliases.ContainsKey(alias))
             {
                 return false;
             }
@@ -608,7 +672,6 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
                 return true;
             }
 
-            var publisher = entry.Publisher;
             if (string.Equals(publisher.ToString(), from, StringComparison.Ordinal)
                 || string.Equals(publisher.Key, from, StringComparison.Ordinal)
                 || string.Equals(publisher.Type, from, StringComparison.Ordinal))
@@ -627,56 +690,6 @@ public sealed class IntoChatClient : ISandboxBrain, IBrain
             }
 
             return false;
-        }
-    }
-
-    private sealed class AiProxy(SandboxInvocationSink sink, BrainId brainId) : IAi
-    {
-        private static readonly string ContractName = typeof(IAi).FullName!;
-        private readonly BrainId _brainId = brainId;
-        private readonly NeuronId _defaultTarget = new(brainId, "ai", DefaultSlotKey);
-
-        public async Task<string> AskAsync(string prompt, string? systemPrompt = null, CancellationToken cancellationToken = default)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
-            var call = new RuntimeInvocation(
-                Behavior: "sandbox",
-                Contract: ContractName,
-                Key: DefaultSlotKey,
-                Method: nameof(AskAsync),
-                Arguments:
-                [
-                    JsonSerializer.SerializeToElement(prompt, JsonOptions),
-                    JsonSerializer.SerializeToElement(systemPrompt, JsonOptions),
-                ]);
-
-            var result = await sink.Invoke(_defaultTarget, call, cancellationToken).ConfigureAwait(false);
-            return result is { } json ? json.Deserialize<string>(JsonOptions) ?? string.Empty : string.Empty;
-        }
-
-        public async Task<T> ExtractAsync<T>(string prompt, CancellationToken cancellationToken = default)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
-            var targetTypeName = typeof(T).FullName ?? typeof(T).Name;
-            var target = new NeuronId(_brainId, "ai", targetTypeName);
-            var call = new RuntimeInvocation(
-                Behavior: "sandbox",
-                Contract: ContractName,
-                Key: targetTypeName,
-                Method: nameof(ExtractAsync),
-                Arguments: [JsonSerializer.SerializeToElement(prompt, JsonOptions)]);
-
-            var result = await sink.Invoke(target, call, cancellationToken).ConfigureAwait(false);
-            return result is { } json ? json.Deserialize<T>(JsonOptions)! : default!;
-        }
-    }
-
-    private sealed class TablesProxy(SandboxInvocationSink sink, BrainId brainId) : ITables
-    {
-        public ITableHandle Table(string name)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(name);
-            return NeuronProxy.Create<ITableHandle>(new NeuronId(brainId, "table", name), sink);
         }
     }
 }

@@ -411,6 +411,7 @@ public sealed partial class InMemoryFeatureRunner
         string? scenarioFailure = null;
         var passed = true;
 
+        IReadOnlyList<string> journaled = [];
         try
         {
             foreach (var hook in catalog.BeforeScenarioHooks)
@@ -438,6 +439,17 @@ public sealed partial class InMemoryFeatureRunner
         }
         finally
         {
+            try
+            {
+                journaled = (await context.ReadJournaledSignalsAsync(ct: ct).ConfigureAwait(false))
+                    .Select(static s => TestOsBddContext.SignalAliasOf(s.Signal))
+                    .ToArray();
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                journaled = [];
+            }
+
             foreach (var hook in catalog.AfterScenarioHooks)
             {
                 try
@@ -454,10 +466,6 @@ public sealed partial class InMemoryFeatureRunner
                 }
             }
         }
-
-        var journaled = (await context.ReadJournaledSignalsAsync(ct: ct).ConfigureAwait(false))
-            .Select(static s => TestOsBddContext.SignalAliasOf(s.Signal))
-            .ToArray();
 
         return new ScenarioRunResult(
             scenario.Name,

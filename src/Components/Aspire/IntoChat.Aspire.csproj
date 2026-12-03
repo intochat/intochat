@@ -2,8 +2,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>IntoChat.OS.Components.Aspire</PackageId>
-    <Description>Aspire telemetry, candidate builds, deployment rolls and candidate verification.</Description>
-    <NoWarn>$(NoWarn);DB0033;CA1812</NoWarn>
+    <Description>Aspire live runtime topology, console logs, telemetry, guarded resource commands, and dashboard screen.</Description>
+    <NoWarn>$(NoWarn);CA1812</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <!-- The contracts compile in their own assembly; Hosting/ is compiled into the AppHost. -->

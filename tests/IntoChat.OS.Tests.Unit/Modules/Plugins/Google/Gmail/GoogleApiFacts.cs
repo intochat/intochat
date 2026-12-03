@@ -330,7 +330,7 @@ public sealed class GoogleApiFacts
             cancellationToken.ThrowIfCancellationRequested();
             Uris.Add(request.RequestUri!);
             Authorization.Add(request.Headers.Authorization?.ToString());
-            Assert.False(request.Headers.Contains("x-intochatos-funding"));
+            Assert.False(request.Headers.Contains("x-digitalbrain-funding"));
             return Task.FromResult(respond(Uris.Count));
         }
     }

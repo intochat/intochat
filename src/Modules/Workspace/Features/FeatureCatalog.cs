@@ -15,6 +15,7 @@ public sealed class FeatureCatalog
     private readonly Assembly[] _modules;
     private readonly Func<string, bool>? _isNeuronTypeHosted;
     private readonly Func<Type, bool>? _isContractHosted;
+    private readonly HashSet<string> _experienceOwnedScreens;
     private readonly Lazy<Loaded> _loaded;
 
     internal FeatureCatalog(Assembly? modules)
@@ -23,11 +24,17 @@ public sealed class FeatureCatalog
     public FeatureCatalog(
         IEnumerable<Assembly> modules,
         Func<string, bool>? isNeuronTypeHosted = null,
-        Func<Type, bool>? isContractHosted = null)
+        Func<Type, bool>? isContractHosted = null,
+        IEnumerable<string>? experienceOwnedScreens = null)
     {
         _modules = [.. (modules ?? []).Where(a => a is not null).Distinct()];
         _isNeuronTypeHosted = isNeuronTypeHosted;
         _isContractHosted = isContractHosted;
+        _experienceOwnedScreens = new(
+            (experienceOwnedScreens ?? [])
+                .Where(static s => !string.IsNullOrWhiteSpace(s))
+                .Select(static s => s.Trim()),
+            StringComparer.OrdinalIgnoreCase);
         _loaded = new(Load);
     }
 
@@ -41,25 +48,30 @@ public sealed class FeatureCatalog
         var hosted = services.GetService<IHostedNeuronTypes>();
         Func<string, bool>? isHosted = hosted is not null ? hosted.IsHosted : null;
         Func<Type, bool>? isContractHosted = hosted is not null ? hosted.IsContractHosted : null;
-        return new(registered, isHosted, isContractHosted);
+        var experienceOwnedScreens = services.GetServices<ShippedExperienceRegistration>()
+            .SelectMany(static reg =>
+                (reg?.Bundle?.ScreenAppKeys ?? [])
+                .Concat(reg?.Bundle?.Manifest?.ScreenAppKeys ?? []))
+            .Where(static key => !string.IsNullOrWhiteSpace(key))
+            .Select(static key => key.Trim());
+        return new(registered, isHosted, isContractHosted, experienceOwnedScreens);
     }
 
     internal Task<IReadOnlyList<FeatureFailure>> Failures() => Task.FromResult<IReadOnlyList<FeatureFailure>>(_loaded.Value.Failures);
 
     public async Task<AppBundle?> Find(string owner, string name)
-        => (await Bundles()).GetValueOrDefault((owner, name))
-            ?? (string.Equals(owner, ShippedPackages.Publisher, StringComparison.OrdinalIgnoreCase)
-                ? ShippedPackages.Find(name)?.ToAppBundle()
-                : null);
+        => (await Bundles()).GetValueOrDefault((owner, name));
 
     public async Task<bool> IsOwner(string publisher)
-        => string.Equals(publisher, ShippedPackages.Publisher, StringComparison.OrdinalIgnoreCase)
+        => string.Equals(publisher, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase)
             || (await Bundles()).Keys.Any(key => key.Owner == publisher);
 
     public async Task<IReadOnlyList<MarketplaceListing>> Listings()
-        => [.. (await Bundles()).Select(entry => new MarketplaceListing(
-            entry.Key.Owner, new AppSource.Shipped(), entry.Key.Name,
-            entry.Value.Manifest.Title, entry.Value.Manifest.Description, entry.Value.Version, entry.Value.Manifest.Icon, entry.Value.Manifest.Requires))];
+        => [.. (await Bundles())
+            .Where(entry => !IsExperienceOwnedScreen(entry.Key.Name))
+            .Select(entry => new MarketplaceListing(
+                entry.Key.Owner, new AppSource.Shipped(), entry.Key.Name,
+                entry.Value.Manifest.Title, entry.Value.Manifest.Description, entry.Value.Version, entry.Value.Manifest.Icon, entry.Value.Manifest.Requires))];
 
     internal Task<FeatureOrigin?> Origin(string owner, string name)
         => Task.FromResult(_loaded.Value.Origins.GetValueOrDefault((owner, name)));
@@ -73,19 +85,23 @@ public sealed class FeatureCatalog
     public Task<AppAvailability> Availability(string owner, string name)
         => Task.FromResult(_loaded.Value.Availabilities.GetValueOrDefault((owner, name), AppAvailability.Ready.Instance));
 
-    // Every shipped os app whose required host capabilities are available, plus every ShippedApps root.
+    // Every shipped os app whose required host capabilities are available (excluding Experience-owned screens), plus every ShippedApps root.
     public Task<IReadOnlyList<(string Publisher, string Name)>> BootSet()
     {
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var (owner, name) in _loaded.Value.Origins.Keys)
         {
             if (owner != ShippedApps.Publisher) { continue; }
+            if (IsExperienceOwnedScreen(name)) { continue; }
             if (_loaded.Value.Availabilities.GetValueOrDefault((owner, name), AppAvailability.Ready.Instance) is not AppAvailability.Ready) { continue; }
             names.Add(name);
         }
         foreach (var root in ShippedApps.Roots) { names.Add(root); }
         return Task.FromResult<IReadOnlyList<(string Publisher, string Name)>>([.. names.Select(name => (ShippedApps.Publisher, name))]);
     }
+
+    private bool IsExperienceOwnedScreen(string name)
+        => _experienceOwnedScreens.Contains(name) && !ShippedApps.Roots.Contains(name);
 
     // A compiled app changes only with the host's build, so reading it again is reading it.
     public Task<AppBundle?> Reload(string owner, string name) => Find(owner, name);

@@ -61,9 +61,7 @@
       "runtime.confirmations",
       "runtime.listener",
       "runtime.operation",
-      "runtime.session",
-      "unit.ask.batch",
-      "unit.asks"
+      "runtime.session"
     ],
     "signals": [
       "brain.activated",

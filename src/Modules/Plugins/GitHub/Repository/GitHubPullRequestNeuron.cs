@@ -136,7 +136,15 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
             SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
         };
 
-        await Store(next).ConfigureAwait(true);
+        await Save(next, new GitHubPrReadyForReview(
+            next.Repository,
+            next.Number,
+            next.HeadSha,
+            next.Title,
+            next.Url,
+            CallerName(),
+            eventId)).ConfigureAwait(true);
+
         await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertPrSummary(next.ToSummary(), ct).ConfigureAwait(true);
     }
 
@@ -196,10 +204,21 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
         {
             IsOpen = false,
             ObservedAt = Context.Time.GetUtcNow(),
-            SeenEventIds = GitHubTwinEvents.RecordSeen(current.SeenEventIds, eventId),
+            SeenEventIds = GitHubTwinEvents.RecordSeen(
+                current.SeenEventIds,
+                eventId,
+                GitHubTwinEvents.PrOpened(number),
+                GitHubTwinEvents.PrReopened(number)),
         };
 
-        await Store(next).ConfigureAwait(true);
+        await Save(next, new GitHubPrClosed(
+            next.Repository,
+            next.Number,
+            next.Title,
+            next.Url,
+            CallerName(),
+            eventId)).ConfigureAwait(true);
+
         await Brain.Get<IGitHubRepoSync>(next.Repository).UpsertPrSummary(next.ToSummary(), ct).ConfigureAwait(true);
     }
 
@@ -251,6 +270,7 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
         {
             "merged" or "closed" => [GitHubTwinEvents.PrOpened(snapshot.Number), GitHubTwinEvents.PrReopened(snapshot.Number)],
             "reopened" => [GitHubTwinEvents.PrClosed(snapshot.Number)],
+            "converted_to_draft" => [GitHubTwinEvents.PrReady(snapshot.Number, snapshot.HeadSha)],
             _ => [],
         };
 
@@ -334,6 +354,21 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
                 actor,
                 merged.Title,
                 merged.Url,
+                eventId),
+            "ready_for_review" => new GitHubPrReadyForReview(
+                merged.Repository,
+                merged.Number,
+                merged.HeadSha,
+                merged.Title,
+                merged.Url,
+                actor,
+                eventId),
+            "closed" => new GitHubPrClosed(
+                merged.Repository,
+                merged.Number,
+                merged.Title,
+                merged.Url,
+                actor,
                 eventId),
             _ => null,
         };

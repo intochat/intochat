@@ -102,7 +102,6 @@ public static class ServerHostingExtensions
             .Concat(modules.Select(static module => module.Contracts).OfType<System.Reflection.Assembly>())
             .Append(typeof(DigitalBrain.Signal).Assembly)
             .Append(typeof(IBrain).Assembly)
-            .Append(typeof(IntoChat.Sdk.FileChanged).Assembly)
             .Append(typeof(DigitalBrain.Capabilities.Connections.IConnection).Assembly)
             // The Authority's connection requests publish ConnectionsChanged and ConnectionRequested (06-08).
             .Append(typeof(DigitalBrain.Capabilities.Connections.Requests.IConnectionRequests).Assembly)
@@ -172,8 +171,6 @@ public static class ServerHostingExtensions
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Auth.WebViewTickets>();
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.AppTokenService>();
-        builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkAiAdapter>();
-        builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.SdkTablesAdapter>();
         builder.Services.TryAddSingleton<IntoChat.OS.Host.Execution.IConfinedProcessRunner>(static sp =>
             IntoChat.OS.Host.Execution.ConfinedProcessRunners.ForCurrentPlatform(sp.GetService<ILoggerFactory>()));
         builder.Services.AddSingleton<IntoChat.OS.Kernel.Sandbox.HttpSandboxRuntimeBridge>();
@@ -358,7 +355,7 @@ public static class ServerHostingExtensions
         public Task StartAsync(CancellationToken cancellationToken)
         {
             _ = services.GetRequiredService<DigitalBrain.Runtime.Http.Surface.IBrainAccess>();
-            if (!services.GetServices<IntoChat.OS.Modules.Identity.Contracts.Grants.ICallFilterStage>().Any())
+            if (!services.GetServices<DigitalBrain.Access.IAccessAdmissionStage>().Any())
             { throw new InvalidOperationException("Register an authorization policy or AddIntoChatOSPlatform before starting the server."); }
             return Task.CompletedTask;
         }

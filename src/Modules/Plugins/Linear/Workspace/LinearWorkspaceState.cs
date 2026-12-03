@@ -55,7 +55,8 @@ internal sealed record LinearConnectionView(
     [property: Id(7)] DateTimeOffset? LastSyncedAt,
     [property: Id(8)] DateTimeOffset? LastWebhookAt,
     [property: Id(9)] bool RevokePending = false,
-    [property: Id(10)] string[]? RevokeByHand = null);
+    [property: Id(10)] string[]? RevokeByHand = null,
+    [property: Id(11)] string[]? TeamKeys = null);
 
 [GenerateSerializer, Alias("linear.pending-revoke")]
 internal sealed record PendingRevoke(

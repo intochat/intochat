@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DigitalBrain;
 using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Connections;
+using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Kernel;
 using DigitalBrain.Neurons;
@@ -13,6 +15,7 @@ using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Linear.Signals;
@@ -38,12 +41,17 @@ public sealed class BehaviorFirstCapabilitiesFacts
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
 
+        FakeLinearConnection.Reset();
         await using var os = TestOS.Local(o =>
         {
             o.DefaultBrain = OwnerBrain;
             o.Services = services;
         });
-        os.Register(typeof(LinearTeamNeuron).Assembly);
+        os.Register<LinearTeamNeuron>();
+        os.Register<LinearProjectNeuron>();
+        os.Register<LinearIssueNeuron>();
+        os.Register<FakeLinearCatalog>();
+        os.Register<FakeLinearConnection>();
         os.Register<LinearCreatedProbeNeuron>();
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
@@ -148,8 +156,13 @@ public sealed class BehaviorFirstCapabilitiesFacts
     [Fact]
     public async Task LinearAggregateTwinsManageMilestonesTransitionsAndBlockingRelations()
     {
+        FakeLinearConnection.Reset();
         await using var os = TestOS.Local(o => o.DefaultBrain = OwnerBrain);
-        os.Register(typeof(LinearTeamNeuron).Assembly);
+        os.Register<LinearTeamNeuron>();
+        os.Register<LinearProjectNeuron>();
+        os.Register<LinearIssueNeuron>();
+        os.Register<FakeLinearCatalog>();
+        os.Register<FakeLinearConnection>();
 
         await using var transitionedStream = os.Brain.On<LinearIssueTransitioned>(ct: Ct).GetAsyncEnumerator(Ct);
 
@@ -245,6 +258,7 @@ public sealed class BehaviorFirstCapabilitiesFacts
         var services = new ServiceCollection()
             .AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance)
             .AddSingleton<IMemoryEmbedder>(new HybridMemoryEmbedder())
+            .AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner())
             .AddSingleton(TimeProvider.System)
             .BuildServiceProvider();
 
@@ -256,14 +270,13 @@ public sealed class BehaviorFirstCapabilitiesFacts
         os.Register<ConversationNeuron>();
         os.Register<MemoryNeuron>();
         os.Register<DeterministicLlmNeuron>();
-        os.Register<InoDefaultBehaviorsNeuron>();
-        os.Register<InoReplyBehaviorNeuron>();
-        os.Register<InoMemoryConsolidatorBehaviorNeuron>();
+        os.Register<BehaviorHostNeuron>();
 
         await using var replyPostedStream = os.Brain.On<AssistantReplyPosted>(ct: Ct).GetAsyncEnumerator(Ct);
         await using var routedStream = os.Brain.On<ExperienceRequestRouted>(ct: Ct).GetAsyncEnumerator(Ct);
 
         using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
+        await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(os.Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey), Ct);
 
         var conv = os.Brain.Get<IConversation>("conversations/main");
 
@@ -274,7 +287,19 @@ public sealed class BehaviorFirstCapabilitiesFacts
         Assert.True(await replyPostedStream.MoveNextAsync().AsTask().WaitAsync(Ct));
         Assert.Equal("Echo: Hello Ino!", replyPostedStream.Current.Signal.Text);
 
-        var memorySnapshot = await os.Brain.Get<IMemory>().Read();
+        var epDeadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
+        MemorySnapshot memorySnapshot;
+        while (true)
+        {
+            await os.Idle();
+            memorySnapshot = await os.Brain.Get<IMemory>().Read();
+            if (memorySnapshot.Episodes.Any(static ep => ep.Summary.Contains("Echo: Hello Ino!", StringComparison.Ordinal))
+                || DateTimeOffset.UtcNow >= epDeadline)
+            {
+                break;
+            }
+            await Task.Delay(20, Ct);
+        }
         Assert.Contains(memorySnapshot.Episodes, static ep => ep.Summary.Contains("Echo: Hello Ino!", StringComparison.Ordinal));
 
         // 2. Explicit standing rule -> RememberRule + confirmation reply
@@ -303,11 +328,71 @@ public sealed class BehaviorFirstCapabilitiesFacts
     }
 
     [Neuron("test.linear-probe")]
-    [Reacts(typeof(ILinearTeam), typeof(LinearIssueCreated))]
+    [Reacts(typeof(ILinearIssue), typeof(LinearIssueCreated))]
     private sealed class LinearCreatedProbeNeuron : Neuron
     {
         [On]
         public Task On(LinearIssueCreated _) => Task.CompletedTask;
+    }
+
+    [Neuron(IConnectionCatalog.TypeName)]
+    private sealed class FakeLinearCatalog : Neuron, IConnectionCatalog
+    {
+        public Task Subscribed() => Task.CompletedTask;
+
+        public Task<ConnectionCatalog> Read() => Task.FromResult(new ConnectionCatalog
+        {
+            Revision = 1,
+            Rows = [new CatalogRow("owner/connection/linear/main", LinearModule.ManifestName, "main", ConnectionStatus.Connected, "Acme", DateTimeOffset.UtcNow)],
+        });
+    }
+
+    [Neuron(LinearModule.ManifestName)]
+    private sealed class FakeLinearConnection : Neuron, ILinearInbound
+    {
+        private static int _seq;
+        public static void Reset() => Interlocked.Exchange(ref _seq, 0);
+
+        public Task<WebhookOutcome> AcceptHook(LinearHookDelivery delivery, CancellationToken cancellationToken = default) => Task.FromResult(WebhookOutcome.Accepted);
+        public Task RefreshHook(bool force) => Task.CompletedTask;
+        public Task<bool> RebindMcp() => Task.FromResult(false);
+        public Task RetryRevoke() => Task.CompletedTask;
+        public Task<string?> BeginSignIn(CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public Task<LinearConnectionView> Sync(CancellationToken cancellationToken = default) => ReadConnection(cancellationToken);
+        public Task<LinearConnectionView> ReadConnection(CancellationToken cancellationToken = default)
+            => Task.FromResult(new LinearConnectionView("main", true, "org-1", "Acme", "acme", "Ada", 0, DateTimeOffset.UtcNow, null));
+
+        public Task<LinearIssueState?> CreateIssue(string teamKey, string title, string description, string? project, string? milestone, string? parentId, int priority, string[]? labels, CancellationToken ct = default)
+        {
+            var n = Interlocked.Increment(ref _seq);
+            var now = DateTimeOffset.UtcNow;
+            return Task.FromResult<LinearIssueState?>(new LinearIssueState
+            {
+                Id = $"issue-{n}",
+                Identifier = $"{teamKey}-{n}",
+                Title = title,
+                Description = description,
+                Url = $"https://linear.app/acme/issue/{teamKey}-{n}",
+                Status = "Todo",
+                Priority = priority,
+                Team = teamKey,
+                Project = project,
+                Milestone = milestone,
+                ParentId = parentId,
+                Labels = labels ?? [],
+                CreatedAt = now,
+                UpdatedAt = now,
+            });
+        }
+
+        public Task<LinearIssueState?> TransitionIssue(string issueKey, string statusName, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
+        public Task<LinearIssueState?> UpdateIssueSpec(string issueKey, string? title, string? description, string[]? addBlockedBy, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
+        public Task<LinearIssueState?> AssignIssue(string issueKey, string? userOrAgent, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
+        public Task<LinearCommentEntry?> CreateComment(string issueKey, string markdown, CancellationToken ct = default) => Task.FromResult<LinearCommentEntry?>(null);
+        public Task<LinearMilestoneSummary?> EnsureMilestone(string projectSlug, string name, string description, CancellationToken ct = default) => Task.FromResult<LinearMilestoneSummary?>(null);
+        public Task<LinearIssueState?> ReadIssue(string issueKey, CancellationToken ct = default) => Task.FromResult<LinearIssueState?>(null);
+        public Task<LinearProjectState?> ReadProject(string projectSlug, CancellationToken ct = default) => Task.FromResult<LinearProjectState?>(null);
+        public Task<LinearTeamState?> ReadTeam(string teamKey, CancellationToken ct = default) => Task.FromResult<LinearTeamState?>(null);
     }
 
     private sealed class NoSecretsRedactor : ISecretRedactor
@@ -366,7 +451,20 @@ public sealed class BehaviorFirstCapabilitiesFacts
         }
 
         public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
-            => Task.FromResult("{}");
+        {
+            if (jsonSchema.Contains("intent", StringComparison.OrdinalIgnoreCase))
+            {
+                if (prompt.StartsWith("Remember rule:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var rule = prompt["Remember rule:".Length..].Trim();
+                    return Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new { intent = "rule", ruleText = rule, experienceId = "" }));
+                }
+
+                return Task.FromResult("""{"intent":"reply","ruleText":"","experienceId":""}""");
+            }
+
+            return Task.FromResult("""{"subject":"","fact":""}""");
+        }
     }
 
     [Neuron("github")]

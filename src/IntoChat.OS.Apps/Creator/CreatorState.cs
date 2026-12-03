@@ -494,7 +494,7 @@ public sealed record Inspection(string Kind, string Id)
     public TraceEntry[] Signals { get; init; } = [];
     public TraceHop[] Hops { get; init; } = [];
     public string? Notice { get; init; }
-    public IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition? Synapse { get; init; }
+    public CreatorSynapseDefinition? Synapse { get; init; }
     public DigitalBrain.Units.DeployedSource? DeployedUnit { get; init; }
     public IntoChat.OS.Modules.AI.Agents.Context.UiStateGraphSnapshot? IntrospectedGraph { get; init; }
     public double? ScenarioPassRate { get; init; }
@@ -526,3 +526,13 @@ public sealed record TraceHop(
     DateTimeOffset At,
     string Payload,
     string? FlowId);
+
+public enum CreatorSynapseForm { Reaction, Flow, Workflow, Agent, CodeBlock, App }
+
+public sealed record CreatorSynapseDefinition(
+    string Id,
+    CreatorSynapseForm Form,
+    string Name,
+    string Description,
+    int Runs,
+    string? LastRun);

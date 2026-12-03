@@ -1,11 +1,9 @@
-using System.Globalization;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Modules.Linear.Signals;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Linear;
 
-/// <summary>1:1 DDD Aggregate Twin neuron for a Linear team, keyed by team key (e.g. <c>"INT"</c>).</summary>
+/// <summary>1:1 DDD Aggregate Twin neuron for a Linear team, keyed by team key (e.g. <c>"ENG"</c>).</summary>
 [Neuron(LinearKeys.TeamNeuronType, State = "linear-team")]
 internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, ILinearTeamSync
 {
@@ -48,7 +46,6 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
 
         var teamKey = EffectiveTeamKey();
-        var now = Context.Time.GetUtcNow();
         var cleanTitle = title.Trim();
         var cleanDesc = description ?? "";
         var cleanProject = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
@@ -56,53 +53,42 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
         var cleanParent = string.IsNullOrWhiteSpace(parentId) ? null : parentId.Trim();
         var cleanLabels = LinearTwinSupport.MergeUnique([], labels, StringComparer.OrdinalIgnoreCase);
 
-        LinearIssueState? created = null;
-        if (await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true) is { } connId)
-        {
-            created = await Brain.Get<ILinearInbound>(connId)
-                .CreateIssue(teamKey, cleanTitle, cleanDesc, cleanProject, cleanMilestone, cleanParent, priority, cleanLabels, ct)
-                .ConfigureAwait(true);
-        }
+        var connId = await LinearTwinSupport.FindActiveConnectionAsync(Brain, Id.Brain, GetLogger()).ConfigureAwait(true)
+            ?? throw new InvalidOperationException("No active Linear connection is configured for this brain.");
 
-        var nextNum = Math.Max(1, base.State.NextIssueNumber);
-        if (created is null)
+        var inbound = Brain.Get<ILinearInbound>(connId);
+        var created = await inbound
+            .CreateIssue(teamKey, cleanTitle, cleanDesc, cleanProject, cleanMilestone, cleanParent, priority, cleanLabels, ct)
+            .ConfigureAwait(true)
+            ?? throw new InvalidOperationException($"Linear connection did not return a created issue for team '{teamKey}'.");
+
+        created = created with
         {
-            while (base.State.Issues.Any(i => string.Equals(i.Identifier, $"{teamKey}-{nextNum}", StringComparison.OrdinalIgnoreCase)))
+            Identifier = LinearKeys.NormalizeIssueKey(created.Identifier),
+            Team = string.IsNullOrWhiteSpace(created.Team) ? teamKey : LinearKeys.NormalizeTeamKey(created.Team!),
+            Project = created.Project ?? cleanProject,
+            Milestone = created.Milestone ?? cleanMilestone,
+            ParentId = created.ParentId ?? cleanParent,
+            Labels = created.Labels.Length > 0 ? created.Labels : cleanLabels,
+        };
+
+        var organizationId = base.State.OrganizationId;
+        var organizationName = base.State.OrganizationName;
+        if (string.IsNullOrWhiteSpace(organizationId))
+        {
+            try
             {
-                nextNum++;
+                var view = await inbound.ReadConnection(ct).ConfigureAwait(true);
+                organizationId = view.OrganizationId ?? "";
+                if (string.IsNullOrWhiteSpace(organizationName) && !string.IsNullOrWhiteSpace(view.Organization))
+                {
+                    organizationName = view.Organization!;
+                }
             }
-
-            var identifier = $"{teamKey}-{nextNum}";
-            created = new LinearIssueState
+            catch (Exception error) when (error is not OperationCanceledException)
             {
-                Id = $"local-{teamKey.ToLowerInvariant()}-{nextNum}",
-                Identifier = identifier,
-                Title = cleanTitle,
-                Description = cleanDesc,
-                Url = "",
-                Status = "Todo",
-                Priority = priority,
-                Team = teamKey,
-                Project = cleanProject,
-                Milestone = cleanMilestone,
-                ParentId = cleanParent,
-                Labels = cleanLabels,
-                CreatedAt = now,
-                UpdatedAt = now,
-            };
-            nextNum++;
-        }
-        else
-        {
-            created = created with
-            {
-                Identifier = LinearKeys.NormalizeIssueKey(created.Identifier),
-                Team = string.IsNullOrWhiteSpace(created.Team) ? teamKey : LinearKeys.NormalizeTeamKey(created.Team!),
-                Project = created.Project ?? cleanProject,
-                Milestone = created.Milestone ?? cleanMilestone,
-                ParentId = created.ParentId ?? cleanParent,
-                Labels = created.Labels.Length > 0 ? created.Labels : cleanLabels,
-            };
+                GetLogger().LogDebug(error, "Reading Linear connection metadata while creating issue in team {TeamKey} failed.", teamKey);
+            }
         }
 
         var dedupeKey = $"issue:create:{created.Id}:{created.UpdatedAt.ToUnixTimeMilliseconds()}";
@@ -113,33 +99,17 @@ internal sealed class LinearTeamNeuron : Neuron<LinearTeamState>, ILinearTeam, I
 
         var nextState = EnsureKey(base.State, teamKey) with
         {
+            OrganizationId = organizationId,
+            OrganizationName = organizationName,
             Issues = LinearTwinSupport.UpsertSummary(base.State.Issues, summary),
             ProjectSlugs = projectSlugs,
-            NextIssueNumber = nextNum,
             SeenEventKeys = LinearTwinSupport.RecordEventKey(base.State.SeenEventKeys, dedupeKey),
         };
 
-        var signal = new LinearIssueCreated(
-            created.Id,
-            created.Identifier,
-            created.Title,
-            created.Url,
-            created.Status,
-            created.Priority,
-            created.Assignee,
-            created.Team,
-            created.Project,
-            created.Milestone,
-            created.Labels,
-            created.Blocks,
-            created.BlockedBy,
-            LinearTwinSupport.SubjectOf(base.State.OrganizationId, created.Id),
-            created.UpdatedAt.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture));
-
-        await Save(nextState, signal).ConfigureAwait(true);
+        await Store(nextState).ConfigureAwait(true);
 
         await Brain.Get<ILinearIssueSync>(LinearKeys.IssueId(Id.Brain, created.Identifier))
-            .SeedFromTeam(created, dedupeKey, ct)
+            .SeedFromTeam(created, dedupeKey, organizationId, ct)
             .ConfigureAwait(true);
 
         if (summary.Project is { Length: > 0 } projectKey)

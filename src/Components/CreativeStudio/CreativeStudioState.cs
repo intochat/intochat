@@ -14,7 +14,7 @@ public sealed record CreativeStudioHistoryEntry(
     string ExecutionMode,
     string OutputDocument);
 
-/// <summary>Normalized execution outcome returned from <see cref="CreativeStudioBridge"/>.</summary>
+/// <summary>Normalized execution outcome from <c>IArtCraftEngine</c> projected into <see cref="CreativeStudioAppState"/>.</summary>
 public sealed record CreativeStudioCommandOutcome(
     string StudioId,
     string ExecutionMode,

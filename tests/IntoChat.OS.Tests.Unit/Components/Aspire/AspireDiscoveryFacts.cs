@@ -36,9 +36,6 @@ public sealed class AspireDiscoveryFacts
 
     [Theory]
     [InlineData("aspire", typeof(IAspire))]
-    [InlineData("aspire.candidate", typeof(ICandidate))]
-    [InlineData("aspire.candidates", typeof(ICandidates))]
-    [InlineData("aspire.deployment", typeof(IDeployment))]
     public void TheComposedTypeLayerListsTheAspireContractsUnderTheModule(string alias, Type contract)
     {
         var compiled = new CompiledTypes(new ModuleInventory(OperatingSystemModules.Modules), []);
@@ -54,7 +51,7 @@ public sealed class AspireDiscoveryFacts
     {
         var compiled = new CompiledTypes(new ModuleInventory(OperatingSystemModules.Modules), []);
 
-        foreach (var signal in new[] { typeof(AspireTelemetryChanged), typeof(CandidatePromoted), typeof(CandidateFailed), typeof(DeploymentChanged) })
+        foreach (var signal in new[] { typeof(AspireTelemetryChanged), typeof(AspireResourceChanged), typeof(AspireCommandRequested), typeof(AspireCommandExecuted), typeof(AspireCommandRefused) })
         {
             Assert.Contains(compiled.Entries, entry => entry.Name == signal.FullName);
         }

@@ -76,24 +76,6 @@ public sealed class InstalledAppsFacts
         }
     }
 
-    [Neuron("ino.synapses")]
-    private sealed class FakeSynapseStudio : DigitalBrain.Neurons.Neuron, ISynapseStudio
-    {
-        public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult("ok"));
-        public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult("ok"));
-        public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-            => Task.FromResult(new UnitDeployResult(true, "ok", DeployStatus.Deployed, "h", new Dictionary<string, InstallOutcome>()));
-        public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult("ok"));
-        public Task<DeployedSource[]> List() => Task.FromResult(new[]
-        {
-            new DeployedSource("weather-watch", "hash1", ["weather-watch"], DeployStatus.Deployed, null, DateTimeOffset.UtcNow),
-            new DeployedSource("ino", "hash2", ["ino"], DeployStatus.Deployed, null, DateTimeOffset.UtcNow),
-        });
-        public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(new Dictionary<string, string>());
-        public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(new Dictionary<string, string>());
-        public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult("none"));
-    }
-
     private static AppSnapshot SnapshotFor(string name, AppManifest manifest)
         => new(name, manifest, "", new(), new(), new(), "1.0.0", default, [], []);
 
@@ -155,7 +137,6 @@ public sealed class InstalledAppsFacts
 
         await using var os = TestOS.Local(o => o.Services = sp);
         os.Register<InstalledAppsNeuron>();
-        os.Register<FakeSynapseStudio>();
 
         var installed = os.Get<IInstalledApps>(new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey));
         var tiles = await installed.List();
@@ -192,13 +173,6 @@ public sealed class InstalledAppsFacts
         var ino = Assert.Single(tiles, t => t.Id == "ino");
         Assert.Equal("compiled", ino.Kind);
         Assert.Equal(1, ino.Dock);
-
-        // Deployed Synapse unit appears once with Kind == "unit", and colliding unit "ino" is deduplicated
-        var weather = Assert.Single(tiles, t => t.Id == "weather-watch");
-        Assert.Equal("Weather Watch", weather.Title);
-        Assert.Equal("zap", weather.Icon);
-        Assert.Equal("Micro-App", weather.Category);
-        Assert.Equal("unit", weather.Kind);
 
         // Docked apps come first in Dock order
         var docked = tiles.Where(t => t.Dock is not null).ToArray();

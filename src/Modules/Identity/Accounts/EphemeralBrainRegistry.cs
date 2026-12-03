@@ -4,8 +4,6 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Identity.Local.Directory;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
-using IntoChat.OS.Modules.Identity.Grants;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -129,11 +127,10 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
 
             List<Grant> initialGrants =
             [
-                .. ShippedGrants.ForAssistant(idToUse),
                 // Allows the ephemeral visitor (stamped as Actor.App("guest")) to invoke desktop, assistant,
                 // gallery, and built-in/mini-app neurons inside its own RAM brain (strictly owner-scoped to brain:{idToUse}).
-                // Zero-token guard in GrantRules still blocks secrets, brain-keys, and oauth-exchange, and
-                // IBrainCapabilityPolicy cleanly returns ClaimRequired for background automations / connectors / secrets.
+                // Zero-token guard in GrantAccessAdmissionStage / CapabilityGrantPolicy blocks [Internal] and secret contracts,
+                // and IBrainCapabilityPolicy cleanly returns ClaimRequired for background automations / connectors / secrets.
                 Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.Run),
                 Grant.Tuple($"brain:{idToUse}", $"app:{GuestSurface.AppId}", "*", GrantRelations.View),
             ];
@@ -208,39 +205,6 @@ internal sealed class EphemeralBrainRegistry : IBrainResidencyRegistry
         }
         row = null!;
         return false;
-    }
-
-    public bool TryAddShippedGrants(string brainScopeId, Grant[] grants, out Grant[] added)
-    {
-        ArgumentNullException.ThrowIfNull(grants);
-        var now = clock.GetUtcNow();
-        lock (gate)
-        {
-            if (!records.TryGetValue(brainScopeId, out var rec) || (!rec.Claiming && now - rec.LastActivityAt >= rec.Residency.IdleTtl))
-            {
-                added = [];
-                return false;
-            }
-            List<Grant> newlyAdded = [];
-            foreach (var grant in grants)
-            {
-                var normalized = Grant.Normalize(grant);
-                if (rec.Grants.Select(Grant.Normalize).Any(held => !held.Revoked
-                    && string.Equals(held.Grantee, normalized.Grantee, StringComparison.Ordinal)
-                    && string.Equals(held.Target, normalized.Target, StringComparison.Ordinal)
-                    && string.Equals(held.Scope, normalized.Scope, StringComparison.Ordinal)))
-                { continue; }
-                var stored = normalized with { Owner = $"brain:{brainScopeId}", WorkspaceId = brainScopeId, GrantedAt = now };
-                rec.Grants.Add(stored);
-                newlyAdded.Add(stored);
-            }
-            if (newlyAdded.Count > 0)
-            {
-                mirror?.Publish(brainScopeId, rec.ToAuthorityRow());
-            }
-            added = [.. newlyAdded];
-            return true;
-        }
     }
 
     public Grant[] SnapshotCarriedGrants(string brainScopeId)

@@ -103,11 +103,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
             await Grant(key, requires.SemanticTypes, caller, ct);
             if (resolvedBindings is { Count: > 0 })
             {
-                var outcome = await app.BindSlots(resolvedBindings, ct).WaitAsync(ct);
-                if (outcome.Status != SlotBindingStatus.Ok)
-                {
-                    throw new InvalidOperationException(outcome.Reason ?? "Could not bind app connection slots.");
-                }
+                _ = await app.Configure([], resolvedBindings).WaitAsync(ct);
             }
         }
         catch

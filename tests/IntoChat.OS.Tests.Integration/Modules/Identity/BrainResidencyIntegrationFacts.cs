@@ -327,26 +327,15 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         Assert.True(connectResp.StatusCode == HttpStatusCode.OK, $"POST /brains/{tryA}/apps/connect failed: {(int)connectResp.StatusCode} {connectBody}");
         using var connectDoc = JsonDocument.Parse(connectBody);
         var rootViewName = connectDoc.RootElement.GetProperty("root").GetProperty("name").GetString()!;
-        Assert.Equal(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(tryA), "desktop").ViewKey, rootViewName);
+        Assert.Equal(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(tryA), "ino").ViewKey, rootViewName);
 
         using var nodeResp = await browserA.GetAsync($"/brains/{tryA}/apps/node?kind=view&name={Uri.EscapeDataString(rootViewName)}", Ct);
         var nodeBody = await nodeResp.Content.ReadAsStringAsync(Ct);
         Assert.True(nodeResp.StatusCode == HttpStatusCode.OK, $"GET /brains/{tryA}/apps/node failed: {(int)nodeResp.StatusCode} {nodeBody}");
-        Assert.Contains("dock-ino", nodeBody, StringComparison.Ordinal);
+        Assert.Contains("ino", nodeBody, StringComparison.OrdinalIgnoreCase);
 
-        // Press dock-ino through POST /brains/{tryA}/act -> real DesktopApp -> real WorkspaceNeuron.Apply.
-        using var nodeDoc = JsonDocument.Parse(nodeBody);
-        var dockCommand = FindCommandByKey(nodeDoc.RootElement, "dock-ino")
-            ?? throw new Xunit.Sdk.XunitException($"Expected command for 'dock-ino' in desktop view: {nodeBody}");
-        using var actResp = await browserA.PostAsJsonAsync($"/brains/{tryA}/act", new
-        {
-            neuron = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(tryA), "desktop").Key,
-            target = dockCommand.GetProperty("target").GetString(),
-            signal = dockCommand.GetProperty("signal").GetString(),
-            args = dockCommand.TryGetProperty("args", out var cmdArgs) ? cmdArgs.Clone() : (JsonElement?)null,
-        }, Ct);
-        var actBody = await actResp.Content.ReadAsStringAsync(Ct);
-        Assert.True(actResp.StatusCode == HttpStatusCode.OK, $"POST /brains/{tryA}/act failed: {(int)actResp.StatusCode} {actBody}");
+        using var projResp = await browserA.GetAsync($"/brains/{tryA}/apps/desktop/projection", Ct);
+        Assert.Equal(HttpStatusCode.OK, projResp.StatusCode);
 
         using var connectorsResp = await browserA.GetAsync("/connectors", Ct);
         Assert.Equal(HttpStatusCode.OK, connectorsResp.StatusCode);
@@ -381,7 +370,7 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         using var crossConnect = await browserA.PostAsJsonAsync($"/brains/{tryB}/apps/connect", new { }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, crossConnect.StatusCode);
         using var crossNode = await browserA.GetAsync(
-            $"/brains/{tryB}/apps/node?kind=view&name={Uri.EscapeDataString(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(tryB), "desktop").ViewKey)}", Ct);
+            $"/brains/{tryB}/apps/node?kind=view&name={Uri.EscapeDataString(IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId(tryB), "ino").ViewKey)}", Ct);
         Assert.Equal(HttpStatusCode.Forbidden, crossNode.StatusCode);
 
         // 6. External OAuth still returns 428 CLAIM_REQUIRED; a guest's secret is kept in its RAM vault.
@@ -407,29 +396,5 @@ public sealed class BrainResidencyIntegrationFacts(BrainResidencyIntegrationFact
         // 7. Logout succeeds cleanly for the guest session.
         using var logoutResp = await browserA.PostAsync("/identity/logout", content: null, Ct);
         Assert.Equal(HttpStatusCode.NoContent, logoutResp.StatusCode);
-    }
-
-    private static JsonElement? FindCommandByKey(JsonElement element, string key)
-    {
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            if (element.TryGetProperty("key", out var k) && k.ValueKind == JsonValueKind.String && k.GetString() == key
-                && element.TryGetProperty("command", out var command) && command.ValueKind == JsonValueKind.Object)
-            {
-                return command.Clone();
-            }
-            foreach (var property in element.EnumerateObject())
-            {
-                if (FindCommandByKey(property.Value, key) is { } found) { return found; }
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in element.EnumerateArray())
-            {
-                if (FindCommandByKey(item, key) is { } found) { return found; }
-            }
-        }
-        return null;
     }
 }

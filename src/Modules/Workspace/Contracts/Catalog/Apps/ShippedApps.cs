@@ -18,8 +18,8 @@ public static class ShippedApps
     public const string Creator = "creator";
     public const string Ino = "ino";
 
-    // The OS's own services: the desktop shows none of them as a window.
-    public static readonly IReadOnlySet<string> Services = new HashSet<string>(["desktop"], StringComparer.Ordinal);
+    // The OS's own services.
+    public static readonly IReadOnlySet<string> Services = new HashSet<string>(StringComparer.Ordinal);
 
     // What the OS runs on, which Remove refuses: its services, Settings, Marketplace, Friends, Ino and Creator.
     public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator, Marketplace, Friends], StringComparer.Ordinal);

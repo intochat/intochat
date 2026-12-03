@@ -18,7 +18,6 @@ using DigitalBrain.UI;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
@@ -57,34 +56,7 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         Assert.Equal("ada", profileState.Handle);
         Assert.Equal("Analytical Engine Architect", profileState.Bio);
 
-        // 1. DesktopApp lifecycle on the real silo (DesktopStartFacts + ShippedAppJourneys).
-        var desktop = fixture.AttachSilo<DesktopApp>(brain);
-        await desktop.Start(new DesktopStart());
-        Assert.Equal("smart-desktop", desktop.State.LayoutMode);
-        Assert.Equal("spatial-glass", desktop.State.StylePreset);
-        Assert.Equal("compact-pill", desktop.State.BarLayout);
-        Assert.True(desktop.State.ActiveNeurons >= 1);
-        Assert.Contains("ino", desktop.State.PinnedApps);
-        Assert.DoesNotContain("creator", desktop.State.PinnedApps);
-
-        await desktop.Layout(new DesktopLayoutChoice());
-        Assert.Equal("spatial-grid", desktop.State.LayoutMode);
-
-        await desktop.Narrow(new DesktopNarrow("true"));
-        Assert.True(desktop.State.IsNarrow);
-
-        await desktop.Pin(new DesktopPinApp("photocraft", Pinned: true));
-        Assert.Contains("photocraft", desktop.State.PinnedApps);
-
-        await desktop.AutoArrange(new DesktopAutoArrange());
-        Assert.Equal("whiteboard-auto-arranged", desktop.State.LayoutMode);
-        Assert.Contains("photocraft", desktop.State.PinnedApps);
-
-        await fixture.PublishAppViewToSiloAsync(brain, "desktop", null, desktop.Render());
-        var desktopView = await SiloNeurons.Get<IView>(fixture.Services, $"{brain}/apps/desktop/view").Read();
-        Assert.NotNull(desktopView);
-
-        // 2. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
+        // 1. SettingsApp lifecycle on the real silo (AppsAppFacts + Settings preferences & connections).
         var settingsApp = fixture.AttachSilo<SettingsApp>(brain);
         var settingsId = new NeuronId(new BrainId(brain), "settingsapp", "settingsapp");
         async Task<string> SettingsChildView(string type, string key)

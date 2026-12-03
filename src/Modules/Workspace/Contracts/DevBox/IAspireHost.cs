@@ -3,6 +3,15 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;
 
+[Signal("devbox.aspire.lifecycle-changed")]
+public sealed record AspireHostLifecycleChanged(
+    string DevBoxKey,
+    string? WorktreeId,
+    bool Running,
+    string? AppHostPath,
+    string? LastError,
+    DateTimeOffset ObservedAt) : Signal;
+
 [Signal("devbox.aspire.resource-state-changed")]
 public sealed record AspireResourceStateChanged(
     string DevBoxKey,

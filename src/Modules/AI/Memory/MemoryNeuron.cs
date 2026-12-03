@@ -151,6 +151,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
             clamped,
             Context.Time.GetUtcNow());
         await RequireStore().RecordNodeAsync(ToNode(fact)).ConfigureAwait(true);
+        await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(RememberFact), start);
         return fact;
     }
@@ -255,6 +256,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         if (TryGetStore() is { } store && await store.GetAsync(trimmed, ct).ConfigureAwait(true) is not null)
         {
             await store.DeleteNodeAsync(trimmed, ct).ConfigureAwait(true);
+            await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
             RecordActivity(BrainActivityKind.MemoryWrite, nameof(Delete), start);
             return true;
         }
@@ -281,6 +283,7 @@ internal sealed class MemoryNeuron : Neuron<MemoryState>, IMemory
         // An entity the store already holds keeps its label and importance; the relation is recorded either way.
         await store.AddMissingAsync([EntityNode(edge.SourceEntity, now), EntityNode(edge.TargetEntity, now)], []).ConfigureAwait(true);
         await store.RecordEdgeAsync(ToEdge(edge, now)).ConfigureAwait(true);
+        await PersistStateAsync(State with { Revision = State.Revision + 1 }).ConfigureAwait(true);
         RecordActivity(BrainActivityKind.MemoryWrite, nameof(LinkEntities), start);
         return edge;
     }

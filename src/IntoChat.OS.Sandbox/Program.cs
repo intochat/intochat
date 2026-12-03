@@ -2,26 +2,13 @@ using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Sandbox;
 using IntoChat.OS.Sandbox.Wire;
-
-if (args.Contains("--unit-host", StringComparer.Ordinal))
-{
-    string? contractsDir = null;
-    for (var i = 0; i < args.Length - 1; i++)
-    {
-        if (string.Equals(args[i], "--contracts-dir", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(args[i + 1]))
-        {
-            contractsDir = args[i + 1];
-            break;
-        }
-    }
-
-    var exitCode = await UnitHostWorker.RunAsync(Console.OpenStandardInput(), Console.OpenStandardOutput(), contractsDir).ConfigureAwait(false);
-    Environment.Exit(exitCode);
-}
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var configuredUrls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+var configuredUrls = builder.Configuration[WebHostDefaults.ServerUrlsKey]
+    ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
 if (string.IsNullOrWhiteSpace(configuredUrls))
 {
     var port = Environment.GetEnvironmentVariable("PORT");
@@ -127,6 +114,22 @@ apps.MapPost("/unload", async (UnloadAppRequest request, AppSandboxHost host, Ca
 
     var response = await host.UnloadAsync(request.BrainId, request.AppKey, cancellationToken).ConfigureAwait(false);
     return Results.Ok(response);
+});
+
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()?.Addresses;
+    if (addresses is null)
+    {
+        return;
+    }
+
+    foreach (var address in addresses)
+    {
+        Console.WriteLine($"SANDBOX_LISTENING={address}");
+    }
+
+    Console.Out.Flush();
 });
 
 await app.RunAsync().ConfigureAwait(false);

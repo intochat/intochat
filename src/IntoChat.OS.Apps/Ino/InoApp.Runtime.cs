@@ -10,6 +10,7 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Compute;
@@ -74,16 +75,15 @@ public sealed partial class InoApp
     private IThreadDirectory SessionList => Brain.Get<IThreadDirectory>(IThreadDirectory.DefaultKey);
     private IInoRecords Records => Brain.Get<IInoRecords>(IInoRecords.Key);
     private IApprovals ApprovalsNeuron => Brain.Get<IApprovals>(ApprovalsKey);
-    private IGrantsNeuron Grants => Brain.Get<IGrantsNeuron>(IGrantsNeuron.DefaultKey);
     private IUserSettings UserSettings => Brain.Get<IUserSettings>(IUserSettings.DefaultKey);
     private IModelCatalog ModelCatalog => Brain.Get<IModelCatalog>(ModelsKey);
     private IInstalledApps InstalledApps => Brain.Get<IInstalledApps>(IInstalledApps.DefaultKey);
     private IData Data => Brain.Get<IData>(DataKey);
     private IMemory Memory => Brain.Get<IMemory>("memory");
-    private IAppStudio AppStudio => Brain.Get<IAppStudio>("main");
     private IAgentContext Posture => Brain.Get<IAgentContext>(SecurityPosture.Key);
     private ICompute Compute => Brain.Get<ICompute>("compute");
     private ITasks Tasks => Brain.Get<ITasks>(ITasks.DefaultKey);
+    private IBehaviorHost? BehaviorHost => Context.ClassOf("behavior.host") is not null ? Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey) : null;
     private IExperienceStore? ExperienceStore => Context.ClassOf("apps.experiences") is not null ? Brain.Get<IExperienceStore>(IExperienceStore.DefaultKey) : null;
     private IMarketplace? MarketplaceDirectory
     {
@@ -278,14 +278,17 @@ public sealed partial class InoApp
     private async Task<string[]?> ReadGrantSummariesAsync()
     {
         var summaries = new List<string>();
-        var grantItems = await ReadOptionalAsync<string[]?>("grants", null, async () =>
+        if (IdentityClient is { } identity && CurrentBrain.Value is { Length: > 0 } brainId)
         {
-            var grants = await Grants.List();
-            return InoModel.SummarizeGrants(grants, CallerApps.Assistant);
-        });
-        if (grantItems is { Length: > 0 })
-        {
-            summaries.AddRange(grantItems);
+            var grantItems = await ReadOptionalAsync<string[]?>("grants", null, async () =>
+            {
+                var grants = await identity.ListGrants(brainId);
+                return InoModel.SummarizeGrants(grants, CallerApps.Assistant);
+            });
+            if (grantItems is { Length: > 0 })
+            {
+                summaries.AddRange(grantItems);
+            }
         }
 
         if (ExperienceStore is { } expStore)
@@ -905,7 +908,7 @@ public sealed partial class InoApp
 
     private async Task<string> MakeWorkspaceAsync(string sentence, string defaultTarget)
     {
-        var target = await ReadOptionalAsync("app-studio", defaultTarget, async () => (await AppStudio.Build(sentence)).Name);
+        var target = defaultTarget;
         await TryOptionalAsync("memory", () =>
             Memory.CaptureEpisode("ino.make", $"Target: {target} | Sentence: {sentence}", importance: 6));
         return target;

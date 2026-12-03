@@ -986,6 +986,12 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             return;
         }
 
+        if (previous.IsDraft && !pr.IsDraft)
+        {
+            await sync.ApplyInbound(pr, GitHubTwinEvents.PrReady(pr.Number, pr.HeadSha), "ready_for_review", actor, null, null, null, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
         if (!string.Equals(previous.CiStatus, pr.CiStatus, StringComparison.Ordinal)
             || trigger?.Event is "check_run" or "check_suite" or "status" or "workflow_run")
         {
@@ -1075,7 +1081,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         {
             await UseCredentialAsync<bool>(async (credential, _) =>
             {
-                var (token, target, _) = ParseDirectConnectPayload(credential.Value);
+                var (token, target) = ParseDirectConnectPayload(credential.Value);
                 await ApplyDirectAuthAsync("pat", token, target, sealTokenAsValueSecret: true).ConfigureAwait(true);
                 return true;
             }, CancellationToken.None).ConfigureAwait(true);
@@ -1225,7 +1231,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
         return decoded.Contains('/', StringComparison.Ordinal) ? decoded : null;
     }
 
-    internal static (string Token, string? Target, string? WebhookSecret) ParseDirectConnectPayload(string rawValue)
+    internal static (string Token, string? Target) ParseDirectConnectPayload(string rawValue)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(rawValue);
         var trimmed = rawValue.Trim();
@@ -1244,8 +1250,7 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
                     }
 
                     var target = TryReadJsonString(doc.RootElement, "repo", "repository", "target");
-                    var webhookSecret = TryReadJsonString(doc.RootElement, "webhookSecret", "webhook_secret");
-                    return (token.Trim(), target?.Trim(), string.IsNullOrWhiteSpace(webhookSecret) ? null : webhookSecret.Trim());
+                    return (token.Trim(), target?.Trim());
                 }
             }
             catch (JsonException)
@@ -1261,11 +1266,11 @@ internal sealed class GitHubRepositoryNeuron : HookedConnectionNeuron<GitHubRepo
             var right = trimmed[(pipeIdx + 1)..].Trim();
             if (left.Contains('/', StringComparison.Ordinal) && right.Length > 0)
             {
-                return (right, left, null);
+                return (right, left);
             }
         }
 
-        return (trimmed, null, null);
+        return (trimmed, null);
     }
 
     internal static bool IsGitHubUserOrPatToken(string? token)

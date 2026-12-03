@@ -6,10 +6,9 @@ using DigitalBrain.Neurons;
 namespace IntoChat.OS.Architecture.Tests.Unit;
 
 // Flow<T> replaced seven long-running-work mechanisms. The deleted types stay deleted. Synapse units react through [Synapse], never [On].
-// Scope: production synapse units are compiled at runtime from ISynapseStudio sources, which the digitalbrain analyzers check at
-// deploy; the repository holds no compiled production synapse assembly. NoOnInSynapseAssemblies therefore scans the production
-// assemblies and every .cs source under the solution projects and features/ (the Apps integration fixture is the synapse
-// source that proves the scan sees one). The architecture project's own sources are excluded because they quote the names.
+// Scope: NoOnInSynapseAssemblies scans the production assemblies and every .cs source under the solution projects and features/
+// (the Apps integration fixture is the synapse source that proves the scan sees one). The architecture project's own sources are
+// excluded because they quote the names.
 public sealed partial class NoLegacyWorkMechanismsFacts
 {
     private static readonly string[] Deleted =
@@ -22,6 +21,10 @@ public sealed partial class NoLegacyWorkMechanismsFacts
         "SynapseSentenceFits", "ProgramIsNotPaused", "AliasDoesNotRun", "MigrationAdoptsOneSource", "MigrationIsPausedFirst",
         "MigrationIsRecorded", "MigrationIsSingle", "MigrationRedirectsOnce", "MigrationTargetIsSibling", "RequestIdIsFresh", "RequestIdIsPresent",
         "PresentationIsPublished", "BlackboardKeyIsDeclared", "INoteFlow",
+        // Wave 2: deleted zombie studio/runs/workflow/SDK interfaces and stubs.
+        "SynapseStudioNeuron", "ISynapseStudio", "ISynapseDefinitions", "IStudio", "IAppStudio", "AppStudioNeuron",
+        "IRuns", "IAppRun", "IDeployedApp", "IDeployedApps", "IWorkflowRun", "ISquadTasks", "ISandboxSignalRouter",
+        "IBehaviorScript", "BrainApp", "ISandboxBrain", "ShippedPackages", "SkillDiscovery", "ShippedUnits",
     ];
 
     // The BCL System.IProgress<T> is generic and stays; only the non-generic module IProgress is deleted.

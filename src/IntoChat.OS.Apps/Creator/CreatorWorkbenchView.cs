@@ -1,4 +1,5 @@
 using System.Globalization;
+using DigitalBrain.Testing.Bdd;
 using DigitalBrain.UI;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.UI;
@@ -22,7 +23,7 @@ public static class CreatorWorkbenchView
         }
 
         var behavior = state.ActiveBehavior ?? CreatorBehaviorCatalog.BuiltInBehaviors()[0];
-        var parsedFeature = CreatorScenarioRunner.ParseFeature(behavior.FeatureText);
+        var parsedFeature = CreatorBehaviorVerifier.ParseFeature(behavior.FeatureText);
 
         var mountPill = behavior.IsMounted
             ? StatusPill(
@@ -53,7 +54,7 @@ public static class CreatorWorkbenchView
 
         var header = HeaderBar(
             behavior.ScriptId,
-            $"Experience: {behavior.ExperienceId} · {parsedFeature.Scenarios.Length} scenario(s)",
+            $"Experience: {behavior.ExperienceId} · {parsedFeature.Scenarios.Count} scenario(s)",
             [.. headerActions]);
 
         var pane1 = RenderFeatureSpecPane(behavior, parsedFeature, state.LastScenarioRun);
@@ -67,7 +68,7 @@ public static class CreatorWorkbenchView
 
     private static Node RenderFeatureSpecPane(
         CreatorBehaviorEntry behavior,
-        CreatorScenarioRunner.ParsedFeature parsedFeature,
+        GherkinFeature parsedFeature,
         CreatorScenarioRunReport? lastRun)
     {
         var children = new List<Node>
@@ -76,8 +77,8 @@ public static class CreatorWorkbenchView
                 SectionHeader("Plain-English Specification", behavior.FeatureFileName),
                 FlexSpacer(),
                 StatusPill(
-                    parsedFeature.Scenarios.Length > 0 ? StatusKind.Done : StatusKind.NeedsYou,
-                    string.Create(CultureInfo.InvariantCulture, $"{parsedFeature.Scenarios.Length} Scenario(s)"))
+                    parsedFeature.Scenarios.Count > 0 ? StatusKind.Done : StatusKind.NeedsYou,
+                    string.Create(CultureInfo.InvariantCulture, $"{parsedFeature.Scenarios.Count} Scenario(s)"))
             ],
             MultilineField("Specification (.feature)", "Feature: ...\n\n  Scenario: ...\n    Given ...\n    When ...\n    Then ...")
                 .Key("behavior-feature-editor")
@@ -90,10 +91,10 @@ public static class CreatorWorkbenchView
         {
             children.Add(RenderScenarioRunCard(lastRun));
         }
-        else if (parsedFeature.Scenarios.Length > 0)
+        else if (parsedFeature.Scenarios.Count > 0)
         {
             var previewRows = parsedFeature.Scenarios.Select(sc =>
-                (Node)MutedText($"• {sc.Name} ({sc.Steps.Length} step(s))")).ToArray();
+                (Node)MutedText($"• {sc.Name} ({sc.Steps.Count} step(s))")).ToArray();
             children.Add(Card("Scenarios Ready", "Click 'Run Scenarios' in the top bar for deterministic TestOS verification.")[
                 VStack(Space.Xs, previewRows)
             ]);
@@ -335,8 +336,22 @@ public static class CreatorWorkbenchView
     {
         var included = new HashSet<string>(sheet.IncludedScriptIds, StringComparer.Ordinal);
         var selectedEntries = behaviors.Where(b => included.Contains(b.ScriptId)).ToArray();
+        var rawSlug = string.IsNullOrWhiteSpace(sheet.ExperienceId) ? "draft" : sheet.ExperienceId.Trim().Trim('/');
+        var slash = rawSlug.IndexOf('/', StringComparison.Ordinal);
+        var publisher = slash > 0
+            ? rawSlug[..slash]
+            : (string.IsNullOrWhiteSpace(sheet.PublisherHandle) ? "local" : sheet.PublisherHandle.Trim().Trim('/'));
+        var experienceId = slash > 0 && slash + 1 < rawSlug.Length ? rawSlug[(slash + 1)..] : rawSlug;
+        var version = string.IsNullOrWhiteSpace(sheet.Version) ? "1.0.0" : sheet.Version.Trim();
         var previewDigest = selectedEntries.Length > 0
-            ? CreatorBehaviorCatalog.ComputeBundleDigest(sheet.FullHandle, sheet.Version, selectedEntries)
+            ? CreatorBehaviorCatalog.BuildExperienceBundle(
+                publisher,
+                experienceId,
+                version,
+                sheet.Title,
+                sheet.Description,
+                selectedEntries,
+                sheet.RequiredRights).Sha256
             : string.Empty;
 
         var items = new List<Node>

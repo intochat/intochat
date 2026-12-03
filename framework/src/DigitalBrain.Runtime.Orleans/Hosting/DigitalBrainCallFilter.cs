@@ -23,7 +23,7 @@ namespace DigitalBrain.Runtime.Orleans.Hosting;
 public sealed class DigitalBrainCallFilter(IBrainActivityTap? activityTap = null, TimeProvider? time = null)
     : IIncomingGrainCallFilter, IOutgoingGrainCallFilter
 {
-    private const string ActivityIdKey = "intochatos.activity-id";
+    private const string ActivityIdKey = "digitalbrain.activity-id";
     private const string TraceparentKey = "traceparent";
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 

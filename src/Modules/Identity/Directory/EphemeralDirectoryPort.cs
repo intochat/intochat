@@ -6,7 +6,6 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Authority;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Identity.Grants;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -25,18 +24,15 @@ public sealed class EphemeralDirectoryPort : IIdentityDirectoryPort
     private readonly EdgeAuthority? _edge;
     private readonly EphemeralBrainRegistry? _ephemeral;
     private readonly IBrainBirths? _births;
-    private readonly IEdgeGrantsCache _edgeCache;
 
     internal EphemeralDirectoryPort(
         LocalDirectoryPort inner,
-        IEdgeGrantsCache edgeCache,
         ICallerAmbient? callers = null,
         EdgeAuthority? edge = null,
         EphemeralBrainRegistry? ephemeral = null,
         IBrainBirths? births = null)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
-        _edgeCache = edgeCache ?? throw new ArgumentNullException(nameof(edgeCache));
         _callers = callers;
         _edge = edge;
         _ephemeral = ephemeral;
@@ -162,7 +158,7 @@ public sealed class EphemeralDirectoryPort : IIdentityDirectoryPort
         var caller = _callers?.Current;
         if (caller is not null && _ephemeral is not null && _ephemeral.TryGetAuthorityRow(caller.Brain.Value, out var row))
         {
-            return BrainAuthorityDecisions.Decide(row, caller, request, _edgeCache).WaitAsync(cancellationToken);
+            return Task.FromResult(BrainAuthorityDecisions.Decide(row, caller, request)).WaitAsync(cancellationToken);
         }
 
         return _inner.Authorize(request, cancellationToken);
@@ -185,7 +181,6 @@ public static class OsDirectoryHosting
     public static IServiceCollection AddOsDirectoryPort(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        services.AddEdgeGrantsCache();
         services.TryAddSingleton(sp => new LocalDirectoryPort(
             (contract, key) => SiloNeurons.Get(sp, contract, key),
             sp.GetService<TimeProvider>(),
@@ -193,7 +188,6 @@ public static class OsDirectoryHosting
             sp.GetService<EdgeAuthority>()));
         services.TryAddSingleton(sp => new EphemeralDirectoryPort(
             sp.GetRequiredService<LocalDirectoryPort>(),
-            sp.GetRequiredService<IEdgeGrantsCache>(),
             sp.GetService<ICallerAmbient>(),
             sp.GetService<EdgeAuthority>(),
             sp.GetService<EphemeralBrainRegistry>(),

@@ -17,8 +17,7 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Apps.Flows;
-using IntoChat.OS.Modules.Apps.Runs;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Web;
@@ -313,16 +312,17 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
         // then search for "files" so step 1 widens to include IFiles tools.
         string[] contracts =
         [
-            typeof(IStudio).FullName!,
+            typeof(IBehaviorHost).FullName!,
             typeof(IntoChat.OS.Modules.AI.Memory.IMemory).FullName!,
-            typeof(ISynapseStudio).FullName!,
+            typeof(IData).FullName!,
+            typeof(IProfile).FullName!,
             typeof(IUserSettings).FullName!,
             typeof(IntoChat.OS.Modules.Apps.Tasks.ITasks).FullName!,
             typeof(IFocus).FullName!,
             typeof(IFiles).FullName!,
         ];
 
-        var events = await TurnLoops.Collect(runtime.Services, "inspect studio pipeline flows and engineer runs", contracts, ct);
+        var events = await TurnLoops.Collect(runtime.Services, "inspect mounted behaviors memory episodes and tasks", contracts, ct);
 
         Assert.IsType<AgentTurnEvent.Completed>(events[^2]);
         Assert.Equal(2, seenToolsPerStep.Count);
@@ -624,7 +624,7 @@ public sealed class AgentTurnLoopContextFacts(AiFixture fixture) : IClassFixture
 
         protected override void ConfigureSilo(IServiceCollection services)
         {
-            services.AddJournalPayloads(typeof(ILegacyAgent).Assembly);
+            services.AddJournalPayloads(typeof(IAgentAsk).Assembly);
             services.AddSingleton<DigitalBrain.Capabilities.Secrets.ISecretRedactor, SilentRedactor>();
         }
 

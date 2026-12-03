@@ -2,6 +2,7 @@ using System.Text;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
+using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections.Sealing;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Custody;
@@ -10,7 +11,6 @@ using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Modules.Identity.Grants;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -88,7 +88,8 @@ public static class MasterKeyServiceCollectionExtensions
                 (owner, ct) => LoadVaultValuesAsync(sp, owner, ct),
                 callers,
                 sp.GetService<TimeProvider>(),
-                extraAppCheck: GrantRules.IsAppCaller);
+                extraAppCheck: static caller => caller.Actor is Actor.App
+                    || (caller.Actor is Actor.Person person && AppPrincipal.IsApp(person.Principal)));
         });
         services.TryAddSingleton<ISecretValueSource>(sp => sp.GetRequiredService<CachingSecretValueSource>());
         return services;

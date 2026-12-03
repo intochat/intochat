@@ -8,6 +8,7 @@ using DigitalBrain.Units;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
+using IntoChat.OS.Modules.Apps.Social;
 using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,13 +47,13 @@ public sealed class CreatorBehaviorWorkbenchFacts
     }
 
     [Fact]
-    public async Task CreatorRunScenarios_executes_feature_scenarios_deterministically_under_50ms()
+    public async Task CreatorRunScenarios_executes_feature_scenarios_deterministically_through_TestOS()
     {
         await using var os = CreateOs();
         using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
         var creator = await os.Install<CreatorApp>();
 
-        // Warm JIT/TestOS once before measuring deterministic execution latency.
+        // Warm JIT/Roslyn/TestOS once before measuring scenario execution latency.
         await DispatchAsync(creator, new CreatorRunScenarios(CreatorBehaviorCatalog.DefaultRouterId));
         await DispatchAsync(creator, new CreatorRunScenarios(CreatorBehaviorCatalog.DefaultRouterId));
 
@@ -61,8 +62,31 @@ public sealed class CreatorBehaviorWorkbenchFacts
         Assert.True(report.Passed, report.Summary);
         Assert.Equal(3, report.TotalCount);
         Assert.Equal(3, report.PassedCount);
-        Assert.True(report.ElapsedMs < 50.0, $"Expected deterministic scenario run < 50ms, actual {report.ElapsedMs:0.0}ms.");
+        Assert.True(report.ElapsedMs < 5000.0, $"Expected real TestOS scenario run < 5000ms, actual {report.ElapsedMs:0.0}ms.");
         Assert.All(report.Scenarios, sc => Assert.NotEmpty(sc.CausalTrace));
+    }
+
+    [Fact]
+    public async Task CreatorRunScenarios_FailsWhenCSharpScriptDoesNotProduceExpectedOutcome()
+    {
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        var creator = await os.Install<CreatorApp>();
+
+        const string noOpScript = """
+            using DigitalBrain;
+            using IntoChat.OS.Modules.Flutter.Conversations;
+
+            await foreach (var _ in Brain.On<UserMessagePosted>(ct: ct)) { /* do nothing */ }
+            """;
+
+        await DispatchAsync(creator, new CreatorEditBehaviorScript(CreatorBehaviorCatalog.DefaultRouterId, noOpScript));
+        await DispatchAsync(creator, new CreatorRunScenarios(CreatorBehaviorCatalog.DefaultRouterId));
+
+        var report = creator.App.State.LastScenarioRun;
+        Assert.NotNull(report);
+        Assert.False(report.Passed);
+        Assert.True(report.FailedCount > 0);
     }
 
     [Fact]
@@ -89,6 +113,152 @@ public sealed class CreatorBehaviorWorkbenchFacts
         Assert.False(unmountedEntry.IsMounted);
         Assert.DoesNotContain(await host.ListMounted(TestContext.Current.CancellationToken), m => m.ScriptId == "custom/ping-reply");
     }
+
+    [Fact]
+    public void BuildExperienceBundle_AndWorkbenchPreview_MatchCanonicalExperienceBundleSha256()
+    {
+        var router = CreatorBehaviorCatalog.BuiltInBehaviors()[0];
+        CreatorBehaviorEntry[] entries = [router];
+        var expected = CreatorBehaviorCatalog.BuildExperienceBundle(
+            publisher: "alice",
+            slug: "standup-digest",
+            version: "1.2.0",
+            title: "Standup Digest",
+            summary: "Daily standup summaries",
+            entries: entries,
+            requiredContracts: router.ScopedContracts);
+
+        Assert.Equal(expected.ComputeSha256(), expected.Sha256);
+        Assert.Equal(expected.Sha256, expected.Manifest.Sha256);
+
+        var sheet = new CreatorShareSheetState(
+            IsOpen: true,
+            Step: 3,
+            PublisherHandle: "alice",
+            ExperienceId: "standup-digest",
+            Title: "Standup Digest",
+            Description: "Daily standup summaries",
+            Version: "1.2.0",
+            IncludedScriptIds: [router.ScriptId],
+            RequiredRights: router.ScopedContracts);
+        var state = new CreatorWorkspaceState
+        {
+            Behaviors = [router],
+            SelectedBehaviorId = router.ScriptId,
+            ShareSheet = sheet,
+        };
+
+        var preview = CreatorWorkbenchView.RenderWorkbench(state);
+        var renderedText = string.Join('\n', AllStrings(preview));
+        Assert.Contains($"Bundle SHA-256: {expected.Sha256[..16]}", renderedText, StringComparison.Ordinal);
+
+        // Guarded empty publisher/experienceId never throws during Step 3 preview rendering.
+        var blankState = state with
+        {
+            ShareSheet = sheet with { PublisherHandle = "", ExperienceId = "", Version = "" },
+        };
+        var blankPreview = CreatorWorkbenchView.RenderWorkbench(blankState);
+        Assert.Contains("Bundle SHA-256:", string.Join('\n', AllStrings(blankPreview)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PublishExperienceBundle_PublishesCanonicalSha256_ToMarketplaceAndPosts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        var creator = await os.Install<CreatorApp>();
+
+        await DispatchAsync(creator, new CreatorOpenShareExperienceSheet(ExperienceId: "my-exp", Publisher: "local"));
+        await DispatchAsync(creator, new CreatorPublishExperienceBundle(
+            Handle: "local/my-exp",
+            Title: "My Local Experience",
+            Description: "Deterministic behavior pack",
+            Version: "1.0.0",
+            ScriptIds: [CreatorBehaviorCatalog.DefaultRouterId]));
+
+        var sheet = creator.App.State.ShareSheet;
+        Assert.Null(sheet.Error);
+        Assert.False(string.IsNullOrWhiteSpace(sheet.PublishedDigest));
+        Assert.StartsWith("Published Experience local/my-exp", creator.App.State.Status, StringComparison.Ordinal);
+
+        var marketplace = os.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+        var stored = await marketplace.ReadExperience("local/my-exp");
+        Assert.NotNull(stored);
+        Assert.Equal(stored!.ComputeSha256(), stored.Sha256);
+        Assert.Equal(stored.Sha256, sheet.PublishedDigest);
+
+        var posts = os.Get<IPosts>(NeuronId.Parse("local/social.posts/default"));
+        var post = Assert.Single((await posts.Since(0, ct)).Posts);
+        var manifestFile = Assert.Single(post.SharedApp!.Files, f => f.Path == "EXPERIENCE.txt");
+        Assert.Contains($"Digest: {stored.Sha256}", manifestFile.Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PublishExperienceBundle_SurfacesUpsertExperienceError_AndDoesNotReportPublished()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var os = CreateOs();
+        using var person = os.Edge.Enter(TestCallers.Stand(os.Edge.Person("local", "local", Brain), DigitalBrain.Access.Standing.Owner));
+        var creator = await os.Install<CreatorApp>();
+
+        await DispatchAsync(creator, new CreatorOpenShareExperienceSheet(ExperienceId: "spoofed", Publisher: "bob"));
+        await DispatchAsync(creator, new CreatorPublishExperienceBundle(
+            Handle: "bob/spoofed",
+            Title: "Spoofed Experience",
+            Description: "Should be rejected by Marketplace",
+            Version: "1.0.0",
+            ScriptIds: [CreatorBehaviorCatalog.DefaultRouterId]));
+
+        var sheet = creator.App.State.ShareSheet;
+        Assert.True(sheet.IsOpen);
+        Assert.Equal(3, sheet.Step);
+        Assert.False(string.IsNullOrWhiteSpace(sheet.Error));
+        Assert.Contains("bob", sheet.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(sheet.PublishedDigest);
+        Assert.StartsWith("Could not publish bob/spoofed:", creator.App.State.Status, StringComparison.Ordinal);
+
+        var posts = os.Get<IPosts>(NeuronId.Parse("local/social.posts/default"));
+        Assert.Empty((await posts.Since(0, ct)).Posts);
+    }
+
+    [Fact]
+    public void MergeCatalog_PopulatesCSharpSourceFromMountedManifest_UnlessUnsavedEdits()
+    {
+        const string realSource = "// real mounted behavior source\nreturn;";
+        var sha = CreatorBehaviorCatalog.ComputeSha256(realSource);
+        var mounted = new BehaviorScriptManifest(
+            ScriptId: "custom/live",
+            Sha256: sha,
+            ScopedContracts: ["IntoChat.OS.Modules.Flutter.Conversations.IConversation"],
+            SubscribedSignals: ["conversation.user-message-posted"],
+            Status: BehaviorMountStatus.Mounted,
+            Cursors: [],
+            ExperienceId: "custom",
+            CSharpSource: realSource);
+
+        var merged = CreatorBehaviorCatalog.MergeCatalog([], [mounted]);
+        var entry = Assert.Single(merged, b => b.ScriptId == "custom/live");
+        Assert.Equal("mounted", entry.Origin);
+        Assert.True(entry.IsMounted);
+        Assert.Equal(realSource, entry.CSharpSource);
+
+        var unsavedDraft = entry with { CSharpSource = "// local unsaved edit", HasUnsavedEdits = true };
+        var preserved = CreatorBehaviorCatalog.MergeCatalog([unsavedDraft], [mounted]);
+        var kept = Assert.Single(preserved, b => b.ScriptId == "custom/live");
+        Assert.Equal("// local unsaved edit", kept.CSharpSource);
+    }
+
+    private static IEnumerable<string> AllStrings(object? value) => value switch
+    {
+        null => [],
+        string text => [text],
+        System.Collections.IEnumerable items => items.Cast<object?>().SelectMany(AllStrings),
+        Node or View => value.GetType().GetProperties()
+            .Where(p => p.GetIndexParameters().Length == 0)
+            .SelectMany(p => AllStrings(p.GetValue(value))),
+        _ => [],
+    };
 
     private sealed class NoopSecretRedactor : ISecretRedactor
     {

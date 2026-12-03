@@ -18,9 +18,14 @@ public sealed partial class UnitsAllTheWayFacts
         "Packages/AppPackageCompiler.cs",
     ];
 
+    // Wave 2 deleted CollectibleScriptHandle from BehaviorHostNeuron.cs (Wave2PendingRuntimeLoadCap = 0).
+    private static readonly string[] Wave2PendingRuntimeLoadFiles = [];
+    private const int Wave2PendingRuntimeLoadCap = 0;
+
     [Fact]
     public void NoRuntimeAuthoringOutsideSynapseSources()
     {
+        Assert.True(Wave2PendingRuntimeLoadFiles.Length <= Wave2PendingRuntimeLoadCap);
         var offenders = new List<string>();
         var sources = NoProgramLanesFacts.ProductionSources().ToArray();
         Assert.NotEmpty(sources);
@@ -33,27 +38,51 @@ public sealed partial class UnitsAllTheWayFacts
         var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         Assert.Contains(sources, path => Path.GetFullPath(path).StartsWith(roslynDir, pathComparison));
         var calling = new HashSet<string>(StringComparer.Ordinal);
+        var pendingRuntimeLoadSeen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in sources)
         {
             var relative = Repository.Relative(path);
             var text = File.ReadAllText(path);
             var fullPath = Path.GetFullPath(path);
             var isAllowedLoadContext = fullPath.Equals(Path.GetFullPath(sandboxLoadContext), pathComparison);
+            var isKnownBehaviorCompiler = CompilerCallers.FirstOrDefault(caller => relative.EndsWith("/" + caller, StringComparison.Ordinal));
             var isCompileTimeRoslyn = fullPath.StartsWith(roslynDir, pathComparison)
                 || generatorDirs.Any(dir => fullPath.StartsWith(dir, pathComparison));
-            if (!isCompileTimeRoslyn && text.Contains("Microsoft.CodeAnalysis", StringComparison.Ordinal))
+            if (!isCompileTimeRoslyn && isKnownBehaviorCompiler is null && text.Contains("Microsoft.CodeAnalysis", StringComparison.Ordinal))
             { offenders.Add(relative + ": Microsoft.CodeAnalysis"); }
             if (!isAllowedLoadContext)
             {
-                foreach (Match match in RuntimeCompilation().Matches(text)) { offenders.Add(relative + ": " + match.Value); }
+                var matches = RuntimeCompilation().Matches(text);
+                foreach (Match match in matches)
+                {
+                    if (isKnownBehaviorCompiler is not null && string.Equals(match.Value, "CSharpCompilation", StringComparison.Ordinal))
+                    {
+                        calling.Add(isKnownBehaviorCompiler);
+                        continue;
+                    }
+
+                    offenders.Add(relative + ": " + match.Value);
+                }
             }
-            if (!SynapseCompilerUse().IsMatch(text)) { continue; }
-            if (CompilerCallers.FirstOrDefault(caller => relative.EndsWith("/" + caller, StringComparison.Ordinal)) is { } known) { calling.Add(known); }
-            else { offenders.Add(relative + ": SynapseCompiler"); }
+            if (SynapseCompilerUse().IsMatch(text))
+            {
+                if (isKnownBehaviorCompiler is not null) { calling.Add(isKnownBehaviorCompiler); }
+                else { offenders.Add(relative + ": SynapseCompiler"); }
+            }
         }
         // Every allowed caller exists and still holds the compiler; an entry that matches nothing is stale.
-        offenders.AddRange(CompilerCallers.Except(calling).Select(caller => caller + ": allowed but no longer uses SynapseCompiler"));
+        offenders.AddRange(CompilerCallers.Except(calling).Select(caller => caller + ": allowed but no longer compiles behavior scripts"));
+        offenders.AddRange(Wave2PendingRuntimeLoadFiles.Except(pendingRuntimeLoadSeen).Select(pending => pending + ": Wave2PendingRuntimeLoadFiles entry is stale; lower Wave2PendingRuntimeLoadCap"));
         Assert.True(offenders.Count == 0, string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void RuntimeCompilationScanCatchesObfuscatedAssemblyLoadContextReflection()
+    {
+        Assert.Matches(RuntimeCompilation(), "Type.GetType(string.Concat(\"System.Runtime.Loader.\", \"Assembly\", \"Load\", \"Context\"))");
+        Assert.Matches(RuntimeCompilation(), "using System.Runtime.Loader;");
+        Assert.Matches(RuntimeCompilation(), "new AssemblyLoadContext(\"x\", true)");
+        Assert.DoesNotMatch(RuntimeCompilation(), "private static readonly string[] Banned = [\"System.Runtime.Loader.\"];");
     }
 
     [Fact]
@@ -95,9 +124,7 @@ public sealed partial class UnitsAllTheWayFacts
         Assert.Equal(["photocraft"], Violations("var k = AppRef.Of(brain, \"photocraft\");", "Mod/Hosting/Host.cs", keys));
         Assert.Empty(Violations("var k = AppRef.Of(brain, PhotoCraftApp.AppName);", "Mod/Hosting/Host.cs", keys));
         Assert.Empty(Violations("var k = AppRef.Of(brain, \"photocraft\");", "IntoChat.OS.Apps/PhotoCraft/PhotoCraftApp.cs", keys));
-        Assert.Empty(Violations("var k = Open(\"desktop\", \"ino\");", "Mod/Hosting/Host.cs", keys));
-        var verbs = WithoutOperationPositions("DesktopButton(\"more\", \"Settings\", \"settings\", null); X = Open(\"settings\");");
-        Assert.Equal(["settings"], Violations(verbs, "Mod/Hosting/Host.cs", keys));
+        Assert.Empty(Violations("var k = Open(\"ino\");", "Mod/Hosting/Host.cs", keys));
     }
 
     [Fact]
@@ -127,38 +154,16 @@ public sealed partial class UnitsAllTheWayFacts
         var keys = ShippedAppKeys();
         Assert.Contains("creator", keys);
         Assert.Contains("settings", keys);
-        // A comparison or switch arm on an app identifier, or a quoted literal that is a shipped app's key outside that app's own folder.
-        // Operation and signal names are not app keys, so those positions are blanked first; `X.AppName` is a reference, not a literal.
+        // A comparison or switch arm on an app identifier, or a quoted literal that is a shipped app's key outside that app's own folder;
+        // `X.AppName` is a reference, not a literal.
         return hosting.SelectMany(path =>
-        {
-            var text = WithoutOperationPositions(File.ReadAllText(path));
-            return Violations(text, Repository.Relative(path), keys).Select(literal => (Path.GetFileName(path), literal));
-        });
+            Violations(File.ReadAllText(path), Repository.Relative(path), keys).Select(literal => (Path.GetFileName(path), literal)));
     }
 
     internal static string[] Violations(string text, string relativePath, HashSet<string> keys)
         => [.. NamedApps(text).Concat(QuotedLiteral().Matches(text).Select(match => match.Groups[1].Value).Where(keys.Contains))
             .Where(literal => !ShellApps.Contains(literal, StringComparer.Ordinal))
             .Where(literal => !relativePath.Split('/').Contains(literal, StringComparer.OrdinalIgnoreCase))];
-
-    // The literal in a signal's or operation's position names a verb, not an app: the desktop's emit helpers
-    // and its window-verb set.
-    internal static string WithoutOperationPositions(string text)
-    {
-        text = DesktopVerbSet().Replace(text, "");
-        foreach (var position in OperationPositions()) { text = position.Replace(text, match => match.Value.Replace("\"" + match.Groups["verb"].Value + "\"", "\"\"")); }
-        return text;
-    }
-
-    [GeneratedRegex(@"DesktopWindowVerbs\s*=[^;]*;", RegexOptions.CultureInvariant)]
-    private static partial Regex DesktopVerbSet();
-
-    private static Regex[] OperationPositions() =>
-    [
-        new(@"DesktopEmit\(\s*""(?<verb>[^""]*)""", RegexOptions.CultureInvariant),
-        new(@"DesktopButton\(\s*""[^""]*""\s*,\s*""[^""]*""\s*,\s*""(?<verb>[^""]*)""", RegexOptions.CultureInvariant),
-        new(@"DesktopIcon\(\s*""[^""]*""\s*,\s*""[^""]*""\s*,\s*""[^""]*""\s*,\s*""(?<verb>[^""]*)""", RegexOptions.CultureInvariant),
-    ];
 
     private static string[] NamedApps(string source)
     {
@@ -185,7 +190,7 @@ public sealed partial class UnitsAllTheWayFacts
     [
         "ShippedApps.cs", "SettingsApp.cs", "CreatorApp.cs",
         "ArtCraftEngineRunner.cs",
-        "ShippedGrants.cs", "FilesWorkspaceScreen.cs",
+        "FilesWorkspaceScreen.cs",
     ];
 
     [Fact]
@@ -200,23 +205,6 @@ public sealed partial class UnitsAllTheWayFacts
 
     [GeneratedRegex(@"\bShippedApps\s*\.\s*(Settings|PhotoCraft|FilmCraft|Creator|Ino)\b|const string (Settings|PhotoCraft|FilmCraft|Creator|Ino)\b", RegexOptions.CultureInvariant)]
     private static partial Regex ShippedAppKey();
-
-    // The desktop's window verbs are blanked before the app-key scan, so they are pinned here: each must be an operation the desktop app
-    // declares, which is what makes "settings" there a verb and not the settings app.
-    [Fact]
-    public void TheDesktopWindowVerbsAreOperationsOfTheDesktopApp()
-    {
-        var host = NoProgramLanesFacts.ProductionSources().Single(path => Path.GetFileName(path) == "DesktopApp.cs");
-        var set = DesktopVerbSet().Match(File.ReadAllText(host)).Value;
-        var verbs = QuotedLiteral().Matches(set).Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["close", "close-app", "favourite", "focus", "newtab", "pin", "settings", "tab", "unpin", "widget-close", "widget-open"], verbs);
-        var desktop = ProductionArchitecture.Types
-            .Select(type => type.GetProperty("Bundle", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
-            .Where(property => property?.PropertyType == typeof(AppBundle))
-            .Select(property => (AppBundle)property!.GetValue(null)!)
-            .Single(bundle => bundle.Name == "desktop");
-        Assert.Empty(verbs.Except(desktop.Manifest.Operations.Select(operation => operation.Name)));
-    }
 
     [Fact]
     public void EveryNodeKindHasADartRenderer()
@@ -248,7 +236,7 @@ public sealed partial class UnitsAllTheWayFacts
         Assert.Empty(missing);
     }
 
-    [GeneratedRegex(@"\b(CSharpCompilation|CSharpScript|AssemblyLoadContext|Assembly\s*\.\s*(LoadFrom|LoadFile))\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(CSharpCompilation|CSharpScript|AssemblyLoadContext|Assembly\s*\.\s*(LoadFrom|LoadFile))\b|using\s+System\.Runtime\.Loader\b|Type\s*\.\s*GetType\s*\([^;]*(?:System\.Runtime\.Loader|AssemblyLoadContext|""Assembly""\s*,\s*""Load""\s*,\s*""Context"")|string\s*\.\s*Concat\s*\([^)]*(?:System\.Runtime\.Loader|AssemblyLoadContext|""Assembly""\s*,\s*""Load""\s*,\s*""Context"")", RegexOptions.CultureInvariant | RegexOptions.Singleline)]
     private static partial Regex RuntimeCompilation();
 
     [GeneratedRegex(@"\bSynapseCompiler\b", RegexOptions.CultureInvariant)]

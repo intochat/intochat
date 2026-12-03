@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using IntoChat.OS.Modules.Apps.AppRuns;
 using DigitalBrain;
 using DigitalBrain.Brains;
 using DigitalBrain.Capabilities;
@@ -42,104 +41,38 @@ internal static class AppsEndpoints
     {
         var apps = BrainRouteGroups.Brain(endpoints, "/apps").AddEndpointFilter(ModuleRouteGuard.Guard);
         MapPackages(apps);
-        MapUnits(apps);
         MapRuns(apps);
         MapCatalog(apps);
         MapScreens(apps);
         MapMarketplace(apps);
     }
 
-    // Sandbox packages: the shipped samples and a compile check.
+    // Sandbox packages: compile check.
     private static void MapPackages(IEndpointRouteBuilder apps)
     {
-        apps.MapGet("/packages", () => Results.Ok(ShippedPackages.All));
-
         apps.MapPost("/packages/compile", (
             AppPackage package,
-            [FromServices] AppPackageCompiler compiler,
-            [FromServices] SlotResolver slots,
-            CancellationToken ct) => Respond(async () =>
+            [FromServices] AppPackageCompiler compiler) =>
         {
             ArgumentNullException.ThrowIfNull(package);
             var compiled = compiler.Compile(package);
             if (!compiled.Succeeded || compiled.EnrichedPackage is null)
             {
                 return JsonResult(
-                    new PackageCompileResponse(false, compiled.Errors, null, null),
+                    new PackageCompileResponse(false, compiled.Errors, null),
                     WorkspaceAppsJsonContext.Default.PackageCompileResponse,
                     StatusCodes.Status422UnprocessableEntity);
             }
 
-            var resolution = await slots.ResolveAsync(BrainScope.CurrentId(), compiled.EnrichedPackage, cancellationToken: ct).ConfigureAwait(false);
             return JsonResult(
-                new PackageCompileResponse(true, Array.Empty<string>(), compiled.EnrichedPackage, resolution),
+                new PackageCompileResponse(true, Array.Empty<string>(), compiled.EnrichedPackage),
                 WorkspaceAppsJsonContext.Default.PackageCompileResponse);
-        }));
+        });
     }
 
-    // Units: the skills Ino can use, and unit archives out and in.
-    private static void MapUnits(IEndpointRouteBuilder apps)
-    {
-        apps.MapGet("/skills", (INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
-            var skills = await SkillDiscovery.DiscoverAsync(studio, ct: ct).ConfigureAwait(false);
-            return Results.Ok(skills);
-        }));
-
-        apps.MapGet("/units/{alias}/export-zip", (string alias, INeuronProxies brain, CancellationToken ct) => Respond(async () =>
-        {
-            var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
-            var bytes = await AppPackageArchive.ExportZipAsync(alias, studio, ct).ConfigureAwait(false);
-            return Results.File(bytes, "application/zip", $"{alias}.zip");
-        }));
-
-        apps.MapPost("/units/import-zip", (
-            HttpRequest httpRequest,
-            INeuronProxies brain,
-            CancellationToken ct) => Respond(async () =>
-        {
-            if (!IsPerson(HttpCaller.Current(httpRequest.HttpContext)))
-            {
-                return ErrorJson(StatusCodes.Status403Forbidden, "Only you can import app packages.");
-            }
-            using var ms = new MemoryStream();
-            await httpRequest.Body.CopyToAsync(ms, ct).ConfigureAwait(false);
-            var aliasOverride = httpRequest.Query.TryGetValue("alias", out var aliasVals) ? aliasVals.FirstOrDefault() : null;
-            var studio = brain.Get<ISynapseStudio>(ISynapseStudio.Key(BrainScope.CurrentId()).ToString());
-            var result = await AppPackageArchive.ImportZipAsync(
-                ms.ToArray(),
-                studio,
-                aliasOverride,
-                ct: ct).ConfigureAwait(false);
-            return result.Succeeded
-                ? Results.Ok(result)
-                : Results.UnprocessableEntity(result);
-        }));
-    }
-
-    // Runs: a command or a signal sent to an app's program.
+    // Runs: signal dispatch to an app's program.
     private static void MapRuns(IEndpointRouteBuilder apps)
     {
-        apps.MapPost("/{name}/command/{command}", async (
-            string name,
-            string command,
-            HttpRequest httpRequest,
-            INeuronProxies brain,
-            CancellationToken ct) =>
-        {
-            using var reader = new StreamReader(httpRequest.Body);
-            var payload = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-            // Every command is a run of the app's synapse, so it shows on the runs index.
-            var brainId = BrainScope.CurrentId();
-            var brainScope = brainId is ['@', .. var sys] ? DigitalBrain.BrainId.System(sys) : new DigitalBrain.BrainId(brainId);
-            var run = brain.Get<IAppRun>(new DigitalBrain.NeuronId(brainScope, "app.run", $"commands/{name}/{Guid.NewGuid():N}").FullKey());
-            var result = await run.Start(AppTrigger.Command, name, command, string.IsNullOrWhiteSpace(payload) ? null : payload).WaitAsync(ct).ConfigureAwait(false);
-            return result.Status == AppRunStatus.Failed
-                ? Results.Conflict(result)
-                : Results.Ok(result);
-        });
-
         apps.MapPost("/{name}/signal", (
             string name,
             SignalDispatchRequest request,

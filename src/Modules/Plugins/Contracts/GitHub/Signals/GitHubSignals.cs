@@ -103,3 +103,22 @@ public sealed record GitHubPrMerged(
     string Title = "",
     string Url = "",
     string? EventId = null) : DigitalBrain.Signal;
+
+[DigitalBrain.Signal("github.pr.ready-for-review")]
+public sealed record GitHubPrReadyForReview(
+    string Repository,
+    int Number,
+    string HeadSha,
+    string Title = "",
+    string Url = "",
+    string Actor = "",
+    string? EventId = null) : DigitalBrain.Signal;
+
+[DigitalBrain.Signal("github.pr.closed")]
+public sealed record GitHubPrClosed(
+    string Repository,
+    int Number,
+    string Title = "",
+    string Url = "",
+    string Actor = "",
+    string? EventId = null) : DigitalBrain.Signal;

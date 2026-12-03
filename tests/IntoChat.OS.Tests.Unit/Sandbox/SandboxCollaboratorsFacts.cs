@@ -253,31 +253,24 @@ public sealed class SandboxCollaboratorsFacts
     }
 
     [Fact]
-    public async Task UnitHostTransportValidatesConfiguredPathAndDisposesCleanly()
+    public async Task LocalConfinedSandboxHostValidatesConfiguredPathAndDisposesCleanly()
     {
         var ct = TestContext.Current.CancellationToken;
-        Assert.Throws<FileNotFoundException>(() => UnitHostTransport.ResolveAssemblyPath(
+        Assert.Throws<FileNotFoundException>(() => LocalConfinedSandboxHost.ResolveAssemblyPath(
             Path.Combine(Path.GetTempPath(), "nonexistent-" + Guid.NewGuid().ToString("N") + ".dll")));
 
         var options = Options.Create(new SandboxOptions
         {
-            TokenSigningMaterial = "unithost-transport-test-signing-material-0123456789",
+            TokenSigningMaterial = "local-sandbox-host-test-signing-material-0123456789",
         });
         await using var services = new ServiceCollection().BuildServiceProvider();
-        using var proxy = new SandboxCallbackProxy(
-            options,
-            new AppTokenService(options),
-            services,
-            static (_, _, _, _) => Task.CompletedTask,
-            static (brainId, appKey) => $"{brainId}/app/{appKey}",
-            NullLogger.Instance);
-        var transport = new UnitHostTransport(options, services, proxy, NullLogger.Instance);
+        var host = new LocalConfinedSandboxHost(options, services, NullLogger.Instance);
 
-        await transport.DisposeAsync();
-        await transport.DisposeAsync(); // idempotent
+        await host.DisposeAsync();
+        await host.DisposeAsync(); // idempotent
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() =>
-            transport.SendAsync(new UnitHostFrameRequest("f1", "ping"), ct));
+            host.EnsureStartedAsync(kernelCallbackUrl: null, ct));
     }
 
     private sealed class SingleClientFactory(HttpClient client) : IHttpClientFactory

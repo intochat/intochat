@@ -105,6 +105,14 @@ public sealed record ReleaseApproved(
     string? ReleaseCommitSha = null,
     string TargetBranch = "main") : Signal;
 
+/// <summary>Published by thin SWE role workbench screens when a user submits a 1:1 prompt to a role agent.</summary>
+[Signal("swe.role-prompt-requested")]
+public sealed record SweRolePromptRequested(
+    string Role,
+    string Prompt,
+    string? MilestoneSlug = null,
+    string? ContextId = null) : Signal;
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(InstantDeliveryRequested))]
 [JsonSerializable(typeof(StoryRefinementRequested))]
@@ -114,9 +122,5 @@ public sealed record ReleaseApproved(
 [JsonSerializable(typeof(MilestoneReadyForRelease))]
 [JsonSerializable(typeof(ReleaseSignOffRequested))]
 [JsonSerializable(typeof(ReleaseApproved))]
-[JsonSerializable(typeof(SweRelateQueryResult))]
-[JsonSerializable(typeof(SweRelateGraphNode))]
-[JsonSerializable(typeof(SweRelateGraphRelationship))]
-[JsonSerializable(typeof(SweRelateGraphSnapshot))]
-[JsonSerializable(typeof(Dictionary<string, string?>))]
+[JsonSerializable(typeof(SweRolePromptRequested))]
 public sealed partial class SweSignalsJsonContext : JsonSerializerContext;

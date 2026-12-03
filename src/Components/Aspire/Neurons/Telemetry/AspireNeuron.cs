@@ -55,19 +55,7 @@ internal static class AspireLiveTelemetry
             Sample = static (ref _) => ActivitySamplingResult.AllData,
             ActivityStopped = static activity =>
             {
-                var status = activity.Status == ActivityStatusCode.Error ? "Error" : "Ok";
-                var error = activity.Status == ActivityStatusCode.Error
-                    ? (activity.StatusDescription ?? activity.GetTagItem("error.type")?.ToString())
-                    : null;
-                var resource = string.IsNullOrWhiteSpace(activity.Source.Name) ? KernelNames.Os : activity.Source.Name;
-                LiveSpans.Enqueue(AspireRedaction.Span(new AspireTraceSpan(
-                    activity.TraceId.ToString(),
-                    activity.SpanId.ToString(),
-                    resource,
-                    activity.DisplayName ?? activity.OperationName,
-                    status,
-                    (long)Math.Round(activity.Duration.TotalMilliseconds),
-                    error)));
+                LiveSpans.Enqueue(ToSpan(activity));
 
                 while (LiveSpans.Count > MaxLiveSpans && LiveSpans.TryDequeue(out _))
                 {
@@ -75,6 +63,24 @@ internal static class AspireLiveTelemetry
             },
         };
         ActivitySource.AddActivityListener(listener);
+    }
+
+    internal static AspireTraceSpan ToSpan(Activity activity)
+    {
+        ArgumentNullException.ThrowIfNull(activity);
+        var status = activity.Status == ActivityStatusCode.Error ? "Error" : "Ok";
+        var error = activity.Status == ActivityStatusCode.Error
+            ? (activity.StatusDescription ?? activity.GetTagItem("error.type")?.ToString())
+            : null;
+        var resource = string.IsNullOrWhiteSpace(activity.Source.Name) ? KernelNames.Os : activity.Source.Name;
+        return AspireRedaction.Span(new AspireTraceSpan(
+            activity.TraceId.ToString(),
+            activity.SpanId.ToString(),
+            resource,
+            activity.DisplayName ?? activity.OperationName,
+            status,
+            (long)Math.Round(activity.Duration.TotalMicroseconds),
+            error));
     }
 
     public static AspireTraceSpan[] SnapshotSpans() => [.. LiveSpans];

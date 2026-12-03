@@ -25,12 +25,8 @@ public sealed class VocabularyRingFacts
         typeof(IBrain),
         typeof(ILogic<>),
         typeof(ISignalWatch),
-        typeof(IntoChat.Sdk.ISandboxBrain),
         typeof(IntoChat.Sdk.IFolder),
         typeof(IntoChat.Sdk.IBrainNotifications),
-        typeof(IntoChat.Sdk.IAi),
-        typeof(IntoChat.Sdk.ITables),
-        typeof(IntoChat.Sdk.ITableHandle),
     ];
 
     // The Contracts ring: IntoChat.OS plus every production assembly whose IntoChat.OS references stay
@@ -48,7 +44,6 @@ public sealed class VocabularyRingFacts
         [typeof(NeuronAliases)] = "A type's effective alias across [NeuronAlias] (DigitalBrain.Contracts) and the Orleans [Alias]; the Orleans half keeps it out of the core package (03-03).",
         [typeof(NeuronKeys)] = "Canonical '{brain}/{key}' neuron key formatting across OS modules (phase 3 Task 6).",
         [typeof(IConnectionHosts)] = "The http@1 allow-list port the kernel serves and the build flow matches slot hosts by (units Task 15); a host service, not vocabulary.",
-        [typeof(IntoChat.Sdk.BrainApp<,>)] = "Idiomatic authoring base class in IntoChat.Sdk hosted inside IntoChat.OS.Sandbox.",
         [typeof(ConversationId)] = "Canonical conversation identifier carried by IConversation (Shell.Contracts) and IFriends/GroupInvite (Catalog.Contracts), which reference Identity.Contracts.",
 
     };

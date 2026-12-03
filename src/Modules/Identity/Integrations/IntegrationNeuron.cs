@@ -205,13 +205,11 @@ internal sealed class IntegrationNeuron : Grain, IIntegration
         return Task.FromResult(new ReleasedIntegration { Values = values, Snapshot = SnapshotOf(_store.State) });
     }
 
-    // Scripts run under an App stamp; nothing an installed app does may touch a provider registration,
-    // whatever parameters it passes. Platform HTTP paths carry a person and startup work enters the kernel.
     private void RefuseAppCalls()
     {
-        if (_callers.Current is { } ambient && IntoChat.OS.Modules.Identity.Grants.GrantRules.IsAppCaller(ambient))
+        if (Grants.CapabilityGrantPolicy.IsAppCaller(_callers.Current))
         {
-            throw new InvalidOperationException("Installed apps cannot use provider registrations.");
+            throw new UnauthorizedAccessException("Installed apps cannot use provider registrations.");
         }
     }
 

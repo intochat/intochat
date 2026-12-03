@@ -3,7 +3,6 @@ using DigitalBrain;
 using DigitalBrain.Neurons;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
@@ -19,7 +18,6 @@ public sealed class AppDefinitionAndRuntimeChallengerFacts
     [InlineData(typeof(MarketplaceApp), "app.marketplace")]
     [InlineData(typeof(FriendsApp), "app.friends")]
     [InlineData(typeof(CreatorApp), "app.creator")]
-    [InlineData(typeof(DesktopApp), "app.desktop")]
     [InlineData(typeof(GalleryApp), "app.gallery")]
     [InlineData(typeof(InoApp), "app.ino")]
     public void ShellAppScreenNeuronsMatchNeuronAliasContract(Type screenType, string expectedNeuronType)

@@ -1,20 +1,32 @@
 namespace DigitalBrain.Deployment.Pulumi;
 
 /// <summary>
-/// Enforces container-role secret isolation so <see cref="TargetAppScope.ControlPlaneOnly"/> secrets
-/// are never attached to <see cref="TargetAppScope.AppOnly"/> (<c>os</c>, <c>sandbox</c>, <c>devbox</c>) container specs.
+/// Enforces strict container-role secret isolation so scoped secrets
+/// (<see cref="TargetAppScope.AppOnly"/>, <see cref="TargetAppScope.ControlPlaneOnly"/>,
+/// <see cref="TargetAppScope.SandboxOnly"/>, <see cref="TargetAppScope.DevBoxOnly"/>) are only attached
+/// to matching container roles.
 /// </summary>
 public static class IntegrationSecretFilter
 {
     /// <summary>
-    /// Resolves a container role name (such as <c>os</c>, <c>sandbox</c>, <c>devbox</c>, or <c>cloud</c>)
-    /// into its effective <see cref="TargetAppScope"/>. Fails closed to <see cref="TargetAppScope.AppOnly"/>
-    /// for any non-control-plane role.
+    /// Resolves a container role name (such as <c>os</c>, <c>app</c>, <c>kernel</c>, <c>sandbox</c>,
+    /// <c>devbox</c>, or <c>cloud</c>) into its effective <see cref="TargetAppScope"/>.
+    /// Fails closed to <see cref="TargetAppScope.Shared"/> for unrecognized roles.
     /// </summary>
     public static TargetAppScope ResolveTargetScope(string containerRole)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(containerRole);
         var normalized = containerRole.Trim();
+
+        if (string.Equals(normalized, "sandbox", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetAppScope.SandboxOnly;
+        }
+
+        if (string.Equals(normalized, "devbox", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetAppScope.DevBoxOnly;
+        }
 
         if (string.Equals(normalized, "cloud", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "control-plane", StringComparison.OrdinalIgnoreCase)
@@ -23,7 +35,14 @@ public static class IntegrationSecretFilter
             return TargetAppScope.ControlPlaneOnly;
         }
 
-        return TargetAppScope.AppOnly;
+        if (string.Equals(normalized, "os", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "app", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, "kernel", StringComparison.OrdinalIgnoreCase))
+        {
+            return TargetAppScope.AppOnly;
+        }
+
+        return TargetAppScope.Shared;
     }
 
     /// <summary>
@@ -32,6 +51,11 @@ public static class IntegrationSecretFilter
     /// </summary>
     public static bool IsAllowed(TargetAppScope itemScope, TargetAppScope targetScope)
     {
+        if (targetScope is TargetAppScope.SandboxOnly or TargetAppScope.DevBoxOnly)
+        {
+            return itemScope == targetScope;
+        }
+
         if (targetScope == TargetAppScope.Shared)
         {
             return itemScope == TargetAppScope.Shared;

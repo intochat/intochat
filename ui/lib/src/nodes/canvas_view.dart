@@ -238,99 +238,108 @@ class _CanvasViewWidgetState extends State<CanvasViewWidget> {
       explicitChildNodes: true,
       label: controlNameOf(props.automationName, props.title, widget.node.key),
       enabled: enabled,
-      child: Container(
-        decoration: BoxDecoration(
-          color: c.surfaceCard,
-          borderRadius: BorderRadius.circular(tokens.card),
-          border: Border.all(color: c.borderHairline),
-          boxShadow: UiShadows.xs(c),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _CanvasHeader(
-              props: props,
-              node: widget.node,
-              zoom: _zoom,
-              mode: _mode,
-              connectSourceId: _connectSourceId,
-              enabled: enabled,
-              onSelectMode: (mode) => setState(() {
-                _mode = mode;
-                _connectSourceId = null;
-              }),
-              onZoomOut: () => _zoomBy(0.85),
-              onZoomIn: () => _zoomBy(1.18),
-              onResetCamera: _resetCamera,
-              onClear: enabled && widget.node.elements.isNotEmpty
-                  ? () => actCanvasClear(widget.ctx, '.')
-                  : null,
-            ),
-            if (widget.node.error != null && widget.node.error!.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                color: c.errorBg,
-                child: Text(
-                  widget.node.error!,
-                  style: UiType.textStyle(12, color: c.error),
-                ),
-              ),
-            SizedBox(
-              height: 440,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => _handleTapUp(d, enabled),
-                onPanStart: (d) => _handlePanStart(d, enabled),
-                onPanUpdate: _handlePanUpdate,
-                onPanEnd: (d) => _handlePanEnd(d, enabled),
-                child: ClipRect(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CustomPaint(
-                        painter: _CanvasPainter(
-                          elements: widget.node.elements,
-                          edges: widget.node.edges,
-                          selectedId: selectedId,
-                          connectSourceId: _connectSourceId,
-                          draggingId: _draggingId,
-                          dragDelta: _dragDelta,
-                          pan: _pan,
-                          zoom: _zoom,
-                          showGrid: props.showGrid,
-                          colors: c,
-                        ),
-                        child: const SizedBox.expand(),
-                      ),
-                      for (final el in widget.node.elements)
-                        Positioned(
-                          left: el.x * _zoom + _pan.dx,
-                          top: el.y * _zoom + _pan.dy,
-                          width: math.max(1.0, el.width * _zoom),
-                          height: math.max(1.0, el.height * _zoom),
-                          child: IgnorePointer(
-                            child: Semantics(
-                              container: true,
-                              identifier: 'canvas-node:${el.id}',
-                              label:
-                                  '${el.label} (${el.x.round()},${el.y.round()})',
-                              selected: selectedId == el.id,
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                        ),
-                    ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final boundedHeight =
+              constraints.hasBoundedHeight && constraints.maxHeight.isFinite;
+          final viewport = GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _handleTapUp(d, enabled),
+            onPanStart: (d) => _handlePanStart(d, enabled),
+            onPanUpdate: _handlePanUpdate,
+            onPanEnd: (d) => _handlePanEnd(d, enabled),
+            child: ClipRect(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CustomPaint(
+                    painter: _CanvasPainter(
+                      elements: widget.node.elements,
+                      edges: widget.node.edges,
+                      selectedId: selectedId,
+                      connectSourceId: _connectSourceId,
+                      draggingId: _draggingId,
+                      dragDelta: _dragDelta,
+                      pan: _pan,
+                      zoom: _zoom,
+                      showGrid: props.showGrid,
+                      colors: c,
+                    ),
+                    child: const SizedBox.expand(),
                   ),
-                ),
+                  for (final el in widget.node.elements)
+                    Positioned(
+                      left: el.x * _zoom + _pan.dx,
+                      top: el.y * _zoom + _pan.dy,
+                      width: math.max(1.0, el.width * _zoom),
+                      height: math.max(1.0, el.height * _zoom),
+                      child: IgnorePointer(
+                        child: Semantics(
+                          container: true,
+                          identifier: 'canvas-node:${el.id}',
+                          label:
+                              '${el.label} (${el.x.round()},${el.y.round()})',
+                          selected: selectedId == el.id,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ],
-        ),
+          );
+
+          return Container(
+            height: boundedHeight ? constraints.maxHeight : null,
+            decoration: BoxDecoration(
+              color: c.surfaceCard,
+              borderRadius: BorderRadius.circular(tokens.card),
+              border: Border.all(color: c.borderHairline),
+              boxShadow: UiShadows.xs(c),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: boundedHeight ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                _CanvasHeader(
+                  props: props,
+                  node: widget.node,
+                  zoom: _zoom,
+                  mode: _mode,
+                  connectSourceId: _connectSourceId,
+                  enabled: enabled,
+                  onSelectMode: (mode) => setState(() {
+                    _mode = mode;
+                    _connectSourceId = null;
+                  }),
+                  onZoomOut: () => _zoomBy(0.85),
+                  onZoomIn: () => _zoomBy(1.18),
+                  onResetCamera: _resetCamera,
+                  onClear: enabled && widget.node.elements.isNotEmpty
+                      ? () => actCanvasClear(widget.ctx, '.')
+                      : null,
+                ),
+                if (widget.node.error != null && widget.node.error!.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    color: c.errorBg,
+                    child: Text(
+                      widget.node.error!,
+                      style: UiType.textStyle(12, color: c.error),
+                    ),
+                  ),
+                if (boundedHeight)
+                  Expanded(child: viewport)
+                else
+                  SizedBox(height: 420, child: viewport),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -652,9 +661,9 @@ class _CanvasPainter extends CustomPainter {
     final textPainter = TextPainter(
       text: TextSpan(
         text: el.label,
-        style: TextStyle(
-          fontSize: el.shape == CanvasShape.frame ? 11.5 : 12.5,
-          fontWeight: el.shape == CanvasShape.frame
+        style: UiType.textStyle(
+          el.shape == CanvasShape.frame ? 11.5 : 12.5,
+          weight: el.shape == CanvasShape.frame
               ? FontWeight.w600
               : FontWeight.w500,
           color: el.shape == CanvasShape.frame
@@ -718,10 +727,10 @@ class _CanvasPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: edge.label,
-          style: TextStyle(
-            fontSize: 11.5,
+          style: UiType.textStyle(
+            11.5,
+            weight: FontWeight.w500,
             color: colors.textBody,
-            fontWeight: FontWeight.w500,
           ),
         ),
         textDirection: TextDirection.ltr,

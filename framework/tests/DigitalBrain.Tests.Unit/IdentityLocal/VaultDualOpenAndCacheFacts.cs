@@ -5,7 +5,9 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Vault;
+using DigitalBrain.Modules.Configuration;
 using DigitalBrain.Testing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DigitalBrain.Identity.Local.Tests.Unit;
@@ -268,6 +270,65 @@ public sealed class VaultDualOpenAndCacheFacts
         using (os.Edge.Enter(os.Edge.Person("alice", "acc-1", brain)))
         {
             Assert.Equal(SecretVaultStatus.Ok, await port.Remove("item", ct));
+        }
+    }
+
+    [Fact]
+    public async Task LocalVaultPort_forbids_App_from_resolving_vault_or_deployment_secrets()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var custody = new ConfiguredMasterKeyCustody(TestMasterBytes);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [ModuleConfiguration.ModuleSection("auth") + ":Secrets:signing-key"] = "deploy-secret-value",
+            })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IMasterKeyCustody>(custody);
+        var provider = services.BuildServiceProvider();
+
+        await using var os = TestOS.Local(o => o.Services = provider);
+        os.Register<VaultNeuron>();
+
+        var port = new LocalVaultPort(
+            (_, fullKey) =>
+            {
+                var sep = fullKey.IndexOf('/', StringComparison.Ordinal);
+                return os.Get<IVault>(new NeuronId(new BrainId(fullKey[..sep]), IVault.Type, fullKey[(sep + 1)..]));
+            },
+            custody,
+            configuration: configuration,
+            edge: os.Edge,
+            callers: os.Callers);
+
+        var brain = new BrainId("brain-1");
+        var alice = new Actor.Person("alice", "acc-1");
+
+        SecretRef storedRef;
+        using (os.Edge.Enter(os.Edge.Person("alice", "acc-1", brain)))
+        {
+            var stored = await port.Set("item", "Item", "dummy-val-aaa", ct); // gitleaks:allow
+            Assert.Equal(SecretVaultStatus.Ok, stored.Status);
+            storedRef = stored.Secret!;
+        }
+
+        // Actor.App is refused when resolving both vault secrets and deployment secrets.
+        using (os.Edge.Enter(os.Edge.App("auth", alice, brain)))
+        {
+            Assert.Equal(SecretVaultStatus.Denied, (await port.Resolve(storedRef, ct)).Status);
+            Assert.Equal(SecretVaultStatus.Denied, (await port.Resolve(new SecretRef { Reference = SecretRef.NamedPrefix + "signing-key" }, ct)).Status);
+            Assert.False((await port.Named("signing-key", ct)).Secret!.IsSet);
+        }
+
+        // Actor.Module can still read and resolve its own deployment secret.
+        using (os.Edge.Enter(os.Edge.Module("auth", new BrainId("system"))))
+        {
+            var named = await port.Named("signing-key", ct);
+            Assert.True(named.Secret!.IsSet);
+            var resolved = await port.Resolve(named.Secret, ct);
+            Assert.Equal(SecretVaultStatus.Ok, resolved.Status);
+            Assert.Equal("deploy-secret-value", resolved.Value);
         }
     }
 

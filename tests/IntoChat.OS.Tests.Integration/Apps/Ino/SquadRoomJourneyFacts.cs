@@ -34,8 +34,10 @@ public sealed class SquadRoomJourneyFacts(InoSiloFixture fixture)
 
         // Create two Rung-1 custom specialist bots (@alpha and @beta) with IsolatedBotScope.
         var alphaApp = SiloNeurons.Get<IApp>(fixture.Services, new NeuronId(brainId, AppGrainType.Name, "apps/alpha"));
-        await alphaApp.Create(
-            new AppManifest(
+        await alphaApp.Import(new AppBundle(
+            Name: "alpha",
+            Version: "1.0.0",
+            Manifest: new AppManifest(
                 Title: "Alpha Architect",
                 Description: "Architecture specialist.",
                 Operations: [],
@@ -46,11 +48,14 @@ public sealed class SquadRoomJourneyFacts(InoSiloFixture fixture)
                     Handle: "@alpha",
                     AllowedContracts: [typeof(ITasks).FullName!],
                     MemoryScope: MemoryScope.IsolatedBotScope)),
-            "");
+            Spec: "",
+            Files: new Dictionary<string, string>(StringComparer.Ordinal)));
 
         var betaApp = SiloNeurons.Get<IApp>(fixture.Services, new NeuronId(brainId, AppGrainType.Name, "apps/beta"));
-        await betaApp.Create(
-            new AppManifest(
+        await betaApp.Import(new AppBundle(
+            Name: "beta",
+            Version: "1.0.0",
+            Manifest: new AppManifest(
                 Title: "Beta Coder",
                 Description: "Implementation specialist.",
                 Operations: [],
@@ -61,7 +66,8 @@ public sealed class SquadRoomJourneyFacts(InoSiloFixture fixture)
                     Handle: "@beta",
                     AllowedContracts: [typeof(ITasks).FullName!],
                     MemoryScope: MemoryScope.IsolatedBotScope)),
-            "");
+            Spec: "",
+            Files: new Dictionary<string, string>(StringComparer.Ordinal)));
 
         // Create Squad Room via InoApp (@ino Lead + @alpha + @beta).
         var ino = SiloNeurons.Get<IScreen>(fixture.Services, new NeuronId(brainId, "app.ino", "default"));

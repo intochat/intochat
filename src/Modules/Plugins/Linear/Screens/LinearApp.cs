@@ -283,15 +283,23 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
             }
 
             var view = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, row.ConnectionId)).ReadConnection(ct);
-            var teamState = await Brain.Get<ILinearTeam>().State(ct);
+            var teamStates = await ReadTeamStatesAsync(view.TeamKeys, ct);
+            var issues = teamStates
+                .SelectMany(static s => s.Issues)
+                .GroupBy(static i => string.IsNullOrWhiteSpace(i.Id) ? i.Identifier : i.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(static g => g.OrderByDescending(static i => i.UpdatedAt).First())
+                .OrderByDescending(static i => i.UpdatedAt)
+                .ToArray();
+            var teamOrgName = teamStates.Select(static s => s.OrganizationName).FirstOrDefault(static n => !string.IsNullOrWhiteSpace(n));
+            var teamSyncedAt = teamStates.Select(static s => s.LastSyncedAt).Where(static d => d.HasValue).Max();
             return basis with
             {
                 ConnectionId = row.ConnectionId,
                 Status = view.Connected ? ConnectionStatus.Connected : row.Status,
-                Workspace = view.Organization ?? row.Account ?? teamState.OrganizationName,
+                Workspace = view.Organization ?? row.Account ?? teamOrgName,
                 Viewer = view.Viewer,
-                Issues = teamState.Issues,
-                SyncedAt = teamState.LastSyncedAt ?? view.LastSyncedAt,
+                Issues = issues,
+                SyncedAt = teamSyncedAt ?? view.LastSyncedAt,
                 RevokePending = revokePending,
                 RevokeByHand = revokeByHand,
             };
@@ -301,5 +309,21 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
             GetLogger().LogDebug(error, "Reading the Linear connection for its app failed.");
             return basis;
         }
+    }
+
+    private async Task<LinearTeamState[]> ReadTeamStatesAsync(string[]? teamKeys, CancellationToken ct)
+    {
+        if (teamKeys is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var states = new LinearTeamState[teamKeys.Length];
+        for (var i = 0; i < teamKeys.Length; i++)
+        {
+            states[i] = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct);
+        }
+
+        return states;
     }
 }

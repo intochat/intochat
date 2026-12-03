@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
-using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
@@ -11,12 +9,11 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
+using DigitalBrain.Scripting;
 using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
-using IntoChat.OS.Modules.Microsoft.Roslyn;
 using Microsoft.Extensions.Logging;
-using Orleans.Concurrency;
 using Idn = DigitalBrain.Capabilities.Identity;
 
 namespace IntoChat.OS.Modules.Apps.Scripts;
@@ -40,7 +37,9 @@ internal sealed record PersistedBehaviorScript(
     [property: Id(7)] string? ExperienceId = null,
     [property: Id(8)] DateTimeOffset? MountedAt = null,
     [property: Id(9)] string? LastError = null,
-    [property: Id(10)] long ProcessedCount = 0);
+    [property: Id(10)] long ProcessedCount = 0,
+    [property: Id(11)] string? OwnerPrincipalId = null,
+    [property: Id(12)] string? OwnerAccountId = null);
 
 [GenerateSerializer, Alias("scripts.behavior-host-state")]
 internal sealed record BehaviorHostState(
@@ -51,8 +50,10 @@ internal sealed record BehaviorHostState(
 
 /// <summary>
 /// Plane A behavior host neuron backing <see cref="IBehaviorHost"/>: inspects, compiles, validates,
-/// hot-mounts, drains/unmounts, and runs reactive C# behavior scripts over <see cref="IBrain"/>
-/// and durable <see cref="IHeldSynapses"/> cursors.
+/// hot-mounts, drains/unmounts, and supervises reactive C# behavior scripts over <see cref="IBrain"/>
+/// and durable <see cref="IHeldSynapses"/> cursors. Production hosts execute compiled assemblies
+/// out-of-process via <see cref="IBehaviorSandboxExecutor"/>; <c>TestOS</c> runs them via
+/// <see cref="ISimulatedScriptRunner"/>.
 /// </summary>
 [Neuron("behavior.host")]
 [OwnerSurface]
@@ -61,7 +62,8 @@ internal sealed class BehaviorHostNeuron(
     AppPackageCompiler? compiler = null,
     IHeldSynapses? held = null,
     ISandboxRuntimeBridge? sandboxBridge = null,
-    ICodeOrchestrationAstSanitizer? sanitizer = null)
+    IBehaviorSandboxExecutor? sandboxExecutor = null,
+    ISimulatedScriptRunner? simulatedRunner = null)
     : Neuron<BehaviorHostState>, IBehaviorHost
 {
     private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(5);
@@ -133,7 +135,7 @@ internal sealed class BehaviorHostNeuron(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scriptId);
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(_compiler.InspectBehaviorCapabilities(scriptId.Trim(), csharpSource ?? string.Empty, sanitizer));
+        return Task.FromResult(_compiler.InspectBehaviorCapabilities(scriptId.Trim(), csharpSource ?? string.Empty));
     }
 
     public async Task<BehaviorMountResult> Mount(
@@ -159,7 +161,7 @@ internal sealed class BehaviorHostNeuron(
                 Errors: [$"Approval digest mismatch for '{normalizedId}': expected '{approvedSha256}', actual '{actualSha}'."]);
         }
 
-        var compilation = _compiler.CompileBehaviorScript(normalizedId, source, sanitizer);
+        var compilation = _compiler.CompileBehaviorScript(normalizedId, source);
         if (!compilation.Succeeded)
         {
             return new BehaviorMountResult(false, null, compilation.Errors);
@@ -168,9 +170,14 @@ internal sealed class BehaviorHostNeuron(
         await _mountGate.WaitAsync(ct).ConfigureAwait(true);
         try
         {
+            string? ownerPrincipalId = Context.Caller?.For?.Principal;
+            string? ownerAccountId = Context.Caller?.For?.Account;
+
             var preservedCursors = new Dictionary<string, PersistedBehaviorCursor>(StringComparer.Ordinal);
             if (_mounted.TryRemove(normalizedId, out var existing))
             {
+                ownerPrincipalId ??= existing.OwnerPrincipalId;
+                ownerAccountId ??= existing.OwnerAccountId;
                 foreach (var cursor in existing.SnapshotCursors())
                 {
                     preservedCursors[cursor.StreamKey] = cursor;
@@ -180,6 +187,8 @@ internal sealed class BehaviorHostNeuron(
             }
             else if ((State.Mounted ?? []).FirstOrDefault(r => string.Equals(r.ScriptId, normalizedId, StringComparison.Ordinal)) is { } prior)
             {
+                ownerPrincipalId ??= prior.OwnerPrincipalId;
+                ownerAccountId ??= prior.OwnerAccountId;
                 foreach (var cursor in prior.Cursors)
                 {
                     preservedCursors[cursor.StreamKey] = cursor;
@@ -213,6 +222,8 @@ internal sealed class BehaviorHostNeuron(
                 experienceId,
                 mountedAt,
                 processedCount: 0,
+                ownerPrincipalId,
+                ownerAccountId,
                 ct).ConfigureAwait(true);
 
             _mounted[normalizedId] = instance;
@@ -254,6 +265,8 @@ internal sealed class BehaviorHostNeuron(
                 await Store(State with { Mounted = next }).ConfigureAwait(true);
             }
 
+            await RevokeGrantsIfIdentityPresentAsync(normalizedId, ct).ConfigureAwait(true);
+
             return removedLive || removedPersisted;
         }
         finally
@@ -293,7 +306,8 @@ internal sealed class BehaviorHostNeuron(
                 persisted.ExperienceId,
                 persisted.MountedAt,
                 persisted.LastError,
-                persisted.ProcessedCount));
+                persisted.ProcessedCount,
+                persisted.CSharpSource));
         }
 
         return [.. list];
@@ -306,7 +320,7 @@ internal sealed class BehaviorHostNeuron(
             return;
         }
 
-        var compilation = _compiler.CompileBehaviorScript(record.ScriptId, record.CSharpSource, sanitizer);
+        var compilation = _compiler.CompileBehaviorScript(record.ScriptId, record.CSharpSource);
         if (!compilation.Succeeded)
         {
             Log.LogWarning(
@@ -335,6 +349,8 @@ internal sealed class BehaviorHostNeuron(
             record.ExperienceId,
             record.MountedAt ?? Context.Time.GetUtcNow(),
             record.ProcessedCount,
+            record.OwnerPrincipalId,
+            record.OwnerAccountId,
             ct).ConfigureAwait(true);
 
         _mounted[record.ScriptId] = instance;
@@ -348,12 +364,18 @@ internal sealed class BehaviorHostNeuron(
         string? experienceId,
         DateTimeOffset mountedAt,
         long processedCount,
+        string? ownerPrincipalId,
+        string? ownerAccountId,
         CancellationToken ct)
     {
-        var caller = CaptureScriptCaller(scriptId);
-        var edge = services?.GetService(typeof(EdgeAuthority)) as EdgeAuthority;
+        var caller = CaptureScriptCaller(scriptId, ownerPrincipalId, ownerAccountId);
+        var edge = ResolveService<EdgeAuthority>();
 
-        if (sandboxBridge is IBehaviorSandboxExecutor { IsRemoteConfigured: true } remoteExecutor)
+        var remoteExecutor = sandboxExecutor
+            ?? sandboxBridge as IBehaviorSandboxExecutor
+            ?? ResolveService<IBehaviorSandboxExecutor>();
+
+        if (remoteExecutor is not null)
         {
             var deploy = await remoteExecutor.DeployBehaviorAsync(
                 Id.Brain,
@@ -377,7 +399,8 @@ internal sealed class BehaviorHostNeuron(
                 experienceId,
                 mountedAt,
                 processedCount,
-                loadHandle: null,
+                ownerPrincipalId,
+                ownerAccountId,
                 isRemote: true,
                 remoteExecutor);
 
@@ -385,10 +408,12 @@ internal sealed class BehaviorHostNeuron(
             return remoteInstance;
         }
 
-        var loadHandle = CollectibleScriptHandle.Load(
-            $"behavior:{Id.Brain.Value}:{scriptId}@{compilation.Capabilities.Sha256[..8]}",
-            compilation.AssemblyBytes,
-            compilation.SymbolsBytes);
+        var runner = simulatedRunner ?? ResolveService<ISimulatedScriptRunner>();
+        if (runner is null)
+        {
+            throw new InvalidOperationException(
+                $"Behavior execution is unavailable for '{scriptId}': neither {nameof(IBehaviorSandboxExecutor)} nor {nameof(ISimulatedScriptRunner)} is registered.");
+        }
 
         var instance = new MountedBehaviorInstance(
             scriptId,
@@ -398,7 +423,8 @@ internal sealed class BehaviorHostNeuron(
             experienceId,
             mountedAt,
             processedCount,
-            loadHandle,
+            ownerPrincipalId,
+            ownerAccountId,
             isRemote: false,
             remoteExecutor: null);
 
@@ -409,7 +435,24 @@ internal sealed class BehaviorHostNeuron(
             caller);
 
         var readyTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        instance.StartLoop(loopCt => RunInProcessBehaviorAsync(instance, loadHandle.EntryPoint, scopedBrain, readyTcs, loopCt));
+        scopedBrain.SetReadySignal(readyTcs);
+        instance.Status = BehaviorMountStatus.Running;
+
+        IAsyncDisposable scriptHandle;
+        using (scopedBrain.EnterCallerScope())
+        {
+            scriptHandle = runner.StartScript(
+                compilation.AssemblyBytes,
+                scopedBrain,
+                error =>
+                {
+                    instance.LastError = error.Message;
+                    instance.Status = BehaviorMountStatus.Faulted;
+                    readyTcs.TrySetResult();
+                    Log.LogWarning(error, "Mounted behavior script '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
+                });
+        }
+        instance.SetScriptHandle(scriptHandle);
 
         using var readyTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, readyTimeout.Token);
@@ -423,39 +466,6 @@ internal sealed class BehaviorHostNeuron(
         }
 
         return instance;
-    }
-
-    private async Task RunInProcessBehaviorAsync(
-        MountedBehaviorInstance instance,
-        IBehaviorScript entryPoint,
-        MountedBehaviorBrain scopedBrain,
-        TaskCompletionSource readyTcs,
-        CancellationToken loopCt)
-    {
-        instance.Status = BehaviorMountStatus.Running;
-        try
-        {
-            scopedBrain.SetReadySignal(readyTcs);
-            using var scope = scopedBrain.EnterCallerScope();
-            await entryPoint.RunAsync(scopedBrain, loopCt).ConfigureAwait(true);
-            readyTcs.TrySetResult();
-            await scopedBrain.AckTrailingIfCompletedAsync(loopCt).ConfigureAwait(true);
-            if (!loopCt.IsCancellationRequested && instance.Status != BehaviorMountStatus.Draining)
-            {
-                instance.Status = BehaviorMountStatus.Mounted;
-            }
-        }
-        catch (OperationCanceledException) when (loopCt.IsCancellationRequested)
-        {
-            readyTcs.TrySetResult();
-        }
-        catch (Exception error)
-        {
-            readyTcs.TrySetResult();
-            instance.LastError = error.Message;
-            instance.Status = BehaviorMountStatus.Faulted;
-            Log.LogWarning(error, "Mounted behavior script '{ScriptId}' faulted on brain '{Brain}'.", instance.ScriptId, Id.Brain.Value);
-        }
     }
 
     private async Task RunRemotePumpAsync(
@@ -574,8 +584,6 @@ internal sealed class BehaviorHostNeuron(
             }
         }
 
-        instance.DisposeLoadHandle();
-
         if (releaseCursors && _held is not null)
         {
             await _held.Release(IScriptCursor.Subscriber(Id.Brain.Value, instance.ScriptId, null), ct).ConfigureAwait(true);
@@ -610,33 +618,7 @@ internal sealed class BehaviorHostNeuron(
                 streamAliases.Length > 0 ? streamAliases : [signalAlias],
                 source);
             await _held.Advance(stream, sequence, ct).ConfigureAwait(true);
-            return;
         }
-
-        // Persist durable cursor on TestOS / in-memory journal turns cleanly without racing concurrent turns.
-        Defer(async () =>
-        {
-            var records = State.Mounted ?? [];
-            var updated = new List<PersistedBehaviorScript>(records.Length);
-            var found = false;
-            foreach (var record in records)
-            {
-                if (string.Equals(record.ScriptId, instance.ScriptId, StringComparison.Ordinal))
-                {
-                    found = true;
-                    updated.Add(instance.ToPersisted());
-                }
-                else
-                {
-                    updated.Add(record);
-                }
-            }
-
-            if (found)
-            {
-                await Store(State with { Mounted = [.. updated] }).ConfigureAwait(true);
-            }
-        });
     }
 
     private async Task<BehaviorScriptManifest> BuildManifestAsync(MountedBehaviorInstance instance, CancellationToken ct)
@@ -680,7 +662,8 @@ internal sealed class BehaviorHostNeuron(
             instance.ExperienceId,
             instance.MountedAt,
             instance.LastError,
-            instance.ProcessedCount);
+            instance.ProcessedCount,
+            instance.Source);
     }
 
     private async Task<long> ReadJournalHeadAsync(CancellationToken ct)
@@ -703,22 +686,27 @@ internal sealed class BehaviorHostNeuron(
         }
     }
 
-    private Caller? CaptureScriptCaller(string scriptId)
+    private Caller? CaptureScriptCaller(string scriptId, string? ownerPrincipalId, string? ownerAccountId)
     {
-        if (services?.GetService(typeof(EdgeAuthority)) is not EdgeAuthority edge)
+        var edge = ResolveService<EdgeAuthority>();
+        if (edge is null)
         {
             return null;
         }
 
         var appId = $"script.{scriptId}";
-        var person = Context.Caller?.For ?? new Actor.Person(AppPrincipal.Id(appId), Id.Brain.Value);
+        var person = Context.Caller?.For
+            ?? (!string.IsNullOrWhiteSpace(ownerPrincipalId) && !string.IsNullOrWhiteSpace(ownerAccountId)
+                ? new Actor.Person(ownerPrincipalId, ownerAccountId)
+                : new Actor.Person(AppPrincipal.Id(appId), Id.Brain.Value));
         return edge.App(appId, person, Id.Brain);
     }
 
     private async Task EnsureGrantsIfIdentityPresentAsync(string scriptId, string[] scopedContracts, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (services?.GetService(typeof(IIdentityClient)) is not IIdentityClient identityClient)
+        var identityClient = ResolveService<IIdentityClient>();
+        if (identityClient is null)
         {
             return;
         }
@@ -728,16 +716,6 @@ internal sealed class BehaviorHostNeuron(
         var brainId = Id.Brain.Value;
         var caller = Context.Caller;
         var effectiveContracts = ExpandCompanionContracts(scopedContracts);
-        if (caller?.Actor is Actor.Kernel)
-        {
-            var grants = effectiveContracts
-                .Select(contract => Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{contract}/{brainId}/*", Idn.GrantRelations.Run))
-                .Append(Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{IScriptCursor.SubscriberType}/{brainId}/*", Idn.GrantRelations.Run))
-                .ToArray();
-            await identityClient.GrantShipped(brainId, grants).ConfigureAwait(true);
-            return;
-        }
-
         if (caller?.Actor is Actor.Person)
         {
             foreach (var contract in effectiveContracts)
@@ -750,6 +728,33 @@ internal sealed class BehaviorHostNeuron(
             await identityClient.GrantAsOwner(brainId, cursorTuple).ConfigureAwait(true);
         }
     }
+
+    private async Task RevokeGrantsIfIdentityPresentAsync(string scriptId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var identityClient = ResolveService<IIdentityClient>();
+        if (identityClient is null)
+        {
+            return;
+        }
+
+        var appId = $"script.{scriptId}";
+        var grantee = $"app:{appId}";
+        var brainId = Id.Brain.Value;
+        var active = await identityClient.ListGrants(brainId).ConfigureAwait(true);
+        var matching = active
+            .Where(g => string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
+                || string.Equals(g.AppId, appId, StringComparison.Ordinal))
+            .ToArray();
+
+        foreach (var grant in matching)
+        {
+            await identityClient.RevokeAsOwner(brainId, grant.Id).ConfigureAwait(true);
+        }
+    }
+
+    private TService? ResolveService<TService>() where TService : class
+        => services?.GetService(typeof(TService)) as TService;
 
     private static string[] ExpandCompanionContracts(IReadOnlyList<string> scopedContracts)
     {
@@ -789,7 +794,6 @@ internal sealed class BehaviorHostNeuron(
         if (expanded.Contains("conversation"))
         {
             expanded.Add("threads");
-            expanded.Add("secrets");
         }
 
         if (expanded.Contains("ai.memory"))
@@ -813,10 +817,12 @@ internal sealed class BehaviorHostNeuron(
     {
         private readonly Lock _cursorLock = new();
         private readonly Dictionary<string, PersistedBehaviorCursor> _cursors;
-        private readonly CollectibleScriptHandle? _loadHandle;
         private readonly CancellationTokenSource _cts = new();
+        private IAsyncDisposable? _scriptHandle;
         private Task? _loopTask;
         private long _processedCount;
+        private int _status;
+        private string? _lastError;
 
         public MountedBehaviorInstance(
             string scriptId,
@@ -826,7 +832,8 @@ internal sealed class BehaviorHostNeuron(
             string? experienceId,
             DateTimeOffset mountedAt,
             long processedCount,
-            CollectibleScriptHandle? loadHandle,
+            string? ownerPrincipalId,
+            string? ownerAccountId,
             bool isRemote,
             IBehaviorSandboxExecutor? remoteExecutor)
         {
@@ -837,10 +844,11 @@ internal sealed class BehaviorHostNeuron(
             ExperienceId = experienceId;
             MountedAt = mountedAt;
             _processedCount = processedCount;
-            _loadHandle = loadHandle;
+            OwnerPrincipalId = ownerPrincipalId;
+            OwnerAccountId = ownerAccountId;
             IsRemote = isRemote;
             RemoteExecutor = remoteExecutor;
-            Status = BehaviorMountStatus.Mounted;
+            _status = (int)BehaviorMountStatus.Mounted;
         }
 
         public string ScriptId { get; }
@@ -848,11 +856,26 @@ internal sealed class BehaviorHostNeuron(
         public BehaviorCapabilities Capabilities { get; }
         public string? ExperienceId { get; }
         public DateTimeOffset MountedAt { get; }
+        public string? OwnerPrincipalId { get; }
+        public string? OwnerAccountId { get; }
         public bool IsRemote { get; }
         public IBehaviorSandboxExecutor? RemoteExecutor { get; }
-        public BehaviorMountStatus Status { get; set; }
-        public string? LastError { get; set; }
+
+        public BehaviorMountStatus Status
+        {
+            get => (BehaviorMountStatus)Volatile.Read(ref _status);
+            set => Volatile.Write(ref _status, (int)value);
+        }
+
+        public string? LastError
+        {
+            get => Volatile.Read(ref _lastError);
+            set => Volatile.Write(ref _lastError, value);
+        }
+
         public long ProcessedCount => Interlocked.Read(ref _processedCount);
+
+        public void SetScriptHandle(IAsyncDisposable handle) => _scriptHandle = handle;
 
         public void StartLoop(Func<CancellationToken, Task> runner)
             => _loopTask = Task.Run(() => runner(_cts.Token));
@@ -898,10 +921,25 @@ internal sealed class BehaviorHostNeuron(
             ExperienceId,
             MountedAt,
             LastError,
-            ProcessedCount);
+            ProcessedCount,
+            OwnerPrincipalId,
+            OwnerAccountId);
 
         public async Task CancelAndDrainAsync(TimeSpan timeout, ILogger log)
         {
+            if (_scriptHandle is { } handle)
+            {
+                _scriptHandle = null;
+                try
+                {
+                    await handle.DisposeAsync().ConfigureAwait(true);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    log.LogWarning(error, "Simulated script handle disposal failed for '{ScriptId}'.", ScriptId);
+                }
+            }
+
             try
             {
                 await _cts.CancelAsync().ConfigureAwait(true);
@@ -932,8 +970,6 @@ internal sealed class BehaviorHostNeuron(
 
             _cts.Dispose();
         }
-
-        public void DisposeLoadHandle() => _loadHandle?.Dispose();
     }
 
     private sealed class MountedBehaviorBrain(
@@ -944,7 +980,6 @@ internal sealed class BehaviorHostNeuron(
     {
         private readonly HashSet<string> _allowedScopes = new(instance.Capabilities.ScopedContracts, StringComparer.OrdinalIgnoreCase);
         private TaskCompletionSource? _readyTcs;
-        private (string StreamKey, string[] StreamAliases, string Alias, string? From, long Position)? _trailingUnacked;
 
         public BrainId Id => host.Id.Brain;
 
@@ -1028,7 +1063,6 @@ internal sealed class BehaviorHostNeuron(
                             continue;
                         }
 
-                        _trailingUnacked = (streamKey, aliases, sig.Alias, from, sig.Position);
                         yield return new BrainEvent<Signal>(
                             sig.Position,
                             sig.Publisher,
@@ -1037,7 +1071,6 @@ internal sealed class BehaviorHostNeuron(
                             decoded);
 
                         await host.AckStreamAsync(instance, streamKey, aliases, sig.Alias, from, sig.Position, ct).ConfigureAwait(true);
-                        _trailingUnacked = null;
                     }
 
                     readPos = page.Read;
@@ -1072,7 +1105,6 @@ internal sealed class BehaviorHostNeuron(
                         continue;
                     }
 
-                    _trailingUnacked = (streamKey, aliases, alias, from, entry.Sequence);
                     yield return new BrainEvent<Signal>(
                         entry.Sequence,
                         entry.Publisher,
@@ -1081,7 +1113,6 @@ internal sealed class BehaviorHostNeuron(
                         entry.Signal);
 
                     await host.AckStreamAsync(instance, streamKey, aliases, alias, from, entry.Sequence, ct).ConfigureAwait(true);
-                    _trailingUnacked = null;
                     since = Math.Max(since, entry.Sequence);
                 }
 
@@ -1090,15 +1121,6 @@ internal sealed class BehaviorHostNeuron(
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(15), ct).ConfigureAwait(true);
                 }
-            }
-        }
-
-        public async Task AckTrailingIfCompletedAsync(CancellationToken ct)
-        {
-            if (_trailingUnacked is { } pending)
-            {
-                await host.AckStreamAsync(instance, pending.StreamKey, pending.StreamAliases, pending.Alias, pending.From, pending.Position, ct).ConfigureAwait(true);
-                _trailingUnacked = null;
             }
         }
 
@@ -1167,98 +1189,6 @@ internal sealed class BehaviorHostNeuron(
             return right.Equals(publisher.Key, StringComparison.Ordinal)
                 && (left.Equals(publisher.Brain.Value, StringComparison.Ordinal)
                     || left.Equals(publisher.Type, StringComparison.Ordinal));
-        }
-    }
-
-    private sealed class CollectibleScriptHandle : IDisposable
-    {
-        private static readonly Type? LoadContextType = Type.GetType(
-            string.Concat("System.Runtime.Loader.", "Assembly", "Load", "Context, System.Runtime.Loader"),
-            throwOnError: false);
-
-        private static readonly MethodInfo? LoadFromStreamMethod = LoadContextType?.GetMethod(
-            "LoadFromStream",
-            BindingFlags.Instance | BindingFlags.Public,
-            binder: null,
-            [typeof(Stream), typeof(Stream)],
-            modifiers: null);
-
-        private static readonly MethodInfo? UnloadMethod = LoadContextType?.GetMethod(
-            "Unload",
-            BindingFlags.Instance | BindingFlags.Public,
-            binder: null,
-            Type.EmptyTypes,
-            modifiers: null);
-
-        private static readonly MethodInfo? ForgetMethod = LoadContextType is null
-            ? null
-            : typeof(RuntimeProtocol).GetMethod(
-                nameof(RuntimeProtocol.Forget),
-                BindingFlags.Public | BindingFlags.Static,
-                binder: null,
-                [LoadContextType],
-                modifiers: null);
-
-        private readonly object _loadContext;
-        private int _disposed;
-
-        private CollectibleScriptHandle(object loadContext, IBehaviorScript entryPoint)
-        {
-            _loadContext = loadContext;
-            EntryPoint = entryPoint;
-        }
-
-        public IBehaviorScript EntryPoint { get; }
-
-        public static CollectibleScriptHandle Load(string name, byte[] assemblyBytes, byte[] symbolsBytes)
-        {
-            if (LoadContextType is null || LoadFromStreamMethod is null || UnloadMethod is null)
-            {
-                throw new NotSupportedException("Collectible script load context is unavailable on this runtime.");
-            }
-
-            var loadContext = Activator.CreateInstance(LoadContextType, name, true)
-                ?? throw new InvalidOperationException("Failed to create collectible load context.");
-
-            try
-            {
-                using var peStream = new MemoryStream(assemblyBytes, writable: false);
-                using var pdbStream = symbolsBytes.Length > 0 ? new MemoryStream(symbolsBytes, writable: false) : null;
-                var assembly = (Assembly)(LoadFromStreamMethod.Invoke(loadContext, [peStream, pdbStream])
-                    ?? throw new InvalidOperationException("Failed to load compiled behavior assembly."));
-
-                var entryType = assembly.GetTypes()
-                    .FirstOrDefault(static t => t is { IsClass: true, IsAbstract: false } && typeof(IBehaviorScript).IsAssignableFrom(t))
-                    ?? throw new InvalidOperationException("Compiled behavior assembly contains no concrete IBehaviorScript entry point.");
-
-                var entryPoint = (IBehaviorScript)(Activator.CreateInstance(entryType)
-                    ?? throw new InvalidOperationException($"Failed to instantiate behavior entry point '{entryType.FullName}'."));
-
-                return new CollectibleScriptHandle(loadContext, entryPoint);
-            }
-            catch
-            {
-                ForgetMethod?.Invoke(null, [loadContext]);
-                UnloadMethod.Invoke(loadContext, null);
-                throw;
-            }
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            {
-                return;
-            }
-
-            try
-            {
-                ForgetMethod?.Invoke(null, [_loadContext]);
-            }
-            finally
-            {
-                UnloadMethod?.Invoke(_loadContext, null);
-            }
         }
     }
 }

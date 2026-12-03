@@ -35,8 +35,8 @@ abstract final class AppTilePalette {
     bottom: Color(0xFF9F1239),
   );
   static const TileGradient artcraft = (
-    top: Color(0xFF6366F1),
-    bottom: Color(0xFF4338CA),
+    top: Color(0xFFC96442),
+    bottom: Color(0xFF9A3412),
   );
   static const TileGradient vectorcraft = (
     top: Color(0xFFF59E0B),
@@ -47,8 +47,8 @@ abstract final class AppTilePalette {
     bottom: Color(0xFFA16207),
   );
   static const TileGradient effectcraft = (
-    top: Color(0xFFA855F7),
-    bottom: Color(0xFF6B21A8),
+    top: Color(0xFFD97706),
+    bottom: Color(0xFF92400E),
   );
   static const TileGradient designcraft = (
     top: Color(0xFFEC4899),
@@ -109,8 +109,8 @@ abstract final class AppTilePalette {
     bottom: Color(0xFF0C0D10),
   );
   static const TileGradient brain = (
-    top: Color(0xFF6366F1),
-    bottom: Color(0xFF312E81),
+    top: Color(0xFFC96442),
+    bottom: Color(0xFF7C2D12),
   );
   static const TileGradient workspace = (
     top: Color(0xFF14B8A6),
@@ -137,8 +137,8 @@ abstract final class AppTilePalette {
     bottom: Color(0xFF0D8A3E),
   );
   static const TileGradient tasks = (
-    top: Color(0xFF8B5CF6),
-    bottom: Color(0xFF5B21B6),
+    top: Color(0xFF3D7A5A),
+    bottom: Color(0xFF22543D),
   );
   static const TileGradient trace = (
     top: Color(0xFF06B6D4),
@@ -161,8 +161,8 @@ abstract final class AppTilePalette {
     bottom: Color(0xFF047857),
   );
   static const TileGradient indigo = (
-    top: Color(0xFF6366F1),
-    bottom: Color(0xFF3730A3),
+    top: Color(0xFFC96442),
+    bottom: Color(0xFF9A3412),
   );
 }
 
@@ -170,8 +170,8 @@ abstract final class AppTilePalette {
 abstract final class OrbPalette {
   static const Color idle = Color(0xFF34D399);
   static const Color listening = Color(0xFF38BDF8);
-  static const Color working = Color(0xFF818CF8);
-  static const Color searching = Color(0xFFA78BFA);
+  static const Color working = Color(0xFFD97706);
+  static const Color searching = Color(0xFFD97757);
   static const Color waiting = Color(0xFF60A5FA);
   static const Color paused = Color(0xFF94A3B8);
   static const Color attention = Color(0xFFF59E0B);
@@ -185,7 +185,7 @@ abstract final class SpatialClusterColors {
   static const Color primary = Color(0xFF3D7EFF);
   static const Color studio = Color(0xFFFF5D8F);
   static const Color data = Color(0xFFF6B73C);
-  static const Color system = Color(0xFFA855F7);
+  static const Color system = Color(0xFFC96442);
 }
 
 /// 3D brain scene palette (`lib/src/design/brain_scene_3d.dart`).

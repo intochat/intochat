@@ -120,6 +120,7 @@ public sealed class IntoChatOsStackFacts
                     ["IntoChatOS:Integrations:github:AppId"] = "123456",
                     ["KV_MASTER_KEY"] = "test-master-key-value",
                     ["KV_SANDBOX_ENROLL_KEY"] = "test-sandbox-enroll-key",
+                    ["KV_DEVBOX_AGENT_TOKEN"] = "test-devbox-agent-token",
                     ["KV_GITHUB_PRIVATE_KEY_PEM"] = "fake-pem",
                     ["KV_OPENAI_API_KEY"] = "sk-test-openai",
                     ["COST_MONTHLY_BUDGET"] = "150",
@@ -177,7 +178,16 @@ public sealed class IntoChatOsStackFacts
             Assert.All(referencedSecrets, secretRef => Assert.Contains(secretRef!, declaredSecrets));
         }
 
-        // DevBox scales to zero (minReplicas: 0), allocates 2.0 vCPU / 4Gi, and mounts /workspaces Azure Files share
+        // DevBox scales to zero (minReplicas: 0), allocates 2.0 vCPU / 4Gi, exposes internal ingress on 8080, and mounts /workspaces
+        var devBoxConfig = await ResolveAsync(deployed.DevBoxApp!.Configuration);
+        Assert.NotNull(devBoxConfig);
+        Assert.NotNull(devBoxConfig!.Ingress);
+        Assert.False(devBoxConfig.Ingress!.External);
+        Assert.Equal(8080, devBoxConfig.Ingress.TargetPort);
+        Assert.Contains(devBoxConfig.Secrets, s => s.Name == IntoChatOsIntegrations.DevBoxAgentTokenSecretName);
+        Assert.DoesNotContain(devBoxConfig.Secrets, s => s.Name == IntoChatOsIntegrations.MasterKeySecretName);
+        Assert.DoesNotContain(devBoxConfig.Secrets, s => s.Name == "github-private-key-pem");
+
         var devBoxTemplate = await ResolveAsync(deployed.DevBoxApp!.Template);
         Assert.NotNull(devBoxTemplate);
         Assert.Equal(0, devBoxTemplate!.Scale?.MinReplicas);
@@ -185,10 +195,32 @@ public sealed class IntoChatOsStackFacts
         var devBoxContainer = Assert.Single(devBoxTemplate.Containers);
         Assert.Equal(2.0, devBoxContainer.Resources?.Cpu);
         Assert.Equal("4Gi", devBoxContainer.Resources?.Memory);
+        Assert.Contains(devBoxContainer.Env, e => e.Name == "INTOCHAT_DEVBOX_WORKSPACES_ROOT" && e.Value == IntoChatOsStack.WorkspacesMountPath);
+        Assert.Contains(devBoxContainer.Env, e => e.Name == IntoChatOsIntegrations.DevBoxAgentTokenEnvVarName && e.SecretRef == IntoChatOsIntegrations.DevBoxAgentTokenSecretName);
         var devBoxMount = Assert.Single(devBoxContainer.VolumeMounts);
         Assert.Equal(IntoChatOsStack.WorkspacesMountPath, devBoxMount.MountPath);
         var devBoxVolume = Assert.Single(devBoxTemplate.Volumes);
         Assert.Equal("workspaces", devBoxVolume.StorageName);
+
+        // OS receives DevBox URL, workspaces root, and INTOCHAT_DEVBOX_AGENT_TOKEN secret ref
+        var osTemplate = await ResolveAsync(deployed.OsApp.Template);
+        Assert.NotNull(osTemplate);
+        var osContainer = Assert.Single(osTemplate!.Containers);
+        Assert.Contains(osContainer.Env, e => e.Name == "INTOCHAT_DEVBOX_AGENT_URL" && e.Value == $"http://{deployed.Naming.ContainerAppName("devbox")}");
+        Assert.Contains(osContainer.Env, e => e.Name == "INTOCHAT_DEVBOX_WORKSPACES_ROOT" && e.Value == IntoChatOsStack.WorkspacesMountPath);
+        Assert.Contains(osContainer.Env, e => e.Name == IntoChatOsIntegrations.OsDevBoxAgentTokenEnvVarName && e.SecretRef == IntoChatOsIntegrations.DevBoxAgentTokenSecretName);
+
+        // Sandbox never receives AppOnly secrets (master-key, github-private-key-pem)
+        var sandboxConfig = await ResolveAsync(deployed.SandboxApp!.Configuration);
+        Assert.NotNull(sandboxConfig);
+        Assert.Contains(sandboxConfig!.Secrets, s => s.Name == IntoChatOsIntegrations.SandboxEnrollKeySecretName);
+        Assert.DoesNotContain(sandboxConfig.Secrets, s => s.Name == IntoChatOsIntegrations.MasterKeySecretName);
+        Assert.DoesNotContain(sandboxConfig.Secrets, s => s.Name == "github-private-key-pem");
+
+        // Role assignments: devbox and sandbox receive KeyVaultSecretsUser only when they have secrets
+        var roleAssignments = resources.OfType<global::Pulumi.AzureNative.Authorization.RoleAssignment>().ToArray();
+        Assert.Contains(roleAssignments, r => r.GetResourceName() == "role-devbox-kv-secrets");
+        Assert.Contains(roleAssignments, r => r.GetResourceName() == "role-sandbox-kv-secrets");
 
         // Cost guardrails: RG-scoped Consumption Budget + PolicyDefinition/PolicyAssignment
         Assert.NotNull(deployed.CostGuardrails);
@@ -243,6 +275,37 @@ public sealed class IntoChatOsStackFacts
 
         Assert.True(passResult.IsValid, passResult.MarkdownReport);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Preflight validation took {sw.Elapsed.TotalMilliseconds:F0}ms (budget <3000ms).");
+    }
+
+    [Fact]
+    public async Task DeployOmitsKeyVaultSecretRoleForDevBoxAndSandboxWhenTheirSecretsAreAbsent()
+    {
+        var resources = await global::Pulumi.Deployment.TestAsync<NoDevBoxOrSandboxSecretStack>(
+            new InMemoryAzureMocks(),
+            new TestOptions { IsPreview = true });
+
+        var roleAssignments = resources.OfType<global::Pulumi.AzureNative.Authorization.RoleAssignment>().ToArray();
+        Assert.Contains(roleAssignments, r => r.GetResourceName() == "role-os-kv-secrets");
+        Assert.DoesNotContain(roleAssignments, r => r.GetResourceName() == "role-devbox-kv-secrets");
+        Assert.DoesNotContain(roleAssignments, r => r.GetResourceName() == "role-sandbox-kv-secrets");
+    }
+
+    private sealed class NoDevBoxOrSandboxSecretStack : Stack
+    {
+        public NoDevBoxOrSandboxSecretStack()
+        {
+            var options = IntoChatOsStackOptions.FromVariables(
+                environment: "test",
+                variables: new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["AZURE_SUBSCRIPTION_ID"] = SubscriptionId,
+                    ["AZURE_LOCATION"] = "polandcentral",
+                    ["KV_MASTER_KEY"] = "test-master-key-value",
+                });
+
+            var (_, outputs) = IntoChatOsStack.Deploy(options);
+            RegisterOutputs(outputs);
+        }
     }
 
     private static Task<T> ResolveAsync<T>(Output<T> output)

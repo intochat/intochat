@@ -4,7 +4,6 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Capabilities.Secrets;
-using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.Testing.Bdd;
 using IntoChat.OS.Apps.Ino;
@@ -12,10 +11,12 @@ using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Linear;
 using IntoChat.OS.Modules.Microsoft.GitHub;
-using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.OS.Tests.Support.Fakes.GitHub;
 using Microsoft.Extensions.Configuration;
@@ -29,6 +30,19 @@ namespace IntoChat.OS.Bdd.Tests.Unit.Bindings;
 public sealed class OsTwinSteps
 {
     private static readonly BrainId OwnerBrain = new("owner");
+
+    private const string GitHubPreReviewScriptSource = """
+        using IntoChat.OS.Modules.Microsoft.GitHub;
+        using IntoChat.OS.Modules.Microsoft.GitHub.Signals;
+
+        await foreach (var ev in Brain.On<GitHubIssueOpened>(ct: ct))
+        {
+            var opened = ev.Signal;
+            var issue = Brain.Get<IGitHubIssue>(GitHubIssueKey.Of(opened.Repository, opened.Number));
+            await issue.Comment($"Pre-review: checked issue #{opened.Number} ({opened.Title}).", ct);
+        }
+        """;
+
     private readonly TestOsBddContext _context;
     private int _clientMessageSequence;
 
@@ -44,25 +58,29 @@ public sealed class OsTwinSteps
     }
 
     [Given(@"Default Ino behaviors are active")]
-    public void GivenDefaultInoBehaviorsAreActive()
+    public async Task GivenDefaultInoBehaviorsAreActive()
     {
         EnsureOsTwinsInitialized();
-        _ = _context.EnsureInitialized("ino-default-behaviors", static os =>
+        if (!_context.EnsureInitialized("ino-default-behaviors", static _ => { }))
         {
-            os.Register<InoDefaultBehaviorsNeuron>();
-            os.Register<InoReplyBehaviorNeuron>();
-            os.Register<InoMemoryConsolidatorBehaviorNeuron>();
-        });
+            return;
+        }
+
+        await MountBehaviorScriptAsync("ino/ino-router", InoBehaviorScripts.ReadSource(InoBehaviorScripts.RouterScript), "ino").ConfigureAwait(false);
+        await MountBehaviorScriptAsync("ino/ino-reply", InoBehaviorScripts.ReadSource(InoBehaviorScripts.ReplyScript), "ino").ConfigureAwait(false);
+        await MountBehaviorScriptAsync("ino/memory-consolidator", InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryConsolidatorScript), "ino").ConfigureAwait(false);
     }
 
     [Given(@"the GitHub issue pre-review behavior is active")]
-    public void GivenTheGitHubIssuePreReviewBehaviorIsActive()
+    public async Task GivenTheGitHubIssuePreReviewBehaviorIsActive()
     {
         EnsureOsTwinsInitialized();
-        _ = _context.EnsureInitialized("github-prereview-behavior", static os =>
+        if (!_context.EnsureInitialized("github-prereview-behavior", static _ => { }))
         {
-            os.Register<GitHubIssuePreReviewBehaviorNeuron>();
-        });
+            return;
+        }
+
+        await MountBehaviorScriptAsync("github/issue-prereview", GitHubPreReviewScriptSource, "github").ConfigureAwait(false);
     }
 
     [Given(@"GitHub repository ""(.*)"" is connected")]
@@ -193,14 +211,26 @@ public sealed class OsTwinSteps
         ArgumentOutOfRangeException.ThrowIfNegative(expectedCount);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedText);
 
-        await _context.IdleAsync().ConfigureAwait(false);
         var normalizedKey = NormalizeGitHubIssueKey(issueKey);
-        IntoChat.OS.Modules.Microsoft.GitHub.GitHubIssueState state;
-        using (EnterOwner())
+        IntoChat.OS.Modules.Microsoft.GitHub.GitHubIssueState state = default!;
+        var actualCount = 0;
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
+        while (true)
         {
-            state = await _context.Brain.Get<IGitHubIssue>(normalizedKey).State().ConfigureAwait(false);
+            await _context.IdleAsync().ConfigureAwait(false);
+            using (EnterOwner())
+            {
+                state = await _context.Brain.Get<IGitHubIssue>(normalizedKey).State().ConfigureAwait(false);
+            }
+            actualCount = state.Comments.Count(c => c.Body.Contains(expectedText, StringComparison.Ordinal));
+            if (actualCount == expectedCount || DateTimeOffset.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(20).ConfigureAwait(false);
         }
-        var actualCount = state.Comments.Count(c => c.Body.Contains(expectedText, StringComparison.Ordinal));
+
         if (actualCount != expectedCount)
         {
             throw new BddAssertionException(
@@ -232,17 +262,29 @@ public sealed class OsTwinSteps
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationKey);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedText);
 
-        await _context.IdleAsync().ConfigureAwait(false);
-        ConversationState state;
-        using (EnterOwner())
+        var normalized = NormalizeConversationKey(conversationKey);
+        var matched = false;
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
+        while (true)
         {
-            state = await _context.Brain.Get<IConversation>(NormalizeConversationKey(conversationKey)).State().ConfigureAwait(false);
+            await _context.IdleAsync().ConfigureAwait(false);
+            ConversationState state;
+            using (EnterOwner())
+            {
+                state = await _context.Brain.Get<IConversation>(normalized).State().ConfigureAwait(false);
+            }
+            matched = state.Entries
+                .OfType<Said>()
+                .Any(entry => !entry.Deleted
+                    && entry.By is Participant.Assistant
+                    && entry.Text.Contains(expectedText, StringComparison.Ordinal));
+            if (matched || DateTimeOffset.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(20).ConfigureAwait(false);
         }
-        var matched = state.Entries
-            .OfType<Said>()
-            .Any(entry => !entry.Deleted
-                && entry.By is Participant.Assistant
-                && entry.Text.Contains(expectedText, StringComparison.Ordinal));
 
         if (!matched)
         {
@@ -257,13 +299,26 @@ public sealed class OsTwinSteps
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         ArgumentException.ThrowIfNullOrWhiteSpace(expectedRule);
 
-        await _context.IdleAsync().ConfigureAwait(false);
-        MemoryRecallPack pack;
-        using (EnterOwner())
+        MemoryRecallPack pack = default!;
+        var matched = false;
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(3);
+        while (true)
         {
-            pack = await _context.Brain.Get<IMemory>().RecallPack("owner rules", activeScope: scope, limit: 10).ConfigureAwait(false);
+            await _context.IdleAsync().ConfigureAwait(false);
+            using (EnterOwner())
+            {
+                pack = await _context.Brain.Get<IMemory>().RecallPack("owner rules", activeScope: scope, limit: 10).ConfigureAwait(false);
+            }
+            matched = pack.OwnerRules.Any(rule => rule.Body.Contains(expectedRule, StringComparison.Ordinal));
+            if (matched || DateTimeOffset.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(20).ConfigureAwait(false);
         }
-        if (!pack.OwnerRules.Any(rule => rule.Body.Contains(expectedRule, StringComparison.Ordinal)))
+
+        if (!matched)
         {
             var bodies = pack.OwnerRules.Length == 0
                 ? "(none)"
@@ -328,6 +383,27 @@ public sealed class OsTwinSteps
         }
     }
 
+    private async Task MountBehaviorScriptAsync(string scriptId, string source, string experienceId)
+    {
+        using (EnterOwner())
+        {
+            var host = _context.Brain.Get<IBehaviorHost>();
+            var caps = await host.InspectCapabilities(scriptId, source).ConfigureAwait(false);
+            if (!caps.IsValid)
+            {
+                throw new BddAssertionException($"Behavior script '{scriptId}' invalid: {string.Join("; ", caps.ValidationErrors)}");
+            }
+
+            var res = await host.Mount(scriptId, source, caps.Sha256, experienceId).ConfigureAwait(false);
+            if (!res.Succeeded)
+            {
+                throw new BddAssertionException($"Failed to mount '{scriptId}': {string.Join("; ", res.Errors)}");
+            }
+        }
+
+        await _context.IdleAsync().ConfigureAwait(false);
+    }
+
     private void EnsureOptionsConfigured()
     {
         if (_context.Items.ContainsKey("os-twins-options"))
@@ -351,6 +427,7 @@ public sealed class OsTwinSteps
         EnsureOptionsConfigured();
         _ = _context.EnsureInitialized("os-twins", os =>
         {
+            os.Register(typeof(AppsModule).Assembly);
             os.Register(typeof(AIModule).Assembly);
             os.Register(typeof(GitHubModule).Assembly);
             var scope = os.Edge.Enter(os.Edge.Person("owner", "owner", OwnerBrain));
@@ -421,12 +498,16 @@ public sealed class OsTwinSteps
 
     private static ServiceProvider BuildTestServices()
     {
+        var config = new ConfigurationBuilder().Build();
         var services = new ServiceCollection();
-        AIModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        AppsModule.ConfigureServices(services, config);
+        RoslynModule.ConfigureServices(services, config);
+        AIModule.ConfigureServices(services, config);
         services.RemoveAll<IModelInference>();
         services.AddSingleton<IModelInference, DeterministicModelInference>();
         services.RemoveAll<ISecretRedactor>();
         services.AddSingleton<ISecretRedactor>(NoSecretsRedactor.Instance);
+        services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
         services.TryAddSingleton(TimeProvider.System);
 
         var fakeSet = new FakeSet().GitHub();
@@ -451,20 +532,6 @@ public sealed class OsTwinSteps
         }
 
         return GitHubIssueKey.Of($"{owner}/{repo}", number);
-    }
-
-    [Neuron("bdd.github-issue-prereview")]
-    [Reacts(typeof(IGitHubIssue), typeof(GitHubIssueOpened))]
-    private sealed class GitHubIssuePreReviewBehaviorNeuron : Neuron
-    {
-        [On]
-        public async Task On(GitHubIssueOpened opened, CancellationToken ct = default)
-        {
-            ArgumentNullException.ThrowIfNull(opened);
-            var issueKey = GitHubIssueKey.Of(opened.Repository, opened.Number);
-            var issue = Brain.Get<IGitHubIssue>(issueKey);
-            await issue.Comment($"Pre-review: checked issue #{opened.Number} ({opened.Title}).", ct).ConfigureAwait(true);
-        }
     }
 
     private sealed class NoSecretsRedactor : ISecretRedactor
@@ -503,8 +570,13 @@ public sealed class OsTwinSteps
             string? brainId)
         {
             var prompt = LastUserPrompt(request);
+            var schema = request.Options?.ResponseSchemaJson;
+            var replyText = schema is { Length: > 0 }
+                ? ClassifyJsonPrompt(prompt, schema)
+                : $"Echo: {prompt}";
+
             return Task.FromResult(new InferenceResult(
-                [new AiMessage("assistant", [new AiText($"Echo: {prompt}")])],
+                [new AiMessage("assistant", [new AiText(replyText)])],
                 "stop",
                 new InferenceUsage(1, 1, 2),
                 "resp-1",
@@ -523,6 +595,72 @@ public sealed class OsTwinSteps
             yield return new InferenceUpdate("assistant", [new AiText("Echo: ")], null, null, "resp-1", Model: model?.Value ?? "echo");
             await Task.Yield();
             yield return new InferenceUpdate("assistant", [new AiText(prompt)], "stop", null, "resp-1", Model: model?.Value ?? "echo");
+        }
+
+        private static string ClassifyJsonPrompt(string prompt, string schema)
+        {
+            if (schema.Contains("intent", StringComparison.OrdinalIgnoreCase)
+                || schema.Contains("rule", StringComparison.OrdinalIgnoreCase))
+            {
+                var candidate = ExtractUserText(prompt);
+                if (candidate.StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
+                {
+                    var rest = candidate["/experience ".Length..].Trim();
+                    var sp = rest.IndexOf(' ', StringComparison.Ordinal);
+                    var expId = sp > 0 ? rest[..sp].Trim() : rest;
+                    var text = sp > 0 ? rest[(sp + 1)..].Trim() : rest;
+                    return JsonSerializer.Serialize(new { intent = "experience", experienceId = expId, text });
+                }
+
+                if (!candidate.EndsWith('?'))
+                {
+                    string[] prefixes = ["Remember rule:", "Preference:", "Standing rule:"];
+                    foreach (var prefix in prefixes)
+                    {
+                        if (candidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return JsonSerializer.Serialize(new { intent = "rule", ruleText = candidate[prefix.Length..].Trim() });
+                        }
+                    }
+
+                    if (candidate.StartsWith("Always ", StringComparison.OrdinalIgnoreCase)
+                        || candidate.StartsWith("Never ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return JsonSerializer.Serialize(new { intent = "rule", ruleText = candidate });
+                    }
+                }
+
+                return "{\"intent\":\"reply\"}";
+            }
+
+            if (schema.Contains("fact", StringComparison.OrdinalIgnoreCase))
+            {
+                var idx = prompt.IndexOf("Fact:", StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    var factText = prompt[(idx + "Fact:".Length)..].Trim().Split('\n')[0].Trim();
+                    return JsonSerializer.Serialize(new { subject = "conversation", fact = factText });
+                }
+
+                return "{\"subject\":\"\",\"fact\":\"\"}";
+            }
+
+            return "{}";
+        }
+
+        private static string ExtractUserText(string prompt)
+        {
+            var trimmed = prompt.Trim();
+            foreach (var marker in new[] { "Message:", "User message:", "Text:" })
+            {
+                var idx = trimmed.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    return trimmed[(idx + marker.Length)..].Trim().Split('\n')[0].Trim().Trim('"');
+                }
+            }
+
+            return trimmed;
         }
 
         private static string LastUserPrompt(InferenceRequest request)

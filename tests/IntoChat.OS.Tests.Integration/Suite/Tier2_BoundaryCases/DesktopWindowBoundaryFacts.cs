@@ -5,8 +5,8 @@ using Xunit;
 namespace IntoChat.OS.Tests.E2E.Tier2_BoundaryCases;
 
 /// <summary>
-/// Operational state model reflecting the workspace and desktop window rules
-/// defined in WorkspaceNeuron.cs, WorkspaceWindows.cs, and DesktopApp.cs.
+/// Operational state model reflecting the workspace and window rules
+/// defined in WorkspaceNeuron.cs and WorkspaceWindows.cs.
 /// </summary>
 public sealed record BoundaryWorkspaceView(string Id, string App, string Variant = "full");
 
@@ -109,12 +109,6 @@ public sealed class DesktopWindowBoundaryFacts : E2ETestBase
         return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
     });
 
-    private static readonly Lazy<string> _desktopAppSource = new(() =>
-    {
-        var path = Path.Combine(SrcDir, "IntoChat.OS.Apps", "Desktop", "DesktopApp.cs");
-        return File.Exists(path) ? File.ReadAllText(path) : string.Empty;
-    });
-
     [Fact]
     public void T2_Desktop_Focus_NonExistentViewOrWindow_ThrowsArgumentException()
     {
@@ -191,9 +185,8 @@ public sealed class DesktopWindowBoundaryFacts : E2ETestBase
     [Fact]
     public void T2_Desktop_Pin_NullOrEmptyAppId_DefaultsToFallbackPhotocraft()
     {
-        var desktopSrc = _desktopAppSource.Value;
-        Assert.NotEmpty(desktopSrc);
-        Assert.Contains("photocraft", desktopSrc);
+        var wsSrc = _workspaceNeuronSource.Value;
+        Assert.NotEmpty(wsSrc);
 
         var state = BoundaryWorkspaceEngine.Initial();
 

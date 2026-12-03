@@ -42,6 +42,7 @@ internal sealed partial class AppNeuron
         }
         await Check("Import", new AppNameIsFree(Name(), State.Manifest));
         var manifest = bundle.Manifest.Validated();
+        await EnsureAgentHandleUniqueAsync(manifest.Agent?.Handle);
         var next = State.Clone();
         next.BrainScopeId = BrainId();
         next.PublisherSource = CapturePublisher();
@@ -288,45 +289,13 @@ internal sealed partial class AppNeuron
         }
 
         await Deployed(deployment.DiscoveredCommands, deployment.DiscoveredSchedules);
-
-        if (compiledPackage.Needs.Signals.Length > 0 && ServiceProvider is not null)
-        {
-            try
-            {
-                using (Edge?.Enter(Edge.Module("apps.catalog", Id.Brain)))
-                {
-                    await SiloNeurons.Get<ISandboxSignalRouter>(ServiceProvider, ISandboxSignalRouter.Key(BrainId()))
-                        .BindSignalsAsync(compiledPackage.Needs.Signals, cancellationToken)
-                        .ConfigureAwait(true);
-                }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                ServiceProvider.GetService<ILogger<AppNeuron>>()?.LogWarning(
-                    error,
-                    "Could not bind sandbox signal router for app '{App}' on brain '{Brain}'.",
-                    Name(),
-                    BrainId());
-            }
-        }
     }
 
-    // The deployed program as a synapse: its commands and its [Every] schedules (each due tick is a run of the app). Null clears it.
-    private async Task Deployed(string[]? commands, string[]? schedules)
+    private static Task Deployed(string[]? commands, string[]? schedules)
     {
-        if (ServiceProvider is null) { return; }
-        try
-        {
-            using (Edge?.Enter(Edge.Module("apps.catalog", Id.Brain)))
-            {
-                var deployed = SiloNeurons.Get<IntoChat.OS.Modules.Apps.AppRuns.IDeployedApp>(ServiceProvider, IntoChat.OS.Modules.Apps.AppRuns.IDeployedApp.KeyOf(BrainId(), Name()));
-                await (commands is null || schedules is null ? deployed.Clear() : deployed.Set(Name(), commands, schedules)).ConfigureAwait(true);
-            }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            ServiceProvider.GetService<ILogger<AppNeuron>>()?.LogWarning(error, "Could not record the deployed app '{App}' on brain '{Brain}'.", Name(), BrainId());
-        }
+        _ = commands;
+        _ = schedules;
+        return Task.CompletedTask;
     }
 
     // Every program assignment lands in the kernel as this brain's feature, whatever its source:

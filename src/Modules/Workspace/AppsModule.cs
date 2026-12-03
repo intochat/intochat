@@ -48,7 +48,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         DigitalBrain.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
-        DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.ScriptHostJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.BehaviorHostJsonContext.Default);
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IIncomingGrainCallFilter, MarketplaceWriteGuard>();
@@ -58,7 +57,6 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<IHostedAppTypes, CatalogHostedAppTypes>();
         services.TryAddSingleton<FeatureLoader>();
         services.TryAddSingleton<AppPackageCompiler>();
-        services.TryAddSingleton<SlotResolver>();
         services.TryAddSingleton<ISandboxRuntimeBridge, NullSandboxRuntimeBridge>();
         services.AddBuiltIn<IWorkspaceSandbox, ISandboxRuntimeBridge>(static sp => sp.GetRequiredService<ISandboxRuntimeBridge>());
         services.TryAddSingleton<WorkspaceSandboxRouter>();

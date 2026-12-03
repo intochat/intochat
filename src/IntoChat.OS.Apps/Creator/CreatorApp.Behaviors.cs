@@ -135,7 +135,7 @@ public sealed partial class CreatorApp
         var csharpSource = request.CSharpSource ?? target?.CSharpSource ?? string.Empty;
 
         var capabilities = await InspectCapabilitiesSafeAsync(scriptId, csharpSource);
-        var report = CreatorScenarioRunner.RunDeterministic(scriptId, featureText, csharpSource, capabilities);
+        var report = await CreatorBehaviorVerifier.RunAsync(scriptId, featureText, csharpSource, capabilities);
 
         var nextState = State;
         if (target is not null)
@@ -525,8 +525,17 @@ public sealed partial class CreatorApp
             return;
         }
 
-        var digest = CreatorBehaviorCatalog.ComputeBundleDigest(handle, version, selectedEntries);
         var (rights, signals) = AggregateRightsAndSignals([.. selectedEntries.Select(static e => e.ScriptId)]);
+        var expBundle = CreatorBehaviorCatalog.BuildExperienceBundle(
+            publisher,
+            experienceId,
+            version,
+            title,
+            description,
+            selectedEntries,
+            rights,
+            NowUtc());
+        var digest = expBundle.Sha256;
 
         var files = new List<SharedSourceFile>(selectedEntries.Length * 2 + 1);
         foreach (var entry in selectedEntries.OrderBy(static e => e.ScriptId, StringComparer.Ordinal))
@@ -543,6 +552,24 @@ public sealed partial class CreatorApp
             $"Twin Rights: {(rights.Length > 0 ? string.Join(", ", rights) : "None")}",
             $"Signals: {(signals.Length > 0 ? string.Join(", ", signals) : "None")}");
         files.Add(new SharedSourceFile("EXPERIENCE.txt", manifestSummary));
+
+        if (Marketplace is { } marketplace)
+        {
+            try
+            {
+                await marketplace.UpsertExperience(expBundle);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Log.LogWarning(error, "Marketplace experience upsert failed for {Handle}.", handle);
+                await Show(State with
+                {
+                    ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
+                    Status = $"Could not publish {handle}: {error.Message}",
+                });
+                return;
+            }
+        }
 
         var postId = $"exp-{experienceId}";
         if (Posts is { } posts)
@@ -561,89 +588,13 @@ public sealed partial class CreatorApp
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                Log.LogDebug(error, "Post publish failed while packaging experience {Handle}.", handle);
+                Log.LogWarning(error, "Post publish failed while packaging experience {Handle}.", handle);
                 await Show(State with
                 {
                     ShareSheet = sheet with { IsOpen = true, Step = 3, Error = error.Message },
                     Status = $"Could not publish {handle}: {error.Message}",
                 });
                 return;
-            }
-        }
-
-        if (Marketplace is { } marketplace)
-        {
-            try
-            {
-                var expId = ExperienceBundle.NormalizeId(publisher, experienceId);
-                var expScripts = selectedEntries
-                    .Select(static e => new ExperienceBehaviorScript(e.ScriptId, e.CSharpSource, e.Sha256))
-                    .ToArray();
-                var expFeatures = selectedEntries
-                    .Select(static e => new ExperienceFeatureFile(e.FeatureFileName, e.FeatureText))
-                    .ToArray();
-                var expManifest = new ExperienceManifest(
-                    ExperienceId: expId,
-                    Publisher: publisher,
-                    Version: version,
-                    Title: title,
-                    Summary: description,
-                    Icon: "sparkles",
-                    Category: "Experience",
-                    ScreenAppKeys: [],
-                    RequiredContracts: rights,
-                    Sha256: string.Empty,
-                    ScriptCount: expScripts.Length,
-                    FeatureCount: expFeatures.Length,
-                    OwnerRuleCount: 0,
-                    IsPublic: true,
-                    PublishedAt: NowUtc());
-                var expBundle = new ExperienceBundle(
-                    expManifest,
-                    expScripts,
-                    [],
-                    expFeatures,
-                    rights,
-                    [],
-                    string.Empty).WithComputedDigest();
-                await marketplace.UpsertExperience(expBundle);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "Optional marketplace experience upsert skipped for {Handle}.", handle);
-            }
-
-            try
-            {
-                var appSources = selectedEntries
-                    .Select(static e => new AppSourceFile(e.FileName, e.CSharpSource))
-                    .ToArray();
-                var package = new AppPackage(
-                    Key: experienceId,
-                    Version: version,
-                    Title: title,
-                    Summary: description,
-                    Icon: "sparkles",
-                    Category: "Experience",
-                    Author: publisher,
-                    SourceFiles: appSources,
-                    Needs: new AppPackageNeeds([], signals, [], []),
-                    DefaultSettingsJson: "{}",
-                    Digest: digest);
-                var listing = new MarketplaceListing(
-                    Publisher: publisher,
-                    Source: new AppSource.Brain(publisher, TryBrainIdValue()),
-                    Name: experienceId,
-                    Title: title,
-                    Description: description,
-                    Version: version,
-                    Icon: "sparkles",
-                    Package: package);
-                await marketplace.Upsert(listing);
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "Optional marketplace listing skipped for experience {Handle}.", handle);
             }
         }
 
@@ -692,20 +643,7 @@ public sealed partial class CreatorApp
             }
         }
 
-        SavedScript[] saved = [];
-        if (SavedScripts is { } savedScripts)
-        {
-            try
-            {
-                saved = await savedScripts.ListAsync();
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                Log.LogDebug(error, "Optional ISavedScripts.ListAsync skipped.");
-            }
-        }
-
-        var merged = CreatorBehaviorCatalog.MergeCatalog(State.Behaviors, mounted, saved);
+        var merged = CreatorBehaviorCatalog.MergeCatalog(State.Behaviors, mounted);
         var activeId = State.SelectedBehaviorId;
         if (string.IsNullOrWhiteSpace(activeId)
             || !merged.Any(b => string.Equals(b.ScriptId, activeId, StringComparison.Ordinal)))

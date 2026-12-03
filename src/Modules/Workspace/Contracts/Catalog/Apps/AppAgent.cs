@@ -94,11 +94,8 @@ public static class AppAgentContractPolicy
 {
     private static readonly string[] CuratedContracts =
     [
-        typeof(IStudio).FullName!,
         typeof(IData).FullName!,
         typeof(IFiles).FullName!,
-        typeof(Runs.IRuns).FullName!,
-        typeof(ISynapseStudio).FullName!,
         typeof(IFocus).FullName!,
         "IntoChat.OS.Modules.AI.Memory.IMemory",
         "IntoChat.OS.Modules.AI.Memory.IWorkingMemory",
@@ -107,7 +104,6 @@ public static class AppAgentContractPolicy
         "IntoChat.Aspire.IAspire",
         typeof(Trace.ITraceReader).FullName!,
         typeof(Tasks.ITasks).FullName!,
-        "IntoChat.OS.Modules.AI.Agents.ISquadTasks",
         "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubRepo",
         "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubIssue",
         "IntoChat.OS.Modules.Microsoft.GitHub.IGitHubPullRequest",

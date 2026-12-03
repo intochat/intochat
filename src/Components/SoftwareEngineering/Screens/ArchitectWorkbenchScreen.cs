@@ -4,8 +4,8 @@ Role: Operator
 Shipped: true
 Operations: open, refine, import-mermaid, select-node, ask-architect
 
-Interactive Software Engineering Architect workbench (`app.swe-arch`) combining a CodeGraph/OwnedPaths tree,
-live Markdraw architecture canvas, 5-Pillar specification + Reqnroll .feature preview, and 1:1 @architect chat.
+Interactive Software Engineering Architect workbench (`app.swe-arch`) projecting refined stories,
+OwnedPaths fences, live Markdraw canvas, 5-Pillar specifications, and 1:1 @architect chat.
 */
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -38,6 +38,210 @@ public sealed record SweArchSelectNode(string? NodeId = null) : Signal;
 
 [Signal("swe-arch.ask-architect")]
 public sealed record SweArchAskArchitect(string? Prompt = null, string? IssueId = null) : Signal;
+
+/// <summary>Snapshot of one <c>@architect</c>-refined story tracked by the SWE Architect workbench.</summary>
+public sealed record ArchitectRefinedStory(
+    string IssueId,
+    string MilestoneSlug,
+    string[] OwnedPaths,
+    string[] DependsOn,
+    string SpecMarkdown,
+    string FeatureSkeleton,
+    string MermaidDiagram)
+{
+    public bool Equals(ArchitectRefinedStory? other)
+        => other is not null
+            && string.Equals(IssueId, other.IssueId, StringComparison.Ordinal)
+            && string.Equals(MilestoneSlug, other.MilestoneSlug, StringComparison.Ordinal)
+            && OwnedPaths.SequenceEqual(other.OwnedPaths, StringComparer.Ordinal)
+            && DependsOn.SequenceEqual(other.DependsOn, StringComparer.Ordinal)
+            && string.Equals(SpecMarkdown, other.SpecMarkdown, StringComparison.Ordinal)
+            && string.Equals(FeatureSkeleton, other.FeatureSkeleton, StringComparison.Ordinal)
+            && string.Equals(MermaidDiagram, other.MermaidDiagram, StringComparison.Ordinal);
+
+    public override int GetHashCode()
+        => HashCode.Combine(IssueId, MilestoneSlug, OwnedPaths.Length, DependsOn.Length, SpecMarkdown, FeatureSkeleton, MermaidDiagram);
+}
+
+/// <summary>One message in the 1:1 <c>@architect</c> workbench chat panel.</summary>
+public sealed record ArchitectChatEntry(string Id, string Role, string Text);
+
+/// <summary>Durable UI projection state for <c>app.swe-arch</c>.</summary>
+public sealed record ArchitectWorkbenchState
+{
+    public const string DefaultMermaid = """
+        flowchart LR
+            AppHost["AppHost (.NET Aspire)"] --> Api["Api (REST + OTel)"]
+            AppHost --> Web["Web (Frontend UI)"]
+            Web --> Api
+            Tests["Tests (Reqnroll BDD)"] --> Web
+            Tests --> Api
+        """;
+
+    public const string DefaultSpecMarkdown = """
+        # 5-Pillar Architecture Specification
+
+        Invoke `@architect` or trigger `swe-arch.refine` on a story to generate:
+        1. **Pillar 1:** Functional Requirements & Standing Owner Rules
+        2. **Pillar 2:** Technical Design & Exclusive `OwnedPaths` Fence
+        3. **Pillar 3:** Security & Trust Guardrails
+        4. **Pillar 4:** Reqnroll BDD `.feature` Skeleton
+        5. **Pillar 5:** Acceptance Criteria
+        """;
+
+    public const string DefaultFeatureSkeleton = """
+        Feature: SWE Architecture Verification
+          Scenario: Refined story enforces disjoint OwnedPaths and zero OTel error spans
+            Given @architect has refined the story specification
+            When parallel workers execute inside their OwnedPaths fence
+            Then Reqnroll BDD specs pass with 0 OpenTelemetry error spans
+        """;
+
+    public string? ActiveIssueId { get; init; }
+    public string MilestoneSlug { get; init; } = "swe-mvp";
+    public string DevBoxId { get; init; } = SweExperienceDefaults.DefaultDevBoxKey;
+    public string MermaidDiagram { get; init; } = DefaultMermaid;
+    public string SpecMarkdown { get; init; } = DefaultSpecMarkdown;
+    public string FeatureSkeleton { get; init; } = DefaultFeatureSkeleton;
+    public string[] OwnedPaths { get; init; } = [];
+    public string[] DependsOn { get; init; } = [];
+    public string? SelectedNodeId { get; init; }
+    public bool DisjointFenceVerified { get; init; } = true;
+    public ArchitectRefinedStory[] Stories { get; init; } = [];
+    public ArchitectChatEntry[] ChatMessages { get; init; } = [];
+    public string Status { get; init; } = "Ready for @architect 5-pillar refinement";
+
+    public bool Equals(ArchitectWorkbenchState? other)
+        => other is not null
+            && string.Equals(ActiveIssueId, other.ActiveIssueId, StringComparison.Ordinal)
+            && string.Equals(MilestoneSlug, other.MilestoneSlug, StringComparison.Ordinal)
+            && string.Equals(DevBoxId, other.DevBoxId, StringComparison.Ordinal)
+            && string.Equals(MermaidDiagram, other.MermaidDiagram, StringComparison.Ordinal)
+            && string.Equals(SpecMarkdown, other.SpecMarkdown, StringComparison.Ordinal)
+            && string.Equals(FeatureSkeleton, other.FeatureSkeleton, StringComparison.Ordinal)
+            && OwnedPaths.SequenceEqual(other.OwnedPaths, StringComparer.Ordinal)
+            && DependsOn.SequenceEqual(other.DependsOn, StringComparer.Ordinal)
+            && string.Equals(SelectedNodeId, other.SelectedNodeId, StringComparison.Ordinal)
+            && DisjointFenceVerified == other.DisjointFenceVerified
+            && Stories.SequenceEqual(other.Stories)
+            && ChatMessages.SequenceEqual(other.ChatMessages)
+            && string.Equals(Status, other.Status, StringComparison.Ordinal);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(ActiveIssueId);
+        hash.Add(MilestoneSlug);
+        hash.Add(DevBoxId);
+        hash.Add(MermaidDiagram);
+        hash.Add(SpecMarkdown);
+        hash.Add(FeatureSkeleton);
+        hash.Add(OwnedPaths.Length);
+        hash.Add(DependsOn.Length);
+        hash.Add(SelectedNodeId);
+        hash.Add(DisjointFenceVerified);
+        hash.Add(Stories.Length);
+        hash.Add(ChatMessages.Length);
+        hash.Add(Status);
+        return hash.ToHashCode();
+    }
+
+    public ArchitectWorkbenchState WithRefined(IssueRefined refined)
+    {
+        ArgumentNullException.ThrowIfNull(refined);
+        var ownedPaths = refined.OwnedPaths ?? [];
+        var dependsOn = refined.DependsOn ?? [];
+        var mermaid = string.IsNullOrWhiteSpace(refined.MermaidDiagram) ? MermaidDiagram : refined.MermaidDiagram;
+        var spec = string.IsNullOrWhiteSpace(refined.SpecMarkdown) ? SpecMarkdown : refined.SpecMarkdown;
+        var feature = string.IsNullOrWhiteSpace(refined.FeatureSkeleton) ? FeatureSkeleton : refined.FeatureSkeleton;
+        var story = new ArchitectRefinedStory(
+            refined.LinearIssueId,
+            refined.MilestoneSlug ?? MilestoneSlug,
+            ownedPaths,
+            dependsOn,
+            spec,
+            feature,
+            mermaid);
+
+        var nextStories = Stories
+            .Where(s => !string.Equals(s.IssueId, refined.LinearIssueId, StringComparison.OrdinalIgnoreCase))
+            .Append(story)
+            .ToArray();
+
+        return this with
+        {
+            ActiveIssueId = refined.LinearIssueId,
+            MilestoneSlug = string.IsNullOrWhiteSpace(refined.MilestoneSlug) ? MilestoneSlug : refined.MilestoneSlug,
+            DevBoxId = string.IsNullOrWhiteSpace(refined.DevBoxId) ? DevBoxId : refined.DevBoxId,
+            MermaidDiagram = mermaid,
+            SpecMarkdown = spec,
+            FeatureSkeleton = feature,
+            OwnedPaths = ownedPaths,
+            DependsOn = dependsOn,
+            SelectedNodeId = $"story:{refined.LinearIssueId}",
+            DisjointFenceVerified = AreFencesDisjoint(nextStories),
+            Stories = nextStories,
+            Status = $"Refined {refined.LinearIssueId} ({ownedPaths.Length} fenced path(s)) · {nextStories.Length} story/stories",
+        };
+    }
+
+    public ArchitectWorkbenchState SelectNode(string nodeId)
+    {
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            return this;
+        }
+
+        var trimmed = nodeId.Trim();
+        var issueKey = trimmed.StartsWith("story:", StringComparison.OrdinalIgnoreCase)
+            ? trimmed["story:".Length..]
+            : trimmed;
+        var match = Stories.FirstOrDefault(s => string.Equals(s.IssueId, issueKey, StringComparison.OrdinalIgnoreCase));
+        if (match is null)
+        {
+            return this with { SelectedNodeId = trimmed, Status = $"Selected node `{trimmed}`" };
+        }
+
+        return this with
+        {
+            ActiveIssueId = match.IssueId,
+            MilestoneSlug = match.MilestoneSlug,
+            MermaidDiagram = match.MermaidDiagram,
+            SpecMarkdown = match.SpecMarkdown,
+            FeatureSkeleton = match.FeatureSkeleton,
+            OwnedPaths = match.OwnedPaths,
+            DependsOn = match.DependsOn,
+            SelectedNodeId = trimmed,
+            Status = $"Inspecting {match.IssueId} ({match.OwnedPaths.Length} owned path(s))",
+        };
+    }
+
+    private static bool AreFencesDisjoint(IReadOnlyList<ArchitectRefinedStory> stories)
+    {
+        for (var i = 0; i < stories.Count; i++)
+        {
+            for (var j = i + 1; j < stories.Count; j++)
+            {
+                foreach (var a in stories[i].OwnedPaths)
+                {
+                    var normA = a.Replace('\\', '/').Trim().TrimStart('/');
+                    foreach (var b in stories[j].OwnedPaths)
+                    {
+                        var normB = b.Replace('\\', '/').Trim().TrimStart('/');
+                        if (string.Equals(normA, normB, StringComparison.OrdinalIgnoreCase)
+                            || (normA.EndsWith('/') && normB.StartsWith(normA, StringComparison.OrdinalIgnoreCase))
+                            || (normB.EndsWith('/') && normA.StartsWith(normB, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+
+        return true;
+    }
+}
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(ArchitectWorkbenchState))]
@@ -76,11 +280,11 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
     public static AppBundle Bundle => AppBundle.FromScreen<ArchitectWorkbenchScreen>(
         AppName,
         "1.0.0",
-        description: "Software Engineering Architect workbench with Markdraw diagramming, RelateDB dependency tree, 5-Pillar specs, and @architect chat.",
+        description: "Software Engineering Architect workbench with Markdraw diagramming, dependency tree, 5-Pillar specs, and @architect chat.",
         operations:
         [
             new("open", "Open the SWE Architect workbench for an issue or milestone."),
-            new("refine", "Dispatch a story to @architect for 5-Pillar refinement, disjoint OwnedPaths fencing, and RelateDB sync."),
+            new("refine", "Dispatch a story to @architect for 5-Pillar refinement and disjoint OwnedPaths fencing."),
             new("import-mermaid", "Import a Mermaid flowchart architecture diagram onto the live Markdraw canvas."),
             new("select-node", "Select an architecture component or fenced OwnedPaths story node."),
             new("ask-architect", "Ask @architect a question or request an architectural adjustment in the 1:1 thread."),
@@ -116,26 +320,17 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
                 await FollowChild<ISweChatThreadMount, Submitted>(ChatChildKey);
             }
         });
-
-        var (nodes, edges) = await ArchitectSupport.RefreshGraphStatsAsync(Brain, Context, cancellationToken);
-        if (nodes != State.GraphNodeCount || edges != State.GraphEdgeCount)
-        {
-            await Show(State with { GraphNodeCount = nodes, GraphEdgeCount = edges });
-        }
     }
 
     [On]
-    public async Task Open(SweArchOpen request, CancellationToken ct = default)
+    public async Task Open(SweArchOpen request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var (nodes, edges) = await ArchitectSupport.RefreshGraphStatsAsync(Brain, Context, ct);
         var next = State with
         {
             ActiveIssueId = string.IsNullOrWhiteSpace(request.IssueId) ? State.ActiveIssueId : request.IssueId.Trim(),
             MilestoneSlug = string.IsNullOrWhiteSpace(request.MilestoneSlug) ? State.MilestoneSlug : request.MilestoneSlug.Trim(),
             DevBoxId = string.IsNullOrWhiteSpace(request.DevBoxId) ? State.DevBoxId : request.DevBoxId.Trim(),
-            GraphNodeCount = nodes,
-            GraphEdgeCount = edges,
             Status = string.IsNullOrWhiteSpace(request.IssueId)
                 ? $"Opened SWE Architect ({State.Stories.Length} refined story/stories)"
                 : $"Opened SWE Architect for {request.IssueId.Trim()}",
@@ -159,7 +354,8 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         var milestone = string.IsNullOrWhiteSpace(request.MilestoneSlug) ? State.MilestoneSlug : request.MilestoneSlug.Trim();
         var goal = string.IsNullOrWhiteSpace(request.Goal) ? $"Refine 5-pillar architecture for {issueId}" : request.Goal.Trim();
 
-        await ArchitectSupport.RequestRefinementAsync(Brain, issueId, devBoxId, goal, milestone, ct);
+        _ = ct;
+        await Publish(new StoryRefinementRequested(issueId, devBoxId, goal, milestone));
         await Show(State with
         {
             ActiveIssueId = issueId,
@@ -170,7 +366,7 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
     }
 
     [On]
-    public async Task ImportMermaid(SweArchImportMermaid request, CancellationToken ct = default)
+    public async Task ImportMermaid(SweArchImportMermaid request)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.MermaidSource))
@@ -188,7 +384,6 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         };
         await Show(next);
         await SyncCanvasMermaidAsync(mermaid);
-        await ArchitectSupport.SyncStandaloneCanvasAsync(Brain, Context, mermaid, ct);
     }
 
     [On]
@@ -208,7 +403,7 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
     }
 
     [On]
-    public async Task OnIssueRefined(IssueRefined refined, CancellationToken ct = default)
+    public async Task OnIssueRefined(IssueRefined refined)
     {
         ArgumentNullException.ThrowIfNull(refined);
         if (string.IsNullOrWhiteSpace(refined.LinearIssueId))
@@ -217,9 +412,7 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         }
 
         var ownedPaths = refined.OwnedPaths ?? [];
-        var (nodes, edges) = await ArchitectSupport.RefreshGraphStatsAsync(Brain, Context, ct);
-        var next = State.WithRefined(refined, nodes, edges);
-
+        var next = State.WithRefined(refined);
         var msgId = $"arch-{refined.LinearIssueId}-{next.ChatMessages.Length + 1}";
         var summary = $"Refined `{refined.LinearIssueId}` (`{refined.MilestoneSlug}`) with {ownedPaths.Length} exclusive OwnedPaths: {string.Join(", ", ownedPaths)}.";
         next = next with
@@ -236,27 +429,21 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
     public Task OnSelectionChanged(SelectionChanged selection)
     {
         ArgumentNullException.ThrowIfNull(selection);
-        if (SignalChild is not (TreeChildKey or CanvasChildKey))
-        {
-            return Task.CompletedTask;
-        }
-
-        return Show(State.SelectNode(selection.Id));
+        return SignalChild is TreeChildKey or CanvasChildKey
+            ? Show(State.SelectNode(selection.Id))
+            : Task.CompletedTask;
     }
 
     [On]
     public Task OnCanvasSceneImported(CanvasSceneImported imported)
     {
         ArgumentNullException.ThrowIfNull(imported);
-        if (SignalChild != CanvasChildKey)
-        {
-            return Task.CompletedTask;
-        }
-
-        return Show(State with
-        {
-            Status = $"Canvas rendered {imported.NodeCount} component(s) and {imported.EdgeCount} edge(s) (rev {imported.Revision})",
-        });
+        return SignalChild != CanvasChildKey
+            ? Task.CompletedTask
+            : Show(State with
+            {
+                Status = $"Canvas rendered {imported.NodeCount} component(s) and {imported.EdgeCount} edge(s) (rev {imported.Revision})",
+            });
     }
 
     [On]
@@ -278,15 +465,11 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         var fencePill = StatusPill(
             state.DisjointFenceVerified ? StatusKind.Done : StatusKind.Error,
             state.DisjointFenceVerified ? "Disjoint Fence OK" : "Fence Overlap");
-        var graphPill = StatusPill(
-            StatusKind.Done,
-            $"RelateDB: {state.GraphNodeCount} nodes / {state.GraphEdgeCount} edges");
 
         var toolbar = HeaderBar(
             "SWE Architect",
             state.Status,
             fencePill,
-            graphPill,
             Button("Sync Diagram", "git-branch").Key("swe-arch-sync-mermaid").Small()
                 .Sends(new SweArchImportMermaid(state.MermaidDiagram, state.ActiveIssueId)));
 
@@ -301,16 +484,16 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         var sidebar = VStack(Space.Md)[
             Grid(2, Space.Sm)[
                 StatCard("kpi-swe-stories", "Refined", $"{state.Stories.Length}", state.MilestoneSlug, BadgeTone.Accent, "layers"),
-                StatCard("kpi-swe-graph", "Graph", $"{state.GraphEdgeCount}", $"{state.GraphNodeCount} nodes", BadgeTone.Done, "git-fork")
+                StatCard("kpi-swe-fence", "Fences", $"{state.OwnedPaths.Length}", state.DisjointFenceVerified ? "Disjoint" : "Overlap", BadgeTone.Done, "shield-check")
             ],
             Card("Architecture & OwnedPaths", $"{state.Stories.Length} refined story/stories")[
                 Child<ISweTreeMount, TreeProps>(
                     TreeChildKey,
                     new TreeProps(
-                        ArchitectSupport.BuildTreeItems(state),
+                        BuildTreeItems(state),
                         AutomationName: "SWE Architecture Tree",
                         SelectedId: state.SelectedNodeId,
-                        ExpandedIds: ["root:arch", "root:graph"]))
+                        ExpandedIds: ["root:arch"]))
             ],
             Card("Exclusive OwnedPaths Fence", state.ActiveIssueId ?? "No story selected")[
                 VStack(Space.Xs, [
@@ -367,27 +550,16 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
 
         var cleanPrompt = prompt.Trim();
         var activeIssue = string.IsNullOrWhiteSpace(issueId) ? State.ActiveIssueId : issueId.Trim();
-        var userId = $"user-{State.ChatMessages.Length + 1}";
-        var userEntry = new ArchitectChatEntry(userId, "user", cleanPrompt);
+        var userEntry = new ArchitectChatEntry($"user-{State.ChatMessages.Length + 1}", "user", cleanPrompt);
+        var nextMessages = State.ChatMessages.Concat([userEntry]).ToArray();
 
-        var replyText = await ArchitectSupport.AskArchitectAsync(
-            Brain,
-            Context,
-            cleanPrompt,
-            activeIssue,
-            State.DevBoxId,
-            State.MilestoneSlug,
-            ct);
-
-        var assistantId = $"arch-{State.ChatMessages.Length + 2}";
-        var assistantEntry = new ArchitectChatEntry(assistantId, "assistant", replyText);
-        var nextMessages = State.ChatMessages.Concat([userEntry, assistantEntry]).ToArray();
-
+        _ = ct;
+        await Publish(new SweRolePromptRequested("architect", cleanPrompt, State.MilestoneSlug, activeIssue));
         await Show(State with
         {
             ActiveIssueId = activeIssue,
             ChatMessages = nextMessages,
-            Status = "@architect responded",
+            Status = "@architect request published",
         });
         await SyncChatMessagesAsync(nextMessages);
     }
@@ -422,7 +594,7 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
                 return;
             }
 
-            var messages = ArchitectSupport.ToThreadMessages(entries);
+            var messages = entries.Select(static e => new ThreadMessage(e.Id, e.Role, e.Text)).ToArray();
             await Send(new Command(
                 ChatChildKey,
                 "control.importMessages",
@@ -440,5 +612,25 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         {
             _logger?.LogDebug(ex, "Optional child control skipped in unattached or background screen context.");
         }
+    }
+
+    private static IReadOnlyList<TreeItem> BuildTreeItems(ArchitectWorkbenchState state)
+    {
+        var items = new List<TreeItem>
+        {
+            new("root:arch", $"Architecture · {state.MilestoneSlug}", ParentId: null, Icon: "compass", IsFolder: true),
+        };
+
+        foreach (var story in state.Stories)
+        {
+            var storyNodeId = $"story:{story.IssueId}";
+            items.Add(new TreeItem(storyNodeId, $"{story.IssueId} ({story.OwnedPaths.Length} fence)", ParentId: "root:arch", Icon: "layers", IsFolder: true));
+            foreach (var path in story.OwnedPaths)
+            {
+                items.Add(new TreeItem($"fence:{story.IssueId}:{path}", path, ParentId: storyNodeId, Icon: "folder-lock", IsFolder: false));
+            }
+        }
+
+        return items;
     }
 }

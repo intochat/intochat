@@ -26,10 +26,9 @@ public sealed class OwnerGrantCallerFacts : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(Options.Create(new AuthOptions { Posture = IdentityPosture.Open }));
-        services.AddSingleton<IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache, IntoChat.OS.Modules.Identity.Grants.EdgeGrantsCache>();
         services.AddSingleton<AuthorityMirror>();
         services.AddSingleton<IDirectoryChangeObserver>(sp => sp.GetRequiredService<AuthorityMirror>());
-        _os = TestOS.Local(o => o.Services = services.BuildServiceProvider()).Register<DirectoryNeuron>().Register<GrantsNeuron>();
+        _os = TestOS.Local(o => o.Services = services.BuildServiceProvider()).Register<DirectoryNeuron>();
         _directory = _os.Get<IDirectory>(new NeuronId(new BrainId("system"), IDirectory.Type, "main"));
         var identity = new OwnerBootstrapFacts.TestIdentityClient(_directory, _os.Edge);
         await new OwnerBootstrap(identity, new OwnerBootstrapFacts.NoOpBrainBirths(), Options.Create(new AuthOptions { Posture = IdentityPosture.Open }), TimeProvider.System)

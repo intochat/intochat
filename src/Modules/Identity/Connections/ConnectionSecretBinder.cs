@@ -1,3 +1,4 @@
+using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Brains;
@@ -34,6 +35,7 @@ internal sealed class ConnectionSecretBinder(
             useGrant: false,
             target: null,
             scopes: null,
+            responseJson: "{}",
             formatValue,
             probe,
             ct);
@@ -58,9 +60,73 @@ internal sealed class ConnectionSecretBinder(
             useGrant: true,
             target,
             scopes,
+            responseJson: "{}",
             formatValue,
             probe,
             ct);
+
+    public Task<ConnectionView> BindGrantAsync(
+        BrainId brain,
+        string connectorId,
+        string connectionKey,
+        string authMethodId,
+        string secretRef,
+        string? target,
+        string? scopes,
+        IReadOnlyDictionary<string, string>? responseMetadata,
+        bool probe = true,
+        CancellationToken ct = default)
+    {
+        var responseJson = responseMetadata is { Count: > 0 }
+            ? JsonSerializer.Serialize(new Dictionary<string, string>(responseMetadata, StringComparer.Ordinal), IdentityJsonContext.Default.DictionaryStringString)
+            : "{}";
+        return BindCoreAsync(
+            brain,
+            connectorId,
+            connectionKey,
+            authMethodId,
+            secretRef,
+            useGrant: true,
+            target,
+            scopes,
+            responseJson,
+            formatValue: null,
+            probe,
+            ct);
+    }
+
+    public Task<ConnectionView> BindBearerEndpointAsync(
+        BrainId brain,
+        string connectorId,
+        string connectionKey,
+        string url,
+        string title,
+        string secretRef,
+        bool probe = true,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(url);
+        return BindCoreAsync(
+            brain,
+            connectorId,
+            connectionKey,
+            "bearer-token",
+            secretRef,
+            useGrant: false,
+            target: null,
+            scopes: null,
+            responseJson: "{}",
+            token => JsonSerializer.Serialize(
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["url"] = url,
+                    ["title"] = title,
+                    ["bearerToken"] = token,
+                },
+                IdentityJsonContext.Default.DictionaryStringString),
+            probe,
+            ct);
+    }
 
     private async Task<ConnectionView> BindCoreAsync(
         BrainId brain,
@@ -71,6 +137,7 @@ internal sealed class ConnectionSecretBinder(
         bool useGrant,
         string? target,
         string? scopes,
+        string responseJson,
         Func<string, string>? formatValue,
         bool probe,
         CancellationToken ct)
@@ -122,7 +189,7 @@ internal sealed class ConnectionSecretBinder(
                 ExpiresAt: null,
                 Scopes: scopes ?? string.Empty,
                 Target: target,
-                Response: "{}");
+                Response: responseJson);
             view = await neurons.ConnectionInbound(fullKey).AcceptGrant(grant).ConfigureAwait(false);
         }
         else

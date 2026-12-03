@@ -86,8 +86,8 @@ public static class OsFakes
             .Configure(services =>
             {
                 services.AddGrantAdmission();
-                services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(sp =>
-                    new InMemoryGrantDirectory(store, sp.GetRequiredService<IEdgeGrantsCache>()));
+                services.TryAddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(_ =>
+                    new InMemoryGrantDirectory(store));
             });
     }
 
@@ -163,7 +163,7 @@ public static class OsFakes
                 AIModule.ConfigureServices(services, new ConfigurationBuilder().Build());
                 DigitalBrain.Runtime.Orleans.BrainStorageHosting.AddJournalPayloads(
                     services,
-                    typeof(IntoChat.OS.Modules.AI.Agents.ILegacyAgent).Assembly,
+                    typeof(IntoChat.OS.Modules.AI.Agents.IAgentAsk).Assembly,
                     typeof(IntoChat.OS.Modules.Flutter.Conversations.ConversationChanged).Assembly);
                 services.RemoveAll<BrainKeyAvailability>();
                 services.RemoveAll<IBrainObserver>();

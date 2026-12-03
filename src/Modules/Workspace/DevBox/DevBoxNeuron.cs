@@ -37,15 +37,32 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
 {
     public async Task<DevBoxInfo> EnsureReady(DevBoxSpec? spec = null, CancellationToken ct = default)
     {
-        RequireSameBrain();
+        var caller = RequireSameBrain();
+        if (!string.IsNullOrWhiteSpace(spec?.WorkspaceRoot)
+            && caller.Actor is not (Actor.Person or Actor.Kernel or Actor.Module))
+        {
+            throw new UnauthorizedAccessException(
+                $"Binding a custom WorkspaceRoot requires a Person, Kernel, or Module caller (received {caller.Actor.GetType().Name}).");
+        }
+
         await Check("devbox.ensure-ready", new DevBoxPlacementStickyRule(State.Placement, spec));
+
+        var requestedWorkspaceRoot = string.IsNullOrWhiteSpace(spec?.WorkspaceRoot)
+            ? null
+            : spec.WorkspaceRoot.Trim();
 
         var placement = State.Placement.Kind == DevBoxPlacementKind.Unassigned
             ? await router.ResolveInitialPlacementAsync(Id.Brain, spec, ct)
-            : string.IsNullOrWhiteSpace(State.Placement.WorkspaceRoot) && !string.IsNullOrWhiteSpace(spec?.WorkspaceRoot)
-                ? State.Placement with { WorkspaceRoot = spec.WorkspaceRoot.Trim() }
+            : (string.IsNullOrWhiteSpace(State.Placement.WorkspaceRoot) || State.Lifecycle is DevBoxLifecycleState.Uninitialized or DevBoxLifecycleState.Error) && requestedWorkspaceRoot is not null
+                ? State.Placement with { WorkspaceRoot = requestedWorkspaceRoot }
                 : State.Placement;
 
+        if (requestedWorkspaceRoot is not null && string.IsNullOrWhiteSpace(placement.WorkspaceRoot))
+        {
+            placement = placement with { WorkspaceRoot = requestedWorkspaceRoot };
+        }
+
+        var now = Context.Time.GetUtcNow();
         var reachable = await router.IsPlacementReachableAsync(Id.Brain, placement, ct);
         if (!reachable)
         {
@@ -53,10 +70,17 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
             {
                 Placement = placement,
                 Lifecycle = DevBoxLifecycleState.Offline,
-                UpdatedAt = Context.Time.GetUtcNow(),
+                UpdatedAt = now,
                 Detail = $"Sticky placement {placement.Kind} is currently unreachable.",
             };
-            await Store(offline);
+            await Save(offline, new DevBoxReadyChanged(
+                Id.Key,
+                offline.Lifecycle,
+                offline.Placement.Kind,
+                offline.Placement.WorkspaceRoot,
+                offline.ActiveBranch,
+                offline.HeadSha,
+                now));
             return offline.ToInfo(Id.Key);
         }
 
@@ -67,19 +91,30 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
                 JobId: NewJobId(),
                 BrainId: Id.Brain.Value,
                 DevBoxKey: Id.Key,
-                Operation: "ensure-ready"),
+                Operation: "ensure-ready",
+                WorkspaceRoot: placement.WorkspaceRoot),
             ct);
 
         if (!resp.Ok)
         {
+            var errorPlacement = State.Placement.Kind == DevBoxPlacementKind.Unassigned
+                ? placement with { WorkspaceRoot = null }
+                : State.Placement;
             var errored = State with
             {
-                Placement = placement,
+                Placement = errorPlacement,
                 Lifecycle = DevBoxLifecycleState.Error,
-                UpdatedAt = Context.Time.GetUtcNow(),
+                UpdatedAt = now,
                 Detail = resp.Error,
             };
-            await Store(errored);
+            await Save(errored, new DevBoxReadyChanged(
+                Id.Key,
+                errored.Lifecycle,
+                errored.Placement.Kind,
+                errored.Placement.WorkspaceRoot,
+                errored.ActiveBranch,
+                errored.HeadSha,
+                now));
             return errored.ToInfo(Id.Key);
         }
 
@@ -90,10 +125,17 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
             RepoSlugOrUrl = spec?.RepoSlugOrUrl ?? State.RepoSlugOrUrl,
             ActiveBranch = resp.ActiveBranch ?? spec?.DefaultBranch ?? State.ActiveBranch,
             HeadSha = resp.HeadSha ?? State.HeadSha,
-            UpdatedAt = Context.Time.GetUtcNow(),
+            UpdatedAt = now,
             Detail = null,
         };
-        await Store(next);
+        await Save(next, new DevBoxReadyChanged(
+            Id.Key,
+            next.Lifecycle,
+            next.Placement.Kind,
+            next.Placement.WorkspaceRoot,
+            next.ActiveBranch,
+            next.HeadSha,
+            now));
         return next.ToInfo(Id.Key);
     }
 
@@ -119,15 +161,25 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
                 JobId: NewJobId(),
                 BrainId: Id.Brain.Value,
                 DevBoxKey: Id.Key,
-                Operation: "hibernate"),
+                Operation: "hibernate",
+                WorkspaceRoot: State.Placement.WorkspaceRoot),
             ct);
 
-        await Store(State with
+        var now = Context.Time.GetUtcNow();
+        var next = State with
         {
             Lifecycle = DevBoxLifecycleState.Hibernated,
-            UpdatedAt = Context.Time.GetUtcNow(),
+            UpdatedAt = now,
             Detail = "Hibernated",
-        });
+        };
+        await Save(next, new DevBoxReadyChanged(
+            Id.Key,
+            next.Lifecycle,
+            next.Placement.Kind,
+            next.Placement.WorkspaceRoot,
+            next.ActiveBranch,
+            next.HeadSha,
+            now));
     }
 
     public async Task GitInit(string defaultBranch = "main", CancellationToken ct = default)
@@ -136,15 +188,29 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.git-init", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "git-init", DefaultBranch: defaultBranch),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "git-init",
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                DefaultBranch: defaultBranch),
             ct);
 
-        await Store(State with
+        var now = Context.Time.GetUtcNow();
+        var next = State with
         {
             ActiveBranch = resp.ActiveBranch ?? defaultBranch,
             HeadSha = resp.HeadSha ?? State.HeadSha,
-            UpdatedAt = Context.Time.GetUtcNow(),
-        });
+            UpdatedAt = now,
+        };
+        await Save(next, new DevBoxGitChanged(
+            Id.Key,
+            "git-init",
+            next.ActiveBranch,
+            next.HeadSha,
+            WorktreeId: null,
+            now));
     }
 
     public async Task GitClone(string repoSlugOrUrl, string? branch = null, CancellationToken ct = default)
@@ -154,16 +220,31 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.git-clone", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "git-clone", RepoSlugOrUrl: repoSlugOrUrl, Branch: branch),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "git-clone",
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                RepoSlugOrUrl: repoSlugOrUrl,
+                Branch: branch),
             ct);
 
-        await Store(State with
+        var now = Context.Time.GetUtcNow();
+        var next = State with
         {
             RepoSlugOrUrl = repoSlugOrUrl.Trim(),
             ActiveBranch = resp.ActiveBranch ?? branch ?? State.ActiveBranch,
             HeadSha = resp.HeadSha ?? State.HeadSha,
-            UpdatedAt = Context.Time.GetUtcNow(),
-        });
+            UpdatedAt = now,
+        };
+        await Save(next, new DevBoxGitChanged(
+            Id.Key,
+            "git-clone",
+            next.ActiveBranch,
+            next.HeadSha,
+            WorktreeId: null,
+            now));
     }
 
     public async Task<WorktreeLease> ForkWorktree(string branchName, string baseRef = "main", CancellationToken ct = default)
@@ -173,15 +254,30 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.fork-worktree", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "fork-worktree", Branch: branchName, BaseRef: baseRef),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "fork-worktree",
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                Branch: branchName,
+                BaseRef: baseRef),
             ct);
 
         var lease = RequireLease(resp.CreatedWorktree);
-        await Store(State with
+        var now = Context.Time.GetUtcNow();
+        var next = State with
         {
             Worktrees = [.. State.Worktrees, lease],
-            UpdatedAt = Context.Time.GetUtcNow(),
-        });
+            UpdatedAt = now,
+        };
+        await Save(next, new DevBoxGitChanged(
+            Id.Key,
+            "fork-worktree",
+            lease.BranchName,
+            lease.BaseSha,
+            lease.WorktreeId,
+            now));
         return lease;
     }
 
@@ -190,7 +286,13 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
     {
         await Check("devbox.git-diff", new DevBoxReadyRule(State.Placement, State.Lifecycle));
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "git-diff", WorktreeId: worktreeId),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "git-diff",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot),
             ct);
         return resp.Diff ?? string.Empty;
     }
@@ -202,13 +304,33 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.git-commit", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "git-commit", WorktreeId: worktreeId, CommitMessage: message),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "git-commit",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                CommitMessage: message),
             ct);
 
+        var now = Context.Time.GetUtcNow();
         var sha = resp.CommitSha ?? resp.HeadSha ?? string.Empty;
+        var signal = new DevBoxGitChanged(
+            Id.Key,
+            "git-commit",
+            State.ActiveBranch,
+            sha,
+            worktreeId,
+            now);
+
         if (string.IsNullOrWhiteSpace(worktreeId) && !string.IsNullOrWhiteSpace(sha))
         {
-            await Store(State with { HeadSha = sha, UpdatedAt = Context.Time.GetUtcNow() });
+            await Save(State with { HeadSha = sha, UpdatedAt = now }, signal);
+        }
+        else
+        {
+            await Publish(signal);
         }
 
         return sha;
@@ -228,7 +350,13 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.git-push", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
         var statusResp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "status", WorktreeId: worktreeId),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "status",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot),
             ct);
         await Check("devbox.git-push", new DevBoxExpectedShaRule(expectedCommitSha, statusResp.HeadSha ?? string.Empty));
 
@@ -239,9 +367,18 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
                 Id.Key,
                 "git-push",
                 WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
                 Branch: branch,
                 ExpectedCommitSha: expectedCommitSha),
             ct);
+
+        await Publish(new DevBoxGitChanged(
+            Id.Key,
+            "git-push",
+            branch,
+            expectedCommitSha,
+            worktreeId,
+            Context.Time.GetUtcNow()));
     }
 
     [ReadOnlyCall]
@@ -249,7 +386,14 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
     {
         await Check("devbox.list-files", new DevBoxReadyRule(State.Placement, State.Lifecycle));
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "list-files", WorktreeId: worktreeId, RelativeDir: relativeDir),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "list-files",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                RelativeDir: relativeDir),
             ct);
         return resp.Files ?? [];
     }
@@ -260,7 +404,14 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
         await Check("devbox.read-file", new DevBoxReadyRule(State.Placement, State.Lifecycle));
         var resp = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "read-file", WorktreeId: worktreeId, RelativePath: relativePath),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "read-file",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                RelativePath: relativePath),
             ct);
         return resp.Content ?? string.Empty;
     }
@@ -273,8 +424,24 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
         await Check("devbox.write-file", new DevBoxReadyRule(State.Placement, State.Lifecycle));
 
         _ = await ExecuteOrThrowAsync(
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, Id.Key, "write-file", WorktreeId: worktreeId, RelativePath: relativePath, Content: content),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                Id.Key,
+                "write-file",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
+                RelativePath: relativePath,
+                Content: content),
             ct);
+
+        await Publish(new DevBoxWorkspaceMutated(
+            Id.Key,
+            "write-file",
+            relativePath,
+            worktreeId,
+            ExitCode: null,
+            Context.Time.GetUtcNow()));
     }
 
     public async Task<DevBoxCommandResult> Exec(
@@ -297,12 +464,21 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
                 Id.Key,
                 "exec",
                 WorktreeId: worktreeId,
+                WorkspaceRoot: State.Placement.WorkspaceRoot,
                 Executable: executable,
                 Args: args,
                 WorkingSubdir: workingSubdir,
                 TimeoutSeconds: timeoutSeconds),
             ct);
-        return resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
+        var result = resp.CommandResult ?? new DevBoxCommandResult(0, string.Empty, string.Empty, 0);
+        await Publish(new DevBoxWorkspaceMutated(
+            Id.Key,
+            "exec",
+            executable,
+            worktreeId,
+            result.ExitCode,
+            Context.Time.GetUtcNow()));
+        return result;
     }
 
     private async Task<DevBoxAgentResponse> ExecuteOrThrowAsync(DevBoxAgentRequest request, CancellationToken ct)

@@ -28,7 +28,7 @@ internal sealed class PairedPcWorkspaceAdapter(
         var package = script.Package;
         var scope = IntoChat.OS.Host.Surface.NeuronContractDiscovery.NormalizeScopeList(script.AllowedContracts);
         var request = new ConnectedSandboxRequest(
-            JobId: UnitHostTransport.NewFrameId(),
+            JobId: LocalConfinedSandboxHost.NewOperationId(),
             BrainId: script.Brain.Value,
             AppKey: package.Key,
             Version: package.Version,

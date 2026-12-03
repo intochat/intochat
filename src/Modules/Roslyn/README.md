@@ -19,6 +19,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Modules.Roslyn.Contracts` (`ICodeGraph`, `ICodeOrchestrationAstSanitizer`, `IDevBoxRoslynEngine`, `IRoslyn`, `IWorktreeRoslyn`).
+Contracts: assembly `IntoChat.OS.Modules.Roslyn.Contracts` (`ICodeGraph`, `IDevBoxRoslynEngine`, `IRoslyn`, `IWorktreeRoslyn`).
 Hosting: runs in process.
 <!-- END GENERATED -->

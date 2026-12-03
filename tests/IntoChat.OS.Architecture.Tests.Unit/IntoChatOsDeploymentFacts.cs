@@ -128,13 +128,16 @@ public sealed class IntoChatOsDeploymentFacts
 
         var combined = integrationRefs.Append(controlPlaneRef).ToArray();
 
-        foreach (var role in new[] { "os", "sandbox", "devbox" })
+        var osFiltered = IntegrationSecretFilter.FilterSecrets(combined, "os");
+        Assert.DoesNotContain(osFiltered, s => s.Scope == TargetAppScope.ControlPlaneOnly);
+        Assert.Contains(osFiltered, s => s.SecretName == "github-private-key-pem");
+        Assert.Contains(osFiltered, s => s.SecretName == "github-webhook-secret");
+        Assert.Contains(osFiltered, s => s.SecretName == "openai-api-key");
+
+        foreach (var confinedRole in new[] { "sandbox", "devbox" })
         {
-            var filtered = IntegrationSecretFilter.FilterSecrets(combined, role);
-            Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.ControlPlaneOnly);
-            Assert.Contains(filtered, s => s.SecretName == "github-private-key-pem");
-            Assert.Contains(filtered, s => s.SecretName == "github-webhook-secret");
-            Assert.Contains(filtered, s => s.SecretName == "openai-api-key");
+            var filtered = IntegrationSecretFilter.FilterSecrets(combined, confinedRole);
+            Assert.Empty(filtered);
         }
 
         var cloudFiltered = IntegrationSecretFilter.FilterSecrets(combined, "cloud");

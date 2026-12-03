@@ -1,17 +1,21 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
+using IntoChat.OS.Host.Execution;
 using IntoChat.OS.Kernel.Sandbox;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Sandbox.Wire;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using IntoChat.OS.Host.Execution;
 
 namespace IntoChat.OS.Tests.Unit.Sandbox;
 
@@ -165,75 +169,59 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
         catch (ArgumentException)
         {
-            // Process is already gone from the OS process table.
         }
     }
 
     [Fact]
-    public async Task HttpSandboxRuntimeBridgeWithoutUrlExecutesOutOfProcessInUnitHost()
+    public async Task HttpSandboxRuntimeBridgeWithoutUrlExecutesOutOfProcessInLocalConfinedSandbox()
     {
         var ct = TestContext.Current.CancellationToken;
-        const string sourceCode = """
-            using System;
-            using DigitalBrain.UI;
-            using IntoChat.Sdk;
+        var publishedSignals = new List<SandboxSignalRequest>();
 
-            namespace ProbeAppNs;
-
-            public sealed class ProbeState
+        var callbackBuilder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Development",
+            ContentRootPath = Path.GetTempPath(),
+        });
+        callbackBuilder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
+        callbackBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var callbackApp = callbackBuilder.Build();
+        callbackApp.MapPost("/edge/sandbox/signals", (SandboxSignalRequest req) =>
+        {
+            lock (publishedSignals)
             {
-                public int LastPid { get; set; }
-                public int Invocations { get; set; }
+                publishedSignals.Add(req);
+            }
+            return Results.Ok(new { forwarded = true, signal = req.SignalName });
+        });
+        await callbackApp.StartAsync(ct);
+        var callbackUrl = callbackApp.Urls.First();
+
+        const string scriptCode = """
+            await foreach (var ev in Brain.On<ProbeRequest>(ct: ct))
+            {
+                await Brain.Publish(new ProbePid(Environment.ProcessId, ev.Signal.Delta), ct);
             }
 
-            public sealed class ProbeSettings
-            {
-                public string Tag { get; set; } = "unit-host";
-            }
+            [Signal("probe.request")]
+            public sealed record ProbeRequest(int Delta) : Signal;
 
-            [App("probe-outofproc", Title = "Probe Out Of Proc", Summary = "Proves unit-host execution")]
-            public sealed class ProbeApp : BrainApp<ProbeState, ProbeSettings>
-            {
-                [OnCommand("probe", Description = "Returns child PID")]
-                public int Probe(int delta = 1)
-                {
-                    State.LastPid = Environment.ProcessId;
-                    State.Invocations += delta;
-                    return State.LastPid;
-                }
-
-                public override View Render()
-                    => new("Probe", new Text($"pid={State.LastPid};calls={State.Invocations};tag={Settings.Tag}"));
-            }
+            [Signal("probe.pid")]
+            public sealed record ProbePid(int Pid, int Delta) : Signal;
             """;
 
-        var compiler = new AppPackageCompiler();
-        var package = new AppPackage(
-            Key: "probe-outofproc",
-            Version: "1.0.0",
-            Title: "Probe Out Of Proc",
-            Summary: "Proves unit-host execution",
-            Icon: "apps",
-            Category: "Test",
-            Author: "test",
-            SourceFiles: [new AppSourceFile("ProbeApp.cs", sourceCode)],
-            Needs: new AppPackageNeeds([], [], [], []),
-            DefaultSettingsJson: "{}",
-            Digest: string.Empty);
-
-        var compiled = compiler.Compile(package);
+        var compiled = new AppPackageCompiler().CompileBehaviorScript("probe-outofproc", scriptCode);
         Assert.True(compiled.Succeeded, string.Join("\n", compiled.Errors));
 
         var services = new ServiceCollection()
             .AddHttpClient()
             .AddLogging()
-            .AddSingleton<SdkAiAdapter>()
-            .AddSingleton<SdkTablesAdapter>()
             .BuildServiceProvider();
         var options = Options.Create(new SandboxOptions
         {
             Url = string.Empty,
-            TokenSigningMaterial = "unit-host-test-signing-material-0123456789abcdef",
+            KernelCallbackUrl = callbackUrl,
+            TokenSigningMaterial = "local-sandbox-test-signing-material-0123456789abcdef",
         });
         var bridge = new HttpSandboxRuntimeBridge(
             services.GetRequiredService<IHttpClientFactory>(),
@@ -244,80 +232,85 @@ public sealed class ConfinedProcessAndUnitHostFacts
 
         try
         {
-            Assert.IsAssignableFrom<IAsyncDisposable>(bridge);
-            var deploy = await bridge.DeployPackageAsync(
-                "brain-probe",
-                compiled.EnrichedPackage!,
-                compiled.AssemblyBytes!,
-                stateJson: null,
-                settingsJson: null,
-                cancellationToken: ct);
+            var deploy = await bridge.DeployBehaviorAsync(
+                new DigitalBrain.BrainId("brain-probe"),
+                "probe-outofproc",
+                compiled.Capabilities.Sha256,
+                compiled.AssemblyBytes,
+                compiled.Capabilities.ScopedContracts,
+                compiled.Capabilities.SubscribedSignals,
+                ct);
 
             Assert.True(deploy.Succeeded, deploy.Error);
-            var dispatch = await bridge.DispatchCommandAsync("brain-probe", "probe-outofproc", "probe", "{\"delta\":2}", ct);
+            var dispatch = await bridge.DispatchBehaviorSignalAsync(
+                "brain-probe",
+                "probe-outofproc",
+                "probe.request",
+                "{\"delta\":2}",
+                ct);
             Assert.True(dispatch.Handled, dispatch.Error);
-            Assert.NotNull(dispatch.ResultJson);
+            Assert.Null(dispatch.Error);
 
-            var childPid = JsonSerializer.Deserialize<int>(dispatch.ResultJson!, JsonSerializerOptions.Web);
+            SandboxSignalRequest emitted;
+            lock (publishedSignals)
+            {
+                emitted = Assert.Single(publishedSignals, s => s.SignalName == "probe.pid");
+            }
+
+            using var doc = JsonDocument.Parse(emitted.PayloadJson);
+            var childPid = doc.RootElement.GetProperty("pid").GetInt32();
+            var delta = doc.RootElement.GetProperty("delta").GetInt32();
             Assert.True(childPid > 0);
             Assert.NotEqual(Environment.ProcessId, childPid);
+            Assert.Equal(2, delta);
 
-            var rendered = await bridge.RenderAsync("brain-probe", "probe-outofproc", ct);
-            Assert.NotNull(rendered);
-            var viewJson = JsonSerializer.Serialize(rendered, JsonSerializerOptions.Web);
-            Assert.Contains($"pid={childPid};calls=2;tag=unit-host", viewJson, StringComparison.Ordinal);
-
-            await bridge.UnloadAsync("brain-probe", "probe-outofproc", ct);
+            await bridge.UnloadBehaviorAsync("brain-probe", "probe-outofproc", ct);
         }
         finally
         {
-            if ((object)bridge is IAsyncDisposable asyncDisposable)
-            {
-                await asyncDisposable.DisposeAsync();
-            }
-            else if ((object)bridge is IDisposable disposable)
-            {
-                disposable.Dispose();
-            }
-
+            await bridge.DisposeAsync();
             await services.DisposeAsync();
         }
     }
 
     [Fact]
-    public void UnitHostConfinementSpecEnforcesLimitsZeroNetworkAndSeparatedLaunchCommand()
+    public void LocalSandboxConfinementSpecEnforcesLimitsSanitizedEnvAndSeparatedLaunchCommand()
     {
-        var tempAssemblyDir = Directory.CreateTempSubdirectory("intochat-unithost-spec-");
-        var tempWorkDir = Directory.CreateTempSubdirectory("intochat-unithost-work-");
+        var tempAssemblyDir = Directory.CreateTempSubdirectory("intochat-local-spec-");
+        var tempWorkDir = Directory.CreateTempSubdirectory("intochat-local-work-");
         try
         {
             var fakeAssembly = Path.Combine(tempAssemblyDir.FullName, "IntoChat.OS.Sandbox.dll");
             File.WriteAllText(fakeAssembly, string.Empty);
 
-            var launchCommand = HttpSandboxRuntimeBridge.ResolveUnitHostLaunchCommand(fakeAssembly, tempAssemblyDir.FullName);
+            var launchCommand = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(fakeAssembly, tempAssemblyDir.FullName);
             Assert.False(string.IsNullOrWhiteSpace(launchCommand.FileName));
-            Assert.Contains("--unit-host", launchCommand.Arguments);
+            Assert.Contains("--urls", launchCommand.Arguments);
+            Assert.Contains("http://127.0.0.1:0", launchCommand.Arguments);
             Assert.Contains("--contracts-dir", launchCommand.Arguments);
             Assert.Contains(fakeAssembly, launchCommand.Arguments);
 
-            var spec = HttpSandboxRuntimeBridge.BuildUnitHostConfinementSpec(
+            var spec = HttpSandboxRuntimeBridge.BuildLocalConfinementSpec(
                 launchCommand,
                 fakeAssembly,
                 tempAssemblyDir.FullName,
                 tempWorkDir.FullName,
-                sandboxId: "unithost-spec-test");
+                enrollKey: "test-enroll-key",
+                kernelCallbackUrl: "http://127.0.0.1:5000",
+                sandboxId: "local-spec-test");
 
-            Assert.Equal("unithost-spec-test", spec.SandboxId);
+            Assert.Equal("local-spec-test", spec.SandboxId);
             Assert.Equal(launchCommand.FileName, spec.ExecutablePath);
             Assert.Equal(launchCommand.Arguments, spec.Arguments);
             Assert.Equal(tempWorkDir.FullName, spec.WorkingDirectory);
             Assert.Contains(tempAssemblyDir.FullName, spec.ReadOnlyPaths);
             Assert.Empty(spec.ReadWritePaths);
-            Assert.Equal(NetworkPolicy.None, spec.Network);
             Assert.Equal(1024L * 1024 * 1024, spec.MaxMemoryBytes);
             Assert.Equal(16, spec.MaxProcesses);
-            Assert.True(spec.PreferAppContainer);
             Assert.Equal("0", spec.CleanEnvironment["SPIKE_WINDOWS"]);
+            Assert.Equal("test-enroll-key", spec.CleanEnvironment["SANDBOX_ENROLL_KEY"]);
+            Assert.Equal("http://127.0.0.1:0", spec.CleanEnvironment["ASPNETCORE_URLS"]);
+            Assert.Equal("http://127.0.0.1:5000", spec.CleanEnvironment["SANDBOX_KERNEL_URL"]);
         }
         finally
         {
@@ -336,7 +329,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         var options = Options.Create(new SandboxOptions
         {
             Url = string.Empty,
-            TokenSigningMaterial = "unit-host-test-signing-material-0123456789abcdef",
+            TokenSigningMaterial = "local-sandbox-test-signing-material-0123456789abcdef",
         });
 
         await using var bridge = new HttpSandboxRuntimeBridge(
@@ -370,7 +363,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
     }
 
     [Fact]
-    public async Task UnitHostChildSessionUsesInjectedConfinedProcessRunnerAndCleansUpTempDirOnDispose()
+    public async Task LocalConfinedSandboxHostUsesInjectedConfinedProcessRunnerAndCleansUpTempDirOnDispose()
     {
         var ct = TestContext.Current.CancellationToken;
         var capturingRunner = new CapturingConfinedProcessRunner();
@@ -383,33 +376,31 @@ public sealed class ConfinedProcessAndUnitHostFacts
         var options = Options.Create(new SandboxOptions
         {
             Url = string.Empty,
-            TokenSigningMaterial = "unit-host-test-signing-material-0123456789abcdef",
+            TokenSigningMaterial = "local-sandbox-test-signing-material-0123456789abcdef",
         });
 
-        var bridge = new HttpSandboxRuntimeBridge(
-            services.GetRequiredService<IHttpClientFactory>(),
+        var localHost = new LocalConfinedSandboxHost(
             options,
-            new AppTokenService(options),
             services,
-            services.GetRequiredService<ILogger<HttpSandboxRuntimeBridge>>());
+            services.GetRequiredService<ILogger<LocalConfinedSandboxHost>>());
 
         string? workDir;
         try
         {
-            var env = await bridge.ProbeUnitHostEnvironmentAsync(ct);
-            Assert.Equal("0", env["SPIKE_WINDOWS"]);
+            var endpoint = await localHost.EnsureStartedAsync("http://127.0.0.1:5000", ct);
+            Assert.Equal("http://127.0.0.1:19999", endpoint.WorkerUrl);
+            Assert.False(string.IsNullOrWhiteSpace(endpoint.EnrollKey));
             Assert.NotNull(capturingRunner.LastSpec);
-            Assert.Equal(NetworkPolicy.None, capturingRunner.LastSpec!.Network);
+            Assert.Equal("0", capturingRunner.LastSpec!.CleanEnvironment["SPIKE_WINDOWS"]);
             Assert.Equal(1024L * 1024 * 1024, capturingRunner.LastSpec.MaxMemoryBytes);
             Assert.Equal(16, capturingRunner.LastSpec.MaxProcesses);
-            Assert.True(capturingRunner.LastSpec.PreferAppContainer);
-            workDir = bridge.ActiveUnitHostWorkingDirectory;
+            workDir = localHost.ActiveWorkingDirectory;
             Assert.False(string.IsNullOrWhiteSpace(workDir));
             Assert.True(Directory.Exists(workDir));
         }
         finally
         {
-            await bridge.DisposeAsync();
+            await localHost.DisposeAsync();
         }
 
         Assert.True(capturingRunner.LastSessionDisposed);
@@ -456,7 +447,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
 
         try
         {
-            // Simulate a restricted Windows container/CI host where CreateAppContainerProfile returns E_ACCESSDENIED.
             var runner = new WindowsAppContainerRunner(
                 logSink,
                 static (_, _, _, _, _, out sid) =>
@@ -489,7 +479,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
                 sessionTempDir = session.TempDirectory;
                 Assert.True(Directory.Exists(sessionTempDir));
 
-                // Verify live kernel Job Object enforces all 4 limits + 0xFF UI restrictions unconditionally.
                 var windowsSession = Assert.IsType<WindowsConfinedProcessSession>(session);
                 var liveLimits = windowsSession.QueryJobLimits();
                 Assert.Equal(16u, liveLimits.ActiveProcessLimit);
@@ -499,7 +488,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
                 Assert.True((liveLimits.LimitFlags & 0x00000200u) != 0, "JOB_OBJECT_LIMIT_JOB_MEMORY must be set.");
                 Assert.True((liveLimits.LimitFlags & 0x00000008u) != 0, "JOB_OBJECT_LIMIT_ACTIVE_PROCESS must be set.");
 
-                // Verify bidirectional 3-handle stdio pipe works cleanly.
                 await session.StandardInput.WriteLineAsync("hello-fallback-pipe");
                 await session.StandardInput.FlushAsync(ct);
                 session.StandardInput.Close();
@@ -507,10 +495,8 @@ public sealed class ConfinedProcessAndUnitHostFacts
                 Assert.Contains("hello-fallback-pipe", output, StringComparison.Ordinal);
             }
 
-            // Verify per-session temp directory was recursively purged on DisposeAsync.
             Assert.False(Directory.Exists(sessionTempDir));
 
-            // Verify structured warning diagnostic was logged explaining degraded isolation mode.
             Assert.Contains(
                 logSink.Entries,
                 e => e.Level == LogLevel.Warning
@@ -524,9 +510,9 @@ public sealed class ConfinedProcessAndUnitHostFacts
     }
 
     [Fact]
-    public async Task WindowsUnitHostExecutesConfinedWithScrubbedEnvAndPurgesTempDirsOnDispose()
+    public async Task WindowsLocalSandboxExecutesConfinedWithScrubbedEnvAndPurgesTempDirsOnDispose()
     {
-        if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows AppContainer UnitHost integration requires Windows."); return; }
+        if (!OperatingSystem.IsWindows()) { Assert.Skip("Windows confined local sandbox test requires Windows."); return; }
 
         var ct = TestContext.Current.CancellationToken;
         var custodySecretVar = "INTOCHATOS_MASTER_KEY";
@@ -538,18 +524,78 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Environment.SetEnvironmentVariable(assertionSecretVar, "assertion-signing-key-never-leak");
         Environment.SetEnvironmentVariable(arbitraryParentVar, "arbitrary-parent-secret-never-leak");
 
+        string? receivedPayload = null;
+        var callbackBuilder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Development",
+            ContentRootPath = Path.GetTempPath(),
+        });
+        callbackBuilder.WebHost.UseSetting(WebHostDefaults.PreventHostingStartupKey, "true");
+        callbackBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var callbackApp = callbackBuilder.Build();
+        callbackApp.MapPost("/edge/sandbox/signals", (SandboxSignalRequest req) =>
+        {
+            receivedPayload = req.PayloadJson;
+            return Results.Ok(new { forwarded = true, signal = req.SignalName });
+        });
+        await callbackApp.StartAsync(ct);
+        var callbackUrl = callbackApp.Urls.First();
+
+        const string envProbeScript = """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using DigitalBrain;
+
+            public static class DigitalBrainScriptBootstrap
+            {
+                public static async Task RunEntryPointAsync(IBrain brain, CancellationToken ct)
+                {
+                    await foreach (var _ in brain.On<EnvProbeReq>(ct: ct))
+                    {
+                        await brain.Publish(new EnvProbeRes(
+                            Environment.GetEnvironmentVariable("SPIKE_WINDOWS"),
+                            Environment.GetEnvironmentVariable("TEMP"),
+                            Environment.GetEnvironmentVariable("INTOCHATOS_MASTER_KEY"),
+                            Environment.GetEnvironmentVariable("INTOCHAT_SERVICE_ASSERTION_SIGNING_KEY"),
+                            Environment.GetEnvironmentVariable("UNITHOST_ARBITRARY_HOST_SECRET")), ct);
+                    }
+                }
+            }
+
+            [Signal("env.probe.req")]
+            public sealed record EnvProbeReq() : Signal;
+
+            [Signal("env.probe.res")]
+            public sealed record EnvProbeRes(string? SpikeWindows, string? Temp, string? MasterKey, string? AssertionKey, string? ArbitrarySecret) : Signal;
+            """;
+
+        var probeRefs = ((string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") ?? string.Empty)
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(static p => Microsoft.CodeAnalysis.MetadataReference.CreateFromFile(p))
+            .ToArray();
+        var probeComp = Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+            "env-probe",
+            [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(envProbeScript, cancellationToken: ct)],
+            probeRefs,
+            new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        var emitResult = probeComp.Emit(peStream, cancellationToken: ct);
+        Assert.True(emitResult.Success, string.Join("\n", emitResult.Diagnostics));
+        var probeBytes = peStream.ToArray();
+        var probeSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(probeBytes));
+
         var windowsRunner = new WindowsAppContainerRunner();
         var services = new ServiceCollection()
             .AddHttpClient()
             .AddLogging()
             .AddSingleton<IConfinedProcessRunner>(windowsRunner)
-            .AddSingleton<SdkAiAdapter>()
-            .AddSingleton<SdkTablesAdapter>()
             .BuildServiceProvider();
         var options = Options.Create(new SandboxOptions
         {
             Url = string.Empty,
-            TokenSigningMaterial = "unit-host-test-signing-material-0123456789abcdef",
+            KernelCallbackUrl = callbackUrl,
+            TokenSigningMaterial = "local-sandbox-test-signing-material-0123456789abcdef",
         });
 
         var bridge = new HttpSandboxRuntimeBridge(
@@ -563,28 +609,34 @@ public sealed class ConfinedProcessAndUnitHostFacts
         string? workDir = null;
         try
         {
-            var childEnv = await bridge.ProbeUnitHostEnvironmentAsync(ct);
+            var deploy = await bridge.DeployBehaviorAsync(
+                new DigitalBrain.BrainId("brain-env"),
+                "env-probe",
+                probeSha,
+                probeBytes,
+                [],
+                ["env.probe.req"],
+                ct);
+            Assert.True(deploy.Succeeded, deploy.Error);
 
-            Assert.True(
-                bridge.ActiveUnitHostConfinementMode is ConfinementMode.AppContainer
-                    or ConfinementMode.LessPrivilegedAppContainer
-                    or ConfinementMode.JobObject,
-                $"Unexpected Windows UnitHost confinement mode: {bridge.ActiveUnitHostConfinementMode}");
+            var dispatch = await bridge.DispatchBehaviorSignalAsync("brain-env", "env-probe", "env.probe.req", "{}", ct);
+            Assert.True(dispatch.Handled, dispatch.Error);
 
-            tempDir = bridge.ActiveUnitHostTempDirectory;
-            workDir = bridge.ActiveUnitHostWorkingDirectory;
+            Assert.Equal(ConfinementMode.JobObject, bridge.ActiveLocalConfinementMode);
+            tempDir = bridge.ActiveLocalTempDirectory;
+            workDir = bridge.ActiveLocalWorkingDirectory;
             Assert.False(string.IsNullOrWhiteSpace(tempDir));
             Assert.False(string.IsNullOrWhiteSpace(workDir));
             Assert.True(Directory.Exists(tempDir));
             Assert.True(Directory.Exists(workDir));
 
-            // Strict allowlist environment verification: zero custody keys, ServiceAssertion keys, or parent secrets.
-            Assert.Equal("0", childEnv["SPIKE_WINDOWS"]);
-            Assert.Equal(tempDir, childEnv["TEMP"], ignoreCase: true);
-            Assert.DoesNotContain(custodySecretVar, childEnv.Keys);
-            Assert.DoesNotContain(assertionSecretVar, childEnv.Keys);
-            Assert.DoesNotContain(arbitraryParentVar, childEnv.Keys);
-            Assert.DoesNotContain(childEnv.Values, static v => v.Contains("never-leak", StringComparison.Ordinal));
+            Assert.NotNull(receivedPayload);
+            using var doc = JsonDocument.Parse(receivedPayload!);
+            Assert.Equal("0", doc.RootElement.GetProperty("spikeWindows").GetString());
+            Assert.Equal(tempDir, doc.RootElement.GetProperty("temp").GetString(), ignoreCase: true);
+            Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("masterKey").ValueKind);
+            Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("assertionKey").ValueKind);
+            Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("arbitrarySecret").ValueKind);
         }
         finally
         {
@@ -643,7 +695,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
             out _));
         Assert.Equal("https://os.intochat.io:8443", portOrigin);
 
-        // Explicit loopback opt-in permits 127.0.0.1 / localhost / [::1] (HTTP or HTTPS) normalized to origin.
         Assert.True(SandboxCallbackUrlPolicy.TryValidateAndNormalize(
             "http://127.0.0.1:5080/edge/sandbox/invoke?q=1",
             allowLoopback: true,
@@ -665,7 +716,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
             out _));
         Assert.Equal("https://[::1]:5081", ipv6LoopbackOrigin);
 
-        // Even with AllowLoopbackKernelCallback=true, metadata, RFC1918/ULA, UserInfo, and non-loopback plaintext HTTP remain blocked.
         Assert.False(SandboxCallbackUrlPolicy.TryValidateAndNormalize("http://169.254.169.254/latest/meta-data", allowLoopback: true, out _, out _));
         Assert.False(SandboxCallbackUrlPolicy.TryValidateAndNormalize("https://10.0.0.1", allowLoopback: true, out _, out _));
         Assert.False(SandboxCallbackUrlPolicy.TryValidateAndNormalize("https://172.16.0.1", allowLoopback: true, out _, out _));
@@ -681,7 +731,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
     {
         var ct = TestContext.Current.CancellationToken;
 
-        // Public-only handler refuses DNS rebinding to 169.254.169.254, 10.0.0.1, or 127.0.0.1.
         using var publicHandler = Egress.Handler(
             SandboxCallbackUrlPolicy.Reach(allowLoopback: false),
             EgressHost.OwnMachine,
@@ -698,7 +747,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
             () => publicClient.GetAsync("https://rebind.example.test/edge/sandbox/invoke", ct));
         Assert.IsType<HostNotAllowedException>(publicEx.InnerException);
 
-        // Even with allowLoopback=true, DNS rebinding to link-local metadata / RFC1918 is refused.
         using var loopbackHandler = Egress.Handler(
             SandboxCallbackUrlPolicy.Reach(allowLoopback: true),
             EgressHost.OwnMachine,
@@ -726,7 +774,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
         var options = Options.Create(new SandboxOptions
         {
             Url = string.Empty,
-            TokenSigningMaterial = "unit-host-test-signing-material-0123456789abcdef",
+            TokenSigningMaterial = "local-sandbox-test-signing-material-0123456789abcdef",
             AllowLoopbackKernelCallback = false,
         });
 
@@ -744,7 +792,6 @@ public sealed class ConfinedProcessAndUnitHostFacts
         Assert.True(bridge.TryGetActiveRemoteCallback(key, out var activeWhileBoth));
         Assert.Equal("https://os-b.intochat.io", activeWhileBoth.CanonicalOrigin);
 
-        // Completing job 1 must not clear job 2's active callback registration.
         bridge.UnregisterRemoteCallback(key, reg1);
         Assert.True(bridge.TryGetActiveRemoteCallback(key, out var activeAfterFirst));
         Assert.Equal("https://os-b.intochat.io", activeAfterFirst.CanonicalOrigin);
@@ -752,17 +799,8 @@ public sealed class ConfinedProcessAndUnitHostFacts
         bridge.UnregisterRemoteCallback(key, reg2);
         Assert.False(bridge.TryGetActiveRemoteCallback(key, out _));
 
-        // Verify fail-closed 403 Forbidden when a rejected KernelCallbackUrl is forwarded over pipe callback.
-        var rejectedRunner = new CallbackInvokingConfinedProcessRunner();
-        await using var guardedBridge = new HttpSandboxRuntimeBridge(
-            services.GetRequiredService<IHttpClientFactory>(),
-            options,
-            new AppTokenService(options),
-            services,
-            logSink,
-            confinedProcessRunner: rejectedRunner);
-
-        IntoChat.OS.Modules.Devices.ILocalSandboxExecutor executor = guardedBridge;
+        // Verify fail-closed rejection when a blocked KernelCallbackUrl is passed to ILocalSandboxExecutor.
+        IntoChat.OS.Modules.Devices.ILocalSandboxExecutor executor = bridge;
         var response = await executor.ExecuteAsync(
             new IntoChat.OS.Modules.Devices.ConnectedSandboxRequest(
                 JobId: "ssrf-job-1",
@@ -780,297 +818,12 @@ public sealed class ConfinedProcessAndUnitHostFacts
                 AllowedContracts: []),
             ct);
 
-        Assert.Equal(403, rejectedRunner.LastCallbackStatusCode);
-        Assert.False(rejectedRunner.LastCallbackOk ?? true);
+        Assert.False(response.Handled);
+        Assert.False(string.IsNullOrWhiteSpace(response.Error));
         Assert.Contains(
             logSink.Entries,
             e => e.Level == LogLevel.Warning
                 && e.Message.Contains("Rejected remote KernelCallbackUrl", StringComparison.Ordinal));
-    }
-
-    private sealed class CallbackInvokingConfinedProcessRunner : IConfinedProcessRunner
-    {
-        public int? LastCallbackStatusCode { get; private set; }
-        public bool? LastCallbackOk { get; private set; }
-
-        public Task<ConfinedProcessResult> RunAsync(ConfinementSpec spec, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public ConfinedProcessSession StartSession(ConfinementSpec spec)
-            => new CallbackSession(this);
-
-        private sealed class CallbackSession : ConfinedProcessSession
-        {
-            private readonly StreamWriter _stdin;
-            private readonly StreamReader _stdout;
-            private readonly StreamReader _stderr;
-            private readonly StreamWriter _stdoutFeed;
-            private readonly string _tempDir;
-            private bool _exited;
-
-            public CallbackSession(CallbackInvokingConfinedProcessRunner owner)
-            {
-                _tempDir = Directory.CreateTempSubdirectory("intochat-cb-session-").FullName;
-
-                var stdoutPipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
-                var stdoutClient = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, stdoutPipe.GetClientHandleAsString());
-                _stdoutFeed = new StreamWriter(stdoutPipe, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
-                _stdout = new StreamReader(stdoutClient, System.Text.Encoding.UTF8);
-                _stderr = new StreamReader(Stream.Null);
-
-                var stdinPipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
-                var stdinClient = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, stdinPipe.GetClientHandleAsString());
-                _stdin = new StreamWriter(stdinPipe, new System.Text.UTF8Encoding(false));
-                var stdinReader = new StreamReader(stdinClient, System.Text.Encoding.UTF8);
-
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        string? pendingDispatchId = null;
-                        while (await stdinReader.ReadLineAsync().ConfigureAwait(false) is { } line)
-                        {
-                            using var doc = JsonDocument.Parse(line);
-                            var id = doc.RootElement.GetProperty("id").GetString() ?? string.Empty;
-                            var op = doc.RootElement.GetProperty("op").GetString() ?? string.Empty;
-                            if (op == "ping")
-                            {
-                                await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(new { id, ok = true, processId = 515151 })).ConfigureAwait(false);
-                            }
-                            else if (op == "deploy")
-                            {
-                                var deployResp = new
-                                {
-                                    id,
-                                    ok = true,
-                                    deploy = new
-                                    {
-                                        brainId = "brain-ssrf",
-                                        appKey = "app-ssrf",
-                                        version = "1.0.0",
-                                        digest = "abc",
-                                        title = "SSRF Probe",
-                                        summary = "SSRF Probe",
-                                        commands = Array.Empty<object>(),
-                                        signals = Array.Empty<string>(),
-                                        schedules = Array.Empty<string>(),
-                                    },
-                                };
-                                await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(deployResp)).ConfigureAwait(false);
-                            }
-                            else if (op == "dispatch")
-                            {
-                                pendingDispatchId = id;
-                                var cbFrame = new
-                                {
-                                    id = "cb-ssrf-1",
-                                    ok = true,
-                                    callbackKind = "invoke",
-                                    brainId = "brain-ssrf",
-                                    appKey = "app-ssrf",
-                                    appToken = "tok",
-                                    invoke = new { contract = "IntoChat.Sdk.IBrainNotifications", method = "Send", args = Array.Empty<object>() },
-                                };
-                                await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(cbFrame)).ConfigureAwait(false);
-                            }
-                            else if (op == "callback-reply")
-                            {
-                                owner.LastCallbackStatusCode = doc.RootElement.TryGetProperty("statusCode", out var sc) ? sc.GetInt32() : null;
-                                owner.LastCallbackOk = doc.RootElement.TryGetProperty("ok", out var okProp) ? okProp.GetBoolean() : null;
-                                if (pendingDispatchId is not null)
-                                {
-                                    var dispResp = new
-                                    {
-                                        id = pendingDispatchId,
-                                        ok = true,
-                                        dispatch = new { handled = false, error = "callback blocked" },
-                                    };
-                                    await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(dispResp)).ConfigureAwait(false);
-                                    pendingDispatchId = null;
-                                }
-                            }
-                            else if (op == "unload")
-                            {
-                                await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(new { id, ok = true, unload = new { unloaded = true, brainId = "brain-ssrf", appKey = "app-ssrf" } })).ConfigureAwait(false);
-                            }
-                            else if (op == "shutdown")
-                            {
-                                await _stdoutFeed.WriteLineAsync(JsonSerializer.Serialize(new { id, ok = true, processId = 515151 })).ConfigureAwait(false);
-                                _exited = true;
-                                break;
-                            }
-                        }
-                    }
-                    catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
-                    {
-                        Trace.TraceInformation("CallbackSession reader closed cleanly: {0}", ex.Message);
-                    }
-                    finally
-                    {
-                        _stdoutFeed.Dispose();
-                        stdinReader.Dispose();
-                    }
-                });
-            }
-
-            public override int ProcessId => 515151;
-            public override ConfinementMode EffectiveMode => ConfinementMode.JobObject;
-            public override string TempDirectory => _tempDir;
-            public override StreamWriter StandardInput => _stdin;
-            public override StreamReader StandardOutput => _stdout;
-            public override StreamReader StandardError => _stderr;
-            public override bool HasExited => _exited;
-            public override int ExitCode => 0;
-            public override Task WaitForExitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-            public override void Kill() => _exited = true;
-
-            public override ValueTask DisposeAsync()
-            {
-                _exited = true;
-                _stdin.Dispose();
-                _stdout.Dispose();
-                _stderr.Dispose();
-                if (Directory.Exists(_tempDir))
-                {
-                    Directory.Delete(_tempDir, recursive: true);
-                }
-
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
-
-    private sealed class CapturingConfinedProcessRunner : IConfinedProcessRunner
-    {
-        public ConfinementSpec? LastSpec { get; private set; }
-        public bool LastSessionDisposed { get; private set; }
-
-        public Task<ConfinedProcessResult> RunAsync(ConfinementSpec spec, CancellationToken cancellationToken = default)
-            => throw new NotSupportedException();
-
-        public ConfinedProcessSession StartSession(ConfinementSpec spec)
-        {
-            LastSpec = spec;
-            return new FakeUnitHostSession(() => LastSessionDisposed = true, spec.CleanEnvironment);
-        }
-
-        private sealed class FakeUnitHostSession : ConfinedProcessSession
-        {
-            private readonly Action _onDispose;
-            private readonly MemoryStream _inBuffer = new();
-            private readonly StreamWriter _stdin;
-            private readonly StreamReader _stdout;
-            private readonly StreamReader _stderr;
-            private readonly StreamWriter _stdoutFeed;
-            private readonly string _tempDir;
-            private bool _exited;
-
-            public FakeUnitHostSession(Action onDispose, IReadOnlyDictionary<string, string> env)
-            {
-                _onDispose = onDispose;
-                _tempDir = Directory.CreateTempSubdirectory("intochat-fake-session-").FullName;
-
-                var stdoutPipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
-                var stdoutClient = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, stdoutPipe.GetClientHandleAsString());
-                _stdoutFeed = new StreamWriter(stdoutPipe, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
-                _stdout = new StreamReader(stdoutClient, System.Text.Encoding.UTF8);
-                _stderr = new StreamReader(Stream.Null);
-
-                var stdinPipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
-                var stdinClient = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, stdinPipe.GetClientHandleAsString());
-                _stdin = new StreamWriter(stdinPipe, new System.Text.UTF8Encoding(false));
-                var stdinReader = new StreamReader(stdinClient, System.Text.Encoding.UTF8);
-
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        while (await stdinReader.ReadLineAsync().ConfigureAwait(false) is { } line)
-                        {
-                            using var doc = JsonDocument.Parse(line);
-                            var id = doc.RootElement.GetProperty("id").GetString() ?? string.Empty;
-                            var op = doc.RootElement.GetProperty("op").GetString() ?? string.Empty;
-                            if (op == "ping")
-                            {
-                                var response = JsonSerializer.Serialize(new { id, ok = true, processId = 424242 });
-                                await _stdoutFeed.WriteLineAsync(response).ConfigureAwait(false);
-                            }
-                            else if (op == "env")
-                            {
-                                var response = JsonSerializer.Serialize(new
-                                {
-                                    id,
-                                    ok = true,
-                                    environmentSnapshot = env,
-                                    processId = 424242,
-                                });
-                                await _stdoutFeed.WriteLineAsync(response).ConfigureAwait(false);
-                            }
-                            else if (op == "shutdown")
-                            {
-                                var response = JsonSerializer.Serialize(new { id, ok = true, processId = 424242 });
-                                await _stdoutFeed.WriteLineAsync(response).ConfigureAwait(false);
-                                _exited = true;
-                                break;
-                            }
-                        }
-                    }
-                    catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
-                    {
-                        Trace.TraceInformation("FakeUnitHostSession reader closed cleanly: {0}", ex.Message);
-                    }
-                    finally
-                    {
-                        _stdoutFeed.Dispose();
-                        stdinReader.Dispose();
-                    }
-                });
-            }
-
-            public override int ProcessId => 424242;
-            public override ConfinementMode EffectiveMode => ConfinementMode.AppContainer;
-            public override string TempDirectory => _tempDir;
-            public override StreamWriter StandardInput => _stdin;
-            public override StreamReader StandardOutput => _stdout;
-            public override StreamReader StandardError => _stderr;
-            public override bool HasExited => _exited;
-            public override int ExitCode => 0;
-            public override Task WaitForExitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-            public override void Kill() => _exited = true;
-
-            public override ValueTask DisposeAsync()
-            {
-                _exited = true;
-                _stdin.Dispose();
-                _stdout.Dispose();
-                _stderr.Dispose();
-                _inBuffer.Dispose();
-                if (Directory.Exists(_tempDir))
-                {
-                    Directory.Delete(_tempDir, recursive: true);
-                }
-
-                _onDispose();
-                return ValueTask.CompletedTask;
-            }
-        }
-    }
-
-    private sealed class ListLogger<T> : ILogger<T>
-    {
-        public List<(LogLevel Level, string Message)> Entries { get; } = [];
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            lock (Entries)
-            {
-                Entries.Add((logLevel, formatter(state, exception)));
-            }
-        }
     }
 
     [Fact]
@@ -1088,7 +841,7 @@ public sealed class ConfinedProcessAndUnitHostFacts
             {
                 Url = url,
                 KernelCallbackUrl = callbackUrl,
-                TokenSigningMaterial = "unit-host-test-signing-material-0123456789abcdef",
+                TokenSigningMaterial = "local-sandbox-test-signing-material-0123456789abcdef",
             });
             return new HttpSandboxRuntimeBridge(
                 services.GetRequiredService<IHttpClientFactory>(),
@@ -1101,50 +854,136 @@ public sealed class ConfinedProcessAndUnitHostFacts
         await using var remoteDefault = CreateBridge("http://localhost:18080");
         await using var remoteOverride = CreateBridge("http://localhost:18080", "http://127.0.0.1:5080");
         await using var hostedPublic = CreateBridge("http://intochat-test-sandbox", "https://os.test.intochat.io/");
-        await using var localUnitHost = CreateBridge(string.Empty);
+        await using var localSandbox = CreateBridge(string.Empty);
 
         Assert.Null(remoteDefault.ResolveKernelCallbackUrl());
         Assert.Equal("http://127.0.0.1:5080", remoteOverride.ResolveKernelCallbackUrl());
         Assert.Equal("https://os.test.intochat.io", hostedPublic.ResolveKernelCallbackUrl());
-        Assert.Equal("http://localhost:17990", localUnitHost.ResolveKernelCallbackUrl());
+        Assert.Equal("http://localhost:17990", localSandbox.ResolveKernelCallbackUrl());
     }
 
     [Fact]
-    public void ResolveUnitHostLaunchCommandPrefersNativeApphostWhenPresentAndFallsBackToDotNetExec()
+    public void ResolveLocalLaunchCommandPrefersNativeApphostWhenPresentAndFallsBackToDotNetExec()
     {
-        var tempDir = Directory.CreateTempSubdirectory("intochat-unithost-launch-");
+        var tempDir = Directory.CreateTempSubdirectory("intochat-local-launch-");
         try
         {
             var dllPath = Path.Combine(tempDir.FullName, "IntoChat.OS.Sandbox.dll");
             File.WriteAllText(dllPath, "stub-dll");
 
-            // 1. Only .dll present -> falls back to `dotnet exec <dll> --unit-host --contracts-dir <dir>`
-            var devFallback = HttpSandboxRuntimeBridge.ResolveUnitHostLaunchCommand(dllPath, "C:\\contracts", isWindows: true);
+            // 1. Only .dll present -> falls back to `dotnet exec <dll> --urls http://127.0.0.1:0 --contracts-dir <dir>`
+            var devFallback = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(dllPath, "C:\\contracts", isWindows: true);
             Assert.Contains("dotnet", Path.GetFileNameWithoutExtension(devFallback.FileName), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(["exec", dllPath, "--unit-host", "--contracts-dir", "C:\\contracts"], devFallback.Arguments);
+            Assert.Equal(["exec", dllPath, "--urls", "http://127.0.0.1:0", "--contracts-dir", "C:\\contracts"], devFallback.Arguments);
 
             // 2. Windows apphost .exe present alongside .dll -> launches .exe directly without `dotnet exec`
             var exePath = Path.Combine(tempDir.FullName, "IntoChat.OS.Sandbox.exe");
             File.WriteAllText(exePath, "stub-exe");
-            var windowsApphost = HttpSandboxRuntimeBridge.ResolveUnitHostLaunchCommand(dllPath, "C:\\contracts", isWindows: true);
+            var windowsApphost = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(dllPath, "C:\\contracts", isWindows: true);
             Assert.Equal(Path.GetFullPath(exePath), windowsApphost.FileName);
-            Assert.Equal(["--unit-host", "--contracts-dir", "C:\\contracts"], windowsApphost.Arguments);
+            Assert.Equal(["--urls", "http://127.0.0.1:0", "--contracts-dir", "C:\\contracts"], windowsApphost.Arguments);
 
             // 3. Passing the .exe directly also launches without `dotnet exec`
-            var directExe = HttpSandboxRuntimeBridge.ResolveUnitHostLaunchCommand(exePath, string.Empty, isWindows: true);
+            var directExe = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(exePath, string.Empty, isWindows: true);
             Assert.Equal(Path.GetFullPath(exePath), directExe.FileName);
-            Assert.Equal(["--unit-host"], directExe.Arguments);
+            Assert.Equal(["--urls", "http://127.0.0.1:0"], directExe.Arguments);
 
             // 4. POSIX native apphost present alongside .dll -> launches native binary directly
             var posixPath = Path.Combine(tempDir.FullName, "IntoChat.OS.Sandbox");
             File.WriteAllText(posixPath, "stub-elf");
-            var posixApphost = HttpSandboxRuntimeBridge.ResolveUnitHostLaunchCommand(dllPath, "/contracts", isWindows: false);
+            var posixApphost = HttpSandboxRuntimeBridge.ResolveLocalLaunchCommand(dllPath, "/contracts", isWindows: false);
             Assert.Equal(Path.GetFullPath(posixPath), posixApphost.FileName);
-            Assert.Equal(["--unit-host", "--contracts-dir", "/contracts"], posixApphost.Arguments);
+            Assert.Equal(["--urls", "http://127.0.0.1:0", "--contracts-dir", "/contracts"], posixApphost.Arguments);
         }
         finally
         {
             tempDir.Delete(recursive: true);
+        }
+    }
+
+    private sealed class CapturingConfinedProcessRunner : IConfinedProcessRunner
+    {
+        public ConfinementSpec? LastSpec { get; private set; }
+        public bool LastSessionDisposed { get; private set; }
+
+        public Task<ConfinedProcessResult> RunAsync(ConfinementSpec spec, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public ConfinedProcessSession StartSession(ConfinementSpec spec)
+        {
+            LastSpec = spec;
+            return new FakeLocalWorkerSession(() => LastSessionDisposed = true);
+        }
+
+        private sealed class FakeLocalWorkerSession : ConfinedProcessSession
+        {
+            private readonly Action _onDispose;
+            private readonly StreamWriter _stdin;
+            private readonly StreamReader _stdout;
+            private readonly StreamReader _stderr;
+            private readonly StreamWriter _stdoutFeed;
+            private readonly string _tempDir;
+            private bool _exited;
+
+            public FakeLocalWorkerSession(Action onDispose)
+            {
+                _onDispose = onDispose;
+                _tempDir = Directory.CreateTempSubdirectory("intochat-fake-local-").FullName;
+
+                var stdoutPipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+                var stdoutClient = new System.IO.Pipes.AnonymousPipeClientStream(System.IO.Pipes.PipeDirection.In, stdoutPipe.GetClientHandleAsString());
+                _stdoutFeed = new StreamWriter(stdoutPipe, new UTF8Encoding(false)) { AutoFlush = true };
+                _stdout = new StreamReader(stdoutClient, Encoding.UTF8);
+                _stderr = new StreamReader(Stream.Null);
+
+                var stdinPipe = new System.IO.Pipes.AnonymousPipeServerStream(System.IO.Pipes.PipeDirection.Out);
+                _stdin = new StreamWriter(stdinPipe, new UTF8Encoding(false));
+
+                _stdoutFeed.WriteLine("SANDBOX_LISTENING=http://127.0.0.1:19999");
+            }
+
+            public override int ProcessId => 424242;
+            public override ConfinementMode EffectiveMode => ConfinementMode.JobObject;
+            public override string TempDirectory => _tempDir;
+            public override StreamWriter StandardInput => _stdin;
+            public override StreamReader StandardOutput => _stdout;
+            public override StreamReader StandardError => _stderr;
+            public override bool HasExited => _exited;
+            public override int ExitCode => 0;
+            public override Task WaitForExitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public override void Kill() => _exited = true;
+
+            public override ValueTask DisposeAsync()
+            {
+                _exited = true;
+                _stdoutFeed.Dispose();
+                _stdin.Dispose();
+                _stdout.Dispose();
+                _stderr.Dispose();
+                if (Directory.Exists(_tempDir))
+                {
+                    Directory.Delete(_tempDir, recursive: true);
+                }
+
+                _onDispose();
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+
+    private sealed class ListLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Entries)
+            {
+                Entries.Add((logLevel, formatter(state, exception)));
+            }
         }
     }
 
@@ -1161,14 +1000,8 @@ public sealed class ConfinedProcessAndUnitHostFacts
         }
 
         public IFeatureCollection Features { get; } = new FeatureCollection();
-
-        public Task StartAsync<TContext>(IHttpApplication<TContext> application, CancellationToken cancellationToken) where TContext : notnull
-            => Task.CompletedTask;
-
+        public Task StartAsync<TContext>(IHttpApplication<TContext> application, CancellationToken cancellationToken) where TContext : notnull => Task.CompletedTask;
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public void Dispose()
-        {
-        }
+        public void Dispose() { }
     }
 }

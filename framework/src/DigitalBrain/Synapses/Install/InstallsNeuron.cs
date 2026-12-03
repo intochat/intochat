@@ -183,8 +183,6 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         var state = StateOf(alias);
         try
         {
-            var asks = Context.Get<IAsks>(AskRules.AsksOf(state));
-            await asks.Detach(ct).ConfigureAwait(true);
             await hooks.RemoveReactionEdges(state, ct).ConfigureAwait(true);
             await hooks.UnregisterSchedules(state, ct).ConfigureAwait(true);
         }
@@ -236,15 +234,6 @@ public sealed class InstallsNeuron(ISynapseCatalogSource catalog, IInstallHooks 
         {
             await hooks.EnsureReactionEdges(state, signals, aliases, ct).ConfigureAwait(true);
             await hooks.RegisterSchedules(state, needs.Schedules, ct).ConfigureAwait(true);
-            try
-            {
-                var asks = Context.Get<IAsks>(AskRules.AsksOf(state));
-                await asks.Attach(ct).ConfigureAwait(true);
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                GetLogger("DigitalBrain.Synapses").LogSwallowed(error, "Attaching asks neuron after install failed.");
-            }
             return null;
         }
         catch (Exception error) when (error is not OutOfMemoryException) { return $"hooks failed: {error.Message}"; }

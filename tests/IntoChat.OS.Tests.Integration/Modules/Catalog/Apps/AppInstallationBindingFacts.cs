@@ -74,9 +74,12 @@ public sealed class AppInstallationBindingFacts
         var appRef = HostAppRef.Of(ada.Brain, "notes");
         var app = ada.Get<IApp>(appRef.Neuron);
 
-        await app.Create(
-            new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]),
-            "Notes app");
+        await app.Import(new AppBundle(
+            Name: "notes",
+            Version: "1.0.0",
+            Manifest: new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]),
+            Spec: "Notes app",
+            Files: new Dictionary<string, string>(StringComparer.Ordinal)));
 
         await app.Configure(
             new Dictionary<string, string>(StringComparer.Ordinal),
@@ -109,12 +112,13 @@ public sealed class AppInstallationBindingFacts
         var app = ada.Get<IApp>(appRef.Neuron);
         var manifest = new AppManifest("Notes", "Personal notes", [], [], [new AppSlot("tables", "postgres")]);
 
-        await app.Create(manifest, "Notes app");
+        var bundle = new AppBundle("notes", "0.1.0", manifest, "Notes app", new Dictionary<string, string>(StringComparer.Ordinal));
+        await app.Import(bundle);
         await app.Configure(
             new Dictionary<string, string>(StringComparer.Ordinal),
             new Dictionary<string, string>(StringComparer.Ordinal) { ["tables"] = "c2" });
         await app.Delete();
-        var recreated = await app.Create(manifest, "Notes app");
+        var recreated = await app.Import(bundle);
 
         Assert.Empty(recreated.Connections);
         var installs = ada.Get<IInstalls>(new NeuronId(ada.Brain, "synapse.installs", "default"));

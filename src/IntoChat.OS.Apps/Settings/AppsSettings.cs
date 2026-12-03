@@ -12,6 +12,7 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
@@ -70,7 +71,7 @@ public sealed class AppsSettings : AggregateScreen<AppsSettingsState>
     public const string TogglePrefix = "app-toggle-";
 
     private IInstalledApps? InstalledApps => OptionalNeuron<IInstalledApps>(IInstalledApps.DefaultKey);
-    private ISynapseStudio? SynapseStudio => OptionalNeuron<ISynapseStudio>("ino/synapses");
+    private IBehaviorHost? BehaviorHost => OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
     private IMemory? Memory => OptionalNeuron<IMemory>(IMemory.DefaultKey);
 
     private T? OptionalNeuron<T>(string key) where T : class
@@ -702,10 +703,10 @@ public sealed class AppsSettings : AggregateScreen<AppsSettingsState>
     {
         try
         {
-            if (SynapseStudio is not { } studio) { return State.DeployedUnits ?? []; }
-            var deployed = await studio.List();
-            return [.. deployed.Select(d => d.SourceKey).Where(k => !string.IsNullOrWhiteSpace(k)).OrderBy(k => k, StringComparer.Ordinal)];
+            if (BehaviorHost is not { } host) { return State.DeployedUnits ?? []; }
+            var mounted = await host.ListMounted();
+            return [.. mounted.Select(m => m.ScriptId).Where(id => !string.IsNullOrWhiteSpace(id)).OrderBy(id => id, StringComparer.Ordinal)];
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "SynapseStudio optional."); return State.DeployedUnits ?? []; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogDebug(ex, "BehaviorHost optional."); return State.DeployedUnits ?? []; }
     }
 }

@@ -241,7 +241,7 @@ public sealed class WholeBrainGraphService(
                 Kind = "behavior_script",
                 Tier = 1,
                 LobeId = lobeId,
-                ContractOrType = nameof(IBehaviorScript),
+                ContractOrType = nameof(DigitalBrain.IBrain),
                 Weight = 1.0 + Math.Min(1.0, Math.Log10(1 + script.ProcessedCount) * 0.25),
                 Active = script.Status == BehaviorMountStatus.Running || builder.IsRecentlyActive(nodeId),
             });
@@ -1086,26 +1086,9 @@ public sealed class WholeBrainGraphService(
             }
         }
 
-        if (string.IsNullOrEmpty(csharp)
-            && TryGetNeuronProxy<ISavedScripts>(new NeuronId(brain, "workspace.scripts", IScriptHost.DefaultKey)) is { } savedHost)
+        if (string.IsNullOrEmpty(csharp) && !string.IsNullOrEmpty(mountedManifest?.CSharpSource))
         {
-            try
-            {
-                var saved = await savedHost.ListAsync(ct).ConfigureAwait(false);
-                var match = saved.FirstOrDefault(s => string.Equals(s.Name, scriptId, StringComparison.Ordinal));
-                if (match is not null)
-                {
-                    csharp = match.Source;
-                    if (string.IsNullOrEmpty(feature))
-                    {
-                        feature = match.Summary;
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(ex, "InspectBehaviorScript failed querying ISavedScripts.");
-            }
+            csharp = mountedManifest.CSharpSource;
         }
 
         var stateJson = WriteJson(w =>

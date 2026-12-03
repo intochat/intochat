@@ -22,7 +22,7 @@ public sealed class ShippedPresentationFacts
         (string App, string Title, string Icon)[] expected =
         [
             ("creative-studio", "Creative Studio", "artcraft:artcraft"), ("creator", "Creator", "cpu"), ("data", "Data Studio", "bar-chart-2"),
-            ("desktop", "Desktop", "layout-grid"), ("files", "Files", "folder"), ("friends", "Friends", "users"),
+            ("files", "Files", "folder"), ("friends", "Friends", "users"),
             ("gallery", "UI Gallery", "layout-grid"), ("ino", "Chat", "message-square"), ("markdraw", "Markdraw", "pen-tool"),
             ("marketplace", "Marketplace", "store"), ("post", "Post", "grid"), ("settings", "Settings", "settings"),
             ("swe-arch", "SWE Architect", "compass"), ("swe-board", "SWE Scrum Board", "kanban"),

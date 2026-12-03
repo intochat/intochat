@@ -2,6 +2,7 @@ using System.Globalization;
 using DigitalBrain.Deployment.Pulumi;
 using Pulumi;
 using Pulumi.AzureNative.App;
+using Pulumi.AzureNative.Authorization;
 using Pulumi.AzureNative.ContainerRegistry;
 using Pulumi.AzureNative.KeyVault;
 using Pulumi.AzureNative.ManagedIdentity;
@@ -34,7 +35,7 @@ public sealed record IntoChatOsStackOptions
     /// <summary>Container image for <c>{stem}-sandbox</c>. Defaults to <c>{registry}/sandbox:latest</c> when omitted.</summary>
     public string? SandboxImage { get; init; }
 
-    /// <summary>Container image for <c>{stem}-devbox</c>. Defaults to <c>{registry}/devslot:latest</c> when omitted.</summary>
+    /// <summary>Container image for <c>{stem}-devbox</c>. Defaults to <c>{registry}/devbox:latest</c> when omitted.</summary>
     public string? DevBoxImage { get; init; }
 
     /// <summary>Optional external container registry login server (e.g. <c>myregistry.azurecr.io</c>).</summary>
@@ -184,6 +185,12 @@ public sealed record IntoChatOsStackOptions
             && !secrets.ContainsKey(IntoChatOsIntegrations.SandboxEnrollKeySecretName))
         {
             secrets[IntoChatOsIntegrations.SandboxEnrollKeySecretName] = sandboxKey;
+        }
+
+        if (GetVariable(variables, IntoChatOsIntegrations.DevBoxAgentTokenEnvVarName) is { } devBoxToken
+            && !secrets.ContainsKey(IntoChatOsIntegrations.DevBoxAgentTokenSecretName))
+        {
+            secrets[IntoChatOsIntegrations.DevBoxAgentTokenSecretName] = devBoxToken;
         }
 
         return secrets;
@@ -343,7 +350,14 @@ public static class IntoChatOsStack
             normalizedSecrets,
             new CustomResourceOptions { DependsOn = { keyVault } });
 
-        var roleAssignments = new List<global::Pulumi.AzureNative.Authorization.RoleAssignment>
+        var sandboxSecrets = options.IncludeSandbox
+            ? BuildSandboxSecretReferences(vaultUri, normalizedSecrets, writtenSecrets, options.ExistingVaultSecretNames)
+            : [];
+        var devboxSecrets = options.IncludeDevBox
+            ? BuildDevBoxSecretReferences(vaultUri, normalizedSecrets, writtenSecrets, options.ExistingVaultSecretNames)
+            : [];
+
+        var roleAssignments = new List<RoleAssignment>
         {
             RoleAssignmentFactory.AssignKeyVaultSecretsUser(
                 "role-os-kv-secrets",
@@ -369,17 +383,22 @@ public static class IntoChatOsStack
                 naming.SubscriptionId));
         }
 
+        var sandboxRoleAssignments = new List<RoleAssignment>();
         if (sandboxIdentity is not null)
         {
-            roleAssignments.Add(RoleAssignmentFactory.AssignKeyVaultSecretsUser(
-                "role-sandbox-kv-secrets",
-                $"{naming.Stem}-sandbox-kv",
-                keyVault.Id,
-                sandboxIdentity.PrincipalId,
-                naming.SubscriptionId));
+            if (sandboxSecrets.Count > 0)
+            {
+                sandboxRoleAssignments.Add(RoleAssignmentFactory.AssignKeyVaultSecretsUser(
+                    "role-sandbox-kv-secrets",
+                    $"{naming.Stem}-sandbox-kv",
+                    keyVault.Id,
+                    sandboxIdentity.PrincipalId,
+                    naming.SubscriptionId));
+            }
+
             if (registry is not null)
             {
-                roleAssignments.Add(RoleAssignmentFactory.AssignAcrPull(
+                sandboxRoleAssignments.Add(RoleAssignmentFactory.AssignAcrPull(
                     "role-sandbox-acr-pull",
                     $"{naming.Stem}-sandbox-acr",
                     registry.Id,
@@ -388,14 +407,28 @@ public static class IntoChatOsStack
             }
         }
 
-        if (devboxIdentity is not null && registry is not null)
+        var devboxRoleAssignments = new List<RoleAssignment>();
+        if (devboxIdentity is not null)
         {
-            roleAssignments.Add(RoleAssignmentFactory.AssignAcrPull(
-                "role-devbox-acr-pull",
-                $"{naming.Stem}-devbox-acr",
-                registry.Id,
-                devboxIdentity.PrincipalId,
-                naming.SubscriptionId));
+            if (devboxSecrets.Count > 0)
+            {
+                devboxRoleAssignments.Add(RoleAssignmentFactory.AssignKeyVaultSecretsUser(
+                    "role-devbox-kv-secrets",
+                    $"{naming.Stem}-devbox-kv",
+                    keyVault.Id,
+                    devboxIdentity.PrincipalId,
+                    naming.SubscriptionId));
+            }
+
+            if (registry is not null)
+            {
+                devboxRoleAssignments.Add(RoleAssignmentFactory.AssignAcrPull(
+                    "role-devbox-acr-pull",
+                    $"{naming.Stem}-devbox-acr",
+                    registry.Id,
+                    devboxIdentity.PrincipalId,
+                    naming.SubscriptionId));
+            }
         }
 
         var acaEnv = ContainerAppsEnvironmentFactory.Create(
@@ -460,7 +493,12 @@ public static class IntoChatOsStack
         if (options.IncludeSandbox && sandboxIdentity is not null)
         {
             var sandboxImage = ResolveImage(options.SandboxImage, registryServer, "sandbox:latest");
-            var sandboxSecrets = BuildSandboxSecretReferences(vaultUri, normalizedSecrets, writtenSecrets, options.ExistingVaultSecretNames);
+            var sandboxOptions = new CustomResourceOptions();
+            foreach (var role in sandboxRoleAssignments)
+            {
+                sandboxOptions.DependsOn.Add(role);
+            }
+
             sandboxApp = ContainerAppFactory.Create(
                 resourceGroup.Name,
                 naming.Location,
@@ -488,26 +526,35 @@ public static class IntoChatOsStack
                     },
                     SecretReferences = sandboxSecrets,
                     Tags = tags,
-                });
+                },
+                sandboxOptions);
         }
 
         ContainerApp? devboxApp = null;
         if (options.IncludeDevBox && devboxIdentity is not null)
         {
-            var devboxImage = ResolveImage(options.DevBoxImage, registryServer, "devslot:latest");
+            var devboxImage = ResolveImage(options.DevBoxImage, registryServer, "devbox:latest");
             var devboxDefinition = ContainerAppFactory.CreateDevBoxDefinition(
                 naming,
                 devboxImage,
                 storageName: StorageAccountFactory.DefaultWorkspacesShareName,
                 mountPath: WorkspacesMountPath,
                 registryServer: registryServer,
+                secretReferences: devboxSecrets,
                 environmentVariables: new Dictionary<string, Input<string>>(StringComparer.Ordinal)
                 {
                     ["HOME"] = "/home/agent",
+                    ["INTOCHAT_DEVBOX_WORKSPACES_ROOT"] = WorkspacesMountPath,
                     ["IntoChatOS__Home"] = $"{WorkspacesMountPath}/intochat-home",
                     ["IntoChatOS__Platform__Parts__ConfiguredCustodyAcknowledged"] = "true",
                 },
                 tags: tags);
+
+            var devboxOptions = new CustomResourceOptions { DependsOn = { workspacesStorage } };
+            foreach (var role in devboxRoleAssignments)
+            {
+                devboxOptions.DependsOn.Add(role);
+            }
 
             devboxApp = ContainerAppFactory.Create(
                 resourceGroup.Name,
@@ -515,7 +562,7 @@ public static class IntoChatOsStack
                 acaEnv.Id,
                 devboxIdentity.Id,
                 devboxDefinition,
-                new CustomResourceOptions { DependsOn = { workspacesStorage } });
+                devboxOptions);
         }
 
         var costGuardrails = options.CostGuardrails is not null
@@ -639,6 +686,12 @@ public static class IntoChatOsStack
             env["IntoChatOS__Modules__sandbox__Options__Url"] = $"http://{naming.ContainerAppName("sandbox")}";
         }
 
+        if (options.IncludeDevBox)
+        {
+            env["INTOCHAT_DEVBOX_AGENT_URL"] = $"http://{naming.ContainerAppName("devbox")}";
+            env["INTOCHAT_DEVBOX_WORKSPACES_ROOT"] = WorkspacesMountPath;
+        }
+
         if (options.ExtraOsEnvironmentVariables is not null)
         {
             foreach (var (key, value) in options.ExtraOsEnvironmentVariables)
@@ -681,6 +734,16 @@ public static class IntoChatOsStack
                 Scope: TargetAppScope.AppOnly));
         }
 
+        if (options.IncludeDevBox
+            && HasVaultSecret(IntoChatOsIntegrations.DevBoxAgentTokenSecretName, normalizedSecrets, writtenSecrets, options.ExistingVaultSecretNames))
+        {
+            refs.Add(new ContainerSecretReference(
+                SecretName: IntoChatOsIntegrations.DevBoxAgentTokenSecretName,
+                EnvVarName: IntoChatOsIntegrations.OsDevBoxAgentTokenEnvVarName,
+                VaultSecretUri: KeyVaultSecretManager.BuildSecretUri(vaultUri, IntoChatOsIntegrations.DevBoxAgentTokenSecretName),
+                Scope: TargetAppScope.AppOnly));
+        }
+
         var integrationRefs = IntoChatOsIntegrations.BuildIntegrationSecretReferences(
             registry,
             options.EnabledIntegrations,
@@ -705,7 +768,26 @@ public static class IntoChatOsStack
                 SecretName: IntoChatOsIntegrations.SandboxEnrollKeySecretName,
                 EnvVarName: IntoChatOsIntegrations.SandboxEnrollKeyEnvVarName,
                 VaultSecretUri: KeyVaultSecretManager.BuildSecretUri(vaultUri, IntoChatOsIntegrations.SandboxEnrollKeySecretName),
-                Scope: TargetAppScope.AppOnly));
+                Scope: TargetAppScope.SandboxOnly));
+        }
+
+        return refs;
+    }
+
+    private static List<ContainerSecretReference> BuildDevBoxSecretReferences(
+        Output<string> vaultUri,
+        IReadOnlyDictionary<string, string?> normalizedSecrets,
+        IReadOnlyDictionary<string, global::Pulumi.AzureNative.KeyVault.Secret> writtenSecrets,
+        IReadOnlySet<string>? existingVaultSecrets)
+    {
+        var refs = new List<ContainerSecretReference>();
+        if (HasVaultSecret(IntoChatOsIntegrations.DevBoxAgentTokenSecretName, normalizedSecrets, writtenSecrets, existingVaultSecrets))
+        {
+            refs.Add(new ContainerSecretReference(
+                SecretName: IntoChatOsIntegrations.DevBoxAgentTokenSecretName,
+                EnvVarName: IntoChatOsIntegrations.DevBoxAgentTokenEnvVarName,
+                VaultSecretUri: KeyVaultSecretManager.BuildSecretUri(vaultUri, IntoChatOsIntegrations.DevBoxAgentTokenSecretName),
+                Scope: TargetAppScope.DevBoxOnly));
         }
 
         return refs;

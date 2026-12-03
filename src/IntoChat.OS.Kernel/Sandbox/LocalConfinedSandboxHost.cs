@@ -1,0 +1,642 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using DigitalBrain.Log;
+using IntoChat.OS.Host.Execution;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace IntoChat.OS.Kernel.Sandbox;
+
+/// <summary>
+/// Spawns and supervises a confined out-of-process <c>IntoChat.OS.Sandbox</c> Kestrel HTTP worker
+/// on a dynamic loopback port when <see cref="SandboxOptions.Url"/> is empty and local execution
+/// is enabled. Enforces sanitized environment (zero host secrets), OS process/memory confinement
+/// via <see cref="IConfinedProcessRunner"/>, per-session enroll keys, and temp-dir purge on dispose.
+/// </summary>
+internal sealed class LocalConfinedSandboxHost(
+    IOptions<SandboxOptions> options,
+    IServiceProvider services,
+    ILogger logger,
+    IConfinedProcessRunner? confinedProcessRunner = null) : IAsyncDisposable
+{
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(15);
+
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private LocalWorkerSession? _session;
+    private int _disposed;
+
+    internal ConfinementMode? ActiveConfinementMode => _session?.EffectiveMode;
+    internal string? ActiveTempDirectory => _session?.TempDirectory;
+    internal string? ActiveWorkingDirectory => _session?.WorkingDirectory;
+    internal string? ActiveWorkerUrl => _session?.WorkerUrl;
+
+    internal bool TryGetActiveEndpoint(out LocalSandboxEndpoint endpoint)
+    {
+        if (_session is { HasExited: false } active && !string.IsNullOrWhiteSpace(active.WorkerUrl))
+        {
+            endpoint = new LocalSandboxEndpoint(active.WorkerUrl, active.EnrollKey);
+            return true;
+        }
+
+        endpoint = default!;
+        return false;
+    }
+
+    internal async Task<LocalSandboxEndpoint> EnsureStartedAsync(
+        string? kernelCallbackUrl,
+        CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+
+        var current = _session;
+        if (current is not null && !current.HasExited)
+        {
+            return new LocalSandboxEndpoint(current.WorkerUrl, current.EnrollKey);
+        }
+
+        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (_session is not null && !_session.HasExited)
+            {
+                return new LocalSandboxEndpoint(_session.WorkerUrl, _session.EnrollKey);
+            }
+
+            if (_session is { } stale)
+            {
+                _session = null;
+                await stale.DisposeAsync().ConfigureAwait(false);
+            }
+
+            var assemblyPath = ResolveAssemblyPath(options.Value.UnitHostAssemblyPath);
+            var contractsDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var runner = ResolveConfinedProcessRunner();
+            var enrollKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+
+            var started = await LocalWorkerSession.StartAsync(
+                assemblyPath,
+                contractsDir,
+                enrollKey,
+                kernelCallbackUrl,
+                runner,
+                logger,
+                cancellationToken).ConfigureAwait(false);
+            _session = started;
+            return new LocalSandboxEndpoint(started.WorkerUrl, started.EnrollKey);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    internal IConfinedProcessRunner ResolveConfinedProcessRunner()
+    {
+        if (confinedProcessRunner is not null)
+        {
+            return confinedProcessRunner;
+        }
+
+        if (services.GetService<IConfinedProcessRunner>() is { } registered)
+        {
+            return registered;
+        }
+
+        return ConfinedProcessRunners.ForCurrentPlatform(services.GetService<ILoggerFactory>());
+    }
+
+    internal static ConfinementSpec BuildConfinementSpec(
+        LocalSandboxLaunchCommand command,
+        string assemblyPath,
+        string contractsDirectory,
+        string sessionWorkingDirectory,
+        string enrollKey,
+        string? kernelCallbackUrl = null,
+        string? sandboxId = null)
+        => LocalWorkerSession.BuildConfinementSpec(
+            command,
+            assemblyPath,
+            contractsDirectory,
+            sessionWorkingDirectory,
+            enrollKey,
+            kernelCallbackUrl,
+            sandboxId);
+
+    /// <summary>
+    /// Resolves the command line for launching <c>IntoChat.OS.Sandbox</c> on a dynamic loopback HTTP port.
+    /// Prefers the bundled native apphost when present; falls back to <c>dotnet exec &lt;dll&gt;</c> otherwise.
+    /// </summary>
+    internal static LocalSandboxLaunchCommand ResolveLaunchCommand(
+        string assemblyPath,
+        string contractsDirectory,
+        bool? isWindows = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
+        var windows = isWindows ?? OperatingSystem.IsWindows();
+        var arguments = new List<string>(6);
+        string fileName;
+
+        if (TryResolveApphostExecutable(assemblyPath, windows, out var apphostPath))
+        {
+            fileName = apphostPath;
+        }
+        else
+        {
+            fileName = ResolveDotNetExecutable();
+            arguments.Add("exec");
+            arguments.Add(assemblyPath);
+        }
+
+        arguments.Add("--urls");
+        arguments.Add("http://127.0.0.1:0");
+        if (!string.IsNullOrWhiteSpace(contractsDirectory))
+        {
+            arguments.Add("--contracts-dir");
+            arguments.Add(contractsDirectory);
+        }
+
+        return new LocalSandboxLaunchCommand(fileName, [.. arguments]);
+    }
+
+    internal static string ResolveAssemblyPath(string? configuredPath)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredPath))
+        {
+            if (File.Exists(configuredPath))
+            {
+                return Path.GetFullPath(configuredPath);
+            }
+
+            throw new FileNotFoundException($"Configured UnitHostAssemblyPath '{configuredPath}' was not found.", configuredPath);
+        }
+
+        var baseDir = AppContext.BaseDirectory;
+        var nativeBinaryName = OperatingSystem.IsWindows() ? "IntoChat.OS.Sandbox.exe" : "IntoChat.OS.Sandbox";
+        string[] nativeCandidates =
+        [
+            Path.Combine(baseDir, nativeBinaryName),
+            Path.Combine(baseDir, "unithost", nativeBinaryName),
+            Path.Combine(baseDir, "..", "unithost", nativeBinaryName),
+            Path.Combine(baseDir, "sandbox", nativeBinaryName),
+            Path.Combine(baseDir, "..", "sandbox", nativeBinaryName),
+        ];
+        foreach (var native in nativeCandidates)
+        {
+            if (File.Exists(native))
+            {
+                return Path.GetFullPath(native);
+            }
+        }
+
+        string[] relativeCandidates =
+        [
+            Path.Combine(baseDir, "IntoChat.OS.Sandbox.dll"),
+            Path.Combine(baseDir, "unithost", "IntoChat.OS.Sandbox.dll"),
+            Path.Combine(baseDir, "..", "unithost", "IntoChat.OS.Sandbox.dll"),
+            Path.Combine(baseDir, "sandbox", "IntoChat.OS.Sandbox.dll"),
+            Path.Combine(baseDir, "..", "sandbox", "IntoChat.OS.Sandbox.dll"),
+        ];
+        foreach (var rel in relativeCandidates)
+        {
+            if (HasValidRuntimeConfig(rel))
+            {
+                return Path.GetFullPath(rel);
+            }
+        }
+
+        var current = new DirectoryInfo(baseDir);
+        for (var depth = 0; depth < 8 && current is not null; depth++, current = current.Parent)
+        {
+            string[] candidates =
+            [
+                Path.Combine(current.FullName, "artifacts", "bin", "IntoChat.OS.Sandbox", "release", "IntoChat.OS.Sandbox.dll"),
+                Path.Combine(current.FullName, "artifacts", "bin", "IntoChat.OS.Sandbox", "debug", "IntoChat.OS.Sandbox.dll"),
+                Path.Combine(current.FullName, "src", "IntoChat.OS.Sandbox", "bin", "Release", "net11.0", "IntoChat.OS.Sandbox.dll"),
+                Path.Combine(current.FullName, "src", "IntoChat.OS.Sandbox", "bin", "Debug", "net11.0", "IntoChat.OS.Sandbox.dll"),
+            ];
+
+            foreach (var candidate in candidates)
+            {
+                if (HasValidRuntimeConfig(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        throw new FileNotFoundException(
+            $"Could not locate IntoChat.OS.Sandbox.dll with a valid .runtimeconfig.json starting from '{baseDir}'.");
+    }
+
+    internal static string NewOperationId() => Guid.NewGuid().ToString("N");
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        await _lock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_session is { } session)
+            {
+                _session = null;
+                await session.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _lock.Release();
+            _lock.Dispose();
+        }
+    }
+
+    private static bool HasValidRuntimeConfig(string dllPath)
+        => File.Exists(dllPath) && File.Exists(Path.ChangeExtension(dllPath, ".runtimeconfig.json"));
+
+    private static bool TryResolveApphostExecutable(string assemblyOrExecutablePath, bool isWindows, out string executablePath)
+    {
+        var extension = Path.GetExtension(assemblyOrExecutablePath);
+        if (!string.Equals(extension, ".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            if (File.Exists(assemblyOrExecutablePath))
+            {
+                executablePath = Path.GetFullPath(assemblyOrExecutablePath);
+                return true;
+            }
+
+            executablePath = string.Empty;
+            return false;
+        }
+
+        var directory = Path.GetDirectoryName(assemblyOrExecutablePath);
+        var baseName = Path.GetFileNameWithoutExtension(assemblyOrExecutablePath);
+        if (!string.IsNullOrWhiteSpace(directory) && !string.IsNullOrWhiteSpace(baseName))
+        {
+            var candidate = Path.Combine(directory, isWindows ? baseName + ".exe" : baseName);
+            if (File.Exists(candidate))
+            {
+                executablePath = Path.GetFullPath(candidate);
+                return true;
+            }
+        }
+
+        executablePath = string.Empty;
+        return false;
+    }
+
+    private static string ResolveDotNetExecutable()
+    {
+        var processPath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(processPath)
+            && string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return processPath;
+        }
+
+        var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+        if (!string.IsNullOrWhiteSpace(dotnetRoot))
+        {
+            var candidate = Path.Combine(dotnetRoot, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return "dotnet";
+    }
+
+    private sealed class LocalWorkerSession : IAsyncDisposable
+    {
+        private readonly ConfinedProcessSession _session;
+        private readonly string _workingDirectory;
+        private readonly ILogger _logger;
+        private readonly TaskCompletionSource<string> _listeningTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ConcurrentQueue<string> _recentOutput = new();
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _stdoutTask;
+        private readonly Task _stderrTask;
+        private int _disposed;
+
+        private LocalWorkerSession(
+            ConfinedProcessSession session,
+            string workingDirectory,
+            string enrollKey,
+            ILogger logger)
+        {
+            _session = session;
+            _workingDirectory = workingDirectory;
+            EnrollKey = enrollKey;
+            _logger = logger;
+            _stdoutTask = Task.Run(() => ReadStreamLoopAsync(_session.StandardOutput, isStdout: true, _cts.Token));
+            _stderrTask = Task.Run(() => ReadStreamLoopAsync(_session.StandardError, isStdout: false, _cts.Token));
+        }
+
+        public string EnrollKey { get; }
+        public string WorkerUrl { get; private set; } = string.Empty;
+        public ConfinementMode EffectiveMode => _session.EffectiveMode;
+        public string TempDirectory => _session.TempDirectory;
+        public string WorkingDirectory => _workingDirectory;
+        public bool HasExited => _session.HasExited;
+
+        internal static ConfinementSpec BuildConfinementSpec(
+            LocalSandboxLaunchCommand command,
+            string assemblyPath,
+            string contractsDirectory,
+            string sessionWorkingDirectory,
+            string enrollKey,
+            string? kernelCallbackUrl = null,
+            string? sandboxId = null)
+        {
+            ArgumentNullException.ThrowIfNull(command);
+            ArgumentException.ThrowIfNullOrWhiteSpace(assemblyPath);
+            ArgumentException.ThrowIfNullOrWhiteSpace(sessionWorkingDirectory);
+            ArgumentException.ThrowIfNullOrWhiteSpace(enrollKey);
+
+            var readOnlyPaths = new List<string>();
+            var assemblyDir = Path.GetDirectoryName(Path.GetFullPath(assemblyPath));
+            if (!string.IsNullOrWhiteSpace(assemblyDir) && Directory.Exists(assemblyDir))
+            {
+                readOnlyPaths.Add(assemblyDir);
+            }
+
+            var cleanEnvironment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["SPIKE_WINDOWS"] = "0",
+                ["ASPNETCORE_URLS"] = "http://127.0.0.1:0",
+                ["SANDBOX_ENROLL_KEY"] = enrollKey,
+            };
+
+            if (!string.IsNullOrWhiteSpace(contractsDirectory))
+            {
+                var fullContractsDir = Path.GetFullPath(contractsDirectory);
+                if (Directory.Exists(fullContractsDir))
+                {
+                    cleanEnvironment["SANDBOX_CONTRACTS_DIR"] = fullContractsDir;
+                    if (!readOnlyPaths.Contains(fullContractsDir, StringComparer.OrdinalIgnoreCase))
+                    {
+                        readOnlyPaths.Add(fullContractsDir);
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(kernelCallbackUrl))
+            {
+                cleanEnvironment["SANDBOX_KERNEL_URL"] = kernelCallbackUrl;
+            }
+
+            var dotnetRoot = Environment.GetEnvironmentVariable("DOTNET_ROOT");
+            if (!string.IsNullOrWhiteSpace(dotnetRoot) && Directory.Exists(dotnetRoot))
+            {
+                var fullDotnetRoot = Path.GetFullPath(dotnetRoot);
+                cleanEnvironment["DOTNET_ROOT"] = fullDotnetRoot;
+                if (!readOnlyPaths.Contains(fullDotnetRoot, StringComparer.OrdinalIgnoreCase))
+                {
+                    readOnlyPaths.Add(fullDotnetRoot);
+                }
+            }
+
+            return new ConfinementSpec(
+                SandboxId: string.IsNullOrWhiteSpace(sandboxId)
+                    ? "sandbox-" + Guid.NewGuid().ToString("N")[..12]
+                    : sandboxId,
+                ExecutablePath: command.FileName,
+                Arguments: command.Arguments,
+                WorkingDirectory: sessionWorkingDirectory,
+                ReadOnlyPaths: readOnlyPaths,
+                ReadWritePaths: [],
+                CleanEnvironment: cleanEnvironment,
+                // Loopback HTTP Kestrel worker requires loopback sockets (JobObject on Windows, non-unshare-net on POSIX).
+                Network: NetworkPolicy.PublicInternetOnly,
+                MaxMemoryBytes: 1024L * 1024 * 1024,
+                MaxProcesses: 16,
+                PreferAppContainer: false,
+                UseLessPrivilegedAppContainer: false);
+        }
+
+        public static async Task<LocalWorkerSession> StartAsync(
+            string assemblyPath,
+            string contractsDirectory,
+            string enrollKey,
+            string? kernelCallbackUrl,
+            IConfinedProcessRunner runner,
+            ILogger logger,
+            CancellationToken cancellationToken)
+        {
+            var sandboxId = "sandbox-" + Guid.NewGuid().ToString("N")[..12];
+            var sessionWorkingDirectory = Path.Combine(Path.GetTempPath(), "intochat-sandbox", sandboxId);
+            Directory.CreateDirectory(sessionWorkingDirectory);
+
+            LocalWorkerSession? worker = null;
+            try
+            {
+                var launchCommand = ResolveLaunchCommand(assemblyPath, contractsDirectory);
+                var spec = BuildConfinementSpec(
+                    launchCommand,
+                    assemblyPath,
+                    contractsDirectory,
+                    sessionWorkingDirectory,
+                    enrollKey,
+                    kernelCallbackUrl,
+                    sandboxId);
+
+                var processSession = runner.StartSession(spec);
+                logger.LogInformation(
+                    "Started confined local IntoChat.OS.Sandbox worker (PID={ProcessId}, Mode={ConfinementMode}, SandboxId={SandboxId}).",
+                    processSession.ProcessId,
+                    processSession.EffectiveMode,
+                    sandboxId);
+
+                worker = new LocalWorkerSession(processSession, sessionWorkingDirectory, enrollKey, logger);
+
+                using var startupCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                startupCts.CancelAfter(StartupTimeout);
+                worker.WorkerUrl = await worker._listeningTcs.Task.WaitAsync(startupCts.Token).ConfigureAwait(false);
+                return worker;
+            }
+            catch
+            {
+                if (worker is not null)
+                {
+                    await worker.DisposeAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    TryDeleteWorkingDirectory(sessionWorkingDirectory, logger);
+                }
+
+                throw;
+            }
+        }
+
+        private async Task ReadStreamLoopAsync(StreamReader reader, bool isStdout, CancellationToken cancellationToken)
+        {
+            try
+            {
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                    if (line is null)
+                    {
+                        break;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(line))
+                    {
+                        continue;
+                    }
+
+                    RecordLine(line);
+
+                    if (isStdout && TryExtractListeningUrl(line, out var listeningUrl))
+                    {
+                        _listeningTcs.TrySetResult(listeningUrl);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch (Exception error)
+            {
+                _logger.LogDebug(error, "Local sandbox worker output reader stopped.");
+            }
+            finally
+            {
+                if (isStdout && !_listeningTcs.Task.IsCompleted)
+                {
+                    var tail = string.Join(" | ", _recentOutput);
+                    var message = string.IsNullOrWhiteSpace(tail)
+                        ? $"Local IntoChat.OS.Sandbox worker exited before listening (mode={_session.EffectiveMode}, exitCode={_session.ExitCode})."
+                        : $"Local IntoChat.OS.Sandbox worker exited before listening (mode={_session.EffectiveMode}, exitCode={_session.ExitCode}): {tail}";
+                    _listeningTcs.TrySetException(new InvalidOperationException(message));
+                }
+            }
+        }
+
+        private void RecordLine(string line)
+        {
+            _recentOutput.Enqueue(line);
+            while (_recentOutput.Count > 12)
+            {
+                _recentOutput.TryDequeue(out _);
+            }
+
+            _logger.LogDebug("[LocalSandbox] {Line}", line);
+        }
+
+        private static bool TryExtractListeningUrl(string line, out string url)
+        {
+            const string marker = "SANDBOX_LISTENING=";
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith(marker, StringComparison.Ordinal))
+            {
+                var candidate = trimmed[marker.Length..].Trim().TrimEnd('/');
+                if (Uri.TryCreate(candidate, UriKind.Absolute, out _))
+                {
+                    url = NormalizeLoopback(candidate);
+                    return true;
+                }
+            }
+
+            const string kestrelPrefix = "Now listening on: ";
+            var kestrelIdx = trimmed.IndexOf(kestrelPrefix, StringComparison.OrdinalIgnoreCase);
+            if (kestrelIdx >= 0)
+            {
+                var candidate = trimmed[(kestrelIdx + kestrelPrefix.Length)..].Trim().TrimEnd('/');
+                if (Uri.TryCreate(candidate, UriKind.Absolute, out _))
+                {
+                    url = NormalizeLoopback(candidate);
+                    return true;
+                }
+            }
+
+            url = string.Empty;
+            return false;
+        }
+
+        private static string NormalizeLoopback(string rawUrl)
+            => rawUrl
+                .Replace("://0.0.0.0:", "://127.0.0.1:", StringComparison.Ordinal)
+                .Replace("://[::]:", "://127.0.0.1:", StringComparison.Ordinal)
+                .Replace("://+:", "://127.0.0.1:", StringComparison.Ordinal)
+                .Replace("://*:", "://127.0.0.1:", StringComparison.Ordinal);
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            _listeningTcs.TrySetCanceled();
+            await _cts.CancelAsync().ConfigureAwait(false);
+
+            if (!HasExited)
+            {
+                try
+                {
+                    _session.Kill();
+                }
+                catch (Exception killError)
+                {
+                    _logger.LogDebug(killError, "Kill during local sandbox worker shutdown.");
+                }
+            }
+
+            try
+            {
+                await Task.WhenAll(_stdoutTask, _stderrTask).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                _logger.LogDebug(error, "Waiting on local sandbox worker stream readers during dispose.");
+            }
+
+            await _session.DisposeAsync().ConfigureAwait(false);
+            TryDeleteWorkingDirectory(_workingDirectory, _logger);
+            _cts.Dispose();
+        }
+
+        private static void TryDeleteWorkingDirectory(string directory, ILogger logger)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                return;
+            }
+
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (!Directory.Exists(directory))
+                    {
+                        return;
+                    }
+
+                    Directory.Delete(directory, recursive: true);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    if (attempt == 4)
+                    {
+                        logger.LogWarning(ex, "Could not recursively delete local sandbox working directory {WorkingDirectory}.", directory);
+                        return;
+                    }
+
+                    Thread.Sleep(25 * (attempt + 1));
+                }
+            }
+        }
+    }
+}
+
+internal sealed record LocalSandboxEndpoint(string WorkerUrl, string EnrollKey);
+
+internal sealed record LocalSandboxLaunchCommand(string FileName, string[] Arguments);

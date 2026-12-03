@@ -117,7 +117,7 @@ public sealed record AppManifest(
     string? Icon = null,
     AppToolbarEntry[]? Toolbar = null,
     AppRequirements? Requires = null,
-    // A headless app has no program: its build deploys a synapse unit through ISynapseStudio.
+    // A headless app has no program: its build deploys a headless behavior unit.
     bool Headless = false,
     // The width of the side panel when the app presents one beside its main view; the shell's default (236) when null.
     double? SideWidth = null,

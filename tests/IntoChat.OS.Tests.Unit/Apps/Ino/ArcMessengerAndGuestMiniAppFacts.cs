@@ -389,7 +389,7 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
             .RegisterCatalog()
             .Register<WorkspacePrivacySettings>()
             .Register<AppsSettings>()
-            .Register(typeof(IntoChat.OS.Modules.Identity.Grants.GrantRules).Assembly);
+            .Register(typeof(IntoChat.OS.Modules.Identity.IdentityModule).Assembly);
         os.SeedStoredState(
             FriendsDefaults.Id("local"),
             """{"pending":[],"refused":0,"friends":[{"account":"grace","brain":"grace-brain","name":"Grace Hopper","since":"2026-01-01T00:00:00+00:00"}]}""");
@@ -407,13 +407,15 @@ public sealed class ArcMessengerAndGuestMiniAppFacts
         var afterLookup = (await settings.Screen.ReadChild("workspace"))!.View.GetRawText();
         Assert.Contains("@grace", afterLookup, StringComparison.Ordinal);
 
-        // Grant and revoke connection permission
+        // Grant and revoke connection permission via real IOffers (no fake settings string)
+        var ct = TestContext.Current.CancellationToken;
+        var offers = os.Get<IOffers>(new NeuronId(new BrainId("local"), "component.offers", IOffers.DefaultKey));
         await settings.Request("set-friend-permission", new SettingsSetFriendPermission("grace", "rooms.edit", Allowed: true));
+        Assert.Contains(await offers.List(ct), o => o.To == "grace" && o.Resource.Type == IConversation.Type && o.Role == DigitalBrain.Components.Role.Editor);
         var storedGranted = await os.Get<IUserSettings>(new NeuronId(new BrainId("local"), "os.settings", "settings")).Read();
-        Assert.Contains(storedGranted.Variables ?? [], v => v.Key == SettingsApp.FriendGrantsVariable && v.Value.Contains("grace:rooms.edit", StringComparison.Ordinal));
+        Assert.DoesNotContain(storedGranted.Variables ?? [], v => v.Key == SettingsApp.FriendGrantsVariable);
         await settings.Request("set-friend-permission", new SettingsSetFriendPermission("grace", "rooms.edit", Allowed: false));
-        var storedRevoked = await os.Get<IUserSettings>(new NeuronId(new BrainId("local"), "os.settings", "settings")).Read();
-        Assert.DoesNotContain(storedRevoked.Variables ?? [], v => v.Key == SettingsApp.FriendGrantsVariable && v.Value.Contains("grace:rooms.edit", StringComparison.Ordinal));
+        Assert.DoesNotContain(await offers.List(ct), o => o.To == "grace" && o.Resource.Type == IConversation.Type);
 
         // Unfriend removes from roster
         await settings.Request("unfriend", new SettingsUnfriend("grace"));

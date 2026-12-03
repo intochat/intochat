@@ -1153,7 +1153,6 @@ public sealed class HouseRules22Facts
             // The one IChatClient over a conversation; the kernel's DevUI builds it per turn (PerTurn), voice builds it in the module.
             "IntoChat.OS.Modules.AI.Conversations.ConversationChatClient",
             "IntoChat.OS.Modules.Microsoft.Azure.ArmAzure",
-            "IntoChat.Aspire.CandidateEnvironment",
             "IntoChat.OS.Modules.Apps.OperationReceipt",
             "IntoChat.OS.Modules.Apps.Approvals.ApprovalsNeuron",
             "IntoChat.OS.Modules.Apps.AppState",
@@ -1166,15 +1165,7 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Apps.CompiledAppsRegistration",
             "IntoChat.OS.Modules.Apps.FeatureCatalog",
             "IntoChat.OS.Modules.Apps.FeatureLoader",
-            "IntoChat.OS.Modules.Apps.Features.Module",
             "IntoChat.OS.Modules.Apps.ShippedInstall",
-            "IntoChat.OS.Modules.Apps.Flows.AgentInner",
-            "IntoChat.OS.Modules.Apps.Flows.AgentFlow`1",
-            "IntoChat.OS.Modules.Apps.Flows.BuildFlow",
-            "IntoChat.OS.Modules.Apps.Flows.PlanRelation",
-            "IntoChat.OS.Modules.Apps.Flows.PlanSubtask",
-            "IntoChat.OS.Modules.Apps.Flows.PlanInner",
-            "IntoChat.OS.Modules.Apps.Flows.PlanFlow",
             "IntoChat.OS.Modules.Apps.ArtCraftEngineRunner",
             "IntoChat.OS.Modules.Apps.AppInstaller",
             "IntoChat.OS.Modules.Apps.MarketplaceView",
@@ -1188,7 +1179,6 @@ public sealed class HouseRules22Facts
             "IntoChat.OS.Modules.Microsoft.Playwright.UiNeuronPlaywrightExtensions",
             "IntoChat.OS.Modules.Microsoft.Playwright.UiGeometryBox",
             "IntoChat.OS.Modules.Tools.ToolCapabilitySource",
-            "IntoChat.OS.Modules.Flutter.Settings.Choice",
             // Former component public types folded into IntoChat.OS.Modules.Plugins
             "IntoChat.Muncly.Screens.MunclyApp",
             "IntoChat.Muncly.Screens.MunclyAppState",
@@ -1197,6 +1187,16 @@ public sealed class HouseRules22Facts
             "IntoChat.Treg.SkillImport",
             "IntoChat.Treg.TregPreset",
         };
+
+        var compiledModulePublicTypes = ProductionArchitecture.Types
+            .Where(t => t.FullName is not null)
+            .Select(t => t.FullName!)
+            .ToHashSet(StringComparer.Ordinal);
+        var staleClosedAllowlist = closedAllowlist
+            .Where(name => !compiledModulePublicTypes.Contains(name))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(staleClosedAllowlist.Length == 0, "Stale deleted types in HouseRule16 closedAllowlist:\n" + string.Join('\n', staleClosedAllowlist));
 
         var contractsDeclaredNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var src in ProductionSources.Value)
@@ -1437,13 +1437,8 @@ public sealed class HouseRules22Facts
             "IConnectionHosts",
             "IHttpConnection",
             "IIntoChatOSModuleHosting",
-            "IRevisioned",
             "IBrain",
-            "ISandboxBrain",
             "IFolder",
-            "IAi",
-            "ITableHandle",
-            "ITables",
             "IBrainNotifications",
             "IIntoChatOSBrains",
             "ICreationHandler",
@@ -1458,12 +1453,8 @@ public sealed class HouseRules22Facts
             "ISecretRedactor",
             "ISecretValueSource",
             "IIntegration",
-            "ICallFilterStage",
-            "IBrainOwnershipCounters",
             "IBrainBirths",
             "IHandleDirectory",
-            "IEdgeGrantsCache",
-            "IGrantsNeuron",
             // Module-internal external SDK / OS / hardware / Orleans grain facets
             "IVolumeSource",
             "IItemIdCodec",
@@ -1489,30 +1480,24 @@ public sealed class HouseRules22Facts
             "IWebhookReceiver",
             "IProblemReports",
             "IWebBrowserConnector",
-            "ISandboxSignalRouter",
             "IGmailApi",
             "IGmailInbound",
             "IGmailPushAuthenticator",
             "ISolutionLoader",
             "ISearchAdapter",
-            "ICreatorModel",
             "IClickHouseProvider",
             "ILlmProviderFactory",
             "ILocalProcessProbe",
             "IHardwareProbe",
-            "IModelTurnRunner",
             "IToolRouter",
             "IMemoryEmbedder",
             "ITypeTable",
             "IConditionallyAvailable",
             "IAiCredentials",
-            "IConversationDriver",
-            "ITurnSink",
             "IAppRestore",
             "IPostgresProvider",
             "IConnectionPostgresProviderFactory",
             "IClickHouseSourceFactory",
-            "ICandidateVerifier",
             "ITablePlacements",
             "ITablesSlot",
             "ITableIndex",
@@ -1522,10 +1507,7 @@ public sealed class HouseRules22Facts
             "IPostgresTableHost",
             "IConnectionTableStores",
             "IPostgresSourceRegistry",
-            "IDeploymentDriver",
-            "IClusterHost",
             "IProcessRunner",
-            "ICandidateRuntime",
             "IAspireRuntimeBridge",
             "IGrantPolicySource",
             "IPrincipalCredential",
@@ -1540,6 +1522,16 @@ public sealed class HouseRules22Facts
             "INavigatedTo",
             "INavigatedFrom",
         };
+
+        var compiledInterfaces = ProductionArchitecture.Types
+            .Where(t => t.IsInterface)
+            .Select(t => t.Name.IndexOf('`', StringComparison.Ordinal) is var tick and >= 0 ? t.Name[..tick] : t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var staleJustifiedInterfaces = justifiedNonContractInterfaces
+            .Where(name => !compiledInterfaces.Contains(name))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.True(staleJustifiedInterfaces.Length == 0, "Stale deleted interfaces in HouseRule20 justifiedNonContractInterfaces:\n" + string.Join('\n', staleJustifiedInterfaces));
 
         var unexpected = new List<string>();
         foreach (var src in ProductionSources.Value)

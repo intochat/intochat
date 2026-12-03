@@ -26,7 +26,7 @@ public sealed class StampedCallerAuthorityFacts
     // One row per former caller kind, as its Actor. An app keyed "platform" was the platform kind; it is now just an app.
     [Theory]
     [InlineData(Former.User, true, null)]
-    [InlineData(Former.Agent, false, CallDenial.MissingGrant)]
+    [InlineData(Former.Agent, true, null)]
     [InlineData(Former.App, false, CallDenial.MissingGrant)]
     [InlineData(Former.AppNamedPlatform, false, CallDenial.MissingGrant)]
     [InlineData(Former.Scheduler, true, null)]
@@ -50,7 +50,7 @@ public sealed class StampedCallerAuthorityFacts
         var member = new Member { PrincipalId = "alice", AccountId = "alice", BrainId = Brain, Role = MemberRole.Owner, DisplayName = "Alice" };
         var request = new CallRequest { TargetNeuron = $"mail/{Brain}/inbox", Operation = "Read" };
 
-        var decision = GrantRules.Evaluate(caller, request, member, [], PrincipalSet.For(caller), connectionBound: false);
+        var decision = CapabilityGrantPolicy.Evaluate(caller, request, member, []);
 
         Assert.NotNull(decision);
         Assert.Equal(allowed, decision.Allowed);
@@ -64,8 +64,7 @@ public sealed class StampedCallerAuthorityFacts
         var caller = os.Edge.Person("mallory", "mallory", new BrainId(Brain));
         var member = new Member { PrincipalId = "alice", AccountId = "alice", BrainId = Brain, Role = MemberRole.Owner, DisplayName = "Alice" };
 
-        var decision = GrantRules.Evaluate(caller, new CallRequest { TargetNeuron = $"mail/{Brain}/inbox", Operation = "Read" }, member, [],
-            PrincipalSet.For(caller), connectionBound: false);
+        var decision = CapabilityGrantPolicy.Evaluate(caller, new CallRequest { TargetNeuron = $"mail/{Brain}/inbox", Operation = "Read" }, member, []);
 
         Assert.Equal(CallDenial.OutsideWorkspace, decision?.Denial);
     }
@@ -73,8 +72,7 @@ public sealed class StampedCallerAuthorityFacts
     private static readonly DigitalBrain.Identity.Local.Custody.IMasterKeyCustody TestCustody =
         new DigitalBrain.Identity.Local.Custody.ConfiguredMasterKeyCustody(System.Text.Encoding.UTF8.GetBytes("test-master-key-stamped-caller"));
 
-    // Review Focus 3: an app reaching the vault through the app proxy acts for its person, and only that person's secret
-    // gets past the owner check (here to the unhosted vault, which answers NotFound); another person's is Denied.
+    // Zero-token auth: an app caller reaching the vault port is always Denied, even for its own person's secret.
     [Fact]
     public async Task AppProxyCallerResolvesOnlyItsPersonsSecret()
     {
@@ -85,7 +83,7 @@ public sealed class StampedCallerAuthorityFacts
         var own = await port.Resolve(SecretReferences.For("alice", "token", "token", isSet: true), CancellationToken.None);
         var other = await port.Resolve(SecretReferences.For("bob", "token", "token", isSet: true), CancellationToken.None);
 
-        Assert.Equal(SecretVaultStatus.NotFound, own.Status);
+        Assert.Equal(SecretVaultStatus.Denied, own.Status);
         Assert.Equal(SecretVaultStatus.Denied, other.Status);
     }
 

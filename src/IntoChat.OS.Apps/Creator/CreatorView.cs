@@ -39,7 +39,7 @@ public static class CreatorView
         Approval[] approvals,
         Inspection inspection,
         IReadOnlyList<TraceHop>? timelineHops = null,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
+        CreatorSynapseDefinition[]? synapses = null,
         string transition = "",
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
         Children? children = null)
@@ -51,7 +51,7 @@ public static class CreatorView
         Approval[] approvals,
         Inspection inspection,
         IReadOnlyList<TraceHop> timelineHops,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
+        CreatorSynapseDefinition[]? synapses = null,
         string transition = "",
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null,
         Children? children = null)
@@ -197,7 +197,7 @@ public static class CreatorView
         CreatorWorkspaceState state,
         BrainTopology topology,
         Approval[] approvals,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseDefinition[]? synapses = null,
+        CreatorSynapseDefinition[]? synapses = null,
         DigitalBrain.Units.DeployedSource[]? deployedUnits = null)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -387,35 +387,19 @@ public static class CreatorView
             foreach (var synapse in synapses.OrderBy(static s => s.Name, StringComparer.Ordinal).Take(8))
             {
                 var synTarget = $"{Selection.SynapsePrefix}{synapse.Id}";
-                if (synapse.Form == IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Workflow)
-                {
-                    children.Add(HStack(Space.Xs)[
-                        Button($"Run {synapse.Name}", Icons.Play)
-                            .Key($"synapse:{synapse.Id}")
-                            .Small()
-                            .Sends(new CreatorStartWorkflow(synapse.Name)),
-                        GhostButton("3D", "git-branch")
-                            .Key($"inspect:{synapse.Id}")
-                            .Small()
-                            .Sends(new CreatorSelect(synTarget))
-                    ]);
-                }
-                else
-                {
-                    var isSelectedSynapse = state.Selected is { Kind: Selection.Node } sel
-                        && (string.Equals(sel.Id, synTarget, StringComparison.Ordinal)
-                            || string.Equals(BrainGraph.AliasOf(sel.Id), synapse.Name, StringComparison.Ordinal));
-                    var badge = synapse.LastRun
-                        ?? (synapse.Runs > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{synapse.Runs}x") : null);
-                    children.Add(NavItem(
-                        key: $"synapse:{synapse.Id}",
-                        label: $"{synapse.Name} · {synapse.Form}",
-                        icon: IconForSynapseForm(synapse.Form),
-                        action: synTarget,
-                        selected: isSelectedSynapse,
-                        badge: badge,
-                        command: Sends(new CreatorSelect(synTarget))));
-                }
+                var isSelectedSynapse = state.Selected is { Kind: Selection.Node } sel
+                    && (string.Equals(sel.Id, synTarget, StringComparison.Ordinal)
+                        || string.Equals(BrainGraph.AliasOf(sel.Id), synapse.Name, StringComparison.Ordinal));
+                var badge = synapse.LastRun
+                    ?? (synapse.Runs > 0 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{synapse.Runs}x") : null);
+                children.Add(NavItem(
+                    key: $"synapse:{synapse.Id}",
+                    label: $"{synapse.Name} · {synapse.Form}",
+                    icon: IconForSynapseForm(synapse.Form),
+                    action: synTarget,
+                    selected: isSelectedSynapse,
+                    badge: badge,
+                    command: Sends(new CreatorSelect(synTarget))));
             }
         }
 
@@ -482,12 +466,12 @@ public static class CreatorView
         return graph;
     }
 
-    private static string IconForSynapseForm(IntoChat.OS.Modules.Apps.Synapses.SynapseForm form) => form switch
+    private static string IconForSynapseForm(CreatorSynapseForm form) => form switch
     {
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.App => Icons.LayoutGrid,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Flow => "workflow",
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Workflow => Icons.Play,
-        IntoChat.OS.Modules.Apps.Synapses.SynapseForm.Agent => Icons.Sparkles,
+        CreatorSynapseForm.App => Icons.LayoutGrid,
+        CreatorSynapseForm.Flow => "workflow",
+        CreatorSynapseForm.Workflow => Icons.Play,
+        CreatorSynapseForm.Agent => Icons.Sparkles,
         _ => "cpu",
     };
 

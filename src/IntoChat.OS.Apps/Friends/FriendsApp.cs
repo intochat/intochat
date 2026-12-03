@@ -103,6 +103,8 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
         await RefreshCoreAsync(State);
     }
 
+    public new FriendsAppState State => base.State;
+
     [On] public Task OnFriendAdded(FriendAdded _) => RefreshCoreAsync(State);
     [On] public Task OnFriendRemoved(FriendRemoved _) => RefreshCoreAsync(State);
     [On] public Task OnFriendRequestReceived(FriendRequestReceived _) => RefreshCoreAsync(State);
@@ -478,9 +480,7 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
                 $"Shared Experience: {payload.Title} (v{payload.Version})",
                 payload);
 
-            var conversation = threadId is { } tid && tid.Brain != Id.Brain
-                ? Brain.Get<IConversation>(tid)
-                : Brain.Get<IConversation>(threadId is { } localTid ? localTid.Key : IConversation.KeyOf(ConversationId.Parse(entryId)));
+            var conversation = ResolveConversation(entryId, threadId);
             await conversation.PostUserMessage(messageText);
 
             var openUri = AppSignals.OpenApp("ino", new InoNavArgs(ConversationId: entryId)).Arg;
@@ -538,6 +538,47 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
         return null;
     }
 
+    private IConversation ResolveConversation(string entryId, NeuronId? threadId)
+        => threadId is { } tid && tid.Brain != Id.Brain
+            ? Brain.Get<IConversation>(tid)
+            : Brain.Get<IConversation>(threadId is { } localTid ? localTid.Key : IConversation.KeyOf(ConversationId.Parse(entryId)));
+
+    private async Task<ThreadEntry?> FindDirectMessageEntryAsync(ThreadEntry[] entries, Friend friend)
+    {
+        foreach (var entry in entries)
+        {
+            if (entry.Kind != ThreadKind.DirectPerson)
+            {
+                continue;
+            }
+
+            if (entry.Thread is { } remoteThread
+                && remoteThread.Brain != Id.Brain
+                && string.Equals(remoteThread.Brain.Value, friend.Brain.Value, StringComparison.OrdinalIgnoreCase))
+            {
+                return entry;
+            }
+
+            try
+            {
+                var state = await ResolveConversation(entry.Id, entry.Thread).State();
+                var hasParticipant = state.Participants
+                    .OfType<Participant.Human>()
+                    .Any(p => string.Equals(p.Account.Value, friend.Account.Value, StringComparison.OrdinalIgnoreCase));
+                if (hasParticipant)
+                {
+                    return entry;
+                }
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Log.LogDebug(error, "Skipping unreachable DirectPerson thread '{ThreadId}' during participant lookup.", entry.Id);
+            }
+        }
+
+        return null;
+    }
+
     private async Task<(string EntryId, NeuronId? ThreadId)> EnsureDirectMessageAsync(Friend friend)
     {
         if (ThreadsDirectory is not { } threads)
@@ -546,10 +587,14 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
         }
 
         var shelf = await threads.Shelf();
-        var existing = shelf.Entries.FirstOrDefault(e =>
-            e.Kind == ThreadKind.DirectPerson
-            && (string.Equals(e.Title, friend.Name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(e.Title, friend.Account.Value, StringComparison.OrdinalIgnoreCase)));
+        if (State.FriendDmIds is not null
+            && State.FriendDmIds.TryGetValue(friend.Account.Value, out var mappedEntryId)
+            && shelf.Entries.FirstOrDefault(e => e.Kind == ThreadKind.DirectPerson && string.Equals(e.Id, mappedEntryId, StringComparison.Ordinal)) is { } mapped)
+        {
+            return (mapped.Id, mapped.Thread);
+        }
+
+        var existing = await FindDirectMessageEntryAsync(shelf.Entries, friend);
         if (existing is not null)
         {
             return (existing.Id, existing.Thread);
@@ -589,15 +634,23 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
             try
             {
                 var shelf = await threads.Shelf();
+                var directEntries = shelf.Entries.Where(static e => e.Kind == ThreadKind.DirectPerson).ToArray();
                 foreach (var friend in friends)
                 {
-                    var match = shelf.Entries.FirstOrDefault(e =>
-                        e.Kind == ThreadKind.DirectPerson
-                        && (string.Equals(e.Title, friend.Name, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(e.Title, friend.Account.Value, StringComparison.OrdinalIgnoreCase)));
+                    if (dmIds.TryGetValue(friend.Account.Value, out var mappedId)
+                        && directEntries.Any(e => string.Equals(e.Id, mappedId, StringComparison.Ordinal)))
+                    {
+                        continue;
+                    }
+
+                    var match = await FindDirectMessageEntryAsync(directEntries, friend);
                     if (match is not null)
                     {
                         dmIds[friend.Account.Value] = match.Id;
+                    }
+                    else
+                    {
+                        dmIds.Remove(friend.Account.Value);
                     }
                 }
             }

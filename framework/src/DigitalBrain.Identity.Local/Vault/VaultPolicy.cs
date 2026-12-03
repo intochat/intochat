@@ -94,7 +94,7 @@ public static class VaultPolicy
 
     /// <summary>
     /// Fail-closed allowlist for resolving a secret's plaintext value:
-    /// allows <see cref="Actor.Kernel"/> or an <see cref="Actor.App"/> acting for the vault's owner.
+    /// allows <see cref="Actor.Kernel"/> only; <see cref="Actor.App"/> and all other actors are refused.
     /// </summary>
     public static bool CanResolve(Caller? caller, string owner)
     {
@@ -103,12 +103,7 @@ public static class VaultPolicy
             return false;
         }
 
-        return caller.Actor switch
-        {
-            Actor.Kernel => true,
-            Actor.App app => string.Equals(app.For.Principal, owner, StringComparison.Ordinal),
-            _ => false,
-        };
+        return caller.Actor is Actor.Kernel;
     }
 
     /// <summary>

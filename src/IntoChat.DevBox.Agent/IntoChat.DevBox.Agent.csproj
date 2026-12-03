@@ -14,4 +14,7 @@
     <ProjectReference Include="..\Modules\Roslyn\Contracts\IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
     <ProjectReference Include="..\Modules\Roslyn\IntoChat.OS.Modules.Roslyn.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Modules\Workspace\DevBox\DevBoxWorkspaceCore.cs" Link="DevBoxWorkspaceCore.cs" />
+  </ItemGroup>
 </Project>

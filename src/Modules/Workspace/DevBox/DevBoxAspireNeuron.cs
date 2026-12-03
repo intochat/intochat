@@ -32,6 +32,7 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
                 devBoxKey,
                 "aspire.start",
                 WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
                 AppHostPath: appHostRelativePath,
                 ExtraArgs: extraArgs),
             ct);
@@ -40,7 +41,15 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
         var tracesResp = await router.DispatchAsync(
             Id.Brain,
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.traces", WorktreeId: worktreeId, Limit: 100, ErrorsOnly: true),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "aspire.traces",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                Limit: 100,
+                ErrorsOnly: true),
             ct);
         await PersistAndEmitTelemetryAsync(devBoxKey, worktreeId, status, tracesResp.AspireSpans ?? []);
         return status;
@@ -52,14 +61,28 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.stop", WorktreeId: worktreeId),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "aspire.stop",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot),
             ct);
 
         var status = resp.AspireStatus ?? new DevBoxAspireStatus(false, State.AppHostPath, null, null, [], 0, null, Context.Time.GetUtcNow());
         var tracesResp = await router.DispatchAsync(
             Id.Brain,
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.traces", WorktreeId: worktreeId, Limit: 100, ErrorsOnly: true),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "aspire.traces",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                Limit: 100,
+                ErrorsOnly: true),
             ct);
         await PersistAndEmitTelemetryAsync(devBoxKey, worktreeId, status, tracesResp.AspireSpans ?? []);
         return status;
@@ -71,7 +94,13 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.resources", WorktreeId: worktreeId),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "aspire.resources",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot),
             ct);
         return resp.AspireResources ?? [];
     }
@@ -82,7 +111,15 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.traces", WorktreeId: worktreeId, Limit: limit, ErrorsOnly: errorsOnly),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "aspire.traces",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                Limit: limit,
+                ErrorsOnly: errorsOnly),
             ct);
         return resp.AspireSpans ?? [];
     }
@@ -93,7 +130,15 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
         var (devBoxKey, worktreeId, info) = await ResolveParentAsync(ct);
         var resp = await DispatchOrThrowAsync(
             info.Placement,
-            new DevBoxAgentRequest(NewJobId(), Id.Brain.Value, devBoxKey, "aspire.logs", WorktreeId: worktreeId, ResourceName: resource, Limit: tail),
+            new DevBoxAgentRequest(
+                NewJobId(),
+                Id.Brain.Value,
+                devBoxKey,
+                "aspire.logs",
+                WorktreeId: worktreeId,
+                WorkspaceRoot: info.Placement.WorkspaceRoot,
+                ResourceName: resource,
+                Limit: tail),
             ct);
         return resp.AspireLogs ?? [];
     }
@@ -104,7 +149,16 @@ internal sealed class DevBoxAspireNeuron(DevBoxBackendRouter router) : Neuron<De
         var prior = (State.KnownResourceStates ?? []).ToHashSet(StringComparer.Ordinal);
         var priorSpans = (State.SeenErrorSpanIds ?? []).ToHashSet(StringComparer.Ordinal);
         var currentEntries = new List<string>(status.Resources.Length);
-        var signals = new List<Signal>();
+        var signals = new List<Signal>
+        {
+            new AspireHostLifecycleChanged(
+                devBoxKey,
+                worktreeId,
+                status.Running,
+                status.AppHostPath ?? State.AppHostPath,
+                status.LastError,
+                now),
+        };
 
         foreach (var r in status.Resources)
         {

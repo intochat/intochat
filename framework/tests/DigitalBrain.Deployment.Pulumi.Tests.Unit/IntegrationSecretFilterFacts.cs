@@ -19,21 +19,60 @@ public sealed class IntegrationSecretFilterFacts
             EnvVarName: "SHARED_TELEMETRY_TOKEN",
             VaultSecretUri: "https://acme-kv.vault.azure.net/secrets/shared-telemetry-token",
             Scope: TargetAppScope.Shared),
+        new(
+            SecretName: "sandbox-enroll-key",
+            EnvVarName: "SANDBOX_ENROLL_KEY",
+            VaultSecretUri: "https://acme-kv.vault.azure.net/secrets/sandbox-enroll-key",
+            Scope: TargetAppScope.SandboxOnly),
+        new(
+            SecretName: "devbox-agent-token",
+            EnvVarName: "DEVBOX_AGENT_TOKEN",
+            VaultSecretUri: "https://acme-kv.vault.azure.net/secrets/devbox-agent-token",
+            Scope: TargetAppScope.DevBoxOnly),
     ];
 
     [Theory]
     [InlineData("os")]
-    [InlineData("sandbox")]
-    [InlineData("devbox")]
     [InlineData("app")]
-    [InlineData("worker")]
-    public void ControlPlaneOnlySecretsAreNeverEmittedForAppOrSandboxRoles(string containerRole)
+    [InlineData("kernel")]
+    public void PrimaryApplicationRolesReceiveAppOnlyAndSharedOnly(string containerRole)
     {
         var filtered = IntegrationSecretFilter.FilterSecrets(SampleSecrets, containerRole);
 
         Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.ControlPlaneOnly);
+        Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.SandboxOnly);
+        Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.DevBoxOnly);
         Assert.Contains(filtered, s => s.SecretName == "app-signing-key");
         Assert.Contains(filtered, s => s.SecretName == "shared-telemetry-token");
+    }
+
+    [Fact]
+    public void SandboxRoleReceivesStrictlySandboxOnlySecrets()
+    {
+        var filtered = IntegrationSecretFilter.FilterSecrets(SampleSecrets, "sandbox");
+
+        var single = Assert.Single(filtered);
+        Assert.Equal("sandbox-enroll-key", single.SecretName);
+        Assert.Equal(TargetAppScope.SandboxOnly, single.Scope);
+    }
+
+    [Fact]
+    public void DevBoxRoleReceivesStrictlyDevBoxOnlySecrets()
+    {
+        var filtered = IntegrationSecretFilter.FilterSecrets(SampleSecrets, "devbox");
+
+        var single = Assert.Single(filtered);
+        Assert.Equal("devbox-agent-token", single.SecretName);
+        Assert.Equal(TargetAppScope.DevBoxOnly, single.Scope);
+    }
+
+    [Fact]
+    public void UnrecognizedRoleFailsClosedToSharedSecretsOnly()
+    {
+        var filtered = IntegrationSecretFilter.FilterSecrets(SampleSecrets, "worker");
+
+        var single = Assert.Single(filtered);
+        Assert.Equal("shared-telemetry-token", single.SecretName);
     }
 
     [Fact]
@@ -54,6 +93,8 @@ public sealed class IntegrationSecretFilterFacts
         var filtered = IntegrationSecretFilter.FilterSecrets(SampleSecrets, containerRole);
 
         Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.AppOnly);
+        Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.SandboxOnly);
+        Assert.DoesNotContain(filtered, s => s.Scope == TargetAppScope.DevBoxOnly);
         Assert.Contains(filtered, s => s.SecretName == "control-plane-billing-key");
         Assert.Contains(filtered, s => s.SecretName == "shared-telemetry-token");
     }
@@ -71,7 +112,7 @@ public sealed class IntegrationSecretFilterFacts
     }
 
     [Fact]
-    public void DevBoxDefinitionSupportsScaleToZeroWithTwoCpuAndFourGiMemory()
+    public void DevBoxDefinitionSupportsScaleToZeroWithInternalIngressAndTwoCpuFourGi()
     {
         var naming = new DeploymentNaming("acme", "test", "westeurope", "11111111-2222-3333-4444-555555555555");
 
@@ -85,6 +126,9 @@ public sealed class IntegrationSecretFilterFacts
         Assert.Equal(1, devBox.MaxReplicas);
         Assert.Equal(2.0, devBox.Cpu);
         Assert.Equal("4Gi", devBox.Memory);
+        Assert.True(devBox.IngressEnabled);
+        Assert.False(devBox.ExternalIngress);
+        Assert.Equal(8080, devBox.TargetPort);
         var mount = Assert.Single(devBox.VolumeMounts!);
         Assert.Equal("/workspaces", mount.MountPath);
         Assert.Equal("workspaces", mount.StorageName);

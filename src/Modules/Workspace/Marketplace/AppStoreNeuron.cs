@@ -81,15 +81,9 @@ internal sealed class AppStoreNeuron(
         => offers.OrderBy(offer => Array.IndexOf(Featured, offer.Id) is var at and >= 0 ? at : Featured.Length)
             .ThenBy(offer => offer.DisplayName, StringComparer.OrdinalIgnoreCase);
 
-    // The person, or the desktop the OS ships (its gallery), installs; another app may read the gallery but not install from it.
-    private async Task<bool> MayInstall()
-    {
-        var caller = Context.Caller;
-        if (caller is null) { return false; }
-        if (caller.Actor is Actor.Person) { return true; }
-        return caller.Actor is Actor.App app && app.Key == IntoChat.OS.Host.Primitives.AppRef.Of(Id.Brain, "desktop").Key
-            && ShippedApps.Is(await proxies.Get<IApp>(app.Key).Read(), "desktop");
-    }
+    // Only the signed-in person installs apps from the store; another app may read the gallery but not install from it.
+    private Task<bool> MayInstall()
+        => Task.FromResult(Context.Caller?.Actor is Actor.Person);
 
     // Scripts install only apps that ask for nothing: one with requirements is installed from Apps, where the person sees them.
     public async Task<AppInstallOutcome> Get(string publisher, string name)
@@ -97,7 +91,7 @@ internal sealed class AppStoreNeuron(
         return await Answer(async () =>
         {
             if (BrainScope.CurrentId() != Scope) { return AppInstallOutcome.Refused("Apps install only into your own brain."); }
-            if (!await MayInstall()) { return AppInstallOutcome.Refused("Only you or the desktop can install apps."); }
+            if (!await MayInstall()) { return AppInstallOutcome.Refused("Only you can install apps."); }
             if (await marketplace.Read(publisher, name, default) is { } listing && !AppConsent.IsEmpty(listing.Requires))
             { return AppInstallOutcome.Refused(AppInstaller.ReviewInApps); }
             var outcome = await installer.Install(new(new(publisher, name), AppConsent.Of(null), Guid.Empty), default);

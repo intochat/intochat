@@ -20,6 +20,7 @@ using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
@@ -100,11 +101,10 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
     public const string TableKey = "table";
 
     private const string ApprovalsKey = "approvals/index";
-    private const string SynapsesKey = "ino/synapses";
 
     private ITasks? TasksStore => OptionalService<ITasks>(ITasks.DefaultKey);
     private IApprovals? Approvals => OptionalService<IApprovals>(ApprovalsKey);
-    private ISynapseStudio? SynapseStudio => OptionalService<ISynapseStudio>(SynapsesKey);
+    private IBehaviorHost? BehaviorHost => OptionalService<IBehaviorHost>(IBehaviorHost.DefaultKey);
     private IFocus? Focus => OptionalService<IFocus>(IFocus.DefaultKey);
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
 
@@ -325,7 +325,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         ArgumentNullException.ThrowIfNull(request);
         if (Blank(request.FlowId) is not { } flowId) { return; }
         var unit = await UnitOfAsync(flowId);
-        var alias = unit?.Aliases.FirstOrDefault() ?? unit?.SourceKey ?? FlowKey(flowId);
+        var alias = unit?.ScriptId ?? FlowKey(flowId);
         if (Focus is { } focus)
         {
             try { await focus.Point("window:ino", FocusTone.Info, $"Change unit {alias}", new FocusAction("open", "ino")); }
@@ -646,9 +646,9 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         }
     }
 
-    private async Task<DeployedSource?> UnitOfAsync(string flowId)
+    private async Task<BehaviorScriptManifest?> UnitOfAsync(string flowId)
     {
-        if (SynapseStudio is not { } studio)
+        if (BehaviorHost is not { } host)
         {
             return null;
         }
@@ -656,51 +656,22 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         var key = FlowKey(flowId);
         try
         {
-            var units = await studio.List();
-            return units.FirstOrDefault(u => u.SourceKey == key || u.Aliases.Contains(key, StringComparer.Ordinal));
+            var mounted = await host.ListMounted();
+            return mounted.FirstOrDefault(m => string.Equals(m.ScriptId, key, StringComparison.Ordinal));
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            _logger.LogSwallowed(error, "The synapse studio is optional.");
+            _logger.LogSwallowed(error, "The behavior host is optional.");
             return null;
         }
     }
 
-    private async Task<string> SourceOfAsync(DeployedSource unit)
+    private static Task<string> SourceOfAsync(BehaviorScriptManifest manifest)
     {
-        var alias = unit.Aliases.FirstOrDefault() ?? unit.SourceKey;
-        var header = $"{unit.SourceKey} · {unit.Status} · build {unit.Hash}\nAliases: {string.Join(", ", unit.Aliases)}\nDeployed {unit.At:u}";
-        return header + await FilesOfAsync(alias);
-    }
-
-    private async Task<string> FilesOfAsync(string alias)
-    {
-        Dictionary<string, string> files = new(StringComparer.Ordinal);
-        var unavailable = false;
-        if (SynapseStudio is { } studio)
-        {
-            try
-            {
-                foreach (var (path, text) in await studio.SourceFiles(alias)) { files[path] = text; }
-                foreach (var (path, text) in await studio.Sidecars(alias)) { files[path] = text; }
-            }
-            catch (Exception error) when (error is not OperationCanceledException)
-            {
-                _logger.LogSwallowed(error, "The unit's files are optional; the source shows what was read.");
-                unavailable = true;
-            }
-        }
-        else
-        {
-            unavailable = true;
-        }
-
-        var ordered = files.Where(file => file.Key == "spec.md")
-            .Concat(files.Where(file => file.Key.EndsWith(".cs", StringComparison.Ordinal)).OrderBy(file => file.Key, StringComparer.Ordinal))
-            .Concat(files.Where(file => file.Key is not "spec.md" and not "scenarios.json" && !file.Key.EndsWith(".cs", StringComparison.Ordinal)).OrderBy(file => file.Key, StringComparer.Ordinal))
-            .Concat(files.Where(file => file.Key == "scenarios.json"));
-        var listing = string.Concat(ordered.Select(file => $"\n\n--- {file.Key} ---\n{file.Value}"));
-        return unavailable ? listing + "\n\n(files unavailable)" : listing;
+        var signals = manifest.SubscribedSignals.Length == 0 ? "none" : string.Join(", ", manifest.SubscribedSignals);
+        var contracts = manifest.ScopedContracts.Length == 0 ? "none" : string.Join(", ", manifest.ScopedContracts);
+        var header = $"{manifest.ScriptId} · {manifest.Status} · sha256 {manifest.Sha256}\nSignals: {signals}\nContracts: {contracts}";
+        return Task.FromResult(header);
     }
 
     private DateTimeOffset NowUtc() => CurrentUtcNow(Time ?? _injectedTime);

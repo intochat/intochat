@@ -74,6 +74,8 @@ public sealed class GitHubModule : DigitalBrain.Modules.Module
             typeof(GitHubPrReviewed),
             typeof(GitHubPrChecksChanged),
             typeof(GitHubPrMerged),
+            typeof(GitHubPrReadyForReview),
+            typeof(GitHubPrClosed),
         ],
         OAuthMethods = [new("oauth", "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", [], "github", "ClientId", "ClientSecret")],
         DeviceMethods = [new("device", "https://github.com/login/device/code", "https://github.com/login/oauth/access_token", [], IntegrationId: "github", ClientIdField: "ClientId", DisplayName: "GitHub Device Login")],

@@ -13,10 +13,7 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Kernel.Composition;
 using IntoChat.OS.Kernel.Composition.Kernel;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Modules.Microsoft.Windows;
-using IntoChat.OS.Modules.Notifications;
 using IntoChat.OS.Sandbox.Wire;
-using IntoChat.Sdk;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -58,8 +55,6 @@ internal static class SandboxEdgeEndpoints
             HttpContext httpContext,
             SandboxInvokeRequest request,
             [FromServices] AppTokenService tokens,
-            [FromServices] SdkAiAdapter ai,
-            [FromServices] SdkTablesAdapter tables,
             [FromServices] IServiceProvider services,
             CancellationToken ct) =>
         {
@@ -77,7 +72,7 @@ internal static class SandboxEdgeEndpoints
                 }
             }
 
-            var outcome = await InvokeEdgeAsync(identity, request, ai, tables, services, ct).ConfigureAwait(false);
+            var outcome = await InvokeEdgeAsync(identity, request, services, ct).ConfigureAwait(false);
             return Results.Json(outcome.Response, SandboxWireJsonContext.Default.SandboxInvokeResponse, statusCode: outcome.StatusCode);
         });
 
@@ -178,8 +173,6 @@ internal static class SandboxEdgeEndpoints
     internal static async Task<EdgeInvokeOutcome> InvokeEdgeAsync(
         VerifiedAppToken identity,
         SandboxInvokeRequest request,
-        SdkAiAdapter ai,
-        SdkTablesAdapter tables,
         IServiceProvider services,
         CancellationToken ct)
     {
@@ -192,7 +185,7 @@ internal static class SandboxEdgeEndpoints
             var caller = await CreateEdgeCallerAsync(identity, services).ConfigureAwait(false);
             using (edge is not null && caller is not null ? edge.Enter(caller) : null)
             {
-                resultJson = await DispatchContractAsync(identity, request, ai, tables, services, ct).ConfigureAwait(false);
+                resultJson = await DispatchContractAsync(identity, request, services, ct).ConfigureAwait(false);
             }
 
             return new EdgeInvokeOutcome(StatusCodes.Status200OK, new SandboxInvokeResponse(resultJson));
@@ -255,8 +248,6 @@ internal static class SandboxEdgeEndpoints
     private static async Task<string?> DispatchContractAsync(
         VerifiedAppToken identity,
         SandboxInvokeRequest request,
-        SdkAiAdapter ai,
-        SdkTablesAdapter tables,
         IServiceProvider services,
         CancellationToken ct)
     {
@@ -272,221 +263,7 @@ internal static class SandboxEdgeEndpoints
             throw new ArgumentException("Sandbox argsJson must be a JSON array.", nameof(request));
         }
 
-        var args = argsDoc.RootElement;
-
-        if (string.Equals(request.Contract, typeof(IBrainNotifications).FullName, StringComparison.Ordinal))
-        {
-            return await DispatchNotificationsAsync(identity.BrainId, request.Method, args, services, ct).ConfigureAwait(false);
-        }
-
-        if (string.Equals(request.Contract, typeof(IFolder).FullName, StringComparison.Ordinal))
-        {
-            var slot = string.IsNullOrWhiteSpace(request.Slot) ? "folder" : request.Slot;
-            return await DispatchFolderAsync(identity.BrainId, slot, request.Method, args, services, ct).ConfigureAwait(false);
-        }
-
-        if (string.Equals(request.Contract, typeof(IAi).FullName, StringComparison.Ordinal))
-        {
-            return await DispatchAiAsync(identity.BrainId, request.Method, request.Slot, args, ai, ct).ConfigureAwait(false);
-        }
-
-        if (string.Equals(request.Contract, typeof(ITableHandle).FullName, StringComparison.Ordinal))
-        {
-            var tableName = !string.IsNullOrWhiteSpace(request.Slot)
-                ? request.Slot
-                : throw new ArgumentException("Table name slot is required for ITableHandle invocations.", nameof(request));
-            return await DispatchTableAsync(identity.BrainId, identity.AppKey, tableName, request.Method, args, tables, ct).ConfigureAwait(false);
-        }
-
-        return await DispatchGenericSlotAsync(identity, request, args, services, ct).ConfigureAwait(false);
-    }
-
-    private static async Task<string?> DispatchNotificationsAsync(
-        string brainId,
-        string method,
-        JsonElement args,
-        IServiceProvider services,
-        CancellationToken ct)
-    {
-        var inbox = SiloNeurons.Get<INotificationsInbox>(services, INotificationsInbox.Key(brainId));
-        switch (method)
-        {
-            case nameof(IBrainNotifications.SendAsync):
-                {
-                    var req = ReadArg<NotificationRequest>(args, 0)
-                        ?? throw new ArgumentException("NotificationRequest is required.");
-                    var receipt = await inbox.SendAsync(req, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(receipt);
-                }
-            case nameof(IBrainNotifications.NotifyAsync):
-                {
-                    var title = ReadArg<string>(args, 0) ?? throw new ArgumentException("Notification title is required.");
-                    var body = ReadArg<string>(args, 1) ?? string.Empty;
-                    var priority = args.GetArrayLength() > 2 ? ReadArg<NotificationPriority>(args, 2) : NotificationPriority.Normal;
-                    var receipt = await inbox.NotifyAsync(title, body, priority, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(receipt);
-                }
-            case nameof(IBrainNotifications.ListAsync):
-                {
-                    var limit = args.GetArrayLength() > 0 ? ReadArg<int>(args, 0) : 50;
-                    var unreadOnly = args.GetArrayLength() > 1 && ReadArg<bool>(args, 1);
-                    var items = await inbox.ListAsync(limit, unreadOnly, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(items);
-                }
-            case nameof(IBrainNotifications.MarkReadAsync):
-                {
-                    var notificationId = ReadArg<string>(args, 0) ?? throw new ArgumentException("NotificationId is required.");
-                    await inbox.MarkReadAsync(notificationId, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return null;
-                }
-            case nameof(IBrainNotifications.MarkAllReadAsync):
-                await inbox.MarkAllReadAsync(ct).WaitAsync(ct).ConfigureAwait(false);
-                return null;
-            default:
-                throw new NotSupportedException($"Unsupported INotifications method '{method}'.");
-        }
-    }
-
-    private static async Task<string?> DispatchFolderAsync(
-        string brainId,
-        string slot,
-        string method,
-        JsonElement args,
-        IServiceProvider services,
-        CancellationToken ct)
-    {
-        var gateway = SiloNeurons.Get<IWindowsFolderGateway>(services, IWindowsFolderGateway.Key(brainId));
-        switch (method)
-        {
-            case nameof(IFolder.ListAsync):
-                {
-                    var relativePath = args.GetArrayLength() > 0 ? (ReadArg<string>(args, 0) ?? string.Empty) : string.Empty;
-                    var entries = await gateway.ListAsync(slot, relativePath, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(entries);
-                }
-            case nameof(IFolder.ReadTextAsync):
-                {
-                    var relativePath = ReadArg<string>(args, 0) ?? throw new ArgumentException("Relative path is required.");
-                    var content = await gateway.ReadTextAsync(slot, relativePath, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(content);
-                }
-            case nameof(IFolder.ReadBytesAsync):
-                {
-                    var relativePath = ReadArg<string>(args, 0) ?? throw new ArgumentException("Relative path is required.");
-                    var bytes = await gateway.ReadBytesAsync(slot, relativePath, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(bytes);
-                }
-            case nameof(IFolder.WriteTextAsync):
-                {
-                    var relativePath = ReadArg<string>(args, 0) ?? throw new ArgumentException("Relative path is required.");
-                    var content = ReadArg<string>(args, 1) ?? string.Empty;
-                    await gateway.WriteTextAsync(slot, relativePath, content, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return null;
-                }
-            case nameof(IFolder.WriteBytesAsync):
-                {
-                    var relativePath = ReadArg<string>(args, 0) ?? throw new ArgumentException("Relative path is required.");
-                    var content = ReadArg<byte[]>(args, 1) ?? [];
-                    await gateway.WriteBytesAsync(slot, relativePath, content, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return null;
-                }
-            case nameof(IFolder.ExistsAsync):
-                {
-                    var relativePath = ReadArg<string>(args, 0) ?? throw new ArgumentException("Relative path is required.");
-                    var exists = await gateway.ExistsAsync(slot, relativePath, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return Serialize(exists);
-                }
-            case nameof(IFolder.DeleteAsync):
-                {
-                    var relativePath = ReadArg<string>(args, 0) ?? throw new ArgumentException("Relative path is required.");
-                    await gateway.DeleteAsync(slot, relativePath, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return null;
-                }
-            case nameof(IFolder.MoveAsync):
-                {
-                    var src = ReadArg<string>(args, 0) ?? throw new ArgumentException("Source path is required.");
-                    var dst = ReadArg<string>(args, 1) ?? throw new ArgumentException("Destination path is required.");
-                    await gateway.MoveAsync(slot, src, dst, ct).WaitAsync(ct).ConfigureAwait(false);
-                    return null;
-                }
-            default:
-                throw new NotSupportedException($"Unsupported IFolder method '{method}'.");
-        }
-    }
-
-    private static async Task<string?> DispatchAiAsync(
-        string brainId,
-        string method,
-        string? targetTypeHint,
-        JsonElement args,
-        SdkAiAdapter ai,
-        CancellationToken ct)
-    {
-        switch (method)
-        {
-            case nameof(IAi.AskAsync):
-                {
-                    var prompt = ReadArg<string>(args, 0) ?? throw new ArgumentException("Prompt is required.");
-                    var systemPrompt = args.GetArrayLength() > 1 ? ReadArg<string>(args, 1) : null;
-                    var answer = await ai.AskAsync(brainId, prompt, systemPrompt, ct).ConfigureAwait(false);
-                    return Serialize(answer);
-                }
-            case nameof(IAi.ExtractAsync):
-                {
-                    var prompt = ReadArg<string>(args, 0) ?? throw new ArgumentException("Prompt is required.");
-                    return await ai.ExtractJsonAsync(brainId, prompt, targetTypeHint, ct).ConfigureAwait(false);
-                }
-            default:
-                throw new NotSupportedException($"Unsupported IAi method '{method}'.");
-        }
-    }
-
-    private static async Task<string?> DispatchTableAsync(
-        string brainId,
-        string appKey,
-        string tableName,
-        string method,
-        JsonElement args,
-        SdkTablesAdapter tables,
-        CancellationToken ct)
-    {
-        switch (method)
-        {
-            case nameof(ITableHandle.EnsureAsync):
-                {
-                    var columns = ReadArg<TableColumnSpec[]>(args, 0) ?? [];
-                    await tables.EnsureAsync(brainId, appKey, tableName, columns, ct).ConfigureAwait(false);
-                    return null;
-                }
-            case nameof(ITableHandle.UpsertAsync):
-                {
-                    var key = ReadArg<string>(args, 0) ?? throw new ArgumentException("Row key is required.");
-                    var json = ReadArg<string>(args, 1) ?? "{}";
-                    await tables.UpsertAsync(brainId, appKey, tableName, key, json, ct).ConfigureAwait(false);
-                    return null;
-                }
-            case nameof(ITableHandle.GetAsync):
-                {
-                    var key = ReadArg<string>(args, 0) ?? throw new ArgumentException("Row key is required.");
-                    var json = await tables.GetAsync(brainId, appKey, tableName, key, ct).ConfigureAwait(false);
-                    return json is null ? null : Serialize(json);
-                }
-            case nameof(ITableHandle.ListAsync):
-                {
-                    var offset = args.GetArrayLength() > 0 ? ReadArg<int>(args, 0) : 0;
-                    var limit = args.GetArrayLength() > 1 ? ReadArg<int>(args, 1) : 100;
-                    var rows = await tables.ListAsync(brainId, appKey, tableName, offset, limit, ct).ConfigureAwait(false);
-                    return Serialize(rows);
-                }
-            case nameof(ITableHandle.DeleteAsync):
-                {
-                    var key = ReadArg<string>(args, 0) ?? throw new ArgumentException("Row key is required.");
-                    var deleted = await tables.DeleteAsync(brainId, appKey, tableName, key, ct).ConfigureAwait(false);
-                    return Serialize(deleted);
-                }
-            default:
-                throw new NotSupportedException($"Unsupported ITableHandle method '{method}'.");
-        }
+        return await DispatchGenericSlotAsync(identity, request, argsDoc.RootElement, services, ct).ConfigureAwait(false);
     }
 
     private static async Task<string?> DispatchGenericSlotAsync(
@@ -631,17 +408,13 @@ internal static class SandboxEdgeEndpoints
             ? await identityClient.OwnerOfBrain(identity.BrainId).ConfigureAwait(false)
             : null;
         var resolvedAccount = string.IsNullOrWhiteSpace(owner?.AccountId) ? identity.BrainId : owner.AccountId;
-        var appPrincipal = DigitalBrain.Capabilities.AppPrincipal.Id(identity.AppKey);
-        return edge.App(identity.AppKey, new DigitalBrain.Access.Actor.Person(appPrincipal, resolvedAccount), new BrainId(identity.BrainId));
+        var resolvedPrincipal = string.IsNullOrWhiteSpace(owner?.OwnerPrincipalId) ? resolvedAccount : owner.OwnerPrincipalId;
+        return edge.App(identity.AppKey, new DigitalBrain.Access.Actor.Person(resolvedPrincipal, resolvedAccount), new BrainId(identity.BrainId));
     }
 
     private static Type? TryFindGenericContract(string contractName, IServiceProvider services)
     {
-        if (string.IsNullOrWhiteSpace(contractName)
-            || string.Equals(contractName, typeof(IBrainNotifications).FullName, StringComparison.Ordinal)
-            || string.Equals(contractName, typeof(IFolder).FullName, StringComparison.Ordinal)
-            || string.Equals(contractName, typeof(IAi).FullName, StringComparison.Ordinal)
-            || string.Equals(contractName, typeof(ITableHandle).FullName, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(contractName))
         {
             return null;
         }
@@ -740,17 +513,4 @@ internal static class SandboxEdgeEndpoints
 
         return "default";
     }
-
-    private static T? ReadArg<T>(JsonElement args, int index)
-    {
-        if (index >= args.GetArrayLength())
-        {
-            return default;
-        }
-
-        return args[index].Deserialize<T>(JsonSerializerOptions.Web);
-    }
-
-    private static string Serialize<T>(T value)
-        => JsonSerializer.Serialize(value, JsonSerializerOptions.Web);
 }

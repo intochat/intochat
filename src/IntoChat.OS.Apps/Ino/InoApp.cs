@@ -25,7 +25,7 @@ using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Tasks;
 using IntoChat.OS.Modules.Devices;
 using IntoChat.OS.Modules.Flutter.Conversations;
-using IntoChat.OS.Modules.Identity.Contracts.Grants;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Logging;
@@ -42,18 +42,20 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     private ILogger<InoApp>? Logger { get; }
     private TimeProvider? Clock { get; }
     private MachineId? ThisMachine { get; }
+    private IIdentityClient? IdentityClient { get; }
 
     /// <summary>What the person reads when Ino could not write its conversation thread.</summary>
     public const string ThreadFailure = "The conversation could not be updated. Ino will try again with the next change.";
 
-    public InoApp() : this(null, null, null) { }
+    public InoApp() : this(null, null, null, null) { }
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
-    public InoApp(ILogger<InoApp>? logger = null, TimeProvider? time = null, MachineId? thisMachine = null)
+    public InoApp(ILogger<InoApp>? logger = null, TimeProvider? time = null, MachineId? thisMachine = null, IIdentityClient? identityClient = null)
     {
         Logger = logger;
         Clock = time;
         ThisMachine = thisMachine;
+        IdentityClient = identityClient;
     }
 
     public VoiceAbilities Voice => State.RuntimeVoice;
@@ -283,6 +285,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     {
         AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
+        await EnsureDefaultBehaviorsAsync(cancellationToken);
         await TryOptionalAsync("conversation-thread", async () =>
         {
             await FollowChild<IChatThreadControl, RetryRequested>(InoView.ConversationKey);
@@ -376,7 +379,6 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     }
 
     [On] public Task ToggleDevUi(InoToggleDevUi request) { ArgumentNullException.ThrowIfNull(request); return Commit(State.ToggleDevUi()); }
-    [On] public async Task OnGrantsChanged(GrantsChanged? changed) { if (changed is not null) { await Commit(State with { GrantSummaries = await ReadGrantsOrKeepAsync(State.GrantSummaries) }); } }
     [On] public Task DismissDraft(InoDismissDraft request) { ArgumentNullException.ThrowIfNull(request); return Commit(State.DismissNavigationSeed()); }
     [On] public Task New(InoNew request) { ArgumentNullException.ThrowIfNull(request); return StartConversationAsync(); }
     [On] public Task NewConversation(InoNewConversation request) { ArgumentNullException.ThrowIfNull(request); return StartConversationAsync(); }
@@ -1108,7 +1110,56 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         return Math.Max(1_000L, (run.Reply?.Length ?? 0) * 25L);
     }
 
+    private bool _defaultBehaviorsMounted;
+
+    public override async Task<DigitalBrain.UI.PublishedView?> Read(string? alias = null)
+    {
+        if (!_defaultBehaviorsMounted)
+        {
+            await EnsureDefaultBehaviorsAsync(CancellationToken.None);
+        }
+
+        return await base.Read(alias);
+    }
+
     private static string? ExtractSendText(InoSend r) => string.IsNullOrWhiteSpace(r.EffectiveMessage) ? null : r.EffectiveMessage.Length > InoModel.MaxMessageChars ? r.EffectiveMessage : r.EffectiveMessage.Trim();
+    private async Task EnsureDefaultBehaviorsAsync(CancellationToken cancellationToken)
+    {
+        if (_defaultBehaviorsMounted || BehaviorHost is not { } host || !CanMountDefaultBehaviors())
+        {
+            return;
+        }
+
+        try
+        {
+            await InoBehaviorScripts.EnsureDefaultBehaviorsMountedAsync(host, cancellationToken);
+            _defaultBehaviorsMounted = true;
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            LogOptional(error, "behavior-host-mount");
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            LogOptional(error, "behavior-host-mount");
+        }
+    }
+
+    private bool CanMountDefaultBehaviors()
+    {
+        try
+        {
+            return Context.Caller is not { } caller
+                || caller.Actor is Actor.Kernel or Actor.Module
+                || (caller.Actor is Actor.Person && caller.Brain == CurrentBrain && caller.Standing == Standing.Owner);
+        }
+        catch (InvalidOperationException error)
+        {
+            LogOptional(error, "behavior-host-caller");
+            return false;
+        }
+    }
+
     private bool IsCurrentConversation(ConversationChanged? changed) => changed is not null && InoModel.MatchesConversationViewId(State.ConversationId, changed.Id);
     private DateTimeOffset NowUtc() { if (Clock is not null) { return Clock.GetUtcNow(); } try { return Context.Time.GetUtcNow(); } catch (InvalidOperationException error) { LogOptional(error, "clock"); return TimeProvider.System.GetUtcNow(); } }
     private BrainId CurrentBrain { get { try { return Id.Brain; } catch (InvalidOperationException error) { LogOptional(error, "brain-id"); return default; } } }

@@ -773,9 +773,12 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
 
         if (touchedTeams.Count == 0)
         {
-            await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain))
-                .RecordSyncMetadata(Snapshot.OrganizationId, Snapshot.OrganizationName, syncedAt: issuesCursor, ct: cancellationToken)
-                .ConfigureAwait(true);
+            foreach (var knownTeam in known.Select(static r => r.TeamKey).Where(static k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                await Brain.Get<ILinearTeamSync>(LinearKeys.TeamId(Id.Brain, knownTeam))
+                    .RecordSyncMetadata(Snapshot.OrganizationId, Snapshot.OrganizationName, syncedAt: issuesCursor, ct: cancellationToken)
+                    .ConfigureAwait(true);
+            }
         }
     }
 
@@ -804,7 +807,8 @@ internal sealed class LinearWorkspaceNeuron : HookedConnectionNeuron<LinearWorks
         Snapshot.IssuesSyncedAt,
         Snapshot.LastWebhookAt,
         Snapshot.PendingRevokes.Any(static p => !p.Stopped && !p.NoClient),
-        [.. Snapshot.PendingRevokes.Where(static p => p.Stopped || p.NoClient).Select(static p => p.Workspace).Distinct(StringComparer.Ordinal)]);
+        [.. Snapshot.PendingRevokes.Where(static p => p.Stopped || p.NoClient).Select(static p => p.Workspace).Distinct(StringComparer.Ordinal)],
+        [.. Snapshot.KnownIssues.Select(static r => r.TeamKey).Where(static k => !string.IsNullOrWhiteSpace(k)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)]);
 
     private void RequireOwnBrain()
     {

@@ -9,7 +9,7 @@ using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Synapses;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.UI;
 
@@ -63,14 +63,11 @@ public sealed class CreatorSynapseProjectionFacts
         await creator.Request("open", new CreatorOpen());
         await os.Idle();
 
-        // Left sidebar surfaces Synapses (Reaction + Workflow HStack preserved) and Units
+        // Left sidebar surfaces Synapses and mounted behaviors
         var initialShell = Assert.IsType<AppShellNode>(creator.App.Render().Root);
         Assert.Equal("creator-shell", initialShell.Key);
         var leftCol = Assert.IsType<Column>(initialShell.Sidebar);
         Assert.Contains(leftCol.Children.OfType<Heading>(), h => h.Value == "Synapses");
-        var workflowBtn = leftCol.Children.OfType<Row>().SelectMany(r => r.Children).OfType<Button>()
-            .Single(b => b.Key == "synapse:workflow:approval-demo");
-        Assert.Equal("creator.start-workflow", workflowBtn.Command!.Signal);
 
         var reactionNav = leftCol.Children.OfType<NavItemNode>()
             .Single(n => n.Key == "synapse:reaction:triage.github.issues");
@@ -98,7 +95,7 @@ public sealed class CreatorSynapseProjectionFacts
         Assert.Contains(scene.Synapses, e => e.SignalLabel is { } lbl && lbl.Contains("[refused: policy_guard]", StringComparison.Ordinal) && !e.Active);
         Assert.DoesNotContain(scene.Synapses, e => e.SignalLabel is { } lbl && lbl.Contains("[refused: untrusted_evidence]", StringComparison.Ordinal));
 
-        // 3. Switch the inspector's tab strip child to Source -> the live C# source from ISynapseStudio is drawn as a code block
+        // 3. Switch the inspector's tab strip child to Source -> the live C# source from the inspected bundle is drawn as a code block
         await creator.Screen.Dispatch(new Command(CreatorView.InspectorTabsKey, "control.select", JsonSerializer.SerializeToElement(new { id = "source" })));
         await os.Idle();
 
@@ -142,14 +139,6 @@ public sealed class CreatorSynapseProjectionFacts
         Assert.Contains(appScene.Nodes, n => n.Id == "s1");
         Assert.Contains(appScene.Synapses, s => s.FromId == "s0" && s.ToId == "s1" && s.Active);
         Assert.Contains(appScene.Synapses, s => s.SignalLabel is { } lbl && lbl.Contains("[refused: empty_title]", StringComparison.Ordinal) && !s.Active);
-
-        // 2. Select Workflow synapse -> projects 3D stage pipeline with approval gate guard
-        await creator.Request("select", new CreatorSelect("synapse:workflow:approval-demo"));
-        await os.Idle();
-
-        var workflowScene = Assert.IsType<BrainSceneNode>(Assert.IsType<AppShellNode>(creator.App.Render().Root).Body);
-        Assert.True(workflowScene.Nodes.Count >= 3);
-        Assert.Contains(workflowScene.Synapses, s => s.SignalLabel is { } lbl && lbl.Contains("[refused: person_confirmation_required]", StringComparison.Ordinal));
     }
 
     private static TestOS CreateOs()
@@ -157,8 +146,8 @@ public sealed class CreatorSynapseProjectionFacts
         var os = TestOS.Local();
         os.Register(typeof(UiModule).Assembly);
         os.Register<ProjectionApprovals>();
-        os.Register<ProjectionSynapseStudio>();
-        os.Register<ProjectionSynapseCatalog>();
+        os.Register<ProjectionBehaviorHost>();
+        os.Register<ProjectionApp>();
         os.Register<ProjectionReads>();
         os.Register<ProjectionTraces>();
         os.Register<ProjectionIntrospector>();
@@ -180,37 +169,53 @@ public sealed class CreatorSynapseProjectionFacts
         public Task<IReadOnlyList<Approval>> Pending(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Approval>>([]);
     }
 
-    [Neuron("synapse.definitions")]
-    private sealed class ProjectionSynapseCatalog : Neuron, ISynapseDefinitions
+    [Neuron("behavior.host")]
+    private sealed class ProjectionBehaviorHost : Neuron, IBehaviorHost
     {
-        public Task<SynapseDefinition[]> List() => Task.FromResult<SynapseDefinition[]>(
+        public Task<BehaviorCapabilities> InspectCapabilities(string scriptId, string csharpSource, CancellationToken ct = default)
+            => Task.FromResult(new BehaviorCapabilities(scriptId, "abcdef123456", [], ["github.issue.changed"], [], true, []));
+
+        public Task<BehaviorMountResult> Mount(string scriptId, string csharpSource, string approvedSha256, string? experienceId = null, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<bool> Unmount(string scriptId, CancellationToken ct = default) => Task.FromResult(false);
+
+        public Task<BehaviorScriptManifest[]> ListMounted(CancellationToken ct = default) => Task.FromResult<BehaviorScriptManifest[]>(
         [
-            new("reaction:triage.github.issues", SynapseForm.Reaction, "triage.github.issues", "Triages GitHub issues on IssueChanged", 3, "Succeeded"),
-            new("workflow:approval-demo", SynapseForm.Workflow, "approval-demo", "Approval workflow", 2, "Succeeded"),
+            new("triage.github.issues", "abcdef123456", [], ["github.issue.changed"], BehaviorMountStatus.Mounted, [], MountedAt: T0, ProcessedCount: 3),
         ]);
     }
 
-    [Neuron("ino.synapses")]
-    private sealed class ProjectionSynapseStudio : Neuron, ISynapseStudio
+    [Neuron("apps.app2")]
+    private sealed class ProjectionApp : Neuron, IApp
     {
-        public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
-        public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult(""));
-        public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-            => Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, "abcdef123456", new Dictionary<string, InstallOutcome>()));
-        public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(
-            alias == "triage.github.issues"
-                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["spec.md"] = "# GitHub Issue Triager", ["scenarios.json"] = "[]" }
-                : new Dictionary<string, string>(StringComparer.Ordinal));
-        public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(
-            alias == "triage.github.issues"
-                ? new Dictionary<string, string>(StringComparer.Ordinal) { ["IssueTriager.cs"] = IssueTriageSynapseSource }
-                : new Dictionary<string, string>(StringComparer.Ordinal));
-        public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult($"{alias} has no recorded failures.", Ok: true));
-        public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult(""));
-        public Task<DeployedSource[]> List() => Task.FromResult<DeployedSource[]>(
-        [
-            new DeployedSource("triage.github.issues", "abcdef123456", ["triage.github.issues"], DeployStatus.Deployed, null, T0),
-        ]);
+        public Task<AppSnapshot> Read() => throw new NotSupportedException();
+        public Task<AppSnapshot> Create(AppManifest manifest, string spec) => throw new NotSupportedException();
+        public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
+        public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
+        public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
+        public Task<Guid> CurrentBuildAttempt() => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence) => throw new NotSupportedException();
+        public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
+        public Task<AppBundle> Export() => Task.FromResult(new AppBundle(
+            "triage.github.issues",
+            "1.0.0",
+            new AppManifest("GitHub Issue Triager", "", [], [], []),
+            string.Empty,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["IssueTriager.cs"] = IssueTriageSynapseSource,
+                ["spec.md"] = "# GitHub Issue Triager",
+                ["scenarios.json"] = "[]",
+            }));
+        public Task<AppSnapshot> Publish() => throw new NotSupportedException();
+        public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
+        public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
+        public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+        public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+        public Task Delete() => throw new NotSupportedException();
+        public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
+        public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();
     }
 
     [Neuron("creator.reads")]

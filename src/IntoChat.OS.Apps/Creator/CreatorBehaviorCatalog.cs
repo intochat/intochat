@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -23,25 +24,65 @@ public static class CreatorBehaviorCatalog
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source)));
     }
 
-    public static string ComputeBundleDigest(
-        string handle,
+    public static ExperienceBundle BuildExperienceBundle(
+        string publisher,
+        string slug,
         string version,
-        IReadOnlyList<CreatorBehaviorEntry> entries)
+        string title,
+        string summary,
+        IReadOnlyList<CreatorBehaviorEntry> entries,
+        IReadOnlyList<string> requiredContracts,
+        DateTimeOffset? publishedAt = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(handle);
-        ArgumentException.ThrowIfNullOrWhiteSpace(version);
         ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(requiredContracts);
 
-        var sb = new StringBuilder(512);
-        sb.Append(handle).Append('|').Append(version);
-        foreach (var entry in entries.OrderBy(static e => e.ScriptId, StringComparer.Ordinal))
-        {
-            sb.Append('|').Append(entry.ScriptId)
-              .Append(':').Append(entry.FeatureText)
-              .Append(':').Append(entry.CSharpSource);
-        }
+        var safePublisher = string.IsNullOrWhiteSpace(publisher) ? "local" : publisher.Trim().Trim('/');
+        var safeSlug = string.IsNullOrWhiteSpace(slug) ? "draft" : slug.Trim().Trim('/');
+        var safeVersion = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
+        var safeTitle = string.IsNullOrWhiteSpace(title) ? safeSlug : title;
+        var safeSummary = summary ?? string.Empty;
 
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+        var expId = ExperienceBundle.NormalizeId(safePublisher, safeSlug);
+        var expScripts = entries
+            .OrderBy(static e => e.ScriptId, StringComparer.Ordinal)
+            .Select(static e => new ExperienceBehaviorScript(e.ScriptId, e.CSharpSource, e.Sha256))
+            .ToArray();
+        var expFeatures = entries
+            .OrderBy(static e => e.ScriptId, StringComparer.Ordinal)
+            .Select(static e => new ExperienceFeatureFile(e.FeatureFileName, e.FeatureText))
+            .ToArray();
+        var contracts = requiredContracts
+            .Where(static c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var expManifest = new ExperienceManifest(
+            ExperienceId: expId,
+            Publisher: safePublisher,
+            Version: safeVersion,
+            Title: safeTitle,
+            Summary: safeSummary,
+            Icon: "sparkles",
+            Category: "Experience",
+            ScreenAppKeys: [],
+            RequiredContracts: contracts,
+            Sha256: string.Empty,
+            ScriptCount: expScripts.Length,
+            FeatureCount: expFeatures.Length,
+            OwnerRuleCount: 0,
+            IsPublic: true,
+            PublishedAt: publishedAt);
+
+        return new ExperienceBundle(
+            expManifest,
+            expScripts,
+            [],
+            expFeatures,
+            contracts,
+            [],
+            string.Empty).WithComputedDigest();
     }
 
     private static readonly Lazy<CreatorBehaviorEntry[]> CachedBuiltIns = new(CreateBuiltInBehaviors);
@@ -106,8 +147,7 @@ public static class CreatorBehaviorCatalog
 
     public static CreatorBehaviorEntry[] MergeCatalog(
         IReadOnlyList<CreatorBehaviorEntry> existing,
-        IReadOnlyList<BehaviorScriptManifest> mounted,
-        IReadOnlyList<SavedScript> saved)
+        IReadOnlyList<BehaviorScriptManifest> mounted)
     {
         var byId = new Dictionary<string, CreatorBehaviorEntry>(StringComparer.Ordinal);
         foreach (var entry in BuiltInBehaviors())
@@ -135,36 +175,16 @@ public static class CreatorBehaviorCatalog
             }
         }
 
-        foreach (var s in saved)
-        {
-            if (string.IsNullOrWhiteSpace(s.Name)) { continue; }
-            var id = s.Name.Trim();
-            if (byId.TryGetValue(id, out var existingEntry))
-            {
-                if (!existingEntry.HasUnsavedEdits && string.IsNullOrWhiteSpace(existingEntry.CSharpSource))
-                {
-                    byId[id] = BuildEntry(id, s.Title, "saved", "saved", DefaultSpecForScript(id, s.Title, s.Summary), s.Source);
-                }
-                continue;
-            }
-
-            var display = string.IsNullOrWhiteSpace(s.Title) ? id : s.Title;
-            byId[id] = BuildEntry(
-                scriptId: id,
-                displayName: display,
-                experienceId: "saved",
-                origin: "saved",
-                featureText: DefaultSpecForScript(id, display, s.Summary),
-                csharpSource: s.Source);
-        }
-
         foreach (var m in mounted)
         {
             if (string.IsNullOrWhiteSpace(m.ScriptId)) { continue; }
             if (byId.TryGetValue(m.ScriptId, out var current))
             {
+                var hasManifestSource = !current.HasUnsavedEdits && !string.IsNullOrWhiteSpace(m.CSharpSource);
                 byId[m.ScriptId] = current with
                 {
+                    CSharpSource = hasManifestSource ? m.CSharpSource! : current.CSharpSource,
+                    Sha256 = hasManifestSource && !string.IsNullOrWhiteSpace(m.Sha256) ? m.Sha256 : current.Sha256,
                     IsMounted = true,
                     MountStatus = m.Status,
                     MountedSha256 = m.Sha256,
@@ -180,14 +200,16 @@ public static class CreatorBehaviorCatalog
                 var display = m.ScriptId.Contains('/', StringComparison.Ordinal)
                     ? m.ScriptId[(m.ScriptId.LastIndexOf('/') + 1)..]
                     : m.ScriptId;
-                var stubSource = BuildStubSourceForMounted(m);
+                var csharpSource = !string.IsNullOrWhiteSpace(m.CSharpSource)
+                    ? m.CSharpSource
+                    : BuildStubSourceForMounted(m);
                 byId[m.ScriptId] = new CreatorBehaviorEntry(
                     ScriptId: m.ScriptId,
                     DisplayName: display,
                     ExperienceId: string.IsNullOrWhiteSpace(m.ExperienceId) ? "mounted" : m.ExperienceId,
                     Origin: "mounted",
                     FeatureText: DefaultSpecForMounted(m),
-                    CSharpSource: stubSource,
+                    CSharpSource: csharpSource,
                     Sha256: m.Sha256,
                     ScopedContracts: m.ScopedContracts,
                     SubscribedSignals: m.SubscribedSignals,
@@ -244,19 +266,8 @@ public static class CreatorBehaviorCatalog
         "builtin" => 0,
         "mounted" => 1,
         "draft" => 2,
-        "saved" => 3,
-        _ => 4,
+        _ => 3,
     };
-
-    private static string DefaultSpecForScript(string scriptId, string title, string summary) =>
-        $"""
-        Feature: {title}
-          {(string.IsNullOrWhiteSpace(summary) ? $"Deterministic behavior specification for {scriptId}." : summary)}
-
-          Scenario: Behavior compiles and passes capability inspection
-            Given a clean DigitalBrain TestOS
-            Then script is valid
-        """;
 
     private static string DefaultSpecForMounted(BehaviorScriptManifest manifest)
     {

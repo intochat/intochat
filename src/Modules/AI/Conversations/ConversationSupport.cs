@@ -448,8 +448,8 @@ internal sealed class ConversationSupport(
 
     public async Task<(ConversationState NextState, bool Announce)?> TryImportLegacyAsync(ConversationState state, AccountId callerAccount)
     {
-        if (state.Imported || state.TrustPosture == ThreadTrustPosture.CrossBrainShared || context.ClassOf("agent") is null || MigrationService is not { } svc) { return null; }
-        var migrated = await svc.MigrateLegacyAgentAsync(id, callerAccount, context.Get<ILegacyAgent>);
+        if (state.Imported || state.TrustPosture == ThreadTrustPosture.CrossBrainShared || MigrationService is not { } svc) { return null; }
+        var migrated = await svc.MigrateLegacyAgentAsync(id, callerAccount);
         if (migrated.Status == ConversationMigrationStatus.Failed) { return null; }
         var next = migrated.Status == ConversationMigrationStatus.NothingToMigrate
             ? state with { Imported = true }

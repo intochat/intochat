@@ -1,507 +1,99 @@
-public sealed class SweArchitectBehavior : IBehaviorScript
+using System.Text.Json;
+using DigitalBrain.UI;
+using DigitalBrain.UI.Commands;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.Apps.DevBox;
+using IntoChat.OS.Modules.Linear;
+using IntoChat.OS.Modules.RelateDb;
+using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.SoftwareEngineering.Contracts;
+
+const string schema = """{"type":"object","properties":{"ownedPaths":{"type":"array","items":{"type":"string"}},"dependsOn":{"type":"array","items":{"type":"string"}},"mermaid":{"type":"string"},"specMarkdown":{"type":"string"},"featureSkeleton":{"type":"string"},"components":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"label":{"type":"string"},"color":{"type":"string"}}}},"edges":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"label":{"type":"string"}}}}}}""";
+string[] warmColors = ["#C96442", "#D97706", "#3D7A5A"];
+
+await foreach (var ev in Brain.On<StoryRefinementRequested>(ct: ct))
 {
-    public async Task RunAsync(IBrain brain, CancellationToken ct)
+    var req = ev.Signal;
+    var devBoxId = DevBoxKeyCodec.NormalizeDevBoxKey(req.DevBoxId);
+    await Brain.Get<IDevBox>(devBoxId).EnsureReady(ct: ct);
+
+    var roslyn = Brain.Get<IRoslynSolution>(DevBoxKeyCodec.SubTwinKey(devBoxId));
+    var roslynInfo = "greenfield";
+    try
     {
-        ArgumentNullException.ThrowIfNull(brain);
+        var rState = await roslyn.State(ct);
+        var hits = await roslyn.SearchSymbols("Program", 12, ct);
+        roslynInfo = $"{rState.SolutionOrProjectPath ?? "active"} ({rState.ProjectCount} projects, {hits.Length} symbols)";
+    }
+    catch (InvalidOperationException) { roslynInfo = "greenfield"; }
 
-        await foreach (var ev in brain.On<IntoChat.SoftwareEngineering.Contracts.StoryRefinementRequested>(ct: ct))
+    var pack = await Brain.Get<IMemory>(IMemory.DefaultKey).RecallPack(req.Goal, SweExperienceDefaults.MemoryScope, 6);
+    var rules = string.Join("; ", pack.OwnerRules.Select(static r => r.Body).Where(static b => !string.IsNullOrWhiteSpace(b)));
+    var issue = Brain.Get<ILinearIssue>(req.LinearIssueId);
+    var issueState = await issue.State(ct);
+    var projectSlug = !string.IsNullOrWhiteSpace(req.ProjectSlug) ? req.ProjectSlug.Trim().ToLowerInvariant() : issueState.Project ?? "swe-feature";
+    var milestoneSlug = !string.IsNullOrWhiteSpace(req.MilestoneSlug) ? req.MilestoneSlug.Trim() : issueState.Milestone ?? $"{projectSlug}-mvp";
+
+    var raw = await Brain.Get<ILLM>(ILLM.DefaultKey).ClassifyJson($"Issue: {req.LinearIssueId}\nTitle: {issueState.Title}\nGoal: {req.Goal}\nBlockedBy: {string.Join(",", issueState.BlockedBy)}\nRules: {rules}\nRoslyn: {roslynInfo}", schema, "Synthesize 5-Pillar specMarkdown, Gherkin featureSkeleton, disjoint ownedPaths, dependsOn, mermaid, components (#C96442/#D97706/#3D7A5A), and edges.", cancellationToken: ct);
+    var js = (raw ?? "{}").Trim(); var ja = js.IndexOf('{'); var jb = js.LastIndexOf('}');
+    using var doc = JsonDocument.Parse(ja >= 0 && jb >= ja ? js[ja..(jb + 1)] : "{}");
+    var root = doc.RootElement;
+
+    var ownedPaths = ReadStrings(root, "ownedPaths");
+    if (ownedPaths.Length == 0) { ownedPaths = [$"src/{req.LinearIssueId}/"]; }
+    var deps = ReadStrings(root, "dependsOn").Concat(issueState.BlockedBy).Where(static d => !string.IsNullOrWhiteSpace(d)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    var mermaid = root.TryGetProperty("mermaid", out var mp) && !string.IsNullOrWhiteSpace(mp.GetString()) ? mp.GetString()! : "flowchart LR\n  Core --> Tests";
+    var feature = root.TryGetProperty("featureSkeleton", out var fp) && !string.IsNullOrWhiteSpace(fp.GetString()) ? fp.GetString()! : $"Feature: {req.LinearIssueId}\n  Scenario: Verify\n    Then it passes";
+    var spec = root.TryGetProperty("specMarkdown", out var sp) && !string.IsNullOrWhiteSpace(sp.GetString()) ? sp.GetString()! : $"# {req.LinearIssueId}\nPillar 1..5\nOwnedPaths: {string.Join(", ", ownedPaths)}\n```gherkin\n{feature}\n```";
+
+    var canvas = Brain.Get<IMarkdrawCanvas>(SweExperienceDefaults.StandaloneCanvasKey);
+    await canvas.Dispatch(new Command(".", "control.clear"));
+    if (root.TryGetProperty("components", out var comps) && comps.ValueKind == JsonValueKind.Array && comps.GetArrayLength() > 0)
+    {
+        var idx = 0;
+        foreach (var c in comps.EnumerateArray())
         {
-            var req = ev.Signal;
-
-            // 1. Inspect Roslyn solution state & symbols on the target DevBox.
-            IntoChat.OS.Modules.Apps.DevBox.DevBoxRoslynState? roslynState = null;
-            IntoChat.OS.Modules.Apps.DevBox.DevBoxSymbolHit[] symbolHits = [];
-            string roslynSummary = "Roslyn solution not yet initialized (greenfield scaffold).";
-            try
+            var id = c.TryGetProperty("id", out var idp) ? idp.GetString() ?? $"c{idx}" : $"c{idx}";
+            var label = c.TryGetProperty("label", out var lp) ? lp.GetString() ?? id : id;
+            var color = c.TryGetProperty("color", out var cp) && !string.IsNullOrWhiteSpace(cp.GetString()) ? cp.GetString() : warmColors[idx % warmColors.Length];
+            await canvas.Dispatch(new Command(".", "control.addNode", JsonSerializer.SerializeToElement(new AddNode(id, "rect", label, 60 + (idx % 3) * 230, 60 + (idx / 3) * 120, 190, 72, color), JsonSerializerOptions.Web)));
+            idx++;
+        }
+        if (root.TryGetProperty("edges", out var edges) && edges.ValueKind == JsonValueKind.Array)
+        {
+            var eIdx = 0;
+            foreach (var e in edges.EnumerateArray())
             {
-                var roslyn = brain.Get<IntoChat.OS.Modules.Apps.DevBox.IRoslynSolution>(
-                    IntoChat.OS.Modules.Apps.DevBox.DevBoxKeyCodec.SubTwinKey(req.DevBoxId));
-                roslynState = await roslyn.State(ct);
-                symbolHits = await roslyn.SearchSymbols(string.Empty, limit: 25, ct: ct);
-                if (symbolHits.Length > 0)
-                {
-                    var sample = symbolHits[0];
-                    _ = await roslyn.Outline(sample.RelativePath, ct);
-                    _ = await roslyn.CallersOf(sample.SymbolId, limit: 10, ct: ct);
-                    var hitNames = string.Join(", ", symbolHits.Take(6).Select(h => h.DisplayName));
-                    roslynSummary = $"Solution `{roslynState.SolutionOrProjectPath ?? "active"}` ({roslynState.ProjectCount} projects, {roslynState.DocumentCount} docs); symbols: {hitNames}";
-                }
-                else if (roslynState.Ready)
-                {
-                    roslynSummary = $"Solution `{roslynState.SolutionOrProjectPath ?? "active"}` ready ({roslynState.ProjectCount} projects, {roslynState.DocumentCount} docs).";
-                }
+                var from = e.TryGetProperty("from", out var fp2) ? fp2.GetString() ?? "" : "";
+                var to = e.TryGetProperty("to", out var tp2) ? tp2.GetString() ?? "" : "";
+                if (from.Length > 0 && to.Length > 0) { await canvas.Dispatch(new Command(".", "control.connectEdge", JsonSerializer.SerializeToElement(new ConnectEdge($"e{++eIdx}", from, to, e.TryGetProperty("label", out var elp) ? elp.GetString() : null, true), JsonSerializerOptions.Web))); }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceInformation(ex.Message);
-            }
-
-            // 2. Recall OwnerRules from scoped memory.
-            var ownerRules = new List<string>();
-            try
-            {
-                var memory = brain.Get<IntoChat.OS.Modules.AI.Memory.IMemory>(
-                    IntoChat.OS.Modules.AI.Memory.IMemory.DefaultKey);
-                var recallPack = await memory.RecallPack(
-                    req.Goal,
-                    IntoChat.SoftwareEngineering.Contracts.SweExperienceDefaults.MemoryScope,
-                    limit: 8);
-                foreach (var note in recallPack.OwnerRules)
-                {
-                    if (!string.IsNullOrWhiteSpace(note.Body))
-                    {
-                        ownerRules.Add(note.Body.Trim());
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceInformation(ex.Message);
-            }
-
-            if (ownerRules.Count == 0)
-            {
-                ownerRules.Add("Target .NET 11 with Nullable enabled, ImplicitUsings enabled, and Reqnroll BDD verification.");
-            }
-
-            // 3. Read existing Linear issue state if available to merge BlockedBy dependencies.
-            IntoChat.OS.Modules.Linear.LinearIssueState? issueState = null;
-            var issue = brain.Get<IntoChat.OS.Modules.Linear.ILinearIssue>(req.LinearIssueId);
-            try
-            {
-                issueState = await issue.State(ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceInformation(ex.Message);
-            }
-
-            var projectSlug = ResolveProjectSlug(req, issueState);
-            var milestoneSlug = !string.IsNullOrWhiteSpace(req.MilestoneSlug)
-                ? req.MilestoneSlug.Trim()
-                : !string.IsNullOrWhiteSpace(issueState?.Milestone)
-                    ? issueState.Milestone.Trim()
-                    : $"{projectSlug}-mvp";
-            var appPrefix = ResolveAppPrefix(req.Goal, projectSlug);
-            var storyRole = ClassifyStoryRole(req.Goal, issueState?.Title);
-            var dependsOn = ExtractDependencies(req.Goal, issueState?.BlockedBy);
-            var ownedPaths = ComputeDisjointOwnedPaths(appPrefix, storyRole, req.LinearIssueId);
-
-            // 4. Generate valid Mermaid flowchart LR architecture diagram & push to MarkdrawCanvas.
-            var mermaid = BuildMermaidArchitecture(appPrefix);
-            try
-            {
-                var canvas = brain.Get<IntoChat.OS.Modules.UI.Controls.IMarkdrawCanvas>(
-                    IntoChat.SoftwareEngineering.Contracts.SweExperienceDefaults.StandaloneCanvasKey);
-                await canvas.Dispatch(new DigitalBrain.UI.Command(
-                    ".",
-                    "control.importMermaid",
-                    System.Text.Json.JsonSerializer.SerializeToElement(
-                        new DigitalBrain.UI.Commands.ImportMermaid(mermaid),
-                        new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceInformation(ex.Message);
-            }
-
-            // 5. Author 5-Pillar Markdown specification + Reqnroll .feature skeleton.
-            var featureSkeleton = BuildFeatureSkeleton(req.LinearIssueId, appPrefix, storyRole, req.Goal);
-            var specMarkdown = BuildFivePillarSpec(
-                req.LinearIssueId,
-                appPrefix,
-                storyRole,
-                milestoneSlug,
-                req.Goal,
-                ownedPaths,
-                dependsOn,
-                ownerRules,
-                roslynSummary,
-                mermaid,
-                featureSkeleton);
-
-            // 6. Persist 5-Pillar spec & dependency edges onto Linear issue and transition to Todo.
-            await issue.UpdateSpec(description: specMarkdown, addBlockedBy: dependsOn, ct: ct);
-            await issue.Transition("Todo", ct);
-
-            // 7. Sync Area -> Project -> Milestone -> Issue & DEPENDS_ON into RelateDB graph.
-            try
-            {
-                var graph = brain.Get<IntoChat.OS.Modules.RelateDb.IRelateGraph>(
-                    IntoChat.OS.Modules.RelateDb.IRelateGraph.DefaultKey);
-
-                await graph.UpsertNodeAsync(
-                    "Area",
-                    "name",
-                    IntoChat.SoftwareEngineering.Contracts.SweExperienceDefaults.DefaultAreaName,
-                    ct: ct);
-
-                await graph.UpsertNodeAsync(
-                    "Project",
-                    "slug",
-                    projectSlug,
-                    new Dictionary<string, object?> { ["name"] = appPrefix },
-                    ct: ct);
-
-                await graph.UpsertRelationshipAsync(
-                    "Area",
-                    "name",
-                    IntoChat.SoftwareEngineering.Contracts.SweExperienceDefaults.DefaultAreaName,
-                    "HAS_PROJECT",
-                    "Project",
-                    "slug",
-                    projectSlug,
-                    ct: ct);
-
-                await graph.UpsertNodeAsync(
-                    "Milestone",
-                    "slug",
-                    milestoneSlug,
-                    new Dictionary<string, object?> { ["project"] = projectSlug },
-                    ct: ct);
-
-                await graph.UpsertRelationshipAsync(
-                    "Project",
-                    "slug",
-                    projectSlug,
-                    "HAS_MILESTONE",
-                    "Milestone",
-                    "slug",
-                    milestoneSlug,
-                    ct: ct);
-
-                await graph.UpsertNodeAsync(
-                    "Issue",
-                    "id",
-                    req.LinearIssueId,
-                    new Dictionary<string, object?>
-                    {
-                        ["status"] = "Todo",
-                        ["milestone"] = milestoneSlug,
-                        ["ownedPathsCsv"] = string.Join(",", ownedPaths),
-                        ["goal"] = req.Goal,
-                    },
-                    ct: ct);
-
-                await graph.UpsertRelationshipAsync(
-                    "Milestone",
-                    "slug",
-                    milestoneSlug,
-                    "HAS_ISSUE",
-                    "Issue",
-                    "id",
-                    req.LinearIssueId,
-                    ct: ct);
-
-                foreach (var depId in dependsOn)
-                {
-                    await graph.UpsertRelationshipAsync(
-                        "Issue",
-                        "id",
-                        req.LinearIssueId,
-                        "DEPENDS_ON",
-                        "Issue",
-                        "id",
-                        depId,
-                        ct: ct);
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceInformation(ex.Message);
-            }
-
-            // 8. Publish IssueRefined for Scrum Master & Architect Workbench.
-            await brain.Publish(
-                new IntoChat.SoftwareEngineering.Contracts.IssueRefined(
-                    LinearIssueId: req.LinearIssueId,
-                    MilestoneSlug: milestoneSlug,
-                    OwnedPaths: ownedPaths,
-                    DependsOn: dependsOn,
-                    DevBoxId: req.DevBoxId,
-                    MermaidDiagram: mermaid,
-                    SpecMarkdown: specMarkdown,
-                    FeatureSkeleton: featureSkeleton),
-                ct);
         }
     }
+    else { await canvas.Dispatch(new Command(".", "control.importMermaid", JsonSerializer.SerializeToElement(new ImportMermaid(mermaid), JsonSerializerOptions.Web))); }
 
-    private static string ResolveProjectSlug(
-        IntoChat.SoftwareEngineering.Contracts.StoryRefinementRequested req,
-        IntoChat.OS.Modules.Linear.LinearIssueState? issueState)
+    await issue.UpdateSpec(description: spec, addBlockedBy: deps, ct: ct);
+    await issue.Transition("Todo", ct);
+
+    var graph = Brain.Get<IRelateGraph>(IRelateGraph.DefaultKey);
+    await graph.UpsertNodeAsync("Area", "name", SweExperienceDefaults.DefaultAreaName, ct: ct);
+    await graph.UpsertNodeAsync("Project", "slug", projectSlug, ct: ct);
+    await graph.UpsertRelationshipAsync("Area", "name", SweExperienceDefaults.DefaultAreaName, "HAS_PROJECT", "Project", "slug", projectSlug, ct: ct);
+    await graph.UpsertNodeAsync("Milestone", "slug", milestoneSlug, new Dictionary<string, object?> { ["project"] = projectSlug }, ct: ct);
+    await graph.UpsertRelationshipAsync("Project", "slug", projectSlug, "HAS_MILESTONE", "Milestone", "slug", milestoneSlug, ct: ct);
+    await graph.UpsertNodeAsync("Issue", "id", req.LinearIssueId, new Dictionary<string, object?> { ["status"] = "Todo", ["milestoneSlug"] = milestoneSlug, ["ownedPathsCsv"] = string.Join('|', ownedPaths), ["devBoxId"] = devBoxId }, ct: ct);
+    await graph.UpsertRelationshipAsync("Milestone", "slug", milestoneSlug, "HAS_ISSUE", "Issue", "id", req.LinearIssueId, ct: ct);
+    foreach (var dep in deps)
     {
-        if (!string.IsNullOrWhiteSpace(req.ProjectSlug))
-        {
-            return req.ProjectSlug.Trim().ToLowerInvariant();
-        }
-
-        if (!string.IsNullOrWhiteSpace(issueState?.Project))
-        {
-            return issueState.Project.Trim().ToLowerInvariant();
-        }
-
-        if (!string.IsNullOrWhiteSpace(req.MilestoneSlug))
-        {
-            var ms = req.MilestoneSlug.Trim().ToLowerInvariant();
-            return ms.EndsWith("-mvp", StringComparison.Ordinal) ? ms[..^4] : ms;
-        }
-
-        if (req.Goal.Contains("weathernews", StringComparison.OrdinalIgnoreCase))
-        {
-            return "weathernews";
-        }
-
-        return "swe-feature";
+        await graph.UpsertRelationshipAsync("Issue", "id", req.LinearIssueId, "DEPENDS_ON", "Issue", "id", dep, ct: ct);
+        await graph.UpsertRelationshipAsync("Issue", "id", dep, "BLOCKS", "Issue", "id", req.LinearIssueId, ct: ct);
     }
 
-    private static string ResolveAppPrefix(string goal, string projectSlug)
-    {
-        var appTag = System.Text.RegularExpressions.Regex.Match(
-            goal,
-            @"\[App:(?<app>[A-Za-z0-9]+)\]",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-        if (appTag.Success)
-        {
-            return appTag.Groups["app"].Value;
-        }
-
-        if (goal.Contains("weathernews", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(projectSlug, "weathernews", StringComparison.OrdinalIgnoreCase))
-        {
-            return "WeatherNews";
-        }
-
-        var parts = projectSlug.Split('-', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0)
-        {
-            return "SweFeature";
-        }
-
-        return string.Concat(parts.Select(p => char.ToUpperInvariant(p[0]) + p[1..]));
-    }
-
-    private static string ClassifyStoryRole(string goal, string? issueTitle)
-    {
-        if (goal.Contains("[Role:qa-bdd]", StringComparison.OrdinalIgnoreCase))
-        {
-            return "qa-bdd";
-        }
-
-        if (goal.Contains("[Role:frontend-web]", StringComparison.OrdinalIgnoreCase))
-        {
-            return "frontend-web";
-        }
-
-        if (goal.Contains("[Role:backend-api]", StringComparison.OrdinalIgnoreCase))
-        {
-            return "backend-api";
-        }
-
-        var combined = $"{goal} {issueTitle}";
-        if (combined.Contains("Reqnroll", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("BDD", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("Telemetry Tests", StringComparison.OrdinalIgnoreCase))
-        {
-            return "qa-bdd";
-        }
-
-        if (combined.Contains("Web Frontend", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("Frontend", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains(".Web", StringComparison.OrdinalIgnoreCase))
-        {
-            return "frontend-web";
-        }
-
-        if (combined.Contains("AppHost", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("ServiceDefaults", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains("Backend API", StringComparison.OrdinalIgnoreCase)
-            || combined.Contains(".Api", StringComparison.OrdinalIgnoreCase))
-        {
-            return "backend-api";
-        }
-
-        return "core-impl";
-    }
-
-    private static string[] ExtractDependencies(string goal, string[]? existingBlockedBy)
-    {
-        var deps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (existingBlockedBy is not null)
-        {
-            foreach (var d in existingBlockedBy)
-            {
-                if (!string.IsNullOrWhiteSpace(d))
-                {
-                    deps.Add(d.Trim());
-                }
-            }
-        }
-
-        var match = System.Text.RegularExpressions.Regex.Match(
-            goal,
-            @"\[DependsOn:(?<deps>[^\]]+)\]",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-        if (match.Success)
-        {
-            foreach (var raw in match.Groups["deps"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                deps.Add(raw);
-            }
-        }
-
-        return [.. deps.Order(StringComparer.OrdinalIgnoreCase)];
-    }
-
-    private static string[] ComputeDisjointOwnedPaths(string appPrefix, string storyRole, string issueId)
-    {
-        var safeIssueToken = new string(issueId.Where(char.IsAsciiLetterOrDigit).ToArray());
-        if (string.IsNullOrWhiteSpace(safeIssueToken))
-        {
-            safeIssueToken = "Story";
-        }
-
-        return storyRole switch
-        {
-            "backend-api" =>
-            [
-                $"{appPrefix}.AppHost/",
-                $"{appPrefix}.ServiceDefaults/",
-                $"{appPrefix}.Api/",
-                $"{appPrefix}.slnx",
-                "NuGet.config",
-                "global.json",
-            ],
-            "frontend-web" =>
-            [
-                $"{appPrefix}.Web/",
-            ],
-            "qa-bdd" =>
-            [
-                $"{appPrefix}.Tests/",
-            ],
-            _ =>
-            [
-                $"src/{appPrefix}.{safeIssueToken}/",
-            ],
-        };
-    }
-
-    private static string BuildMermaidArchitecture(string appPrefix)
-    {
-        return string.Join(
-            "\n",
-            [
-                "flowchart LR",
-                $"    AppHost[\"{appPrefix}.AppHost (.NET Aspire)\"] --> Api[\"{appPrefix}.Api (REST + OTel)\"]",
-                $"    AppHost --> Web[\"{appPrefix}.Web (Frontend UI)\"]",
-                $"    Defaults[\"{appPrefix}.ServiceDefaults\"] --> Api",
-                "    Defaults --> Web",
-                "    Web --> Api",
-                $"    Tests[\"{appPrefix}.Tests (Reqnroll BDD)\"] --> Web",
-                "    Tests --> Api",
-            ]);
-    }
-
-    private static string BuildFeatureSkeleton(string issueId, string appPrefix, string storyRole, string goal)
-    {
-        var cleanGoal = goal.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        if (cleanGoal.Length > 140)
-        {
-            cleanGoal = cleanGoal[..140] + "...";
-        }
-
-        return storyRole switch
-        {
-            "backend-api" => $"""
-                Feature: {appPrefix} Backend API & Aspire AppHost ({issueId})
-                  Background:
-                    Given the {appPrefix} Aspire AppHost is configured with ServiceDefaults and OpenTelemetry
-
-                  Scenario: API serves live domain data with zero error spans
-                    When a client requests the primary {appPrefix} API endpoint
-                    Then the HTTP status is 200 OK
-                    And OpenTelemetry records zero error spans
-                """,
-            "frontend-web" => $"""
-                Feature: {appPrefix} Web Frontend & API Integration ({issueId})
-                  Scenario: Web frontend renders live data from {appPrefix}.Api
-                    Given {appPrefix}.Api is reachable via Aspire service discovery
-                    When the user opens the {appPrefix}.Web main page
-                    Then the UI displays the fetched records without console or HTTP errors
-                """,
-            "qa-bdd" => $"""
-                Feature: {appPrefix} End-to-End BDD & Telemetry Verification ({issueId})
-                  Scenario: Live Aspire AppHost passes Reqnroll specs with 0 OTel errors
-                    Given the {appPrefix} Aspire distributed application is running
-                    When the Reqnroll verification suite executes against {appPrefix}.Web and {appPrefix}.Api
-                    Then all BDD scenarios pass and Aspire telemetry reports 0 error spans
-                """,
-            _ => $"""
-                Feature: {appPrefix} Story Verification ({issueId})
-                  # {cleanGoal}
-                  Scenario: Core implementation satisfies acceptance criteria
-                    Given the scoped workspace changes are applied
-                    When the verification suite runs
-                    Then all assertions pass with zero errors
-                """,
-        };
-    }
-
-    private static string BuildFivePillarSpec(
-        string issueId,
-        string appPrefix,
-        string storyRole,
-        string milestoneSlug,
-        string goal,
-        string[] ownedPaths,
-        string[] dependsOn,
-        List<string> ownerRules,
-        string roslynSummary,
-        string mermaid,
-        string featureSkeleton)
-    {
-        var ownedList = string.Join("\n", ownedPaths.Select(p => $"- `{p}`"));
-        var depsList = dependsOn.Length == 0
-            ? "- None (unblocked — ready for immediate parallel dispatch)"
-            : string.Join("\n", dependsOn.Select(d => $"- `{d}`"));
-        var rulesList = string.Join("\n", ownerRules.Select(r => $"- {r}"));
-
-        return $"""
-            # {issueId} — 5-Pillar Architecture Specification ({appPrefix} / `{storyRole}`)
-
-            **Milestone:** `{milestoneSlug}`
-
-            ## Pillar 1: Functional Requirements
-            - Deliver scoped story `{issueId}` (`{storyRole}`) for `{appPrefix}`.
-            - Request context: {goal}
-            - Standing Owner Rules applied:
-            {rulesList}
-
-            ## Pillar 2: Technical Design & Exclusive OwnedPaths Fence
-            - **Roslyn Solution Context:** {roslynSummary}
-            - **Exclusive OwnedPaths Fence (zero overlap with sibling stories):**
-            {ownedList}
-            - **Upstream Dependencies:**
-            {depsList}
-
-            ```mermaid
-            {mermaid}
-            ```
-
-            ## Pillar 3: Security & Trust Guardrails
-            - Enforce typed contracts, nullable reference checks, and least-privilege boundaries.
-            - No hardcoded secrets, unsafe process invocation, or cross-fence edits outside `OwnedPaths`.
-            - Propagate W3C TraceContext & OpenTelemetry spans across every service boundary.
-
-            ## Pillar 4: Reqnroll BDD Specification Skeleton
-            ```gherkin
-            {featureSkeleton}
-            ```
-
-            ## Pillar 5: Acceptance Criteria
-            - `dotnet build` and `dotnet test` pass with zero warnings/errors within the `OwnedPaths` fence.
-            - Reqnroll BDD scenarios in Pillar 4 pass with 0 OpenTelemetry error spans.
-            - Diff touches only paths listed in the Pillar 2 `OwnedPaths` fence.
-            """;
-    }
+    await Brain.Publish(new IssueRefined(req.LinearIssueId, milestoneSlug, ownedPaths, deps, devBoxId, mermaid, spec, feature), ct);
 }
+
+static string[] ReadStrings(JsonElement root, string name)
+    => root.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Array
+        ? p.EnumerateArray().Select(static x => x.GetString() ?? "").Where(static s => !string.IsNullOrWhiteSpace(s)).ToArray()
+        : [];

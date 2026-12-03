@@ -223,7 +223,7 @@ public sealed class LocalSecretsConformance : SecretsConformance<ISecrets>, IAsy
 
         private void RequireDeclared(Caller caller, string name)
         {
-            if (declarations.DeclaresSecret(caller.Actor is Actor.App app ? app.Key : null, name))
+            if (declarations.DeclaresSecret(caller.Actor is Actor.Module mod ? mod.Id : null, name))
             {
                 return;
             }

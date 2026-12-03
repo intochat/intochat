@@ -9,7 +9,7 @@ Ino is the agent that does work for you. It is a system app, `InoApp`, in `src/I
 `InoAgentDefinition` builds the `AgentDefinition` that the app seats on the conversation (`IConversation.Seat`). It holds three things:
 
 - **Instructions.** The persona, with your display name filled in from settings.
-- **Contracts.** The neuron contracts the model may act on, for example `IStudio`, `IData`, `IFocus`, `ISynapseStudio`, `IMemory`, `IFlows` and `ICodeGraph`.
+- **Contracts.** The neuron contracts the model may act on, for example `IData`, `IFocus`, `IMemory`, `ITasks` and `ICodeGraph`.
 - **Contexts.** The context neurons the agent reads at the start of every turn.
 
 Models are catalogued as `ModelCard` entries in `KnownModels` and routed by `ModelRole` (`Chat`, `Think`, `Fast`, `Hear`, `Speak`, `Talk`, `Embed`, `Image`) through `IModelCatalog` (`List`, `Pick`, `SetRole`, `Roles`, `Availability`) and one `ILLM` neuron per model (`{brain}/llm/{modelId}`). Choosing a model in the chat thread header's model menu switches that conversation; pinning it or choosing a role in Settings → AI updates the person's role override read by `ModelCatalog.Decide` ahead of the deployment `RoleMap` defaults.
@@ -52,13 +52,11 @@ An entry tagged as an interrupt stops the turn before it starts, but only when t
 
 ## Specialists and squads
 
-Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the baseline in `AppAgentContractPolicy` (code orchestration, memory, working memory, the session journal, flows, files, tasks, `ISquadTasks`, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, memory scope and preferred contracts. Only Ino also acts on your settings and your paired PC.
+Ino, a custom specialist and a squad member are the same kind of agent. `UniversalAgentCapabilities` gives every owner-trusted agent the baseline in `AppAgentContractPolicy` (memory, working memory, the session journal, files, tasks, web, repositories, the code graph and MCP connections) and installed components' operations. Agents differ only by persona, memory scope and preferred contracts. Only Ino also acts on your settings and your paired PC.
 
 A specialist's `AllowedContracts` are preferences inside the baseline: they keep their tools in the turn when `ToolRouter` narrows the set, and a contract outside the baseline is refused. A specialist gets its own copies of the per-turn contexts under `context/bots/{appId}/context/{name}`.
 
 In a cross-brain shared thread, `SharedRoomAgentPolicy.Confine` strips any seated agent to room-safe contracts with no contexts, memory scope or preferences, whatever its baseline.
-
-`ISquadTasks.FanOut` (`SquadTasksNeuron`) lets a squad lead or Ino start up to eight `TaskWorkerFlow` workers at once. Each worker gets a task on the conversation's `ITasks` board and posts its result back into the conversation when it ends. The conversation is the kernel-stamped one of the calling turn, and it must be owner-trusted.
 
 ## Memory
 

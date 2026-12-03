@@ -66,6 +66,29 @@ public sealed class SoftwareEngineeringComponentFacts
     }
 
     [Fact]
+    public async Task FeatureCatalog_excludes_swe_screens_from_BootSet_and_Listings_while_keeping_Find_compiled()
+    {
+        var services = new ServiceCollection();
+        SoftwareEngineeringModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        using var sp = services.BuildServiceProvider();
+
+        var catalog = FeatureCatalog.From(sp);
+        var bootSet = await catalog.BootSet();
+        var listings = await catalog.Listings();
+
+        foreach (var screenKey in SoftwareEngineeringExperience.ScreenAppKeys)
+        {
+            Assert.DoesNotContain(bootSet, item => string.Equals(item.Name, screenKey, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(listings, item => string.Equals(item.Name, screenKey, StringComparison.OrdinalIgnoreCase));
+
+            var found = await catalog.Find(ShippedApps.Publisher, screenKey);
+            Assert.NotNull(found);
+            Assert.Equal(screenKey, found!.Name);
+            Assert.False(string.IsNullOrWhiteSpace(found.CompiledType));
+        }
+    }
+
+    [Fact]
     public void SoftwareEngineeringExperience_bundle_compiles_all_5_scripts_has_null_dock_on_4_screens_and_embeds_3_features()
     {
         // Ensure referenced runtime contract assemblies are loaded in the default context prior to dynamic script compilation.
@@ -112,13 +135,12 @@ public sealed class SoftwareEngineeringComponentFacts
         string[] expectedScriptIds = ["swe/intake", "swe/architect", "swe/scrum-master", "swe/developer", "swe/qa-release"];
         Assert.Equal(expectedScriptIds, bundle.Scripts.Select(static s => s.ScriptId));
 
-        var sanitizer = new CodeOrchestrationAstSanitizer();
         foreach (var script in bundle.Scripts)
         {
             Assert.False(string.IsNullOrWhiteSpace(script.Source));
             Assert.DoesNotContain("FallbackBehavior", script.Source, StringComparison.Ordinal);
 
-            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source, sanitizer);
+            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, script.Source);
             Assert.True(
                 compiled.Succeeded && compiled.Errors.Length == 0,
                 $"Expected '{script.ScriptId}' to compile with 0 errors, got: {string.Join("; ", compiled.Errors)}");

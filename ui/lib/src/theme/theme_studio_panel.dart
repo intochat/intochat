@@ -13,12 +13,12 @@ import 'ui_tokens.dart';
 const List<({String name, Color color})> uiThemeAccentSwatches = [
   (name: 'Cobalt', color: Color(0xFF1F5EFF)),
   (name: 'Fluent Blue', color: Color(0xFF0078D4)),
-  (name: 'Indigo', color: Color(0xFF6366F1)),
+  (name: 'Terracotta', color: Color(0xFFC96442)),
   (name: 'Emerald', color: Color(0xFF10B981)),
   (name: 'Teal', color: Color(0xFF0D9488)),
   (name: 'Amber', color: Color(0xFFD97706)),
   (name: 'Crimson', color: Color(0xFFE11D48)),
-  (name: 'Violet', color: Color(0xFF8B5CF6)),
+  (name: 'Sage', color: Color(0xFF3D7A5A)),
 ];
 
 /// Compact, Fluent XAML Theme Editor–inspired Live Theme Studio panel.

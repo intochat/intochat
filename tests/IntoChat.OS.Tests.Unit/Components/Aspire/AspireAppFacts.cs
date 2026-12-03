@@ -10,7 +10,6 @@ using DigitalBrain.Units;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Screens;
 using IntoChat.OS.Apps;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -31,7 +30,7 @@ public sealed class AspireAppFacts
     // The shipped app names a brain gets in the default composition (Catalog, the shell apps and aspire).
     private static readonly string[] PreMoveShippedApps =
     [
-        "aspire", "creator", "data", "desktop", "devui", "files", "friends", "gallery",
+        "aspire", "creator", "data", "devui", "files", "friends", "gallery",
         "ino", "markdraw", "marketplace", "orleans", "settings", "tasks", "usage",
     ];
 

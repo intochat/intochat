@@ -1,6 +1,6 @@
 # IntoChat.CreativeStudio
 
-Unified on-demand Creative Studio multiplexing all 17 ArtCraft studios and the Creative Studio Experience Pack.
+Unified on-demand Creative Studio multiplexing all 17 ArtCraft studios and the Creative Studio Experience Pack (`into-chat/creative-studio`, driven by `ILLM` behavior scripts `@creative-director`, `@brand-designer`, `@motion-director`, and `@deck-producer`).
 
 Module id: `creative-studio`.
 

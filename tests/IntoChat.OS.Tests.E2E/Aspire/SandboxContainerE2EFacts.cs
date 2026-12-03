@@ -1,11 +1,12 @@
 using System.Diagnostics;
-using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
-using IntoChat.OS.Modules.Apps;
-using IntoChat.Sdk;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.Apps.Scripts;
 
 namespace IntoChat.OS.Kernel.Tests.E2E.Aspire;
 
@@ -16,7 +17,7 @@ public sealed class SandboxContainerE2EFacts
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task HardenedSandboxContainerExecutesEmailNotifierAndEmitsOsNotification()
+    public async Task HardenedSandboxContainerExecutesTopLevelBehaviorScriptAndPersistsMemory()
     {
         await using var host = new OsAppHostFixture(
             [$"--{ModuleConfiguration.ModuleSection(SandboxModuleHosting.ModuleName)}:Enabled=true"],
@@ -38,90 +39,96 @@ public sealed class SandboxContainerE2EFacts
             mounts,
             mount => string.Equals(mount.GetProperty("Type").GetString(), "bind", StringComparison.OrdinalIgnoreCase));
 
-        var package = ShippedPackages.Find("email-notifier")!;
-        using var importResponse = await host.Os.PostAsJsonAsync(
-            $"/brains/{host.Scope}/apps/import",
-            package.ToAppBundle(),
-            Ct);
-        Assert.Equal(HttpStatusCode.OK, importResponse.StatusCode);
+        const string scriptSource = """
+            using IntoChat.OS.Modules.AI.Memory;
 
-        using var commandResponse = await host.Os.PostAsync(
-            $"/brains/{host.Scope}/apps/email-notifier/command/test-alert",
-            content: null,
-            Ct);
-        Assert.Equal(HttpStatusCode.OK, commandResponse.StatusCode);
-        // The command ran as one run of the app's synapse.
-        var run = await commandResponse.Content.ReadFromJsonAsync<IntoChat.OS.Modules.Apps.AppRuns.AppRunView>(Ct);
-        Assert.NotNull(run);
-        Assert.Equal(IntoChat.OS.Modules.Apps.AppRuns.AppRunStatus.Completed, run!.Status);
-        Assert.Equal("email-notifier", run.App);
-        Assert.StartsWith("commands/email-notifier/", run.RunId, StringComparison.Ordinal);
-
-        var notifications = await host.Os.GetFromJsonAsync<NotificationInboxPayload>(
-            $"/brains/{host.Scope}/notifications",
-            Ct);
-        Assert.NotNull(notifications);
-        var alert = Assert.Single(
-            notifications!.Items,
-            item => string.Equals(item.Title, "New email: Q4 Invoice Approved", StringComparison.Ordinal));
-        Assert.Equal("email-notifier", alert.SourceApp);
-    }
-
-    // An installed app's [Every] schedule ticks by itself: each due tick is a run of the app, and this one raises a notification.
-    [Fact]
-    public async Task AScheduledSandboxAppTicksAsRunsOfTheApp()
-    {
-        await using var host = new OsAppHostFixture(
-            [$"--{ModuleConfiguration.ModuleSection(SandboxModuleHosting.ModuleName)}:Enabled=true"],
-            TimeSpan.FromSeconds(300));
-        await host.InitializeAsync();
-        await host.App.ResourceNotifications.WaitForResourceHealthyAsync(SandboxModuleHosting.ResourceName, Ct);
-
-        const string code = """
-            using System.Threading.Tasks;
-            using IntoChat.Sdk;
-
-            namespace IntoChat.Tests;
-
-            internal sealed record TickState { public int Ticks { get; init; } }
-            internal sealed record TickSettings;
-
-            [App("ticker", Title = "Ticker", Summary = "Ticks every minute.", Version = "1.0.0")]
-            internal sealed class TickerApp : BrainApp<TickState, TickSettings>
-            {
-                [Every("1m")]
-                public async Task Tick()
-                {
-                    State = State with { Ticks = State.Ticks + 1 };
-                    await Brain.Notifications.SendAsync(new NotificationRequest(Title: $"Tick {State.Ticks}", Body: "ticked", Category: "test"));
-                }
-
-                [OnCommand("ping", Description = "Answers pong.")]
-                public Task<string> Ping() => Task.FromResult("pong");
-            }
+            var memory = Brain.Get<IMemory>();
+            await memory.CaptureEpisode("container-sandbox-probe", $"pid={Environment.ProcessId}", importance: 7);
             """;
-        AppSourceFile[] files = [new("TickerApp.cs", code)];
-        var package = new AppPackage("ticker", "1.0.0", "Ticker", "Ticks every minute.", "clock", "Test", "os", files,
-            new AppPackageNeeds([], [], ["1m"], [new AppCommandSpec("ping", "Answers pong.")]), "{}", AppPackage.ComputeDigest("ticker", "1.0.0", files));
-        using var importResponse = await host.Os.PostAsJsonAsync($"/brains/{host.Scope}/apps/import", package.ToAppBundle(), Ct);
-        Assert.Equal(HttpStatusCode.OK, importResponse.StatusCode);
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scriptSource)));
 
-        using var ping = await host.Os.PostAsync($"/brains/{host.Scope}/apps/ticker/command/ping", content: null, Ct);
-        Assert.Equal(HttpStatusCode.OK, ping.StatusCode);
-
-        // Reminders tick no faster than once a minute; allow a few.
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(4);
-        NotificationItem? tick = null;
-        while (tick is null && DateTimeOffset.UtcNow < deadline)
+        var mountJson = await CallMcpToolTextAsync(
+            host.Os,
+            "/mcp/owner-person",
+            id: 1,
+            "neurons_call",
+            new
+            {
+                contract = typeof(IBehaviorHost).FullName!,
+                key = $"{host.Scope}/{IBehaviorHost.DefaultKey}",
+                method = nameof(IBehaviorHost.Mount),
+                arguments = JsonSerializer.Serialize(new
+                {
+                    scriptId = "container-probe",
+                    csharpSource = scriptSource,
+                    approvedSha256 = sha256,
+                }),
+            },
+            Ct);
+        using (var mountDoc = JsonDocument.Parse(mountJson))
         {
-            await Task.Delay(TimeSpan.FromSeconds(10), Ct);
-            var inbox = await host.Os.GetFromJsonAsync<NotificationInboxPayload>($"/brains/{host.Scope}/notifications", Ct);
-            tick = inbox?.Items.FirstOrDefault(item => item.Title.StartsWith("Tick ", StringComparison.Ordinal) && item.SourceApp == "ticker");
+            Assert.True(mountDoc.RootElement.GetProperty("succeeded").GetBoolean(), mountJson);
         }
-        Assert.NotNull(tick);
+
+        MemorySnapshot? snapshot = null;
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(20);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            var readJson = await CallMcpToolTextAsync(
+                host.Os,
+                "/mcp/owner-person",
+                id: 2,
+                "neurons_call",
+                new
+                {
+                    contract = typeof(IMemory).FullName!,
+                    key = $"{host.Scope}/{IMemory.DefaultKey}",
+                    method = nameof(IMemory.Read),
+                    arguments = "{}",
+                },
+                Ct);
+            snapshot = JsonSerializer.Deserialize<MemorySnapshot>(readJson, JsonSerializerOptions.Web);
+            if (snapshot?.Episodes.Any(e => e.Agent == "container-sandbox-probe") == true)
+            {
+                break;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(250), Ct);
+        }
+
+        Assert.NotNull(snapshot);
+        var episode = Assert.Single(snapshot!.Episodes, e => e.Agent == "container-sandbox-probe");
+        Assert.DoesNotContain($"pid={Environment.ProcessId}", episode.Summary, StringComparison.Ordinal);
     }
 
-    private sealed record NotificationInboxPayload(NotificationItem[] Items, int UnreadCount);
+    private static async Task<string> CallMcpToolTextAsync(
+        HttpClient client,
+        string path,
+        int id,
+        string toolName,
+        object arguments,
+        CancellationToken ct)
+    {
+        using var response = await client.PostAsJsonAsync(
+            path,
+            new
+            {
+                jsonrpc = "2.0",
+                id,
+                method = "tools/call",
+                @params = new { name = toolName, arguments },
+            },
+            ct);
+        response.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        if (doc.RootElement.TryGetProperty("error", out var err))
+        {
+            throw new InvalidOperationException($"MCP error on '{toolName}': {err.GetRawText()}");
+        }
+
+        var content = doc.RootElement.GetProperty("result").GetProperty("content");
+        return content[0].GetProperty("text").GetString() ?? string.Empty;
+    }
 
     private static async Task<string?> FindRunningSandboxContainerIdAsync(CancellationToken ct)
     {

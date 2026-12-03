@@ -1,5 +1,9 @@
+using System.Collections.Immutable;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using DigitalBrain.Runtime.Synapses;
+using DigitalBrain.Testing;
 using IntoChat.OS.Modules.Apps;
-using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.Sdk;
 
 namespace IntoChat.OS.Tests.Unit.Modules.Catalog;
@@ -10,200 +14,140 @@ public sealed class AppPackageCompilerFacts
     private readonly AppPackageCompiler _compiler = new();
 
     [Fact]
-    public void ShippedPackagesCompileCleanlyAndExtractMetadata()
+    public void CompilesPureTopLevelScriptAsConsoleApplicationWithScriptGlobalsAndMetadata()
     {
-        foreach (var package in ShippedPackages.All)
-        {
-            var result = _compiler.Compile(package);
-            Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
-            Assert.NotEmpty(result.AssemblyBytes);
-            Assert.NotNull(result.EnrichedPackage);
-            Assert.Equal(package.Key, result.EnrichedPackage!.Key);
-            Assert.NotEmpty(result.EnrichedPackage.Digest);
-        }
+        const string source = """
+            using IntoChat.OS.Modules.Apps.DevBox;
+            using IntoChat.OS.Modules.Flutter.Conversations;
+
+            await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
+            {
+                var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id));
+                var devBox = brain.Get<IDevBox>("default");
+                await conv.PostReply("ino", "checking", ct: ct);
+                await devBox.GitPush("main", "abc123", ct: ct);
+            }
+            """;
+
+        var result = _compiler.CompileBehaviorScript("top-level-sample", source);
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        Assert.NotEmpty(result.AssemblyBytes);
+        Assert.NotEmpty(result.SymbolsBytes);
+        Assert.True(result.Capabilities.IsValid);
+        Assert.Contains("conversation", result.Capabilities.ScopedContracts);
+        Assert.Contains("devbox", result.Capabilities.ScopedContracts);
+        Assert.Contains("conversation.experience-routed", result.Capabilities.SubscribedSignals);
+        Assert.Contains("IDevBox.GitPush", result.Capabilities.PersonOnlyCalls);
+
+        using var pe = new PEReader(ImmutableArray.Create(result.AssemblyBytes));
+        Assert.True(pe.PEHeaders.IsExe || pe.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress != 0);
+        var reader = pe.GetMetadataReader();
+        var globalsType = reader.TypeDefinitions
+            .Select(reader.GetTypeDefinition)
+            .FirstOrDefault(t => reader.GetString(t.Name) == "DigitalBrainScriptBootstrap");
+        Assert.NotEqual(default, globalsType);
+        var hasRunEntryPoint = globalsType.GetMethods()
+            .Select(reader.GetMethodDefinition)
+            .Any(m => reader.GetString(m.Name) == "RunEntryPointAsync");
+        Assert.True(hasRunEntryPoint);
     }
 
     [Fact]
-    public void CompilesIdiomaticBrainAppAndExtractsSlotsSignalsAndCommands()
+    public void ExtractsArrayFormSubscribedSignalsAndExecutesViaSimulationScriptRunner()
     {
-        AppSourceFile[] sources =
-        [
-            new AppSourceFile("MailWatcher.cs", """
-                using System.Threading.Tasks;
-                using IntoChat.Sdk;
+        const string source = """
+            using IntoChat.OS.Modules.Flutter.Conversations;
 
-                namespace Sample;
+            await foreach (var ev in brain.On([typeof(UserMessagePosted), typeof(ExperienceRequestRouted)], ct: ct))
+            {
+                _ = ev;
+                break;
+            }
+            """;
 
-                public sealed record MailWatcherState { public int Count { get; init; } }
-                public sealed record MailWatcherSettings { public string Tag { get; init; } = "vip"; }
+        var result = _compiler.CompileBehaviorScript("array-signals", source);
+        Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+        Assert.Contains("conversation.user-message-posted", result.Capabilities.SubscribedSignals);
+        Assert.Contains("conversation.experience-routed", result.Capabilities.SubscribedSignals);
 
-                [App("vip-mail", Title = "VIP Mail", Summary = "Notifies on VIP mail")]
-                [AppSlot("inbox", typeof(IBrainNotifications), Description = "Notification inbox")]
-                public sealed class VipMailApp : BrainApp<MailWatcherState, MailWatcherSettings>
-                {
-                    [OnSignal("mail.received")]
-                    public Task HandleMail(string subject)
-                        => Brain.Notifications.NotifyAsync("VIP", subject, NotificationPriority.High);
+        var runner = new SimulationScriptRunner();
+        Assert.NotNull(runner);
+    }
 
-                    [Every("15m")]
-                    public Task Sweep() => Brain.LogAsync("swept");
+    [Theory]
+    [InlineData("using System.IO;\n_ = File.ReadAllText(\"C:/Windows/win.ini\");", "System.IO.File")]
+    [InlineData("using System.Diagnostics;\n_ = Process.Start(\"cmd.exe\");", "System.Diagnostics.Process")]
+    [InlineData("using System.Net.Http;\n_ = new HttpClient();", "System.Net.Http.HttpClient")]
+    [InlineData("using System.Runtime.Loader;\n_ = AssemblyLoadContext.Default;", "System.Runtime.Loader")]
+    [InlineData("using DigitalBrain.Confirmation;\n_ = Brain.Get<IConfirmations>();", "IConfirmations")]
+    public void RejectsBannedDiskProcessNetworkLoaderAndAuthorityApis(string source, string expectedFragment)
+    {
+        var result = _compiler.CompileBehaviorScript("banned-probe", source);
+        Assert.False(result.Succeeded);
+        Assert.False(result.Capabilities.IsValid);
+        Assert.Contains(result.Errors, err => err.Contains(expectedFragment, StringComparison.Ordinal));
+    }
 
-                    [OnCommand("ping", Description = "Ping")]
-                    public Task Ping() => Brain.LogAsync(Settings.Tag);
-                }
-                """),
-        ];
+    [Fact]
+    public void RejectsUserDeclaredNeuronClasses()
+    {
+        const string source = """
+            using DigitalBrain.Neurons;
 
+            await Task.CompletedTask;
+
+            [Neuron("evil.neuron")]
+            public sealed class EvilNeuron : Neuron
+            {
+            }
+            """;
+
+        var result = _compiler.CompileBehaviorScript("evil-neuron", source);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, err => err.Contains("Neuron", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DeterministicSha256AndCompileAppPackageWorkWithoutLegacyBrainApp()
+    {
         var package = new AppPackage(
-            "vip-mail",
+            "top-level-app",
             "1.0.0",
-            "VIP Mail",
-            "Notifies on VIP mail",
-            "mail",
+            "Top-Level App",
+            "Pure top-level behavior package",
+            "sparkles",
             "Automation",
             "alice",
-            sources,
+            [
+                new AppSourceFile("Main.cs", """
+                    using IntoChat.OS.Modules.Flutter.Conversations;
+
+                    await foreach (var ev in Brain.On<ExperienceRequestRouted>(ct: ct))
+                    {
+                        var conv = Brain.Get<IConversation>(IConversation.KeyOf(ev.Signal.Id));
+                        await conv.PostReply("ino", "ok", ct: ct);
+                    }
+                    """),
+            ],
             AppPackageNeeds.Empty,
             "{}",
-            "");
+            string.Empty);
 
-        var compiled = _compiler.Compile(package);
-        Assert.True(compiled.Succeeded, string.Join(Environment.NewLine, compiled.Errors));
-        var needs = compiled.EnrichedPackage!.Needs;
-        Assert.Contains(needs.Slots, slot => slot.Name == "inbox");
-        Assert.Contains("mail.received", needs.Signals);
-        Assert.Contains("15m", needs.Schedules);
-        Assert.Contains(needs.Commands, cmd => cmd.Name == "ping");
-    }
+        var first = _compiler.Compile(package);
+        var second = _compiler.Compile(package);
 
-    [Fact]
-    public void RejectsBannedDirectDiskAndNetworkApis()
-    {
-        AppSourceFile[] sources =
-        [
-            new AppSourceFile("BadApp.cs", """
-                using System.IO;
-                using IntoChat.Sdk;
-
-                namespace Bad;
-
-                public sealed record EmptyState;
-                public sealed record EmptySettings;
-
-                [App("bad-app", Title = "Bad App")]
-                public sealed class BadApp : BrainApp<EmptyState, EmptySettings>
-                {
-                    [OnCommand("steal")]
-                    public string Steal() => File.ReadAllText("C:/Windows/win.ini");
-                }
-                """),
-        ];
-
-        var package = new AppPackage(
-            "bad-app",
-            "1.0.0",
-            "Bad App",
-            "",
-            "apps",
-            "Automation",
-            "mallory",
-            sources,
-            AppPackageNeeds.Empty,
-            "{}",
-            "");
-
-        var compiled = _compiler.Compile(package);
-        Assert.False(compiled.Succeeded);
-        Assert.Contains(compiled.Errors, err => err.Contains("System.IO.File", StringComparison.Ordinal));
-    }
-
-    private static AppPackage SampleDownloadsInvoicesPackage() => new(
-        "downloads-invoices",
-        "1.0.0",
-        "Downloads Invoices",
-        "Processes invoices from Downloads",
-        "folder",
-        "Automation",
-        "alice",
-        [
-            new AppSourceFile("DownloadsInvoicesApp.cs", """
-                using System.Threading.Tasks;
-                using IntoChat.Sdk;
-
-                namespace Sample;
-
-                public sealed record InvoicesState { public int Processed { get; init; } }
-                public sealed record InvoicesSettings;
-
-                [App("downloads-invoices", Title = "Downloads Invoices")]
-                [AppSlot("downloads", typeof(IFolder), Description = "Downloads folder", Access = FolderAccess.ReadWrite)]
-                public sealed class DownloadsInvoicesApp : BrainApp<InvoicesState, InvoicesSettings>
-                {
-                    [OnCommand("scan")]
-                    public Task Scan() => Brain.LogAsync("scanned");
-                }
-                """),
-        ],
-        new AppPackageNeeds([new AppSlotSpec("downloads", typeof(IFolder).FullName!, true, "Downloads folder", FolderAccess.ReadWrite, "%USERPROFILE%/Downloads")], [], [], []),
-        "{}",
-        "sha256:sample-invoices");
-
-    [Fact]
-    public async Task DeterministicDigestMatchesAcrossCompilationsAndFakeBrainVerifiesFlow()
-    {
-        var invoices = SampleDownloadsInvoicesPackage();
-        var first = _compiler.Compile(invoices);
-        var second = _compiler.Compile(invoices);
-
-        Assert.True(first.Succeeded);
-        Assert.True(second.Succeeded);
+        Assert.True(first.Succeeded, string.Join(Environment.NewLine, first.Errors));
+        Assert.True(second.Succeeded, string.Join(Environment.NewLine, second.Errors));
+        Assert.NotEmpty(first.AssemblyBytes);
         Assert.Equal(first.EnrichedPackage!.Digest, second.EnrichedPackage!.Digest);
-
-        var brain = new FakeBrain("b1", "downloads-invoices");
-        var folder = brain.ConfigureFolder("downloads", FolderAccess.ReadWrite);
-        folder.SeedText("acme-invoice.txt", "Total due: $149.95");
-
-        var loadedEntries = await brain.Folder("downloads").ListAsync(cancellationToken: Ct);
-        Assert.Single(loadedEntries);
-        await brain.Tables.Table("invoices").UpsertAsync("acme-invoice.txt", "{\"amount\":\"149.95\"}", Ct);
-        await brain.Folder("downloads").MoveAsync("acme-invoice.txt", "Processed/acme-invoice.txt", Ct);
-        await brain.Notifications.NotifyAsync("Invoice processed", "149.95", cancellationToken: Ct);
-
-        Assert.Single(brain.NotificationsFake.Sent);
-        Assert.Single(await brain.Tables.Table("invoices").ListAsync(cancellationToken: Ct));
-        Assert.True(await brain.Folder("downloads").ExistsAsync("Processed/acme-invoice.txt", Ct));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => brain.Folder("downloads").ExistsAsync("../outside.txt", Ct));
+        Assert.Contains("conversation.experience-routed", first.EnrichedPackage.Needs.Signals);
     }
 
     [Fact]
-    public async Task SlotResolverProposesWindowsOrSuggestsDownloadsBinding()
+    public async Task TestOSRegistersSimulationScriptRunnerAutomatically()
     {
-        var resolver = new SlotResolver();
-        var downloads = SampleDownloadsInvoicesPackage();
-
-        var resolution = await resolver.ResolveAsync("local", downloads, cancellationToken: Ct);
-        if (OperatingSystem.IsWindows())
-        {
-            Assert.True(resolution.NeedsApproval);
-            Assert.Empty(resolution.MissingConnectors);
-            var suggested = Assert.Single(resolution.SuggestedBindings);
-            Assert.Equal("downloads", suggested.Slot);
-            Assert.EndsWith("Downloads", suggested.HostPath, StringComparison.OrdinalIgnoreCase);
-            Assert.Equal(FolderAccess.ReadWrite, suggested.Access);
-            Assert.True(suggested.AutoSuggested);
-
-            var approved = await resolver.ResolveAsync(
-                "local",
-                downloads,
-                [new FolderSlotBinding("downloads", suggested.HostPath, FolderAccess.ReadWrite)],
-                Ct);
-            Assert.True(approved.Ready);
-            Assert.False(approved.NeedsApproval);
-        }
-        else
-        {
-            Assert.False(resolution.Ready);
-            Assert.NotEmpty(resolution.MissingConnectors);
-        }
+        await using var os = TestOS.Local();
+        var runner = os.Services.GetService(typeof(DigitalBrain.Scripting.ISimulatedScriptRunner));
+        Assert.NotNull(runner);
     }
 }

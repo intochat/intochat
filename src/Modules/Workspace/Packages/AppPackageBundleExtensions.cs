@@ -50,7 +50,7 @@ internal static class AppPackageExtensions
     public static MarketplaceListing ToMarketplaceListing(this AppPackage package, AppSource? source = null)
     {
         ArgumentNullException.ThrowIfNull(package);
-        var publisher = string.IsNullOrWhiteSpace(package.Author) ? ShippedPackages.Publisher : package.Author;
+        var publisher = string.IsNullOrWhiteSpace(package.Author) ? ShippedApps.Publisher : package.Author;
         return new MarketplaceListing(
             publisher,
             source ?? new AppSource.Shipped(),
@@ -85,8 +85,7 @@ internal static class AppPackageExtensions
         }
 
         var csFiles = files
-            .Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)
-                && kv.Value.Contains("BrainApp<", StringComparison.Ordinal))
+            .Where(kv => kv.Key.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => new AppSourceFile(kv.Key, kv.Value))
             .ToArray();

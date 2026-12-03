@@ -2,16 +2,17 @@ using DigitalBrain.Runtime.Orleans.Capabilities;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
-using IntoChat.OS.Modules.Apps.Runs;
+using IntoChat.OS.Modules.Apps.Scripts;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Kernel.DevUI;
 
 // The brain in 3D, next to DevUI in Development: /brain/ draws the caller's neurons (by role) and the wires between them, and makes
-// a neuron pulse while one of its runs is running or waiting. /brain.json is the same data: topology from the debugger reads,
-// live runs from the runs index.
+// a neuron pulse while one of its mounted behaviors is active. /brain.json is the same data: topology from the debugger reads,
+// mounted behaviors from IBehaviorHost.
 internal static class BrainPage
 {
     internal sealed record BrainNode(string Id, string Label, string Role, string? Run, string? Waiting);
@@ -27,17 +28,26 @@ internal static class BrainPage
             var brain = ((services.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current ?? throw new UnauthorizedAccessException("The request carries no caller.")).Brain.Value;
             var topology = await SiloNeurons.Get<IDebuggerReads>(services, new DigitalBrain.NeuronId(new DigitalBrain.BrainId(brain), "creator.reads", IDebuggerReads.DefaultKey)).Topology();
             var wires = services.GetService(typeof(DigitalBrain.Kernel.IBrainObserver)) is DigitalBrain.Kernel.IBrainObserver observer ? await observer.Wires() : [];
-            var runs = await SiloNeurons.Get<IRuns>(services, IRuns.Key(brain)).List(200);
-            return Results.Json(Scene(topology, wires, runs));
+            BehaviorScriptManifest[] mounted = [];
+            try
+            {
+                mounted = await SiloNeurons.Get<IBehaviorHost>(services, new DigitalBrain.NeuronId(new DigitalBrain.BrainId(brain), "behavior.host", IBehaviorHost.DefaultKey)).ListMounted();
+            }
+            catch (Exception ex)
+            {
+                IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(BrainPage)).LogDebug(ex, "IBehaviorHost unavailable on /brain.json.");
+                mounted = [];
+            }
+            return Results.Json(Scene(topology, wires, mounted));
         });
         app.MapGet("/brain/", () => Results.Content(Html, "text/html"));
     }
 
-    // Neurons are the topology's plus every wire's ends; wires are the brain's durable wires. A neuron is live while a run it owns, or a
-    // run of the synapse it hosts, is running or waiting; a live run no neuron matches is drawn as its own node.
-    internal static BrainScene Scene(BrainTopology topology, DigitalBrain.Kernel.ObservedWire[] wires, RunView[] runs)
+    // Neurons are the topology's plus every wire's ends; wires are the brain's durable wires. A neuron is live while a mounted behavior
+    // matching it is active; an active behavior no neuron matches is drawn as its own node.
+    internal static BrainScene Scene(BrainTopology topology, DigitalBrain.Kernel.ObservedWire[] wires, BehaviorScriptManifest[]? mounted = null)
     {
-        var live = runs.Where(run => run.State is RunState.Running or RunState.Waiting).ToList();
+        var live = (mounted ?? []).Where(m => m.Status is BehaviorMountStatus.Mounted or BehaviorMountStatus.Running).ToList();
         var known = topology.Nodes.ToDictionary(node => node.Id, StringComparer.Ordinal);
         var units = BrainGraph.UnitsOf(topology);
         foreach (var end in wires.SelectMany(wire => new[] { wire.From, wire.To }).Where(end => !known.ContainsKey(end)))
@@ -47,21 +57,20 @@ internal static class BrainPage
         var nodes = new List<BrainNode>();
         foreach (var node in known.Values)
         {
-            var run = live.FirstOrDefault(item => Matches(node, item));
-            if (run is not null) { live.Remove(run); }
-            nodes.Add(new(node.Id, node.Label, node.Role, run?.Title, run?.Waiting));
+            var match = live.FirstOrDefault(item => Matches(node, item));
+            if (match is not null) { live.Remove(match); }
+            nodes.Add(new(node.Id, node.Label, node.Role, match?.ScriptId, match?.LastError));
         }
-        nodes.AddRange(live.Select(run => new BrainNode($"run:{run.Id}", run.Title, run.Kind.ToString(), run.Title, run.Waiting)));
+        nodes.AddRange(live.Select(m => new BrainNode($"script:{m.ScriptId}", m.ScriptId, BrainTopologyNode.ScriptRole, m.ScriptId, m.LastError)));
         return new([.. nodes], [.. wires.Select(wire => new BrainWire(wire.From, wire.To, wire.Signal))]);
     }
 
     // "brain/type/key": the key is a wire end's label.
     private static string Label(string id) => id.Split('/') is { Length: > 2 } parts ? string.Join('/', parts[2..]) : id;
 
-    private static bool Matches(BrainTopologyNode node, RunView run)
-        => node.Id.EndsWith("/" + run.Id, StringComparison.Ordinal)
-            || node.Id.EndsWith(run.Owner, StringComparison.Ordinal) && run.Owner.Length > 0
-            || run.Synapse is { Length: > 0 } synapse && (node.Label == synapse || node.Id.EndsWith("/" + synapse, StringComparison.Ordinal));
+    private static bool Matches(BrainTopologyNode node, BehaviorScriptManifest behavior)
+        => node.Label == behavior.ScriptId
+            || node.Id.EndsWith("/" + behavior.ScriptId, StringComparison.Ordinal);
 
     private const string Html = """
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

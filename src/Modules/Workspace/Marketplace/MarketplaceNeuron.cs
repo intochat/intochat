@@ -124,18 +124,7 @@ internal sealed class MarketplaceNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.Publisher);
         ArgumentException.ThrowIfNullOrWhiteSpace(bundle.Manifest.Version);
 
-        if (catalog is not null
-            && Context.Caller is { Actor: not Actor.Kernel and not Actor.Module }
-            && await catalog.IsOwner(bundle.Manifest.Publisher))
-        {
-            throw new UnauthorizedAccessException($"{bundle.Manifest.Publisher} owns the shipped catalog's apps; no one publishes under it.");
-        }
-
-        if (Context.Caller is { Actor: Actor.Person person }
-            && !OwnsPublisher(person, Context.Caller.Brain.Value, bundle.Manifest.Publisher))
-        {
-            throw new UnauthorizedAccessException($"Caller '{person.Account}' may not publish Experiences under publisher '{bundle.Manifest.Publisher}'.");
-        }
+        await EnsureExperienceWriteAuthorizedAsync(bundle.Manifest.Publisher, bundle.Manifest.ExperienceId, "publish");
 
         var computed = bundle.WithComputedDigest();
         var publishedAt = computed.Manifest.PublishedAt ?? Context.Time.GetUtcNow();
@@ -156,15 +145,29 @@ internal sealed class MarketplaceNeuron(
         var normalized = experienceId.Trim();
         var existing = State.Experiences ?? [];
         var target = existing.FirstOrDefault(item => string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
+
+        var targetPublisher = target?.Manifest.Publisher
+            ?? shippedExperiences?
+                .Select(static reg => reg?.Bundle?.Manifest)
+                .FirstOrDefault(m => m is not null && string.Equals(m.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase))
+                ?.Publisher;
+        if (targetPublisher is null && normalized.IndexOf('/') is > 0 and var slash)
+        {
+            targetPublisher = normalized[..slash];
+        }
+
+        if (targetPublisher is not null)
+        {
+            await EnsureExperienceWriteAuthorizedAsync(targetPublisher, normalized, "remove");
+        }
+        else
+        {
+            EnsureAuthenticatedCaller("remove");
+        }
+
         if (target is null)
         {
             return;
-        }
-
-        if (Context.Caller is { Actor: Actor.Person person }
-            && !OwnsPublisher(person, Context.Caller.Brain.Value, target.Manifest.Publisher))
-        {
-            throw new UnauthorizedAccessException($"Caller '{person.Account}' may not remove Experiences owned by '{target.Manifest.Publisher}'.");
         }
 
         var nextExperiences = existing
@@ -173,14 +176,78 @@ internal sealed class MarketplaceNeuron(
         await Save(State with { Experiences = nextExperiences }, new MarketplaceChanged((State.Listings ?? []).Length + nextExperiences.Length));
     }
 
-    private bool OwnsPublisher(Actor.Person person, string callerBrainId, string publisher)
+    private Caller EnsureAuthenticatedCaller(string action)
     {
-        if (string.IsNullOrWhiteSpace(person.Account))
+        var caller = Context.Caller
+            ?? throw new UnauthorizedAccessException($"Caller authentication is required to {action} Experiences.");
+        if (caller.Actor is Actor.Kernel or Actor.Module)
+        {
+            return caller;
+        }
+
+        if (caller.Actor is not Actor.Person person
+            || string.IsNullOrWhiteSpace(person.Account)
+            || string.IsNullOrWhiteSpace(caller.Brain.Value))
+        {
+            throw new UnauthorizedAccessException($"Caller may not {action} Experiences.");
+        }
+
+        return caller;
+    }
+
+    private async Task EnsureExperienceWriteAuthorizedAsync(string publisher, string experienceId, string action)
+    {
+        var caller = EnsureAuthenticatedCaller(action);
+        if (caller.Actor is Actor.Kernel or Actor.Module)
+        {
+            return;
+        }
+
+        if (await IsReservedPublisherAsync(publisher))
+        {
+            throw new UnauthorizedAccessException($"{publisher} is a reserved publisher; only the platform kernel or module may {action} its Experiences.");
+        }
+
+        if (experienceId.Trim().IndexOf('/') is > 0 and var slash
+            && await IsReservedPublisherAsync(experienceId.Trim()[..slash]))
+        {
+            throw new UnauthorizedAccessException($"Experience '{experienceId}' targets a reserved publisher; only the platform kernel or module may {action} it.");
+        }
+
+        if (caller.Actor is not Actor.Person person
+            || !OwnsPublisher(person, caller.Brain.Value, publisher))
+        {
+            var account = (caller.Actor as Actor.Person)?.Account ?? string.Empty;
+            throw new UnauthorizedAccessException($"Caller '{account}' may not {action} Experiences under publisher '{publisher}'.");
+        }
+    }
+
+    private async Task<bool> IsReservedPublisherAsync(string publisher)
+    {
+        var normalized = publisher.Trim().TrimStart('@');
+        if (string.Equals(normalized, "into-chat", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(normalized, ShippedApps.Publisher, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
+        return catalog is not null
+            && (await catalog.IsOwner(publisher) || await catalog.IsOwner(normalized));
+    }
+
+    private bool OwnsPublisher(Actor.Person person, string callerBrainId, string publisher)
+    {
+        if (string.IsNullOrWhiteSpace(person.Account) || string.IsNullOrWhiteSpace(callerBrainId))
+        {
+            return false;
+        }
+
         var normalized = publisher.Trim().TrimStart('@');
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return false;
+        }
+
         if (string.Equals(person.Account, normalized, StringComparison.OrdinalIgnoreCase)
             || string.Equals(person.Principal, normalized, StringComparison.OrdinalIgnoreCase)
             || string.Equals(callerBrainId, normalized, StringComparison.OrdinalIgnoreCase))
@@ -229,13 +296,36 @@ internal sealed class MarketplaceNeuron(
         ArgumentException.ThrowIfNullOrWhiteSpace(profile.Handle);
         ArgumentException.ThrowIfNullOrWhiteSpace(profile.BrainId);
 
-        if (Context.Caller is { Actor: not Actor.Kernel and not Actor.Module } caller
-            && !string.Equals(caller.Brain.Value, profile.BrainId, StringComparison.Ordinal))
+        var normalizedHandle = profile.Handle.Trim().TrimStart('@').ToLowerInvariant();
+        ArgumentException.ThrowIfNullOrWhiteSpace(normalizedHandle);
+
+        if (await IsReservedPublisherAsync(normalizedHandle))
         {
-            throw new UnauthorizedAccessException($"Caller from brain '{caller.Brain.Value}' may not publish public profile metadata for brain '{profile.BrainId}'.");
+            throw new UnauthorizedAccessException($"Handle '@{normalizedHandle}' is reserved and cannot be claimed as a public profile.");
         }
 
-        var normalizedHandle = profile.Handle.Trim().TrimStart('@').ToLowerInvariant();
+        var caller = Context.Caller
+            ?? throw new UnauthorizedAccessException("Caller authentication is required to publish public profile metadata.");
+
+        if (caller.Actor is not Actor.Kernel and not Actor.Module)
+        {
+            if (caller.Actor is not Actor.Person person
+                || string.IsNullOrWhiteSpace(person.Account)
+                || string.IsNullOrWhiteSpace(caller.Brain.Value)
+                || !string.Equals(caller.Brain.Value, profile.BrainId, StringComparison.Ordinal))
+            {
+                throw new UnauthorizedAccessException($"Caller from brain '{caller.Brain.Value}' may not publish public profile metadata for brain '{profile.BrainId}'.");
+            }
+        }
+
+        var existingForHandle = (State.PublicProfiles ?? []).FirstOrDefault(p =>
+            string.Equals(p.Handle, normalizedHandle, StringComparison.OrdinalIgnoreCase));
+        if (existingForHandle is not null
+            && !string.Equals(existingForHandle.BrainId, profile.BrainId, StringComparison.Ordinal))
+        {
+            throw new UnauthorizedAccessException($"Handle '@{normalizedHandle}' is already claimed by another brain.");
+        }
+
         var clean = profile with
         {
             Handle = normalizedHandle,

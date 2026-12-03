@@ -72,16 +72,6 @@ public sealed class WorkspaceFilesFacts : IDisposable
     }
 
     [Fact]
-    public void TheStudiosAreGrantedTheWorkspaceFiles()
-    {
-        foreach (var app in new[] { "data", "markdraw", "ino", "creative-studio", "photocraft", "artcraft" })
-        {
-            Assert.Contains(ShippedGrants.For("ada", app), grant => grant.Target == "workspace.files/ada/*");
-        }
-        Assert.DoesNotContain(ShippedGrants.For("ada", "calculator"), grant => grant.Target.StartsWith("workspace.files/", StringComparison.Ordinal));
-    }
-
-    [Fact]
     public async Task MarkdrawSavesAndExportsToTheWorkspaceAndOpensWhatIsThere()
     {
         Directory.CreateDirectory(Path.Combine(_workspace, "diagrams"));

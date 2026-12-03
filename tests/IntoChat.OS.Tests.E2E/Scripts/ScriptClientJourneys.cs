@@ -450,7 +450,7 @@ public sealed class ScriptClientJourneys
                     switch (e.Signal)
                     {
                         case LinearIssueCreated issue:
-                            await graph.QueryAsync(
+                            await graph.Mutate(
                                 "MERGE (i:Issue {identifier: $identifier}) SET i.title = $title, i.state = $state RETURN i",
                                 new Dictionary<string, object?>
                                 {
@@ -461,7 +461,7 @@ public sealed class ScriptClientJourneys
                                 stop.Token);
                             foreach (var blocker in issue.BlockedBy ?? [])
                             {
-                                await graph.QueryAsync(
+                                await graph.Mutate(
                                     "MERGE (a:Issue {identifier: $from}) MERGE (b:Issue {identifier: $to}) MERGE (a)-[:BLOCKS]->(b) RETURN a, b",
                                     new Dictionary<string, object?> { ["from"] = blocker, ["to"] = issue.Identifier },
                                     stop.Token);
@@ -470,7 +470,7 @@ public sealed class ScriptClientJourneys
                             break;
 
                         case ReplyRequested msg when string.Equals(msg.AgentId, "scrum-master", StringComparison.OrdinalIgnoreCase):
-                            var blockers = await graph.QueryAsync(
+                            var blockers = await graph.QueryRead(
                                 "MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked",
                                 ct: stop.Token);
                             var summary = blockers.Succeeded && blockers.Rows.Count > 0
@@ -521,7 +521,7 @@ public sealed class ScriptClientJourneys
 
         // 2. Verify RelateDB now contains the [:BLOCKS] relationship via Cypher 25.
         var relate = scrumBrain.Get<IRelateGraph>();
-        var graphCheck = await relate.QueryAsync("MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked", ct: Ct);
+        var graphCheck = await relate.QueryRead("MATCH (a:Issue)-[:BLOCKS]->(b:Issue) RETURN a.identifier AS blocker, b.identifier AS blocked", ct: Ct);
         if (graphCheck.Succeeded)
         {
             var row = Assert.Single(graphCheck.Rows);

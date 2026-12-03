@@ -14,6 +14,9 @@ public static class IntoChatOsIntegrations
     /// <summary>Key Vault secret name for Sandbox worker enrollment.</summary>
     public const string SandboxEnrollKeySecretName = "sandbox-enroll-key";
 
+    /// <summary>Key Vault secret name for DevBox agent authentication.</summary>
+    public const string DevBoxAgentTokenSecretName = "devbox-agent-token";
+
     /// <summary>Container environment variable carrying the brain master key.</summary>
     public const string MasterKeyEnvVarName = "IntoChatOS__MasterKey";
 
@@ -22,6 +25,12 @@ public static class IntoChatOsIntegrations
 
     /// <summary>Container environment variable carrying the Sandbox-side enrollment key.</summary>
     public const string SandboxEnrollKeyEnvVarName = "SANDBOX_ENROLL_KEY";
+
+    /// <summary>Container environment variable carrying the OS-side DevBox agent authentication token.</summary>
+    public const string OsDevBoxAgentTokenEnvVarName = "INTOCHAT_DEVBOX_AGENT_TOKEN";
+
+    /// <summary>Container environment variable carrying the DevBox-side agent authentication token.</summary>
+    public const string DevBoxAgentTokenEnvVarName = "DEVBOX_AGENT_TOKEN";
 
     /// <summary>Core non-secret deployment variables required by every IntoChat OS Azure stack.</summary>
     public static IReadOnlyList<string> CoreRequiredSettings { get; } =

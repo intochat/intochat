@@ -44,6 +44,7 @@ abstract final class NodeRenderer {
     SplitPaneNode() => true,
     AppShellNode() => true,
     BrainSceneNode() => true,
+    CanvasViewNode() => true,
     WebBrowserNode() => true,
     NeuronRefNode(:final refKind) => isFillingNeuronRefKind(refKind),
     CollectionNode(:final entries) =>

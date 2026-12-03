@@ -47,7 +47,8 @@ public sealed record BehaviorScriptManifest(
     [property: Id(6)] string? ExperienceId = null,
     [property: Id(7)] DateTimeOffset? MountedAt = null,
     [property: Id(8)] string? LastError = null,
-    [property: Id(9)] long ProcessedCount = 0);
+    [property: Id(9)] long ProcessedCount = 0,
+    [property: Id(10)] string? CSharpSource = null);
 
 /// <summary>Outcome of mounting or hot-reloading a C# behavior script on <see cref="IBehaviorHost"/>.</summary>
 [GenerateSerializer, Alias("behavior.mount-result")]
@@ -55,16 +56,6 @@ public sealed record BehaviorMountResult(
     [property: Id(0)] bool Succeeded,
     [property: Id(1)] BehaviorScriptManifest? Manifest,
     [property: Id(2)] string[] Errors);
-
-/// <summary>
-/// Optional typed entry point for class-based C# behavior scripts executed over <see cref="DigitalBrain.IBrain"/>.
-/// Top-level scripts using <c>Brain.On&lt;TSignal&gt;()</c> / <c>brain.On&lt;TSignal&gt;()</c> are also compiled
-/// into this entry point automatically.
-/// </summary>
-public interface IBehaviorScript
-{
-    Task RunAsync(DigitalBrain.IBrain brain, CancellationToken ct);
-}
 
 /// <summary>
 /// Plane A behavior host neuron contract: inspects, compiles, hot-mounts, unmounts, and lists

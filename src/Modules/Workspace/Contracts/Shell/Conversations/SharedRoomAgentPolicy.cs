@@ -71,8 +71,6 @@ public static partial class SharedRoomAgentPolicy
         "app.engineer",
         "creator",
         "app.creator",
-        "desktop",
-        "app.desktop",
         "friends",
         "app.friends",
         "devui",

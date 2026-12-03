@@ -9,7 +9,7 @@ namespace IntoChat.OS.Architecture.Tests.Unit;
 public sealed partial class EgressFacts
 {
     // Raw outbound sites in src and framework/src outside the exemptions. Lower it when a site moves onto IEgress.
-    internal const int RawSitesCap = 52;
+    internal const int RawSitesCap = 45;
 
     // Where a raw site is the point, not a gap.
     internal static readonly IReadOnlyDictionary<string, string> Exemptions = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -17,7 +17,6 @@ public sealed partial class EgressFacts
         ["framework/src/DigitalBrain/Capabilities/Http/"] = "IEgress itself: the one place an outbound handler and client are built.",
         ["framework/src/DigitalBrain.Testing/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
         ["framework/src/DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs"] = "Registers a metered name; WithEgress puts it under a policy.",
-        [ModuleFolderFacts.SourceFolder + "/Components/SoftwareEngineering/Scripts/developer.cs"] = "String templates scaffolding standalone user ASP.NET Core / Aspire projects onto IDevBox; the script itself never calls System.Net.Http.",
     };
 
     // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a

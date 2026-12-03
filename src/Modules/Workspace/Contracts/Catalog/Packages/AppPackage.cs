@@ -8,7 +8,7 @@ using IntoChat.Sdk;
 
 namespace IntoChat.OS.Modules.Apps;
 
-/// <summary>Declarative slot capability requirement extracted from <see cref="AppSlotAttribute"/>.</summary>
+/// <summary>Declarative slot capability requirement for an <see cref="AppPackage"/>.</summary>
 [GenerateSerializer, Alias("apps.slot-spec")]
 public sealed record AppSlotSpec(
     [property: Id(0)] string Name,

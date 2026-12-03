@@ -16,6 +16,18 @@ using ModelContextProtocol.Client;
 
 namespace IntoChat.OS.Modules.Mcp;
 
+[GenerateSerializer, Alias("mcp.approved-single-call")]
+internal sealed record McpApprovedSingleCall(
+    [property: Id(0)] string SessionKey,
+    [property: Id(1)] string Tool);
+
+[GenerateSerializer, Alias("mcp.pending-confirmation")]
+internal sealed record McpPendingConfirmationEntry(
+    [property: Id(0)] string PlanId,
+    [property: Id(1)] string SessionKey,
+    [property: Id(2)] string Tool,
+    [property: Id(3)] McpConfirmationMode Mode);
+
 [GenerateSerializer, Alias("mcp.tool-connection-state")]
 internal sealed record McpToolConnectionState : ConnectionState
 {
@@ -29,6 +41,9 @@ internal sealed record McpToolConnectionState : ConnectionState
     [Id(7)] public string? HeaderPrefix { get; set; }
     [Id(8)] public string[]? AllowedTools { get; set; }
     [Id(9)] public McpConfirmationMode ConfirmationMode { get; set; } = McpConfirmationMode.None;
+    [Id(10)] public string[] ApprovedSessions { get; set; } = [];
+    [Id(11)] public McpApprovedSingleCall[] ApprovedSingleCalls { get; set; } = [];
+    [Id(12)] public McpPendingConfirmationEntry[] PendingConfirmations { get; set; } = [];
 }
 
 // One MCP tool connection per brain, keyed {brain}/connection/mcp/{name}.
@@ -37,13 +52,8 @@ internal sealed record McpToolConnectionState : ConnectionState
 [Neuron(IMcpToolConnection.TypeName, State = "mcp.tool")]
 internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionState>, IMcpToolConnection
 {
-    private sealed record PendingConfirmation(string SessionKey, string Tool, McpConfirmationMode Mode);
-
     private readonly ILogger _log;
     private readonly McpClientSession _session;
-    private readonly HashSet<string> _approvedSessions = new(StringComparer.Ordinal);
-    private readonly HashSet<(string SessionKey, string Tool)> _approvedSingleCalls = [];
-    private readonly Dictionary<string, PendingConfirmation> _pendingByPlanId = new(StringComparer.Ordinal);
 
     private IPolicies? Policies
         => Context.ClassOf("policies") is not null ? Brain.Get<IPolicies>("default") : null;
@@ -125,7 +135,6 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         ValidateHeaderName(normalized.HeaderName);
 
         await _session.DropAsync().ConfigureAwait(true);
-        ClearConfirmationState();
         ToolDescriptor[] tools;
         try
         {
@@ -133,7 +142,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            var failed = Snapshot with
+            var failed = WithoutConfirmationState(Snapshot) with
             {
                 Url = normalized.Url,
                 Title = normalized.Title,
@@ -152,7 +161,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             throw new InvalidOperationException($"MCP server {normalized.Url} is unreachable: {error.Message}", error);
         }
 
-        var connected = Snapshot with
+        var connected = WithoutConfirmationState(Snapshot) with
         {
             Url = normalized.Url,
             Title = normalized.Title,
@@ -178,8 +187,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
     public async Task DisconnectServer(CancellationToken ct = default)
     {
         await _session.DropAsync().ConfigureAwait(true);
-        ClearConfirmationState();
-        var disconnected = Snapshot with
+        var disconnected = WithoutConfirmationState(Snapshot) with
         {
             Connected = false,
             Status = ConnectionStatus.Disconnected,
@@ -257,29 +265,49 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
     }
 
     [On]
-    public Task OnConfirmationResolved(ConfirmationResolved resolved)
+    public async Task OnConfirmationResolved(ConfirmationResolved resolved)
     {
         ArgumentNullException.ThrowIfNull(resolved);
-        if (_pendingByPlanId.Remove(resolved.PlanId, out var pending)
-            && resolved is { Outcome: ConfirmationOutcome.Approved, Skipped: false, Approver.IsHuman: true })
+        var currentPending = Snapshot.PendingConfirmations ?? [];
+        var pending = currentPending.FirstOrDefault(p => string.Equals(p.PlanId, resolved.PlanId, StringComparison.Ordinal));
+        if (pending is null)
         {
-            if (pending.Mode == McpConfirmationMode.OncePerSession)
+            return;
+        }
+
+        var remainingPending = currentPending
+            .Where(p => !string.Equals(p.PlanId, resolved.PlanId, StringComparison.Ordinal))
+            .ToArray();
+        var approvedSessions = Snapshot.ApprovedSessions ?? [];
+        var approvedSingleCalls = Snapshot.ApprovedSingleCalls ?? [];
+
+        if (resolved is { Outcome: ConfirmationOutcome.Approved, Skipped: false, Approver.IsHuman: true })
+        {
+            if (pending.Mode == McpConfirmationMode.OncePerSession
+                && !approvedSessions.Contains(pending.SessionKey, StringComparer.Ordinal))
             {
-                _approvedSessions.Add(pending.SessionKey);
+                approvedSessions = [.. approvedSessions, pending.SessionKey];
             }
-            else if (pending.Mode == McpConfirmationMode.EveryCall)
+            else if (pending.Mode == McpConfirmationMode.EveryCall
+                && !approvedSingleCalls.Any(c => string.Equals(c.SessionKey, pending.SessionKey, StringComparison.Ordinal)
+                    && string.Equals(c.Tool, pending.Tool, StringComparison.Ordinal)))
             {
-                _approvedSingleCalls.Add((pending.SessionKey, pending.Tool));
+                approvedSingleCalls = [.. approvedSingleCalls, new McpApprovedSingleCall(pending.SessionKey, pending.Tool)];
             }
         }
 
-        return Task.CompletedTask;
+        var next = Snapshot with
+        {
+            PendingConfirmations = remainingPending,
+            ApprovedSessions = approvedSessions,
+            ApprovedSingleCalls = approvedSingleCalls,
+        };
+        await SaveServerStateAsync(next, publishConnectionEvent: false).ConfigureAwait(true);
     }
 
     protected override async Task OnConnectedAsync()
     {
         await _session.DropAsync().ConfigureAwait(true);
-        ClearConfirmationState();
 
         // Extract only non-secret configuration from the sealed payload inside UseCredentialAsync; the token never leaves.
         var config = await UseCredentialAsync((credential, _) =>
@@ -297,7 +325,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         catch (ArgumentException error)
         {
             var title = config.Title ?? string.Empty;
-            var failed = Snapshot with
+            var failed = WithoutConfirmationState(Snapshot) with
             {
                 Url = config.Url,
                 Title = title,
@@ -316,7 +344,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         }
 
         var normalized = NormalizeConfig(config, endpoint);
-        var pendingState = Snapshot with
+        var pendingState = WithoutConfirmationState(Snapshot) with
         {
             Url = normalized.Url,
             Title = normalized.Title,
@@ -332,7 +360,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         try
         {
             var tools = await _session.ListToolsAsync(endpoint, CreateClientAsync, CancellationToken.None).ConfigureAwait(true);
-            var connected = Snapshot with
+            var connected = WithoutConfirmationState(Snapshot) with
             {
                 Url = normalized.Url,
                 Title = normalized.Title,
@@ -350,7 +378,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _log.LogSwallowed(ex, $"Failed connecting MCP server '{normalized.Url}'.");
-            var failed = Snapshot with
+            var failed = WithoutConfirmationState(Snapshot) with
             {
                 Url = normalized.Url,
                 Title = normalized.Title,
@@ -396,8 +424,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
     protected override async Task OnDisconnectedAsync()
     {
         await _session.DropAsync().ConfigureAwait(true);
-        ClearConfirmationState();
-        var disconnected = Snapshot with { Connected = false, Tools = [] };
+        var disconnected = WithoutConfirmationState(Snapshot) with { Connected = false, Tools = [] };
         await Commit(disconnected, new ConnectionUpdated(Key.Connector, Key.Connection), new McpServerChanged(ToServerState(disconnected))).ConfigureAwait(true);
     }
 
@@ -407,12 +434,12 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         await base.OnDeactivate(cause, cancellationToken).ConfigureAwait(true);
     }
 
-    private void ClearConfirmationState()
+    private static McpToolConnectionState WithoutConfirmationState(McpToolConnectionState state) => state with
     {
-        _approvedSessions.Clear();
-        _approvedSingleCalls.Clear();
-        _pendingByPlanId.Clear();
-    }
+        ApprovedSessions = [],
+        ApprovedSingleCalls = [],
+        PendingConfirmations = [],
+    };
 
     private Task<McpClient> CreateClientAsync(Uri endpoint, CancellationToken ct)
     {
@@ -457,14 +484,25 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         }
 
         var sessionKey = caller?.Conversation ?? caller?.Actor.ToString() ?? "default";
-        if (mode == McpConfirmationMode.OncePerSession && _approvedSessions.Contains(sessionKey))
+        var approvedSessions = Snapshot.ApprovedSessions ?? [];
+        if (mode == McpConfirmationMode.OncePerSession && approvedSessions.Contains(sessionKey, StringComparer.Ordinal))
         {
             return null;
         }
 
-        if (mode == McpConfirmationMode.EveryCall && _approvedSingleCalls.Remove((sessionKey, tool)))
+        if (mode == McpConfirmationMode.EveryCall)
         {
-            return null;
+            var singleCalls = Snapshot.ApprovedSingleCalls ?? [];
+            var matchIndex = Array.FindIndex(
+                singleCalls,
+                c => string.Equals(c.SessionKey, sessionKey, StringComparison.Ordinal)
+                    && string.Equals(c.Tool, tool, StringComparison.Ordinal));
+            if (matchIndex >= 0)
+            {
+                var remainingCalls = singleCalls.Where((_, index) => index != matchIndex).ToArray();
+                await SaveServerStateAsync(Snapshot with { ApprovedSingleCalls = remainingCalls }, publishConnectionEvent: false).ConfigureAwait(true);
+                return null;
+            }
         }
 
         var confirmations = Confirmations;
@@ -473,35 +511,47 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             return new ToolResult(true, $"Confirmation is required before running '{tool}' on '{Snapshot.Title}', but confirmations are unavailable.", []);
         }
 
-        foreach (var (planId, pending) in _pendingByPlanId.ToArray())
-        {
-            var matches = pending.Mode == mode
+        var matchingPending = (Snapshot.PendingConfirmations ?? [])
+            .Where(pending => pending.Mode == mode
                 && string.Equals(pending.SessionKey, sessionKey, StringComparison.Ordinal)
-                && (mode == McpConfirmationMode.OncePerSession || string.Equals(pending.Tool, tool, StringComparison.Ordinal));
-            if (!matches)
-            {
-                continue;
-            }
+                && (mode == McpConfirmationMode.OncePerSession || string.Equals(pending.Tool, tool, StringComparison.Ordinal)))
+            .ToArray();
 
-            var outcome = await confirmations.Outcome(planId).ConfigureAwait(true);
+        foreach (var pending in matchingPending)
+        {
+            var outcome = await confirmations.Outcome(pending.PlanId).ConfigureAwait(true);
             if (outcome is { Approved: true, Skipped: false, Approver.IsHuman: true })
             {
-                _pendingByPlanId.Remove(planId);
-                if (mode == McpConfirmationMode.OncePerSession)
+                var remainingPending = (Snapshot.PendingConfirmations ?? [])
+                    .Where(p => !string.Equals(p.PlanId, pending.PlanId, StringComparison.Ordinal))
+                    .ToArray();
+                var nextSessions = Snapshot.ApprovedSessions ?? [];
+                if (mode == McpConfirmationMode.OncePerSession && !nextSessions.Contains(sessionKey, StringComparer.Ordinal))
                 {
-                    _approvedSessions.Add(sessionKey);
+                    nextSessions = [.. nextSessions, sessionKey];
                 }
 
+                await SaveServerStateAsync(Snapshot with
+                {
+                    PendingConfirmations = remainingPending,
+                    ApprovedSessions = nextSessions,
+                }, publishConnectionEvent: false).ConfigureAwait(true);
                 return null;
             }
 
             if (outcome is not null)
             {
-                _pendingByPlanId.Remove(planId);
+                var remainingPending = (Snapshot.PendingConfirmations ?? [])
+                    .Where(p => !string.Equals(p.PlanId, pending.PlanId, StringComparison.Ordinal))
+                    .ToArray();
+                await SaveServerStateAsync(Snapshot with
+                {
+                    PendingConfirmations = remainingPending,
+                }, publishConnectionEvent: false).ConfigureAwait(true);
                 continue;
             }
 
-            return new ToolResult(true, $"Confirmation required ({planId}) before calling '{tool}' on '{Snapshot.Title}'. Ask the user to approve confirmation '{planId}' and retry.", []);
+            return new ToolResult(true, $"Confirmation required ({pending.PlanId}) before calling '{tool}' on '{Snapshot.Title}'. Ask the user to approve confirmation '{pending.PlanId}' and retry.", []);
         }
 
         var newPlanId = $"mcp:{Id.Key}:{tool}:{Guid.NewGuid():N}";
@@ -525,9 +575,13 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         var result = await confirmations.Request(plan).ConfigureAwait(true);
         if (result is { Approved: true, Skipped: false, Approver.IsHuman: true })
         {
-            if (mode == McpConfirmationMode.OncePerSession)
+            var nextSessions = Snapshot.ApprovedSessions ?? [];
+            if (mode == McpConfirmationMode.OncePerSession && !nextSessions.Contains(sessionKey, StringComparer.Ordinal))
             {
-                _approvedSessions.Add(sessionKey);
+                await SaveServerStateAsync(Snapshot with
+                {
+                    ApprovedSessions = [.. nextSessions, sessionKey],
+                }, publishConnectionEvent: false).ConfigureAwait(true);
             }
 
             return null;
@@ -535,7 +589,11 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
 
         if (result is null)
         {
-            _pendingByPlanId[newPlanId] = new PendingConfirmation(sessionKey, tool, mode);
+            var entry = new McpPendingConfirmationEntry(newPlanId, sessionKey, tool, mode);
+            await SaveServerStateAsync(Snapshot with
+            {
+                PendingConfirmations = [.. Snapshot.PendingConfirmations ?? [], entry],
+            }, publishConnectionEvent: false).ConfigureAwait(true);
             return new ToolResult(true, $"Confirmation required ({newPlanId}) before calling '{tool}' on '{Snapshot.Title}'. Ask the user to approve confirmation '{newPlanId}' and retry.", []);
         }
 

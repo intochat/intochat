@@ -17,7 +17,6 @@ using DigitalBrain.Units;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
@@ -194,12 +193,11 @@ public sealed class InoAppFacts
     public void InoAgentDefinitionExposesStudioMemoryAspireTraceReaderAndFlows()
     {
         var def = InoAgentDefinition.For(new UserSettingsState() with { DisplayName = "Vlad", DefaultModel = "qwen2.5-coder:14b" });
-        Assert.Contains(typeof(IStudio).FullName!, def.Contracts);
         Assert.Contains(typeof(IMemory).FullName!, def.Contracts);
         Assert.Contains(typeof(IAspire).FullName!, def.Contracts);
         Assert.Contains(typeof(ITraceReader).FullName!, def.Contracts);
         Assert.Contains("IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph", def.Contracts);
-        Assert.Contains("`studio_propose_change`", def.Instructions, StringComparison.Ordinal);
+        Assert.DoesNotContain("`studio_propose_change`", def.Instructions, StringComparison.Ordinal);
         Assert.DoesNotContain("`studio_create_issue_triage_synapse`", def.Instructions, StringComparison.Ordinal);
         Assert.Contains("GitHub MCP tools", def.Instructions, StringComparison.Ordinal);
         Assert.Contains("`github_repo_open_issues`", def.Instructions, StringComparison.Ordinal);
@@ -258,7 +256,6 @@ public sealed class InoAppFacts
     {
         using var person = Edge.AsPerson();
         await using var checkOs = TestOS.Local(options => options.Services = WithRedactor());
-        checkOs.Register<DesktopRecordsNeuron>();
         checkOs.RegisterCatalog();
         checkOs.Register(typeof(InoApp).Assembly)
             .Register(typeof(CreativeStudioApp).Assembly)
@@ -266,8 +263,6 @@ public sealed class InoAppFacts
         checkOs.Register(typeof(IntoChat.OS.Modules.AI.AIModule).Assembly);
         checkOs.Register(typeof(FlutterModule).Assembly);
 
-        var desktopScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.desktop", "default"));
-        Assert.NotNull(await desktopScreen.Read());
         var galleryScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.gallery", "default"));
         Assert.NotNull(await galleryScreen.Read());
         var creativeStudioScreen = checkOs.Get<IScreen>(new NeuronId(Brain, "app.creative-studio", "default"));
@@ -318,15 +313,6 @@ public sealed class InoAppFacts
         await creativeStudioInstalled.Request("run-command", new CreativeStudioRunCommand("sequence.exportMp4", null, "filmcraft", "/work/clip.fcproj", "native-linux"));
         Assert.Contains("not connected", creativeStudioInstalled.App.State.Status, StringComparison.Ordinal);
         Assert.Contains(creativeStudioInstalled.Main.Texts, text => text.Contains("not connected", StringComparison.Ordinal));
-
-        var desktopInstalled = await os.Install<DesktopApp>();
-        await desktopInstalled.Request("start");
-        Assert.Contains("ino", desktopInstalled.App.State.PinnedApps);
-        Assert.DoesNotContain("creator", desktopInstalled.App.State.PinnedApps);
-        await desktopInstalled.Request("pin", new DesktopPinApp("creative-studio", true));
-        Assert.Contains("creative-studio", desktopInstalled.App.State.PinnedApps);
-        await desktopInstalled.Request("auto-arrange", new DesktopAutoArrange());
-        Assert.Contains("Auto-Arranged", desktopInstalled.App.State.Status, StringComparison.Ordinal);
     }
 
     private static TestOS ConversationOs(IServiceProvider? services = null)
@@ -1183,17 +1169,44 @@ public sealed class InoAppFacts
     public async Task OpenListsAgentGrants()
     {
         using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("local", "local", Brain));
-        await using var os = ConversationOs();
-        os.Register<GrantsNeuron>();
-        var grants = os.Get<IGrantsNeuron>(new NeuronId(Brain, IGrantsNeuron.TypeName, IGrantsNeuron.DefaultKey));
-        await grants.Grant(new Grant { AppId = CallerApps.Assistant, Scope = "run", Target = "local/ino/settings", WorkspaceId = "local" });
-        await grants.Grant(new Grant { AppId = "other", Scope = "run", Target = "local/elsewhere", WorkspaceId = "local" });
+        var identity = new StubGrantsIdentityClient(
+            new Grant { AppId = CallerApps.Assistant, Scope = "run", Target = "local/ino/settings", WorkspaceId = "local" },
+            new Grant { AppId = "other", Scope = "run", Target = "local/elsewhere", WorkspaceId = "local" });
+        var sp = new ServiceCollection()
+            .AddSingleton<IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient>(identity)
+            .BuildServiceProvider();
+        await using var os = ConversationOs(sp);
         var ino = await os.Install<InoApp>();
 
         await ino.Request("open", new InoOpen());
 
         Assert.Contains("run · local/ino/settings", ino.App.State.GrantSummaries);
         Assert.DoesNotContain(ino.App.State.GrantSummaries, g => g.Contains("elsewhere", StringComparison.Ordinal));
+    }
+
+    private sealed class StubGrantsIdentityClient(params Grant[] grants) : IntoChat.OS.Modules.Identity.Contracts.Accounts.IIdentityClient
+    {
+        public Task<Grant[]> ListGrants(string brainScopeId) => Task.FromResult(grants);
+        public Task<Account?> ReadAccount(string accountId) => throw new NotSupportedException();
+        public Task<Account?> OwnerOfBrain(string brainId) => throw new NotSupportedException();
+        public Task EnsureAccount(Account account) => throw new NotSupportedException();
+        public Task<BrainProvision> CreateBrain(string accountId, string principalId, string operationId, string displayName, BrainKind kind) => throw new NotSupportedException();
+        public Task<BrainProvision> EnsureBrain(Member owner) => throw new NotSupportedException();
+        public Task<BrainProvision> ProvisionOwner(Member owner) => throw new NotSupportedException();
+        public Task<bool> IsRegistered(string principalId) => throw new NotSupportedException();
+        public Task<BrainProvision> RegisterPrincipal(string principalId, string displayName) => throw new NotSupportedException();
+        public Task<BrainProvision?> CompleteRegistration(string principalId) => throw new NotSupportedException();
+        public Task<BrainEntry[]> BrainsOf(string principalId) => throw new NotSupportedException();
+        public Task<BrainKind> KindOf(string brainScopeId) => throw new NotSupportedException();
+        public Task<bool> BrainExists(string brainScopeId) => throw new NotSupportedException();
+        public Task<Member?> Membership(string brainScopeId, string principalId) => throw new NotSupportedException();
+        public Task<Member?> EnsureMember(Member member) => throw new NotSupportedException();
+        public Task RemoveMember(string brainScopeId, string accountId) => throw new NotSupportedException();
+        public Task RemovePrincipalMember(string brainScopeId, string principalId) => throw new NotSupportedException();
+        public Task<CallDecision?> Authorize(Caller? caller, CallRequest request) => throw new NotSupportedException();
+        public Task<Grant> GrantAsOwner(string brainId, Grant grant) => throw new NotSupportedException();
+        public Task RevokeAsOwner(string brainId, string grantId) => throw new NotSupportedException();
+        public Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode) => throw new NotSupportedException();
     }
 
     [Fact]

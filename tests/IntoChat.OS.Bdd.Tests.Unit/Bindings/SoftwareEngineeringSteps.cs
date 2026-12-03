@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Capabilities;
+using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Capabilities.Connections.Sealing;
 using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Invocation;
@@ -31,6 +33,7 @@ using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity;
 using IntoChat.OS.Modules.Identity.Codes;
 using IntoChat.OS.Modules.Identity.Contracts;
+using IntoChat.OS.Tests.Support.Fakes.Linear;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
 using IntoChat.OS.Modules.Identity.Keys;
 using IntoChat.OS.Modules.Linear;
@@ -38,6 +41,7 @@ using IntoChat.OS.Modules.Microsoft.Roslyn;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Modules.UI;
 using IntoChat.OS.Modules.UI.Controls;
+using IntoChat.OS.Modules.Workspace.DevBox;
 using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.SoftwareEngineering;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -237,15 +241,10 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
                 var state = await proj.State().ConfigureAwait(false);
                 var issues = await proj.Issues(milestone: milestoneSlug).ConfigureAwait(false);
                 return state.Milestones.Any(m => string.Equals(m.Name, milestoneSlug, StringComparison.OrdinalIgnoreCase))
-                    && issues.Length == expectedCount;
+                    && issues.Length == expectedCount
+                    && Harness.PublishedSignals.OfType<StoryRefinementRequested>().Count() >= expectedCount;
             }
-        }, $"Linear project '{projectSlug}' milestone '{milestoneSlug}' with {expectedCount} stories").ConfigureAwait(false);
-
-        if (Harness.PublishedSignals.OfType<StoryRefinementRequested>().Count() < expectedCount)
-        {
-            throw new BddAssertionException(
-                $"Expected at least {expectedCount} StoryRefinementRequested signals.");
-        }
+        }, $"Linear project '{projectSlug}' milestone '{milestoneSlug}' with {expectedCount} stories and StoryRefinementRequested signals").ConfigureAwait(false);
     }
 
     [Then(@"swe architect inspects the Roslyn solution and imports a Mermaid architecture diagram onto the Markdraw canvas")]
@@ -804,7 +803,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
         var brainId = new BrainId("owner");
         var qaScreenId = new NeuronId(brainId, "app.swe-qa", "default");
         var payload = RuntimeProtocol.SerializeToElement(
-            new SweQaApproveRelease("weathernews-mvp", "release/weathernews-mvp", "main"),
+            new SweQaApproveRelease("weathernews-mvp", "release/weathernews-mvp", DevBoxId: "main", TargetBranch: "main"),
             typeof(SweQaApproveRelease));
 
         var refused = false;
@@ -837,7 +836,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
         await Harness.Os.Idle().ConfigureAwait(false);
 
         var payload = RuntimeProtocol.SerializeToElement(
-            new SweQaApproveRelease("weathernews-mvp", "release/weathernews-mvp", "main"),
+            new SweQaApproveRelease("weathernews-mvp", "release/weathernews-mvp", DevBoxId: "main", TargetBranch: "main"),
             typeof(SweQaApproveRelease));
 
         using (Harness.EnterOwner())
@@ -907,6 +906,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
                     await host.Unmount(item.ScriptId).ConfigureAwait(false);
                 }
             }
+
             await Harness.Os.Idle().ConfigureAwait(false);
         }
     }
@@ -1031,6 +1031,8 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             _ = typeof(MarkdrawModule).Assembly;
             _ = typeof(SoftwareEngineeringModule).Assembly;
             _ = typeof(LinearModule).Assembly;
+            _ = typeof(RelateDbModule).Assembly;
+            _ = typeof(DevBoxModule).Assembly;
             _ = typeof(IRelateGraph).Assembly;
             _ = typeof(IMemory).Assembly;
             _ = typeof(IExperienceStore).Assembly;
@@ -1042,6 +1044,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             var roslynState = new FakeSweRoslynSharedState();
             var aspireState = new FakeSweAspireSharedState();
             var llmState = new FakeSweLlmSharedState();
+            var linearBackend = new InMemoryLinearBackend();
             var signals = new ConcurrentQueue<Signal>();
 
             var config = new ConfigurationBuilder().Build();
@@ -1055,7 +1058,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             services.AddSingleton<ICodeBook, InMemoryCodeBook>();
             services.AddSingleton<IBrainSecretSealer, InMemoryBrainSecretSealer>();
             services.AddSingleton<IBrainKeySigner, IdentityBrainKeySigner>();
-            services.AddSingleton<IRelateGraphs>(relateGraphs);
+            services.AddSingleton(linearBackend);
             services.AddSingleton(devBoxState);
             services.AddSingleton(roslynState);
             services.AddSingleton(aspireState);
@@ -1066,12 +1069,21 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             MarkdrawModule.ConfigureServices(services, config);
             ShippedShellAppsModule.ConfigureServices(services, config);
             AppsModule.ConfigureServices(services, config);
+            DevBoxModule.ConfigureServices(services, config);
             AIModule.ConfigureServices(services, config);
             RoslynModule.ConfigureServices(services, config);
             LinearModule.ConfigureServices(services, config);
+            new FakeSet().Grants().Apply(services);
 
+            services.RemoveAll<IRelateGraphs>();
+            services.AddSingleton<IRelateGraphs>(relateGraphs);
+            services.RemoveAll<ILocalDevBoxExecutor>();
+            services.AddSingleton<ILocalDevBoxExecutor>(new FakeLocalDevBoxExecutor(devBoxState, roslynState, aspireState));
+            services.RemoveAll<IModelInference>();
+            services.AddSingleton<IModelInference>(new ScriptedSweModelInference(llmState));
             services.RemoveAll<ISecretRedactor>();
             services.AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance);
+            services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
             for (var i = services.Count - 1; i >= 0; i--)
             {
                 if (services[i].ServiceType.Name == "IConversationMigrationService")
@@ -1089,13 +1101,10 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             osRef = os;
 
             os.RegisterCatalog();
-            os.Register<FakeSweRelateGraphNeuron>();
-            os.Register<FakeSweDevBoxNeuron>();
-            os.Register<FakeSweRoslynNeuron>();
-            os.Register<FakeSweAspireNeuron>();
-            os.Register<FakeSweLlmNeuron>();
-            RegisterNeuronsExcept(os, typeof(AppsModule).Assembly, "devbox", "devbox.roslyn", "devbox.aspire");
-            RegisterNeuronsExcept(os, typeof(AIModule).Assembly, "ai.llm");
+            os.Register(typeof(AppsModule).Assembly);
+            os.Register(typeof(RoslynModule).Assembly);
+            os.Register(typeof(RelateDbModule).Assembly);
+            os.Register(typeof(AIModule).Assembly);
             os.Register(typeof(IdentityModule).Assembly);
             os.Register(typeof(AuthorityPlainNeurons).Assembly);
             os.Register(typeof(UiModule).Assembly);
@@ -1103,21 +1112,11 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
             os.Register(typeof(MarkdrawModule).Assembly);
             os.Register(typeof(SoftwareEngineeringModule).Assembly);
             os.Register(typeof(SettingsApp).Assembly);
-            os.Register(typeof(LinearModule).Assembly);
+            RegisterNeuronsExcept(os, typeof(LinearModule).Assembly, IConnectionCatalog.TypeName, LinearModule.ManifestName);
+            os.Register<FakeLinearCatalog>();
+            os.Register<FakeLinearInbound>();
 
             var marketplaceView = provider.GetRequiredService<MarketplaceView>();
-            var harness = new SweBddHarness(
-                os,
-                provider,
-                marketplaceView,
-                relateGraphs,
-                devBoxState,
-                roslynState,
-                aspireState,
-                llmState,
-                signals,
-                Task.CompletedTask);
-
             var collector = Task.Run(async () =>
             {
                 Type[] watched =
@@ -1134,7 +1133,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
 
                 try
                 {
-                    await foreach (var ev in os.Brain.On(watched, ct: harness._cts.Token).ConfigureAwait(false))
+                    await foreach (var ev in os.Brain.On(watched, ct: CancellationToken.None).ConfigureAwait(false))
                     {
                         signals.Enqueue(ev.Signal);
                     }
@@ -1159,7 +1158,7 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
         }
 
         public IDisposable EnterOwner()
-            => Os.Edge.Enter(Os.Edge.Person("owner", "owner", new BrainId("owner")));
+            => Os.Edge.Enter(TestCallers.Stand(Os.Edge.Person("owner", "owner", new BrainId("owner")), Standing.Owner));
 
         private static void RegisterNeuronsExcept(TestOS os, System.Reflection.Assembly assembly, params string[] excludedAliases)
         {
@@ -1188,17 +1187,17 @@ public sealed class SoftwareEngineeringSteps : IAsyncDisposable
         public async ValueTask DisposeAsync()
         {
             await _cts.CancelAsync().ConfigureAwait(false);
-            try
-            {
-                await _signalCollectorTask.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // Expected.
-            }
-
             _cts.Dispose();
             await Os.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await _signalCollectorTask.WaitAsync(TimeSpan.FromMilliseconds(250)).ConfigureAwait(false);
+            }
+            catch
+            {
+                // OS disposed; stream completes cleanly.
+            }
+
             await _services.DisposeAsync().ConfigureAwait(false);
         }
     }
@@ -1263,234 +1262,11 @@ internal sealed class FakeSweDevBoxSharedState
     public string NextSha() => $"sha-{Interlocked.Increment(ref _commitCounter):D4}";
 }
 
-[Neuron("devbox")]
-internal sealed class FakeSweDevBoxNeuron(FakeSweDevBoxSharedState shared) : Neuron, IDevBox
-{
-    private readonly List<WorktreeLease> _leases = [];
-    private string _activeBranch = "main";
-
-    public Task<DevBoxInfo> EnsureReady(DevBoxSpec? spec = null, CancellationToken ct = default)
-        => Status(ct);
-
-    public Task<DevBoxInfo> Status(CancellationToken ct = default)
-        => Task.FromResult(new DevBoxInfo(
-            Id.Key,
-            DevBoxLifecycleState.Ready,
-            new DevBoxPlacement(DevBoxPlacementKind.LocalDirect, WorkspaceRoot: "/work/swe"),
-            ActiveBranch: _activeBranch,
-            HeadSha: "sha-0000",
-            Worktrees: [.. _leases],
-            UpdatedAt: DateTimeOffset.UtcNow));
-
-    public Task Hibernate(CancellationToken ct = default) => Task.CompletedTask;
-
-    public Task GitInit(string defaultBranch = "main", CancellationToken ct = default)
-    {
-        _activeBranch = defaultBranch;
-        return Task.CompletedTask;
-    }
-
-    public Task GitClone(string repoSlugOrUrl, string? branch = null, CancellationToken ct = default) => Task.CompletedTask;
-
-    public Task<WorktreeLease> ForkWorktree(string branchName, string baseRef = "main", CancellationToken ct = default)
-    {
-        var wtId = branchName.Replace('/', '-');
-        shared.ForkedBranches.Add(branchName);
-        var files = shared.WorktreeFiles.GetOrAdd(wtId, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        files.TryAdd("README.md", "# WeatherNews\n\nInitial repository readme.\n");
-        files.TryAdd("WeatherNews.AppHost/WeatherNews.AppHost.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-        var lease = new WorktreeLease(wtId, branchName, baseRef, "sha-base", $".worktrees/{wtId}", DateTimeOffset.UtcNow);
-        _leases.RemoveAll(l => string.Equals(l.BranchName, branchName, StringComparison.OrdinalIgnoreCase));
-        _leases.Add(lease);
-        return Task.FromResult(lease);
-    }
-
-    public Task<string> GitDiff(string? worktreeId = null, CancellationToken ct = default)
-    {
-        var wtKey = worktreeId ?? "main";
-        if (!shared.DirtyFiles.TryGetValue(wtKey, out var files) || files.IsEmpty)
-        {
-            return Task.FromResult(string.Empty);
-        }
-
-        var sb = new StringBuilder();
-        foreach (var (path, content) in files)
-        {
-            sb.AppendLine($"diff --git a/{path} b/{path}");
-            sb.AppendLine($"--- a/{path}");
-            sb.AppendLine($"+++ b/{path}");
-            sb.AppendLine("@@ -0,0 +1,1 @@");
-            var firstLine = content.Split('\n').FirstOrDefault()?.TrimEnd('\r') ?? "";
-            sb.AppendLine($"+{firstLine}");
-        }
-        return Task.FromResult(sb.ToString());
-    }
-
-    public Task<string> GitCommit(string message, string? worktreeId = null, CancellationToken ct = default)
-    {
-        var sha = shared.NextSha();
-        shared.Commits.Enqueue((worktreeId ?? "main", message, sha));
-        return Task.FromResult(sha);
-    }
-
-    public Task GitPush(string branch, string expectedCommitSha, string? worktreeId = null, CancellationToken ct = default)
-    {
-        shared.ExecCommands.Enqueue($"git push {branch} {expectedCommitSha}");
-        return Task.CompletedTask;
-    }
-
-    public Task<string[]> ListFiles(string relativeDir = ".", string? worktreeId = null, CancellationToken ct = default)
-    {
-        var wtKey = worktreeId ?? "main";
-        var files = shared.WorktreeFiles.GetOrAdd(wtKey, static _ =>
-        {
-            var dict = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            dict["README.md"] = "# WeatherNews\n";
-            return dict;
-        });
-
-        if (relativeDir is "." or "")
-        {
-            return Task.FromResult(files.Keys.ToArray());
-        }
-
-        var prefix = relativeDir.Trim('/').Replace('\\', '/') + "/";
-        return Task.FromResult(files.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToArray());
-    }
-
-    public Task<string> ReadFile(string relativePath, string? worktreeId = null, CancellationToken ct = default)
-    {
-        var wtKey = worktreeId ?? "main";
-        var norm = relativePath.Replace('\\', '/').Trim('/');
-        if (shared.WorktreeFiles.TryGetValue(wtKey, out var files) && files.TryGetValue(norm, out var content))
-        {
-            return Task.FromResult(content);
-        }
-
-        return Task.FromResult(string.Empty);
-    }
-
-    public Task WriteFile(string relativePath, string content, string? worktreeId = null, CancellationToken ct = default)
-    {
-        var wtKey = worktreeId ?? "main";
-        var norm = relativePath.Replace('\\', '/').Trim('/');
-        var files = shared.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        files[norm] = content;
-        var dirty = shared.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        dirty[norm] = content;
-        return Task.CompletedTask;
-    }
-
-    public Task ApplyEditsRecording(DevBoxRoslynEdit[] edits, string? worktreeId)
-    {
-        var wtKey = worktreeId ?? "main";
-        var files = shared.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        var dirty = shared.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        foreach (var edit in edits)
-        {
-            var norm = edit.RelativePath.Replace('\\', '/').Trim('/');
-            if (norm.Length > 0 && edit.Source is not null)
-            {
-                files[norm] = edit.Source;
-                dirty[norm] = edit.Source;
-            }
-        }
-        return Task.CompletedTask;
-    }
-
-    public Task<DevBoxCommandResult> Exec(
-        string executable,
-        string[] args,
-        string? workingSubdir = null,
-        string? worktreeId = null,
-        int timeoutSeconds = 300,
-        CancellationToken ct = default)
-    {
-        var fullCmd = $"{executable} {string.Join(' ', args)}";
-        shared.ExecCommands.Enqueue(fullCmd);
-
-        if (string.Equals(executable, "dotnet", StringComparison.OrdinalIgnoreCase)
-            && args.Length > 0
-            && (string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(args[0], "build", StringComparison.OrdinalIgnoreCase)))
-        {
-            return Task.FromResult(new DevBoxCommandResult(
-                shared.DotnetTestExitCode,
-                shared.DotnetTestStdout,
-                shared.DotnetTestStderr,
-                25));
-        }
-
-        if (string.Equals(executable, "git", StringComparison.OrdinalIgnoreCase)
-            && args.Length >= 2
-            && string.Equals(args[0], "checkout", StringComparison.OrdinalIgnoreCase))
-        {
-            _activeBranch = args[^1];
-        }
-
-        return Task.FromResult(new DevBoxCommandResult(0, "ok", string.Empty, 5));
-    }
-}
-
 internal sealed class FakeSweRoslynSharedState
 {
     public int StateCalls;
     public int SearchCalls;
     public int ApplyEditsCalls;
-}
-
-[Neuron("devbox.roslyn")]
-internal sealed class FakeSweRoslynNeuron(FakeSweRoslynSharedState shared) : Neuron, IRoslynSolution
-{
-    public Task<DevBoxRoslynState> State(CancellationToken ct = default)
-    {
-        Interlocked.Increment(ref shared.StateCalls);
-        return Task.FromResult(new DevBoxRoslynState(
-            "main",
-            null,
-            "WeatherNews.slnx",
-            Ready: true,
-            ProjectCount: 3,
-            DocumentCount: 9,
-            LoadedReferencesCount: 42,
-            ErrorCount: 0,
-            WarningCount: 0,
-            SnapshotVersion: 1,
-            Detail: "Ready",
-            UpdatedAt: DateTimeOffset.UtcNow));
-    }
-
-    public Task<DevBoxSymbolHit[]> SearchSymbols(string query, int limit = 50, CancellationToken ct = default)
-    {
-        Interlocked.Increment(ref shared.SearchCalls);
-        return Task.FromResult<DevBoxSymbolHit[]>(
-        [
-            new DevBoxSymbolHit("sym:WeatherEndpoint", "Class", "WeatherEndpoint", "WeatherNews.Api.WeatherEndpoint", "WeatherNews.Api", "WeatherNews.Api/Program.cs", 12),
-        ]);
-    }
-
-    public Task<DevBoxOutlineItem[]> Outline(string relativePath, CancellationToken ct = default)
-        => Task.FromResult<DevBoxOutlineItem[]>(
-        [
-            new DevBoxOutlineItem("sym:WeatherEndpoint", "Class", "public static class WeatherEndpoint", 12, 0),
-        ]);
-
-    public Task<DevBoxCallerHit[]> CallersOf(string symbolId, int limit = 50, CancellationToken ct = default)
-        => Task.FromResult<DevBoxCallerHit[]>([]);
-
-    public Task<DevBoxDiagnosticHit[]> Diagnostics(string? relativePath = null, string? projectName = null, int limit = 100, CancellationToken ct = default)
-        => Task.FromResult<DevBoxDiagnosticHit[]>([]);
-
-    public Task<DevBoxRoslynEditResult> ApplyEdits(DevBoxRoslynEdit[] edits, CancellationToken ct = default)
-    {
-        Interlocked.Increment(ref shared.ApplyEditsCalls);
-        return Task.FromResult(new DevBoxRoslynEditResult(
-            Succeeded: true,
-            TouchedFiles: [.. edits.Select(static e => e.RelativePath)],
-            Diagnostics: [],
-            Diff: string.Empty,
-            Detail: "Applied"));
-    }
 }
 
 internal sealed class FakeSweAspireSharedState
@@ -1504,56 +1280,237 @@ internal sealed class FakeSweAspireSharedState
     public DevBoxAspireLogLine[] Logs { get; set; } = [];
 }
 
-[Neuron("devbox.aspire")]
-internal sealed class FakeSweAspireNeuron(FakeSweAspireSharedState shared) : Neuron, IAspireHost
-{
-    public Task<DevBoxAspireStatus> Start(string? appHostRelativePath = null, string[]? extraArgs = null, CancellationToken ct = default)
-        => Task.FromResult(new DevBoxAspireStatus(
-            Running: true,
-            AppHostPath: appHostRelativePath ?? "WeatherNews.AppHost/WeatherNews.AppHost.csproj",
-            OtlpEndpoint: "http://127.0.0.1:4317",
-            PreviewBaseUrl: "http://127.0.0.1:5101",
-            Resources: shared.Resources,
-            ErrorSpanCount: shared.Traces.Count(static t => t.IsError),
-            LastError: null,
-            UpdatedAt: DateTimeOffset.UtcNow));
-
-    public Task<DevBoxAspireStatus> Stop(CancellationToken ct = default)
-        => Task.FromResult(new DevBoxAspireStatus(
-            Running: false,
-            AppHostPath: null,
-            OtlpEndpoint: null,
-            PreviewBaseUrl: null,
-            Resources: [],
-            ErrorSpanCount: 0,
-            LastError: null,
-            UpdatedAt: DateTimeOffset.UtcNow));
-
-    public Task<DevBoxAspireResource[]> Resources(CancellationToken ct = default)
-        => Task.FromResult(shared.Resources);
-
-    public Task<DevBoxAspireSpan[]> Traces(int limit = 100, bool errorsOnly = false, CancellationToken ct = default)
-    {
-        var items = errorsOnly ? shared.Traces.Where(static t => t.IsError).ToArray() : shared.Traces;
-        return Task.FromResult(items);
-    }
-
-    public Task<DevBoxAspireLogLine[]> Logs(string? resource = null, int tail = 200, CancellationToken ct = default)
-        => Task.FromResult(shared.Logs);
-}
-
 internal sealed class FakeSweLlmSharedState
 {
     public ConcurrentQueue<string> ReviewReplies { get; } = new();
 }
 
-[Neuron("ai.llm")]
-internal sealed class FakeSweLlmNeuron(FakeSweLlmSharedState shared) : Neuron, ILLM
+internal sealed class FakeLocalDevBoxExecutor(
+    FakeSweDevBoxSharedState devBox,
+    FakeSweRoslynSharedState roslyn,
+    FakeSweAspireSharedState aspire) : ILocalDevBoxExecutor
 {
-    public Task<ModelDescriptor> Describe(ModelSelection? selection = null)
+    private string _activeBranch = "main";
+
+    public Task<DevBoxAgentResponse> ExecuteAsync(DevBoxAgentRequest request, CancellationToken ct = default)
+    {
+        _ = ct;
+        var wtKey = request.WorktreeId ?? "main";
+        switch (request.Operation)
+        {
+            case "ensure-ready":
+            case "status":
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    WorkspaceRoot: request.WorkspaceRoot ?? "/work/swe",
+                    ActiveBranch: _activeBranch,
+                    HeadSha: "sha-0000"));
+
+            case "hibernate":
+            case "git-clone":
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, ActiveBranch: request.Branch ?? _activeBranch));
+
+            case "git-init":
+                _activeBranch = request.DefaultBranch ?? "main";
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, ActiveBranch: _activeBranch, HeadSha: "sha-0000"));
+
+            case "fork-worktree":
+            {
+                var branch = request.Branch ?? "feat/worktree";
+                var wtId = branch.Replace('/', '-');
+                devBox.ForkedBranches.Add(branch);
+                var files = devBox.WorktreeFiles.GetOrAdd(wtId, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                files.TryAdd("README.md", "# WeatherNews\n\nInitial repository readme.\n");
+                files.TryAdd("WeatherNews.AppHost/WeatherNews.AppHost.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+                var lease = new WorktreeLease(wtId, branch, request.BaseRef ?? "main", "sha-base", $".worktrees/{wtId}", DateTimeOffset.UtcNow);
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, CreatedWorktree: lease));
+            }
+
+            case "git-diff":
+            {
+                if (!devBox.DirtyFiles.TryGetValue(wtKey, out var files) || files.IsEmpty)
+                {
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diff: string.Empty));
+                }
+
+                var sb = new StringBuilder();
+                foreach (var (path, content) in files)
+                {
+                    sb.AppendLine($"diff --git a/{path} b/{path}");
+                    sb.AppendLine($"--- a/{path}");
+                    sb.AppendLine($"+++ b/{path}");
+                    sb.AppendLine("@@ -0,0 +1,1 @@");
+                    var firstLine = content.Split('\n').FirstOrDefault()?.TrimEnd('\r') ?? "";
+                    sb.AppendLine($"+{firstLine}");
+                }
+
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diff: sb.ToString()));
+            }
+
+            case "git-commit":
+            {
+                var sha = devBox.NextSha();
+                devBox.Commits.Enqueue((wtKey, request.CommitMessage ?? "commit", sha));
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, CommitSha: sha, HeadSha: sha));
+            }
+
+            case "git-push":
+                devBox.ExecCommands.Enqueue($"git push {request.Branch} {request.ExpectedCommitSha}");
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true));
+
+            case "list-files":
+            {
+                var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ =>
+                {
+                    var d = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    d["README.md"] = "# WeatherNews\n";
+                    return d;
+                });
+
+                if (request.RelativeDir is null or "." or "")
+                {
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Files: [.. files.Keys]));
+                }
+
+                var prefix = request.RelativeDir.Trim('/').Replace('\\', '/') + "/";
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Files: [.. files.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))]));
+            }
+
+            case "read-file":
+            {
+                var norm = (request.RelativePath ?? "").Replace('\\', '/').Trim('/');
+                var content = devBox.WorktreeFiles.TryGetValue(wtKey, out var files) && files.TryGetValue(norm, out var found)
+                    ? found
+                    : string.Empty;
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Content: content));
+            }
+
+            case "write-file":
+            {
+                var norm = (request.RelativePath ?? "").Replace('\\', '/').Trim('/');
+                var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                files[norm] = request.Content ?? string.Empty;
+                var dirty = devBox.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                dirty[norm] = request.Content ?? string.Empty;
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true));
+            }
+
+            case "exec":
+            {
+                var exe = request.Executable ?? "";
+                var args = request.Args ?? [];
+                devBox.ExecCommands.Enqueue($"{exe} {string.Join(' ', args)}");
+                if (string.Equals(exe, "dotnet", StringComparison.OrdinalIgnoreCase)
+                    && args.Length > 0
+                    && (string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(args[0], "build", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return Task.FromResult(new DevBoxAgentResponse(
+                        Ok: true,
+                        CommandResult: new DevBoxCommandResult(devBox.DotnetTestExitCode, devBox.DotnetTestStdout, devBox.DotnetTestStderr, 25)));
+                }
+
+                if (string.Equals(exe, "git", StringComparison.OrdinalIgnoreCase)
+                    && args.Length >= 2
+                    && string.Equals(args[0], "checkout", StringComparison.OrdinalIgnoreCase))
+                {
+                    _activeBranch = args[^1];
+                }
+
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, CommandResult: new DevBoxCommandResult(0, "ok", string.Empty, 5)));
+            }
+
+            case "roslyn.state":
+                Interlocked.Increment(ref roslyn.StateCalls);
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    RoslynState: new DevBoxRoslynState("main", request.WorktreeId, "WeatherNews.slnx", true, 3, 9, 42, 0, 0, 1, "Ready", DateTimeOffset.UtcNow)));
+
+            case "roslyn.search":
+                Interlocked.Increment(ref roslyn.SearchCalls);
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    Symbols: [new DevBoxSymbolHit("sym:WeatherEndpoint", "Class", "WeatherEndpoint", "WeatherNews.Api.WeatherEndpoint", "WeatherNews.Api", "WeatherNews.Api/Program.cs", 12)]));
+
+            case "roslyn.outline":
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    Outline: [new DevBoxOutlineItem("sym:WeatherEndpoint", "Class", "public static class WeatherEndpoint", 12, 0)]));
+
+            case "roslyn.callers":
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Callers: []));
+
+            case "roslyn.diagnostics":
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diagnostics: []));
+
+            case "roslyn.apply-edits":
+            {
+                Interlocked.Increment(ref roslyn.ApplyEditsCalls);
+                var touched = new List<string>();
+                if (request.Edits is not null)
+                {
+                    var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                    var dirty = devBox.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                    foreach (var edit in request.Edits)
+                    {
+                        var norm = edit.RelativePath.Replace('\\', '/').Trim('/');
+                        if (norm.Length > 0 && edit.Source is not null)
+                        {
+                            files[norm] = edit.Source;
+                            dirty[norm] = edit.Source;
+                            touched.Add(norm);
+                        }
+                    }
+                }
+
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    EditResult: new DevBoxRoslynEditResult(true, [.. touched], [], string.Empty, "Applied")));
+            }
+
+            case "aspire.start":
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    AspireStatus: new DevBoxAspireStatus(
+                        true,
+                        request.AppHostPath ?? "WeatherNews.AppHost/WeatherNews.AppHost.csproj",
+                        "http://127.0.0.1:4317",
+                        "http://127.0.0.1:5101",
+                        aspire.Resources,
+                        aspire.Traces.Count(static t => t.IsError),
+                        null,
+                        DateTimeOffset.UtcNow)));
+
+            case "aspire.stop":
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    AspireStatus: new DevBoxAspireStatus(false, null, null, null, [], 0, null, DateTimeOffset.UtcNow)));
+
+            case "aspire.resources":
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, AspireResources: aspire.Resources));
+
+            case "aspire.traces":
+                return Task.FromResult(new DevBoxAgentResponse(
+                    Ok: true,
+                    AspireSpans: request.ErrorsOnly ? aspire.Traces.Where(static t => t.IsError).ToArray() : aspire.Traces));
+
+            case "aspire.logs":
+                return Task.FromResult(new DevBoxAgentResponse(Ok: true, AspireLogs: aspire.Logs));
+
+            default:
+                return Task.FromResult(new DevBoxAgentResponse(Ok: false, Error: $"Unsupported FakeLocalDevBoxExecutor operation '{request.Operation}'."));
+        }
+    }
+}
+
+internal sealed class ScriptedSweModelInference(FakeSweLlmSharedState llmState) : IModelInference
+{
+    public bool HasProfile(string name) => false;
+
+    public Task<ModelDescriptor> Describe(ModelSelection? selection, ModelId? model, CancellationToken cancellationToken, string? brainId)
         => Task.FromResult(new ModelDescriptor(
             "test",
-            "swe-test-model",
+            model?.Value ?? "swe-test-model",
             null,
             "1",
             CapabilitySupport.Supported,
@@ -1561,50 +1518,145 @@ internal sealed class FakeSweLlmNeuron(FakeSweLlmSharedState shared) : Neuron, I
             CapabilitySupport.Supported,
             32_768));
 
-    public Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default)
-        => Task.FromResult(new InferenceResult(
-            [new AiMessage("assistant", [new AiText("APPROVE")])],
+    public Task<InferenceResult> Generate(InferenceRequest request, ModelId? model, CancellationToken cancellationToken, string? brainId)
+    {
+        var prompt = request.Messages.LastOrDefault()?.Content.OfType<AiText>().Select(static t => t.Text).FirstOrDefault() ?? string.Empty;
+        var schema = request.Options?.ResponseSchemaJson ?? string.Empty;
+        var reply = Classify(prompt, schema);
+        return Task.FromResult(new InferenceResult(
+            [new AiMessage("assistant", [new AiText(reply)])],
             "stop",
-            null,
+            new InferenceUsage(1, 1, 2),
             "resp-1",
-            "swe-test-model"));
+            model?.Value ?? "swe-test-model"));
+    }
 
     public async IAsyncEnumerable<InferenceUpdate> GenerateStreaming(
         InferenceRequest request,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+        ModelId? model,
+        [EnumeratorCancellation] CancellationToken cancellationToken,
+        string? brainId)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var prompt = request.Messages.LastOrDefault()?.Content.OfType<AiText>().Select(static t => t.Text).FirstOrDefault() ?? string.Empty;
+        yield return new InferenceUpdate("assistant", [new AiText(Classify(prompt, string.Empty))], "stop", null, "resp-1", Model: model?.Value ?? "swe-test-model");
         await Task.CompletedTask;
-        yield return new InferenceUpdate("assistant", [new AiText("APPROVE")], "stop", null, "resp-1", Model: "swe-test-model");
     }
 
-    public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
+    private string Classify(string prompt, string schema)
     {
-        if (prompt.Contains("Perform an independent adversarial code review", StringComparison.OrdinalIgnoreCase))
+        if (schema.Contains("\"stories\"", StringComparison.Ordinal))
         {
-            if (shared.ReviewReplies.TryDequeue(out var scripted))
+            var req = ExtractLine(prompt, "Request:");
+            if (req.StartsWith("Always ", StringComparison.OrdinalIgnoreCase)
+                || req.StartsWith("Never ", StringComparison.OrdinalIgnoreCase))
             {
-                return Task.FromResult(scripted);
+                return JsonSerializer.Serialize(new { kind = "rule", ruleText = req });
             }
 
-            return Task.FromResult("APPROVE");
+            if (req.Contains("typo", StringComparison.OrdinalIgnoreCase)
+                || req.Contains("single file", StringComparison.OrdinalIgnoreCase)
+                || req.Contains("quick fix", StringComparison.OrdinalIgnoreCase))
+            {
+                return JsonSerializer.Serialize(new { kind = "instant" });
+            }
+
+            return JsonSerializer.Serialize(new
+            {
+                kind = "planned",
+                projectSlug = "weathernews",
+                milestoneSlug = "weathernews-mvp",
+                stories = new object[]
+                {
+                    new { title = "WeatherNews API & Aspire AppHost", description = "Build WeatherNews.AppHost and WeatherNews.Api endpoints", blockedBy = Array.Empty<int>() },
+                    new { title = "WeatherNews Web Frontend", description = "Build WeatherNews.Web frontend consuming WeatherNews.Api", blockedBy = Array.Empty<int>() },
+                    new { title = "WeatherNews Reqnroll & Integration Tests", description = "Add WeatherNews.Tests verification and OTel specs", blockedBy = new[] { 0, 1 } },
+                },
+            });
         }
 
-        // Return empty so developer.cs uses its deterministic C# / README scaffold generator.
-        return Task.FromResult(string.Empty);
+        if (schema.Contains("\"ownedPaths\"", StringComparison.Ordinal))
+        {
+            var issue = ExtractLine(prompt, "Issue:");
+            var title = ExtractLine(prompt, "Title:");
+            string[] ownedPaths = title.Contains("Web", StringComparison.OrdinalIgnoreCase) || issue.EndsWith("-2", StringComparison.Ordinal)
+                ? ["WeatherNews.Web/"]
+                : title.Contains("Test", StringComparison.OrdinalIgnoreCase) || title.Contains("QA", StringComparison.OrdinalIgnoreCase) || issue.EndsWith("-3", StringComparison.Ordinal)
+                    ? ["WeatherNews.Tests/"]
+                    : ["WeatherNews.Api/"];
+
+            var feature = $"Feature: {issue}\n  Scenario: Verify {title}\n    Then verification passes";
+            var spec = $"# {title}\nPillar 1: Problem statement\nPillar 2: Scope\nOwnedPaths: {string.Join(", ", ownedPaths)}\nPillar 3: Clean Architecture\nPillar 4: Verification\nPillar 5: Telemetry & Rollout\n```gherkin\n{feature}\n```";
+            return JsonSerializer.Serialize(new
+            {
+                ownedPaths,
+                dependsOn = Array.Empty<string>(),
+                mermaid = "flowchart LR\n  AppHost --> Api\n  Web --> Api",
+                specMarkdown = spec,
+                featureSkeleton = feature,
+                components = new object[]
+                {
+                    new { id = "apphost", label = "AppHost", color = "#C96442" },
+                    new { id = "api", label = "WeatherNews.Api", color = "#D97706" },
+                    new { id = "web", label = "WeatherNews.Web", color = "#3D7A5A" },
+                },
+                edges = new object[]
+                {
+                    new { from = "apphost", to = "api", label = "hosts" },
+                    new { from = "web", to = "api", label = "calls" },
+                },
+            });
+        }
+
+        if (schema.Contains("\"files\"", StringComparison.Ordinal))
+        {
+            var fenceLine = ExtractLine(prompt, "OwnedPaths:");
+            var firstFence = fenceLine.Split([',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "*";
+            var cleanPrefix = firstFence.Replace('\\', '/').Trim('/');
+            var path = string.IsNullOrEmpty(cleanPrefix) || cleanPrefix == "*"
+                ? "README.md"
+                : $"{cleanPrefix}/GeneratedFeature.cs";
+            var content = path == "README.md"
+                ? "# WeatherNews\n\nInstant fix verified.\n"
+                : "namespace Generated;\npublic static class FeatureGuard { public static int Check(string? v) => v is null ? 400 : 200; }\n";
+            return JsonSerializer.Serialize(new { files = new[] { new { path, content } } });
+        }
+
+        if (schema.Contains("\"verdict\"", StringComparison.Ordinal))
+        {
+            if (llmState.ReviewReplies.TryDequeue(out var scripted))
+            {
+                return scripted.StartsWith("REJECT", StringComparison.OrdinalIgnoreCase)
+                    ? JsonSerializer.Serialize(new { verdict = "ChangesRequested", feedback = scripted })
+                    : JsonSerializer.Serialize(new { verdict = "Approved", feedback = "Approved" });
+            }
+
+            var passedTests = prompt.Contains("TestExit: 0", StringComparison.Ordinal);
+            return passedTests
+                ? JsonSerializer.Serialize(new { verdict = "Approved", feedback = "Approved" })
+                : JsonSerializer.Serialize(new { verdict = "ChangesRequested", feedback = "dotnet test failed" });
+        }
+
+        if (schema.Contains("\"releaseNotes\"", StringComparison.Ordinal))
+        {
+            return JsonSerializer.Serialize(new { summary = "QA verified.", releaseNotes = "All checks passed." });
+        }
+
+        return "APPROVE";
     }
 
-    public async IAsyncEnumerable<string> StreamAsync(
-        string prompt,
-        string? systemPrompt = null,
-        ModelSelection? model = null,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    private static string ExtractLine(string prompt, string prefix)
     {
-        await Task.CompletedTask;
-        yield return "APPROVE";
-    }
+        foreach (var line in prompt.Split('\n'))
+        {
+            if (line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return line[prefix.Length..].Trim();
+            }
+        }
 
-    public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
-        => Task.FromResult("{\"instant\":false}");
+        return string.Empty;
+    }
 }
 
 internal sealed class InMemorySweRelateGraphs : IRelateGraphs
@@ -1613,80 +1665,6 @@ internal sealed class InMemorySweRelateGraphs : IRelateGraphs
 
     public IRelateGraphStore For(BrainId brain)
         => _stores.GetOrAdd(brain.Value, static _ => new InMemorySweRelateGraphStore());
-}
-
-[Neuron(IRelateGraph.TypeName)]
-internal sealed class FakeSweRelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateGraph
-{
-    private IRelateGraphStore Store => graphs.For(Id.Brain);
-
-    public bool IsAvailable => Store.IsAvailable;
-    public string? UnavailableReason => Store.UnavailableReason;
-
-    public Task<RelateQueryResult> QueryRead(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters = null,
-        int maxRows = 1000,
-        CancellationToken ct = default)
-        => Store.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(maxRows, AllowWrites: false), ct);
-
-    public Task<RelateQueryResult> Mutate(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters = null,
-        CancellationToken ct = default)
-        => Store.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: true), ct);
-
-    public Task<RelateQueryResult> QueryAsync(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters = null,
-        CancellationToken ct = default)
-        => Store.QueryAsync(cypher, parameters, ct);
-
-    public Task<RelateQueryResult> QueryBoundedAsync(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters,
-        RelateQueryBounds bounds,
-        CancellationToken ct = default)
-        => Store.QueryBoundedAsync(cypher, parameters, bounds, ct);
-
-    public Task<RelateQueryResult> UpsertNodeAsync(
-        string label,
-        string keyProperty,
-        object keyValue,
-        IReadOnlyDictionary<string, object?>? properties = null,
-        CancellationToken ct = default)
-        => Store.UpsertNodeAsync(label, keyProperty, keyValue, properties, ct);
-
-    public Task<RelateQueryResult> UpsertRelationshipAsync(
-        string fromLabel,
-        string fromKeyProperty,
-        object fromKeyValue,
-        string relationshipType,
-        string toLabel,
-        string toKeyProperty,
-        object toKeyValue,
-        IReadOnlyDictionary<string, object?>? properties = null,
-        CancellationToken ct = default)
-        => Store.UpsertRelationshipAsync(
-            fromLabel,
-            fromKeyProperty,
-            fromKeyValue,
-            relationshipType,
-            toLabel,
-            toKeyProperty,
-            toKeyValue,
-            properties,
-            ct);
-
-    public Task<RelateGraphSnapshot> SnapshotAsync(
-        int maxNodes = 250,
-        int maxRelationships = 500,
-        CancellationToken ct = default)
-        => Store.SnapshotAsync(maxNodes, maxRelationships, ct);
-
-    public void Dispose()
-    {
-    }
 }
 
 internal sealed class InMemorySweRelateGraphStore : IRelateGraphStore
@@ -1714,36 +1692,36 @@ internal sealed class InMemorySweRelateGraphStore : IRelateGraphStore
         _ = ct;
         lock (_gate)
         {
-            if (cypher.Contains("MATCH (s:Story", StringComparison.OrdinalIgnoreCase)
+            if (cypher.Contains("Issue", StringComparison.OrdinalIgnoreCase)
                 && parameters is not null
                 && parameters.TryGetValue("milestone", out var msObj)
                 && msObj?.ToString() is { Length: > 0 } milestone)
             {
                 var rows = new List<IReadOnlyDictionary<string, object?>>();
-                var stories = _nodes.Values
-                    .Where(n => n.Labels.Contains("Story", StringComparer.OrdinalIgnoreCase)
+                var issues = _nodes.Values
+                    .Where(n => (n.Labels.Contains("Issue", StringComparer.OrdinalIgnoreCase) || n.Labels.Contains("Story", StringComparer.OrdinalIgnoreCase))
                         && string.Equals(n.Properties.GetValueOrDefault("milestoneSlug")?.ToString(), milestone, StringComparison.OrdinalIgnoreCase))
                     .ToArray();
 
-                foreach (var s in stories)
+                foreach (var issue in issues)
                 {
-                    var deps = _relationships.Values
-                        .Where(r => string.Equals(r.Type, "DEPENDS_ON", StringComparison.OrdinalIgnoreCase)
-                            && string.Equals(r.StartNodeElementId, s.ElementId, StringComparison.OrdinalIgnoreCase))
+                    var blockers = _relationships.Values
+                        .Where(r => string.Equals(r.Type, "BLOCKS", StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(r.EndNodeElementId, issue.ElementId, StringComparison.OrdinalIgnoreCase))
+                        .Select(r => _nodes.TryGetValue(r.StartNodeElementId, out var bNode) ? bNode.Properties.GetValueOrDefault("id")?.ToString() : null)
+                        .Where(static id => !string.IsNullOrWhiteSpace(id))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToArray();
 
-                    if (deps.Length == 0)
+                    if (blockers.Length == 0)
                     {
-                        rows.Add(BuildStoryRow(s, blockerId: null));
+                        rows.Add(BuildIssueRow(issue, blockerId: null));
                     }
                     else
                     {
-                        foreach (var dep in deps)
+                        foreach (var blockerId in blockers)
                         {
-                            var blockerId = _nodes.TryGetValue(dep.EndNodeElementId, out var bNode)
-                                ? bNode.Properties.GetValueOrDefault("id")?.ToString()
-                                : null;
-                            rows.Add(BuildStoryRow(s, blockerId));
+                            rows.Add(BuildIssueRow(issue, blockerId));
                         }
                     }
                 }
@@ -1855,14 +1833,14 @@ internal sealed class InMemorySweRelateGraphStore : IRelateGraphStore
     {
     }
 
-    private static Dictionary<string, object?> BuildStoryRow(RelateGraphNode s, string? blockerId)
+    private static Dictionary<string, object?> BuildIssueRow(RelateGraphNode n, string? blockerId)
         => new(StringComparer.Ordinal)
         {
-            ["id"] = s.Properties.GetValueOrDefault("id"),
-            ["status"] = s.Properties.GetValueOrDefault("status"),
-            ["devBoxId"] = s.Properties.GetValueOrDefault("devBoxId"),
-            ["ownedPathsCsv"] = s.Properties.GetValueOrDefault("ownedPathsCsv"),
-            ["workerSlot"] = s.Properties.GetValueOrDefault("workerSlot"),
+            ["id"] = n.Properties.GetValueOrDefault("id"),
+            ["status"] = n.Properties.GetValueOrDefault("status"),
+            ["devBoxId"] = n.Properties.GetValueOrDefault("devBoxId"),
+            ["ownedPathsCsv"] = n.Properties.GetValueOrDefault("ownedPathsCsv"),
+            ["workerSlot"] = n.Properties.GetValueOrDefault("workerSlot"),
             ["blockerId"] = blockerId,
         };
 }

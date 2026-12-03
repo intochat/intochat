@@ -11,7 +11,6 @@ using IntoChat.CreativeStudio.Screens;
 using IntoChat.Markdraw.Screens;
 using IntoChat.OS.Apps.Creator;
 using IntoChat.OS.Apps.Data;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;
@@ -27,7 +26,6 @@ using Xunit;
 
 namespace IntoChat.OS.Apps.Tests.Unit.Desktop;
 
-[Collection(nameof(RecordingApp))]
 public sealed class ShellAppsScreenBaselineFacts
 {
     public static readonly IReadOnlyList<Type> AllShellApps =
@@ -36,7 +34,6 @@ public sealed class ShellAppsScreenBaselineFacts
         typeof(CreatorApp),
         typeof(CreativeStudioApp),
         typeof(DataStudioApp),
-        typeof(DesktopApp),
         typeof(IntoChat.OS.Apps.DevUI.DevUiApp),
         typeof(FriendsApp),
         typeof(GalleryApp),
@@ -70,7 +67,7 @@ public sealed class ShellAppsScreenBaselineFacts
     public void All29ShellApps_DiscoveredAndMatchExpectedInventory()
     {
         // The shell apps assembly plus the components whose Screens left it (Aspire, Markdraw, CreativeStudio).
-        var concreteScreens = typeof(DesktopApp).Assembly.GetTypes()
+        var concreteScreens = typeof(SettingsApp).Assembly.GetTypes()
             .Concat(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly.GetTypes())
             .Concat(typeof(MarkdrawApp).Assembly.GetTypes())
             .Concat(typeof(CreativeStudioApp).Assembly.GetTypes())
@@ -78,7 +75,7 @@ public sealed class ShellAppsScreenBaselineFacts
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(22, concreteScreens.Count);
+        Assert.Equal(21, concreteScreens.Count);
         foreach (var expected in AllShellApps)
         {
             Assert.Contains(expected, concreteScreens);
@@ -139,11 +136,10 @@ public sealed class ShellAppsScreenBaselineFacts
         foreach (var appType in AllShellApps)
         {
             await using var os = TestOS.Local();
-            os.Register<DesktopRecordsNeuron>();
             os.Register<TestViewportNeuron>();
             os.Register<TestWorkspaceNeuron>();
             os.RegisterCatalog();
-            os.Register(typeof(DesktopApp).Assembly);
+            os.Register(typeof(SettingsApp).Assembly);
             // The shell apps mount the control neurons of the UI module.
             os.Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
             os.Register(typeof(IntoChat.Aspire.Screens.AspireApp).Assembly);
@@ -204,194 +200,9 @@ public sealed class ShellAppsScreenBaselineFacts
             await ScreenBaseline.RunAsync(testCase.Data);
         }
     }
-
-    [Fact]
-    public async Task DesktopApp_WindowVerbs_ComprehensiveStressTest()
-    {
-        using var person = Edge.AsPerson();
-        await using var os = TestOS.Local();
-        os.Register<DesktopRecordsNeuron>();
-        os.Register<TestViewportNeuron>();
-        os.Register<TestWorkspaceNeuron>();
-        os.RegisterCatalog();
-        os.Register(typeof(DesktopApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-
-        var desktop = await os.Install<DesktopApp>();
-        var desktopScreen = os.Get<IScreen>(new NeuronId(new BrainId("local"), "app.desktop", "default"));
-
-        // 1. Start verb
-        await desktop.Request("start", new DesktopStart());
-        await os.Idle();
-        var v1 = await desktopScreen.Read();
-        Assert.NotNull(v1);
-
-        // 2. Layout verb - alternates layout mode
-        var initialLayout = desktop.App.State.LayoutMode;
-        await desktop.Request("layout", new DesktopLayoutChoice());
-        await os.Idle();
-        var nextLayout = desktop.App.State.LayoutMode;
-        Assert.NotEqual(initialLayout, nextLayout);
-        await desktop.Request("layout", new DesktopLayoutChoice());
-        await os.Idle();
-        Assert.Equal(initialLayout, desktop.App.State.LayoutMode);
-
-        // 3. Open verb - opens usage and creator
-        await desktop.Request("open", new DesktopOpen("usage"));
-        await os.Idle();
-        Assert.Contains(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id == "usage"));
-
-        await desktop.Request("open", new DesktopOpen("creator", "3d"));
-        await os.Idle();
-        Assert.Contains(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id == "creator"));
-
-        // 4. Focus verb
-        var calcWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "usage"));
-        await desktop.Request("focus", new DesktopFocus(calcWin.Id));
-        await os.Idle();
-        Assert.Equal("usage", desktop.App.State.FocusedViewId);
-
-        // 5. NewTab verb
-        await desktop.Request("newtab", new DesktopNewTab(calcWin.Id));
-        await os.Idle();
-        var updatedCalcWin = desktop.App.State.Windows.First(w => w.Id == calcWin.Id);
-        Assert.True(updatedCalcWin.Tabs.Length >= 2);
-
-        // 6. Tab verb - switch active tab
-        await desktop.Request("tab", new DesktopTab($"{calcWin.Id}/0"));
-        await os.Idle();
-        var tabSwitchedWin = desktop.App.State.Windows.First(w => w.Id == calcWin.Id);
-        Assert.Equal(tabSwitchedWin.Tabs[0].Id, tabSwitchedWin.ActiveTabId);
-
-        // 7. Pin & Unpin verbs
-        await desktop.Request("pin", new DesktopPinApp("tasks", Pinned: true));
-        await os.Idle();
-        Assert.Contains("tasks", desktop.App.State.PinnedApps, StringComparer.OrdinalIgnoreCase);
-
-        await desktop.Request("unpin", new DesktopUnpinApp("tasks"));
-        await os.Idle();
-        Assert.DoesNotContain("tasks", desktop.App.State.PinnedApps, StringComparer.OrdinalIgnoreCase);
-
-        // 8. Favourite verb
-        await desktop.Request("favourite", new DesktopFavourite(calcWin.Id));
-        await os.Idle();
-        Assert.NotEmpty(desktop.App.State.Favourites);
-
-        await desktop.Request("favourite", new DesktopFavourite(calcWin.Id));
-        await os.Idle();
-        Assert.Empty(desktop.App.State.Favourites);
-
-        // 9. Widget Open & Close verbs
-        await desktop.Request("widget-open", new DesktopWidgetOpen("telemetry-radar"));
-        await os.Idle();
-        var recs = await os.Get<IDesktopRecords>(new NeuronId(new BrainId("local"), "apps.desktop-records", IDesktopRecords.Key)).Read();
-        Assert.Contains("telemetry-radar", recs.Widgets);
-
-        await desktop.Request("widget-close", new DesktopWidgetClose("telemetry-radar"));
-        await os.Idle();
-        recs = await os.Get<IDesktopRecords>(new NeuronId(new BrainId("local"), "apps.desktop-records", IDesktopRecords.Key)).Read();
-        Assert.DoesNotContain("telemetry-radar", recs.Widgets);
-
-        // 10. Narrow & Auto-arrange verbs
-        await desktop.Request("narrow", new DesktopNarrow("true"));
-        await os.Idle();
-        Assert.True(desktop.App.State.IsNarrow);
-
-        await desktop.Request("auto-arrange", new DesktopAutoArrange());
-        await os.Idle();
-        Assert.Equal("whiteboard-auto-arranged", desktop.App.State.LayoutMode);
-
-        // 11. Close verb
-        var winToClose = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "creator"));
-        await desktop.Request("close", new DesktopClose(winToClose.Id));
-        await os.Idle();
-        Assert.DoesNotContain(desktop.App.State.Windows, w => w.Id == winToClose.Id);
-
-        // 12. Close-App verb
-        await desktop.Request("close-app", new DesktopCloseApp("usage"));
-        await os.Idle();
-        Assert.DoesNotContain(desktop.App.State.Windows, w => w.Tabs.Any(t => t.Id.StartsWith("usage", StringComparison.OrdinalIgnoreCase)));
-    }
-
-    [Fact]
-    public async Task DesktopApp_WindowClose_ResetsViewportToNull_EmpiricalVerification()
-    {
-        using var person = Edge.AsPerson();
-        await using var os = TestOS.Local();
-        os.Register<DesktopRecordsNeuron>();
-        os.Register<TestViewportNeuron>();
-        os.Register<TestWorkspaceNeuron>();
-        os.RegisterCatalog();
-        os.Register(typeof(DesktopApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-
-        var desktop = await os.Install<DesktopApp>();
-
-        // Open usage window
-        await desktop.Request("open", new DesktopOpen("usage"));
-        await os.Idle();
-
-        var calcWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "usage"));
-        var winId = calcWin.Id;
-        var vpId = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId("local"), DesktopApp.AppName).ChildNeuron(UIVocabulary.ViewportType, $"window/{winId}");
-
-        // Manually assign a non-null target to the viewport of window winId
-        var viewport = os.Get<IViewport>(vpId);
-        var initialVpState = await viewport.Read();
-        var sampleRef = new WorkspaceViewRef("usage-view", "apps/usage", "full", "");
-        await viewport.Set(sampleRef, initialVpState.Revision);
-
-        var vpAfterSet = await viewport.Read();
-        Assert.NotNull(vpAfterSet.Target);
-        Assert.Equal("usage-view", vpAfterSet.Target.Id);
-
-        // Close window winId via desktop "close"
-        await desktop.Request("close", new DesktopClose(winId));
-        await os.Idle();
-
-        // Empirically verify that ClearViewportsAsync set the viewport target to null!
-        var vpAfterClose = await viewport.Read();
-        Assert.Null(vpAfterClose.Target);
-    }
-
-    [Fact]
-    public async Task DesktopApp_CloseApp_ResetsViewportToNull_EmpiricalVerification()
-    {
-        using var person = Edge.AsPerson();
-        await using var os = TestOS.Local();
-        os.Register<DesktopRecordsNeuron>();
-        os.Register<TestViewportNeuron>();
-        os.Register<TestWorkspaceNeuron>();
-        os.RegisterCatalog();
-        os.Register(typeof(DesktopApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-
-        var desktop = await os.Install<DesktopApp>();
-
-        // Open tasks window
-        await desktop.Request("open", new DesktopOpen("tasks"));
-        await os.Idle();
-
-        var tasksWin = desktop.App.State.Windows.First(w => w.Tabs.Any(t => t.Id == "tasks"));
-        var winId = tasksWin.Id;
-        var vpId = IntoChat.OS.Host.Primitives.AppRef.Of(new BrainId("local"), DesktopApp.AppName).ChildNeuron(UIVocabulary.ViewportType, $"window/{winId}");
-
-        // Assign a non-null target
-        var viewport = os.Get<IViewport>(vpId);
-        var initialVpState = await viewport.Read();
-        var sampleRef = new WorkspaceViewRef("tasks-view", "apps/tasks", "full", "");
-        await viewport.Set(sampleRef, initialVpState.Revision);
-
-        Assert.NotNull((await viewport.Read()).Target);
-
-        // Close app via "close-app"
-        await desktop.Request("close-app", new DesktopCloseApp("tasks"));
-        await os.Idle();
-
-        // Empirically verify that the viewport target was reset to null!
-        var vpAfterClose = await viewport.Read();
-        Assert.Null(vpAfterClose.Target);
-    }
 }
 
-// In-process test doubles for Desktop integration testing
+// In-process test doubles for shell baseline testing
 [Neuron("viewport")]
 public sealed class TestViewportNeuron : Neuron<TestViewportState>, IViewport
 {

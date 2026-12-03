@@ -18,7 +18,6 @@ using DigitalBrain.Testing;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Friends;
 using IntoChat.OS.Apps.Gallery;
 using IntoChat.OS.Apps.Ino;

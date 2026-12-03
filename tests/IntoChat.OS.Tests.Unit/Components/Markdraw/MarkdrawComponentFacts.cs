@@ -229,12 +229,12 @@ public sealed class MarkdrawComponentFacts : IAsyncDisposable
         Assert.Equal(3, diffView.MaxRounds);
         Assert.Equal(DiffVerdict.Passed, diffView.Verdict);
         Assert.Single(diffView.Comments);
-        Assert.Equal("@reviewer", diffView.Comments[0].Author);
+        Assert.Equal("owner", diffView.Comments[0].Author);
         Assert.Equal("Looks clean.", diffView.Comments[0].Body);
         var commentSignal = Assert.Single(_os.Journal(Brain).Signals(childId).Select(s => s.Signal).OfType<DiffCommentAdded>());
         Assert.Equal("Auth/TokenService.cs", commentSignal.FilePath);
         Assert.Equal(12, commentSignal.LineNumber);
-        Assert.Equal("@reviewer", commentSignal.Author);
+        Assert.Equal("owner", commentSignal.Author);
     }
 
     [Neuron("test.diff-parent")]

@@ -195,19 +195,30 @@ internal sealed class LinearIssueNeuron : Neuron<LinearIssueState>, ILinearIssue
         await Save(next, signal).ConfigureAwait(true);
     }
 
-    public Task SeedFromTeam(LinearIssueState state, string dedupeKey, CancellationToken ct = default)
+    public Task SeedFromTeam(LinearIssueState state, string dedupeKey, string? organizationId = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(state);
         RequireCallerAllowed();
+
+        var createKey = IssueDedupeKey("create", state.Id, state.UpdatedAt);
+        var alreadyCreated = LinearTwinSupport.HasSeen(base.State.SeenEventKeys, dedupeKey)
+            || LinearTwinSupport.HasSeen(base.State.SeenEventKeys, createKey);
 
         var next = state with
         {
             Identifier = LinearKeys.NormalizeIssueKey(state.Identifier),
             SeenEventKeys = LinearTwinSupport.RecordEventKey(
                 LinearTwinSupport.RecordEventKey(base.State.SeenEventKeys, dedupeKey),
-                IssueDedupeKey("create", state.Id, state.UpdatedAt)),
+                createKey),
         };
-        return Store(next);
+
+        if (alreadyCreated)
+        {
+            return Store(next);
+        }
+
+        var signals = BuildIssueChangeSignals(next, organizationId ?? "", isNew: true, previousStatus: next.Status, hadPrior: false);
+        return Save(next, signals);
     }
 
     public Task ApplyWebhookEvent(LinearWebhookEvent receipt, string organizationId, CancellationToken ct = default)

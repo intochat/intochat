@@ -191,16 +191,12 @@ public sealed class ProductHostFixture : IAsyncLifetime
             RegisterProxy<IntoChat.OS.Modules.Apps.IUserSettings>("default", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IProfile>("profile", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IProfile>("default", hosted: true);
-            RegisterProxy<IntoChat.OS.Modules.Apps.IDesktopRecords>(IntoChat.OS.Modules.Apps.IDesktopRecords.Key);
             RegisterProxy<IntoChat.OS.Modules.Apps.IInoRecords>("apps/ino/records");
-            RegisterProxy<IntoChat.OS.Modules.Apps.ISynapseStudio>("ino/synapses");
+            RegisterProxy<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey);
             RegisterProxy<IntoChat.OS.Modules.Apps.IData>("ino/data");
             RegisterProxy<IntoChat.OS.Modules.ArtCraft.IArtCraftStudio>("artcraft");
             RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("apps/artcraft-engine", hosted: true);
             RegisterProxy<IntoChat.OS.Modules.Apps.IArtCraftEngine>("default");
-            RegisterProxy<IntoChat.OS.Modules.AI.Agents.ILegacyAgent>("ino/conversations/default");
-            RegisterProxy<IntoChat.OS.Modules.AI.Agents.ILegacyAgent>("ino/conversations/main");
-            RegisterProxy<IntoChat.OS.Modules.AI.Agents.ILegacyAgent>("default");
             RegisterProxy<IAspire>("aspire");
             RegisterProxy<IAspire>("default");
             RegisterProxy<IMemory>("memory");

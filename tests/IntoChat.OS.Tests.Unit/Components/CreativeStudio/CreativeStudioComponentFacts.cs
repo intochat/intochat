@@ -1,16 +1,27 @@
 using System.IO.Compression;
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain;
+using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Invocation;
+using DigitalBrain.Kernel;
+using DigitalBrain.Neurons;
 using DigitalBrain.Testing;
 using DigitalBrain.UI;
+using DigitalBrain.UI.Controls;
 using IntoChat.CreativeStudio;
 using IntoChat.CreativeStudio.Screens;
 using IntoChat.OS.Apps.Tests.Unit;
+using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.AI.Inference;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.ArtCraft;
+using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.UI;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -197,10 +208,168 @@ public sealed class CreativeStudioComponentFacts
         var brandSource = descriptor.Scripts.Single(static s => s.FileName == "brand-designer.cs").ReadSource();
         Assert.Contains("IMarkdrawCanvas", brandSource, StringComparison.Ordinal);
 
-        var package = descriptor.ToAppPackage();
-        Assert.Equal("into-chat/creative-studio", package.Key);
-        Assert.Equal(5, package.SourceFiles.Length);
-        Assert.Equal(64, package.Digest.Length);
+        var bundle = descriptor.ToExperienceBundle();
+        Assert.Equal("into-chat/creative-studio", bundle.Manifest.ExperienceId);
+        Assert.Equal("into-chat", bundle.Manifest.Publisher);
+        Assert.Equal(4, bundle.Scripts.Length);
+        Assert.Single(bundle.FeatureFiles);
+        Assert.Equal([CreativeStudioApp.AppName], bundle.ScreenAppKeys);
+        Assert.Contains("ai.llm", bundle.RequiredContracts);
+        Assert.Contains("conversation", bundle.RequiredContracts);
+        Assert.Contains("apps.artcraft-engine", bundle.RequiredContracts);
+        Assert.Contains("control.canvas", bundle.RequiredContracts);
+        Assert.Equal(64, bundle.Sha256.Length);
+        Assert.Equal(bundle.Sha256, bundle.ComputeSha256());
+    }
+
+    [Fact]
+    public void CreativeStudioExperience_scripts_compile_with_AppPackageCompiler_and_use_warm_palette_and_ILLM()
+    {
+        _ = typeof(UiModule).Assembly;
+        _ = typeof(ILLM).Assembly;
+        _ = typeof(IArtCraftEngine).Assembly;
+        _ = typeof(IConversation).Assembly;
+        _ = typeof(CreativeStudioModule).Assembly;
+
+        var bannedIndigo = "#6366" + "F1";
+        var bannedViolet = "#8B5C" + "F6";
+
+        foreach (var script in CreativeStudioExperience.Scripts)
+        {
+            var source = script.ReadSource();
+            var lineCount = source.Split('\n').Length;
+            Assert.InRange(lineCount, 30, 75);
+            Assert.DoesNotContain(bannedIndigo, source, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(bannedViolet, source, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("IBehaviorScript", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("[Neuron", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"" + "_" + "_", source, StringComparison.Ordinal);
+
+            var compiled = AppPackageCompiler.Shared.CompileBehaviorScript(script.ScriptId, source);
+            Assert.True(compiled.Succeeded, $"Expected '{script.ScriptId}' to compile: {string.Join("; ", compiled.Errors)}");
+            Assert.True(compiled.Capabilities.IsValid, string.Join("; ", compiled.Capabilities.ValidationErrors));
+            Assert.Contains("ai.llm", compiled.Capabilities.ScopedContracts);
+            Assert.Contains("conversation", compiled.Capabilities.ScopedContracts);
+            Assert.Contains("conversation.experience-routed", compiled.Capabilities.SubscribedSignals);
+        }
+
+        var brandSource = CreativeStudioExperience.Scripts.Single(static s => s.FileName == "brand-designer.cs").ReadSource();
+        Assert.Contains("#C96442", brandSource, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("#D97706", brandSource, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("#3D7A5A", brandSource, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CreativeStudioExperience_executes_end_to_end_on_BehaviorHostNeuron_without_self_loop()
+    {
+        DeterministicCreativeLlmNeuron.Reset();
+        var brain = new BrainId("owner");
+        var services = new ServiceCollection()
+            .AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance)
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
+
+        await using var os = TestOS.Local(o =>
+        {
+            o.DefaultBrain = brain;
+            o.Services = services;
+        });
+        os.RegisterCatalog();
+        os.Register(typeof(UiModule).Assembly);
+        os.Register<ConversationNeuron>();
+        os.Register<DeterministicCreativeLlmNeuron>();
+
+        using var person = os.Edge.Enter(os.Edge.Person("owner", "owner", brain));
+        var host = os.Get<IBehaviorHost>(new NeuronId(brain, "behavior.host", IBehaviorHost.DefaultKey));
+
+        foreach (var script in CreativeStudioExperience.Scripts)
+        {
+            var mount = await host.Mount(script.ScriptId, script.ReadSource(), script.ComputeSha256(), CreativeStudioExperience.Id, Ct);
+            Assert.True(mount.Succeeded, string.Join("; ", mount.Errors));
+        }
+
+        using var streamCts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        await using var repliesStream = os.Brain.On<AssistantReplyPosted>(ct: streamCts.Token).GetAsyncEnumerator(streamCts.Token);
+        await using var routedStream = os.Brain.On<ExperienceRequestRouted>(ct: streamCts.Token).GetAsyncEnumerator(streamCts.Token);
+
+        await os.Brain.Publish(
+            new ExperienceRequestRouted(
+                ConversationId.Parse("main"),
+                new EntryId("brief-1"),
+                CreativeStudioExperience.Id,
+                "Launch Q4 Nordic AI brand campaign"),
+            Ct);
+
+        var receivedReplies = new List<AssistantReplyPosted>();
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(await repliesStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct));
+            receivedReplies.Add(repliesStream.Current.Signal);
+        }
+
+        var receivedRoutes = new List<ExperienceRequestRouted>();
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(await routedStream.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10), Ct));
+            receivedRoutes.Add(routedStream.Current.Signal);
+        }
+
+        await os.Idle();
+
+        // Verify zero self-loop: no extra replies or routed signals arrive after the 1 director + 3 specialist dispatches.
+        var extraReplyTask = repliesStream.MoveNextAsync().AsTask();
+        var extraRouteTask = routedStream.MoveNextAsync().AsTask();
+        await os.Idle();
+        Assert.False(extraReplyTask.IsCompleted);
+        Assert.False(extraRouteTask.IsCompleted);
+        await streamCts.CancelAsync();
+        try { await extraReplyTask; } catch (OperationCanceledException) { }
+        try { await extraRouteTask; } catch (OperationCanceledException) { }
+
+        Assert.Equal(1, DeterministicCreativeLlmNeuron.ClassifyCalls);
+        Assert.Equal(3, DeterministicCreativeLlmNeuron.AskCalls);
+
+        string[] expectedAgents = ["brand-designer", "creative-director", "deck-producer", "motion-director"];
+        string[] expectedRoutes = ["brand-designer", "deck-producer", "into-chat/creative-studio", "motion-director"];
+        Assert.Equal(expectedAgents, receivedReplies.Select(static r => r.AgentHandle).Order(StringComparer.Ordinal));
+        Assert.Equal(expectedRoutes, receivedRoutes.Select(static r => r.ExperienceId).Order(StringComparer.Ordinal));
+
+        var canvasRaw = await ((IBrainObserver)os).State(new NeuronId(brain, "control.canvas", "creative-studio-moodboard"), Ct);
+        Assert.NotNull(canvasRaw);
+        var canvasState = canvasRaw!.Value.Deserialize<CanvasState>(RuntimeProtocol.OptionsFor(typeof(CanvasState)))!;
+        Assert.Equal(4, canvasState.Elements.Count);
+        Assert.Contains(canvasState.Elements, static e => e.Color == "#C96442");
+        Assert.Contains(canvasState.Elements, static e => e.Color == "#D97706");
+        Assert.Contains(canvasState.Elements, static e => e.Color == "#3D7A5A");
+        Assert.Single(canvasState.Edges);
+
+        var mounted = await host.ListMounted(Ct);
+        Assert.Equal(4, mounted.Length);
+        Assert.All(mounted, m =>
+        {
+            Assert.Equal(BehaviorMountStatus.Running, m.Status);
+            Assert.Null(m.LastError);
+        });
+    }
+
+    [Fact]
+    public async Task FeatureCatalog_excludes_creative_studio_from_BootSet_and_Listings_while_keeping_Find_compiled()
+    {
+        var services = new ServiceCollection();
+        CreativeStudioModule.ConfigureServices(services, new ConfigurationBuilder().Build());
+        using var sp = services.BuildServiceProvider();
+
+        var catalog = FeatureCatalog.From(sp);
+        var bootSet = await catalog.BootSet();
+        Assert.DoesNotContain(bootSet, item => string.Equals(item.Name, CreativeStudioApp.AppName, StringComparison.OrdinalIgnoreCase));
+
+        var listings = await catalog.Listings();
+        Assert.DoesNotContain(listings, item => string.Equals(item.Name, CreativeStudioApp.AppName, StringComparison.OrdinalIgnoreCase));
+
+        var found = await catalog.Find(ShippedApps.Publisher, CreativeStudioApp.AppName);
+        Assert.NotNull(found);
+        Assert.Equal(CreativeStudioApp.AppName, found!.Name);
+        Assert.False(string.IsNullOrWhiteSpace(found.CompiledType));
     }
 
     private static byte[] BuildSampleWasmZip(string title)
@@ -229,5 +398,70 @@ public sealed class CreativeStudioComponentFacts
             };
             return Task.FromResult(response);
         }
+    }
+
+    [Neuron("ai.llm"), StatelessNeuron]
+    private sealed class DeterministicCreativeLlmNeuron : Neuron, ILLM
+    {
+        private static int _classifyCalls;
+        private static int _askCalls;
+
+        public static int ClassifyCalls => Volatile.Read(ref _classifyCalls);
+        public static int AskCalls => Volatile.Read(ref _askCalls);
+
+        public static void Reset()
+        {
+            Volatile.Write(ref _classifyCalls, 0);
+            Volatile.Write(ref _askCalls, 0);
+        }
+
+        public Task<ModelDescriptor> Describe(ModelSelection? selection = null)
+            => throw new NotSupportedException();
+
+        public Task<InferenceResult> Generate(InferenceRequest request, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public IAsyncEnumerable<InferenceUpdate> GenerateStreaming(InferenceRequest request, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public Task<string> Ask(string prompt, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _askCalls);
+            return Task.FromResult($"Warm direction: {prompt[..Math.Min(48, prompt.Length)]}");
+        }
+
+        public async IAsyncEnumerable<string> StreamAsync(
+            string prompt,
+            string? systemPrompt = null,
+            ModelSelection? model = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default)
+        {
+            yield return prompt;
+            await Task.Yield();
+        }
+
+        public Task<string> ClassifyJson(string prompt, string jsonSchema, string? systemPrompt = null, ModelSelection? model = null, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _classifyCalls);
+            return Task.FromResult("""
+                {
+                  "summary": "Decomposed Nordic AI campaign into Brand, Motion, and Deck tracks.",
+                  "tracks": [
+                    { "specialist": "brand-designer", "brief": "Warm terracotta identity and moodboard" },
+                    { "specialist": "motion-director", "brief": "30s launch cut with warm Lumetri grade" },
+                    { "specialist": "deck-producer", "brief": "Board deck and PDF/X-4 collateral" }
+                  ]
+                }
+                """);
+        }
+    }
+
+    private sealed class NoopSecretRedactor : ISecretRedactor
+    {
+        public static readonly NoopSecretRedactor Instance = new();
+
+        public ValueTask<string?> Redact(string? text, CancellationToken cancellationToken) => ValueTask.FromResult(text);
+
+        public ValueTask<int> TailLength(CancellationToken cancellationToken) => ValueTask.FromResult(0);
     }
 }

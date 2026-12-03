@@ -208,7 +208,6 @@ public sealed class WaveDBoundedContextFacts
         [
             // Identity Bounded Context (strictly security-fenced; identity.vault and identity.directory unified on DigitalBrain.Identity.Local)
             ("IntoChat.OS.Modules.Identity", "BrainKeysNeuron", "identity.brain-keys"),
-            ("IntoChat.OS.Modules.Identity", "GrantsNeuron", "grants.default"),
             ("IntoChat.OS.Modules.Identity", "HandleDirectoryNeuron", "identity.handles"),
 
             // AI & Compute Bounded Context (AI + Devices)

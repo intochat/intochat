@@ -81,7 +81,7 @@ public sealed class AgentAppJourneyFacts(InoSiloFixture fixture)
                 Starters: ["Show open bugs"],
                 Tools: ["treg"]));
 
-        var created = await app.Create(manifest, "");
+        var created = await app.Import(new AppBundle("treg", "0.1.0", manifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
         Assert.NotNull(created.Manifest.Agent);
         fixture.ObserveInstance(AppGrainType.Name, $"{brain}/apps/treg");
@@ -95,11 +95,10 @@ public sealed class AgentAppJourneyFacts(InoSiloFixture fixture)
 
         // Bind slot to canonical MCP connection key.
         var canonicalKey = $"{brain}/connection/mcp/treg-main";
-        var bindOutcome = await app.BindSlots(
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = canonicalKey },
-            ct);
-        Assert.Equal(SlotBindingStatus.Ok, bindOutcome.Status);
-        Assert.Equal(canonicalKey, bindOutcome.App!.Connections["treg"]);
+        var configured = await app.Configure(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["treg"] = canonicalKey });
+        Assert.Equal(canonicalKey, configured.Connections["treg"]);
 
         // Unified IScreenTargetResolver from DI resolves pure-data agent app directly into Unified Messenger (app.ino).
         var resolver = fixture.Services.GetRequiredService<IScreenTargetResolver>();

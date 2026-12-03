@@ -1,4 +1,7 @@
+using DigitalBrain.Access;
+using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Modules.RelateDb;
 
@@ -7,15 +10,14 @@ namespace IntoChat.OS.Modules.RelateDb;
 /// queries over the standard neuron boundary.
 /// </summary>
 [Neuron(IRelateGraph.TypeName)]
-internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateGraph
+internal sealed class RelateGraphNeuron(IRelateGraphs graphs, IIdentityClient? identity = null) : Neuron, IRelateGraph
 {
     internal static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromSeconds(10);
+    private const int MaxBoundedRows = 10_000;
+    private const int MaxSnapshotNodes = 2_000;
+    private const int MaxSnapshotRelationships = 5_000;
 
     private IRelateGraphStore Graph => graphs.For(Id.Brain);
-
-    public bool IsAvailable => Graph.IsAvailable;
-
-    public string? UnavailableReason => Graph.UnavailableReason;
 
     public async Task<RelateQueryResult> QueryRead(
         string cypher,
@@ -23,8 +25,9 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateG
         int maxRows = 1000,
         CancellationToken ct = default)
     {
+        RequireSameBrain();
         CypherReadOnlyValidator.EnsureReadOnly(cypher);
-        var boundedRows = Math.Clamp(maxRows, 1, 10_000);
+        var boundedRows = Math.Clamp(maxRows, 1, MaxBoundedRows);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(DefaultQueryTimeout);
         return await Graph.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(boundedRows, AllowWrites: false), timeout.Token)
@@ -36,35 +39,63 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateG
         IReadOnlyDictionary<string, object?>? parameters = null,
         CancellationToken ct = default)
     {
+        var caller = RequireSameBrain();
         ArgumentException.ThrowIfNullOrWhiteSpace(cypher);
+        await RequireWriteAuthorizedAsync(caller, $"{IRelateGraph.TypeName}.{nameof(Mutate)}").ConfigureAwait(true);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(DefaultQueryTimeout);
-        return await Graph.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: true), timeout.Token)
+        var result = await Graph.QueryBoundedAsync(cypher, parameters, new RelateQueryBounds(1000, AllowWrites: true), timeout.Token)
             .WaitAsync(timeout.Token);
+        await PublishIfMutatedAsync(result).ConfigureAwait(true);
+        return result;
     }
 
-    public Task<RelateQueryResult> QueryAsync(
-        string cypher,
-        IReadOnlyDictionary<string, object?>? parameters = null,
-        CancellationToken ct = default)
-        => Graph.QueryAsync(cypher, parameters, ct);
-
-    public Task<RelateQueryResult> QueryBoundedAsync(
+    public async Task<RelateQueryResult> QueryBoundedAsync(
         string cypher,
         IReadOnlyDictionary<string, object?>? parameters,
         RelateQueryBounds bounds,
         CancellationToken ct = default)
-        => Graph.QueryBoundedAsync(cypher, parameters, bounds, ct);
+    {
+        var caller = RequireSameBrain();
+        ArgumentException.ThrowIfNullOrWhiteSpace(cypher);
+        ArgumentNullException.ThrowIfNull(bounds);
+        if (bounds.AllowWrites)
+        {
+            await RequireWriteAuthorizedAsync(caller, $"{IRelateGraph.TypeName}.{nameof(QueryBoundedAsync)}").ConfigureAwait(true);
+        }
 
-    public Task<RelateQueryResult> UpsertNodeAsync(
+        var boundedRows = Math.Clamp(bounds.MaxRows, 1, MaxBoundedRows);
+        var clampedBounds = bounds with { MaxRows = boundedRows };
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DefaultQueryTimeout);
+        var result = await Graph.QueryBoundedAsync(cypher, parameters, clampedBounds, timeout.Token)
+            .WaitAsync(timeout.Token);
+        if (bounds.AllowWrites)
+        {
+            await PublishIfMutatedAsync(result).ConfigureAwait(true);
+        }
+
+        return result;
+    }
+
+    public async Task<RelateQueryResult> UpsertNodeAsync(
         string label,
         string keyProperty,
         object keyValue,
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default)
-        => Graph.UpsertNodeAsync(label, keyProperty, keyValue, properties, ct);
+    {
+        var caller = RequireSameBrain();
+        await RequireWriteAuthorizedAsync(caller, $"{IRelateGraph.TypeName}.{nameof(UpsertNodeAsync)}").ConfigureAwait(true);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DefaultQueryTimeout);
+        var result = await Graph.UpsertNodeAsync(label, keyProperty, keyValue, properties, timeout.Token)
+            .WaitAsync(timeout.Token);
+        await PublishIfMutatedAsync(result).ConfigureAwait(true);
+        return result;
+    }
 
-    public Task<RelateQueryResult> UpsertRelationshipAsync(
+    public async Task<RelateQueryResult> UpsertRelationshipAsync(
         string fromLabel,
         string fromKeyProperty,
         object fromKeyValue,
@@ -74,7 +105,12 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateG
         object toKeyValue,
         IReadOnlyDictionary<string, object?>? properties = null,
         CancellationToken ct = default)
-        => Graph.UpsertRelationshipAsync(
+    {
+        var caller = RequireSameBrain();
+        await RequireWriteAuthorizedAsync(caller, $"{IRelateGraph.TypeName}.{nameof(UpsertRelationshipAsync)}").ConfigureAwait(true);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DefaultQueryTimeout);
+        var result = await Graph.UpsertRelationshipAsync(
             fromLabel,
             fromKeyProperty,
             fromKeyValue,
@@ -83,16 +119,78 @@ internal sealed class RelateGraphNeuron(IRelateGraphs graphs) : Neuron, IRelateG
             toKeyProperty,
             toKeyValue,
             properties,
-            ct);
+            timeout.Token).WaitAsync(timeout.Token);
+        await PublishIfMutatedAsync(result).ConfigureAwait(true);
+        return result;
+    }
 
-    public Task<RelateGraphSnapshot> SnapshotAsync(
+    public async Task<RelateGraphSnapshot> SnapshotAsync(
         int maxNodes = 250,
         int maxRelationships = 500,
         CancellationToken ct = default)
-        => Graph.SnapshotAsync(maxNodes, maxRelationships, ct);
-
-    public void Dispose()
     {
-        // The store belongs to the host's RelateGraphs, not to this activation.
+        RequireSameBrain();
+        var boundedNodes = Math.Clamp(maxNodes, 1, MaxSnapshotNodes);
+        var boundedRels = Math.Clamp(maxRelationships, 1, MaxSnapshotRelationships);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(DefaultQueryTimeout);
+        return await Graph.SnapshotAsync(boundedNodes, boundedRels, timeout.Token).WaitAsync(timeout.Token);
+    }
+
+    private async Task RequireWriteAuthorizedAsync(Caller caller, string operation)
+    {
+        if (caller.Actor is Actor.Kernel or Actor.Module)
+        {
+            return;
+        }
+
+        if (caller.Actor is Actor.Person && caller.IsPersonInPerson(Id.Brain) && caller.IsOwnerPresent)
+        {
+            return;
+        }
+
+        if (caller.Actor is Actor.App && identity is not null)
+        {
+            var request = new CallRequest
+            {
+                TargetNeuron = $"{Id.Type}/{Id.Brain.Value}/{Id.Key}",
+                Operation = operation,
+                TargetScope = Id.Brain.Value,
+                EnforceTarget = true,
+            };
+            var decision = await identity.Authorize(caller, request).ConfigureAwait(true);
+            if (decision is { Allowed: true })
+            {
+                return;
+            }
+        }
+
+        throw new UnauthorizedAccessException(
+            $"{Id}: write access to relate.graph requires a same-brain owner, module, kernel, or authorized grant.");
+    }
+
+    private Task PublishIfMutatedAsync(RelateQueryResult result)
+    {
+        if (!result.Succeeded)
+        {
+            return Task.CompletedTask;
+        }
+
+        var totalChanges = result.NodesCreated
+            + result.NodesDeleted
+            + result.RelationshipsCreated
+            + result.RelationshipsDeleted
+            + result.PropertiesSet;
+        if (totalChanges <= 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        return Publish(new RelateGraphMutated(
+            result.NodesCreated,
+            result.NodesDeleted,
+            result.RelationshipsCreated,
+            result.RelationshipsDeleted,
+            result.PropertiesSet));
     }
 }

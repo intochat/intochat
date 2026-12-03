@@ -46,9 +46,10 @@ public sealed class AppRulesFacts
         var id = new NeuronId(brain, IntoChat.OS.Host.Primitives.AppGrainType.Name, "apps/notes");
         var app = os.Get<IApp>(id);
         var manifest = new AppManifest("Notes", "Keep notes", [], [], []);
-        await app.Create(manifest, "spec");
+        var bundle = new AppBundle("notes", "0.1.0", manifest, "spec", new Dictionary<string, string>(StringComparer.Ordinal));
+        await app.Import(bundle);
 
-        var error = await Assert.ThrowsAsync<RuleViolationException>(() => app.Create(manifest, "spec"));
+        var error = await Assert.ThrowsAsync<RuleViolationException>(() => app.Import(bundle));
         Assert.Equal(["apps.name-free"], error.Rejected.Rules);
     }
 
@@ -59,7 +60,7 @@ public sealed class AppRulesFacts
         await using var os = CreateTestOS();
         var id = new NeuronId(new BrainId("owner"), IntoChat.OS.Host.Primitives.AppGrainType.Name, "apps/notes");
         var app = os.Get<IApp>(id);
-        await app.Create(new AppManifest("Notes", "Keep notes", [], [], []), "spec");
+        await app.Import(new AppBundle("notes", "0.1.0", new AppManifest("Notes", "Keep notes", [], [], []), "spec", new Dictionary<string, string>(StringComparer.Ordinal)));
 
         var error = await Assert.ThrowsAsync<RuleViolationException>(() => app.Configure(new() { [AppTrust.CompiledTypeSetting] = "Evil, Evil" }, []));
         Assert.Equal(["apps.settings-reserved"], error.Rejected.Rules);
@@ -74,7 +75,7 @@ public sealed class AppRulesFacts
         var id = new NeuronId(brain, IntoChat.OS.Host.Primitives.AppGrainType.Name, "apps/notes");
         var app = os.Get<IApp>(id);
         var manifest = new AppManifest("Notes", "Keep notes", [], [], []);
-        var created = await app.Create(manifest, "initial spec");
+        var created = await app.Import(new AppBundle("notes", "0.1.0", manifest, "initial spec", new Dictionary<string, string>(StringComparer.Ordinal)));
 
         var heard = new List<Rejected>();
         await using var listener = await os.ClusterListeners.Listen<Rejected>("test", (source, signal, _) =>
@@ -85,13 +86,13 @@ public sealed class AppRulesFacts
 
         var entriesBefore = os.Journal(brain).Signals(id).Count;
 
-        var error = await Assert.ThrowsAsync<RuleViolationException>(() => app.Create(manifest, "other spec"));
-        Assert.Equal("Create", error.Rejected.Operation);
+        var error = await Assert.ThrowsAsync<RuleViolationException>(() => app.Import(new AppBundle("notes", "0.1.0", manifest, "other spec", new Dictionary<string, string>(StringComparer.Ordinal))));
+        Assert.Equal("Import", error.Rejected.Operation);
         Assert.Equal(["apps.name-free"], error.Rejected.Rules);
 
         await os.Idle();
         var rejected = Assert.Single(heard);
-        Assert.Equal("Create", rejected.Operation);
+        Assert.Equal("Import", rejected.Operation);
         Assert.Equal(["apps.name-free"], rejected.Rules);
 
         Assert.Equal(entriesBefore, os.Journal(brain).Signals(id).Count);
@@ -107,7 +108,7 @@ public sealed class AppRulesFacts
         await using var os = CreateTestOS();
         var id = new NeuronId(new BrainId("owner"), IntoChat.OS.Host.Primitives.AppGrainType.Name, "apps/notes");
         var app = os.Get<IApp>(id);
-        await app.Create(new AppManifest("Notes", "Keep notes", [new("add", "Add a note.")], [], []), "spec");
+        await app.Import(new AppBundle("notes", "0.1.0", new AppManifest("Notes", "Keep notes", [new("add", "Add a note.")], [], []), "spec", new Dictionary<string, string>(StringComparer.Ordinal)));
 
         var error = await Assert.ThrowsAsync<RuleViolationException>(() => app.Emit("wipe", "\"all\""));
         Assert.Equal(["apps.operation"], error.Rejected.Rules);
@@ -121,7 +122,7 @@ public sealed class AppRulesFacts
         await using var os = CreateTestOS();
         var id = new NeuronId(new BrainId("owner"), IntoChat.OS.Host.Primitives.AppGrainType.Name, "apps/notes");
         var app = os.Get<IApp>(id);
-        await app.Create(new AppManifest("Notes", "Keep notes", [new("add", "Add a note.")], [], []), "spec");
+        await app.Import(new AppBundle("notes", "0.1.0", new AppManifest("Notes", "Keep notes", [new("add", "Add a note.")], [], []), "spec", new Dictionary<string, string>(StringComparer.Ordinal)));
         var oversized = new string('x', 1_000_000);
 
         var byRequest = await Assert.ThrowsAsync<RuleViolationException>(() => app.Request("add", oversized));

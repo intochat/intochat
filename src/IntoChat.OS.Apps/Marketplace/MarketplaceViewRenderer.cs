@@ -22,6 +22,7 @@ internal static class MarketplaceViewRenderer
 
         var categories = experiences
             .Select(static e => e.Category)
+            .Concat(apps.Select(AppCategory))
             .Where(static c => !string.IsNullOrWhiteSpace(c))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(static c => c, StringComparer.OrdinalIgnoreCase)
@@ -389,14 +390,27 @@ internal static class MarketplaceViewRenderer
             .Sends(new MarketplaceSetCategory(id))
             .ToNode();
 
+    private static string AppCategory(GalleryEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.Kind))
+        {
+            return string.Empty;
+        }
+
+        return string.Equals(entry.Kind, "app", StringComparison.OrdinalIgnoreCase)
+            ? "Apps"
+            : entry.Kind.Trim();
+    }
+
     private static ExperienceManifest[] FilterExperiences(ExperienceManifest[] all, string query, string category)
     {
         var q = query?.Trim() ?? string.Empty;
+        var allCategories = string.IsNullOrWhiteSpace(category)
+            || string.Equals(category, "all", StringComparison.OrdinalIgnoreCase);
         return
         [
             .. all.Where(e =>
-                (string.Equals(category, "all", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase))
+                (allCategories || string.Equals(e.Category, category, StringComparison.OrdinalIgnoreCase))
                 && (q.Length == 0
                     || e.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
                     || e.Summary.Contains(q, StringComparison.OrdinalIgnoreCase)
@@ -408,19 +422,20 @@ internal static class MarketplaceViewRenderer
 
     private static GalleryEntry[] FilterApps(GalleryEntry[] all, string query, string category)
     {
-        if (!string.Equals(category, "all", StringComparison.OrdinalIgnoreCase))
-        {
-            return [];
-        }
-
         var q = query?.Trim() ?? string.Empty;
+        var allCategories = string.IsNullOrWhiteSpace(category)
+            || string.Equals(category, "all", StringComparison.OrdinalIgnoreCase);
         return
         [
-            .. all.Where(a => q.Length == 0
-                || a.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || a.Description.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
-                || a.Publisher.Contains(q, StringComparison.OrdinalIgnoreCase)),
+            .. all.Where(a =>
+                (allCategories
+                    || string.Equals(AppCategory(a), category, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(a.Kind, category, StringComparison.OrdinalIgnoreCase))
+                && (q.Length == 0
+                    || a.Title.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || a.Description.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || a.Publisher.Contains(q, StringComparison.OrdinalIgnoreCase))),
         ];
     }
 }

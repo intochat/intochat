@@ -5,7 +5,6 @@ using DigitalBrain.Components;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
@@ -53,13 +52,13 @@ public sealed class AppsEndpointsRequestForwardingFacts
     [Fact]
     public void BuildScreenRequestArgsPreservesJsonObjectPayloads()
     {
-        var args = AppsEndpoints.BuildScreenRequestArgs("desktop", "open", """{"app":"ino","view":"chat"}""");
+        var args = AppsEndpoints.BuildScreenRequestArgs("settings", "navigate", """{"section":"models","subPage":"gpt-5"}""");
         Assert.NotNull(args);
 
-        var signal = args!.Value.Deserialize<DesktopOpen>(JsonOptions);
+        var signal = args!.Value.Deserialize<SettingsNavigate>(JsonOptions);
         Assert.NotNull(signal);
-        Assert.Equal("ino", signal!.App);
-        Assert.Equal("chat", signal.View);
+        Assert.Equal("models", signal!.Section);
+        Assert.Equal("gpt-5", signal.SubPage);
     }
 
     [Fact]
@@ -110,14 +109,13 @@ public sealed class AppsEndpointsRequestForwardingFacts
         Assert.Equal("""{"requestId":"req-1"}""", acceptedJson);
 
         var compileFailJson = JsonSerializer.Serialize(
-            new PackageCompileResponse(false, ["missing slot"], null, null),
+            new PackageCompileResponse(false, ["missing slot"], null),
             WorkspaceAppsJsonContext.Default.PackageCompileResponse);
         using (var doc = JsonDocument.Parse(compileFailJson))
         {
             Assert.False(doc.RootElement.GetProperty("succeeded").GetBoolean());
             Assert.Equal("missing slot", doc.RootElement.GetProperty("errors")[0].GetString());
             Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("package").ValueKind);
-            Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("slots").ValueKind);
         }
 
         var ruleJson = JsonSerializer.Serialize(

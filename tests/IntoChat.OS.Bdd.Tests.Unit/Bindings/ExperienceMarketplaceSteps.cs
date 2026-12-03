@@ -173,9 +173,9 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
         var brainId = new BrainId(personId);
         using (Harness.EnterPerson(personId))
         {
-            var appKey = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, screenKey).Key;
+            var appNeuron = IntoChat.OS.Host.Primitives.AppRef.Of(brainId, screenKey).Neuron;
             var snapshot = await Harness.Os
-                .Get<IApp>(new NeuronId(brainId, IntoChat.OS.Host.Primitives.AppGrainType.Name, appKey))
+                .Get<IApp>(appNeuron)
                 .Read()
                 .ConfigureAwait(false);
 
@@ -603,6 +603,7 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
 
             services.RemoveAll<ISecretRedactor>();
             services.AddSingleton<ISecretRedactor>(NoopSecretRedactor.Instance);
+            services.AddSingleton<DigitalBrain.Scripting.ISimulatedScriptRunner>(new DigitalBrain.Runtime.Synapses.SimulationScriptRunner());
 
             var provider = services.BuildServiceProvider();
             var os = TestOS.Local(options =>

@@ -55,19 +55,17 @@ Each system app has a folder in `src/IntoChat.OS.Apps`, for example `Ino`, `Crea
 
 A screen mounts control neurons in its view as children, by key. The controls live in the UI module: the neurons in `src/Modules/UI/Controls` and one contract per control (`IToggleSwitchControl`, `IChatThreadControl` and the rest) in `src/Modules/UI/Contracts`, which is what apps and components mount, as in `Child<IToggleSwitchControl, ToggleSwitchProps>(key, props)`. Every action a person takes is a command on `POST /brains/{id}/act`, and a child's view is read from `GET /brains/{id}/apps/{name}/children/{path}`, both through `AppUiEndpoints`. `IScreenTargetResolver` names the screen that takes the command: a compiled app's screen, an agent app's, a sandboxed app's view neuron (`ViewNeuron`, which turns a command its view sends into the app's request), or a synapse unit. A button or field sends a typed signal as its command (`ButtonBuilder.Sends`, `FieldBuilder.Sends`) and the screen's `[On]` reaction for that signal handles it; no view names a C# method, and a control with no action of its own sends `UiInert`, which every screen ignores. The client sends the pressed node's own command; a node's client-local intent (copy, open a window) is performed by the client and never reaches the server. A field's text stays in the client until the field's command carries it as `value`; a live field (`FieldBuilder.SendsOnChange`) sends its command after each pause in typing, and the screen keeps the text in its state. No neuron stores a field. A person's confirmation answer is not a UI event: it goes to `POST /brains/{id}/confirmations/{planId}` (`ConfirmationEndpoints`), the one way to answer one: only a person calling directly answers, and the screens surface and the MCP screen tools read pending confirmations but answer none. The shell's embedded browser reports its connection to `POST /brains/{id}/browsers/{connect|disconnect|unavailable}` (`WebBrowserEndpoints`). The shipped UI Gallery (`GalleryApp`) shows every control and data node, and its scenarios run on the kernel, Flutter and browser drivers.
 
-`ShippedShellAppsModule` (id `os-apps`) carries these neurons into the kernel. When a brain is created, `OsDefaults` installs the default apps into it. `src/IntoChat.OS.Apps/Units` holds the unit sources the product ships; `ShippedUnits` deploys them like any unit made at run time.
+`ShippedShellAppsModule` (id `os-apps`) carries these neurons into the kernel. When a brain is created, `OsDefaults` installs the default apps into it.
 
 ### Creator
 
-`CreatorApp` (`src/IntoChat.OS.Apps/Creator`) is the place to make units and watch them run. It shows the brain as a graph, with an inspector for the selected node, edge or trace. It reads everything from the kernel. Its operations are signals:
+`CreatorApp` (`src/IntoChat.OS.Apps/Creator`) is the behavior workbench and 3D brain inspector. It reads topology, traces, and mounted behaviors from the kernel. Its operations are signals:
 
-- `CreatorMake` passes a goal to `IStudio`, which starts a build.
-- `CreatorChange` starts a build flow over a unit's current files through `IFlows`.
-- `CreatorScenario` runs a unit's kept scenarios and shows the transcript.
-- `CreatorSeed` deploys a shipped unit through `ISynapseStudio`.
+- `CreatorHotMountBehavior` compiles, verifies SHA-256, and mounts a C# `Brain.On<T>()` script through `IBehaviorHost`.
+- `CreatorRunScenarios` runs a behavior's `.feature` scenarios and shows the transcript.
 - `CreatorApprove` and `CreatorReject` resolve a pending approval through `IConfirmationInbox`.
 - `CreatorSelect`, `CreatorTrace` and `CreatorReplay` drive the inspector and step through a trace.
-- `CreatorShare` publishes the selected unit to your profile.
+- `CreatorShare` publishes the selected behavior or unit to your profile.
 
 ### Engineering runs
 

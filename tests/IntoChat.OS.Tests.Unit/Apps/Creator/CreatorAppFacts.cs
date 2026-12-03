@@ -32,8 +32,7 @@ public sealed class CreatorAppFacts
         using var person = os.Edge.Enter(os.Edge.Person("local", "local", new BrainId("local")));
         FakeReads.States["ctr"] = """{"bumps":3}""";
         FakeReads.Views["ctr"] = """{"alias":"ctr","generation":2,"view":{"title":"Counter"}}""";
-        FakeSynapses.Files = new() { ["ctr.cs"] = "// the counter" };
-        FakeSynapses.SidecarFiles = new() { ["spec.md"] = "Counts bumps.", ["scenarios.json"] = "[]" };
+        FakeCtrApp.Files = new() { ["ctr.cs"] = "// the counter", ["spec.md"] = "Counts bumps.", ["scenarios.json"] = "[]" };
         var creator = await os.Install<CreatorApp>();
 
         await creator.Request("select", new CreatorSelect(BrainGraph.NodeKey(Unit)));
@@ -243,8 +242,7 @@ public sealed class CreatorAppFacts
         await using var os = FakeOs();
         os.Register<ProfileNeuron>();
         os.Register<IntoChat.OS.Modules.Apps.Social.PostsNeuron>();
-        FakeSynapses.Files = new() { ["ctr.cs"] = "// the counter source" };
-        FakeSynapses.SidecarFiles = new() { ["spec.md"] = "Counts bumps." };
+        FakeCtrApp.Files = new() { ["ctr.cs"] = "// the counter source", ["spec.md"] = "Counts bumps." };
         var creator = await os.Install<CreatorApp>();
 
         await creator.Request("select", new CreatorSelect(BrainGraph.NodeKey(Unit)));
@@ -389,7 +387,7 @@ public sealed class CreatorAppFacts
     private static void Register(TestOS os)
     {
         os.Register<FakeApprovals>();
-        os.Register<FakeSynapses>();
+        os.Register<FakeCtrApp>();
         os.Register<FakeReads>();
         os.Register<FakeTraces>();
         os.Register<IntoChat.OS.Modules.UI.Controls.TabStripNeuron>();
@@ -399,9 +397,7 @@ public sealed class CreatorAppFacts
 
     private static TestOS FakeOs()
     {
-        FakeSynapses.Files = [];
-        FakeSynapses.SidecarFiles = [];
-        FakeSynapses.Deployed.Clear();
+        FakeCtrApp.Files = [];
         FakeReads.States.Clear();
         FakeReads.Views.Clear();
         FakeReads.Recent = [];
@@ -463,23 +459,26 @@ public sealed class CreatorAppFacts
     }
 }
 
-[Neuron("ino.synapses")]
-internal sealed class FakeSynapses : Neuron, ISynapseStudio
+[Neuron("apps.app2")]
+internal sealed class FakeCtrApp : Neuron, IApp
 {
-    public static Dictionary<string, string> SidecarFiles { get; set; } = [];
     public static Dictionary<string, string> Files { get; set; } = [];
-    public static List<(string Alias, IReadOnlyDictionary<string, string> Files)> Deployed { get; } = [];
 
-    public Task<InoToolResult> Check(string source) => Task.FromResult(new InoToolResult(""));
-    public Task<InoToolResult> Deploy(string alias, string source) => Task.FromResult(new InoToolResult(""));
-    public Task<UnitDeployResult> DeployFiles(string alias, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> bindings)
-    {
-        Deployed.Add((alias, files));
-        return Task.FromResult(new UnitDeployResult(true, "", DeployStatus.Deployed, null, new Dictionary<string, InstallOutcome>()));
-    }
-    public Task<Dictionary<string, string>> Sidecars(string alias) => Task.FromResult(SidecarFiles);
-    public Task<Dictionary<string, string>> SourceFiles(string alias) => Task.FromResult(Files);
-    public Task<InoToolResult> Failures(string alias) => Task.FromResult(new InoToolResult($"{alias} has no recorded failures.", Ok: true));
-    public Task<InoToolResult> Retire(string alias) => Task.FromResult(new InoToolResult(""));
-    public Task<DeployedSource[]> List() => Task.FromResult<DeployedSource[]>([]);
+    public Task<AppSnapshot> Read() => throw new NotSupportedException();
+    public Task<AppSnapshot> Create(AppManifest manifest, string spec) => throw new NotSupportedException();
+    public Task<AppSnapshot> Configure(Dictionary<string, string> settings, Dictionary<string, string> connections) => throw new NotSupportedException();
+    public Task<AppSnapshot> Rollback(string version) => throw new NotSupportedException();
+    public Task<AppSnapshot> BeginBuild(string? instruction) => throw new NotSupportedException();
+    public Task<Guid> CurrentBuildAttempt() => throw new NotSupportedException();
+    public Task<AppSnapshot> CompleteUnitBuild(Guid attempt, string hash, InstallStatus status, string sentence) => throw new NotSupportedException();
+    public Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null) => throw new NotSupportedException();
+    public Task<AppBundle> Export() => Task.FromResult(new AppBundle("ctr", "1.0.0", new AppManifest("ctr", "", [], [], []), string.Empty, new Dictionary<string, string>(Files, StringComparer.Ordinal)));
+    public Task<AppSnapshot> Publish() => throw new NotSupportedException();
+    public Task<AppBundle> ExportPublished() => throw new NotSupportedException();
+    public Task<AppBundle> ExportRelease(string version, string digest) => throw new NotSupportedException();
+    public Task<AppSnapshot> Import(AppBundle bundle, AppOrigin? origin = null, AppInstallReceipt? installation = null) => throw new NotSupportedException();
+    public Task<AppSnapshot> Replace(AppBundle bundle, AppOrigin? origin = null) => throw new NotSupportedException();
+    public Task Delete() => throw new NotSupportedException();
+    public Task<Guid> Request(string operation, string input) => throw new NotSupportedException();
+    public Task<Guid> Emit(string signal, string args) => throw new NotSupportedException();
 }

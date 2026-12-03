@@ -1,8 +1,6 @@
 using DigitalBrain.Testing;
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using global::Microsoft.Extensions.DependencyInjection;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Viewport;
 using IntoChat.OS.Modules.Flutter.Workspace;
@@ -150,93 +148,26 @@ public sealed class WorkspaceWindowsFacts
     }
 
     [Fact]
-    public async Task DesktopApp_UiActivation_AppliesWorkspaceStateToRealWorkspaceNeuron_AndRefusesDirectOrUnshippedCalls()
+    public async Task WorkspaceNeuron_RefusesDirectPersonAndForeignAppApplyCalls()
     {
-        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", new BrainId("owner")));
-        using var services = new global::Microsoft.Extensions.DependencyInjection.ServiceCollection()
-            .AddOptions<AppsOptions>()
-            .Services
-            .AddSingleton(TimeProvider.System)
-            .AddSingleton(new FeatureCatalog([typeof(AppsModule).Assembly, typeof(DesktopApp).Assembly]))
-            .BuildServiceProvider();
-        await using var os = TestOS.Local(options => options.Services = services);
-        os.Register<DesktopRecordsNeuron>();
-        os.RegisterCatalog();
-        os.Register(typeof(FlutterModule).Assembly);
-        os.Register(typeof(DesktopApp).Assembly).Register(typeof(IntoChat.OS.Modules.UI.UiModule).Assembly);
-
         var brain = new BrainId("owner");
-        var desktopAppRef = IntoChat.OS.Host.Primitives.AppRef.Of(brain, "desktop");
-        var desktopAppNeuron = os.Get<IApp>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IApp), desktopAppRef.Key));
-        await desktopAppNeuron.Import(
-            DesktopApp.Bundle,
-            new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "desktop", DesktopApp.Bundle.Version));
-        await os.Get<IApp>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IApp), IntoChat.OS.Host.Primitives.AppRef.Of(brain, "files").Key))
-            .Import(
-                IntoChat.OS.Modules.Apps.FilesWorkspaceScreen.Bundle,
-                new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "files", IntoChat.OS.Modules.Apps.FilesWorkspaceScreen.Bundle.Version));
-        await os.Get<IApp>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IApp), IntoChat.OS.Host.Primitives.AppRef.Of(brain, "settings").Key))
-            .Import(
-                IntoChat.OS.Apps.Settings.SettingsApp.Bundle,
-                new AppOrigin(ShippedApps.Publisher, new AppSource.Shipped(), "settings", IntoChat.OS.Apps.Settings.SettingsApp.Bundle.Version));
-
-        var desktopScreen = os.Get<IScreen>(desktopAppRef.ScreenNeuron);
-        var published = await desktopScreen.Read();
-        Assert.NotNull(published);
+        using var person = IntoChat.OS.Tests.TestEdge.Authority.Enter(IntoChat.OS.Tests.TestEdge.Authority.Person("owner", "owner", brain));
+        await using var os = TestOS.Local().Register(typeof(FlutterModule).Assembly);
 
         var ws = os.Get<IWorkspace>(DigitalBrain.Contracts.PlainNeuronContracts.IdOf(typeof(IWorkspace), IWorkspace.Key("owner")));
+        var initial = await ws.Read();
 
         using (os.Edge.Enter(os.Edge.Person("alice", "acct", brain)))
         {
-            await desktopScreen.Click("dock-files");
-            await os.Idle();
-
-            var updated = await ws.Read();
-            Assert.Contains(updated.OpenViews, v => v.App == IntoChat.OS.Host.Primitives.AppRef.Of(brain, "files").Key);
-            Assert.Equal("files", updated.FocusedViewId);
-
-            var filesWin = Assert.Single(updated.Windows, w => w.ActiveTabId == "files");
-            var vp = os.Get<IViewport>(desktopAppRef.ChildNeuron(UIVocabulary.ViewportType, $"window/{filesWin.Id}"));
-            var vpState = await vp.Read();
-            Assert.NotNull(vpState.Target);
-            Assert.Equal(IntoChat.OS.Host.Primitives.AppRef.Of(brain, "files").Key, vpState.Target!.App);
-
-            // Direct person call to IWorkspace.Apply is still refused.
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                ws.Apply(new WorkspaceUpdate([], null, []), "direct-person", updated.Revision));
+                ws.Apply(new WorkspaceUpdate([], null, []), "direct-person", initial.Revision));
         }
 
-        // Foreign app caller is still refused for both WorkspaceNeuron and ViewportNeuron.
         var foreignKey = IntoChat.OS.Host.Primitives.AppRef.Of(brain, "other").Key;
         using (os.Edge.Enter(os.Edge.App(foreignKey, new DigitalBrain.Access.Actor.Person("alice", "acct"), brain)))
         {
-            var current = await ws.Read();
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                ws.Apply(new WorkspaceUpdate([], null, []), "foreign-app", current.Revision));
-            var win = Assert.Single(current.Windows, w => w.ActiveTabId == "files");
-            var vp = os.Get<IViewport>(desktopAppRef.ChildNeuron(UIVocabulary.ViewportType, $"window/{win.Id}"));
-            var vpState = await vp.Read();
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                vp.Set(new WorkspaceViewRef("hijack", foreignKey, "full", ""), vpState.Revision));
-        }
-
-        // Edited (non-shipped) desktop app is refused even through DesktopApp.
-        await desktopAppNeuron.Rollback(DesktopApp.Bundle.Version);
-        var latestDesktopView = await desktopScreen.Read();
-        Assert.NotNull(latestDesktopView);
-        using (os.Edge.Enter(os.Edge.Person("alice", "acct", brain)))
-        {
-            await desktopScreen.Click("dock-settings");
-            await os.Idle();
-            var afterEditedActivate = await ws.Read();
-            Assert.DoesNotContain(afterEditedActivate.OpenViews, v => v.App == IntoChat.OS.Host.Primitives.AppRef.Of(brain, "settings").Key);
-        }
-
-        using (os.Edge.Enter(os.Edge.App(desktopAppRef.Key, new DigitalBrain.Access.Actor.Person("alice", "acct"), brain)))
-        {
-            var current = await ws.Read();
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-                ws.Apply(new WorkspaceUpdate([], null, []), "edited-desktop", current.Revision));
+                ws.Apply(new WorkspaceUpdate([], null, []), "foreign-app", initial.Revision));
         }
     }
 }

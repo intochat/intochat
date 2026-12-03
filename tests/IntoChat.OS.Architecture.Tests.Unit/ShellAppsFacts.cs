@@ -1,7 +1,6 @@
 using System.Reflection;
 using DigitalBrain;
 using DigitalBrain.UI;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Ino;
 using IntoChat.OS.Apps.Settings;
 using IntoChat.OS.UI;
@@ -53,8 +52,7 @@ public sealed class ShellAppsFacts
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.True(appTypes.Length >= 19, $"Expected at least 19 compiled shell apps, found {appTypes.Length}.");
-        Assert.Contains(typeof(DesktopApp), appTypes);
+        Assert.True(appTypes.Length >= 18, $"Expected at least 18 compiled shell apps, found {appTypes.Length}.");
         Assert.Contains(typeof(InoApp), appTypes);
 
         var nonAggregateApps = appTypes

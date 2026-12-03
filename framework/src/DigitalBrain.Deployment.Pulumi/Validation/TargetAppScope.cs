@@ -6,7 +6,7 @@ namespace DigitalBrain.Deployment.Pulumi;
 public enum TargetAppScope
 {
     /// <summary>
-    /// Restricted to primary application, sandbox, or devbox container roles (never control-plane hosts).
+    /// Restricted to primary application kernel container roles (never control-plane, sandbox, or devbox hosts).
     /// </summary>
     AppOnly = 0,
 
@@ -16,7 +16,17 @@ public enum TargetAppScope
     ControlPlaneOnly = 1,
 
     /// <summary>
-    /// Allowed in both primary application and control-plane container roles.
+    /// Allowed across scoped container roles.
     /// </summary>
     Shared = 2,
+
+    /// <summary>
+    /// Restricted to isolated sandbox execution container roles.
+    /// </summary>
+    SandboxOnly = 3,
+
+    /// <summary>
+    /// Restricted to DevBox workspace execution container roles.
+    /// </summary>
+    DevBoxOnly = 4,
 }

@@ -10,7 +10,7 @@ using DigitalBrain.Neurons;
 namespace DigitalBrain.Identity.Local.Vault;
 
 /// <summary>One principal's secret vault in the system brain.</summary>
-[NeuronAlias(IVault.Type), DefaultNeuronType(IVault.Type)]
+[Internal, NeuronAlias(IVault.Type), DefaultNeuronType(IVault.Type)]
 public interface IVault
 {
     /// <summary>The frozen neuron type name.</summary>

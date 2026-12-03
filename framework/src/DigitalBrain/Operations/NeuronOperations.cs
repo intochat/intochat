@@ -339,7 +339,7 @@ public sealed class NeuronOperations(IServiceProvider services, BrainId brain, s
         if (requestContextType is not null)
         {
             var getMethod = requestContextType.GetMethod("Get", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static, [typeof(string)]);
-            var traceObj = getMethod?.Invoke(null, ["intochatos.trace"]);
+            var traceObj = getMethod?.Invoke(null, ["digitalbrain.trace"]);
             if (traceObj is not null)
             {
                 var traceIdProp = traceObj.GetType().GetProperty("TraceId");

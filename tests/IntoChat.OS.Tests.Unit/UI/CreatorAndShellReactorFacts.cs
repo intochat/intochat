@@ -5,7 +5,6 @@ using DigitalBrain.Testing;
 using DigitalBrain.Testing.Synapses;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Apps.Desktop;
 using IntoChat.OS.Apps.Tasks;
 using IntoChat.OS.Apps.Tests.Unit;
 using IntoChat.OS.Modules.Apps;
@@ -72,8 +71,35 @@ public sealed class CreatorAndShellReactorFacts
     [Fact]
     public void CreatorStateSpaceInspector_ExtractsStateTransitionsAndRulesFromUnitSource()
     {
-        var unitJson = JsonSerializer.Serialize(OfflineUnitSynthesizer.SynthesizeAuthoredUnit("Create a Hello World toggle app"));
-        var files = OfflineUnitSynthesizer.SynthesizeUnitFiles(unitJson);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["UnitApp.cs"] = """
+                using DigitalBrain;
+                using DigitalBrain.UI;
+
+                namespace Units.HelloWorld;
+
+                [Signal("hello.toggled")]
+                public sealed record HelloToggled(bool Visible, int Clicks) : Signal;
+
+                [State("hello.world")]
+                public sealed record HelloWorldState(bool Visible = false, int Clicks = 0)
+                {
+                    public HelloWorldState() : this(false, 0) { }
+                    public HelloWorldState Toggled() => this with { Visible = !Visible, Clicks = Clicks + 1 };
+                }
+
+                public static class HelloWorldUnit
+                {
+                    [Synapse("hello.toggle", "hello.world")]
+                    public static Reaction<HelloWorldState> Toggle(SignalEnvelope env, HelloWorldState state)
+                    {
+                        var next = state.Toggled();
+                        return Reaction<HelloWorldState>.Of(next, new HelloToggled(next.Visible, next.Clicks));
+                    }
+                }
+                """,
+        };
 
         var summary = CreatorStateSpaceInspector.AnalyzeUnitSource("hello.world", files);
         Assert.Equal("HelloWorldState", summary.StateType);
@@ -98,28 +124,6 @@ public sealed class CreatorAndShellReactorFacts
         Assert.Contains(graph.States, s => s.State.ActiveTab == "board");
         Assert.Contains(graph.States, s => s.State.ActiveTab == "list");
         Assert.Contains(graph.States, s => s.State.ActiveTab == "details");
-    }
-
-    [Fact]
-    public void DesktopState_AggregateExplorer_EnforcesDomainRulesAndRendersCleanly()
-    {
-        var desktopState = new DesktopAppState();
-        Assert.Equal("intochat", desktopState.StylePreset);
-        Assert.True(desktopState.WindowCapHolds);
-        Assert.True(desktopState.TabCapHolds);
-        Assert.True(desktopState.DesktopNeverPinned);
-
-        var refusedIno = desktopState.PinOrUnpin("ino", pinned: false);
-        Assert.True(refusedIno.IsRefused);
-        Assert.Contains("core_dock_app", refusedIno.Rejection!.Rules);
-
-        var acceptedPin = desktopState.PinOrUnpin("photocraft", pinned: true);
-        Assert.True(acceptedPin.IsAccepted);
-        Assert.Contains("photocraft", acceptedPin.Next!.PinnedApps);
-
-        var desktopGraph = AggregateExplorer<DesktopAppState>.Explore(maxStates: 16);
-        Assert.True(desktopGraph.IsHealthy, string.Join("\n", desktopGraph.Violations));
-        Assert.Contains(desktopGraph.RejectedTransitions, t => t.BrokenRules.Contains("core_dock_app"));
     }
 
     private static IEnumerable<Node> AllNodes(object? value) => value switch

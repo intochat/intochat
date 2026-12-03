@@ -7,7 +7,7 @@ Feature: Software Engineering Parallel Delivery And Adversarial Review Loop
     Given a fresh Software Engineering test environment with scrum master active
     When refined milestone "weathernews-mvp" stories "WN-1" for "WeatherNews.Api/", "WN-2" for "WeatherNews.Web/", and "WN-3" depending on "WN-1,WN-2" for "WeatherNews.Tests/" arrive
     Then swe scrum master creates integration branch "milestone/weathernews-mvp" on DevBox
-    And swe scrum master dispatches "WN-1" and "WN-2" in parallel worker lanes 1 and 2 with status "Assigned to Agent" while holding "WN-3" in "Todo"
+    And swe scrum master dispatches "WN-1" and "WN-2" in parallel worker lanes 1 and 2 with status "In Progress" while holding "WN-3" in "Todo"
     When overlapping refined stories "WN-4" for "Shared/Models/" and "WN-5" for "Shared/Models/Dto/" arrive on milestone "shared-mvp"
     Then swe scrum master never dispatches "WN-4" and "WN-5" simultaneously
     When story "WN-1" opens a verified PR onto "milestone/weathernews-mvp"

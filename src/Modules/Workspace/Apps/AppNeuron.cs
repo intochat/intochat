@@ -319,7 +319,7 @@ internal sealed partial class AppNeuron(
                 || !string.Equals(existing, pair.Value, StringComparison.Ordinal));
             if (changesConnections && !IsOwnerInPerson())
             {
-                throw new UnauthorizedAccessException("Only the brain's owner, in person, can change app connection bindings; use BindSlots to request approval.");
+                throw new UnauthorizedAccessException("Only the brain's owner, in person, can change app connection bindings.");
             }
 
             var (resolved, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, connections, CancellationToken.None);
@@ -340,61 +340,6 @@ internal sealed partial class AppNeuron(
         // configure hands it the whole thing again.
         await Deploy();
         return await Snapshot();
-    }
-
-    public async Task<SlotBindingOutcome> BindSlots(Dictionary<string, string> bindings, CancellationToken ct = default)
-    {
-        await Check("BindSlots",
-            new AppExists(Name(), State.Manifest),
-            new AppRecordIsUsable(Name(), State.Refused));
-
-        if (bindings is null || bindings.Count == 0)
-        {
-            return SlotBindingOutcome.Bound(await Snapshot());
-        }
-
-        var (resolved, refusal) = await ResolveSlotBindingsAsync(State.Manifest!, bindings, ct);
-        if (refusal is not null)
-        {
-            return SlotBindingOutcome.Refused(refusal);
-        }
-
-        var canonical = resolved!;
-        await RequireRebindable(canonical, ct);
-
-        if (IsOwnerInPerson())
-        {
-            await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
-            return SlotBindingOutcome.Bound(await Snapshot());
-        }
-
-        if (Confirmations is null)
-        {
-            return SlotBindingOutcome.Refused("Only a person can bind connections to this app.");
-        }
-
-        await Context.Wires.Ensure<ConfirmationResolved>(IConfirmationRequests.Of(Id.Brain));
-        var plan = BuildBindSlotsPlan(State.Manifest!, canonical);
-        var immediate = await Confirmations.Request(plan);
-        if (immediate is { Approved: true, Skipped: false, Approver.IsHuman: true })
-        {
-            await ApplySlotBindingsAsync(canonical, pendingPlanIdToClear: null, ct);
-            return SlotBindingOutcome.Bound(await Snapshot());
-        }
-
-        if (immediate is not null)
-        {
-            var reason = immediate.Reason == ConfirmationDenyReason.None
-                ? "Connection binding was denied."
-                : $"Connection binding was denied ({immediate.Reason}).";
-            return SlotBindingOutcome.Refused(reason);
-        }
-
-        var next = State.Clone();
-        var pending = new PendingSlotBinding(plan.Id, StringEntry.From(canonical), clock.GetUtcNow());
-        next.PendingSlotBindings = [.. next.PendingSlotBindings.Where(p => !string.Equals(p.PlanId, plan.Id, StringComparison.Ordinal)), pending];
-        await Store(next);
-        return SlotBindingOutcome.Pending(plan.Id, "Waiting for a person to approve binding these connections.");
     }
 
     [DigitalBrain.Neurons.On]
@@ -559,32 +504,6 @@ internal sealed partial class AppNeuron(
         return (canonical, null);
     }
 
-    private ConfirmationPlan BuildBindSlotsPlan(AppManifest manifest, IReadOnlyDictionary<string, string> canonical)
-    {
-        var ordered = canonical.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray();
-        var summary = string.Join(", ", ordered.Select(p => $"{p.Key} -> {p.Value}"));
-        var hashInput = $"{BrainId()}|{Name()}|{summary}";
-        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput)))[..16];
-        var planId = $"app-bind:{Name()}:{digest}";
-        if (planId.Length > 128) { planId = planId[..128]; }
-
-        var appTitle = string.IsNullOrWhiteSpace(manifest.Title) ? Name() : manifest.Title;
-        return new ConfirmationPlan(
-            Id: planId,
-            Action: ConfirmationAction.Other,
-            Destructive: false,
-            Title: $"Connect tools to {appTitle}",
-            Body: $"Allow {appTitle} to access: {summary}.",
-            ApproveLabel: "Allow",
-            DenyLabel: "Deny",
-            TargetLabel: appTitle)
-        {
-            RequiresPerson = true,
-            Kind = "app.bind-slots",
-            Subject = $"{Name()}:{string.Join(",", ordered.Select(p => p.Key))}",
-        };
-    }
-
     public async Task<AppSnapshot> Rollback(string version)
     {
         string[] known = [.. State.History.Select(item => item.Version)];
@@ -692,8 +611,10 @@ internal sealed partial class AppNeuron(
         return await Snapshot();
     }
 
-    public async Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null)
+    internal async Task<AppSnapshot> CompleteBuild(Guid attempt, Dictionary<string, string>? files, string? error, AppManifest? manifest = null)
     {
+        _ = files;
+        _ = manifest;
         if (State.Status != AppStatus.Building || attempt != State.BuildAttempt) { return await Snapshot(); }
         var next = State.Clone();
         next.Status = AppStatus.Failed;

@@ -45,18 +45,16 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
                 if (outcome.Status != AppInstallStatus.Ok)
                 { logger.LogInformation("App {App} has an update that asks for more; its installed version was retained until the person consents.", name); }
             }
-            catch (Exception error) when (error is not OperationCanceledException && name != "desktop")
+            catch (Exception error) when (error is not OperationCanceledException)
             { logger.LogWarning(error, "App {App} could not migrate its view; its installed version was retained.", name); }
         }
-        // The desktop's view is the root. Only the desktop the OS ships is: an app that merely bears the name (own, foreign or
-        // edited) would otherwise gain the desktop's workspace authority, so fail closed when desktop is not shipped.
-        var desktop = Neuron<IApp>("apps/desktop");
-        if (!ShippedApps.Is(await desktop.Read(), "desktop", options.Value.TrustedPublishers))
+        // Ino's view is the root shell surface. Only the shipped Ino app is trusted as root.
+        var ino = Neuron<IApp>("apps/ino");
+        if (!ShippedApps.Is(await ino.Read(), "ino", options.Value.TrustedPublishers))
         {
-            logger.LogWarning("The app named desktop in {Brain} is not the shipped desktop; refusing to open root view.", scope);
-            throw new UnauthorizedAccessException($"The app named desktop in {scope} is not the shipped desktop.");
+            logger.LogWarning("The app named ino in {Brain} is not the shipped Ino shell; refusing to open root view.", scope);
+            throw new UnauthorizedAccessException($"The app named ino in {scope} is not the shipped Ino shell.");
         }
-        await desktop.Request("start", "");
-        return new(UIVocabulary.ViewType, IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "desktop").ViewKey);
+        return new(UIVocabulary.ViewType, IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "ino").ViewKey);
     }
 }

@@ -165,7 +165,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
             if (row is null) { return null; }
 
             var conn = await Brain.Get<ILinearInbound>(LinearKeys.ConnectionId(Id.Brain, row.ConnectionId)).ReadConnection(ct);
-            var team = await Brain.Get<ILinearTeam>().State(ct);
+            var team = await ReadTeamSummaryAsync(conn, ct);
             return (conn, team);
         }
         catch (Exception error) when (error is not OperationCanceledException and not UnauthorizedAccessException)
@@ -173,6 +173,35 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
             ConsoleLog.LogSwallowed(error, "Reading the Linear connection for its settings page.");
             return null;
         }
+    }
+
+    private async Task<LinearTeamState> ReadTeamSummaryAsync(LinearConnectionView conn, CancellationToken ct)
+    {
+        if (conn.TeamKeys is not { Length: > 0 } teamKeys)
+        {
+            return new LinearTeamState
+            {
+                OrganizationId = conn.OrganizationId ?? "",
+                OrganizationName = conn.Organization ?? "",
+                LastSyncedAt = conn.LastSyncedAt,
+                LastWebhookAt = conn.LastWebhookAt,
+            };
+        }
+
+        var states = new LinearTeamState[teamKeys.Length];
+        for (var i = 0; i < teamKeys.Length; i++)
+        {
+            states[i] = await Brain.Get<ILinearTeam>(LinearKeys.NormalizeTeamKey(teamKeys[i])).State(ct);
+        }
+
+        return new LinearTeamState
+        {
+            OrganizationId = states.Select(static s => s.OrganizationId).FirstOrDefault(static id => !string.IsNullOrWhiteSpace(id)) ?? conn.OrganizationId ?? "",
+            OrganizationName = states.Select(static s => s.OrganizationName).FirstOrDefault(static n => !string.IsNullOrWhiteSpace(n)) ?? conn.Organization ?? "",
+            Issues = [.. states.SelectMany(static s => s.Issues)],
+            LastSyncedAt = states.Select(static s => s.LastSyncedAt).Where(static d => d.HasValue).Max() ?? conn.LastSyncedAt,
+            LastWebhookAt = states.Select(static s => s.LastWebhookAt).Where(static d => d.HasValue).Max() ?? conn.LastWebhookAt,
+        };
     }
 
     private async Task<McpServerState?> ReadServer(CancellationToken ct)

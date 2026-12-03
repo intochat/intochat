@@ -12,6 +12,7 @@ using DigitalBrain.UI.Commands;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -151,7 +152,7 @@ public sealed class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanc
 {
     private IUserSettings UserSettings => Brain.Get<IUserSettings>("settings");
     private IProfile? Profile => OptionalNeuron<IProfile>("profile");
-    private ISynapseStudio? SynapseStudio => OptionalNeuron<ISynapseStudio>("ino/synapses");
+    private IBehaviorHost? BehaviorHost => OptionalNeuron<IBehaviorHost>(IBehaviorHost.DefaultKey);
     private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
     // The security posture: Stop Ino writes the owner's interrupt there as the person, and only the owner's is accepted.
     private IAgentContext? Posture => OptionalNeuron<IAgentContext>(SecurityPosture.Key);
@@ -277,7 +278,7 @@ public sealed class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanc
     public async Task<SettingsActionResult> ExportBrain()
     {
         var brainId = ResolveBrainId(err => Log.LogDebug(err, "Brain id unavailable for export."))?.Value ?? string.Empty;
-        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, RequireProfile(), RequireSynapseStudio(), Posts);
+        var snapshot = await PortableBrainArchive.ExportAsync(brainId, UserSettings, RequireProfile(), BehaviorHost, Posts);
         var json = PortableBrainArchive.ToJson(snapshot);
         await Show(State with { ExportedArchiveJson = json });
         return new SettingsActionResult(
@@ -296,7 +297,7 @@ public sealed class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanc
 
         var archiveJson = string.IsNullOrWhiteSpace(request.ArchiveJson) ? State.ExportedArchiveJson! : request.ArchiveJson;
         var snapshot = PortableBrainArchive.FromJson(archiveJson);
-        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, RequireProfile(), RequireSynapseStudio(), Posts);
+        await PortableBrainArchive.ImportAsync(snapshot, UserSettings, RequireProfile(), BehaviorHost, Posts);
         var user = await UserSettings.Read();
         var next = State.HydrateFrom(user, archiveJson: archiveJson);
         await Show(next);
@@ -426,10 +427,8 @@ public sealed class GeneralAppearanceSettings : AggregateScreen<GeneralAppearanc
         _ => SettingsGeneralAndDevicesView.RenderGeneralSection(state, ChildBuilders),
     };
 
-    // The archive spans the profile and the deployed units: a host without them cannot export or restore one.
+    // The archive spans the profile and optional mounted behaviors: a host without a profile cannot export or restore one.
     private IProfile RequireProfile() => Profile ?? throw new InvalidOperationException("The profile is unavailable, so the brain archive cannot be exported or restored.");
-
-    private ISynapseStudio RequireSynapseStudio() => SynapseStudio ?? throw new InvalidOperationException("Synapse Studio is unavailable, so the brain archive cannot be exported or restored.");
 
     private IAgentContext RequirePosture() => Posture ?? throw new InvalidOperationException("The security posture is unavailable, so Ino cannot be stopped or resumed here.");
 

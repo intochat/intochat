@@ -50,11 +50,15 @@ public sealed class DiffNeuron : ControlNeuron<CodeDiffState, CodeDiffProps>, ID
         ArgumentNullException.ThrowIfNull(command);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.FilePath);
         ArgumentOutOfRangeException.ThrowIfLessThan(command.LineNumber, 1, nameof(command));
-        ArgumentException.ThrowIfNullOrWhiteSpace(command.Author);
         ArgumentException.ThrowIfNullOrWhiteSpace(command.Body);
 
+        var author = ResolveAuthor(Context.Caller, command.Author);
+        if (string.IsNullOrWhiteSpace(author))
+        {
+            throw new ArgumentException("Comment author is required.", nameof(command));
+        }
+
         var filePath = command.FilePath.Trim();
-        var author = command.Author.Trim();
         var body = command.Body.Trim();
         var id = string.Create(CultureInfo.InvariantCulture, $"comment-{State.Comments.Count + 1}");
         var comment = new DiffCommentEntry(id, filePath, command.LineNumber, author, body);
@@ -62,6 +66,27 @@ public sealed class DiffNeuron : ControlNeuron<CodeDiffState, CodeDiffProps>, ID
         return Show(
             State with { Comments = [.. State.Comments, comment] },
             new DiffCommentAdded(id, filePath, command.LineNumber, author));
+    }
+
+    private static string? ResolveAuthor(DigitalBrain.Access.Caller? caller, string? fallbackAuthor)
+    {
+        if (!string.IsNullOrWhiteSpace(caller?.For?.Account))
+        {
+            return caller.For.Account.Trim();
+        }
+        if (caller?.Actor is DigitalBrain.Access.Actor.Person person && !string.IsNullOrWhiteSpace(person.Principal))
+        {
+            return person.Principal.Trim();
+        }
+        if (caller?.Actor is DigitalBrain.Access.Actor.Agent agent && !string.IsNullOrWhiteSpace(agent.For.Principal))
+        {
+            return agent.For.Principal.Trim();
+        }
+        if (caller?.Actor is DigitalBrain.Access.Actor.Module module && !string.IsNullOrWhiteSpace(module.Id))
+        {
+            return module.Id.Trim();
+        }
+        return string.IsNullOrWhiteSpace(fallbackAuthor) ? null : fallbackAuthor.Trim();
     }
 
     protected override View Render(CodeDiffState state)

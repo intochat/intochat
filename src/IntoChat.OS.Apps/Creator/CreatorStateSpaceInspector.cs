@@ -3,7 +3,6 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.Apps.Scripts;
-using IntoChat.OS.Modules.Apps.Synapses;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
@@ -299,7 +298,7 @@ public static class CreatorStateSpaceInspector
             return RenderIntrospectedGraphScene(introspected, passPct);
         }
 
-        if (inspection.Synapse is { Form: SynapseForm.Flow or SynapseForm.Workflow } flowOrWorkflow)
+        if (inspection.Synapse is { Form: CreatorSynapseForm.Flow or CreatorSynapseForm.Workflow } flowOrWorkflow)
         {
             return RenderWorkflowOrFlowScene(flowOrWorkflow.Name, flowOrWorkflow, passPct);
         }
@@ -312,7 +311,7 @@ public static class CreatorStateSpaceInspector
         if (inspection.Alias is { Length: > 0 } unitAlias && inspection.DeployedUnit is not null)
         {
             return RenderCatalogSynapseScene(
-                new SynapseDefinition($"reaction:{unitAlias}", SynapseForm.Reaction, unitAlias, "Deployed behavior unit", 1, "Succeeded"),
+                new CreatorSynapseDefinition($"reaction:{unitAlias}", CreatorSynapseForm.Reaction, unitAlias, "Deployed behavior unit", 1, "Succeeded"),
                 passPct);
         }
 
@@ -323,7 +322,7 @@ public static class CreatorStateSpaceInspector
         string alias,
         IReadOnlyDictionary<string, string> files,
         int passPct,
-        SynapseDefinition? synapse = null)
+        CreatorSynapseDefinition? synapse = null)
     {
         var clampedPct = Math.Clamp(passPct, 0, 100);
         var summary = AnalyzeUnitSource(alias, files);
@@ -492,7 +491,7 @@ public static class CreatorStateSpaceInspector
 
     private static BrainSceneNode RenderWorkflowOrFlowScene(
         string name,
-        SynapseDefinition? definition,
+        CreatorSynapseDefinition? definition,
         int passPct)
     {
         var clampedPct = Math.Clamp(passPct, 0, 100);
@@ -549,7 +548,7 @@ public static class CreatorStateSpaceInspector
         };
     }
 
-    private static BrainSceneNode RenderCatalogSynapseScene(SynapseDefinition synapse, int passPct)
+    private static BrainSceneNode RenderCatalogSynapseScene(CreatorSynapseDefinition synapse, int passPct)
     {
         var clampedPct = Math.Clamp(passPct, 0, 100);
         var triggerId = $"trigger:{synapse.Id}";
@@ -561,7 +560,7 @@ public static class CreatorStateSpaceInspector
         {
             new(
                 Id: triggerId,
-                Label: synapse.Form == SynapseForm.App ? "Command / Tick" : "Signal Trigger",
+                Label: synapse.Form == CreatorSynapseForm.App ? "Command / Tick" : "Signal Trigger",
                 Uri: $"signal://{synapse.Name}/trigger",
                 Kind: "unit",
                 X: -240,
@@ -573,7 +572,7 @@ public static class CreatorStateSpaceInspector
                 Id: hubId,
                 Label: synapse.Name,
                 Uri: $"synapse://{synapse.Id}",
-                Kind: synapse.Form == SynapseForm.App ? "app" : "initial",
+                Kind: synapse.Form == CreatorSynapseForm.App ? "app" : "initial",
                 X: 0,
                 Y: 0,
                 Z: 0,
@@ -583,7 +582,7 @@ public static class CreatorStateSpaceInspector
                     : synapse.Description),
             new(
                 Id: actionId,
-                Label: synapse.Form == SynapseForm.App ? "Publish View & State" : "Commit Reaction",
+                Label: synapse.Form == CreatorSynapseForm.App ? "Publish View & State" : "Commit Reaction",
                 Uri: $"synapse://{synapse.Id}/commit",
                 Kind: "verify",
                 X: 240,

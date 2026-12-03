@@ -36,55 +36,6 @@ public sealed record SoftwareEngineeringExperienceDescriptor(
     public IReadOnlyList<ExperienceFeatureFile> ReadFeatureSpecs()
         => [.. FeatureFileNames.Select(static name => new ExperienceFeatureFile(name, SoftwareEngineeringExperience.ReadFeatureOrFallback(name)))];
 
-    public AppPackage ToAppPackage()
-    {
-        var features = ReadFeatureSpecs();
-        var files = new List<AppSourceFile>(Scripts.Count + features.Count);
-        foreach (var script in Scripts)
-        {
-            files.Add(new AppSourceFile($"Scripts/{script.FileName}", script.ReadSource()));
-        }
-
-        foreach (var feature in features)
-        {
-            files.Add(new AppSourceFile(feature.Path, feature.Content));
-        }
-
-        var sources = files.ToArray();
-        var digest = AppPackage.ComputeDigest(Id, Version, sources);
-        var needs = new AppPackageNeeds(
-            Slots: [],
-            Signals:
-            [
-                "swe.instant-delivery-requested",
-                "swe.story-refinement-requested",
-                "swe.issue-refined",
-                "swe.issue-dispatched-to-dev",
-                "swe.story-pr-opened",
-                "swe.milestone-ready-for-release",
-                "swe.release-sign-off-requested",
-                "swe.release-approved",
-            ],
-            Schedules: [],
-            Commands:
-            [
-                .. QaAppBundle.Manifest.Operations.Select(static op => new AppCommandSpec(op.Name, op.Description)),
-            ]);
-
-        return new AppPackage(
-            Key: Id,
-            Version: Version,
-            Title: Title,
-            Summary: Description,
-            Icon: QaAppBundle.Manifest.Icon ?? "code-2",
-            Category: "Experience",
-            Author: "into-chat",
-            SourceFiles: sources,
-            Needs: needs,
-            DefaultSettingsJson: "{}",
-            Digest: digest);
-    }
-
     public ExperienceBundle ToExperienceBundle()
     {
         var scripts = Scripts
@@ -152,7 +103,6 @@ public static class SoftwareEngineeringExperience
         "devbox.aspire",
         "control.canvas",
         "control.codeDiff",
-        "control.kanban",
     ];
 
     public static IReadOnlyList<ExperienceOwnerRule> OwnerRules { get; } =
@@ -236,17 +186,8 @@ public static class SoftwareEngineeringExperience
 
     internal static string ReadScriptOrFallback(string fileName, string handle, string description)
         => TryReadEmbeddedResource(fileName) ?? $$"""
-            using DigitalBrain;
-            using IntoChat.OS.Modules.Apps.Scripts;
-
             // {{handle}}: {{description}}
-            public sealed class FallbackBehavior : IBehaviorScript
-            {
-                public async Task RunAsync(IBrain brain, CancellationToken ct)
-                {
-                    await Task.CompletedTask;
-                }
-            }
+            await Task.CompletedTask;
             """;
 
     internal static string ReadFeatureOrFallback(string fileName)

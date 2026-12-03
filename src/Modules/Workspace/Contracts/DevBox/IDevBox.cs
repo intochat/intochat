@@ -1,8 +1,37 @@
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;
+
+[Signal("devbox.ready-changed")]
+public sealed record DevBoxReadyChanged(
+    string DevBoxKey,
+    DevBoxLifecycleState Lifecycle,
+    DevBoxPlacementKind PlacementKind,
+    string? WorkspaceRoot,
+    string? ActiveBranch,
+    string? HeadSha,
+    DateTimeOffset ObservedAt) : Signal;
+
+[Signal("devbox.git-changed")]
+public sealed record DevBoxGitChanged(
+    string DevBoxKey,
+    string Operation,
+    string? Branch,
+    string? CommitSha,
+    string? WorktreeId,
+    DateTimeOffset ObservedAt) : Signal;
+
+[Signal("devbox.workspace-mutated")]
+public sealed record DevBoxWorkspaceMutated(
+    string DevBoxKey,
+    string Operation,
+    string Target,
+    string? WorktreeId,
+    int? ExitCode,
+    DateTimeOffset ObservedAt) : Signal;
 
 [JsonConverter(typeof(JsonStringEnumConverter<DevBoxPlacementKind>))]
 [GenerateSerializer, Alias("devbox.placement-kind")]

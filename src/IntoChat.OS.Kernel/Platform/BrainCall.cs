@@ -37,6 +37,7 @@ internal static class BrainCall
         "IntoChat.OS.Modules.ClickHouse.",
         "IntoChat.OS.Modules.Windows.",
         "IntoChat.OS.Modules.Mcp.Contracts.Mcp.",
+        "IntoChat.OS.Modules.Linear.",
     ];
 
     private static readonly HashSet<string> ConnectorContractNames = new(StringComparer.OrdinalIgnoreCase)
@@ -63,6 +64,9 @@ internal static class BrainCall
         "IWindows",
         "IWindowsFolderGateway",
         "IMcpToolConnection",
+        "ILinearTeam",
+        "ILinearProject",
+        "ILinearIssue",
         "connection",
         "connections",
         "connection-catalog",
@@ -70,6 +74,10 @@ internal static class BrainCall
         "integration",
         "integrations",
         "mcp.tool",
+        "linear",
+        "linear.team",
+        "linear.project",
+        "linear.issue",
         "github",
         "gmail",
         "drive",
@@ -129,12 +137,10 @@ internal static class BrainCall
 
     private static readonly HashSet<string> GuestDeniedAdminContracts = new(StringComparer.OrdinalIgnoreCase)
     {
-        "IGrantsNeuron",
         "IDirectory",
         "IHandleDirectory",
         "ICodeIndex",
         "ICodeKey",
-        "identity.grants",
         "identity.directory",
         "identity.handles",
         "identity.codes",
@@ -297,7 +303,10 @@ internal static class BrainCall
             || ContainsSegment(keyText, "connection")
             || ContainsSegment(keyText, "connections")
             || ContainsSegment(keyText, "integrations")
-            || ContainsSegment(keyText, "mcp.tool"))
+            || ContainsSegment(keyText, "mcp.tool")
+            || ContainsSegment(keyText, "linear.team")
+            || ContainsSegment(keyText, "linear.project")
+            || ContainsSegment(keyText, "linear.issue"))
         {
             return (BrainCapability.ExternalConnector, string.IsNullOrEmpty(shortName) ? keyText : shortName);
         }
@@ -307,6 +316,11 @@ internal static class BrainCall
 
     internal static bool IsAdminContract(string? contract, string? key, Type? resolvedContract = null)
     {
+        if (resolvedContract is not null && resolvedContract.IsDefined(typeof(InternalAttribute), inherit: false))
+        {
+            return true;
+        }
+
         var contractText = contract?.Trim() ?? string.Empty;
         var keyText = key?.Trim() ?? string.Empty;
         var shortName = ShortContractName(contractText);
@@ -315,7 +329,6 @@ internal static class BrainCall
         return GuestDeniedAdminContracts.Contains(contractText)
             || GuestDeniedAdminContracts.Contains(shortName)
             || GuestDeniedAdminContracts.Contains(resolvedShortName)
-            || ContainsSegment(keyText, "identity.grants")
             || ContainsSegment(keyText, "identity.directory")
             || ContainsSegment(keyText, "identity.handles")
             || ContainsSegment(keyText, "identity.codes")
@@ -357,8 +370,8 @@ internal static class BrainCall
     // means the socket's own address is loopback (an IPv4-mapped one too) and no proxy forwarded the request: a forwarded address is
     // never trusted, even from a known network. Any Authorization header (Basic, a Bearer token) is not presence.
     internal static bool IsPresentEdgeApp(Caller caller, string? asApp, HttpContext http)
-        => asApp is not null && string.Equals(asApp, ShippedGrants.CliApp, StringComparison.Ordinal)
-            && caller.Actor is Actor.App { Key: ShippedGrants.CliApp } && caller.Via is null && !caller.Inside
+        => asApp is not null && string.Equals(asApp, CallerApps.Cli, StringComparison.Ordinal)
+            && caller.Actor is Actor.App { Key: CallerApps.Cli } && caller.Via is null && !caller.Inside
             && IsLocalSocket(http)
             && http.Request.Headers.Authorization.Count == 0;
 

@@ -3,8 +3,8 @@ using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Linear;
 
-/// <summary>1:1 DDD Aggregate Twin for a Linear team, keyed by team key (default <c>"INT"</c>).</summary>
-[NeuronAlias("linear.team"), DefaultNeuronType("linear.team"), DefaultNeuronKey("INT")]
+/// <summary>1:1 DDD Aggregate Twin for a Linear team, keyed by team key (e.g. <c>"ENG"</c>).</summary>
+[NeuronAlias("linear.team"), DefaultNeuronType("linear.team")]
 [Shareable]
 public interface ILinearTeam
 {

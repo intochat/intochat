@@ -215,14 +215,13 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
             var chatClient = Model;
             var voiceClients = new DeterministicVoiceClients(SyntheticSecretValue);
             var secretSource = new StaticSecretValueSource(SyntheticSecretValue);
-            var astSanitizer = new CodeOrchestrationAstSanitizer();
 
             Environment.SetEnvironmentVariable("INTOCHAT_E2E_PERSON_MCP", "1");
             kernelBuilder.AddIntoChatOSKernel(typeof(KernelHost).Assembly);
-            RegisterDeterministicOverrides(kernelBuilder.Services, chatClient, Inference, Sandbox, GitHub, voiceClients, secretSource, astSanitizer, _brainOwners);
+            RegisterDeterministicOverrides(kernelBuilder.Services, chatClient, Inference, Sandbox, GitHub, voiceClients, secretSource, _brainOwners);
             kernelBuilder.Host.UseOrleans(silo =>
             {
-                RegisterDeterministicOverrides(silo.Services, chatClient, Inference, Sandbox, GitHub, voiceClients, secretSource, astSanitizer, _brainOwners);
+                RegisterDeterministicOverrides(silo.Services, chatClient, Inference, Sandbox, GitHub, voiceClients, secretSource, _brainOwners);
             });
 
             _kernelApp = kernelBuilder.Build();
@@ -270,7 +269,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
         FakeGitHub gitHub,
         IVoiceClients voiceClients,
         ISecretValueSource secretSource,
-        ICodeOrchestrationAstSanitizer astSanitizer,
         IBrainOwners brainOwners)
     {
         services.Replace(ServiceDescriptor.Singleton(chatClient));
@@ -283,7 +281,6 @@ public sealed class Item350WebShellFixture(WarmBrowserFixture browser) : IAsyncL
         services.Replace(ServiceDescriptor.Singleton<IModuleIntegrations<GitHubModule>>(gitHub));
         services.Replace(ServiceDescriptor.Singleton<IGitHubHookApi>(gitHub));
         services.Replace(ServiceDescriptor.Singleton(voiceClients));
-        services.Replace(ServiceDescriptor.Singleton(astSanitizer));
         services.Replace(ServiceDescriptor.Singleton(brainOwners));
         services.AddSingleton(secretSource);
     }

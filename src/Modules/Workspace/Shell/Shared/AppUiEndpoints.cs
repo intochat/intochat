@@ -13,6 +13,7 @@ using DigitalBrain.UI;
 using DigitalBrain.Units;
 using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Kernel;
+using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;
 using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -53,13 +54,13 @@ internal static class AppUiEndpoints
                 new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp),
                 ShellUiJsonContext.Default.ConnectResponse);
         });
-        apps.MapGet("/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
-            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, logger, hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
+        brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
+            => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
             => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute/recent", (HttpContext http)
@@ -117,8 +118,90 @@ internal static class AppUiEndpoints
         {
             throw new UnauthorizedAccessException("The desktop projection belongs to another brain.");
         }
-        var screenId = new NeuronId(new BrainId(scope), "app.desktop", IDesktopShell.DefaultKey);
-        var projection = await brain.Get<IDesktopShell>(screenId).ReadProjection().WaitAsync(ct);
+
+        var brainId = new BrainId(scope);
+        AppTile[] tiles = [];
+        try
+        {
+            tiles = await brain.Get<IInstalledApps>(new NeuronId(brainId, "apps.installed", IInstalledApps.DefaultKey)).List().WaitAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLog.LogDebug(ex, "Optional IInstalledApps unavailable when projecting shell.");
+        }
+
+        IntoChat.OS.Modules.Flutter.Workspace.WorkspaceState? ws = null;
+        try
+        {
+            ws = await brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(new NeuronId(brainId, IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main")).Read().WaitAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLog.LogDebug(ex, "Optional IWorkspace unavailable when projecting shell.");
+        }
+
+        var stylePreset = "warm-paper";
+        var barLayout = "floating-dock";
+        try
+        {
+            var settings = await brain.Get<IUserSettings>(new NeuronId(brainId, "os.settings", "settings")).Read().WaitAsync(ct);
+            if (!string.IsNullOrWhiteSpace(settings.StylePreset)) { stylePreset = settings.StylePreset; }
+            if (!string.IsNullOrWhiteSpace(settings.BarLayout)) { barLayout = settings.BarLayout; }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ConsoleLog.LogDebug(ex, "Optional IUserSettings unavailable when projecting shell.");
+        }
+
+        var tilesById = new Dictionary<string, AppTile>(StringComparer.OrdinalIgnoreCase);
+        foreach (var tile in tiles) { if (tile is not null && !string.IsNullOrWhiteSpace(tile.Id)) { tilesById.TryAdd(tile.Id, tile); } }
+
+        string TitleFor(string id) => tilesById.TryGetValue(id, out var known) && !string.IsNullOrWhiteSpace(known.Title)
+            ? known.Title
+            : (string.IsNullOrWhiteSpace(id) ? "App" : char.ToUpperInvariant(id[0]) + id[1..]);
+
+        string AppIdFor(IntoChat.OS.Modules.Flutter.Workspace.WorkspaceViewRef tab)
+            => IntoChat.OS.Host.Primitives.AppRef.NameOf(scope, tab.App) ?? tab.Id;
+
+        var activeWindows = (ws?.Windows ?? []).Where(static w => w.Tabs is { Length: > 0 }).ToArray();
+        var windows = new DesktopWindowProjection[activeWindows.Length];
+        for (var i = 0; i < activeWindows.Length; i++)
+        {
+            var window = activeWindows[i];
+            var activeIndex = Math.Max(0, Array.FindIndex(window.Tabs, t => t.Id == window.ActiveTabId));
+            var activeTab = window.Tabs[activeIndex];
+            var appId = AppIdFor(activeTab);
+            var isPinned = (ws?.Pins ?? []).Any(p => string.Equals(p.Id, appId, StringComparison.OrdinalIgnoreCase));
+            var isFav = (ws?.Favourites ?? []).Any(f => string.Equals(f.App, activeTab.App, StringComparison.OrdinalIgnoreCase));
+            var viewportUri = HostAppRef.Of(brainId, "ino").ChildKey($"window/{window.Id}");
+
+            var tabs = new DesktopTabProjection[window.Tabs.Length];
+            for (var j = 0; j < window.Tabs.Length; j++)
+            {
+                var tab = window.Tabs[j];
+                var tabAppId = AppIdFor(tab);
+                tabs[j] = new DesktopTabProjection(tab.Id, tabAppId, TitleFor(tabAppId), Selected: j == activeIndex);
+            }
+
+            windows[i] = new DesktopWindowProjection(window.Id, appId, TitleFor(appId), viewportUri, tabs, activeTab.Id, isPinned, isFav);
+        }
+
+        var pins = (ws?.Pins ?? [])
+            .Select(static p => p.Id?.Trim())
+            .Where(static id => !string.IsNullOrWhiteSpace(id))
+            .Select(static id => id!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var projection = new DesktopShellProjection(
+            Windows: windows,
+            FocusedViewId: ws?.FocusedViewId,
+            Pins: pins,
+            Tiles: tiles,
+            OpenWidgets: [],
+            StylePreset: stylePreset,
+            BarLayout: barLayout);
+
         return OkJson(projection, ShellUiJsonContext.Default.DesktopShellProjection);
     }
 

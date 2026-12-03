@@ -287,7 +287,7 @@ public sealed class SkillImportFacts
             "First Bot",
             "First specialist",
             new AppAgent("Be first.", Handle: "@unique-bot"));
-        var created = await firstApp.Create(firstManifest, "");
+        var created = await firstApp.Import(new AppBundle("first-bot", "0.1.0", firstManifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
 
         // Creating a second AppNeuron claiming the same @handle must fail closed.
@@ -296,7 +296,7 @@ public sealed class SkillImportFacts
             "Second Bot",
             "Duplicate handle",
             new AppAgent("Be second.", Handle: "@unique-bot"));
-        await Assert.ThrowsAsync<InvalidDataException>(() => secondApp.Create(duplicateManifest, ""));
+        await Assert.ThrowsAsync<InvalidDataException>(() => secondApp.Import(new AppBundle("second-bot", "0.1.0", duplicateManifest, "", new Dictionary<string, string>(StringComparer.Ordinal))));
 
         var ino = os.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
 
@@ -350,14 +350,14 @@ public sealed class SkillImportFacts
         var manifest = SkillImport.ToApp(file);
 
         var app = os.Get<IApp>(new NeuronId(Brain, AppGrainType.Name, $"apps/{appId}"));
-        var created = await app.Create(manifest, "");
+        var created = await app.Import(new AppBundle(appId, "0.1.0", manifest, "", new Dictionary<string, string>(StringComparer.Ordinal)));
         Assert.Equal(AppStatus.Live, created.Status);
 
         const string tregConnectionKey = "local/connection/mcp/treg";
-        var bound = await app.BindSlots(
-            new Dictionary<string, string>(StringComparer.Ordinal) { [TregPreset.SlotName] = tregConnectionKey },
-            TestContext.Current.CancellationToken);
-        Assert.Equal(SlotBindingStatus.Ok, bound.Status);
+        var bound = await app.Configure(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            new Dictionary<string, string>(StringComparer.Ordinal) { [TregPreset.SlotName] = tregConnectionKey });
+        Assert.Equal(tregConnectionKey, bound.Connections[TregPreset.SlotName]);
 
         var ino = os.Get<IScreen>(new NeuronId(Brain, "app.ino", "default"));
         var openArgs = DigitalBrain.Invocation.RuntimeProtocol.SerializeToElement(

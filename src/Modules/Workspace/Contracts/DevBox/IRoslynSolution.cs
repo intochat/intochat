@@ -1,7 +1,17 @@
 using System.Text.Json.Serialization;
+using DigitalBrain;
 using DigitalBrain.Contracts;
 
 namespace IntoChat.OS.Modules.Apps.DevBox;
+
+[Signal("devbox.roslyn.edits-applied")]
+public sealed record DevBoxRoslynEditsApplied(
+    string DevBoxKey,
+    string? WorktreeId,
+    bool Succeeded,
+    string[] TouchedFiles,
+    int DiagnosticCount,
+    DateTimeOffset ObservedAt) : Signal;
 
 [JsonConverter(typeof(JsonStringEnumConverter<DevBoxRoslynEditKind>))]
 [GenerateSerializer, Alias("devbox.roslyn.edit-kind")]

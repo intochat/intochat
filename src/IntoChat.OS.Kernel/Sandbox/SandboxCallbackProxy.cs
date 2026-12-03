@@ -206,9 +206,7 @@ internal sealed class SandboxCallbackProxy(
                     Error: "Invoke payload is required.");
             }
 
-            var ai = services.GetRequiredService<SdkAiAdapter>();
-            var tables = services.GetRequiredService<SdkTablesAdapter>();
-            var outcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(identity, frame.Invoke, ai, tables, services, cancellationToken)
+            var outcome = await SandboxEdgeEndpoints.InvokeEdgeAsync(identity, frame.Invoke, services, cancellationToken)
                 .ConfigureAwait(false);
             return new UnitHostFrameRequest(
                 frame.Id,
