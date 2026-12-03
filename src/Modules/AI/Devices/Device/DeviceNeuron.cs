@@ -333,6 +333,7 @@ internal sealed class DeviceNeuron(
 
     private async Task<ResolvedModel?> ResolveRuntimeAsync(ModelId model, CancellationToken ct)
     {
+        // 1. Check installed models across all runtimes first.
         foreach (var runtime in _runtimes)
         {
             var installed = await LocalRuntimeSurvey.InstalledAsync(runtime, ct).ConfigureAwait(true);
@@ -341,7 +342,21 @@ internal sealed class DeviceNeuron(
             {
                 return new ResolvedModel(runtime, hit, IsInstalled: true);
             }
+        }
 
+        // 2. Direct static provider ownership from KnownModels (avoids failing when a remote SDK catalog is slow/offline).
+        if (KnownModels.Find(model.Value) is { } known)
+        {
+            var owner = _runtimes.FirstOrDefault(r => r.Provider == known.Provider);
+            if (owner is not null)
+            {
+                return new ResolvedModel(owner, known, IsInstalled: false);
+            }
+        }
+
+        // 3. Fallback to dynamic catalog survey for attached/custom runtimes (e.g. Ollama, LM Studio).
+        foreach (var runtime in _runtimes)
+        {
             var catalog = await LocalRuntimeSurvey.CatalogAsync(runtime, ct).ConfigureAwait(true);
             var catalogHit = catalog.FirstOrDefault(c => string.Equals(c.Id.Value, model.Value, StringComparison.OrdinalIgnoreCase));
             if (catalogHit is not null)
@@ -349,6 +364,7 @@ internal sealed class DeviceNeuron(
                 return new ResolvedModel(runtime, catalogHit, IsInstalled: false);
             }
         }
+
         return null;
     }
 
