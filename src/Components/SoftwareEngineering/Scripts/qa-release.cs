@@ -20,6 +20,8 @@ namespace IntoChat.SoftwareEngineering.Scripts;
 /// </summary>
 public sealed class SweQaReleaseBehavior : IBehaviorScript
 {
+    private readonly Dictionary<string, string[]> _milestoneIssues = new(StringComparer.OrdinalIgnoreCase);
+
     public async Task RunAsync(IBrain brain, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(brain);
@@ -39,8 +41,13 @@ public sealed class SweQaReleaseBehavior : IBehaviorScript
         }
     }
 
-    private static async Task HandleMilestoneReadyAsync(IBrain brain, MilestoneReadyForRelease ready, CancellationToken ct)
+    private async Task HandleMilestoneReadyAsync(IBrain brain, MilestoneReadyForRelease ready, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(ready.MilestoneSlug) && ready.IssueIds is { Length: > 0 })
+        {
+            _milestoneIssues[ready.MilestoneSlug.Trim()] = ready.IssueIds;
+        }
+
         var devBoxKey = DevBoxKeyCodec.NormalizeDevBoxKey(ready.DevBoxId);
         var devBox = brain.Get<IDevBox>(devBoxKey);
         await devBox.EnsureReady(ct: ct);
@@ -49,21 +56,34 @@ public sealed class SweQaReleaseBehavior : IBehaviorScript
         var lease = await devBox.ForkWorktree(releaseBranch, ready.MilestoneBranch, ct);
 
         var aspire = brain.Get<IAspireHost>(DevBoxKeyCodec.SubTwinKey(devBoxKey, lease.WorktreeId));
-        var files = await devBox.ListFiles(".", lease.WorktreeId, ct);
-        var appHostPath = DiscoverAppHostPath(files);
+        var allFiles = await ListAllFilesBoundedAsync(devBox, lease.WorktreeId, ct);
+        var appHostPath = DiscoverAppHostPath(allFiles);
+        var testProjectPath = DiscoverTestProjectPath(allFiles);
 
         _ = await aspire.Start(appHostPath, ct: ct);
-        for (var attempt = 0; attempt < 5; attempt++)
+        var maxWaitIterations = appHostPath is not null ? 90 : 5;
+        var pollDelayMs = appHostPath is not null ? 500 : 50;
+        for (var attempt = 0; attempt < maxWaitIterations; attempt++)
         {
             var resources = await aspire.Resources(ct);
-            if (resources.Length > 0 && resources.All(static r => IsReadyResourceState(r.State)))
+            var currentTraces = await aspire.Traces(limit: 50, errorsOnly: false, ct: ct);
+            var resourcesReady = resources.Length > 0 && resources.All(static r => IsReadyResourceState(r.State));
+            var hasCrossServiceTraces = currentTraces.Any(static s => s.ServiceName.Contains("web", StringComparison.OrdinalIgnoreCase))
+                && currentTraces.Any(static s => s.ServiceName.Contains("api", StringComparison.OrdinalIgnoreCase));
+
+            if (appHostPath is null && resourcesReady)
             {
                 break;
             }
 
-            if (attempt < 4)
+            if (appHostPath is not null && resourcesReady && (hasCrossServiceTraces || (currentTraces.Length > 0 && attempt >= 4)))
             {
-                await Task.Delay(50, ct);
+                break;
+            }
+
+            if (attempt < maxWaitIterations - 1)
+            {
+                await Task.Delay(pollDelayMs, ct);
             }
         }
 
@@ -72,7 +92,10 @@ public sealed class SweQaReleaseBehavior : IBehaviorScript
         DevBoxAspireLogLine[] logs;
         try
         {
-            testRun = await devBox.Exec("dotnet", ["test", "--nologo"], worktreeId: lease.WorktreeId, ct: ct);
+            string[] testArgs = testProjectPath is not null
+                ? ["test", "--project", testProjectPath]
+                : ["test", "--nologo"];
+            testRun = await devBox.Exec("dotnet", testArgs, worktreeId: lease.WorktreeId, ct: ct);
             traces = await aspire.Traces(limit: 200, errorsOnly: false, ct: ct);
             logs = await aspire.Logs(tail: 200, ct: ct);
         }
@@ -172,15 +195,146 @@ public sealed class SweQaReleaseBehavior : IBehaviorScript
             ct);
     }
 
-    private static async Task HandleReleaseApprovedAsync(IBrain brain, ReleaseApproved approved, CancellationToken ct)
+    private async Task HandleReleaseApprovedAsync(IBrain brain, ReleaseApproved approved, CancellationToken ct)
     {
         var devBoxKey = DevBoxKeyCodec.NormalizeDevBoxKey(approved.DevBoxId);
         var devBox = brain.Get<IDevBox>(devBoxKey);
-        await devBox.EnsureReady(ct: ct);
+        var info = await devBox.EnsureReady(ct: ct);
 
         var targetBranch = string.IsNullOrWhiteSpace(approved.TargetBranch) ? "main" : approved.TargetBranch.Trim();
-        await devBox.Exec("git", ["checkout", targetBranch], ct: ct);
-        await devBox.Exec("git", ["merge", "--no-ff", approved.ReleaseBranch, "-m", $"Release {approved.MilestoneSlug}"], ct: ct);
+        var targetWorktree = info.Worktrees?.FirstOrDefault(w =>
+            string.Equals(w.BranchName, targetBranch, StringComparison.OrdinalIgnoreCase));
+
+        if (targetWorktree is not null)
+        {
+            var ancestor = await devBox.Exec("git", ["merge-base", "--is-ancestor", approved.ReleaseBranch, "HEAD"], worktreeId: targetWorktree.WorktreeId, ct: ct);
+            if (ancestor.ExitCode != 0)
+            {
+                await devBox.Exec(
+                    "git",
+                    ["merge", "--no-ff", approved.ReleaseBranch, "-m", $"Release {approved.MilestoneSlug}"],
+                    worktreeId: targetWorktree.WorktreeId,
+                    ct: ct);
+            }
+        }
+        else
+        {
+            if (!string.Equals(info.ActiveBranch, targetBranch, StringComparison.OrdinalIgnoreCase))
+            {
+                await devBox.Exec("git", ["checkout", targetBranch], ct: ct);
+            }
+
+            var ancestor = await devBox.Exec("git", ["merge-base", "--is-ancestor", approved.ReleaseBranch, "HEAD"], ct: ct);
+            if (ancestor.ExitCode != 0)
+            {
+                await devBox.Exec("git", ["merge", "--no-ff", approved.ReleaseBranch, "-m", $"Release {approved.MilestoneSlug}"], ct: ct);
+            }
+        }
+
+        var mergedFiles = await ListAllFilesBoundedAsync(devBox, targetWorktree?.WorktreeId, ct);
+        var hasNugetConfig = mergedFiles.Any(static f => string.Equals(f, "NuGet.config", StringComparison.OrdinalIgnoreCase));
+        var csprojFiles = mergedFiles
+            .Where(static f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (csprojFiles.Length > 0)
+        {
+            foreach (var csproj in csprojFiles)
+            {
+                string[] restoreArgs = hasNugetConfig
+                    ? ["restore", csproj, "--configfile", "NuGet.config", "--nologo"]
+                    : ["restore", csproj, "--nologo"];
+                _ = await devBox.Exec("dotnet", restoreArgs, worktreeId: targetWorktree?.WorktreeId, ct: ct);
+            }
+        }
+        else
+        {
+            _ = await devBox.Exec("dotnet", ["restore", "--nologo"], worktreeId: targetWorktree?.WorktreeId, ct: ct);
+        }
+
+        if (!string.IsNullOrWhiteSpace(approved.MilestoneSlug)
+            && _milestoneIssues.TryGetValue(approved.MilestoneSlug.Trim(), out var issueIds))
+        {
+            foreach (var issueId in issueIds)
+            {
+                try
+                {
+                    var issue = brain.Get<ILinearIssue>(LinearKeys.NormalizeIssueKey(issueId));
+                    await issue.Transition("Done", ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    System.Diagnostics.Trace.TraceInformation(ex.Message);
+                }
+            }
+        }
+    }
+
+    private static async Task<string[]> ListAllFilesBoundedAsync(IDevBox devBox, string worktreeId, CancellationToken ct)
+    {
+        var result = new List<string>();
+        var queue = new Queue<string>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        queue.Enqueue(".");
+
+        while (queue.Count > 0 && result.Count < 200)
+        {
+            var dir = queue.Dequeue();
+            if (!visited.Add(dir))
+            {
+                continue;
+            }
+
+            string[] entries;
+            try
+            {
+                entries = await devBox.ListFiles(dir, worktreeId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                System.Diagnostics.Trace.TraceInformation(ex.Message);
+                break;
+            }
+
+            foreach (var raw in entries)
+            {
+                var item = raw.Trim().Replace('\\', '/').TrimStart('.', '/');
+                if (item.Length == 0
+                    || item.StartsWith(".git", StringComparison.OrdinalIgnoreCase)
+                    || item.StartsWith(".worktrees", StringComparison.OrdinalIgnoreCase)
+                    || item.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    || item.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (raw.EndsWith('/'))
+                {
+                    queue.Enqueue(item.TrimEnd('/'));
+                }
+                else
+                {
+                    result.Add(item);
+                }
+            }
+        }
+
+        return [.. result];
+    }
+
+    private static string? DiscoverTestProjectPath(string[] files)
+    {
+        foreach (var file in files)
+        {
+            var normalized = file.Replace('\\', '/').Trim();
+            if (normalized.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+                && (normalized.Contains("Tests", StringComparison.OrdinalIgnoreCase)
+                    || normalized.Contains("Bdd", StringComparison.OrdinalIgnoreCase)))
+            {
+                return normalized;
+            }
+        }
+
+        return null;
     }
 
     private static string? DiscoverAppHostPath(string[] files)
@@ -213,7 +367,7 @@ public sealed class SweQaReleaseBehavior : IBehaviorScript
     {
         if (!string.IsNullOrWhiteSpace(stdout))
         {
-            var summaryMatch = Regex.Match(stdout, @"Passed:\s*(?<count>\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var summaryMatch = Regex.Match(stdout, @"(?:Passed|succeeded):\s*(?<count>\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (summaryMatch.Success && int.TryParse(summaryMatch.Groups["count"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count > 0)
             {
                 return count;

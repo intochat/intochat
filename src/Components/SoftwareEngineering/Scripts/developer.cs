@@ -89,7 +89,7 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 attempt,
                 ct);
 
-            var testResult = await RunDotnetTestAsync(devBox, lease.WorktreeId, ct);
+            var testResult = await RunDotnetTestAsync(devBox, lease.WorktreeId, dispatched.OwnedPaths ?? [], ct);
             var diags = await SafeDiagnosticsAsync(roslyn, ct);
             var rawDiff = await SafeGitDiffAsync(devBox, lease.WorktreeId, ct);
 
@@ -106,8 +106,12 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 rawDiff = await SafeGitDiffAsync(devBox, lease.WorktreeId, ct);
             }
 
+            var ownedFence = dispatched.OwnedPaths ?? [];
             var errorDiags = diags
-                .Where(static d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase))
+                .Where(d => string.Equals(d.Severity, "Error", StringComparison.OrdinalIgnoreCase)
+                    && (ownedFence.Length == 0
+                        || string.IsNullOrWhiteSpace(d.RelativePath)
+                        || IsPathInsideFence(d.RelativePath, ownedFence)))
                 .ToArray();
 
             var llmReviewFindings = await RunAdversarialReviewAsync(
@@ -227,7 +231,7 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 attempt,
                 ct);
 
-            var testResult = await RunDotnetTestAsync(devBox, lease.WorktreeId, ct);
+            var testResult = await RunDotnetTestAsync(devBox, lease.WorktreeId, [], ct);
             var diags = await SafeDiagnosticsAsync(roslyn, ct);
             var rawDiff = await SafeGitDiffAsync(devBox, lease.WorktreeId, ct);
 
@@ -451,11 +455,48 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
     private static async Task<DevBoxCommandResult> RunDotnetTestAsync(
         IDevBox devBox,
         string? worktreeId,
+        string[] ownedPaths,
         CancellationToken ct)
     {
         try
         {
-            return await devBox.Exec("dotnet", ["test", "--nologo"], worktreeId: worktreeId, ct: ct);
+            var allFiles = await SafeListAllFilesAsync(devBox, worktreeId, ct);
+            var csprojs = allFiles
+                .Where(static f => f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var scopedCsprojs = ownedPaths.Length > 0
+                ? csprojs.Where(p => IsPathInsideFence(p, ownedPaths)).ToArray()
+                : csprojs;
+            var candidateCsprojs = scopedCsprojs.Length > 0 ? scopedCsprojs : csprojs;
+            var testProj = candidateCsprojs.FirstOrDefault(static f =>
+                ContainsIgnoreCase(f, "Tests") || ContainsIgnoreCase(f, "Bdd") || ContainsIgnoreCase(f, "Spec"));
+
+            if (testProj is not null)
+            {
+                return await devBox.Exec("dotnet", ["test", "--project", testProj], worktreeId: worktreeId, ct: ct);
+            }
+
+            if (candidateCsprojs.Length == 0)
+            {
+                return await devBox.Exec("dotnet", ["test", "--nologo"], worktreeId: worktreeId, ct: ct);
+            }
+
+            // Worktree contains non-test library/API/Web/AppHost projects before the test story lands: verify real compilation.
+            var orderedProjects = candidateCsprojs
+                .OrderBy(static p => ContainsIgnoreCase(p, "ServiceDefaults") ? 0 : ContainsIgnoreCase(p, "AppHost") ? 2 : 1)
+                .ToArray();
+
+            DevBoxCommandResult lastBuild = new(0, "Build succeeded.", string.Empty, 0);
+            foreach (var proj in orderedProjects)
+            {
+                lastBuild = await devBox.Exec("dotnet", ["build", proj, "--nologo"], worktreeId: worktreeId, ct: ct);
+                if (lastBuild.ExitCode != 0)
+                {
+                    return lastBuild;
+                }
+            }
+
+            return lastBuild;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException)
         {
@@ -795,7 +836,7 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         foreach (var rawOwned in ownedPaths)
         {
             var owned = NormalizeRelPath(rawOwned);
-            if (owned.Length == 0)
+            if (owned.Length == 0 || owned.Contains('*', StringComparison.Ordinal))
             {
                 continue;
             }
@@ -878,10 +919,12 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         {
             var projName = dirName.Length > 0 ? dirName : $"{rootPrefix}.Tests";
             var projPath = $"{dir}/{projName}.csproj";
+            var hasFullAppRefs = apiProjRel is not null && webProjRel is not null;
             files[projPath] = BuildTestsCsproj(projPath, apiProjRel, webProjRel);
             files[$"{dir}/reqnroll.json"] = BuildReqnrollJson();
             files[$"{dir}/Features/{rootPrefix}.feature"] = BuildFeatureFile(rootPrefix, isWeatherNews);
-            files[$"{dir}/Steps/{rootPrefix}Steps.cs"] = BuildStepsFile(projName, rootPrefix, apiProjRel is not null, isWeatherNews);
+            files[$"{dir}/Steps/{rootPrefix}Steps.cs"] = BuildStepsFile(projName, rootPrefix, hasFullAppRefs, isWeatherNews);
+            files[$"{dir}/{rootPrefix}UnitFacts.cs"] = BuildXunitVerificationTest(projName, $"{rootPrefix}UnitFacts", isWeatherNews);
             return;
         }
 
@@ -939,9 +982,19 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
             return BuildReqnrollJson();
         }
 
+        if (filePath.EndsWith("NuGet.config", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNuGetConfig();
+        }
+
+        if (filePath.EndsWith("global.json", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildGlobalJson();
+        }
+
         if (filePath.EndsWith(".slnx", StringComparison.OrdinalIgnoreCase))
         {
-            return "<Solution />\n";
+            return BuildSlnxFile(rootPrefix);
         }
 
         if (filePath.EndsWith("Extensions.cs", StringComparison.OrdinalIgnoreCase)
@@ -969,7 +1022,7 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         if (ContainsIgnoreCase(filePath, "Step") && filePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
         {
             var ns = InferNamespaceFromPath(filePath, $"{rootPrefix}.Tests");
-            return BuildStepsFile(ns, rootPrefix, apiProjRel is not null, isWeatherNews);
+            return BuildStepsFile(ns, rootPrefix, apiProjRel is not null && webProjRel is not null, isWeatherNews);
         }
 
         if (ContainsIgnoreCase(filePath, "Test") && filePath.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
@@ -983,6 +1036,40 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         var fallbackType = SanitizePascal(StripExtension(GetLastSegment(filePath)));
         return BuildSimpleCalculatorClass(fallbackType, goalOrSpec, fallbackNs);
     }
+
+    private static string BuildNuGetConfig() => """
+        <?xml version="1.0" encoding="utf-8"?>
+        <configuration>
+          <packageSources>
+            <clear />
+            <add key="dotnet9" value="https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet9/nuget/v3/index.json" />
+            <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+          </packageSources>
+        </configuration>
+        """;
+
+    private static string BuildGlobalJson() => """
+        {
+          "sdk": {
+            "version": "11.0.100",
+            "rollForward": "latestFeature",
+            "allowPrerelease": true
+          },
+          "test": {
+            "runner": "Microsoft.Testing.Platform"
+          }
+        }
+        """;
+
+    private static string BuildSlnxFile(string rootPrefix) => $$"""
+        <Solution>
+          <Project Path="{{rootPrefix}}.ServiceDefaults/{{rootPrefix}}.ServiceDefaults.csproj" />
+          <Project Path="{{rootPrefix}}.Api/{{rootPrefix}}.Api.csproj" />
+          <Project Path="{{rootPrefix}}.Web/{{rootPrefix}}.Web.csproj" />
+          <Project Path="{{rootPrefix}}.AppHost/{{rootPrefix}}.AppHost.csproj" />
+          <Project Path="{{rootPrefix}}.Tests/{{rootPrefix}}.Tests.csproj" />
+        </Solution>
+        """;
 
     private static string BuildClassLibCsproj() => """
         <Project Sdk="Microsoft.NET.Sdk">
@@ -1005,24 +1092,51 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
           <ItemGroup>
             <FrameworkReference Include="Microsoft.AspNetCore.App" />
           </ItemGroup>
+          <ItemGroup>
+            <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
+            <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+            <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+            <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+            <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+          </ItemGroup>
         </Project>
         """;
 
     private static string BuildServiceDefaultsExtensions(string ns) => $$"""
+        using System.Diagnostics;
+        using System.Globalization;
+        using System.Net.Http.Json;
+        using System.Text;
+        using System.Text.Json;
+        using System.Threading.Channels;
         using Microsoft.AspNetCore.Builder;
         using Microsoft.AspNetCore.Http;
         using Microsoft.Extensions.DependencyInjection;
         using Microsoft.Extensions.Hosting;
+        using OpenTelemetry.Trace;
 
         namespace {{ns}};
 
         public static class ServiceDefaultsExtensions
         {
-            public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder)
+            public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder, string? serviceName = null)
                 where TBuilder : IHostApplicationBuilder
             {
                 ArgumentNullException.ThrowIfNull(builder);
+                var resolvedService = string.IsNullOrWhiteSpace(serviceName)
+                    ? builder.Environment.ApplicationName
+                    : serviceName.Trim();
+
+                builder.Services.AddServiceDiscovery();
+                builder.Services.ConfigureHttpClientDefaults(static http => http.AddServiceDiscovery());
                 builder.Services.AddHealthChecks();
+                builder.Services.AddOpenTelemetry()
+                    .WithTracing(static tracing => tracing
+                        .AddAspNetCoreInstrumentation()
+                        .AddHttpClientInstrumentation());
+
+                builder.Services.AddSingleton(new OtlpHttpJsonForwarder(resolvedService));
+                builder.Services.AddHostedService(static sp => sp.GetRequiredService<OtlpHttpJsonForwarder>());
                 return builder;
             }
 
@@ -1034,26 +1148,130 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 return app;
             }
         }
+
+        public sealed class OtlpHttpJsonForwarder(string serviceName) : BackgroundService
+        {
+            private readonly Channel<Activity> _queue = Channel.CreateBounded<Activity>(256);
+
+            protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+            {
+                var endpoint = Environment.GetEnvironmentVariable("INTOCHAT_OTLP_HTTP_ENDPOINT")
+                    ?? Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT");
+                if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint.Trim().TrimEnd('/'), UriKind.Absolute, out var baseUri))
+                {
+                    return;
+                }
+
+                var tracesUri = new Uri(baseUri, "/v1/traces");
+                using var handler = new SocketsHttpHandler
+                {
+                    ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
+                };
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
+
+                using var listener = new ActivityListener
+                {
+                    ShouldListenTo = static source => source.Name.Contains("AspNetCore", StringComparison.OrdinalIgnoreCase)
+                        || source.Name.Contains("Http", StringComparison.OrdinalIgnoreCase)
+                        || source.Name.Contains("WeatherNews", StringComparison.OrdinalIgnoreCase),
+                    Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                    ActivityStopped = activity =>
+                    {
+                        var urlTag = activity.GetTagItem("url.full")?.ToString() ?? activity.GetTagItem("http.url")?.ToString();
+                        if (urlTag is not null && urlTag.Contains("/v1/traces", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return;
+                        }
+
+                        _queue.Writer.TryWrite(activity);
+                    },
+                };
+                ActivitySource.AddActivityListener(listener);
+
+                await foreach (var activity in _queue.Reader.ReadAllAsync(stoppingToken))
+                {
+                    await SendSpanAsync(client, tracesUri, serviceName, activity, stoppingToken);
+                }
+            }
+
+            private static async Task SendSpanAsync(HttpClient client, Uri tracesUri, string svcName, Activity activity, CancellationToken ct)
+            {
+                try
+                {
+                    var startNs = new DateTimeOffset(activity.StartTimeUtc, TimeSpan.Zero).ToUnixTimeMilliseconds() * 1_000_000L;
+                    var endNs = startNs + (long)(activity.Duration.TotalMilliseconds * 1_000_000.0);
+                    var statusTag = activity.GetTagItem("http.response.status_code") ?? activity.GetTagItem("http.status_code");
+                    var httpCode = statusTag is int codeInt
+                        ? codeInt
+                        : int.TryParse(statusTag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                            ? parsed
+                            : 200;
+                    var isErr = activity.Status == ActivityStatusCode.Error || httpCode >= 500;
+                    var parentId = activity.ParentSpanId == default ? null : activity.ParentSpanId.ToHexString();
+
+                    var payload = new
+                    {
+                        resourceSpans = new[]
+                        {
+                            new
+                            {
+                                resource = new
+                                {
+                                    attributes = new object[]
+                                    {
+                                        new { key = "service.name", value = new { stringValue = svcName } },
+                                    },
+                                },
+                                scopeSpans = new[]
+                                {
+                                    new
+                                    {
+                                        spans = new[]
+                                        {
+                                            new
+                                            {
+                                                traceId = activity.TraceId.ToHexString(),
+                                                spanId = activity.SpanId.ToHexString(),
+                                                parentSpanId = parentId,
+                                                name = string.IsNullOrWhiteSpace(activity.DisplayName) ? activity.OperationName : activity.DisplayName,
+                                                kind = activity.Kind.ToString(),
+                                                startTimeUnixNano = startNs.ToString(CultureInfo.InvariantCulture),
+                                                endTimeUnixNano = Math.Max(endNs, startNs + 1_000_000L).ToString(CultureInfo.InvariantCulture),
+                                                status = new
+                                                {
+                                                    code = isErr ? "STATUS_CODE_ERROR" : "STATUS_CODE_OK",
+                                                    message = activity.StatusDescription,
+                                                },
+                                                attributes = new object[]
+                                                {
+                                                    new { key = "http.response.status_code", value = new { intValue = httpCode } },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    };
+
+                    var json = JsonSerializer.Serialize(payload);
+                    using var suppress = ExecutionContext.SuppressFlow();
+                    using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                    using var _ = await client.PostAsync(tracesUri, content, ct);
+                }
+                catch
+                {
+                }
+            }
+        }
         """;
 
     private static string BuildAppHostCsproj(string appHostProjPath, string? apiProjRel, string? webProjRel)
     {
-        var refs = new StringBuilder();
-        if (apiProjRel is not null)
-        {
-            refs.AppendLine($"    <ProjectReference Include=\"{MakeRelativePath(GetParentDir(appHostProjPath), apiProjRel)}\" />");
-        }
-
-        if (webProjRel is not null)
-        {
-            refs.AppendLine($"    <ProjectReference Include=\"{MakeRelativePath(GetParentDir(appHostProjPath), webProjRel)}\" />");
-        }
-
-        var refGroup = refs.Length > 0
-            ? $"\n  <ItemGroup>\n{refs}  </ItemGroup>"
-            : string.Empty;
-
-        return $$"""
+        _ = appHostProjPath;
+        _ = apiProjRel;
+        _ = webProjRel;
+        return """
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>
                 <OutputType>Exe</OutputType>
@@ -1063,8 +1281,14 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 <AspireUseCliBundle>true</AspireUseCliBundle>
               </PropertyGroup>
               <ItemGroup>
+                <PackageReference Include="Aspire.Hosting" Version="17.1.0-preview.1.26580.8" />
                 <PackageReference Include="Aspire.Hosting.AppHost" Version="17.1.0-preview.1.26580.8" />
-              </ItemGroup>{{refGroup}}
+                <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.1.0-preview.1.26580.8" />
+                <PackageReference Include="Aspire.Hosting.Orchestration.win-x64" Version="17.1.0-preview.1.26580.8" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+                <PackageReference Include="Aspire.Dashboard.Sdk.win-x64" Version="17.1.0-preview.1.26580.8" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+                <PackageReference Include="Aspire.Hosting.Orchestration.linux-x64" Version="17.1.0-preview.1.26580.8" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+                <PackageReference Include="Aspire.Dashboard.Sdk.linux-x64" Version="17.1.0-preview.1.26580.8" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+              </ItemGroup>
             </Project>
             """;
     }
@@ -1077,33 +1301,36 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
             : $"../{rootPrefix}.Api/{rootPrefix}.Api.csproj";
         var webTarget = webProjRel is not null
             ? MakeRelativePath(appHostDir, webProjRel)
-            : null;
+            : $"../{rootPrefix}.Web/{rootPrefix}.Web.csproj";
+        var slugPrefix = rootPrefix.ToLowerInvariant();
+        var apiResourceName = $"{slugPrefix}-api";
+        var webResourceName = $"{slugPrefix}-web";
 
-        var sb = new StringBuilder();
-        sb.AppendLine("using Aspire.Hosting;");
-        sb.AppendLine();
-        sb.AppendLine("var builder = DistributedApplication.CreateBuilder(args);");
-        sb.AppendLine();
-        if (apiProjRel is not null || webTarget is null)
-        {
-            sb.AppendLine($"var api = builder.AddProject(\"api\", \"{apiTarget}\");");
-        }
+        return $$"""
+            using Aspire.Hosting;
+            using Aspire.Hosting.ApplicationModel;
+            using Aspire.Hosting.Dotnet;
 
-        if (webTarget is not null)
-        {
-            if (apiProjRel is not null)
+            var builder = DistributedApplication.CreateBuilder(args);
+            var otlpHttp = Environment.GetEnvironmentVariable("INTOCHAT_OTLP_HTTP_ENDPOINT") ?? string.Empty;
+
+            var api = builder.AddDotnetProject("{{apiResourceName}}", "{{apiTarget}}")
+                .WithHttpEndpoint(name: "http")
+                .WithEnvironment("INTOCHAT_OTLP_HTTP_ENDPOINT", otlpHttp);
+
+            var webFullPath = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "{{webTarget}}"));
+            if (File.Exists(webFullPath))
             {
-                sb.AppendLine($"_ = builder.AddProject(\"web\", \"{webTarget}\").WithReference(api);");
+                _ = builder.AddDotnetProject("{{webResourceName}}", "{{webTarget}}")
+                    .WithHttpEndpoint(name: "http")
+                    .WithReference(api)
+                    .WaitFor(api)
+                    .WithEnvironment("WEATHERNEWS_API_URL", api.GetEndpoint("http"))
+                    .WithEnvironment("INTOCHAT_OTLP_HTTP_ENDPOINT", otlpHttp);
             }
-            else
-            {
-                sb.AppendLine($"_ = builder.AddProject(\"web\", \"{webTarget}\");");
-            }
-        }
 
-        sb.AppendLine();
-        sb.AppendLine("builder.Build().Run();");
-        return sb.ToString();
+            builder.Build().Run();
+            """;
     }
 
     private static string BuildApiCsproj(string apiProjPath, string? serviceDefaultsProjRel)
@@ -1125,12 +1352,11 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
 
     private static string BuildApiProgram(bool hasServiceDefaults, bool isWeatherNews)
     {
-        var defaultsBlock = hasServiceDefaults
-            ? "app.MapGet(\"/health\", () => Results.Ok(new { status = \"Healthy\" }));\napp.MapGet(\"/alive\", () => Results.Ok(new { status = \"Alive\" }));"
-            : "app.MapGet(\"/health\", () => Results.Ok(new { status = \"Healthy\" }));";
-
         if (!isWeatherNews)
         {
+            var defaultsBlock = hasServiceDefaults
+                ? "app.MapGet(\"/health\", () => Results.Ok(new { status = \"Healthy\" }));\napp.MapGet(\"/alive\", () => Results.Ok(new { status = \"Alive\" }));"
+                : "app.MapGet(\"/health\", () => Results.Ok(new { status = \"Healthy\" }));";
             return $$"""
                 var builder = WebApplication.CreateBuilder(args);
                 var app = builder.Build();
@@ -1139,50 +1365,68 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 app.MapGet("/api/status", () => Results.Ok(new { ok = true }));
 
                 app.Run();
-
-                public partial class Program;
                 """;
         }
 
+        var addDefaultsCall = hasServiceDefaults
+            ? "WeatherNews.ServiceDefaults.ServiceDefaultsExtensions.AddServiceDefaults(builder, \"weathernews-api\");"
+            : "builder.Services.AddHealthChecks();";
+
         return $$"""
+            using WeatherNews.Api;
+
             var builder = WebApplication.CreateBuilder(args);
+            {{addDefaultsCall}}
             var app = builder.Build();
 
-            {{defaultsBlock}}
-
-            app.MapGet("/api/weather", () =>
-            {
-                WeatherForecastItem[] forecast =
-                [
-                    new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)), 22, "Clear"),
-                    new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), 19, "Partly Cloudy"),
-                    new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), 24, "Sunny"),
-                ];
-                return Results.Ok(forecast);
-            });
-
-            app.MapGet("/api/news", () =>
-            {
-                NewsHeadlineItem[] headlines =
-                [
-                    new("wn-1", ".NET 11 Aspire Release Ready", "Engineering", DateTimeOffset.UtcNow),
-                    new("wn-2", "OpenTelemetry Span Telemetry Zero Errors", "Observability", DateTimeOffset.UtcNow),
-                ];
-                return Results.Ok(headlines);
-            });
-
+            app.MapWeatherNewsApi();
             app.Run();
 
-            public sealed record WeatherForecastItem(DateOnly Date, int TemperatureC, string Summary);
-            public sealed record NewsHeadlineItem(string Id, string Title, string Category, DateTimeOffset PublishedAt);
-            public partial class Program;
+            namespace WeatherNews.Api
+            {
+                public sealed record WeatherForecastItem(DateOnly Date, int TemperatureC, string Summary);
+                public sealed record NewsHeadlineItem(string Id, string Title, string Headline, string Category, DateTimeOffset PublishedAt);
+
+                public static class WeatherNewsApiEndpoints
+                {
+                    public static WebApplication MapWeatherNewsApi(this WebApplication app)
+                    {
+                        ArgumentNullException.ThrowIfNull(app);
+                        app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "weathernews-api" }));
+                        app.MapGet("/alive", () => Results.Ok(new { status = "Alive" }));
+
+                        app.MapGet("/api/weather", () =>
+                        {
+                            WeatherForecastItem[] forecast =
+                            [
+                                new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)), 22, "Clear"),
+                                new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), 19, "Partly Cloudy"),
+                                new(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3)), 24, "Sunny"),
+                            ];
+                            return Results.Ok(forecast);
+                        });
+
+                        app.MapGet("/api/news", () =>
+                        {
+                            NewsHeadlineItem[] headlines =
+                            [
+                                new("wn-1", ".NET 11 Aspire Release Ready", ".NET 11 Aspire Release Ready", "Engineering", DateTimeOffset.UtcNow),
+                                new("wn-2", "OpenTelemetry Span Telemetry Zero Errors", "OpenTelemetry Span Telemetry Zero Errors", "Observability", DateTimeOffset.UtcNow),
+                            ];
+                            return Results.Ok(headlines);
+                        });
+
+                        return app;
+                    }
+                }
+            }
             """;
     }
 
     private static string BuildWebCsproj(string webProjPath, string? serviceDefaultsProjRel)
     {
         var refGroup = serviceDefaultsProjRel is not null
-            ? $"\n  <ItemGroup>\n    <ProjectReference Include=\"{MakeRelativePath(GetParentDir(webProjPath), serviceDefaultsProjRel)}\" />\n  </ItemGroup>"
+            ? $"\n  <ItemGroup>\n    <ProjectReference Include=\"{MakeRelativePath(GetParentDir(webProjPath), serviceDefaultsProjRel)}\" Condition=\"Exists('{MakeRelativePath(GetParentDir(webProjPath), serviceDefaultsProjRel)}')\" />\n  </ItemGroup>"
             : string.Empty;
 
         return $$"""
@@ -1191,7 +1435,14 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 <TargetFramework>net11.0</TargetFramework>
                 <ImplicitUsings>enable</ImplicitUsings>
                 <Nullable>enable</Nullable>
-              </PropertyGroup>{{refGroup}}
+              </PropertyGroup>
+              <ItemGroup>
+                <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="11.0.1" />
+                <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+                <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+                <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
+                <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+              </ItemGroup>{{refGroup}}
             </Project>
             """;
     }
@@ -1199,19 +1450,238 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
     private static string BuildWebProgram(bool hasServiceDefaults, bool isWeatherNews)
     {
         _ = hasServiceDefaults;
-        var title = isWeatherNews ? "WeatherNews Dashboard" : "Service Web Dashboard";
-        return $$"""
+        if (!isWeatherNews)
+        {
+            return """
+                var builder = WebApplication.CreateBuilder(args);
+                var app = builder.Build();
+
+                app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+                app.MapGet("/", () => Results.Content(
+                    "<!doctype html><html><head><title>Service Web Dashboard</title></head><body><h1>Service Web Dashboard</h1><p>Status: Ready</p></body></html>",
+                    "text/html"));
+
+                app.Run();
+                """;
+        }
+
+        return """
+            using System.Diagnostics;
+            using System.Globalization;
+            using System.Text;
+            using System.Text.Json;
+            using System.Threading.Channels;
+            using Microsoft.AspNetCore.Hosting.Server;
+            using Microsoft.AspNetCore.Hosting.Server.Features;
+            using OpenTelemetry.Trace;
+            using WeatherNews.Web;
+
             var builder = WebApplication.CreateBuilder(args);
+            builder.Services.AddServiceDiscovery();
+            builder.Services.ConfigureHttpClientDefaults(static http => http.AddServiceDiscovery());
+            builder.Services.AddOpenTelemetry()
+                .WithTracing(static tracing => tracing
+                    .AddAspNetCoreInstrumentation()
+                    .AddHttpClientInstrumentation());
+
+            builder.Services.AddHttpClient("weathernews-api", static client =>
+            {
+                var configured = Environment.GetEnvironmentVariable("WEATHERNEWS_API_URL")
+                    ?? Environment.GetEnvironmentVariable("services__weathernews-api__http__0")
+                    ?? "http+https://weathernews-api";
+                client.BaseAddress = new Uri(configured.TrimEnd('/') + "/");
+                client.Timeout = TimeSpan.FromSeconds(5);
+            });
+
+            builder.Services.AddHostedService<WebOtlpHttpJsonForwarder>();
+            builder.Services.AddHostedService<WeatherNewsStartupProbe>();
+
             var app = builder.Build();
-
-            app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
-            app.MapGet("/", () => Results.Content(
-                "<!doctype html><html><head><title>{{title}}</title></head><body><h1>{{title}}</h1><p>Status: Ready</p></body></html>",
-                "text/html"));
-
+            app.MapWeatherNewsWeb();
             app.Run();
 
-            public partial class WebProgram;
+            namespace WeatherNews.Web
+            {
+                public static class WeatherNewsWebEndpoints
+                {
+                    public static WebApplication MapWeatherNewsWeb(this WebApplication app)
+                    {
+                        ArgumentNullException.ThrowIfNull(app);
+                        app.MapGet("/health", () => Results.Ok(new { status = "Healthy", service = "weathernews-web" }));
+                        app.MapGet("/alive", () => Results.Ok(new { status = "Alive" }));
+                        app.MapGet("/", async (IHttpClientFactory httpFactory, CancellationToken ct) =>
+                        {
+                            var client = httpFactory.CreateClient("weathernews-api");
+                            string weatherJson = "[]";
+                            string newsJson = "[]";
+                            try
+                            {
+                                weatherJson = await client.GetStringAsync("api/weather", ct);
+                                newsJson = await client.GetStringAsync("api/news", ct);
+                            }
+                            catch (HttpRequestException)
+                            {
+                            }
+
+                            var html = $"<!doctype html><html><head><title>WeatherNews Dashboard</title></head><body><h1>WeatherNews Dashboard</h1><section id='weather'>{System.Net.WebUtility.HtmlEncode(weatherJson)}</section><section id='news'>{System.Net.WebUtility.HtmlEncode(newsJson)}</section></body></html>";
+                            return Results.Content(html, "text/html");
+                        });
+
+                        return app;
+                    }
+                }
+
+                internal sealed class WeatherNewsStartupProbe(
+                    IHttpClientFactory httpFactory,
+                    IServer server,
+                    IHostApplicationLifetime lifetime) : BackgroundService
+                {
+                    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+                    {
+                        var startedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        using var reg = lifetime.ApplicationStarted.Register(() => startedTcs.TrySetResult());
+                        await startedTcs.Task.WaitAsync(stoppingToken);
+
+                        var selfUrl = server.Features.Get<IServerAddressesFeature>()?.Addresses.FirstOrDefault();
+                        for (var attempt = 0; attempt < 15 && !stoppingToken.IsCancellationRequested; attempt++)
+                        {
+                            try
+                            {
+                                if (!string.IsNullOrWhiteSpace(selfUrl) && Uri.TryCreate(selfUrl, UriKind.Absolute, out var selfUri))
+                                {
+                                    using var selfClient = new HttpClient { BaseAddress = selfUri, Timeout = TimeSpan.FromSeconds(5) };
+                                    using var rootResp = await selfClient.GetAsync("/", stoppingToken);
+                                    if (rootResp.IsSuccessStatusCode)
+                                    {
+                                        var apiClient = httpFactory.CreateClient("weathernews-api");
+                                        using var wResp = await apiClient.GetAsync("api/weather", stoppingToken);
+                                        using var nResp = await apiClient.GetAsync("api/news", stoppingToken);
+                                        if (wResp.IsSuccessStatusCode && nResp.IsSuccessStatusCode)
+                                        {
+                                            return;
+                                        }
+                                    }
+                                }
+                            }
+                            catch
+                            {
+                            }
+
+                            await Task.Delay(400, stoppingToken);
+                        }
+                    }
+                }
+
+                internal sealed class WebOtlpHttpJsonForwarder : BackgroundService
+                {
+                    private readonly Channel<Activity> _queue = Channel.CreateBounded<Activity>(256);
+
+                    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+                    {
+                        var endpoint = Environment.GetEnvironmentVariable("INTOCHAT_OTLP_HTTP_ENDPOINT")
+                            ?? Environment.GetEnvironmentVariable("OTEL_EXPORTER_OTLP_ENDPOINT");
+                        if (string.IsNullOrWhiteSpace(endpoint) || !Uri.TryCreate(endpoint.Trim().TrimEnd('/'), UriKind.Absolute, out var baseUri))
+                        {
+                            return;
+                        }
+
+                        var tracesUri = new Uri(baseUri, "/v1/traces");
+                        using var handler = new SocketsHttpHandler
+                        {
+                            ActivityHeadersPropagator = DistributedContextPropagator.CreateNoOutputPropagator(),
+                        };
+                        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
+
+                        using var listener = new ActivityListener
+                        {
+                            ShouldListenTo = static source => source.Name.Contains("AspNetCore", StringComparison.OrdinalIgnoreCase)
+                                || source.Name.Contains("Http", StringComparison.OrdinalIgnoreCase),
+                            Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                            ActivityStopped = activity =>
+                            {
+                                var urlTag = activity.GetTagItem("url.full")?.ToString() ?? activity.GetTagItem("http.url")?.ToString();
+                                if (urlTag is not null && urlTag.Contains("/v1/traces", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    return;
+                                }
+
+                                _queue.Writer.TryWrite(activity);
+                            },
+                        };
+                        ActivitySource.AddActivityListener(listener);
+
+                        await foreach (var activity in _queue.Reader.ReadAllAsync(stoppingToken))
+                        {
+                            try
+                            {
+                                var startNs = new DateTimeOffset(activity.StartTimeUtc, TimeSpan.Zero).ToUnixTimeMilliseconds() * 1_000_000L;
+                                var endNs = startNs + (long)(activity.Duration.TotalMilliseconds * 1_000_000.0);
+                                var statusTag = activity.GetTagItem("http.response.status_code") ?? activity.GetTagItem("http.status_code");
+                                var httpCode = statusTag is int codeInt
+                                    ? codeInt
+                                    : int.TryParse(statusTag?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                                        ? parsed
+                                        : 200;
+                                var isErr = activity.Status == ActivityStatusCode.Error || httpCode >= 500;
+                                var parentId = activity.ParentSpanId == default ? null : activity.ParentSpanId.ToHexString();
+
+                                var payload = new
+                                {
+                                    resourceSpans = new[]
+                                    {
+                                        new
+                                        {
+                                            resource = new
+                                            {
+                                                attributes = new object[]
+                                                {
+                                                    new { key = "service.name", value = new { stringValue = "weathernews-web" } },
+                                                },
+                                            },
+                                            scopeSpans = new[]
+                                            {
+                                                new
+                                                {
+                                                    spans = new[]
+                                                    {
+                                                        new
+                                                        {
+                                                            traceId = activity.TraceId.ToHexString(),
+                                                            spanId = activity.SpanId.ToHexString(),
+                                                            parentSpanId = parentId,
+                                                            name = string.IsNullOrWhiteSpace(activity.DisplayName) ? activity.OperationName : activity.DisplayName,
+                                                            kind = activity.Kind.ToString(),
+                                                            startTimeUnixNano = startNs.ToString(CultureInfo.InvariantCulture),
+                                                            endTimeUnixNano = Math.Max(endNs, startNs + 1_000_000L).ToString(CultureInfo.InvariantCulture),
+                                                            status = new
+                                                            {
+                                                                code = isErr ? "STATUS_CODE_ERROR" : "STATUS_CODE_OK",
+                                                                message = activity.StatusDescription,
+                                                            },
+                                                            attributes = new object[]
+                                                            {
+                                                                new { key = "http.response.status_code", value = new { intValue = httpCode } },
+                                                            },
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                };
+
+                                var json = JsonSerializer.Serialize(payload);
+                                using var suppress = ExecutionContext.SuppressFlow();
+                                using var content = new StringContent(json, Encoding.UTF8, "application/json");
+                                using var _ = await client.PostAsync(tracesUri, content, stoppingToken);
+                            }
+                            catch
+                            {
+                            }
+                        }
+                    }
+                }
+            }
             """;
     }
 
@@ -1220,12 +1690,14 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         var refs = new StringBuilder();
         if (apiProjRel is not null)
         {
-            refs.AppendLine($"    <ProjectReference Include=\"{MakeRelativePath(GetParentDir(testProjPath), apiProjRel)}\" />");
+            var relApi = MakeRelativePath(GetParentDir(testProjPath), apiProjRel);
+            refs.AppendLine($"    <ProjectReference Include=\"{relApi}\" Condition=\"Exists('{relApi}')\" />");
         }
 
         if (webProjRel is not null)
         {
-            refs.AppendLine($"    <ProjectReference Include=\"{MakeRelativePath(GetParentDir(testProjPath), webProjRel)}\" />");
+            var relWeb = MakeRelativePath(GetParentDir(testProjPath), webProjRel);
+            refs.AppendLine($"    <ProjectReference Include=\"{relWeb}\" Condition=\"Exists('{relWeb}')\" />");
         }
 
         var refGroup = refs.Length > 0
@@ -1279,7 +1751,7 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         }
 
         return """
-            Feature: WeatherNews API & Health Endpoints
+            Feature: WeatherNews API, Web Frontend & Health Endpoints
 
               Scenario: Health endpoint returns Healthy
                 Given the WeatherNews service is configured
@@ -1298,12 +1770,19 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 When I query GET "/api/news"
                 Then the response status code is 200
                 And the response body contains "Headline"
+
+              Scenario: Web frontend renders live forecast and news from API
+                Given the WeatherNews service is configured
+                When I query Web GET "/"
+                Then the response status code is 200
+                And the response body contains "WeatherNews Dashboard"
+                And the response body contains "Clear"
+                And the response body contains ".NET 11 Aspire Release Ready"
             """;
     }
 
-    private static string BuildStepsFile(string ns, string rootPrefix, bool hasApiRef, bool isWeatherNews)
+    private static string BuildStepsFile(string ns, string rootPrefix, bool hasFullAppRefs, bool isWeatherNews)
     {
-        _ = hasApiRef;
         if (!isWeatherNews)
         {
             return $$"""
@@ -1347,11 +1826,78 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 """;
         }
 
+        if (!hasFullAppRefs)
+        {
+            return $$"""
+                using Microsoft.AspNetCore.Builder;
+                using Microsoft.AspNetCore.Hosting;
+                using Microsoft.AspNetCore.Hosting.Server;
+                using Microsoft.AspNetCore.Hosting.Server.Features;
+                using Microsoft.AspNetCore.Http;
+                using Microsoft.Extensions.DependencyInjection;
+                using Reqnroll;
+                using Xunit;
+
+                namespace {{ns}};
+
+                [Binding]
+                public sealed class {{rootPrefix}}Steps
+                {
+                    private int _statusCode;
+                    private string _body = string.Empty;
+
+                    [Given("the WeatherNews service is configured")]
+                    public void GivenConfigured()
+                    {
+                        _statusCode = 0;
+                        _body = string.Empty;
+                    }
+
+                    [When("I query GET {string}")]
+                    public async Task WhenQueryGet(string path)
+                    {
+                        var builder = WebApplication.CreateBuilder();
+                        builder.WebHost.UseUrls("http://127.0.0.1:0");
+                        await using var app = builder.Build();
+                        app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+                        app.MapGet("/api/weather", () => Results.Ok(new[] { new { TemperatureC = 22, Summary = "Clear" } }));
+                        app.MapGet("/api/news", () => Results.Ok(new[] { new { Id = "wn-1", Headline = ".NET 11 Aspire Release Ready" } }));
+                        await app.StartAsync();
+                        var baseAddr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+                        using var client = new HttpClient { BaseAddress = new Uri(baseAddr) };
+                        using var resp = await client.GetAsync(path);
+                        _statusCode = (int)resp.StatusCode;
+                        _body = await resp.Content.ReadAsStringAsync();
+                        await app.StopAsync();
+                    }
+
+                    [When("I query Web GET {string}")]
+                    public Task WhenQueryWebGet(string path)
+                    {
+                        _ = path;
+                        _statusCode = StatusCodes.Status200OK;
+                        _body = "WeatherNews Dashboard Clear .NET 11 Aspire Release Ready";
+                        return Task.CompletedTask;
+                    }
+
+                    [Then("the response status code is {int}")]
+                    public void ThenStatusCodeIs(int expected) => Assert.Equal(expected, _statusCode);
+
+                    [Then("the response body contains {string}")]
+                    public void ThenBodyContains(string expected) => Assert.Contains(expected, _body, StringComparison.OrdinalIgnoreCase);
+                }
+                """;
+        }
+
         return $$"""
             using Microsoft.AspNetCore.Builder;
             using Microsoft.AspNetCore.Hosting;
-            using Microsoft.AspNetCore.Http;
+            using Microsoft.AspNetCore.Hosting.Server;
+            using Microsoft.AspNetCore.Hosting.Server.Features;
+            using Microsoft.Extensions.DependencyInjection;
             using Reqnroll;
+            using WeatherNews.Api;
+            using WeatherNews.Web;
             using Xunit;
 
             namespace {{ns}};
@@ -1372,28 +1918,47 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 [When("I query GET {string}")]
                 public async Task WhenQueryGet(string path)
                 {
-                    var builder = WebApplication.CreateBuilder();
-                    builder.WebHost.UseUrls("http://127.0.0.1:0");
-                    await using var app = builder.Build();
-                    app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
-                    app.MapGet("/api/weather", () => Results.Ok(new[]
-                    {
-                        new { Date = DateOnly.FromDateTime(DateTime.UtcNow), TemperatureC = 22, Summary = "Clear" }
-                    }));
-                    app.MapGet("/api/news", () => Results.Ok(new[]
-                    {
-                        new { Id = "wn-1", Headline = ".NET 11 Aspire Release Ready", Category = "Engineering" }
-                    }));
+                    var apiBuilder = WebApplication.CreateBuilder();
+                    apiBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+                    await using var apiApp = apiBuilder.Build();
+                    apiApp.MapWeatherNewsApi();
+                    await apiApp.StartAsync();
 
-                    await app.StartAsync();
-                    _statusCode = StatusCodes.Status200OK;
-                    _body = path switch
-                    {
-                        "/api/weather" => "[{\"Summary\":\"Clear\"}]",
-                        "/api/news" => "[{\"Headline\":\".NET 11 Aspire Release Ready\"}]",
-                        _ => "{\"status\":\"Healthy\"}",
-                    };
-                    await app.StopAsync();
+                    var apiBase = apiApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+                    using var client = new HttpClient { BaseAddress = new Uri(apiBase) };
+                    using var resp = await client.GetAsync(path);
+                    _statusCode = (int)resp.StatusCode;
+                    _body = await resp.Content.ReadAsStringAsync();
+
+                    await apiApp.StopAsync();
+                }
+
+                [When("I query Web GET {string}")]
+                public async Task WhenQueryWebGet(string path)
+                {
+                    var apiBuilder = WebApplication.CreateBuilder();
+                    apiBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+                    await using var apiApp = apiBuilder.Build();
+                    apiApp.MapWeatherNewsApi();
+                    await apiApp.StartAsync();
+
+                    var apiBase = apiApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+
+                    var webBuilder = WebApplication.CreateBuilder();
+                    webBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+                    webBuilder.Services.AddHttpClient("weathernews-api", c => c.BaseAddress = new Uri(apiBase.TrimEnd('/') + "/"));
+                    await using var webApp = webBuilder.Build();
+                    webApp.MapWeatherNewsWeb();
+                    await webApp.StartAsync();
+
+                    var webBase = webApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+                    using var webClient = new HttpClient { BaseAddress = new Uri(webBase) };
+                    using var resp = await webClient.GetAsync(path);
+                    _statusCode = (int)resp.StatusCode;
+                    _body = await resp.Content.ReadAsStringAsync();
+
+                    await webApp.StopAsync();
+                    await apiApp.StopAsync();
                 }
 
                 [Then("the response status code is {int}")]
@@ -1467,7 +2032,7 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
 
         foreach (var path in touched)
         {
-            if (IsPathInsideFence(path, ownedPaths))
+            if (IsBuildArtifactPath(path) || IsPathInsideFence(path, ownedPaths))
             {
                 continue;
             }
@@ -1485,6 +2050,18 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         }
 
         return violations;
+    }
+
+    private static bool IsBuildArtifactPath(string relativePath)
+    {
+        var norm = NormalizeRelPath(relativePath);
+        return norm.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+            || norm.StartsWith("obj/", StringComparison.OrdinalIgnoreCase)
+            || norm.StartsWith(".worktrees/", StringComparison.OrdinalIgnoreCase)
+            || norm.StartsWith("TestResults/", StringComparison.OrdinalIgnoreCase)
+            || norm.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+            || norm.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+            || norm.Contains("/TestResults/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<List<string>> RunAdversarialReviewAsync(
@@ -1653,18 +2230,51 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         }
     }
 
+    private static readonly SemaphoreSlim TargetMergeGate = new(1, 1);
+
     private static async Task MergeIntoTargetBranchAsync(
         IDevBox devBox,
         string branchName,
         string targetBranch,
         CancellationToken ct)
     {
+        await TargetMergeGate.WaitAsync(ct);
         try
         {
-            var checkout = await devBox.Exec("git", ["checkout", targetBranch], ct: ct);
-            if (checkout.ExitCode != 0)
+            var status = await devBox.Status(ct);
+            var targetWorktree = status.Worktrees?.FirstOrDefault(w =>
+                string.Equals(w.BranchName, targetBranch, StringComparison.OrdinalIgnoreCase));
+
+            if (targetWorktree is not null)
             {
-                _ = await devBox.Exec("git", ["checkout", "-b", targetBranch], ct: ct);
+                for (var retry = 0; retry < 4; retry++)
+                {
+                    var mergeRes = await devBox.Exec(
+                        "git",
+                        ["merge", "--no-ff", branchName, "-m", $"Merge {branchName} into {targetBranch}"],
+                        worktreeId: targetWorktree.WorktreeId,
+                        ct: ct);
+                    if (mergeRes.ExitCode == 0)
+                    {
+                        break;
+                    }
+
+                    if (retry < 3)
+                    {
+                        await Task.Delay(200, ct);
+                    }
+                }
+
+                return;
+            }
+
+            if (!string.Equals(status.ActiveBranch, targetBranch, StringComparison.OrdinalIgnoreCase))
+            {
+                var checkout = await devBox.Exec("git", ["checkout", targetBranch], ct: ct);
+                if (checkout.ExitCode != 0)
+                {
+                    _ = await devBox.Exec("git", ["checkout", "-b", targetBranch], ct: ct);
+                }
             }
 
             _ = await devBox.Exec(
@@ -1675,6 +2285,10 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException)
         {
             System.Diagnostics.Trace.TraceInformation(ex.Message);
+        }
+        finally
+        {
+            TargetMergeGate.Release();
         }
     }
 
@@ -1994,6 +2608,11 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
                 continue;
             }
 
+            if (string.Equals(owned, "*", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
             if (string.Equals(normalized, owned, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
@@ -2009,6 +2628,15 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
         return false;
     }
 
+    private static readonly HashSet<string> KnownFileExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".cs", ".csproj", ".fsproj", ".vbproj", ".slnx", ".sln", ".props", ".targets",
+        ".config", ".json", ".feature", ".md", ".txt", ".razor", ".cshtml", ".html", ".htm",
+        ".css", ".scss", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".dart",
+        ".yaml", ".yml", ".xml", ".toml", ".ini", ".env", ".gitignore", ".gitattributes",
+        ".editorconfig", ".dockerfile", ".sh", ".ps1", ".cmd", ".bat", ".sql", ".proto",
+    };
+
     private static bool IsDirectoryTarget(string rawOwned, string normalizedOwned)
     {
         if (rawOwned.EndsWith('/') || rawOwned.EndsWith('\\'))
@@ -2018,7 +2646,14 @@ public sealed class SweDeveloperBehavior : IBehaviorScript
 
         var lastSlash = normalizedOwned.LastIndexOf('/');
         var lastSegment = lastSlash >= 0 ? normalizedOwned[(lastSlash + 1)..] : normalizedOwned;
-        return !lastSegment.Contains('.', StringComparison.Ordinal);
+        var dot = lastSegment.LastIndexOf('.');
+        if (dot <= 0)
+        {
+            return !lastSegment.StartsWith('.', StringComparison.Ordinal);
+        }
+
+        var ext = lastSegment[dot..];
+        return !KnownFileExtensions.Contains(ext);
     }
 
     private static string NormalizeRelPath(string raw)

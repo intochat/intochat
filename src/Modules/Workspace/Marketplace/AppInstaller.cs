@@ -356,7 +356,11 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     /// <paramref name="approvedSha256"/>.
     /// </summary>
     [PersonOnly("Installing an Experience requires a signed-in person.")]
-    public async Task<ExperienceInstallOutcome> InstallExperience(ExperienceBundle bundle, string approvedSha256, CancellationToken ct = default)
+    public async Task<ExperienceInstallOutcome> InstallExperience(
+        ExperienceBundle bundle,
+        string approvedSha256,
+        CancellationToken ct = default,
+        IBehaviorHost? explicitBehaviorHost = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
         ArgumentNullException.ThrowIfNull(bundle.Manifest);
@@ -393,7 +397,7 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
         var activatedScreens = new List<string>();
         var seededRuleIds = new List<string>();
 
-        var behaviorHost = BehaviorHostIn(brainId);
+        var behaviorHost = explicitBehaviorHost ?? BehaviorHostIn(brainId);
         try
         {
             foreach (var script in bundle.Scripts ?? [])
@@ -499,14 +503,18 @@ public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketp
     /// <see cref="IBehaviorHost"/> and removing its seeded <c>OwnerRules</c> from <see cref="IMemory"/>.
     /// </summary>
     [PersonOnly("Uninstalling an Experience requires a signed-in person.")]
-    public async Task<bool> UninstallExperience(string experienceId, InstalledExperienceRecord? record = null, CancellationToken ct = default)
+    public async Task<bool> UninstallExperience(
+        string experienceId,
+        InstalledExperienceRecord? record = null,
+        CancellationToken ct = default,
+        IBehaviorHost? explicitBehaviorHost = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(experienceId);
         var normalizedId = experienceId.Trim();
         var scope = RequirePerson("Only you can uninstall Experiences.");
         var brainId = new BrainId(scope);
 
-        var behaviorHost = BehaviorHostIn(brainId);
+        var behaviorHost = explicitBehaviorHost ?? BehaviorHostIn(brainId);
         var mounted = await behaviorHost.ListMounted(ct).WaitAsync(ct).ConfigureAwait(true);
         var scriptIds = new HashSet<string>(record?.MountedScripts ?? [], StringComparer.OrdinalIgnoreCase);
         foreach (var item in mounted)

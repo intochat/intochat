@@ -193,7 +193,7 @@ public sealed record SettingsAppState(
             "appearance" or "profile" or "account" or "devices" => "general",
             "compute" => "billing",
             "circles" or "friends" => "team",
-            "modules" => "apps",
+            "modules" or "memory" => "apps",
             "archived" => "files",
             var s when SettingsApp.SearchIndex.Any(entry => entry.SectionId == s) => s,
             _ => null,
@@ -244,6 +244,10 @@ public sealed record SettingsAppState(
         if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken is "devices" or "account")
         {
             rawSubPage = "devices";
+        }
+        else if (string.IsNullOrWhiteSpace(rawSubPage) && requestedToken == "memory")
+        {
+            rawSubPage = "memory";
         }
 
         var targetSection = string.IsNullOrWhiteSpace(rawSection) ? Section : NormalizeSection(rawSection);

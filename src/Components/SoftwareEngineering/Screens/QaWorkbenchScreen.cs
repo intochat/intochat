@@ -80,6 +80,7 @@ public sealed record QaWorkbenchState
 public sealed partial class QaWorkbenchJsonContext : JsonSerializerContext;
 
 [Neuron("app.swe-qa")]
+[OwnerSurface]
 [Screen("app.swe-qa", Title = "SWE QA & Release", Icon = "shield-check", Category = "Engineering", Launch = AppLaunch.Maximized)]
 [Reacts(typeof(object), typeof(MilestoneReadyForRelease))]
 [Reacts(typeof(object), typeof(ReleaseSignOffRequested))]
@@ -247,7 +248,6 @@ public sealed class QaWorkbenchScreen : AggregateScreen<QaWorkbenchState>
                 : releaseBranch;
         }
 
-        await Publish(new ReleaseApproved(milestoneSlug, releaseBranch, devBoxId, releaseSha, targetBranch));
         var outcome = await QaReleaseSupport.MergeAndPushReleaseAsync(
             Brain,
             Context,
@@ -255,6 +255,7 @@ public sealed class QaWorkbenchScreen : AggregateScreen<QaWorkbenchState>
             releaseBranch,
             targetBranch,
             releaseSha);
+        await Publish(new ReleaseApproved(milestoneSlug, releaseBranch, devBoxId, releaseSha, targetBranch));
 
         await Show(State with
         {
@@ -556,7 +557,7 @@ public sealed class QaWorkbenchScreen : AggregateScreen<QaWorkbenchState>
             var args = RuntimeProtocol.SerializeToElement(new Replace(points), typeof(Replace));
             await Send(new Command(ChartChildKey, "control.replace", args));
         }
-        catch (Exception error) when (error is ActivationRefusedException or InvalidOperationException)
+        catch (Exception error) when (error is ActivationRefusedException or InvalidOperationException or UnauthorizedAccessException)
         {
             Log.LogDebug(error, "Optional qa-telemetry-chart sync skipped before child slot materialized.");
         }
@@ -574,7 +575,7 @@ public sealed class QaWorkbenchScreen : AggregateScreen<QaWorkbenchState>
             var args = RuntimeProtocol.SerializeToElement(new ImportMessages(messages, Replace: false), typeof(ImportMessages));
             await Send(new Command(ChatChildKey, "control.importMessages", args));
         }
-        catch (Exception error) when (error is ActivationRefusedException or InvalidOperationException)
+        catch (Exception error) when (error is ActivationRefusedException or InvalidOperationException or UnauthorizedAccessException)
         {
             Log.LogDebug(error, "Optional qa-chat sync skipped before child slot materialized.");
         }

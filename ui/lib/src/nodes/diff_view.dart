@@ -422,7 +422,7 @@ class _ChangeKindGlyph extends StatelessWidget {
       ),
       child: Text(
         code,
-        style: UiType.textStyle(10.5, weight: FontWeight.w700, color: color),
+        style: UiType.textStyle(11.5, weight: FontWeight.w700, color: color),
       ),
     );
   }
@@ -595,7 +595,7 @@ class _HunkLineRow extends StatelessWidget {
               width: 68,
               child: Text(
                 '${line.oldLine?.toString() ?? ''} ${line.newLine?.toString() ?? ''}',
-                style: UiType.tabularStyle(11, color: c.textSubtle),
+                style: UiType.tabularStyle(11.5, color: c.textSubtle),
               ),
             ),
           ),
@@ -692,7 +692,7 @@ class _InlineCommentRow extends StatelessWidget {
                 Text(
                   '${comment.author} · line ${comment.lineNumber}',
                   style: UiType.textStyle(
-                    11,
+                    11.5,
                     weight: FontWeight.w600,
                     color: c.textStrong,
                   ),

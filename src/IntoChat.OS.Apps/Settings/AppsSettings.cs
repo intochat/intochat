@@ -64,6 +64,7 @@ public sealed record AppsSettingsState(
 }
 
 [Neuron("settings.apps")]
+[DigitalBrain.Access.OwnerSurface]
 public sealed class AppsSettings : AggregateScreen<AppsSettingsState>
 {
     public const string TogglePrefix = "app-toggle-";

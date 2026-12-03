@@ -345,23 +345,25 @@ String? _screenNeuronKey(String brainId, String name, {String? alias}) {
   }
 
   if (parts.length == 3 && parts[1] == 'apps') {
-    return '${parts[0]}/app.${parts[2]}/default';
+    final screenType = parts[2].contains('.') ? parts[2] : 'app.${parts[2]}';
+    return '${parts[0]}/$screenType/default';
   }
   if (parts.length == 2 && parts[0] == 'apps') {
+    final screenType = parts[1].contains('.') ? parts[1] : 'app.${parts[1]}';
     return brainId.isEmpty
-        ? 'app.${parts[1]}/default'
-        : '$brainId/app.${parts[1]}/default';
+        ? '$screenType/default'
+        : '$brainId/$screenType/default';
   }
-  if (parts.length == 3 && parts[1].startsWith('app.')) {
+  if (parts.length == 3 && parts[1].contains('.')) {
     return withoutView;
   }
-  if (parts.length == 2 && parts[0].startsWith('app.')) {
+  if (parts.length == 2 && parts[0].contains('.')) {
     return brainId.isEmpty ? withoutView : '$brainId/$withoutView';
   }
-  if (parts.length == 2 && parts[1].startsWith('app.')) {
+  if (parts.length == 2 && parts[1].contains('.')) {
     return '${parts[0]}/${parts[1]}/default';
   }
-  if (parts.length == 1 && parts[0].startsWith('app.')) {
+  if (parts.length == 1 && parts[0].contains('.')) {
     return brainId.isEmpty
         ? '${parts[0]}/default'
         : '$brainId/${parts[0]}/default';

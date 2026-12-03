@@ -436,9 +436,9 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
         {
             await action();
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogDebug(ex, "Optional child control skipped in unattached screen context.");
+            _logger?.LogDebug(ex, "Optional child control skipped in unattached or background screen context.");
         }
     }
 }

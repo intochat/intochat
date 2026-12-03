@@ -405,6 +405,18 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
     }
 
     [On] public Task ApplyAppSetting(SettingsAppSettingApply req) => ForwardAsync("apps", req);
+    [On] public Task MemorySearch(SettingsMemorySearch req) => ForwardAsync("apps", req);
+    [On] public Task MemorySetScope(SettingsMemorySetScope req) => ForwardAsync("apps", req);
+    [On] public Task MemoryBeginEdit(SettingsMemoryBeginEdit req) => ForwardAsync("apps", req);
+    [On] public Task MemoryCancelEdit(SettingsMemoryCancelEdit req) => ForwardAsync("apps", req);
+    [On] public Task MemorySaveRule(SettingsMemorySaveRule req) => ForwardAsync("apps", req);
+    [On] public Task MemorySaveFact(SettingsMemorySaveFact req) => ForwardAsync("apps", req);
+    [On] public Task MemoryDelete(SettingsMemoryDelete req) => ForwardAsync("apps", req);
+    [On] public Task MemoryUndoDelete(SettingsMemoryUndoDelete req) => ForwardAsync("apps", req);
+    [On] public Task MemoryExport(SettingsMemoryExport req) => ForwardAsync("apps", req);
+    [On] public Task MemoryClearExport(SettingsMemoryClearExport req) => ForwardAsync("apps", req);
+    [On] public Task MemoryClearInput(SettingsMemoryClearInput req) => ForwardAsync("apps", req);
+    [On] public Task MemoryBulkClear(SettingsMemoryBulkClear req) => ForwardAsync("apps", req);
 
     [On] public Task LookupHandle(SettingsLookupHandle req) => ForwardAsync("workspace", req);
     [On] public Task SetFriendPermission(SettingsSetFriendPermission req) => ForwardAsync("workspace", req);

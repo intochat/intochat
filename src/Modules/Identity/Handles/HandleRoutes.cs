@@ -216,7 +216,7 @@ public static class HandleRoutes
             var call = new RuntimeInvocation(
                 Behavior: string.Empty,
                 Contract: "apps.marketplace",
-                Key: "system/main",
+                Key: marketplaceId.ToString(),
                 Method: "ReadPublicProfile",
                 Arguments: [RuntimeProtocol.SerializeToElement(normalizedHandle, typeof(string))]);
 
@@ -237,7 +237,7 @@ public static class HandleRoutes
             var avatarUrl = ReadString(root, "avatarUrl") ?? string.Empty;
 
             var experiences = new List<PublicHandleExperienceCard>();
-            if (root.TryGetProperty("publishedExperiences", out var expArray) && expArray.ValueKind == JsonValueKind.Array)
+            if (TryGetPropertyIgnoreCase(root, "publishedExperiences", out var expArray) && expArray.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in expArray.EnumerateArray())
                 {
@@ -254,7 +254,7 @@ public static class HandleRoutes
                     }
 
                     var contracts = new List<string>();
-                    if (item.TryGetProperty("requiredContracts", out var contractsProp) && contractsProp.ValueKind == JsonValueKind.Array)
+                    if (TryGetPropertyIgnoreCase(item, "requiredContracts", out var contractsProp) && contractsProp.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var c in contractsProp.EnumerateArray())
                         {
@@ -289,11 +289,31 @@ public static class HandleRoutes
         }
     }
 
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement prop)
+    {
+        if (obj.TryGetProperty(name, out prop))
+        {
+            return true;
+        }
+
+        foreach (var candidate in obj.EnumerateObject())
+        {
+            if (string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                prop = candidate.Value;
+                return true;
+            }
+        }
+
+        prop = default;
+        return false;
+    }
+
     private static string? ReadString(JsonElement obj, string name)
-        => obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
+        => TryGetPropertyIgnoreCase(obj, name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
 
     private static int ReadInt(JsonElement obj, string name)
-        => obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var val) ? val : 0;
+        => TryGetPropertyIgnoreCase(obj, name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var val) ? val : 0;
 
     private static string RenderShareLandingHtml(PublicHandleProfileView profile)
     {

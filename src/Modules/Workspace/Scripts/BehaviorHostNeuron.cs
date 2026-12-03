@@ -55,6 +55,7 @@ internal sealed record BehaviorHostState(
 /// and durable <see cref="IHeldSynapses"/> cursors.
 /// </summary>
 [Neuron("behavior.host")]
+[OwnerSurface]
 internal sealed class BehaviorHostNeuron(
     IServiceProvider? services = null,
     AppPackageCompiler? compiler = null,
@@ -501,7 +502,7 @@ internal sealed class BehaviorHostNeuron(
                             throw new InvalidOperationException(dispatch.Error);
                         }
 
-                        await AckStreamAsync(instance, streamKey, sig.Alias, null, sig.Position, loopCt).ConfigureAwait(true);
+                        await AckStreamAsync(instance, streamKey, aliases, sig.Alias, null, sig.Position, loopCt).ConfigureAwait(true);
                     }
 
                     after = page.Read;
@@ -534,7 +535,7 @@ internal sealed class BehaviorHostNeuron(
                             throw new InvalidOperationException(dispatch.Error);
                         }
 
-                        await AckStreamAsync(instance, streamKey, alias, null, entry.Sequence, loopCt).ConfigureAwait(true);
+                        await AckStreamAsync(instance, streamKey, aliases, alias, null, entry.Sequence, loopCt).ConfigureAwait(true);
                     }
 
                     after = page.Signals.Count == 0 ? Math.Max(after, page.Last) : page.Signals[^1].Sequence;
@@ -593,6 +594,7 @@ internal sealed class BehaviorHostNeuron(
     private async Task AckStreamAsync(
         MountedBehaviorInstance instance,
         string streamKey,
+        string[] streamAliases,
         string signalAlias,
         string? sourceFilter,
         long sequence,
@@ -603,7 +605,10 @@ internal sealed class BehaviorHostNeuron(
         if (_held is not null)
         {
             var source = IScriptCursor.Publisher(sourceFilter);
-            var stream = new HeldStream(IScriptCursor.Subscriber(Id.Brain.Value, instance.ScriptId, source), [signalAlias], source);
+            var stream = new HeldStream(
+                IScriptCursor.Subscriber(Id.Brain.Value, instance.ScriptId, source),
+                streamAliases.Length > 0 ? streamAliases : [signalAlias],
+                source);
             await _held.Advance(stream, sequence, ct).ConfigureAwait(true);
             return;
         }
@@ -722,9 +727,10 @@ internal sealed class BehaviorHostNeuron(
         var grantee = $"app:{appId}";
         var brainId = Id.Brain.Value;
         var caller = Context.Caller;
+        var effectiveContracts = ExpandCompanionContracts(scopedContracts);
         if (caller?.Actor is Actor.Kernel)
         {
-            var grants = scopedContracts
+            var grants = effectiveContracts
                 .Select(contract => Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{contract}/{brainId}/*", Idn.GrantRelations.Run))
                 .Append(Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{IScriptCursor.SubscriberType}/{brainId}/*", Idn.GrantRelations.Run))
                 .ToArray();
@@ -734,7 +740,7 @@ internal sealed class BehaviorHostNeuron(
 
         if (caller?.Actor is Actor.Person)
         {
-            foreach (var contract in scopedContracts)
+            foreach (var contract in effectiveContracts)
             {
                 var tuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{contract}/{brainId}/*", Idn.GrantRelations.Run);
                 await identityClient.GrantAsOwner(brainId, tuple).ConfigureAwait(true);
@@ -743,6 +749,55 @@ internal sealed class BehaviorHostNeuron(
             var cursorTuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{IScriptCursor.SubscriberType}/{brainId}/*", Idn.GrantRelations.Run);
             await identityClient.GrantAsOwner(brainId, cursorTuple).ConfigureAwait(true);
         }
+    }
+
+    private static string[] ExpandCompanionContracts(IReadOnlyList<string> scopedContracts)
+    {
+        var expanded = new HashSet<string>(scopedContracts, StringComparer.Ordinal);
+        foreach (var discovered in NeuronContractDiscovery.Discover(filterAliases: [.. scopedContracts]))
+        {
+            if (!string.IsNullOrWhiteSpace(discovered.DefaultNeuronType))
+            {
+                expanded.Add(discovered.DefaultNeuronType);
+            }
+        }
+
+        if (expanded.Contains("github.issue")
+            || expanded.Contains("github.pull-request")
+            || expanded.Contains("github.repository"))
+        {
+            expanded.Add("github.repository-index");
+            expanded.Add("github");
+            expanded.Add("policies");
+        }
+
+        if (expanded.Contains("linear.issue")
+            || expanded.Contains("linear.team")
+            || expanded.Contains("linear.project"))
+        {
+            expanded.Add("linear.issue");
+            expanded.Add("linear.team");
+            expanded.Add("linear.project");
+            expanded.Add("connections.catalog");
+        }
+
+        if (expanded.Contains("devbox.roslyn") || expanded.Contains("devbox.aspire"))
+        {
+            expanded.Add("devbox");
+        }
+
+        if (expanded.Contains("conversation"))
+        {
+            expanded.Add("threads");
+            expanded.Add("secrets");
+        }
+
+        if (expanded.Contains("ai.memory"))
+        {
+            expanded.Add("knowledge.store");
+        }
+
+        return [.. expanded];
     }
 
     private static string StreamKeyOf(IReadOnlyCollection<string> aliases, string? from)
@@ -889,7 +944,7 @@ internal sealed class BehaviorHostNeuron(
     {
         private readonly HashSet<string> _allowedScopes = new(instance.Capabilities.ScopedContracts, StringComparer.OrdinalIgnoreCase);
         private TaskCompletionSource? _readyTcs;
-        private (string StreamKey, string Alias, string? From, long Position)? _trailingUnacked;
+        private (string StreamKey, string[] StreamAliases, string Alias, string? From, long Position)? _trailingUnacked;
 
         public BrainId Id => host.Id.Brain;
 
@@ -973,7 +1028,7 @@ internal sealed class BehaviorHostNeuron(
                             continue;
                         }
 
-                        _trailingUnacked = (streamKey, sig.Alias, from, sig.Position);
+                        _trailingUnacked = (streamKey, aliases, sig.Alias, from, sig.Position);
                         yield return new BrainEvent<Signal>(
                             sig.Position,
                             sig.Publisher,
@@ -981,7 +1036,7 @@ internal sealed class BehaviorHostNeuron(
                             host.Context.Time.GetUtcNow(),
                             decoded);
 
-                        await host.AckStreamAsync(instance, streamKey, sig.Alias, from, sig.Position, ct).ConfigureAwait(true);
+                        await host.AckStreamAsync(instance, streamKey, aliases, sig.Alias, from, sig.Position, ct).ConfigureAwait(true);
                         _trailingUnacked = null;
                     }
 
@@ -1017,7 +1072,7 @@ internal sealed class BehaviorHostNeuron(
                         continue;
                     }
 
-                    _trailingUnacked = (streamKey, alias, from, entry.Sequence);
+                    _trailingUnacked = (streamKey, aliases, alias, from, entry.Sequence);
                     yield return new BrainEvent<Signal>(
                         entry.Sequence,
                         entry.Publisher,
@@ -1025,7 +1080,7 @@ internal sealed class BehaviorHostNeuron(
                         entry.At,
                         entry.Signal);
 
-                    await host.AckStreamAsync(instance, streamKey, alias, from, entry.Sequence, ct).ConfigureAwait(true);
+                    await host.AckStreamAsync(instance, streamKey, aliases, alias, from, entry.Sequence, ct).ConfigureAwait(true);
                     _trailingUnacked = null;
                     since = Math.Max(since, entry.Sequence);
                 }
@@ -1042,7 +1097,7 @@ internal sealed class BehaviorHostNeuron(
         {
             if (_trailingUnacked is { } pending)
             {
-                await host.AckStreamAsync(instance, pending.StreamKey, pending.Alias, pending.From, pending.Position, ct).ConfigureAwait(true);
+                await host.AckStreamAsync(instance, pending.StreamKey, pending.StreamAliases, pending.Alias, pending.From, pending.Position, ct).ConfigureAwait(true);
                 _trailingUnacked = null;
             }
         }

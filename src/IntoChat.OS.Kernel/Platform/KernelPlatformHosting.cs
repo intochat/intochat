@@ -37,6 +37,7 @@ public static class KernelPlatformHosting
         services.Replace(ServiceDescriptor.Singleton<DigitalBrain.Kernel.IBrainActivityTap>(
             static sp => sp.GetRequiredService<IntoChat.OS.Kernel.Platform.BrainTelemetry.BrainActivityHub>()));
         services.TryAddSingleton<IntoChat.OS.Kernel.Platform.BrainTelemetry.WholeBrainGraphService>();
+        services.TryAddSingleton<DigitalBrain.Invocation.IInvocationSink>(static sp => IntoChat.OS.Kernel.Composition.Kernel.KernelInvocationSink.For(sp, string.Empty));
         services.AddGrpc();
         services.TryAddSingleton<NeuronSurface>();
         services.AddKernelBrainRelayTransport();

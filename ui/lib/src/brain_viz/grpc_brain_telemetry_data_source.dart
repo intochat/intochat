@@ -47,28 +47,66 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
   Stream<BrainVizFrame> streamActivity({
     bool includeTier2 = false,
     int replaySeconds = 30,
-  }) async* {
-    final grpc = _grpcChannel;
-    if (grpc != null) {
-      try {
-        await for (final frame in grpc.streamBrainActivity(
-          brainId,
-          includeTier2Constellations: includeTier2,
-          replaySeconds: replaySeconds,
-        )) {
-          final mapped = _mapFrameProto(frame);
-          if (mapped != null) {
-            yield mapped;
+  }) {
+    StreamSubscription<Object?>? innerSub;
+    var cancelled = false;
+    late StreamController<BrainVizFrame> controller;
+    controller = StreamController<BrainVizFrame>(
+      onListen: () async {
+        final grpc = _grpcChannel;
+        if (grpc != null) {
+          try {
+            final done = Completer<void>();
+            innerSub = grpc
+                .streamBrainActivity(
+                  brainId,
+                  includeTier2Constellations: includeTier2,
+                  replaySeconds: replaySeconds,
+                )
+                .listen(
+                  (frame) {
+                    if (cancelled || controller.isClosed) return;
+                    final mapped = _mapFrameProto(frame);
+                    if (mapped != null) controller.add(mapped);
+                  },
+                  onError: (Object e, StackTrace st) {
+                    if (!done.isCompleted) done.completeError(e, st);
+                  },
+                  onDone: () {
+                    if (!done.isCompleted) done.complete();
+                  },
+                  cancelOnError: true,
+                );
+            await done.future;
+            if (!controller.isClosed) await controller.close();
+            return;
+          } catch (_) {
+            // Fall through to HTTP topology + journal tail if the gRPC stream
+            // cannot be established on this host/transport.
+            innerSub = null;
           }
         }
-        return;
-      } catch (_) {
-        // Fall through to HTTP topology + journal tail if the gRPC stream
-        // cannot be established on this host/transport.
-      }
-    }
 
-    yield* _streamHttpFallback(includeTier2: includeTier2);
+        if (cancelled) {
+          if (!controller.isClosed) await controller.close();
+          return;
+        }
+
+        await _pipeHttpFallback(
+          controller: controller,
+          includeTier2: includeTier2,
+          isCancelled: () => cancelled,
+          setInnerSub: (sub) => innerSub = sub,
+        );
+      },
+      onCancel: () {
+        cancelled = true;
+        final active = innerSub;
+        innerSub = null;
+        return active?.cancel();
+      },
+    );
+    return controller.stream;
   }
 
   @override
@@ -265,9 +303,12 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
     return Future.value(null);
   }
 
-  Stream<BrainVizFrame> _streamHttpFallback({
+  Future<void> _pipeHttpFallback({
+    required StreamController<BrainVizFrame> controller,
     required bool includeTier2,
-  }) async* {
+    required bool Function() isCancelled,
+    required void Function(StreamSubscription<Object?>?) setInnerSub,
+  }) async {
     Map<String, dynamic>? topologyJson;
     try {
       topologyJson = await _callContract(
@@ -279,14 +320,21 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
       topologyJson = null;
     }
 
+    if (isCancelled() || controller.isClosed) {
+      if (!controller.isClosed) await controller.close();
+      return;
+    }
+
     final snapshot = _parseHttpTopology(
       topologyJson,
       includeTier2: includeTier2,
     );
-    if (snapshot != null) {
-      yield BrainVizFrame(
-        snapshot: snapshot,
-        serverTimeMs: snapshot.timestampMs,
+    if (snapshot != null && !controller.isClosed) {
+      controller.add(
+        BrainVizFrame(
+          snapshot: snapshot,
+          serverTimeMs: snapshot.timestampMs,
+        ),
       );
     }
 
@@ -295,7 +343,10 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
         (client == null
             ? null
             : (String b, int since) => client!.watchJournal(b, since: since));
-    if (tailFn == null) return;
+    if (tailFn == null || isCancelled()) {
+      if (!controller.isClosed) await controller.close();
+      return;
+    }
 
     var since = 0;
     try {
@@ -309,49 +360,71 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
         since = rawHead.toInt();
       }
     } catch (_) {
+      if (!controller.isClosed) await controller.close();
+      return;
+    }
+
+    if (isCancelled() || controller.isClosed) {
+      if (!controller.isClosed) await controller.close();
       return;
     }
 
     final knownEdges = snapshot?.edges ?? const <BrainVizEdge>[];
-    await for (final signals in tailFn(brainId, since)) {
-      if (signals.isEmpty) continue;
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final flights = <BrainSignalFlight>[];
-      for (final sig in signals) {
-        final targets = knownEdges
-            .where((e) => e.signalAlias == sig.alias)
-            .map((e) => e.toId)
-            .toList(growable: false);
-        if (targets.isEmpty) {
-          flights.add(
-            BrainSignalFlight(
-              id: 'tail:${sig.seq}',
-              traceId: sig.traceId ?? '',
-              fromId: sig.publisher,
-              toId: 'lobe:chat',
-              signalName: sig.alias,
-              timestampMs: nowMs,
-            ),
-          );
-        } else {
-          for (final target in targets) {
+    final done = Completer<void>();
+    final sub = tailFn(brainId, since).listen(
+      (signals) {
+        if (isCancelled() || controller.isClosed || signals.isEmpty) return;
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        final flights = <BrainSignalFlight>[];
+        for (final sig in signals) {
+          final targets = knownEdges
+              .where((e) => e.signalAlias == sig.alias)
+              .map((e) => e.toId)
+              .toList(growable: false);
+          if (targets.isEmpty) {
             flights.add(
               BrainSignalFlight(
-                id: 'tail:${sig.seq}:$target',
+                id: 'tail:${sig.seq}',
                 traceId: sig.traceId ?? '',
-                fromId: sig.publisher.isEmpty ? 'lobe:chat' : sig.publisher,
-                toId: target,
+                fromId: sig.publisher,
+                toId: 'lobe:chat',
                 signalName: sig.alias,
                 timestampMs: nowMs,
               ),
             );
+          } else {
+            for (final target in targets) {
+              flights.add(
+                BrainSignalFlight(
+                  id: 'tail:${sig.seq}:$target',
+                  traceId: sig.traceId ?? '',
+                  fromId: sig.publisher.isEmpty ? 'lobe:chat' : sig.publisher,
+                  toId: target,
+                  signalName: sig.alias,
+                  timestampMs: nowMs,
+                ),
+              );
+            }
           }
         }
-      }
-      if (flights.isNotEmpty) {
-        yield BrainVizFrame(flights: flights, serverTimeMs: nowMs);
-      }
-    }
+        if (flights.isNotEmpty && !controller.isClosed) {
+          controller.add(BrainVizFrame(flights: flights, serverTimeMs: nowMs));
+        }
+      },
+      onError: (Object e, StackTrace st) {
+        if (!isCancelled() && !controller.isClosed) {
+          controller.addError(e, st);
+        }
+        if (!done.isCompleted) done.complete();
+      },
+      onDone: () {
+        if (!done.isCompleted) done.complete();
+      },
+    );
+    setInnerSub(sub);
+    await done.future;
+    setInnerSub(null);
+    if (!controller.isClosed) await controller.close();
   }
 
   BrainVizSnapshot? _parseHttpTopology(

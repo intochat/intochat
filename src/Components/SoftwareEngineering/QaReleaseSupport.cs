@@ -108,10 +108,33 @@ public static class QaReleaseSupport
 
         try
         {
-            await devBox.EnsureReady(ct: ct);
-            var checkout = await devBox.Exec("git", ["checkout", cleanTarget], ct: ct);
-            var merge = await devBox.Exec("git", ["merge", "--no-ff", releaseBranch, "-m", $"Release {releaseBranch}"], ct: ct);
-            merged = checkout.ExitCode == 0 && merge.ExitCode == 0;
+            var info = await devBox.EnsureReady(ct: ct);
+            var targetWorktree = info.Worktrees?.FirstOrDefault(w =>
+                string.Equals(w.BranchName, cleanTarget, StringComparison.OrdinalIgnoreCase));
+
+            if (targetWorktree is not null)
+            {
+                var merge = await devBox.Exec(
+                    "git",
+                    ["merge", "--no-ff", releaseBranch, "-m", $"Release {releaseBranch}"],
+                    worktreeId: targetWorktree.WorktreeId,
+                    ct: ct);
+                merged = merge.ExitCode == 0;
+            }
+            else
+            {
+                var checkoutOk = string.Equals(info.ActiveBranch, cleanTarget, StringComparison.OrdinalIgnoreCase);
+                if (!checkoutOk)
+                {
+                    var checkout = await devBox.Exec("git", ["checkout", cleanTarget], ct: ct);
+                    checkoutOk = checkout.ExitCode == 0;
+                }
+
+                var merge = await devBox.Exec("git", ["merge", "--no-ff", releaseBranch, "-m", $"Release {releaseBranch}"], ct: ct);
+                merged = checkoutOk && merge.ExitCode == 0;
+            }
+
+            await RestoreWorkspaceProjectsAsync(devBox, targetWorktree?.WorktreeId, ct);
 
             if (!string.IsNullOrWhiteSpace(releaseCommitSha))
             {
@@ -140,6 +163,46 @@ public static class QaReleaseSupport
         {
             Log.LogDebug(error, "Optional DevBox merge/push step completed with notice for '{ReleaseBranch}'.", releaseBranch);
             return new QaReleaseMergeResult(merged, pushed, $"Approved {releaseBranch} -> {cleanTarget}.");
+        }
+    }
+
+    private static async Task RestoreWorkspaceProjectsAsync(IDevBox devBox, string? worktreeId, CancellationToken ct)
+    {
+        try
+        {
+            var rootEntries = await devBox.ListFiles(".", worktreeId, ct);
+            var hasNugetConfig = rootEntries.Any(static f => string.Equals(f.Trim(), "NuGet.config", StringComparison.OrdinalIgnoreCase));
+            foreach (var entry in rootEntries)
+            {
+                if (!entry.EndsWith('/'))
+                {
+                    continue;
+                }
+
+                var subDir = entry.TrimEnd('/');
+                if (subDir.StartsWith('.') || string.Equals(subDir, "bin", StringComparison.OrdinalIgnoreCase) || string.Equals(subDir, "obj", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var subEntries = await devBox.ListFiles(subDir, worktreeId, ct);
+                foreach (var subFile in subEntries)
+                {
+                    if (!subFile.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string[] restoreArgs = hasNugetConfig
+                        ? ["restore", subFile, "--configfile", "NuGet.config", "--nologo"]
+                        : ["restore", subFile, "--nologo"];
+                    _ = await devBox.Exec("dotnet", restoreArgs, worktreeId: worktreeId, ct: ct);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.LogDebug(ex, "Workspace project restore after release merge skipped.");
         }
     }
 

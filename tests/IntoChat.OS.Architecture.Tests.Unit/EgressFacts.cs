@@ -17,6 +17,7 @@ public sealed partial class EgressFacts
         ["framework/src/DigitalBrain/Capabilities/Http/"] = "IEgress itself: the one place an outbound handler and client are built.",
         ["framework/src/DigitalBrain.Testing/"] = "Test infrastructure: HandlerEgress stands a stub handler in for the network.",
         ["framework/src/DigitalBrain/Capabilities/Compute/Metering/MeteredHttpClients.cs"] = "Registers a metered name; WithEgress puts it under a policy.",
+        [ModuleFolderFacts.SourceFolder + "/Components/SoftwareEngineering/Scripts/developer.cs"] = "String templates scaffolding standalone user ASP.NET Core / Aspire projects onto IDevBox; the script itself never calls System.Net.Http.",
     };
 
     // IHttpClientFactory.CreateClient calls outside IEgress: a factory hands any name a client, declared or not, so each one is a

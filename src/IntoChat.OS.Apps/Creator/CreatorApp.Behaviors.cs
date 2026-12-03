@@ -575,6 +575,46 @@ public sealed partial class CreatorApp
         {
             try
             {
+                var expId = ExperienceBundle.NormalizeId(publisher, experienceId);
+                var expScripts = selectedEntries
+                    .Select(static e => new ExperienceBehaviorScript(e.ScriptId, e.CSharpSource, e.Sha256))
+                    .ToArray();
+                var expFeatures = selectedEntries
+                    .Select(static e => new ExperienceFeatureFile(e.FeatureFileName, e.FeatureText))
+                    .ToArray();
+                var expManifest = new ExperienceManifest(
+                    ExperienceId: expId,
+                    Publisher: publisher,
+                    Version: version,
+                    Title: title,
+                    Summary: description,
+                    Icon: "sparkles",
+                    Category: "Experience",
+                    ScreenAppKeys: [],
+                    RequiredContracts: rights,
+                    Sha256: string.Empty,
+                    ScriptCount: expScripts.Length,
+                    FeatureCount: expFeatures.Length,
+                    OwnerRuleCount: 0,
+                    IsPublic: true,
+                    PublishedAt: NowUtc());
+                var expBundle = new ExperienceBundle(
+                    expManifest,
+                    expScripts,
+                    [],
+                    expFeatures,
+                    rights,
+                    [],
+                    string.Empty).WithComputedDigest();
+                await marketplace.UpsertExperience(expBundle);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Log.LogDebug(error, "Optional marketplace experience upsert skipped for {Handle}.", handle);
+            }
+
+            try
+            {
                 var appSources = selectedEntries
                     .Select(static e => new AppSourceFile(e.FileName, e.CSharpSource))
                     .ToArray();

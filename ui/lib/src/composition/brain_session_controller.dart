@@ -511,19 +511,43 @@ class BrainSessionController extends ChangeNotifier {
       return null;
     }
     final brain = _brainId;
-    return () async* {
-      Object? head;
-      try {
-        head = (await readContract(
-          _debuggerContract,
-          'creator/reads',
-          'Head',
-        ))?['value'];
-      } catch (_) {
-        return;
-      }
-      if (head is! num) return;
-      yield* watchJournal(brain, head.toInt());
+    return () {
+      StreamSubscription<List<JournalTailSignal>>? sub;
+      var cancelled = false;
+      late StreamController<List<JournalTailSignal>> controller;
+      controller = StreamController<List<JournalTailSignal>>(
+        onListen: () async {
+          Object? head;
+          try {
+            head = (await readContract(
+              _debuggerContract,
+              'creator/reads',
+              'Head',
+            ))?['value'];
+          } catch (_) {
+            if (!controller.isClosed) await controller.close();
+            return;
+          }
+          if (cancelled || head is! num) {
+            if (!controller.isClosed) await controller.close();
+            return;
+          }
+          sub = watchJournal(brain, head.toInt()).listen(
+            controller.add,
+            onError: controller.addError,
+            onDone: () {
+              if (!controller.isClosed) controller.close();
+            },
+          );
+        },
+        onCancel: () {
+          cancelled = true;
+          final active = sub;
+          sub = null;
+          return active?.cancel();
+        },
+      );
+      return controller.stream;
     };
   }
 

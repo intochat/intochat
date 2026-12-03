@@ -370,7 +370,7 @@ public sealed class DeveloperWorkbenchScreen : AggregateScreen<DeveloperWorkbenc
                 "control.setDiff",
                 RuntimeProtocol.SerializeToElement(payload, typeof(SetDiff))));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogSwallowed(ex, "Skipping live diff sync while control.codeDiff is unattached.");
         }
@@ -390,7 +390,7 @@ public sealed class DeveloperWorkbenchScreen : AggregateScreen<DeveloperWorkbenc
                 "control.appendMessage",
                 RuntimeProtocol.SerializeToElement(new AppendMessage(message), typeof(AppendMessage))));
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogSwallowed(ex, "Skipping chat append while control.chatThread is unattached.");
         }
@@ -428,7 +428,7 @@ public sealed class DeveloperWorkbenchScreen : AggregateScreen<DeveloperWorkbenc
         {
             await action();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException and not UnauthorizedAccessException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             Log.LogSwallowed(ex, $"Optional child subscription '{operation}' skipped.");
         }

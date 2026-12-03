@@ -116,7 +116,7 @@ class _RememberCardState extends State<RememberCard> {
         );
       case RememberState.pending:
         final style = UiType.textStyle(
-          14.5,
+          14,
           weight: FontWeight.w500,
           color: d.edited ? c.accent : c.textStrong,
           height: 1.4,

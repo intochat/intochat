@@ -289,20 +289,42 @@ class _CanvasViewWidgetState extends State<CanvasViewWidget> {
                 onPanUpdate: _handlePanUpdate,
                 onPanEnd: (d) => _handlePanEnd(d, enabled),
                 child: ClipRect(
-                  child: CustomPaint(
-                    painter: _CanvasPainter(
-                      elements: widget.node.elements,
-                      edges: widget.node.edges,
-                      selectedId: selectedId,
-                      connectSourceId: _connectSourceId,
-                      draggingId: _draggingId,
-                      dragDelta: _dragDelta,
-                      pan: _pan,
-                      zoom: _zoom,
-                      showGrid: props.showGrid,
-                      colors: c,
-                    ),
-                    child: const SizedBox.expand(),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomPaint(
+                        painter: _CanvasPainter(
+                          elements: widget.node.elements,
+                          edges: widget.node.edges,
+                          selectedId: selectedId,
+                          connectSourceId: _connectSourceId,
+                          draggingId: _draggingId,
+                          dragDelta: _dragDelta,
+                          pan: _pan,
+                          zoom: _zoom,
+                          showGrid: props.showGrid,
+                          colors: c,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                      for (final el in widget.node.elements)
+                        Positioned(
+                          left: el.x * _zoom + _pan.dx,
+                          top: el.y * _zoom + _pan.dy,
+                          width: math.max(1.0, el.width * _zoom),
+                          height: math.max(1.0, el.height * _zoom),
+                          child: IgnorePointer(
+                            child: Semantics(
+                              container: true,
+                              identifier: 'canvas-node:${el.id}',
+                              label:
+                                  '${el.label} (${el.x.round()},${el.y.round()})',
+                              selected: selectedId == el.id,
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -697,7 +719,7 @@ class _CanvasPainter extends CustomPainter {
         text: TextSpan(
           text: edge.label,
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: 11.5,
             color: colors.textBody,
             fontWeight: FontWeight.w500,
           ),
@@ -744,7 +766,9 @@ class _CanvasPainter extends CustomPainter {
     final hex = trimmed.substring(1);
     if (hex.length == 6) {
       final rgb = int.tryParse(hex, radix: 16);
-      return rgb == null ? null : Color(0xFF000000 | rgb);
+      return rgb == null
+          ? null
+          : Color.fromARGB(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
     }
     if (hex.length == 8) {
       final argb = int.tryParse(hex, radix: 16);

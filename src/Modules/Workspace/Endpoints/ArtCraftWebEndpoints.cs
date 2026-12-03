@@ -231,6 +231,11 @@ internal static partial class ArtCraftWebEndpoints
             return Results.File(file, contentType, enableRangeProcessing: true);
         }
 
+        if (string.Equals(assetPath.Trim('/'), "fonts/manifest.txt", StringComparison.OrdinalIgnoreCase))
+        {
+            return Results.Text(string.Empty, "text/plain");
+        }
+
         // A missing file is a 404 the browser reports, never the studio page served as text/html under a .js or .wasm name;
         // only an extensionless path under the studio is a deep link into the page.
         return ArtCraftBundleLayout.IsDeepLink(assetPath)

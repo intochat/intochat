@@ -96,6 +96,21 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             : CurrentBrain.Value;
     }
 
+    [On]
+    public async Task OnExperiencesChanged(ExperiencesChanged changed)
+    {
+        ArgumentNullException.ThrowIfNull(changed);
+        if (CurrentBrain.Value is not { Length: > 0 })
+        {
+            return;
+        }
+
+        var grantSummaries = await ReadGrantSummariesAsync() ?? State.GrantSummaries;
+        var next = await WithThreadListsAsync(State with { GrantSummaries = grantSummaries });
+        var (liveView, linksJson, appManifests) = await ReadThreadInputsAsync(next.ConversationId);
+        await CommitRead(next, liveView, appManifests, linksJson);
+    }
+
     public Rule CanNavigateFrom(NavigationDeparture departure)
     {
         ArgumentNullException.ThrowIfNull(departure);
@@ -218,7 +233,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     private async Task<(ConversationView? View, string? LinksJson, IReadOnlyDictionary<string, AppManifest?> AppManifests)> ReadThreadInputsAsync(string conversationId)
     {
         var view = await ReadConversationAsync(conversationId);
-        if (view is null || !string.Equals(view.Id.Value, conversationId, StringComparison.Ordinal))
+        if (view is null || !InoModel.MatchesConversationViewId(conversationId, view.Id))
         {
             return (null, null, new Dictionary<string, AppManifest?>(StringComparer.Ordinal));
         }
@@ -278,6 +293,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         });
         await ActivateSquadControlsAsync();
         await TryOptionalAsync("settings", () => Follow<IUserSettings, UserSettingsChanged>("settings"));
+        await TryOptionalAsync("experiences", () => Follow<IExperienceStore, ExperiencesChanged>(IExperienceStore.DefaultKey));
         if (ThisMachine is { Value.Length: > 0 } machine)
         {
             await TryOptionalAsync("device-installs", () => Follow<IDevice, InstallChanged>($"devices/{machine.Value}"));
@@ -644,6 +660,11 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             return;
         }
 
+        if (State.Blocked && State.StoppedByOwner && !await IsStoppedByOwnerAsync())
+        {
+            await Commit(InoModel.Resume(State));
+        }
+
         var decision = InoModel.DecideSend(State, text, Guid.NewGuid().ToString("N"), NowUtc());
         if (decision.IsRefused) { await RecordRejectionAsync(decision.Rejection); return; }
         if (decision.Next.Pending is not { } pending) { return; }
@@ -932,6 +953,10 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
             ActiveThreadHeader = InoConversationHeader.FromView(incoming),
         };
         next = await WithStopOwnerAsync(next);
+        if (next.Blocked && State.StoppedByOwner && !next.StoppedByOwner)
+        {
+            next = InoModel.Resume(next);
+        }
         if (next.Error?.Code == "provider-unavailable" && await IsMissingLocalOllamaAsync())
         {
             next = next with { Error = new InoError("no-provider") };
@@ -1069,7 +1094,9 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
         => await ReadRecentConversationsAsync() ?? fallback;
 
     private Task FollowConversationAsync(string conversationId)
-        => TryOptionalAsync("conversation-synapses", () => Follow<IConversation, ConversationChanged>(InoModel.ConversationKeyOf(conversationId)));
+        => InoModel.TryParseForeignConversationId(conversationId, out var foreignBrain, out _) && foreignBrain != CurrentBrain
+            ? Task.CompletedTask
+            : TryOptionalAsync("conversation-synapses", () => Follow<IConversation, ConversationChanged>(InoModel.ConversationKeyOf(conversationId)));
 
     private static long ComputeRunTokens(AgentRun run)
     {
@@ -1082,7 +1109,7 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     }
 
     private static string? ExtractSendText(InoSend r) => string.IsNullOrWhiteSpace(r.EffectiveMessage) ? null : r.EffectiveMessage.Length > InoModel.MaxMessageChars ? r.EffectiveMessage : r.EffectiveMessage.Trim();
-    private bool IsCurrentConversation(ConversationChanged? changed) => changed is not null && string.Equals(changed.Id.Value, State.ConversationId, StringComparison.Ordinal);
+    private bool IsCurrentConversation(ConversationChanged? changed) => changed is not null && InoModel.MatchesConversationViewId(State.ConversationId, changed.Id);
     private DateTimeOffset NowUtc() { if (Clock is not null) { return Clock.GetUtcNow(); } try { return Context.Time.GetUtcNow(); } catch (InvalidOperationException error) { LogOptional(error, "clock"); return TimeProvider.System.GetUtcNow(); } }
     private BrainId CurrentBrain { get { try { return Id.Brain; } catch (InvalidOperationException error) { LogOptional(error, "brain-id"); return default; } } }
     private async Task TryOptionalAsync(string target, Func<Task> action) { try { await action(); } catch (Exception error) when (error is not OperationCanceledException) { LogOptional(error, target); } }

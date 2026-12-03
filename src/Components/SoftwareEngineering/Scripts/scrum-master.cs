@@ -169,19 +169,8 @@ public sealed class SweScrumMasterBehavior : IBehaviorScript
         var tracked = _stories.GetValueOrDefault(issueId);
         if (tracked is null)
         {
-            var milestoneSlug = NormalizeMilestoneSlug(transitioned.Milestone);
-            tracked = new TrackedStory
-            {
-                IssueId = issueId,
-                MilestoneSlug = milestoneSlug,
-                DevBoxId = SweExperienceDefaults.DefaultDevBoxKey,
-                Status = incomingStatus,
-                OwnedPaths = ["*"],
-                DependsOn = [],
-                Order = ++_nextOrder,
-            };
-            _stories[issueId] = tracked;
-            TouchMilestoneRevision(milestoneSlug);
+            // Ignore pre-refinement transitions before @architect publishes IssueRefined with OwnedPaths and DependsOn.
+            return;
         }
         else
         {
@@ -657,7 +646,9 @@ public sealed class SweScrumMasterBehavior : IBehaviorScript
                 continue;
             }
 
-            var trimmed = raw.Trim().Replace('\\', '/').Trim('/');
+            var rawTrimmed = raw.Trim();
+            var isDir = rawTrimmed.EndsWith('/') || rawTrimmed.EndsWith('\\');
+            var trimmed = rawTrimmed.Replace('\\', '/').Trim('/');
             if (trimmed.Length == 0 || trimmed == "*")
             {
                 return ["*"];
@@ -668,7 +659,7 @@ public sealed class SweScrumMasterBehavior : IBehaviorScript
                 return ["*"];
             }
 
-            normalized.Add(clean);
+            normalized.Add(isDir ? clean + "/" : clean);
         }
 
         return normalized.Count == 0
@@ -697,14 +688,16 @@ public sealed class SweScrumMasterBehavior : IBehaviorScript
 
     private static bool SinglePathOverlaps(string a, string b)
     {
-        if (a == "*" || b == "*")
+        var cleanA = a.TrimEnd('/');
+        var cleanB = b.TrimEnd('/');
+        if (cleanA == "*" || cleanB == "*")
         {
             return true;
         }
 
-        return a.Equals(b, StringComparison.OrdinalIgnoreCase)
-            || a.StartsWith(b + "/", StringComparison.OrdinalIgnoreCase)
-            || b.StartsWith(a + "/", StringComparison.OrdinalIgnoreCase);
+        return cleanA.Equals(cleanB, StringComparison.OrdinalIgnoreCase)
+            || cleanA.StartsWith(cleanB + "/", StringComparison.OrdinalIgnoreCase)
+            || cleanB.StartsWith(cleanA + "/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string[] NormalizeIssueIds(IEnumerable<string>? rawIds)

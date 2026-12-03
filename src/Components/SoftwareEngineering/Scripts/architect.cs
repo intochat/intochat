@@ -368,6 +368,8 @@ public sealed class SweArchitectBehavior : IBehaviorScript
                 $"{appPrefix}.ServiceDefaults/",
                 $"{appPrefix}.Api/",
                 $"{appPrefix}.slnx",
+                "NuGet.config",
+                "global.json",
             ],
             "frontend-web" =>
             [

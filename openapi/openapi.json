@@ -1060,6 +1060,30 @@
         }
       }
     },
+    "/brains/{brainId}/compute": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brainId}/compute/recent": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brainId}/confirmations/{planId}": {
       "post": {
         "tags": [

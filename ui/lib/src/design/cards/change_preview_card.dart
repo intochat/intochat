@@ -137,7 +137,7 @@ class ChangePreviewCard extends StatelessWidget {
               Text(
                 d.objectLabel.toUpperCase(),
                 style: UiType.textStyle(
-                  11,
+                  11.5,
                   weight: FontWeight.w700,
                   color: c.textMuted,
                 ),

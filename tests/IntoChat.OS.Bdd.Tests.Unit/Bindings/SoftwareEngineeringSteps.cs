@@ -1411,7 +1411,8 @@ internal sealed class FakeSweDevBoxNeuron(FakeSweDevBoxSharedState shared) : Neu
 
         if (string.Equals(executable, "dotnet", StringComparison.OrdinalIgnoreCase)
             && args.Length > 0
-            && string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase))
+            && (string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(args[0], "build", StringComparison.OrdinalIgnoreCase)))
         {
             return Task.FromResult(new DevBoxCommandResult(
                 shared.DotnetTestExitCode,

@@ -150,8 +150,60 @@ public static class InoModel
     public const string MigrationNote = "Earlier conversation is in the archive.";
     public const string MigrationId = "migration";
 
+    public static bool TryParseForeignConversationId(string? raw, out BrainId foreignBrain, out string conversationKey)
+    {
+        foreignBrain = default;
+        conversationKey = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        const string fullNeedle = "/conversation/conversations/";
+        var fullIdx = trimmed.IndexOf(fullNeedle, StringComparison.Ordinal);
+        if (fullIdx > 0)
+        {
+            var brainPart = trimmed[..fullIdx];
+            var shortId = trimmed[(fullIdx + fullNeedle.Length)..];
+            if (!string.Equals(brainPart, "ino", StringComparison.OrdinalIgnoreCase)
+                && BrainId.IsValid(brainPart)
+                && ConversationId.TryParse(shortId, out var parsedFull))
+            {
+                foreignBrain = new BrainId(brainPart);
+                conversationKey = IConversation.KeyOf(parsedFull);
+                return true;
+            }
+        }
+
+        const string shortNeedle = "/conversations/";
+        var shortIdx = trimmed.IndexOf(shortNeedle, StringComparison.Ordinal);
+        if (shortIdx > 0)
+        {
+            var brainPart = trimmed[..shortIdx];
+            var shortId = trimmed[(shortIdx + shortNeedle.Length)..];
+            if (!string.Equals(brainPart, "ino", StringComparison.OrdinalIgnoreCase)
+                && BrainId.IsValid(brainPart)
+                && ConversationId.TryParse(shortId, out var parsedShort))
+            {
+                foreignBrain = new BrainId(brainPart);
+                conversationKey = IConversation.KeyOf(parsedShort);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static string ConversationKeyOf(string conversationId)
-        => IConversation.KeyOf(ConversationId.Parse(ConversationIdOf(conversationId)));
+        => TryParseForeignConversationId(conversationId, out var fb, out var fk)
+            ? $"{fb.Value}/{fk}"
+            : IConversation.KeyOf(ConversationId.Parse(ConversationIdOf(conversationId)));
+
+    public static bool MatchesConversationViewId(string conversationId, ConversationId viewId)
+        => TryParseForeignConversationId(conversationId, out _, out var foreignKey)
+            ? string.Equals(viewId.Value, ConversationIdOf(foreignKey), StringComparison.Ordinal)
+            : string.Equals(viewId.Value, ConversationIdOf(conversationId), StringComparison.Ordinal);
 
     // Retained only for legacy import references and the tone observer.
     public static string AgentKeyOf(string conversationId) => $"ino/conversations/{conversationId}";

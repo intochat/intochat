@@ -201,7 +201,7 @@ class _FileChipState extends State<FileChip> {
                           style: UiType.textStyle(
                             12,
                             weight: FontWeight.w500,
-                            color: const Color(0xFFFBFAF7),
+                            color: c.isDark ? c.textStrong : c.onInk,
                           ),
                         ),
                       ),
@@ -377,7 +377,7 @@ class FileCard extends StatelessWidget {
                       child: Text(
                         'V${i + 1}',
                         style: UiType.textStyle(
-                          11,
+                          11.5,
                           weight: FontWeight.w700,
                           color: c.textBody,
                           tnum: true,
@@ -665,7 +665,7 @@ class _SaveToPickerState extends State<SaveToPicker> {
           Text(
             'Save it here?',
             style: UiType.displayStyle(
-              17,
+              15,
               weight: FontWeight.w700,
               color: c.textStrong,
             ),

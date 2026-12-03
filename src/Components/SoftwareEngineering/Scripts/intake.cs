@@ -3,12 +3,19 @@ public sealed class SweIntakeBehavior : IBehaviorScript
     public async Task RunAsync(IBrain brain, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(brain);
+        var processedEntries = new HashSet<string>(StringComparer.Ordinal);
 
         await foreach (var ev in brain.On<IntoChat.OS.Modules.Flutter.Conversations.ExperienceRequestRouted>(ct: ct))
         {
             var routed = ev.Signal;
             var target = routed.ExperienceId?.Trim().TrimStart('@').ToLowerInvariant();
             if (target is not ("software-engineering" or "into-chat/software-engineering" or "swe" or "swe-intake" or "architect"))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(routed.EntryId.Value)
+                && !processedEntries.Add($"{routed.Id.Value}:{routed.EntryId.Value}"))
             {
                 continue;
             }
@@ -290,6 +297,15 @@ public sealed class SweIntakeBehavior : IBehaviorScript
             return null;
         }
 
+        var quotedMatch = System.Text.RegularExpressions.Regex.Match(
+            goal,
+            @"""(?<path>(?:[A-Za-z]:\\|/(?:workspace|work|repos|src|tmp|var)/)[^""]+)""",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        if (quotedMatch.Success)
+        {
+            return quotedMatch.Groups["path"].Value.Trim();
+        }
+
         var winMatch = System.Text.RegularExpressions.Regex.Match(
             goal,
             @"(?<path>[A-Za-z]:\\[^\s,;""'`]+)",
@@ -301,7 +317,7 @@ public sealed class SweIntakeBehavior : IBehaviorScript
 
         var unixMatch = System.Text.RegularExpressions.Regex.Match(
             goal,
-            @"(?<path>/(?:workspace|work|repos|src)/[^\s,;""'`]+)",
+            @"(?<path>/(?:workspace|work|repos|src|tmp|var)/[^\s,;""'`]+)",
             System.Text.RegularExpressions.RegexOptions.CultureInvariant);
         if (unixMatch.Success)
         {
@@ -481,7 +497,10 @@ public sealed class SweIntakeBehavior : IBehaviorScript
             slug = "swe-feature";
         }
 
-        return (appTitle, slug, $"{slug}-mvp");
+        var milestoneSuffix = string.Equals(ResolveDevBoxId(goal), "cloud", StringComparison.OrdinalIgnoreCase)
+            ? "cloud-mvp"
+            : "mvp";
+        return (appTitle, slug, $"{slug}-{milestoneSuffix}");
     }
 
     private static List<StoryBlueprint> BuildStoryBlueprints(string goal, string appTitle)

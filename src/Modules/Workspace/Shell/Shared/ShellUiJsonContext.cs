@@ -1,12 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using DigitalBrain.Units;
+using IntoChat.OS.Modules.Flutter.Compute;
 using IntoChat.OS.Modules.Flutter.WebBrowser;
 using IntoChat.OS.Modules.Flutter.Workspace;
 
 namespace IntoChat.OS.Modules.Flutter;
 
 internal sealed record ConnectResponse(ViewRef? Root, string? ActivationApp);
+
+internal sealed record ComputeSummaryResponse(long BalanceMicros, long SpentMicros, ComputeRow[] Rows);
 
 internal sealed record ActDeliveredResponse(bool Delivered);
 
@@ -43,6 +46,8 @@ internal sealed record TargetedViewportResponse(
 [JsonSerializable(typeof(TargetedViewportResponse))]
 [JsonSerializable(typeof(AppUiEndpoints.ActRequest))]
 [JsonSerializable(typeof(DesktopShellProjection))]
+[JsonSerializable(typeof(ComputeSummaryResponse))]
+[JsonSerializable(typeof(ComputeRow[]))]
 [JsonSerializable(typeof(PublishedView))]
 [JsonSerializable(typeof(DigitalBrain.UI.View))]
 [JsonSerializable(typeof(WebBrowserView))]

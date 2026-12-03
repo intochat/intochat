@@ -147,7 +147,7 @@ class ViewHost extends StatefulWidget {
 class _ViewHostState extends State<ViewHost> {
   UiNodePayload? _payload;
   Object? _error;
-  Timer? _timer, _resubscribe;
+  Timer? _timer, _resubscribe, _childReloadDelay;
   StreamSubscription<void>? _watch;
   String _watchedKind = '', _watchedName = '';
   int _watchGeneration = 0;
@@ -282,7 +282,7 @@ class _ViewHostState extends State<ViewHost> {
     final screenKey = IntoChatOSUiClient.screenNeuronKey(
       '',
       targetName,
-      alias: payload.alias,
+      alias: widget.kind == 'child' ? null : payload.alias,
     );
     if (screenKey == null) return;
     if (_watchedKind == 'screen' && _watchedName == screenKey) return;
@@ -296,12 +296,25 @@ class _ViewHostState extends State<ViewHost> {
   ) {
     _resubscribe?.cancel();
     _resubscribe = null;
+    _childReloadDelay?.cancel();
+    _childReloadDelay = null;
     _watch?.cancel();
     _watchedKind = kind;
     _watchedName = name;
     final subGeneration = ++_watchGeneration;
     _watch = watch(kind, name).listen(
-      (_) => _reload(),
+      (_) {
+        if (widget.kind == 'child' && _overrides?.watch == null) {
+          _reload();
+          _childReloadDelay?.cancel();
+          _childReloadDelay = Timer(const Duration(milliseconds: 60), () {
+            _childReloadDelay = null;
+            if (mounted) _reload();
+          });
+        } else {
+          _reload();
+        }
+      },
       onError: (Object _) => _reopen(watch, subGeneration),
       onDone: () => _reopen(watch, subGeneration),
     );
@@ -758,6 +771,7 @@ class _ViewHostState extends State<ViewHost> {
     _unmountChild(widget);
     _timer?.cancel();
     _resubscribe?.cancel();
+    _childReloadDelay?.cancel();
     _watchGeneration++;
     _watch?.cancel();
     _events.removeListener(_reload);

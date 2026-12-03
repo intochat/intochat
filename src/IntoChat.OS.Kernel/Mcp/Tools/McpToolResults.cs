@@ -11,28 +11,18 @@ internal static class McpToolResults
         => new() { Content = [new TextContentBlock { Text = text }] };
 
     internal static bool Mapped(Exception error)
-    {
-        for (var cause = error; cause is not null; cause = cause.InnerException)
-        {
-            if (cause is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException or TypeLoadException or UnauthorizedAccessException)
-            {
-                return true;
-            }
-
-            if (cause.GetType().FullName?.StartsWith("Orleans.", StringComparison.Ordinal) == true)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+        => error is not OperationCanceledException;
 
     internal static CallToolResult Failure(Exception error)
     {
         var cause = error;
         for (var candidate = error; candidate is not null; candidate = candidate.InnerException)
         {
+            if (candidate is System.Reflection.TargetInvocationException && candidate.InnerException is not null)
+            {
+                continue;
+            }
+
             if (candidate is ArgumentException or InvalidOperationException or KeyNotFoundException or JsonException or UnauthorizedAccessException)
             {
                 cause = candidate;

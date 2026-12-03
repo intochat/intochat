@@ -47,6 +47,19 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         continue;
     }
 
+    if (trimmed.StartsWith("/experience ", StringComparison.OrdinalIgnoreCase))
+    {
+        var rest = trimmed["/experience ".Length..].Trim();
+        var sp = rest.IndexOf(' ', StringComparison.Ordinal);
+        var expId = sp > 0 ? rest[..sp].Trim() : rest;
+        var expBody = sp > 0 ? rest[(sp + 1)..].Trim() : rest;
+        if (expId.Length > 0)
+        {
+            await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, expId, expBody), ct);
+            continue;
+        }
+    }
+
     var memoryLines = recalled.Length == 0
         ? string.Empty
         : "Recalled context:\n" + string.Join('\n', recalled.Select(static h => $"- [{h.Kind}] {h.Text}"));

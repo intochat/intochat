@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection.PortableExecutable;
 using System.Security;
 using System.Text;
 using System.Text.Json;
@@ -64,6 +65,7 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
         bool ImplicitUsings,
         bool NullableEnable,
         bool IsExecutable,
+        bool HasAspNetFrameworkReference,
         string[] ProjectReferencePaths,
         string[] SourceFiles);
 
@@ -131,7 +133,7 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
 
                 if (spec.ImplicitUsings)
                 {
-                    var isWeb = spec.Sdk.Contains("Web", StringComparison.OrdinalIgnoreCase);
+                    var isWeb = spec.Sdk.Contains("Web", StringComparison.OrdinalIgnoreCase) || spec.HasAspNetFrameworkReference;
                     var globalUsingsText = BuildImplicitUsingsSource(isWeb);
                     var syntheticPath = Path.Combine(spec.Directory, "obj", "__DevBoxImplicitUsings.g.cs");
                     project = project.AddDocument("__DevBoxImplicitUsings.g.cs", globalUsingsText, filePath: syntheticPath).Project;
@@ -339,6 +341,7 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
         var implicitUsings = true;
         var nullableEnable = true;
         var isExe = false;
+        var hasAspNetRef = false;
         var projRefs = new List<string>();
         var compileRemoves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -368,10 +371,16 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
                 nullableEnable = false;
             }
 
+            var isTestProj = root?.Descendants("IsTestProject").Any(static e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase)) == true
+                || root?.Descendants("IsTestingPlatformApplication").Any(static e => string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase)) == true;
+
             var outputType = root?.Descendants("OutputType").LastOrDefault()?.Value.Trim();
-            isExe = string.Equals(outputType, "Exe", StringComparison.OrdinalIgnoreCase)
+            isExe = !isTestProj && (string.Equals(outputType, "Exe", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(outputType, "WinExe", StringComparison.OrdinalIgnoreCase)
-                || sdk.Contains("Web", StringComparison.OrdinalIgnoreCase);
+                || sdk.Contains("Web", StringComparison.OrdinalIgnoreCase));
+
+            hasAspNetRef = root?.Descendants("FrameworkReference")
+                .Any(static f => string.Equals(f.Attribute("Include")?.Value, "Microsoft.AspNetCore.App", StringComparison.OrdinalIgnoreCase)) == true;
 
             foreach (var pr in root?.Descendants("ProjectReference") ?? [])
             {
@@ -422,6 +431,7 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
             ImplicitUsings: implicitUsings,
             NullableEnable: nullableEnable,
             IsExecutable: isExe,
+            HasAspNetFrameworkReference: hasAspNetRef,
             ProjectReferencePaths: [.. projRefs.Distinct(StringComparer.OrdinalIgnoreCase)],
             SourceFiles: sources);
     }
@@ -429,6 +439,7 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
     private List<MetadataReference> ResolveMetadataReferences(string normalizedRoot, ProjectSpec spec)
     {
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenFileNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var refs = new List<MetadataReference>();
 
         void AddFile(string dllPath)
@@ -438,20 +449,28 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
                 return;
             }
 
+            var fileName = Path.GetFileName(dllPath);
+            if (!seenFileNames.Add(fileName) || !HasManagedMetadata(dllPath))
+            {
+                return;
+            }
+
             var meta = _metadataCache.GetOrAdd(dllPath, static p => MetadataReference.CreateFromFile(p));
             refs.Add(meta);
         }
 
-        // 1) Base .NET runtime assemblies
-        foreach (var path in GetTrustedPlatformAssemblyPaths())
+        // 1) Base .NET targeting pack (or trusted platform fallback) matching the project's TargetFramework
+        var netCorePackRefs = DiscoverTargetingPackPaths("Microsoft.NETCore.App.Ref", spec.TargetFramework);
+        foreach (var path in netCorePackRefs.Length > 0 ? netCorePackRefs : GetTrustedPlatformAssemblyPaths())
         {
             AddFile(path);
         }
 
-        // 2) ASP.NET Core shared framework if Web SDK
-        if (spec.Sdk.Contains("Web", StringComparison.OrdinalIgnoreCase))
+        // 2) ASP.NET Core targeting pack (or shared framework fallback) if Web SDK or FrameworkReference=Microsoft.AspNetCore.App
+        if (spec.Sdk.Contains("Web", StringComparison.OrdinalIgnoreCase) || spec.HasAspNetFrameworkReference)
         {
-            foreach (var aspPath in DiscoverAspNetCoreSharedFrameworkPaths())
+            var aspNetPackRefs = DiscoverTargetingPackPaths("Microsoft.AspNetCore.App.Ref", spec.TargetFramework);
+            foreach (var aspPath in aspNetPackRefs.Length > 0 ? aspNetPackRefs : DiscoverAspNetCoreSharedFrameworkPaths())
             {
                 AddFile(aspPath);
             }
@@ -631,6 +650,58 @@ internal sealed class DevBoxRoslynWorkspaceLoader(ILogger<DevBoxRoslynWorkspaceL
                 yield return path;
             }
         }
+    }
+
+    private static bool HasManagedMetadata(string dllPath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(dllPath);
+            using var pe = new PEReader(stream);
+            return pe.HasMetadata;
+        }
+        catch (Exception ex) when (ex is IOException or BadImageFormatException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static string[] DiscoverTargetingPackPaths(string packName, string targetFramework)
+    {
+        var coreLoc = typeof(object).Assembly.Location;
+        var coreDir = Path.GetDirectoryName(coreLoc);
+        var sharedRoot = string.IsNullOrEmpty(coreDir) ? null : Path.GetDirectoryName(Path.GetDirectoryName(coreDir));
+        var dotnetRoot = string.IsNullOrEmpty(sharedRoot) ? null : Path.GetDirectoryName(sharedRoot);
+        if (string.IsNullOrEmpty(dotnetRoot))
+        {
+            return [];
+        }
+
+        var packRoot = Path.Combine(dotnetRoot, "packs", packName);
+        if (!Directory.Exists(packRoot))
+        {
+            return [];
+        }
+
+        var tfm = string.IsNullOrWhiteSpace(targetFramework) ? "net11.0" : targetFramework.Trim();
+        var majorPrefix = tfm.StartsWith("net", StringComparison.OrdinalIgnoreCase) && tfm.Contains('.', StringComparison.Ordinal)
+            ? tfm[3..tfm.IndexOf('.', StringComparison.Ordinal)] + "."
+            : string.Empty;
+
+        var candidates = Directory.EnumerateDirectories(packRoot)
+            .Select(dir => (Dir: dir, Version: Path.GetFileName(dir), RefDir: Path.Combine(dir, "ref", tfm)))
+            .Where(static x => Directory.Exists(x.RefDir))
+            .OrderByDescending(x => majorPrefix.Length > 0 && x.Version.StartsWith(majorPrefix, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(static x => !x.Version.Contains('-', StringComparison.Ordinal))
+            .ThenByDescending(static x => x.Version, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (candidates.Length == 0)
+        {
+            return [];
+        }
+
+        return Directory.GetFiles(candidates[0].RefDir, "*.dll");
     }
 
     private static IEnumerable<string> DiscoverAspNetCoreSharedFrameworkPaths()

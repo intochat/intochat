@@ -300,7 +300,7 @@ class DecisionGateCard extends StatelessWidget {
                   Text(
                     d.kind.label.toUpperCase(),
                     style: UiType.textStyle(
-                      11,
+                      11.5,
                       weight: FontWeight.w700,
                       color: c.textMuted,
                     ).copyWith(letterSpacing: 0.6),
@@ -315,7 +315,7 @@ class DecisionGateCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: UiType.textStyle(
-                  16,
+                  15,
                   weight: FontWeight.w600,
                   color: c.textStrong,
                   height: 1.4,

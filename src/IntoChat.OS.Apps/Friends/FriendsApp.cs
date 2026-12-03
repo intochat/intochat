@@ -94,8 +94,18 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
     {
         AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
+        if (Context.ClassOf(FriendsDefaults.TypeName) is not null)
+        {
+            await Follow<IFriends, FriendAdded>(FriendsDefaults.KeyPart);
+            await Follow<IFriends, FriendRemoved>(FriendsDefaults.KeyPart);
+            await Follow<IFriends, FriendRequestReceived>(FriendsDefaults.KeyPart);
+        }
         await RefreshCoreAsync(State);
     }
+
+    [On] public Task OnFriendAdded(FriendAdded _) => RefreshCoreAsync(State);
+    [On] public Task OnFriendRemoved(FriendRemoved _) => RefreshCoreAsync(State);
+    [On] public Task OnFriendRequestReceived(FriendRequestReceived _) => RefreshCoreAsync(State);
 
     protected override Node Render(FriendsAppState state) => FriendsViewRenderer.Render(state);
 
@@ -366,8 +376,7 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
             return;
         }
 
-        var friend = (State.Friends ?? []).FirstOrDefault(f =>
-            string.Equals(f.Account.Value, request.Account.Trim(), StringComparison.OrdinalIgnoreCase));
+        var friend = await ResolveFriendAsync(request.Account.Trim());
         if (friend is null)
         {
             await Show(State with { Error = $"Friend '{request.Account}' was not found." });
@@ -441,8 +450,7 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
             return;
         }
 
-        var friend = (State.Friends ?? []).FirstOrDefault(f =>
-            string.Equals(f.Account.Value, account, StringComparison.OrdinalIgnoreCase));
+        var friend = await ResolveFriendAsync(account);
         if (friend is null)
         {
             await Show(State with { Error = $"Friend '{account}' was not found." });
@@ -496,6 +504,38 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
             Log.LogSwallowed(error, "FriendsApp operation failed.");
             await Show(State with { Error = error.Message });
         }
+    }
+
+    private async Task<Friend?> ResolveFriendAsync(string accountOrName)
+    {
+        static Friend? Match(Friend[] list, string query)
+        {
+            var clean = query.Trim().TrimStart('@');
+            return list.FirstOrDefault(f =>
+                string.Equals(f.Account.Value, clean, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(f.Name, clean, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(f.Brain.Value, clean, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (Match(State.Friends ?? [], accountOrName) is { } cached)
+        {
+            return cached;
+        }
+
+        if (FriendsDirectory is { } dir)
+        {
+            try
+            {
+                var fresh = await dir.List();
+                return Match(fresh, accountOrName);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                Log.LogDebug(error, "Optional IFriends.List refresh skipped.");
+            }
+        }
+
+        return null;
     }
 
     private async Task<(string EntryId, NeuronId? ThreadId)> EnsureDirectMessageAsync(Friend friend)

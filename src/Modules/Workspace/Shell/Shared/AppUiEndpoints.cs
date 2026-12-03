@@ -59,8 +59,48 @@ internal static class AppUiEndpoints
             => ReadNode(kind, name, brain, BrainScope.CurrentId(), ct, logger, hosted.FirstOrDefault(), HttpCaller.Current(http), resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
         apps.MapGet("/{name}/children/{**path}", (HttpContext http, string name, string path, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => ReadChild(name, path, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
-        BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard).MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
+        var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
+        brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
+            => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapGet("/compute/recent", (HttpContext http)
+            => ReadComputeRecent(BrainScope.CurrentId(), HttpCaller.Current(http)));
+        brainRoutes.MapPost("/act", (HttpContext http, ActRequest input, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
             => Act(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http), hosted.FirstOrDefault(), logger, resolvers.FirstOrDefault(), hostedNeurons.FirstOrDefault(), edges.FirstOrDefault()));
+    }
+
+    internal static async Task<IResult> ReadComputeSummary(
+        INeuronProxies brain,
+        string scope,
+        CancellationToken ct,
+        DigitalBrain.Access.Caller? caller)
+    {
+        if (caller?.For?.Principal is not { Length: > 0 })
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person reads compute usage.");
+        }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
+        {
+            throw new UnauthorizedAccessException("The compute summary belongs to another brain.");
+        }
+        var computeId = new NeuronId(new BrainId(scope), "ui.compute", "compute");
+        var state = await brain.Get<IntoChat.OS.Modules.Flutter.Compute.ICompute>(computeId).Read().WaitAsync(ct);
+        var balance = Math.Max(0L, state.MonthlyBudgetMicros - state.SpentMicros);
+        return OkJson(
+            new ComputeSummaryResponse(balance, state.SpentMicros, state.Rows ?? []),
+            ShellUiJsonContext.Default.ComputeSummaryResponse);
+    }
+
+    internal static IResult ReadComputeRecent(string scope, DigitalBrain.Access.Caller? caller)
+    {
+        if (caller?.For?.Principal is not { Length: > 0 })
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person reads compute usage.");
+        }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
+        {
+            throw new UnauthorizedAccessException("The compute log belongs to another brain.");
+        }
+        return OkJson(Array.Empty<IntoChat.OS.Modules.Flutter.Compute.ComputeRow>(), ShellUiJsonContext.Default.ComputeRowArray);
     }
 
     internal static async Task<IResult> ReadDesktopProjection(

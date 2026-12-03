@@ -108,6 +108,14 @@ public sealed class InoDefaultBehaviorsNeuron : Neuron
             return;
         }
 
+        if (await ShouldRouteToSoftwareEngineeringAsync(trimmed).ConfigureAwait(true))
+        {
+            await Brain.Publish(
+                new ExperienceRequestRouted(posted.Id, posted.EntryId, "software-engineering", posted.Text),
+                ct).ConfigureAwait(true);
+            return;
+        }
+
         if (!HasLlm())
         {
             return;
@@ -149,6 +157,40 @@ public sealed class InoDefaultBehaviorsNeuron : Neuron
     private bool HasMemory() => Context.ClassOf("ai.memory") is not null;
 
     private bool HasLlm() => Context.ClassOf("ai.llm") is not null;
+
+    private async Task<bool> ShouldRouteToSoftwareEngineeringAsync(string trimmed)
+    {
+        if (string.IsNullOrWhiteSpace(trimmed) || Context.ClassOf("apps.experiences") is null)
+        {
+            return false;
+        }
+
+        var isEngineeringIntent = trimmed.Contains("git repository", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains(".NET Aspire", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains(".AppHost", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains(".ServiceDefaults", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains(".csproj", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("Reqnroll", StringComparison.OrdinalIgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"\b[A-Za-z]:\\[^\s,;""'`]+", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        if (!isEngineeringIntent)
+        {
+            return false;
+        }
+
+        try
+        {
+            var installed = await Brain.Get<IntoChat.OS.Modules.Apps.IExperienceStore>(
+                IntoChat.OS.Modules.Apps.IExperienceStore.DefaultKey).ListInstalled().ConfigureAwait(true);
+            return installed.Any(static e =>
+                string.Equals(e.ExperienceId, "into-chat/software-engineering", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            OsConsoleLog.For<InoDefaultBehaviorsNeuron>().LogSwallowed(error, "experience store check skipped");
+            return false;
+        }
+    }
 
     private async Task<MemoryRecallHit[]> RecallSafeAsync(string query)
     {

@@ -20,6 +20,7 @@ namespace IntoChat.OS.Modules.Apps;
 // Get, which installs through AppInstaller and answers a refusal as a message instead of throwing.
 // A plain neuron (06-08); the apps it reads and installs are reached through the silo's INeuronProxies and AppInstaller.
 [DigitalBrain.Neurons.Neuron("apps.store")]
+[OwnerSurface]
 internal sealed class AppStoreNeuron(
     MarketplaceView marketplace,
     AppInstaller installer,

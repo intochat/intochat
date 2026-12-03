@@ -23,6 +23,12 @@ internal sealed class DevBoxAspireLocalSupervisor(
     private const int MaxStoredLogs = 1000;
 
     private readonly ConcurrentDictionary<string, LocalSession> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, RetainedTelemetrySnapshot> _retained = new(StringComparer.OrdinalIgnoreCase);
+
+    private sealed record RetainedTelemetrySnapshot(
+        DevBoxAspireResource[] Resources,
+        DevBoxAspireSpan[] Spans,
+        DevBoxAspireLogLine[] Logs);
 
     public async Task<DevBoxAspireStatus> StartAsync(
         string sessionKey,
@@ -55,11 +61,13 @@ internal sealed class DevBoxAspireLocalSupervisor(
 
         var env = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["INTOCHAT_OTLP_HTTP_ENDPOINT"] = otlp.Endpoint,
             ["OTEL_EXPORTER_OTLP_ENDPOINT"] = otlp.Endpoint,
             ["OTEL_EXPORTER_OTLP_PROTOCOL"] = "http/json",
             ["DOTNET_DASHBOARD_OTLP_ENDPOINT_URL"] = otlp.Endpoint,
             ["DOTNET_DASHBOARD_OTLP_HTTP_ENDPOINT_URL"] = otlp.Endpoint,
             ["ASPIRE_ALLOW_UNSECURED_TRANSPORT"] = "true",
+            ["ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS"] = "true",
             ["DOTNET_ENVIRONMENT"] = "Development",
         };
 
@@ -89,6 +97,17 @@ internal sealed class DevBoxAspireLocalSupervisor(
     {
         if (_sessions.TryRemove(sessionKey, out var session))
         {
+            var retainedSnapshot = new RetainedTelemetrySnapshot(
+                session.SnapshotResources(),
+                session.SnapshotSpans(MaxStoredSpans, errorsOnly: false),
+                session.SnapshotLogs(resource: null, MaxStoredLogs));
+            _retained[sessionKey] = retainedSnapshot;
+            var baseKey = BaseSessionKey(sessionKey);
+            if (!string.Equals(baseKey, sessionKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _retained[baseKey] = retainedSnapshot;
+            }
+
             await session.DisposeAsync().ConfigureAwait(false);
             return session.SnapshotStatus();
         }
@@ -105,13 +124,55 @@ internal sealed class DevBoxAspireLocalSupervisor(
     }
 
     public DevBoxAspireResource[] GetResources(string sessionKey)
-        => _sessions.TryGetValue(sessionKey, out var session) ? session.SnapshotResources() : [];
+    {
+        if (_sessions.TryGetValue(sessionKey, out var session))
+        {
+            return session.SnapshotResources();
+        }
+
+        return LookupRetained(sessionKey)?.Resources ?? [];
+    }
 
     public DevBoxAspireSpan[] GetTraces(string sessionKey, int limit, bool errorsOnly)
-        => _sessions.TryGetValue(sessionKey, out var session) ? session.SnapshotSpans(limit, errorsOnly) : [];
+    {
+        if (_sessions.TryGetValue(sessionKey, out var session))
+        {
+            return session.SnapshotSpans(limit, errorsOnly);
+        }
+
+        var clamped = Math.Clamp(limit, 1, MaxStoredSpans);
+        return [.. (LookupRetained(sessionKey)?.Spans ?? []).Where(s => !errorsOnly || s.IsError).TakeLast(clamped)];
+    }
 
     public DevBoxAspireLogLine[] GetLogs(string sessionKey, string? resource, int tail)
-        => _sessions.TryGetValue(sessionKey, out var session) ? session.SnapshotLogs(resource, tail) : [];
+    {
+        if (_sessions.TryGetValue(sessionKey, out var session))
+        {
+            return session.SnapshotLogs(resource, tail);
+        }
+
+        var clamped = Math.Clamp(tail, 1, MaxStoredLogs);
+        return [.. (LookupRetained(sessionKey)?.Logs ?? [])
+            .Where(l => string.IsNullOrWhiteSpace(resource) || string.Equals(l.Resource, resource, StringComparison.OrdinalIgnoreCase))
+            .TakeLast(clamped)];
+    }
+
+    private RetainedTelemetrySnapshot? LookupRetained(string sessionKey)
+    {
+        if (_retained.TryGetValue(sessionKey, out var exact))
+        {
+            return exact;
+        }
+
+        var baseKey = BaseSessionKey(sessionKey);
+        return _retained.TryGetValue(baseKey, out var byBase) ? byBase : null;
+    }
+
+    private static string BaseSessionKey(string sessionKey)
+    {
+        var colon = sessionKey.IndexOf(':');
+        return colon > 0 ? sessionKey[..colon] : sessionKey;
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -143,9 +204,16 @@ internal sealed class DevBoxAspireLocalSupervisor(
         }
 
         var candidate = Directory.EnumerateFiles(normalizedRoot, "*AppHost*.csproj", SearchOption.AllDirectories)
-            .Where(static p => !p.Contains($"{Path.DirectorySeparatorChar}.worktrees{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                && !p.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                && !p.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .Where(p =>
+            {
+                var rel = Path.GetRelativePath(normalizedRoot, p).Replace('\\', '/');
+                return !rel.StartsWith(".worktrees/", StringComparison.OrdinalIgnoreCase)
+                    && !rel.Contains("/.worktrees/", StringComparison.OrdinalIgnoreCase)
+                    && !rel.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+                    && !rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase)
+                    && !rel.StartsWith("obj/", StringComparison.OrdinalIgnoreCase)
+                    && !rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
+            })
             .OrderBy(static p => p.Length)
             .FirstOrDefault();
 
@@ -238,7 +306,76 @@ internal sealed class DevBoxAspireLocalSupervisor(
         public DevBoxAspireResource[] SnapshotResources()
         {
             var state = _running ? "Running" : (_lastError is null ? "Stopped" : "Failed");
-            return [new DevBoxAspireResource("apphost", "project", state, [])];
+            var list = new List<DevBoxAspireResource>
+            {
+                new("apphost", "project", state, []),
+            };
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "apphost" };
+
+            foreach (var declared in DiscoverDeclaredProjectNames(appHostPath))
+            {
+                if (seen.Add(declared))
+                {
+                    list.Add(new DevBoxAspireResource(declared, "project", state, []));
+                }
+            }
+
+            foreach (var span in otlp.SnapshotSpans(MaxStoredSpans, errorsOnly: false))
+            {
+                if (!string.IsNullOrWhiteSpace(span.ServiceName)
+                    && !string.Equals(span.ServiceName, "unknown", StringComparison.OrdinalIgnoreCase)
+                    && seen.Add(span.ServiceName))
+                {
+                    list.Add(new DevBoxAspireResource(span.ServiceName, "project", state, []));
+                }
+            }
+
+            return [.. list];
+        }
+
+        private static IEnumerable<string> DiscoverDeclaredProjectNames(string appHostCsprojPath)
+        {
+            var names = new List<string>();
+            try
+            {
+                var dir = Path.GetDirectoryName(appHostCsprojPath);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                {
+                    return names;
+                }
+
+                foreach (var csFile in Directory.EnumerateFiles(dir, "*.cs", SearchOption.TopDirectoryOnly))
+                {
+                    var text = File.ReadAllText(csFile);
+                    foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
+                        text,
+                        @"\bAdd(?:Dotnet)?Project(?:<[^>]+>)?\s*\(\s*""(?<name>[A-Za-z0-9._-]+)""\s*(?:,\s*""(?<rel>[^""]+)"")?",
+                        System.Text.RegularExpressions.RegexOptions.CultureInvariant))
+                    {
+                        var name = match.Groups["name"].Value.Trim();
+                        var rel = match.Groups["rel"].Success ? match.Groups["rel"].Value.Trim() : null;
+                        if (!string.IsNullOrEmpty(rel))
+                        {
+                            var candidate = Path.GetFullPath(Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar)));
+                            if (!File.Exists(candidate))
+                            {
+                                continue;
+                            }
+                        }
+
+                        if (name.Length > 0)
+                        {
+                            names.Add(name);
+                        }
+                    }
+                }
+            }
+            catch (IOException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(ex.Message);
+            }
+
+            return names;
         }
 
         public DevBoxAspireSpan[] SnapshotSpans(int limit, bool errorsOnly)
@@ -299,6 +436,11 @@ internal sealed class DevBoxAspireLocalSupervisor(
             var app = builder.Build();
             app.MapPost("/v1/traces", async (HttpRequest req, CancellationToken reqCt) =>
             {
+                if (req.ContentType?.Contains("protobuf", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    return Results.Ok();
+                }
+
                 try
                 {
                     using var doc = await JsonDocument.ParseAsync(req.Body, cancellationToken: reqCt).ConfigureAwait(false);
@@ -308,12 +450,17 @@ internal sealed class DevBoxAspireLocalSupervisor(
                 catch (JsonException ex)
                 {
                     logger.LogDebug(ex, "Ignored malformed OTLP trace payload.");
-                    return Results.BadRequest();
+                    return Results.Ok();
                 }
             });
 
             app.MapPost("/v1/logs", async (HttpRequest req, CancellationToken reqCt) =>
             {
+                if (req.ContentType?.Contains("protobuf", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    return Results.Ok();
+                }
+
                 try
                 {
                     using var doc = await JsonDocument.ParseAsync(req.Body, cancellationToken: reqCt).ConfigureAwait(false);
@@ -323,7 +470,7 @@ internal sealed class DevBoxAspireLocalSupervisor(
                 catch (JsonException ex)
                 {
                     logger.LogDebug(ex, "Ignored malformed OTLP log payload.");
-                    return Results.BadRequest();
+                    return Results.Ok();
                 }
             });
 

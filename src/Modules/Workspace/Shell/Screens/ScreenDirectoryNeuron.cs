@@ -22,6 +22,7 @@ namespace IntoChat.OS.Modules.Flutter.Screens;
 /// Unified screen gateway neuron for listing, reading and acting on UI across built-in apps and runtime units.
 /// </summary>
 [Neuron(IScreenDirectory.TypeName, State = "screens")]
+[DigitalBrain.Access.OwnerSurface]
 internal sealed partial class ScreenDirectoryNeuron(
     INeuronProxies? proxies = null,
     ILogger<ScreenDirectoryNeuron>? logger = null,
@@ -42,7 +43,8 @@ internal sealed partial class ScreenDirectoryNeuron(
 
     private string BrainId => _brainOverride ?? Id.Brain.Value;
 
-    private T ResolveNeuron<T>(NeuronId id) where T : class => proxies?.Get<T>(id) ?? Get<T>(id);
+    private bool UseDirectContextGet => _brainOverride is null && (proxies is null || proxies.GetType().Name.Contains("Orleans", StringComparison.Ordinal));
+    private T ResolveNeuron<T>(NeuronId id) where T : class => UseDirectContextGet ? Get<T>(id) : (proxies?.Get<T>(id) ?? Get<T>(id));
     private T ResolveNeuron<T>(string key) where T : class => ResolveNeuron<T>(PlainNeuronContracts.IdOf(typeof(T), key));
 
     [DigitalBrain.Contracts.ReadOnlyCall]

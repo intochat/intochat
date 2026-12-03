@@ -132,9 +132,7 @@ internal sealed class MarketplaceNeuron(
         }
 
         if (Context.Caller is { Actor: Actor.Person person }
-            && !string.IsNullOrWhiteSpace(person.Account)
-            && !string.Equals(person.Account, bundle.Manifest.Publisher, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(Context.Caller.Brain.Value, bundle.Manifest.Publisher, StringComparison.OrdinalIgnoreCase))
+            && !OwnsPublisher(person, Context.Caller.Brain.Value, bundle.Manifest.Publisher))
         {
             throw new UnauthorizedAccessException($"Caller '{person.Account}' may not publish Experiences under publisher '{bundle.Manifest.Publisher}'.");
         }
@@ -164,9 +162,7 @@ internal sealed class MarketplaceNeuron(
         }
 
         if (Context.Caller is { Actor: Actor.Person person }
-            && !string.IsNullOrWhiteSpace(person.Account)
-            && !string.Equals(person.Account, target.Manifest.Publisher, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(Context.Caller.Brain.Value, target.Manifest.Publisher, StringComparison.OrdinalIgnoreCase))
+            && !OwnsPublisher(person, Context.Caller.Brain.Value, target.Manifest.Publisher))
         {
             throw new UnauthorizedAccessException($"Caller '{person.Account}' may not remove Experiences owned by '{target.Manifest.Publisher}'.");
         }
@@ -175,6 +171,26 @@ internal sealed class MarketplaceNeuron(
             .Where(item => !string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         await Save(State with { Experiences = nextExperiences }, new MarketplaceChanged((State.Listings ?? []).Length + nextExperiences.Length));
+    }
+
+    private bool OwnsPublisher(Actor.Person person, string callerBrainId, string publisher)
+    {
+        if (string.IsNullOrWhiteSpace(person.Account))
+        {
+            return true;
+        }
+
+        var normalized = publisher.Trim().TrimStart('@');
+        if (string.Equals(person.Account, normalized, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(person.Principal, normalized, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(callerBrainId, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return (State.PublicProfiles ?? []).Any(p =>
+            string.Equals(p.Handle, normalized, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(p.BrainId, callerBrainId, StringComparison.Ordinal));
     }
 
     public Task<PublicProfileMetadata?> ReadPublicProfile(string handle)

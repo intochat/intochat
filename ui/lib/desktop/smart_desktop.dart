@@ -308,6 +308,23 @@ class SmartDesktopState extends State<SmartDesktop> {
     widget.onLaunchApp?.call(appId);
   }
 
+  void _toggleThemeBrightness(BuildContext context, UiColors c) {
+    if (widget.onToggleDark != null) {
+      widget.onToggleDark!();
+      return;
+    }
+    final controller = UiThemeSeedsController.maybeOf(context);
+    if (controller != null) {
+      final nextBrightness = c.isDark ? Brightness.light : Brightness.dark;
+      controller.setSeeds(
+        UiThemeSeeds.forPreset(
+          controller.seeds.preset,
+          brightness: nextBrightness,
+        ),
+      );
+    }
+  }
+
   void _toast(String msg) {
     if (widget.onToast != null) {
       widget.onToast!(msg);
@@ -398,6 +415,17 @@ class SmartDesktopState extends State<SmartDesktop> {
                               ? LucideIcons.layoutDashboard
                               : LucideIcons.brainCircuit,
                           onPressed: () => setBrainMode(!_brainMode),
+                        ),
+                        const SizedBox(width: 8),
+                        UiMixButton.preset(
+                          key: const ValueKey('whiteboard-theme-toggle-btn'),
+                          label: c.isDark ? 'Dark' : 'Light',
+                          compact: true,
+                          style: UiMixButtonStyle.secondary,
+                          iconData: c.isDark
+                              ? LucideIcons.moon
+                              : LucideIcons.sun,
+                          onPressed: () => _toggleThemeBrightness(context, c),
                         ),
                         const SizedBox(width: 8),
                         if (widget.onOpenAllApps != null) ...[
@@ -738,7 +766,7 @@ class SmartDesktopState extends State<SmartDesktop> {
             ),
             const SizedBox(width: 8),
             GestureDetector(
-              onTap: widget.onToggleDark,
+              onTap: () => _toggleThemeBrightness(context, c),
               child: MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: TagPill(

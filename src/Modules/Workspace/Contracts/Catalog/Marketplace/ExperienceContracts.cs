@@ -275,6 +275,10 @@ public sealed record PublicProfileMetadata(
 /// <summary>DI registration for a first-party shipped <see cref="ExperienceBundle"/> seeded into the Marketplace.</summary>
 public sealed record ShippedExperienceRegistration(ExperienceBundle Bundle);
 
+/// <summary>Published by <see cref="IExperienceStore"/> whenever Experiences are installed or uninstalled in a brain.</summary>
+[DigitalBrain.Signal("apps.experiences-changed")]
+public sealed record ExperiencesChanged(int InstalledCount) : DigitalBrain.Signal;
+
 /// <summary>Per-brain durable store for installed <see cref="ExperienceBundle"/> entries.</summary>
 [NeuronAlias("apps.experiences"), DefaultNeuronType("apps.experiences"), DefaultNeuronKey(DefaultKey)]
 public interface IExperienceStore
@@ -309,6 +313,7 @@ public interface IExperienceStore
 [JsonSerializable(typeof(ExperienceInstallOutcome))]
 [JsonSerializable(typeof(InstalledExperienceRecord))]
 [JsonSerializable(typeof(InstalledExperienceRecord[]))]
+[JsonSerializable(typeof(ExperiencesChanged))]
 [JsonSerializable(typeof(PublicProfileMetadata))]
 [JsonSerializable(typeof(PublicProfileMetadata[]))]
 public sealed partial class MarketplaceContractsJson : JsonSerializerContext;

@@ -180,7 +180,41 @@ internal sealed class DevBoxWorkspaceEngine(
         }
 
         await EnsureGitAuthorAsync(repoRoot, ct).ConfigureAwait(false);
-        return new DevBoxAgentResponse(Ok: true, WorkspaceRoot: repoRoot, ActiveBranch: branch);
+        EnsureGitBuildExcludes(repoRoot);
+        var headCheck = await RunGitAsync(repoRoot, ["rev-parse", "--verify", "HEAD"], ct: ct).ConfigureAwait(false);
+        if (headCheck.ExitCode != 0)
+        {
+            _ = await RunGitAsync(repoRoot, ["commit", "--allow-empty", "-m", "chore: initialize repository"], ct: ct).ConfigureAwait(false);
+            headCheck = await RunGitAsync(repoRoot, ["rev-parse", "HEAD"], ct: ct).ConfigureAwait(false);
+        }
+
+        var headSha = headCheck.ExitCode == 0 ? headCheck.Output.Trim() : null;
+        return new DevBoxAgentResponse(Ok: true, WorkspaceRoot: repoRoot, ActiveBranch: branch, HeadSha: headSha);
+    }
+
+    private void EnsureGitBuildExcludes(string repoRoot)
+    {
+        try
+        {
+            var excludePath = Path.Combine(repoRoot, ".git", "info", "exclude");
+            var infoDir = Path.GetDirectoryName(excludePath);
+            if (string.IsNullOrEmpty(infoDir) || !Directory.Exists(Path.Combine(repoRoot, ".git")))
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(infoDir);
+            var existing = File.Exists(excludePath) ? File.ReadAllText(excludePath) : string.Empty;
+            if (!existing.Contains("[Bb]in/", StringComparison.Ordinal))
+            {
+                var additions = "\n[Bb]in/\n[Oo]bj/\n.worktrees/\nTestResults/\n.vs/\n";
+                File.AppendAllText(excludePath, additions);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Skipped .git/info/exclude update for {RepoRoot}.", repoRoot);
+        }
     }
 
     private async Task<DevBoxAgentResponse> GitCloneAsync(
@@ -287,7 +321,8 @@ internal sealed class DevBoxWorkspaceEngine(
         }
 
         var commit = await RunGitAsync(targetRoot, ["commit", "-m", message.Trim()], ct: ct).ConfigureAwait(false);
-        if (commit.ExitCode != 0)
+        if (commit.ExitCode != 0
+            && !commit.Detail.Contains("nothing to commit", StringComparison.OrdinalIgnoreCase))
         {
             return new DevBoxAgentResponse(Ok: false, Error: commit.Detail);
         }

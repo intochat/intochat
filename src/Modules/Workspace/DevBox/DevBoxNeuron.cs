@@ -42,7 +42,9 @@ internal sealed class DevBoxNeuron(DevBoxBackendRouter router) : Neuron<DevBoxNe
 
         var placement = State.Placement.Kind == DevBoxPlacementKind.Unassigned
             ? await router.ResolveInitialPlacementAsync(Id.Brain, spec, ct)
-            : State.Placement;
+            : string.IsNullOrWhiteSpace(State.Placement.WorkspaceRoot) && !string.IsNullOrWhiteSpace(spec?.WorkspaceRoot)
+                ? State.Placement with { WorkspaceRoot = spec.WorkspaceRoot.Trim() }
+                : State.Placement;
 
         var reachable = await router.IsPlacementReachableAsync(Id.Brain, placement, ct);
         if (!reachable)

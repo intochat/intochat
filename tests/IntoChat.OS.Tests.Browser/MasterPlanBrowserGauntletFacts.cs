@@ -70,7 +70,8 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
-            await WaitForSemanticsTextContainsAsync(page, "@Ino", ct);
+            await page.KeyedNode(InoArcSidebar.InoRowKey).First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
+            await WaitForSemanticsTextContainsAsync(page, "Ino", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned", ct);
             await WaitForSemanticsTextContainsAsync(page, "Pinned Architecture", ct);
             await WaitForSemanticsTextContainsAsync(page, "Today", ct);
@@ -103,7 +104,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
                 await AssertActSucceededAsync(setFolder, "ino.set-folder", ct);
             }
 
-            await WaitForSemanticsTextContainsAsync(page, "Squads & Projects", ct);
+            await page.KeyedNode($"folder-{folderName}").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 15_000 }).WaitAsync(ct);
             await WaitForSemanticsTextContainsAsync(page, folderName, ct);
             await WaitForSemanticsTextContainsAsync(page, "Release Checklist", ct);
 
@@ -348,6 +349,8 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
         }
         finally
         {
+            try { await page.CloseAsync(); } catch { /* best effort */ }
+
             if (!string.IsNullOrWhiteSpace(createdTaskId))
             {
                 try
@@ -497,7 +500,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await page.GotoAsync(host.ShellFor("apps/ino/view"), new() { WaitUntil = WaitUntilState.DOMContentLoaded }).WaitAsync(ct);
             await page.Locator("flt-semantics-host").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = 60_000 }).WaitAsync(ct);
 
-            await WaitForSemanticsTextContainsAsync(page, "CrossBrainShared · E2EE", ct);
+            await WaitForSemanticsTextContainsAsync(page, "End-to-end encrypted", ct);
             await page.ClickButtonAsync(InoArcSidebar.OpenPinnedAppsKey, ct);
 
             // Verify live [Shareable] RoomChecklistApp renders inside the Pinned Apps drawer with both host and guest items.
@@ -524,6 +527,7 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
         }
         finally
         {
+            try { await page.CloseAsync(); } catch { /* best effort */ }
             await CloseDrawerBestEffortAsync(ct);
         }
 
@@ -542,6 +546,26 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
                     neuron = $"{host.Scope}/apps/ino",
                     target = ".",
                     signal = "ino.close-drawer",
+                    args = new { },
+                },
+                ct);
+            using var __ = await kernel.PostAsJsonAsync(
+                $"/brains/{host.Scope}/act",
+                new
+                {
+                    neuron = $"{host.Scope}/apps/ino",
+                    target = ".",
+                    signal = "ino.switch-conversation",
+                    args = new { conversationId = "main" },
+                },
+                ct);
+            using var ___ = await kernel.PostAsJsonAsync(
+                $"/brains/{host.Scope}/act",
+                new
+                {
+                    neuron = $"{host.Scope}/apps/ino",
+                    target = ".",
+                    signal = "ino.clear-context",
                     args = new { },
                 },
                 ct);
@@ -609,7 +633,10 @@ public sealed class MasterPlanBrowserGauntletFacts(Item350WebShellFixture host)
             await ScreenshotAsync(page, "stop-ino-1-danger-zone", ct);
 
             // Two steps: Stop asks, and only the confirmation writes the owner's interrupt; this one also cancels Ino's flows.
-            await page.KeyedNode("danger-stop-ino-cancel-flows").First.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
+            var cancelFlowsToggle = page.KeyedNode("danger-stop-ino-cancel-flows").First;
+            await cancelFlowsToggle.WaitForAsync(new() { State = WaitForSelectorState.Visible, Timeout = 15_000 }).WaitAsync(ct);
+            await cancelFlowsToggle.ClickAsync(new() { Timeout = 15_000 }).WaitAsync(ct);
+            await page.WaitForTimeoutAsync(300).WaitAsync(ct);
             await page.ClickButtonAsync("danger:stop-ino", ct);
             await WaitForSemanticsTextContainsAsync(page, "Stop Ino?", ct);
             await WaitForSemanticsTextContainsAsync(page, "Resume does not restart them", ct);

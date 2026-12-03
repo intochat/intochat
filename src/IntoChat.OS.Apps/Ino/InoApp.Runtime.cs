@@ -67,7 +67,10 @@ public sealed partial class InoApp
     private const string ModelsKey = "main";
     private const string DataKey = "ino/data";
 
-    private IConversation ConversationOf(string conversationId) => Brain.Get<IConversation>(InoModel.ConversationKeyOf(conversationId));
+    private IConversation ConversationOf(string conversationId)
+        => InoModel.TryParseForeignConversationId(conversationId, out var foreignBrain, out var foreignKey) && foreignBrain != CurrentBrain
+            ? Brain.Get<IConversation>(new NeuronId(foreignBrain, IConversation.Type, foreignKey))
+            : Brain.Get<IConversation>(InoModel.ConversationKeyOf(conversationId));
     private IThreadDirectory SessionList => Brain.Get<IThreadDirectory>(IThreadDirectory.DefaultKey);
     private IInoRecords Records => Brain.Get<IInoRecords>(IInoRecords.Key);
     private IApprovals ApprovalsNeuron => Brain.Get<IApprovals>(ApprovalsKey);
@@ -124,7 +127,8 @@ public sealed partial class InoApp
 
     private Task SeatInoAsync(string conversationId, UserSettingsState settings, string? effectiveModel)
     {
-        if (conversationId.StartsWith("squad-", StringComparison.Ordinal))
+        if (conversationId.StartsWith("squad-", StringComparison.Ordinal)
+            || (InoModel.TryParseForeignConversationId(conversationId, out var foreignBrain, out _) && foreignBrain != CurrentBrain))
         {
             return Task.CompletedTask;
         }
@@ -271,12 +275,34 @@ public sealed partial class InoApp
     private Task<Approval[]?> ReadApprovalsAsync()
         => ReadOptionalAsync<Approval[]?>("approvals", null, async () => [.. await ApprovalsNeuron.Pending()]);
 
-    private Task<string[]?> ReadGrantSummariesAsync()
-        => ReadOptionalAsync<string[]?>("grants", null, async () =>
+    private async Task<string[]?> ReadGrantSummariesAsync()
+    {
+        var summaries = new List<string>();
+        var grantItems = await ReadOptionalAsync<string[]?>("grants", null, async () =>
         {
             var grants = await Grants.List();
             return InoModel.SummarizeGrants(grants, CallerApps.Assistant);
         });
+        if (grantItems is { Length: > 0 })
+        {
+            summaries.AddRange(grantItems);
+        }
+
+        if (ExperienceStore is { } expStore)
+        {
+            var expItems = await ReadOptionalAsync<string[]?>("experiences-list", null, async () =>
+            {
+                var installed = await expStore.ListInstalled();
+                return [.. installed.Select(static e => $"experience:{e.ExperienceId}")];
+            });
+            if (expItems is { Length: > 0 })
+            {
+                summaries.AddRange(expItems);
+            }
+        }
+
+        return [.. summaries.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
 
     // ── Model & Settings Runtime operations ──────────────────────────────────────────────────────
 

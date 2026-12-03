@@ -143,31 +143,34 @@ internal sealed class InstalledAppsNeuron(
         }
 
         // 4. Deployed Synapse micro-app units from ISynapseStudio
-        try
+        if (Context.ClassOf("ino.synapses") is not null)
         {
-            var studio = Context.Get<ISynapseStudio>(ISynapseStudio.Key(scope));
-            var units = await studio.List();
-            foreach (var unit in units)
+            try
             {
-                var alias = unit.Aliases.FirstOrDefault() ?? unit.SourceKey;
-                if (string.IsNullOrWhiteSpace(alias) || ShippedApps.Services.Contains(alias) || !seen.Add(alias))
+                var studio = Context.Get<ISynapseStudio>(ISynapseStudio.Key(scope));
+                var units = await studio.List();
+                foreach (var unit in units)
                 {
-                    continue;
-                }
+                    var alias = unit.Aliases.FirstOrDefault() ?? unit.SourceKey;
+                    if (string.IsNullOrWhiteSpace(alias) || ShippedApps.Services.Contains(alias) || !seen.Add(alias))
+                    {
+                        continue;
+                    }
 
-                tiles.Add(new AppTile(
-                    Id: alias,
-                    Title: FormatTitle(alias),
-                    Icon: "zap",
-                    Category: "Micro-App",
-                    Dock: null,
-                    Launch: AppLaunch.Windowed,
-                    Kind: "unit"));
+                    tiles.Add(new AppTile(
+                        Id: alias,
+                        Title: FormatTitle(alias),
+                        Icon: "zap",
+                        Category: "Micro-App",
+                        Dock: null,
+                        Launch: AppLaunch.Windowed,
+                        Kind: "unit"));
+                }
             }
-        }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "SynapseStudio unit enumeration is optional when running standalone.");
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "SynapseStudio unit enumeration is optional when running standalone.");
+            }
         }
 
         return [.. tiles

@@ -43,6 +43,8 @@ public sealed class ActReachesEveryHostFacts
                 "GET /brains/{brainId}/apps/desktop/projection",
                 "GET /brains/{brainId}/apps/node",
                 "GET /brains/{brainId}/apps/{name}/children/{**path}",
+                "GET /brains/{brainId}/compute",
+                "GET /brains/{brainId}/compute/recent",
                 "POST /brains/{brainId}/act",
                 "POST /brains/{brainId}/apps/connect",
             ],

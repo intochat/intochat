@@ -219,7 +219,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
     _subscribedSource = source;
     _streamSub = source
         .streamActivity(includeTier2: _includeTier2, replaySeconds: 60)
-        .listen(_onFrame);
+        .listen(_onFrame, onError: (Object _) {});
   }
 
   void _onFrame(BrainVizFrame frame) {

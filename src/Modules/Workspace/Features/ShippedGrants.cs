@@ -15,9 +15,12 @@ internal static class ShippedGrants
             $"apps.installed/{brain}/*",
             $"chat/{IntoChat.OS.Host.Primitives.AppRef.Of(new DigitalBrain.BrainId(brain), "ino").ChildKey("transcript")}", $"agent/{brain}/*"]),
         ShippedApps.Settings => Tuples(brain, app, [Apps(brain), $"apps.store/{brain}/*", $"apps.installed-modules/{brain}/*",
-            $"integrations.accounts/{brain}/*", $"ai.models/{brain}/*", $"chat-index/{brain}/*"]),
+            $"integrations.accounts/{brain}/*", $"ai.models/{brain}/*", $"ai.memory/{brain}/*", $"chat-index/{brain}/*"]),
+        ShippedApps.Creator => Tuples(brain, app, [Apps(brain), $"behavior.host/{brain}/*", $"workspace.scripts/{brain}/*",
+            $"social.posts/{brain}/*", "apps.marketplace/system/*", $"grants.default/{brain}/*", $"approvals/{brain}/*",
+            $"creator.reads/{brain}/*", $"trace.reader/{brain}/*", $"ino.synapses/{brain}/*", $"synapse.definitions/{brain}/*"]),
         "marketplace" => Tuples(brain, app, [Apps(brain), $"apps.store/{brain}/*", $"apps.experiences/{brain}/*", "apps.marketplace/system/*"]),
-        "friends" => Tuples(brain, app, [$"friends.links/{brain}/*", $"chat-index/{brain}/*", $"chat/{brain}/*", "apps.marketplace/system/*"]),
+        "friends" => Tuples(brain, app, [$"friends.links/{brain}/*", $"chat-index/{brain}/*", $"chat/{brain}/*", $"conversation/{brain}/*", "apps.marketplace/system/*"]),
         "creative-studio" => Tuples(brain, app, [$"apps.artcraft-engine/{brain}/*", $"artcraft/{brain}/*", $"mcp/{brain}/*", WorkspaceFiles(brain)]),
         var craft when ArtCraftCatalog.IsArtCraftApp(craft) => Tuples(
             brain,
@@ -27,7 +30,7 @@ internal static class ShippedGrants
         // datasets through the data door (IData).
         "data" => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain)]),
         ShippedApps.Ino => Tuples(brain, app, [WorkspaceFiles(brain), Data(brain), $"apps.experiences/{brain}/*", "apps.marketplace/system/*"]),
-        "markdraw" => Tuples(brain, app, [WorkspaceFiles(brain)]),
+        "markdraw" => Tuples(brain, app, [WorkspaceFiles(brain), $"control.canvas/{brain}/*"]),
         "swe-board" or "swe-arch" or "swe-dev" or "swe-qa" => Tuples(
             brain,
             app,

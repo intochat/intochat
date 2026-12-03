@@ -18,7 +18,8 @@ internal sealed class LocalIdentityClient(
     IntoChat.OS.Modules.Identity.Grants.IEdgeGrantsCache edgeCache,
     EdgeAuthority? edge = null,
     EphemeralBrainRegistry? ephemeral = null,
-    IOptions<AuthOptions>? auth = null) : IIdentityClient
+    IOptions<AuthOptions>? auth = null,
+    ICallerAmbient? callers = null) : IIdentityClient
 {
     private IDirectory Directory => neurons.Directory();
 
@@ -129,6 +130,40 @@ internal sealed class LocalIdentityClient(
             ? Task.FromResult(rec.ToAuthorityRow().Grants)
             : SystemCall(() => Directory.ListGrants(brainScopeId));
 
+    private bool CanActAsOwnerFromSurface(string brainId, out Actor.Person ownerPerson)
+    {
+        if (edge is not null
+            && callers?.Current is { Actor: Actor.Person person, RemoteVerified: false, Conversation: null } current
+            && string.Equals(current.Brain.Value, brainId, StringComparison.Ordinal)
+            && !AppPrincipal.IsApp(person.Principal)
+            && current.IsOwnerPresent
+            && current.Agency is Agency.OwnerSurface)
+        {
+            ownerPerson = person;
+            return true;
+        }
+
+        ownerPerson = null!;
+        return false;
+    }
+
+    private Task<T> RunDirectoryOwnerCallAsync<T>(string brainId, Func<Task<T>> call)
+    {
+        if (!CanActAsOwnerFromSurface(brainId, out var person))
+        {
+            return call();
+        }
+
+        var directOwner = edge!.Person(person.Principal, person.Account, new BrainId(brainId));
+        return Task.Run(async () =>
+        {
+            using (edge.Enter(directOwner))
+            {
+                return await call().ConfigureAwait(false);
+            }
+        });
+    }
+
     public async Task<Grant> GrantAsOwner(string brainId, Grant grant)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
@@ -139,8 +174,23 @@ internal sealed class LocalIdentityClient(
             throw new UnauthorizedAccessException("A brain owner grants access only to neurons in that brain.");
         }
 
-        var stored = await Directory.GrantAsOwner(brainId, normalized).ConfigureAwait(false)
+        if (auth?.Value.Posture == IdentityPosture.Open
+            && string.Equals(brainId, AccountSession.DefaultLogin, StringComparison.Ordinal)
+            && await OwnerOfBrain(brainId).ConfigureAwait(false) is null)
+        {
+            _ = await ProvisionOwner(new Member
+            {
+                PrincipalId = AccountSession.DefaultLogin,
+                AccountId = AccountSession.DefaultLogin,
+                BrainId = brainId,
+                DisplayName = "Owner",
+                Role = MemberRole.Owner,
+            }).ConfigureAwait(false);
+        }
+
+        var stored = await RunDirectoryOwnerCallAsync(brainId, () => Directory.GrantAsOwner(brainId, normalized)).ConfigureAwait(false)
             ?? throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
+
         edgeCache.Invalidate(brainId);
         return stored;
     }
@@ -175,7 +225,8 @@ internal sealed class LocalIdentityClient(
     public async Task RevokeAsOwner(string brainId, string grantId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(grantId);
-        if (!await Directory.RevokeGrantAsOwner(brainId, grantId).ConfigureAwait(false))
+        var revoked = await RunDirectoryOwnerCallAsync(brainId, () => Directory.RevokeGrantAsOwner(brainId, grantId)).ConfigureAwait(false);
+        if (!revoked)
         {
             throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
         }
@@ -186,7 +237,8 @@ internal sealed class LocalIdentityClient(
     [Obsolete("Use RevokeAsOwner with grantId")]
     public async Task RevokeAsOwner(string brainId, string appId, string semanticTypeId, GrantMode mode)
     {
-        if (!await Directory.RevokeAsOwner(brainId, appId, semanticTypeId, mode).ConfigureAwait(false))
+        var revoked = await RunDirectoryOwnerCallAsync(brainId, () => Directory.RevokeAsOwner(brainId, appId, semanticTypeId, mode)).ConfigureAwait(false);
+        if (!revoked)
         {
             throw new UnauthorizedAccessException("Only the current brain owner can manage grants.");
         }

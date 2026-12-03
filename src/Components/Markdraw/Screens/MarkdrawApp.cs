@@ -13,11 +13,13 @@ using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Contracts;
+using DigitalBrain.Invocation;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
+using DigitalBrain.UI.Controls;
 using IntoChat.Markdraw.Contracts;
 using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Logging;
@@ -66,6 +68,8 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     public const string CanvasChildKey = "markdraw-canvas";
 
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+    private bool _syncingCanvasChild;
+    private int _lastSyncedCanvasRevision;
 
     // The brain's workspace files: a saved scene and an export are written there, and an existing document is opened from it.
     private IWorkspaceFiles? WorkspaceFiles
@@ -87,6 +91,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         await FollowChild<IMarkdrawCanvasMount, CanvasSceneImported>(CanvasChildKey);
         await FollowChild<IMarkdrawCanvasMount, CanvasCleared>(CanvasChildKey);
         await FollowChild<IMarkdrawCanvasMount, SelectionChanged>(CanvasChildKey);
+        await EnsureInitialCanvasSyncedAsync();
     }
 
     public const string DefaultArchitectureScene =
@@ -366,56 +371,50 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
     }
 
     [On]
-    public Task OnCanvasElementAdded(CanvasElementAdded signal)
+    public async Task OnCanvasElementAdded(CanvasElementAdded signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
-        return Show(State with
-        {
-            SelectedElementId = signal.Id,
-            Status = $"Canvas element '{signal.Id}' added (canvas rev {signal.Revision})",
-        });
+        if (SignalChild != CanvasChildKey || _syncingCanvasChild || signal.Revision <= _lastSyncedCanvasRevision) { return; }
+        await ReconcileFromLiveCanvasAsync(
+            selectedId: signal.Id,
+            status: $"Canvas element '{signal.Id}' added (canvas rev {signal.Revision})");
     }
 
     [On]
-    public Task OnCanvasEdgeConnected(CanvasEdgeConnected signal)
+    public async Task OnCanvasEdgeConnected(CanvasEdgeConnected signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
-        return Show(State with
-        {
-            Status = $"Connected {signal.FromNodeId} -> {signal.ToNodeId} (canvas rev {signal.Revision})",
-        });
+        if (SignalChild != CanvasChildKey || _syncingCanvasChild || signal.Revision <= _lastSyncedCanvasRevision) { return; }
+        await ReconcileFromLiveCanvasAsync(
+            selectedId: State.SelectedElementId,
+            status: $"Connected {signal.FromNodeId} -> {signal.ToNodeId} (canvas rev {signal.Revision})");
     }
 
     [On]
-    public Task OnCanvasElementUpdated(CanvasElementUpdated signal)
+    public async Task OnCanvasElementUpdated(CanvasElementUpdated signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
-        return Show(State with
-        {
-            SelectedElementId = signal.Id,
-            Status = $"Updated canvas element '{signal.Id}' (canvas rev {signal.Revision})",
-        });
+        if (SignalChild != CanvasChildKey || _syncingCanvasChild || signal.Revision <= _lastSyncedCanvasRevision) { return; }
+        await ReconcileFromLiveCanvasAsync(
+            selectedId: signal.Id,
+            status: $"Updated canvas element '{signal.Id}' (canvas rev {signal.Revision})");
     }
 
     [On]
-    public Task OnCanvasSceneImported(CanvasSceneImported signal)
+    public async Task OnCanvasSceneImported(CanvasSceneImported signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
-        return Show(State with
-        {
-            Status = $"Imported {signal.NodeCount} node(s) and {signal.EdgeCount} edge(s) (canvas rev {signal.Revision})",
-        });
+        if (SignalChild != CanvasChildKey || _syncingCanvasChild || signal.Revision <= _lastSyncedCanvasRevision) { return; }
+        await ReconcileFromLiveCanvasAsync(
+            selectedId: null,
+            status: $"Imported {signal.NodeCount} node(s) and {signal.EdgeCount} edge(s) (canvas rev {signal.Revision})");
     }
 
     [On]
     public Task OnCanvasCleared(CanvasCleared signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        if (SignalChild != CanvasChildKey) { return Task.CompletedTask; }
+        if (SignalChild != CanvasChildKey || _syncingCanvasChild || signal.Revision <= _lastSyncedCanvasRevision) { return Task.CompletedTask; }
         return Show(State with
         {
             SelectedElementId = null,
@@ -520,6 +519,67 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         ];
     }
 
+    private async Task EnsureInitialCanvasSyncedAsync()
+    {
+        if (State.Elements.Length == 0) { return; }
+        var liveView = await TryReadCanvasViewAsync();
+        if (liveView is { Elements.Count: 0 })
+        {
+            await SyncCanvasChildAsync(State);
+        }
+    }
+
+    private async Task ReconcileFromLiveCanvasAsync(string? selectedId, string status)
+    {
+        if (await TryReadCanvasViewAsync() is { Elements.Count: > 0 } canvasView)
+        {
+            var reconciledContent = MarkdrawSceneEngine.ReconcileCanvasSnapshot(State.Content, canvasView.Elements, canvasView.Edges);
+            var elements = MarkdrawSceneEngine.ParseSceneElements(reconciledContent);
+            if (elements.Length > 0)
+            {
+                await Show(State with
+                {
+                    Content = reconciledContent,
+                    Elements = elements,
+                    Revision = State.Revision + 1,
+                    SelectedElementId = selectedId,
+                    Status = status,
+                });
+                return;
+            }
+        }
+
+        await Show(State with
+        {
+            SelectedElementId = selectedId,
+            Status = status,
+        });
+    }
+
+    private async Task<CanvasView?> TryReadCanvasViewAsync()
+    {
+        try
+        {
+            if (Context.ClassOf("control.canvas") is null)
+            {
+                return null;
+            }
+
+            if (await ReadChild(CanvasChildKey) is not { } published)
+            {
+                return null;
+            }
+
+            var view = published.View.Deserialize<View>(RuntimeProtocol.OptionsFor(typeof(View)));
+            return view?.Root as CanvasView;
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            OsConsoleLog.For<MarkdrawApp>().LogSwallowed(error, "Reading live control.canvas snapshot skipped.");
+            return null;
+        }
+    }
+
     private async Task SyncCanvasChildAsync(MarkdrawAppState state)
     {
         try
@@ -535,28 +595,41 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
             return;
         }
 
-        await Send(new Command(CanvasChildKey, "control.clear"));
-        var nodeIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var el in state.Elements.Where(e => e.Kind is not ("arrow" or "line")))
+        _syncingCanvasChild = true;
+        try
         {
-            nodeIds.Add(el.Id);
-            await Send(new Command(
-                CanvasChildKey,
-                "control.addNode",
-                JsonSerializer.SerializeToElement(
-                    new AddNode(el.Id, el.Kind, string.IsNullOrWhiteSpace(el.Label) ? el.Id : el.Label, el.X, el.Y, Math.Max(40, el.Width), Math.Max(32, el.Height), el.Color),
-                    WebJson)));
+            await Send(new Command(CanvasChildKey, "control.clear"));
+            var nodeIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var el in state.Elements.Where(e => e.Kind is not ("arrow" or "line")))
+            {
+                nodeIds.Add(el.Id);
+                await Send(new Command(
+                    CanvasChildKey,
+                    "control.addNode",
+                    JsonSerializer.SerializeToElement(
+                        new AddNode(el.Id, el.Kind, string.IsNullOrWhiteSpace(el.Label) ? el.Id : el.Label, el.X, el.Y, Math.Max(40, el.Width), Math.Max(32, el.Height), el.Color),
+                        WebJson)));
+            }
+            foreach (var edge in state.Elements.Where(e => e.Kind is "arrow" or "line"))
+            {
+                if (string.IsNullOrWhiteSpace(edge.FromId) || string.IsNullOrWhiteSpace(edge.ToId)) { continue; }
+                if (!nodeIds.Contains(edge.FromId) || !nodeIds.Contains(edge.ToId)) { continue; }
+                await Send(new Command(
+                    CanvasChildKey,
+                    "control.connectEdge",
+                    JsonSerializer.SerializeToElement(
+                        new ConnectEdge(edge.Id, edge.FromId, edge.ToId, string.IsNullOrWhiteSpace(edge.Label) ? null : edge.Label, Directed: edge.Kind != "line"),
+                        WebJson)));
+            }
+
+            if (await TryReadCanvasViewAsync() is { } syncedCanvas)
+            {
+                _lastSyncedCanvasRevision = Math.Max(_lastSyncedCanvasRevision, syncedCanvas.Revision);
+            }
         }
-        foreach (var edge in state.Elements.Where(e => e.Kind is "arrow" or "line"))
+        finally
         {
-            if (string.IsNullOrWhiteSpace(edge.FromId) || string.IsNullOrWhiteSpace(edge.ToId)) { continue; }
-            if (!nodeIds.Contains(edge.FromId) || !nodeIds.Contains(edge.ToId)) { continue; }
-            await Send(new Command(
-                CanvasChildKey,
-                "control.connectEdge",
-                JsonSerializer.SerializeToElement(
-                    new ConnectEdge(edge.Id, edge.FromId, edge.ToId, string.IsNullOrWhiteSpace(edge.Label) ? null : edge.Label, Directed: edge.Kind != "line"),
-                    WebJson)));
+            _syncingCanvasChild = false;
         }
     }
 

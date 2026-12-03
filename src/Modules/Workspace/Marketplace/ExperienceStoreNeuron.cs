@@ -1,6 +1,8 @@
+using DigitalBrain;
 using DigitalBrain.Access;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
+using DigitalBrain.UI;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -10,14 +12,13 @@ internal sealed record ExperienceStoreState
     [Id(0)] public InstalledExperienceRecord[] Installed { get; init; } = [];
 }
 
-[DigitalBrain.Signal("apps.experiences-changed")]
-internal sealed record ExperiencesChanged(int InstalledCount) : DigitalBrain.Signal;
-
 /// <summary>
 /// Per-brain durable Experience installation ledger backing <see cref="IExperienceStore"/>.
 /// Delegates SHA-256 verification, behavior script mounting, screen activation, and memory rule seeding to <see cref="AppInstaller"/>.
 /// </summary>
 [Neuron("apps.experiences")]
+[OwnerSurface]
+[Publishes(typeof(ExperiencesChanged))]
 internal sealed class ExperienceStoreNeuron(AppInstaller? installer = null, MarketplaceView? marketplace = null)
     : Neuron<ExperienceStoreState>, IExperienceStore
 {
@@ -87,8 +88,9 @@ internal sealed class ExperienceStoreNeuron(AppInstaller? installer = null, Mark
         var existing = (State.Installed ?? []).FirstOrDefault(item =>
             string.Equals(item.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase));
 
+        var scopedHost = Context.ClassOf("behavior.host") is not null ? Brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey) : null;
         var uninstalled = installer is not null
-            ? await installer.UninstallExperience(normalized, existing, CancellationToken.None).ConfigureAwait(true)
+            ? await installer.UninstallExperience(normalized, existing, CancellationToken.None, scopedHost).ConfigureAwait(true)
             : existing is not null;
 
         if (existing is null && !uninstalled)
@@ -105,7 +107,8 @@ internal sealed class ExperienceStoreNeuron(AppInstaller? installer = null, Mark
 
     private async Task<ExperienceInstallOutcome> InstallBundleCoreAsync(ExperienceBundle bundle, string approvedSha256)
     {
-        var outcome = await installer!.InstallExperience(bundle, approvedSha256, CancellationToken.None).ConfigureAwait(true);
+        var scopedHost = Context.ClassOf("behavior.host") is not null ? Brain.Get<IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost>(IntoChat.OS.Modules.Apps.Scripts.IBehaviorHost.DefaultKey) : null;
+        var outcome = await installer!.InstallExperience(bundle, approvedSha256, CancellationToken.None, scopedHost).ConfigureAwait(true);
         if (!outcome.Ok || string.IsNullOrWhiteSpace(outcome.InstalledSha256))
         {
             return outcome;

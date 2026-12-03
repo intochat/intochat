@@ -183,7 +183,41 @@ internal sealed class LocalDevBoxExecutor(
         }
 
         await EnsureGitAuthorAsync(repoRoot, ct).ConfigureAwait(false);
-        return new DevBoxAgentResponse(Ok: true, WorkspaceRoot: repoRoot, ActiveBranch: branch);
+        EnsureGitBuildExcludes(repoRoot);
+        var headCheck = await RunGitAsync(repoRoot, ["rev-parse", "--verify", "HEAD"], ct: ct).ConfigureAwait(false);
+        if (headCheck.ExitCode != 0)
+        {
+            _ = await RunGitAsync(repoRoot, ["commit", "--allow-empty", "-m", "chore: initialize repository"], ct: ct).ConfigureAwait(false);
+            headCheck = await RunGitAsync(repoRoot, ["rev-parse", "HEAD"], ct: ct).ConfigureAwait(false);
+        }
+
+        var headSha = headCheck.ExitCode == 0 ? headCheck.Output.Trim() : null;
+        return new DevBoxAgentResponse(Ok: true, WorkspaceRoot: repoRoot, ActiveBranch: branch, HeadSha: headSha);
+    }
+
+    private void EnsureGitBuildExcludes(string repoRoot)
+    {
+        try
+        {
+            var excludePath = Path.Combine(repoRoot, ".git", "info", "exclude");
+            var infoDir = Path.GetDirectoryName(excludePath);
+            if (string.IsNullOrEmpty(infoDir) || !Directory.Exists(Path.Combine(repoRoot, ".git")))
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(infoDir);
+            var existing = File.Exists(excludePath) ? File.ReadAllText(excludePath) : string.Empty;
+            if (!existing.Contains("[Bb]in/", StringComparison.Ordinal))
+            {
+                var additions = "\n[Bb]in/\n[Oo]bj/\n.worktrees/\nTestResults/\n.vs/\n";
+                File.AppendAllText(excludePath, additions);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug(ex, "Skipped .git/info/exclude update for {RepoRoot}.", repoRoot);
+        }
     }
 
     private async Task<DevBoxAgentResponse> GitCloneAsync(string repoRoot, string? repoSlugOrUrl, string? branch, string? gitToken, CancellationToken ct)
@@ -234,7 +268,12 @@ internal sealed class LocalDevBoxExecutor(
             add = await RunGitAsync(repoRoot, ["worktree", "add", wtPath, safeBranch], ct: ct).ConfigureAwait(false);
             if (add.ExitCode != 0)
             {
-                return new DevBoxAgentResponse(Ok: false, Error: add.Detail);
+                await ReleaseExistingBranchWorktreeAsync(repoRoot, worktreesDir, safeBranch, ct).ConfigureAwait(false);
+                add = await RunGitAsync(repoRoot, ["worktree", "add", "-f", "-B", safeBranch, wtPath, safeBase], ct: ct).ConfigureAwait(false);
+                if (add.ExitCode != 0)
+                {
+                    return new DevBoxAgentResponse(Ok: false, Error: add.Detail);
+                }
             }
         }
 
@@ -255,6 +294,45 @@ internal sealed class LocalDevBoxExecutor(
             CreatedWorktree: lease,
             ActiveBranch: safeBranch,
             HeadSha: baseSha);
+    }
+
+    private async Task ReleaseExistingBranchWorktreeAsync(string repoRoot, string worktreesDir, string safeBranch, CancellationToken ct)
+    {
+        var list = await RunGitAsync(repoRoot, ["worktree", "list", "--porcelain"], ct: ct).ConfigureAwait(false);
+        if (list.ExitCode != 0 || string.IsNullOrWhiteSpace(list.Output))
+        {
+            return;
+        }
+
+        var targetRef = $"refs/heads/{safeBranch}";
+        string? currentPath = null;
+        foreach (var rawLine in list.Output.Split('\n'))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                currentPath = line["worktree ".Length..].Trim();
+            }
+            else if (line.StartsWith("branch ", StringComparison.Ordinal) && currentPath is not null)
+            {
+                var branchRef = line["branch ".Length..].Trim();
+                if (string.Equals(branchRef, targetRef, StringComparison.OrdinalIgnoreCase))
+                {
+                    var normalizedCurrent = PathConfinement.Normalize(currentPath);
+                    if (PathConfinement.IsInside(normalizedCurrent, worktreesDir)
+                        && !string.Equals(normalizedCurrent, PathConfinement.Normalize(worktreesDir), StringComparison.OrdinalIgnoreCase))
+                    {
+                        _ = await RunGitAsync(repoRoot, ["worktree", "remove", "--force", normalizedCurrent], ct: ct).ConfigureAwait(false);
+                    }
+                }
+            }
+            else if (line.Length == 0)
+            {
+                currentPath = null;
+            }
+        }
+
+        _ = await RunGitAsync(repoRoot, ["worktree", "prune"], ct: ct).ConfigureAwait(false);
     }
 
     private async Task<DevBoxAgentResponse> GitDiffAsync(string targetRoot, CancellationToken ct)
@@ -285,7 +363,8 @@ internal sealed class LocalDevBoxExecutor(
         }
 
         var commit = await RunGitAsync(targetRoot, ["commit", "-m", message.Trim()], ct: ct).ConfigureAwait(false);
-        if (commit.ExitCode != 0)
+        if (commit.ExitCode != 0
+            && !commit.Detail.Contains("nothing to commit", StringComparison.OrdinalIgnoreCase))
         {
             return new DevBoxAgentResponse(Ok: false, Error: commit.Detail);
         }

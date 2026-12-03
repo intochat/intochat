@@ -492,4 +492,46 @@ const nodeSamples = <String, Map<String, dynamic>>{
     'active': true,
     'automationName': 'Ino',
   },
+  'canvasView': {
+    'kind': 'canvasView',
+    'key': 'canvas',
+    'revision': 1,
+    'elements': [
+      {
+        'id': 'n1',
+        'shape': 'rectangle',
+        'label': 'API',
+        'x': 40.0,
+        'y': 40.0,
+        'width': 160.0,
+        'height': 64.0,
+      },
+    ],
+    'edges': <Map<String, Object?>>[],
+  },
+  'codeDiffView': {
+    'kind': 'codeDiffView',
+    'key': 'diff',
+    'reviewRound': 1,
+    'maxRounds': 3,
+    'verdict': 'pending',
+    'files': [
+      {
+        'path': 'src/Program.cs',
+        'changeKind': 'modified',
+        'additions': 1,
+        'deletions': 0,
+        'hunks': [
+          {
+            'header': '@@ -1,1 +1,2 @@',
+            'lines': [
+              {'kind': 'context', 'oldLine': 1, 'newLine': 1, 'text': 'var app = builder.Build();'},
+              {'kind': 'added', 'newLine': 2, 'text': 'app.MapHealthChecks("/health");'},
+            ],
+          },
+        ],
+      },
+    ],
+    'comments': <Map<String, Object?>>[],
+  },
 };

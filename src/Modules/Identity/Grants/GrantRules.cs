@@ -182,13 +182,25 @@ public static class GrantRules
             || string.Equals(path, app, StringComparison.Ordinal)
             || path.StartsWith(app + "/", StringComparison.Ordinal);
 
-        // A plain neuron's target is {type}/{brain}/{key}; the app owns it when {brain}/{key} lies under the app.
+        // A plain neuron's target is {type}/{brain}/{key}; the app owns it when {brain}/{key} or {key} lies under the app.
         var typeEnd = target.IndexOf('/', StringComparison.Ordinal);
+        var afterType = typeEnd > 0 ? target[(typeEnd + 1)..] : "";
+        var brainPrefix = caller.Brain.Value + "/";
+        var keyPart = afterType.StartsWith(brainPrefix, StringComparison.Ordinal) ? afterType[brainPrefix.Length..] : "";
         // The csharp runtime gives each app program its own signal session, runtime.session/{brain}/csharp/{app key}.
         var ownSession = string.Equals(target, $"runtime.session/{caller.Brain.Value}/csharp/{appKey}", StringComparison.Ordinal);
         var ownNotificationEmit = string.Equals(target, $"notifications.inbox/{caller.Brain.Value}/inbox", StringComparison.Ordinal)
             && IsNotificationEmitOperation(operation);
-        if (!isAgent && (ownSession || ownNotificationEmit || IsOwn(target) || typeEnd > 0 && IsOwn(target[(typeEnd + 1)..])))
+        var isOwnProfile = string.Equals(app, "os.profile", StringComparison.Ordinal)
+            || app.StartsWith($"os.profile/{caller.Brain.Value}/", StringComparison.Ordinal);
+        var ownProfileDirectoryCall = isOwnProfile
+            && ((string.Equals(target, "apps.marketplace/system/main", StringComparison.Ordinal)
+                    && string.Equals(operation, "apps.marketplace.UpsertPublicProfile", StringComparison.Ordinal))
+                || target.StartsWith("identity.handles/system/", StringComparison.Ordinal));
+        var isScriptSignalHear = !isAgent
+            && app.StartsWith("script.", StringComparison.Ordinal)
+            && string.Equals(operation, "DigitalBrain.Signal.Hear", StringComparison.Ordinal);
+        if (!isAgent && (ownSession || ownNotificationEmit || ownProfileDirectoryCall || isScriptSignalHear || IsOwn(target) || (afterType.Length > 0 && IsOwn(afterType)) || (keyPart.Length > 0 && IsOwn(keyPart))))
         {
             return CallDecision.Allow();
         }
