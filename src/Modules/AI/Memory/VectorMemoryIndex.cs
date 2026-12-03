@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
 
 namespace IntoChat.OS.Modules.AI.Memory;
 
 /// <summary>
 /// Brain-partitioned hybrid vector + bilingual lexical memory index port
-/// (backed by Qdrant when configured, with a zero-Docker local hybrid implementation for local/TestOS runs).
+/// (backed by Qdrant when configured, with a durable disk-backed local hybrid implementation for zero-Docker runs).
 /// </summary>
 public interface IVectorMemoryIndex
 {
@@ -29,20 +30,33 @@ public sealed record VectorMemoryDocument(
     string? Project = null,
     string? Language = null);
 
+internal sealed record PersistedVectorRecord(
+    string BrainId,
+    string Collection,
+    VectorMemoryDocument Document);
+
 /// <summary>
-/// Local bilingual (EN + RU Unicode) hybrid BM25/lexical + cosine vector index
+/// Durable disk-backed bilingual (EN + RU Unicode) hybrid BM25/lexical + cosine vector index
 /// with exact date-window filtering and zero 14-day recency decay penalty.
+/// When <paramref name="rootDirectory"/> is provided, documents are persisted as JSONL under
+/// <c>{rootDirectory}/{brainId}/vectors.jsonl</c> and reloaded automatically across restarts.
 /// </summary>
-public sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
+public sealed class LocalHybridVectorMemoryIndex(string? rootDirectory = null) : IVectorMemoryIndex
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly ConcurrentDictionary<(string BrainId, string Collection, string Id), VectorMemoryDocument> _docs = new();
+    private readonly ConcurrentDictionary<string, bool> _loadedBrains = new(StringComparer.Ordinal);
+    private readonly object _ioLock = new();
 
     public Task UpsertAsync(string brainId, string collection, VectorMemoryDocument document, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         ArgumentNullException.ThrowIfNull(document);
+
+        EnsureLoaded(brainId);
         _docs[(brainId, collection, document.Id)] = document;
+        PersistRecord(brainId, collection, document);
         return Task.CompletedTask;
     }
 
@@ -50,6 +64,8 @@ public sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
         ArgumentNullException.ThrowIfNull(request);
+
+        EnsureLoaded(brainId);
 
         DateTimeOffset? from = DateTimeOffset.TryParse(request.FromIso, out var f) ? f : null;
         DateTimeOffset? to = DateTimeOffset.TryParse(request.ToIso, out var t) ? t : null;
@@ -93,6 +109,62 @@ public sealed class LocalHybridVectorMemoryIndex : IVectorMemoryIndex
             .ThenByDescending(static h => h.OccurredAt ?? DateTimeOffset.MinValue)
             .Take(limit)
             .ToArray());
+    }
+
+    private void EnsureLoaded(string brainId)
+    {
+        if (string.IsNullOrWhiteSpace(rootDirectory) || !_loadedBrains.TryAdd(brainId, true))
+        {
+            return;
+        }
+
+        var path = BrainFilePath(brainId);
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        lock (_ioLock)
+        {
+            foreach (var line in File.ReadLines(path, Encoding.UTF8))
+            {
+                if (string.IsNullOrWhiteSpace(line)) { continue; }
+                try
+                {
+                    var rec = JsonSerializer.Deserialize<PersistedVectorRecord>(line, JsonOptions);
+                    if (rec is not null)
+                    {
+                        _docs[(rec.BrainId, rec.Collection, rec.Document.Id)] = rec.Document;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Skip malformed trailing line if a previous write was interrupted.
+                }
+            }
+        }
+    }
+
+    private void PersistRecord(string brainId, string collection, VectorMemoryDocument document)
+    {
+        if (string.IsNullOrWhiteSpace(rootDirectory))
+        {
+            return;
+        }
+
+        var path = BrainFilePath(brainId);
+        var line = JsonSerializer.Serialize(new PersistedVectorRecord(brainId, collection, document), JsonOptions);
+        lock (_ioLock)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.AppendAllText(path, line + Environment.NewLine, Encoding.UTF8);
+        }
+    }
+
+    private string BrainFilePath(string brainId)
+    {
+        var safeBrain = string.Concat(brainId.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_'));
+        return Path.Combine(rootDirectory!, safeBrain, "vectors.jsonl");
     }
 
     internal static HashSet<string> TokenizeBilingual(string? text)

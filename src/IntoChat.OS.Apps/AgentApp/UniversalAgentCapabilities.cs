@@ -20,7 +20,7 @@ public static class UniversalAgentCapabilities
 
     /// <summary>Ino's contexts: the brain-wide <c>context/{name}</c> keys.</summary>
     public static string[] InoContexts =>
-        [.. new[] { "user.profile", "working.memory", "session.journal", "conversation.summary", "conversation.inference", "apps.capabilities", "security.posture", "ui.focus", "ui.state", "memory.recall" }
+        [.. new[] { "user.profile", "working.memory", "session.journal", "conversation.summary", "conversation.inference", "apps.capabilities", "security.posture", "ui.focus", "ui.state", "memory.recall", "personal.standing" }
             .Select(static name => "context/" + name)];
 
     /// <summary>
