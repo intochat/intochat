@@ -38,5 +38,37 @@ public sealed record KernelBootManifest(
 }
 
 [JsonSerializable(typeof(KernelBootManifest))]
+[JsonSerializable(typeof(DesktopNetworkSettings))]
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 internal sealed partial class KernelBootManifestJsonContext : JsonSerializerContext;
+
+public sealed record DesktopNetworkSettings(bool AllowLanMobile = false)
+{
+    public const string FileName = "desktop.network.json";
+
+    public static void Write(string runDirectory, DesktopNetworkSettings settings)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runDirectory);
+        ArgumentNullException.ThrowIfNull(settings);
+        Directory.CreateDirectory(runDirectory);
+        var path = Path.Combine(runDirectory, FileName);
+        var json = JsonSerializer.Serialize(settings, KernelBootManifestJsonContext.Default.DesktopNetworkSettings);
+        File.WriteAllText(path, json);
+    }
+
+    public static DesktopNetworkSettings ReadOrDefault(string runDirectory)
+    {
+        var path = Path.Combine(runDirectory, FileName);
+        if (!File.Exists(path)) { return new DesktopNetworkSettings(); }
+        try
+        {
+            var json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize(json, KernelBootManifestJsonContext.Default.DesktopNetworkSettings)
+                ?? new DesktopNetworkSettings();
+        }
+        catch (Exception)
+        {
+            return new DesktopNetworkSettings();
+        }
+    }
+}

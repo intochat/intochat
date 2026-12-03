@@ -430,7 +430,20 @@ public sealed class DevicesSettings : AggregateScreen<DevicesSettingsState>
             case SettingsControls.AllowClientCodeSandbox: ClientComputeConsent?.Set(on); break;
             case SettingsControls.AllowWindowsFolderGateway: ClientResourceConsent?.SetAllowWindowsFolderGateway(on); break;
             case SettingsControls.AllowConsole: ClientResourceConsent?.SetAllowConsole(on); break;
-            case SettingsControls.AllowLanMobile: break;
+            case SettingsControls.AllowLanMobile:
+                try
+                {
+                    var home = Configuration?[IntoChatOSNames.HomeKey]
+                        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+                    IntoChat.OS.Contracts.DesktopNetworkSettings.Write(
+                        Path.Combine(home, "run"),
+                        new IntoChat.OS.Contracts.DesktopNetworkSettings(AllowLanMobile: on));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Log.LogDebug(ex, "Skipping desktop network settings persistence.");
+                }
+                break;
             default: ClientEngineeringConsent?.SetAllowConnectedEngineering(on); break;
         }
         await Show(next);

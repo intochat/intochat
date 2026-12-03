@@ -576,7 +576,10 @@ internal static partial class DesktopBootstrap
 
         var environment = start.Environment;
         ChildEnvironmentPolicy.Scrub(environment);
-        var allowLan = string.Equals(readEnv("INTOCHATOS_ALLOW_LAN"), "true", StringComparison.OrdinalIgnoreCase);
+        var envAllowLan = readEnv("INTOCHATOS_ALLOW_LAN");
+        var allowLan = envAllowLan is { Length: > 0 }
+            ? string.Equals(envAllowLan, "true", StringComparison.OrdinalIgnoreCase)
+            : IntoChat.OS.Contracts.DesktopNetworkSettings.ReadOrDefault(layout.RunDirectory).AllowLanMobile;
         var manifestPath = Path.Combine(layout.RunDirectory, "kernel.manifest.json");
         Directory.CreateDirectory(layout.RunDirectory);
         RestrictDirectoryToCurrentUser(layout.RunDirectory);
