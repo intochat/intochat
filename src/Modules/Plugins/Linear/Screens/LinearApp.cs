@@ -19,7 +19,6 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.UI;
@@ -86,7 +85,6 @@ public sealed class LinearApp : AggregateScreen<LinearAppState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<ILinearFormControl, Submitted>(ApiKeyFormKey);
         await Show(await HydrateAsync(State, cancellationToken));

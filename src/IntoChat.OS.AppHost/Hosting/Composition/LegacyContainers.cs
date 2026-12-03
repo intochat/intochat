@@ -1,6 +1,5 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -44,7 +43,7 @@ internal static class LegacyContainers
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(LegacyContainers)).LogWarning(ex, "Could not remove containers left under their old names; starting anyway.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "Could not remove containers left under their old names; starting anyway.");
         }
     }
 

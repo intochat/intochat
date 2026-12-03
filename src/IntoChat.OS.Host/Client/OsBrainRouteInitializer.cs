@@ -3,7 +3,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Http;
 using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Host.Client;
@@ -33,7 +32,7 @@ internal sealed class OsBrainRouteInitializer(
         try { await creating.Value.WaitAsync(cancellationToken).ConfigureAwait(false); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            var log = logger ?? OsConsoleLog.For(typeof(OsBrainRouteInitializer));
+            var log = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OsBrainRouteInitializer>.Instance;
             log.LogSwallowed(error, "best-effort brain EnsureCreated");
             _created.TryRemove(new KeyValuePair<string, Lazy<Task>>(scope, creating));
         }

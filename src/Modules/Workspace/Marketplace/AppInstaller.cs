@@ -12,7 +12,6 @@ using Microsoft.Extensions.Options;
 using Idn = DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Capabilities.Identity;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
@@ -25,7 +24,7 @@ namespace IntoChat.OS.Modules.Apps;
 public sealed class AppInstaller(IServiceProvider plain, MarketplaceView marketplace, FeatureCatalog catalog, FeatureLoader loader,
     ICapabilitySatisfaction capabilities, ICapabilityBroker? directory = null)
 {
-    private static readonly ILogger Logger = OsConsoleLog.For<AppInstaller>();
+    private static readonly ILogger Logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppInstaller>.Instance;
 
     // The caller the edge stamped for this install.
     internal DigitalBrain.Access.Caller? Caller => (plain.GetService(typeof(DigitalBrain.Access.ICallerAmbient)) as DigitalBrain.Access.ICallerAmbient)?.Current;

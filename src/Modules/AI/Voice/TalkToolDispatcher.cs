@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Brains;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Conversations;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
@@ -242,7 +241,7 @@ internal sealed class TalkToolDispatcher(
         try { cts.Cancel(); }
         catch (ObjectDisposedException error)
         {
-            OsConsoleLog.For<TalkEvent>().LogSwallowed(error, "cancelling already-disposed voice tool token");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance.LogSwallowed(error, "cancelling already-disposed voice tool token");
         }
     }
 }

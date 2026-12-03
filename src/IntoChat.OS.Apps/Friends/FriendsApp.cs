@@ -16,8 +16,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
@@ -67,7 +65,7 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
 
     public View Render() => PreviewView(State);
 
-    private ILogger Log => _logger ?? OsConsoleLog.For<FriendsApp>();
+    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsApp>.Instance;
 
     private IFriends? FriendsDirectory => OptionalBrainNeuron<IFriends>(FriendsDefaults.KeyPart);
     private IThreadDirectory? ThreadsDirectory => OptionalBrainNeuron<IThreadDirectory>(IThreadDirectory.DefaultKey);
@@ -92,7 +90,6 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         if (Context.ClassOf(FriendsDefaults.TypeName) is not null)
         {

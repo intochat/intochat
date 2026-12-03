@@ -12,7 +12,6 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.Units;
 using Grpc.Core;
 using IntoChat.OS.Apps.Creator;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Kernel.Platform.Proto;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.Apps;
@@ -51,7 +50,7 @@ public sealed class WholeBrainGraphService(
         ?? services.GetService<BrainActivityHub>()
         ?? services.GetService<IBrainActivityTap>() as BrainActivityHub;
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<WholeBrainGraphService>();
+    private readonly ILogger _logger = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WholeBrainGraphService>.Instance;
 
     private static readonly (string Id, string Label, string Contract)[] CoreLobes =
     [

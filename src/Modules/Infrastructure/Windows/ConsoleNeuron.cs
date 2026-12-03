@@ -7,7 +7,6 @@ using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS;
 using DigitalBrain.Identity.Local.Machine;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.Windows;
 

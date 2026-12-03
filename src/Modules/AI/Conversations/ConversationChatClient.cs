@@ -3,7 +3,6 @@ using System.Threading.Channels;
 using DigitalBrain;
 using DigitalBrain.Log;
 using DigitalBrain.Signals.Watch;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -226,7 +225,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<ConversationChatClient>().LogSwallowed(error, "watching conversation signals for a conversation turn");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationChatClient>.Instance.LogSwallowed(error, "watching conversation signals for a conversation turn");
             ready.TrySetException(error);
             writer.TryComplete(error);
         }
@@ -240,7 +239,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<ConversationChatClient>().LogSwallowed(error, "stopping conversation run after the turn was cancelled");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationChatClient>.Instance.LogSwallowed(error, "stopping conversation run after the turn was cancelled");
         }
     }
 
@@ -255,7 +254,7 @@ public sealed class ConversationChatClient : IChatClient
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<ConversationChatClient>().LogSwallowed(error, "shutting down conversation signal watch pump");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationChatClient>.Instance.LogSwallowed(error, "shutting down conversation signal watch pump");
         }
     }
 

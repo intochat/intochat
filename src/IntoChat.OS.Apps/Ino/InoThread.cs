@@ -3,7 +3,6 @@ using DigitalBrain.Log;
 using DigitalBrain.UI;
 using IntoChat.OS.Apps.AgentApp;
 using IntoChat.OS.Apps.Marketplace;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -356,7 +355,7 @@ public static class InoThread
                     if (InoLinkCard.IsAppName(name)) { return new InoLinkCard(name!, name!, "", true); }
                 }
             }
-            catch (JsonException exception) { OsConsoleLog.For(typeof(InoThread)).LogSwallowed(exception, "Unreadable studio_launch arguments"); }
+            catch (JsonException exception) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(exception, "Unreadable studio_launch arguments"); }
         }
 
         if (!string.IsNullOrWhiteSpace(resultJson))
@@ -374,7 +373,7 @@ public static class InoThread
                     }
                 }
             }
-            catch (JsonException exception) { OsConsoleLog.For(typeof(InoThread)).LogSwallowed(exception, "Unreadable studio_launch result"); }
+            catch (JsonException exception) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(exception, "Unreadable studio_launch result"); }
         }
 
         return null;
@@ -404,7 +403,7 @@ public static class InoThread
                 return InoLinkCard.IsAppName(name) ? new InoLinkCard(name!, name!, "", true) : null;
             }
         }
-        catch (JsonException exception) { OsConsoleLog.For(typeof(InoThread)).LogSwallowed(exception, "Unreadable legacy tool-call arguments"); }
+        catch (JsonException exception) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(exception, "Unreadable legacy tool-call arguments"); }
         return null;
     }
 

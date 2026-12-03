@@ -4,7 +4,6 @@ using DigitalBrain.Components;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.State;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Notifications;
@@ -34,7 +33,7 @@ internal sealed class ThreadDirectoryNeuron(
     ILogger<ThreadDirectoryNeuron>? logger = null)
     : UiNeuron<ThreadDirectoryState>, IThreadDirectory
 {
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<ThreadDirectoryNeuron>();
+    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ThreadDirectoryNeuron>.Instance;
 
     public Task<ThreadPage> List(bool archived = false, int skip = 0, int take = Threads.MaxPage, ThreadKind? kind = null)
     {

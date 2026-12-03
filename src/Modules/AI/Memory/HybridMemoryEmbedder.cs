@@ -1,7 +1,6 @@
 using System.IO.Hashing;
 using System.Text;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices;
 
@@ -78,7 +77,7 @@ internal sealed class HybridMemoryEmbedder(IEnumerable<ILocalRuntime>? runtimes 
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<HybridMemoryEmbedder>().LogSwallowed(error, "embedding memory text through local Ollama runtime");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<HybridMemoryEmbedder>.Instance.LogSwallowed(error, "embedding memory text through local Ollama runtime");
             return null;
         }
     }

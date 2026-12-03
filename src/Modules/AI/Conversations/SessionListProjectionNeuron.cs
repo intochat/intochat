@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.Logging;
 
@@ -17,7 +16,7 @@ internal sealed class SessionListProjectionNeuron(ILogger<SessionListProjectionN
 {
     internal const string NeuronType = "conversation.session-list";
 
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<SessionListProjectionNeuron>();
+    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionListProjectionNeuron>.Instance;
 
     [On]
     public async Task On(ConversationChanged changed)

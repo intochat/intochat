@@ -12,7 +12,6 @@ the kanban board, whose cards the app owns: a move the board signals lands in th
 moved. The query table page shows a table read from a source and one with inline rows the person can select; the form page has a secret
 field, which the client stores in the vault and submits only as a reference.
 */
-using IntoChat.OS.Host.Apps;
 using System.Globalization;
 using System.Text.Json;
 using DigitalBrain;
@@ -55,7 +54,6 @@ public sealed class GalleryApp : AggregateScreen<GalleryState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         _brain = Id.Brain.Value;
         await base.OnActivate(cancellationToken);
         await FollowChild<IListBoxControl, SelectionChanged>(GalleryPages.Nav);

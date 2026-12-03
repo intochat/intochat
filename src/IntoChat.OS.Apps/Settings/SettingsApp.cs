@@ -15,7 +15,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.UI.Controls;
@@ -103,7 +102,6 @@ public sealed class SettingsApp : AggregateScreen<SettingsAppState>, INavigatedT
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowSubScreen<GeneralAppearanceSettings>("general");
         await FollowSubScreen<DevicesSettings>("devices");

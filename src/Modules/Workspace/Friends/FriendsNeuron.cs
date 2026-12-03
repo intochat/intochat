@@ -9,7 +9,6 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Modules.Identity.Contracts.Codes;
@@ -284,7 +283,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         try { await Context.Get<IFriends>(new BindingTarget.Offered(existing.Brain, FriendsDefaults.Id(existing.Brain.Value))).Unfriended(); }
         catch (UnauthorizedAccessException refused)
         {
-            OsConsoleLog.For<FriendsNeuron>().LogSwallowed(refused, "the other side refused the unfriend notice");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogSwallowed(refused, "the other side refused the unfriend notice");
         }
     }
 
@@ -371,7 +370,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<FriendsNeuron>().LogSwallowed(error, "best-effort cloud friend-code consume after acceptance failed");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogSwallowed(error, "best-effort cloud friend-code consume after acceptance failed");
             }
         }
 
@@ -472,13 +471,13 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             var held = await Rooms.Conversations();
             if (!State.Groups.All(group => held.Any(invite => SameGroup(group, invite))))
             {
-                OsConsoleLog.For<FriendsNeuron>().LogWarning("The rooms index of {Brain} does not hold every invitation the roster handed over; the roster keeps its list.", Id.Brain.Value);
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogWarning("The rooms index of {Brain} does not hold every invitation the roster handed over; the roster keeps its list.", Id.Brain.Value);
                 return;
             }
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<FriendsNeuron>().LogSwallowed(error, "the roster could not hand its conversation invitations to the rooms index; it keeps them and tries on a later call");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogSwallowed(error, "the roster could not hand its conversation invitations to the rooms index; it keeps them and tries on a later call");
             return;
         }
 
@@ -524,7 +523,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         var held = await Keys.PublicKeys() ?? throw new InvalidOperationException("The brain's key pair was not kept; the roster still holds it.");
         if (!held.SigningKey.AsSpan().SequenceEqual(mine.SigningKey) || !held.ExchangeKey.AsSpan().SequenceEqual(mine.ExchangeKey))
         {
-            OsConsoleLog.For<FriendsNeuron>().LogWarning("The roster of {Brain} holds a key pair that is not the brain's; it is left in the roster record and not used.", Id.Brain.Value);
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogWarning("The roster of {Brain} holds a key pair that is not the brain's; it is left in the roster record and not used.", Id.Brain.Value);
             return held;
         }
 
@@ -686,7 +685,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<FriendsNeuron>().LogSwallowed(error, "optional public profile lookup during handle search");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogSwallowed(error, "optional public profile lookup during handle search");
             }
         }
 
@@ -970,7 +969,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<FriendsNeuron>().LogSwallowed(error, "best-effort decline notification failed");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FriendsNeuron>.Instance.LogSwallowed(error, "best-effort decline notification failed");
         }
     }
 

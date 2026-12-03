@@ -7,7 +7,6 @@ using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.Testing;
 using Grpc.Core;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Kernel.Platform;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;

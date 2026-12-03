@@ -2,14 +2,13 @@ using DigitalBrain.Components;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.Identity.Contracts.Handles;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
 [DigitalBrain.Neurons.Neuron("os.profile")]
 public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
 {
-    private ILogger Log => (ILogger?)logger ?? OsConsoleLog.For<ProfileNeuron>();
+    private ILogger Log => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ProfileNeuron>.Instance;
     public Task<ProfileState> Read() => Task.FromResult(State);
 
     public Task<ProfileState> SetBio(string handle, string bio, string[] pinnedApps)

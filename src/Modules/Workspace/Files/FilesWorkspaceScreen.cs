@@ -135,7 +135,7 @@ internal sealed partial class FilesWorkspaceScreen : AggregateScreen<FilesWorksp
     private readonly IServiceProvider? _services;
 
     public FilesWorkspaceScreen()
-        : this(null, null, null, IntoChat.OS.Host.Logging.OsConsoleLog.For<FilesWorkspaceScreen>(), null)
+        : this(null, null, null, global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FilesWorkspaceScreen>.Instance, null)
     {
     }
 
@@ -150,7 +150,7 @@ internal sealed partial class FilesWorkspaceScreen : AggregateScreen<FilesWorksp
         _broker = broker;
         _operations = operations;
         _history = history;
-        _logger = logger ?? IntoChat.OS.Host.Logging.OsConsoleLog.For<FilesWorkspaceScreen>();
+        _logger = logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<FilesWorkspaceScreen>.Instance;
         _services = services;
     }
 

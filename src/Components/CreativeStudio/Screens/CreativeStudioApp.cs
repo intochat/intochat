@@ -15,8 +15,6 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using IntoChat.CreativeStudio;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +64,7 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
         _egress = egress;
     }
 
-    private ILogger Log => _logger ?? OsConsoleLog.For<CreativeStudioApp>();
+    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreativeStudioApp>.Instance;
 
     public const string AppName = "creative-studio";
 
@@ -99,7 +97,6 @@ public sealed class CreativeStudioApp : AggregateScreen<CreativeStudioAppState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         var preferredMode = await ResolvePreferredModeAsync();
         var descriptor = CreativeStudioCatalog.Get(State.ActiveStudioId);

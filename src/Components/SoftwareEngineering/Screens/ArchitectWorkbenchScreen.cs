@@ -14,7 +14,6 @@ using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -301,7 +300,6 @@ public sealed class ArchitectWorkbenchScreen : AggregateScreen<ArchitectWorkbenc
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
 
         await TryOptionalChildAsync(async () =>

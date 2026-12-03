@@ -15,7 +15,6 @@ using DigitalBrain.Confirmation;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
@@ -67,7 +66,7 @@ public sealed record CreatorRevokeScript(string? Name = null) : DigitalBrain.Sig
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
 {
-    private static readonly ILogger ConsoleLogger = IntoChat.OS.Host.Logging.OsConsoleLog.For<CreatorApp>();
+    private static readonly ILogger ConsoleLogger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorApp>.Instance;
 
     private readonly ILogger _logger;
     private readonly TimeProvider? _time;
@@ -117,7 +116,6 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
 
         await FollowChild<ITabStripControl, DigitalBrain.UI.Commands.SelectionChanged>(CreatorView.GraphModeKey);

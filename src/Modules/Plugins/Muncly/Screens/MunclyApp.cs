@@ -18,8 +18,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Connections;
 using IntoChat.OS.Modules.Mcp;
@@ -38,7 +36,7 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
     public const string AppName = "muncly";
     public const string ConnectFormKey = "muncly-connect";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<MunclyApp>();
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MunclyApp>.Instance;
 
     private IConfiguration? Configuration { get; }
     private ISecretVaultPort? SecretVaultPort { get; }
@@ -83,7 +81,6 @@ public sealed class MunclyApp : EmbeddedWebApp<MunclyAppState>, INavigatedTo<Bro
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<IMunclyFormControl, Submitted>(ConnectFormKey);
         Log.LogDebug("Activated MunclyApp screen.");

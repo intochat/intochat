@@ -1,7 +1,6 @@
 using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Operations;
-using IntoChat.OS.Host.Callers;
 
 namespace IntoChat.OS.Kernel.Composition.Capabilities;
 

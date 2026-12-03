@@ -6,7 +6,6 @@ using System.Text.Json;
 using System.Threading.Channels;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.AI;
 
 namespace IntoChat.OS.Modules.AI.Voice;
@@ -177,7 +176,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
                 }
                 catch (Exception error) when (error is WebSocketException or ObjectDisposedException or OperationCanceledException)
                 {
-                    OsConsoleLog.For<GeminiLiveRealtimeSession>().LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "sending upstream interrupt frame to Gemini Live");
                 }
                 _output.Writer.TryWrite(new RealtimeServerMessage { Type = LocalTalk.Interrupted });
                 return;
@@ -218,7 +217,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
-            OsConsoleLog.For<GeminiLiveRealtimeSession>().LogSwallowed(error, "closing Gemini Live WebSocket");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "closing Gemini Live WebSocket");
         }
 
         try
@@ -296,7 +295,7 @@ internal sealed class GeminiLiveRealtimeSession : IRealtimeClientSession
         }
         catch (Exception error)
         {
-            OsConsoleLog.For<GeminiLiveRealtimeSession>().LogSwallowed(error, "receiving Gemini Live server frame");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GeminiLiveRealtimeSession>.Instance.LogSwallowed(error, "receiving Gemini Live server frame");
             _output.Writer.TryWrite(new ErrorRealtimeServerMessage
             {
                 Type = RealtimeServerMessageType.Error,

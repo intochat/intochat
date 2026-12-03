@@ -13,7 +13,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Orleans.Runtime;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Kernel;
 
@@ -350,7 +349,7 @@ internal sealed partial class AppNeuron
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {
-            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<AppNeuron>() ?? OsConsoleLog.For<AppNeuron>();
+            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<AppNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppNeuron>.Instance;
             logger.LogSwallowed(error, "ensuring optional app principal");
             return;
         }
@@ -375,7 +374,7 @@ internal sealed partial class AppNeuron
         }
         catch (Exception error) when (error is InvalidOperationException or UnauthorizedAccessException)
         {
-            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<AppNeuron>() ?? OsConsoleLog.For<AppNeuron>();
+            var logger = services?.GetService<ILoggerFactory>()?.CreateLogger<AppNeuron>() ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AppNeuron>.Instance;
             logger.LogSwallowed(error, "removing optional app principal");
             return;
         }

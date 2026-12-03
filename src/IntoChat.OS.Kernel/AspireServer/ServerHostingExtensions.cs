@@ -23,7 +23,6 @@ using Orleans.Hosting;
 using Orleans.Serialization;
 using TopologyHosting = DigitalBrain.Runtime.Orleans.TopologyHosting;
 using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.ServiceDefaults;
 using IntoChat.OS.Host.Modules;
 using IntoChat.OS.Host.Client;
@@ -318,7 +317,7 @@ public static class ServerHostingExtensions
         }
         catch (Exception error)
         {
-            OsConsoleLog.For(typeof(ServerHostingExtensions)).LogSwallowed(error, $"Could not create fallback webroot directory '{baseWebRoot}'.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not create fallback webroot directory '{baseWebRoot}'.");
             return null;
         }
     }

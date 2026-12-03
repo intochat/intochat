@@ -2,7 +2,6 @@ using System.Text.Json;
 using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Capabilities;
 using IntoChat.OS.Modules.AI.Agents.Context;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -25,7 +24,7 @@ internal sealed class InoFocusNeuron : DigitalBrain.Neurons.Neuron, IFocus
         try { await Focus.Set(new ContextEntry(IFocus.EntryName, text, [], [ContextTags.UiFocus])); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<InoFocusNeuron>().LogSwallowed(error, "pointing Ino focus");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoFocusNeuron>.Instance.LogSwallowed(error, "pointing Ino focus");
             return new InoToolResult($"Could not point at {target}: {error.Message}", Ok: false);
         }
         return new InoToolResult($"Pointing at {target}.");
@@ -36,7 +35,7 @@ internal sealed class InoFocusNeuron : DigitalBrain.Neurons.Neuron, IFocus
         try { await Focus.Remove(IFocus.EntryName); }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<InoFocusNeuron>().LogSwallowed(error, "clearing Ino focus");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InoFocusNeuron>.Instance.LogSwallowed(error, "clearing Ino focus");
             return new InoToolResult($"Could not clear the focus: {error.Message}", Ok: false);
         }
         return new InoToolResult("Cleared the focus.");

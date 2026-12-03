@@ -19,8 +19,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -274,7 +272,7 @@ public sealed class DeveloperWorkbenchScreen : AggregateScreen<DeveloperWorkbenc
     public const string WorkerDiffKey = "worker-diff";
     public const string DevChatKey = "dev-chat";
 
-    private static readonly ILogger Log = OsConsoleLog.For<DeveloperWorkbenchScreen>();
+    private static readonly ILogger Log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DeveloperWorkbenchScreen>.Instance;
 
     static DeveloperWorkbenchScreen()
     {
@@ -305,7 +303,6 @@ public sealed class DeveloperWorkbenchScreen : AggregateScreen<DeveloperWorkbenc
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await TryOptionalChildAsync("follow-worker-tabs", () => FollowChild<ISweTabStripMount, SelectionChanged>(WorkerTabsKey));
         await TryOptionalChildAsync("follow-dev-chat", () => FollowChild<ISweChatThreadMount, Submitted>(DevChatKey));

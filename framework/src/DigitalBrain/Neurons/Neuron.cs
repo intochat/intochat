@@ -40,7 +40,11 @@ public abstract class Neuron
     // Loads persisted state before the first turn; Neuron<TState> overrides it.
     internal virtual Task Load() => Task.CompletedTask;
 
-    internal Task Activate(CancellationToken cancellationToken) => OnActivate(cancellationToken);
+    internal Task Activate(CancellationToken cancellationToken)
+    {
+        NeuronActivationScope.Notify(this);
+        return OnActivate(cancellationToken);
+    }
 
     internal Task Deactivate(DeactivationCause cause, CancellationToken cancellationToken) => OnDeactivate(cause, cancellationToken);
 

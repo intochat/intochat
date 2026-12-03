@@ -7,7 +7,6 @@ Operations: open, select-section, filter-grain, reload, ui.navigate-to, ui.navig
 Built-in full-bleed WebBrowser operator surface (`app.orleans`) targeting IntoChat OS's co-hosted `/orleans`
 Grain Dashboard (`Overview`, `Grains`, `Silos`, `Reminders`, and grain-type deep-links).
 */
-using IntoChat.OS.Host.Apps;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -16,7 +15,6 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.OS.Apps.Orleans;
@@ -47,7 +45,7 @@ public sealed class OrleansApp : AggregateScreen<OrleansAppState>, INavigatedTo<
 {
     public const string AppName = "orleans";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<OrleansApp>();
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OrleansApp>.Instance;
 
     private ILogger<OrleansApp>? InjectedLogger { get; }
 
@@ -79,7 +77,6 @@ public sealed class OrleansApp : AggregateScreen<OrleansAppState>, INavigatedTo<
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         Log.LogDebug("Activated OrleansApp screen ({Alias}).", SafeScreenLabel());
     }

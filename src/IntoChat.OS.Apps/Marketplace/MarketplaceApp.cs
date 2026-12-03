@@ -14,8 +14,6 @@ using DigitalBrain.Contracts;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
@@ -66,7 +64,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
     public View Render() => PreviewView(State);
 
-    private ILogger Log => _logger ?? OsConsoleLog.For<MarketplaceApp>();
+    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceApp>.Instance;
 
     private IMarketplace? MarketplaceDirectory => OptionalSystemNeuron<IMarketplace>("apps.marketplace", "main");
     private IAppStore? AppStore => OptionalBrainNeuron<IAppStore>(IAppStore.Relative);
@@ -91,7 +89,6 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await RefreshCatalogAsync(State);
     }

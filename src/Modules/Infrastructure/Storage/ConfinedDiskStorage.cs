@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities.Storage;
 using DigitalBrain.Capabilities.Storage.Confinement;
 using DigitalBrain.Log;
 using DigitalBrain.Operations;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 
 namespace IntoChat.OS.Modules.LocalDisk;
@@ -673,8 +672,8 @@ internal sealed class ConfinedDiskStorage : IStorage
     private static void Cleanup(string stage)
     {
         try { if (File.Exists(stage)) { File.Delete(stage); } }
-        catch (IOException error) { OsConsoleLog.For<ConfinedDiskStorage>().LogSwallowed(error, "Storage staging cleanup could not finish."); }
-        catch (UnauthorizedAccessException error) { OsConsoleLog.For<ConfinedDiskStorage>().LogSwallowed(error, "Storage staging cleanup could not finish."); }
+        catch (IOException error) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfinedDiskStorage>.Instance.LogSwallowed(error, "Storage staging cleanup could not finish."); }
+        catch (UnauthorizedAccessException error) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfinedDiskStorage>.Instance.LogSwallowed(error, "Storage staging cleanup could not finish."); }
     }
 
     private sealed class WriteHandle(ConfinedDiskStorage owner, WritePlan plan, string stage, Stream stream) : StorageWriteStream(stream)

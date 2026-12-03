@@ -1,5 +1,4 @@
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -25,7 +24,7 @@ public static class ShippedInstall
             }
             catch (Exception error) when (error is not OperationCanceledException && !ct.IsCancellationRequested)
             {
-                OsConsoleLog.For(typeof(ShippedInstall)).LogSwallowed(error, $"installing shipped app '{publisher}/{name}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"installing shipped app '{publisher}/{name}'");
                 failed?.Invoke(error, $"{publisher}/{name}");
             }
         }

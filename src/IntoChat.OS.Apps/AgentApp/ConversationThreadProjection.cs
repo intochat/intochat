@@ -1,7 +1,6 @@
 using System.Text.Json;
 using DigitalBrain.Log;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -413,7 +412,7 @@ public static class ConversationThreadProjection
         }
         catch (JsonException exception)
         {
-            OsConsoleLog.For(typeof(ConversationThreadProjection)).LogSwallowed(exception, "Unreadable tool error payload");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(exception, "Unreadable tool error payload");
         }
 
         return resultJson;

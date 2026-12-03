@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Google.Gmail;
 
@@ -33,7 +32,7 @@ internal sealed class GmailPushAuthenticator(IModuleIntegrations<GmailModule> in
         }
         catch (Exception error) when (error is SecurityTokenException or ArgumentException or InvalidOperationException or HttpRequestException)
         {
-            OsConsoleLog.For<GmailPushAuthenticator>().LogSwallowed(error, "authenticating Gmail PubSub push JWT");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GmailPushAuthenticator>.Instance.LogSwallowed(error, "authenticating Gmail PubSub push JWT");
             return false;
         }
         catch (TimeoutException) { return false; }

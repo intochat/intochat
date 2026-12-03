@@ -4,7 +4,6 @@ using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Capabilities.Connections.Catalog;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using Microsoft.Extensions.Logging;
@@ -33,7 +32,7 @@ internal sealed class LinearSettings : Neuron<LinearSettingsRecord>, IAppSetting
     public const string NotifyAllRow = "notify-all";
     public const string ConnectionsLink = "os://window/settings?section=connections";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<LinearSettings>();
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearSettings>.Instance;
 
     private NeuronId McpId => IMcpToolConnection.NeuronIdOf(Id.Brain, LinearModule.ManifestName);
 

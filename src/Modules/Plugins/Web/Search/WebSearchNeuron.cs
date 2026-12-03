@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Connections.Integrations;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Identity.Contracts.Entries;
 using Microsoft.Extensions.Options;
@@ -111,7 +110,7 @@ internal sealed partial class WebSearchNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<WebSearchNeuron>().LogSwallowed(error, "reading user settings variables for web search; falling back to module options");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebSearchNeuron>.Instance.LogSwallowed(error, "reading user settings variables for web search; falling back to module options");
         }
 
         return (provider, searxngUrl);
@@ -131,7 +130,7 @@ internal sealed partial class WebSearchNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<WebSearchNeuron>().LogSwallowed(error, $"releasing brain key for web search integration '{integrationId}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebSearchNeuron>.Instance.LogSwallowed(error, $"releasing brain key for web search integration '{integrationId}'");
             }
         }
 
@@ -152,7 +151,7 @@ internal sealed partial class WebSearchNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<WebSearchNeuron>().LogSwallowed(error, $"releasing deployment key for web search integration '{integrationId}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebSearchNeuron>.Instance.LogSwallowed(error, $"releasing deployment key for web search integration '{integrationId}'");
             }
         }
 

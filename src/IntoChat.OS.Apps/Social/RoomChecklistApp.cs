@@ -11,7 +11,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
@@ -66,7 +65,6 @@ public sealed class RoomChecklistApp : AggregateScreen<RoomChecklistState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         foreach (var item in State.Items)
         {

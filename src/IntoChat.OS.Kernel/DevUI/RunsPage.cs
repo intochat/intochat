@@ -23,7 +23,7 @@ internal static class RunsPage
             }
             catch (Exception ex)
             {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(RunsPage)).LogDebug(ex, "IBehaviorHost unavailable on /runs.json.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogDebug(ex, "IBehaviorHost unavailable on /runs.json.");
                 mounted = [];
             }
 

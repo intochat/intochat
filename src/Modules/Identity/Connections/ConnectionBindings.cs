@@ -5,7 +5,6 @@ using DigitalBrain.Capabilities;
 using DigitalBrain.Capabilities.Connections;
 using DigitalBrain.Components;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Grants;
 

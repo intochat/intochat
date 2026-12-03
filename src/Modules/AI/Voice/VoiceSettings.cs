@@ -1,7 +1,6 @@
 using DigitalBrain;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 
 namespace IntoChat.OS.Modules.AI.Voice;
@@ -31,7 +30,7 @@ internal static class VoiceSettings
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<TalkEvent>().LogSwallowed(error, "reading ai.voice.persona from user settings");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance.LogSwallowed(error, "reading ai.voice.persona from user settings");
             return null;
         }
     }

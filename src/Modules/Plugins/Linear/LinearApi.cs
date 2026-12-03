@@ -4,7 +4,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Capabilities.Http;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IntoChat.OS.Modules.Linear;
@@ -675,7 +674,7 @@ internal sealed class LinearApi(IEgress egress, IOptions<LinearOptions> options)
         catch (HttpRequestException error)
         {
             // Already gone on Linear's side: nothing is left to delete.
-            DigitalBrain.Log.Swallow.LogSwallowed(OsConsoleLog.For<LinearApi>(), error, "deleting a Linear webhook that is already gone");
+            DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LinearApi>.Instance, error, "deleting a Linear webhook that is already gone");
         }
     }
 

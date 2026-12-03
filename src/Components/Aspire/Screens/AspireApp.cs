@@ -7,7 +7,6 @@ Operations: open, select-section, focus-trace, connect, reload, ui.navigate-to, 
 Built-in full-bleed WebBrowser operator surface (`app.aspire`) targeting the live .NET Aspire Dashboard
 for resources, distributed traces (`traces/detail/{traceId}`), structured logs, console logs, and metrics.
 */
-using IntoChat.OS.Host.Apps;
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
@@ -17,7 +16,6 @@ using IntoChat.OS.UI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 using static IntoChat.OS.UI.Kit;
 
 namespace IntoChat.Aspire.Screens;
@@ -52,7 +50,7 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 {
     public const string AppName = "aspire";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<AspireApp>();
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireApp>.Instance;
 
     private IConfiguration? Configuration { get; }
 
@@ -90,7 +88,6 @@ public sealed class AspireApp : AggregateScreen<AspireAppState>, INavigatedTo<Br
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         Log.LogDebug("Activated AspireApp screen ({Alias}).", SafeScreenLabel());
         var hydrated = HydrateEndpointFromConfiguration(State);

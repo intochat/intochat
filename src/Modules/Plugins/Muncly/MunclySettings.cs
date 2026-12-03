@@ -6,7 +6,6 @@ using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Mcp;
 using IntoChat.OS.Modules.Tools;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.Muncly;
@@ -28,7 +27,7 @@ internal sealed class MunclySettings : Neuron<MunclySettingsRecord>, IAppSetting
 {
     public const string TypeName = IAppSettings.TypePrefix + "muncly";
 
-    private static readonly ILogger ConsoleLog = OsConsoleLog.For<MunclySettings>();
+    private static readonly ILogger ConsoleLog = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MunclySettings>.Instance;
 
     public const string ProbeRow = "probe";
     public const string DisconnectRow = "disconnect";

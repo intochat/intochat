@@ -6,7 +6,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Microsoft.GitHub.WorkTree;
 
 namespace IntoChat.OS.Modules.Microsoft.GitHub;
@@ -380,7 +379,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
             }
             catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException)
             {
-                OsConsoleLog.For<GitHubRepositorySource>().LogSwallowed(error, "reading GitHub pull request merge commit checks");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, "reading GitHub pull request merge commit checks");
                 complete = false;
             }
         }
@@ -936,7 +935,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
         {
-            OsConsoleLog.For<GitHubRepositorySource>().LogSwallowed(error, "reading optional GitHub pull request review comments");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, "reading optional GitHub pull request review comments");
             return [];
         }
     }
@@ -985,7 +984,7 @@ internal sealed class GitHubRepositorySource : IGitHubRepositorySource, IDisposa
         }
         catch (Exception error) when (error is GitHubUnavailableException or GitHubAccessDeniedException or JsonException)
         {
-            OsConsoleLog.For<GitHubRepositorySource>().LogSwallowed(error, "reading optional GitHub pull request reviews");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubRepositorySource>.Instance.LogSwallowed(error, "reading optional GitHub pull request reviews");
             return [];
         }
     }

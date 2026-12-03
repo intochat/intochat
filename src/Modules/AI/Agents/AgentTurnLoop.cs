@@ -17,7 +17,6 @@ using IntoChat.OS.Modules.Web;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Surface;
 
@@ -72,7 +71,7 @@ internal sealed class AgentTurnLoop(
             catch (Exception error)
             {
                 // Only the run's own token makes a cancellation; a provider or tool timing out is a failure.
-                OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "agent turn step failed");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent turn step failed");
                 var cancelled = error is OperationCanceledException && ct.IsCancellationRequested;
                 failure = new(cancelled ? "The run was interrupted." : error.Message, cancelled)
                 {
@@ -340,7 +339,7 @@ internal sealed class AgentTurnLoop(
                             }
                             catch (Exception error)
                             {
-                                OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "agent tool invocation faulted before rethrow");
+                                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent tool invocation faulted before rethrow");
                                 AgentTelemetry.Failed(toolSpan, error);
                                 fault = ExceptionDispatchInfo.Capture(error);
                             }
@@ -465,7 +464,7 @@ internal sealed class AgentTurnLoop(
                 }
                 catch (Exception error)
                 {
-                    OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "agent turn background loop cleanup");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "agent turn background loop cleanup");
                 }
             }
         }
@@ -773,7 +772,7 @@ internal sealed class AgentTurnLoop(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "reading IWebSearch.Provider for native search decision");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "reading IWebSearch.Provider for native search decision");
             return false;
         }
     }
@@ -838,7 +837,7 @@ internal sealed class AgentTurnLoop(
             }
             catch (JsonException error)
             {
-                OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "parsing neurons_search result for tool widening");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "parsing neurons_search result for tool widening");
             }
         }
         return contracts;
@@ -957,7 +956,7 @@ internal sealed class AgentTurnLoop(
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            OsConsoleLog.For<AgentTurnLoop>().LogSwallowed(error, "reading open workspace apps for scoped component operations");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnLoop>.Instance.LogSwallowed(error, "reading open workspace apps for scoped component operations");
             return [];
         }
     }

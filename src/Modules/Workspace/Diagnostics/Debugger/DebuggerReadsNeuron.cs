@@ -11,7 +11,6 @@ using IntoChat.OS.Modules.Apps.Trace;
 using IntoChat.OS.Modules.RelateDb;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Debugger;
 
@@ -35,7 +34,7 @@ internal sealed class DebuggerReadsNeuron(
     private readonly UnitResolver? _unitResolver = unitResolver;
     private readonly IHeldSynapses? _heldSynapses = heldSynapses;
     private readonly IRelateGraphs? _relateGraphs = relateGraphs;
-    private readonly ILogger _logger = (ILogger?)logger ?? OsConsoleLog.For<DebuggerReadsNeuron>();
+    private readonly ILogger _logger = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DebuggerReadsNeuron>.Instance;
     private readonly IBrainObserver? _observer = observer;
 
     public async Task<string?> State(string alias)

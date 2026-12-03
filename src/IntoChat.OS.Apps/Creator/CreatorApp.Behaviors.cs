@@ -354,7 +354,7 @@ public sealed partial class CreatorApp
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            DigitalBrain.Log.Swallow.LogSwallowed(IntoChat.OS.Host.Logging.OsConsoleLog.For<CreatorApp>(), error, "unmounting behavior script");
+            DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorApp>.Instance, error, "unmounting behavior script");
             await Show(State with { Status = $"Could not unmount {scriptId}: {error.Message}" });
         }
     }

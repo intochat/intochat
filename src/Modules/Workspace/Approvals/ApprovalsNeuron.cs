@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps.Approvals;
 

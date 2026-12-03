@@ -7,7 +7,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.AspNetCore.Http;
@@ -98,7 +97,7 @@ internal static class TalkEndpoint
 
         using var _ = ticketCallerScope;
         var logger = http.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("IntoChat.OS.Modules.AI.Voice.TalkEndpoint")
-            ?? OsConsoleLog.For<TalkEvent>();
+            ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance;
 
         var talk = await voice.Talk(caller!.Brain.Value, conversationId, ct).ConfigureAwait(false);
         if (talk.Client is null)

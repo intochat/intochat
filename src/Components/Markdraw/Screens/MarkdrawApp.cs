@@ -21,8 +21,6 @@ using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.UI.Controls;
 using IntoChat.Markdraw.Contracts;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
@@ -83,7 +81,6 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<IMarkdrawCanvasMount, CanvasElementAdded>(CanvasChildKey);
         await FollowChild<IMarkdrawCanvasMount, CanvasEdgeConnected>(CanvasChildKey);
@@ -575,7 +572,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<MarkdrawApp>().LogSwallowed(error, "Reading live control.canvas snapshot skipped.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "Reading live control.canvas snapshot skipped.");
             return null;
         }
     }
@@ -591,7 +588,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (InvalidOperationException error)
         {
-            OsConsoleLog.For<MarkdrawApp>().LogSwallowed(error, "Unattached neuron has no runtime context in isolated tests.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "Unattached neuron has no runtime context in isolated tests.");
             return;
         }
 
@@ -648,7 +645,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         if (content.StartsWith('"') && content.EndsWith('"') && content.Length >= 2)
         {
             try { return System.Text.RegularExpressions.Regex.Unescape(content[1..^1]); }
-            catch (Exception ex) { OsConsoleLog.For<MarkdrawApp>().LogSwallowed(ex, "Failed to unescape incoming scene string; returning raw content."); }
+            catch (Exception ex) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(ex, "Failed to unescape incoming scene string; returning raw content."); }
         }
         return content;
     }
@@ -677,7 +674,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         try { return await files.Read(path) is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes) : null; }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<MarkdrawApp>().LogSwallowed(error, "reading a drawing from the workspace");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "reading a drawing from the workspace");
             return null;
         }
     }
@@ -693,7 +690,7 @@ public sealed class MarkdrawApp : AggregateScreen<MarkdrawAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<MarkdrawApp>().LogSwallowed(error, "writing a drawing to the workspace");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarkdrawApp>.Instance.LogSwallowed(error, "writing a drawing to the workspace");
             return error.Message;
         }
     }

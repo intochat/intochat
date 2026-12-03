@@ -1,6 +1,5 @@
 using DigitalBrain.Caching;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Memory;
 using Microsoft.Extensions.AI;
 
@@ -40,7 +39,7 @@ internal sealed class ToolRouter(
             }
             catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                OsConsoleLog.For<ToolRouter>().LogSwallowed(error, "tool router embedding failed; falling back to local hash embedder");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolRouter>.Instance.LogSwallowed(error, "tool router embedding failed; falling back to local hash embedder");
             }
         }
 

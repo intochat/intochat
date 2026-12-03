@@ -4,7 +4,6 @@ using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Host.Configuration;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Devices;
@@ -599,7 +598,7 @@ internal static class ModelDecisionPolicy
             catch (ArgumentException error)
             {
                 // The card cannot honour this deployment's tuning (e.g. reasoning with tools); try the next one.
-                OsConsoleLog.For<ModelCatalog>().LogSwallowed(error, $"resolving frontier candidate '{card.Id.Value}'");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ModelCatalog>.Instance.LogSwallowed(error, $"resolving frontier candidate '{card.Id.Value}'");
             }
         }
 

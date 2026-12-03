@@ -18,8 +18,6 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using DigitalBrain.Units;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -119,7 +117,7 @@ public sealed class QaWorkbenchScreen : AggregateScreen<QaWorkbenchState>
         _logger = logger;
     }
 
-    private ILogger Log => _logger ?? OsConsoleLog.For<QaWorkbenchScreen>();
+    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<QaWorkbenchScreen>.Instance;
 
     public static AppBundle Bundle => AppBundle.FromScreen<QaWorkbenchScreen>(
         AppName,
@@ -143,7 +141,6 @@ public sealed class QaWorkbenchScreen : AggregateScreen<QaWorkbenchState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<ISweChatThreadMount, Submitted>(ChatChildKey);
     }

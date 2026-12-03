@@ -35,7 +35,7 @@ internal static class BrainPage
             }
             catch (Exception ex)
             {
-                IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(BrainPage)).LogDebug(ex, "IBehaviorHost unavailable on /brain.json.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogDebug(ex, "IBehaviorHost unavailable on /brain.json.");
                 mounted = [];
             }
             return Results.Json(Scene(topology, wires, mounted));

@@ -462,7 +462,7 @@ internal static class SandboxEdgeEndpoints
         }
         catch (Exception error) when (headersSent && error is not OperationCanceledException)
         {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(SandboxEdgeEndpoints))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogSwallowed(error, "Sandbox NDJSON stream faulted after response headers were sent.");
             var errJson = JsonSerializer.Serialize(new EdgeStreamError(error.Message), SandboxEdgeJsonContext.Default.EdgeStreamError);
             await httpContext.Response.WriteAsync(errJson + "\n", ct).ConfigureAwait(false);

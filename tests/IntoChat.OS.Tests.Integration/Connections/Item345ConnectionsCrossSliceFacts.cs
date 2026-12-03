@@ -382,7 +382,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             ?? typeof(TApp).Name;
         var id = new NeuronId(brain, alias, "default");
         TApp? app = null;
-        using (IntoChat.OS.Host.Apps.AppActivationScope.Capture(neuron =>
+        using (DigitalBrain.Neurons.NeuronActivationScope.Capture(neuron =>
         {
             if (neuron is TApp typed)
             {

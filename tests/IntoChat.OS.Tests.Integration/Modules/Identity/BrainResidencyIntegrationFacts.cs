@@ -8,7 +8,6 @@ using DigitalBrain.Brains;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Modules.Identity.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Directory;

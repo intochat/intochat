@@ -4,7 +4,6 @@ using DigitalBrain.Capabilities.Secrets;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Kernel;
 using DigitalBrain.Signals;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Agents.Context;
@@ -287,7 +286,7 @@ internal sealed class PresenceNeuron(
         catch (Exception error) when (error is not OperationCanceledException and not OutOfMemoryException) { PresenceLog.Unread(Logger(), error, what); }
     }
 
-    private ILogger Logger() => (ILogger?)logger ?? OsConsoleLog.For<PresenceNeuron>();
+    private ILogger Logger() => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PresenceNeuron>.Instance;
 }
 
 internal static partial class PresenceLog

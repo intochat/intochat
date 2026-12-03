@@ -2,7 +2,6 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.AI.Voice;
 
@@ -57,7 +56,7 @@ internal sealed class TalkWebSocketTransport(WebSocket ws) : IDisposable
         }
         catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
         {
-            OsConsoleLog.For<TalkEvent>().LogSwallowed(error, "closing talk WebSocket");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TalkEvent>.Instance.LogSwallowed(error, "closing talk WebSocket");
         }
     }
 

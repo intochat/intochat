@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Devices.Runtimes.Ollama;
 using Microsoft.Extensions.AI;
@@ -113,7 +112,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            OsConsoleLog.For<OllamaRuntime>().LogSwallowed(error, $"probing Ollama at {endpoint}");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"probing Ollama at {endpoint}");
             return new RuntimeStatus(Id, Reachable: false, Version: null, Endpoint: endpoint);
         }
         finally
@@ -204,7 +203,7 @@ public sealed class OllamaRuntime : ILocalRuntime
             }
             catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
             {
-                OsConsoleLog.For<OllamaRuntime>().LogSwallowed(error, $"listing Ollama models from {endpoint}");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"listing Ollama models from {endpoint}");
                 return [];
             }
 
@@ -267,7 +266,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            OsConsoleLog.For<OllamaRuntime>().LogSwallowed(error, $"reading loaded Ollama models from {endpoint}");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"reading loaded Ollama models from {endpoint}");
             return [];
         }
         finally
@@ -497,7 +496,7 @@ public sealed class OllamaRuntime : ILocalRuntime
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or OllamaException)
         {
-            OsConsoleLog.For<OllamaRuntime>().LogSwallowed(error, $"reading Ollama model details for '{modelName}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<OllamaRuntime>.Instance.LogSwallowed(error, $"reading Ollama model details for '{modelName}'");
             return null;
         }
     }

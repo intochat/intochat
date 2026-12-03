@@ -1,6 +1,5 @@
 using DigitalBrain;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents.Signals;
 using IntoChat.OS.Modules.AI.Venn;
 using IntoChat.OS.Modules.Flutter.Conversations;
@@ -21,7 +20,7 @@ internal sealed class MemoryConsolidationNeuron(ILogger<MemoryConsolidationNeuro
     internal const string ToolPrecedentsKey = "tools";
     internal const string ToolPrecedentDomain = "turn.tool";
 
-    private ILogger Logger => (ILogger?)logger ?? OsConsoleLog.For<MemoryConsolidationNeuron>();
+    private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MemoryConsolidationNeuron>.Instance;
 
     [On]
     public async Task On(TurnSettled settled)

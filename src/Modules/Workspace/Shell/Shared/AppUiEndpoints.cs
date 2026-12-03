@@ -11,7 +11,6 @@ using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Host.Apps;
 using IntoChat.OS.Host.Kernel;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Debugger;

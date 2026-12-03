@@ -7,7 +7,6 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 using IntoChat.OS.Kernel.Mcp;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Host.Kernel;
 
@@ -42,7 +41,7 @@ internal sealed class NeuronTools(NeuronSurface surface, McpCaller caller)
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<NeuronTools>().LogSwallowed(error, "MCP neuron tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<NeuronTools>.Instance.LogSwallowed(error, "MCP neuron tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }
@@ -63,7 +62,7 @@ internal sealed class NeuronTools(NeuronSurface surface, McpCaller caller)
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<NeuronTools>().LogSwallowed(error, "MCP neuron tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<NeuronTools>.Instance.LogSwallowed(error, "MCP neuron tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }

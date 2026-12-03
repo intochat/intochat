@@ -5,7 +5,6 @@ using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 using Microsoft.Extensions.Logging;
 
 namespace IntoChat.OS.Modules.Flutter.Aspire.Hosting;
@@ -353,7 +352,7 @@ internal static class FlutterClientTargets
                     if (selected is not null)
                     {
                         resolvedIosDevice = selected;
-                        OsConsoleLog.For(typeof(FlutterClientTargets)).LogInformation(
+                        global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogInformation(
                             "Discovered wireless iOS device '{Name}' ({Id}).",
                             selected.Name,
                             selected.Id);
@@ -426,7 +425,7 @@ internal static class FlutterClientTargets
         }
         catch (Exception ex)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogDebug(ex, "Kernel endpoint port is not allocated yet; falling back to default port {Port}.", DefaultKernelPort);
         }
 
@@ -439,7 +438,7 @@ internal static class FlutterClientTargets
         int kernelPort,
         CancellationToken cancellationToken)
     {
-        var logger = OsConsoleLog.For(typeof(FlutterClientTargets));
+        var logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         var adbPath = ResolveAdbPath();
         if (adbPath is null)
         {
@@ -494,7 +493,7 @@ internal static class FlutterClientTargets
         }
 
         await TryConfigureAdbReverseAsync(adbPath, selected, kernelPort, cancellationToken).ConfigureAwait(false);
-        OsConsoleLog.For(typeof(FlutterClientTargets)).LogInformation(
+        global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogInformation(
             "Connected wireless Android device '{Device}' and configured adb reverse tcp:{Port}.",
             selected,
             kernelPort);
@@ -507,7 +506,7 @@ internal static class FlutterClientTargets
         CancellationToken cancellationToken)
     {
         var connected = new List<string>();
-        var logger = OsConsoleLog.For(typeof(FlutterClientTargets));
+        var logger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         var targets = new List<string>();
         if (!string.IsNullOrWhiteSpace(explicitDevice) && IsWirelessSerial(explicitDevice))
@@ -639,7 +638,7 @@ internal static class FlutterClientTargets
         }
         catch (Exception ex)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogDebug(ex, "Skipped adb reverse tcp:{Port} setup for Android client.", kernelPort);
         }
     }
@@ -657,7 +656,7 @@ internal static class FlutterClientTargets
         }
         catch (Exception ex)
         {
-            DigitalBrain.Log.Swallow.LogSwallowed(IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(FlutterClientTargets)), ex, $"running adb '{adbPath}'");
+            DigitalBrain.Log.Swallow.LogSwallowed(global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, ex, $"running adb '{adbPath}'");
             return (-1, string.Empty, ex.Message);
         }
     }
@@ -699,7 +698,7 @@ internal static class FlutterClientTargets
         var selected = SelectIosDevice(candidates, transport);
         if (selected is not null)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets)).LogInformation(
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogInformation(
                 "Selected iOS target '{Name}' ({Id}, transport: {Transport}).",
                 selected.Name,
                 selected.Id,
@@ -726,7 +725,7 @@ internal static class FlutterClientTargets
         }
         catch (Exception ex)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogDebug(ex, "Skipped xcrun devicectl iOS device discovery.");
         }
         finally
@@ -740,7 +739,7 @@ internal static class FlutterClientTargets
             }
             catch (Exception ex)
             {
-                OsConsoleLog.For(typeof(FlutterClientTargets))
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                     .LogDebug(ex, "Failed to delete temporary devicectl output '{Path}'.", tempFile);
             }
         }
@@ -811,7 +810,7 @@ internal static class FlutterClientTargets
         }
         catch (JsonException ex)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogDebug(ex, "Failed to parse xcrun devicectl JSON output.");
         }
 
@@ -857,7 +856,7 @@ internal static class FlutterClientTargets
         }
         catch (JsonException ex)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogDebug(ex, "Failed to parse xcrun simctl JSON output.");
         }
 
@@ -928,7 +927,7 @@ internal static class FlutterClientTargets
         }
         catch (Exception ex)
         {
-            OsConsoleLog.For(typeof(FlutterClientTargets))
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
                 .LogDebug(ex, "Could not determine host LAN IPv4 address for iOS client.");
         }
 

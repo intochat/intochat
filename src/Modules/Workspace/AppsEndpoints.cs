@@ -20,7 +20,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using DigitalBrain.Runtime.Http;
 using DigitalBrain.Runtime.Http.Surface;
-using IntoChat.OS.Host.Logging;
 using HostAppRef = IntoChat.OS.Host.Primitives.AppRef;
 using HostUnitAlias = IntoChat.OS.Host.Primitives.UnitAlias;
 
@@ -314,7 +313,7 @@ internal static class AppsEndpoints
         }
         catch (JsonException error)
         {
-            OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Screen request input is not JSON; forwarding raw scalar.");
         }
 
         var op = operation.Contains('.', StringComparison.Ordinal)
@@ -346,7 +345,7 @@ internal static class AppsEndpoints
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var trimmed = name.Trim();
         var brainId = new BrainId(scope);
-        var log = OsConsoleLog.For(typeof(AppsEndpoints));
+        var log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
 
         var resolved = await ScreenViewResolver.ResolveAsync(brainId, trimmed, resolver, hosted, ct, hostedNeurons).ConfigureAwait(false);
         if (resolved is { Kind: ScreenResolutionKind.NotLoaded })
@@ -441,7 +440,7 @@ internal static class AppsEndpoints
                 // Reading the screen activated it, which is all a parameterless open asks of a screen that declares no open.
                 try { await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false); }
                 catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
-                { OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
+                { global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "A screen without an open operation was opened by reading it."); }
                 return true;
             }
             await screen.Request(signal, args).WaitAsync(ct).ConfigureAwait(false);
@@ -449,7 +448,7 @@ internal static class AppsEndpoints
         }
         catch (Exception error) when (error is InvalidOperationException or DigitalBrain.Invocation.BindingException or ArgumentException or JsonException)
         {
-            OsConsoleLog.For(typeof(AppsEndpoints)).LogSwallowed(error, "Screen request forwarding failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Screen request forwarding failed.");
             return false;
         }
     }

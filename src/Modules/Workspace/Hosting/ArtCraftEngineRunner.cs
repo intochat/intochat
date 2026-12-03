@@ -2,7 +2,6 @@ using System.Text.Json;
 using DigitalBrain.Log;
 using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Mcp;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -304,7 +303,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(ArtCraftEngineRunner)).LogSwallowed(error, $"{descriptor.Title} MCP execution failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} MCP execution failed.");
             onRecoverableError?.Invoke(error, $"{descriptor.Title} MCP execution failed.");
             return CreateExecutionFailureResult(
                 descriptor.Id, mode, cmdId, title, paramsJson, inputDoc, outputDoc, layersOrTracks,
@@ -325,7 +324,7 @@ public static class ArtCraftEngineRunner
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For(typeof(ArtCraftEngineRunner)).LogSwallowed(error, $"Could not persist {descriptor.Title} output artifact to the workspace.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not persist {descriptor.Title} output artifact to the workspace.");
                 onRecoverableError?.Invoke(error, $"Could not persist {descriptor.Title} output artifact to the workspace.");
             }
         }
@@ -352,7 +351,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(ArtCraftEngineRunner)).LogSwallowed(error, $"{descriptor.Title} studio session is not available.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"{descriptor.Title} studio session is not available.");
             onRecoverableError?.Invoke(error, $"{descriptor.Title} studio session is not available.");
             return null;
         }
@@ -396,7 +395,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(ArtCraftEngineRunner)).LogSwallowed(error, $"Could not resolve {descriptor.Title} input file in the workspace.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not resolve {descriptor.Title} input file in the workspace.");
             onRecoverableError?.Invoke(error, $"Could not resolve {descriptor.Title} input file in the workspace.");
         }
 
@@ -412,7 +411,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(ArtCraftEngineRunner)).LogSwallowed(error, $"Could not resolve {label} in the workspace.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, $"Could not resolve {label} in the workspace.");
             onRecoverableError?.Invoke(error, $"Could not resolve {label} in the workspace.");
         }
 
@@ -451,7 +450,7 @@ public static class ArtCraftEngineRunner
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(ArtCraftEngineRunner)).LogSwallowed(error, "Could not inspect the workspace for studio input resolution.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "Could not inspect the workspace for studio input resolution.");
             onRecoverableError?.Invoke(error, "Could not inspect the workspace for studio input resolution.");
         }
 

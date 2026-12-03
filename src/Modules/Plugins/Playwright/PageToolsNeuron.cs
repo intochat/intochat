@@ -4,7 +4,6 @@ using DigitalBrain;
 using DigitalBrain.Log;
 using DigitalBrain.State;
 using IntoChat.OS.Modules.Tools;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Microsoft.Playwright;
 
@@ -70,7 +69,7 @@ internal sealed partial class PageToolsNeuron : DigitalBrain.Neurons.Neuron<Page
         try { json = await Brain.Get<IPlaywright>(state.Driver[(BrainId.Length + 1)..]).Evaluate(expression, ct); }
         catch (Exception error) when (error.Message.Contains("page not rendering", StringComparison.Ordinal))
         {
-            OsConsoleLog.For<PageToolsNeuron>().LogSwallowed(error, "running Playwright page tool while page is hidden");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<PageToolsNeuron>.Instance.LogSwallowed(error, "running Playwright page tool while page is hidden");
             return new ToolResult(true, "page not rendering: open the app's window", []);
         }
         if (tool == "commands" && input.TryGetProperty("filter", out var filter) && filter.GetString() is { Length: > 0 } text)

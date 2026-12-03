@@ -17,8 +17,6 @@ using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
 using IntoChat.OS.Apps.Ino;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
@@ -122,7 +120,6 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<IComboBoxControl, SelectionChanged>(DatasetComboKey);
         await FollowChild<IQueryTableControl, TableChanged>(ResultsTableKey);
@@ -162,7 +159,7 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
             try { return Id.Brain.Value; }
             catch (InvalidOperationException error)
             {
-                OsConsoleLog.For<DataStudioApp>().LogSwallowed(error, "Unattached neuron has no assigned brain id in isolated tests.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DataStudioApp>.Instance.LogSwallowed(error, "Unattached neuron has no assigned brain id in isolated tests.");
                 return string.Empty;
             }
         }
@@ -291,7 +288,7 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<DataStudioApp>().LogSwallowed(error, "querying the data door");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DataStudioApp>.Instance.LogSwallowed(error, "querying the data door");
             return new InoToolResult($"The data door refused the query: {error.Message}", Ok: false);
         }
     }
@@ -307,7 +304,7 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<DataStudioApp>().LogSwallowed(error, "writing a file to the workspace");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DataStudioApp>.Instance.LogSwallowed(error, "writing a file to the workspace");
             return error.Message;
         }
     }
@@ -324,7 +321,7 @@ public sealed class DataStudioApp : AggregateScreen<DataStudioAppState>
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<DataStudioApp>().LogSwallowed(error, "listing the workspace's datasets");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<DataStudioApp>.Instance.LogSwallowed(error, "listing the workspace's datasets");
             }
         }
         return [.. list.Distinct(StringComparer.OrdinalIgnoreCase)];

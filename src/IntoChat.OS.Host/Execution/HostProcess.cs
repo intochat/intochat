@@ -2,7 +2,6 @@ using System.Collections;
 using System.Diagnostics;
 using System.Text;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Host.Execution;
 
@@ -133,7 +132,7 @@ public static class HostProcess
             catch (Exception drain) when (drain is TimeoutException or IOException or ObjectDisposedException or InvalidOperationException)
             {
                 // The killed tree may hold the pipes open a little longer; its output is not needed.
-                OsConsoleLog.For(typeof(HostProcess)).LogSwallowed(drain, $"draining '{request.FileName}' after terminating it");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(drain, $"draining '{request.FileName}' after terminating it");
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -257,7 +256,7 @@ public static class HostProcess
         catch (Exception kill) when (kill is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
         {
             // The child exited between the deadline and the kill.
-            OsConsoleLog.For(typeof(HostProcess)).LogSwallowed(kill, "terminating an exited child process tree");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(kill, "terminating an exited child process tree");
         }
     }
 }

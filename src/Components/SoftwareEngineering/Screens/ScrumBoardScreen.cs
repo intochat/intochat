@@ -16,8 +16,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.UI.Commands;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.UI;
 using IntoChat.SoftwareEngineering.Contracts;
@@ -586,11 +584,10 @@ public sealed class ScrumBoardScreen : AggregateScreen<ScrumBoardState>
 
     public View Render() => PreviewView(State);
 
-    private ILogger Log => _logger ?? OsConsoleLog.For<ScrumBoardScreen>();
+    private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScrumBoardScreen>.Instance;
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
         await FollowChild<ISweComboBoxMount, SelectionChanged>(ScopeSelectorKey);
         await FollowChild<ISweKanbanMount, CardMoved>(KanbanChildKey);

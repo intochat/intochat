@@ -3,7 +3,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Tools;
 using ModelContextProtocol;
 using ModelContextProtocol.Client;
@@ -212,7 +211,7 @@ internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposabl
         }
         catch (Exception error) when (reused && error is not OperationCanceledException && error is not McpException)
         {
-            OsConsoleLog.For<McpClientSession>().LogSwallowed(error, "retrying reused MCP client session");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<McpClientSession>.Instance.LogSwallowed(error, "retrying reused MCP client session");
             await DropAsync().ConfigureAwait(false);
             return await operation(await GetOrCreateClientAsync(endpoint, createClient, budget.Token).ConfigureAwait(false), budget.Token).ConfigureAwait(false);
         }

@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using DigitalBrain.Brains;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.Devices;
 using Microsoft.Extensions.AI;
@@ -51,7 +50,7 @@ internal sealed class InferenceService(ModelCatalog catalog, IBrainResidencyRegi
             }
             catch (InvalidOperationException error)
             {
-                OsConsoleLog.For<InferenceService>().LogSwallowed(error, "ephemeral fast-model fallback");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InferenceService>.Instance.LogSwallowed(error, "ephemeral fast-model fallback");
             }
         }
 

@@ -7,7 +7,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
@@ -35,7 +34,7 @@ internal sealed class ConversationNeuron(
     private string? _announcedLine;
 
     private TimeProvider Clock { get; } = clock ?? services?.GetService<TimeProvider>() ?? DefaultConversationClock.Instance;
-    private ILogger Logger { get; } = (ILogger?)logger ?? OsConsoleLog.For<ConversationNeuron>();
+    private ILogger Logger { get; } = (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConversationNeuron>.Instance;
     private ConversationId ConvId => ConversationSupport.ParseConvId(Id);
     private ConversationSupport Sup => _sup ??= new(services, Context, Brain, Id, redactor, Clock, Logger);
     private AccountId CallerAccount() => Context.Caller?.For?.Account is { Length: > 0 } a ? new AccountId(a) : new AccountId(Id.Brain.Value);

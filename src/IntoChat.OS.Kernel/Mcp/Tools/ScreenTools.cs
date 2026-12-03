@@ -9,7 +9,6 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 using IntoChat.OS.Kernel.Mcp;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Kernel.Mcp.Tools;
@@ -64,7 +63,7 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ScreenTools>().LogSwallowed(error, "MCP screen tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }
@@ -85,7 +84,7 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ScreenTools>().LogSwallowed(error, "MCP screen tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }
@@ -107,7 +106,7 @@ internal sealed class ScreenTools(INeuronProxies brain, McpCaller caller, Digita
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ScreenTools>().LogSwallowed(error, "MCP screen tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ScreenTools>.Instance.LogSwallowed(error, "MCP screen tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }

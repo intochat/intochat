@@ -4,7 +4,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.UI;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;
@@ -137,7 +136,7 @@ internal sealed class InstalledAppsNeuron(
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<InstalledAppsNeuron>().LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledAppsNeuron>.Instance.LogSwallowed(error, "Runtime IApp enumeration is optional when running standalone.");
             }
         }
 

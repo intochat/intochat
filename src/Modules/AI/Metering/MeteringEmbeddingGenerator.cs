@@ -2,7 +2,6 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.AI.Metering;
 
@@ -26,7 +25,7 @@ internal sealed class MeteringEmbeddingGenerator(
             catch (Exception exception)
             {
                 // Metering is an observer: a ledger fault must never fail the embedding call.
-                (logger ?? OsConsoleLog.For<MeteringEmbeddingGenerator>()).LogSwallowed(exception, "embedding call metering failed");
+                (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MeteringEmbeddingGenerator>.Instance).LogSwallowed(exception, "embedding call metering failed");
             }
         }
         return embeddings;

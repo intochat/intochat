@@ -9,7 +9,6 @@ using DigitalBrain.Identity.Local.Custody;
 using DigitalBrain.Identity.Local.Vault;
 using DigitalBrain.Runtime.Orleans;
 using DigitalBrain.Runtime.Orleans.Hosting;
-using IntoChat.OS.Host.Callers;
 using IntoChat.OS.Host.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

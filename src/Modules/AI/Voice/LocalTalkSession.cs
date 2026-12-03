@@ -2,7 +2,6 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Devices.Voice;
 using Microsoft.Extensions.AI;
 
@@ -231,7 +230,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
         }
         catch (ObjectDisposedException error)
         {
-            OsConsoleLog.For<LocalTalkSession>().LogSwallowed(error, "cancelling already-disposed LocalTalk turn token");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "cancelling already-disposed LocalTalk turn token");
         }
         finally
         {
@@ -290,7 +289,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
             }
             catch (Exception error)
             {
-                OsConsoleLog.For<LocalTalkSession>().LogSwallowed(error, "transcribing audio segment in LocalTalk");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "transcribing audio segment in LocalTalk");
                 WriteTurnMessage(turnId, new ErrorRealtimeServerMessage
                 {
                     Type = RealtimeServerMessageType.Error,
@@ -407,7 +406,7 @@ internal sealed class LocalTalkSession : IRealtimeClientSession
             catch (Exception error)
             {
                 sentences.Writer.TryComplete();
-                OsConsoleLog.For<LocalTalkSession>().LogSwallowed(error, "generating or speaking reply in LocalTalk");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalTalkSession>.Instance.LogSwallowed(error, "generating or speaking reply in LocalTalk");
                 WriteTurnMessage(turnId, new ErrorRealtimeServerMessage
                 {
                     Type = RealtimeServerMessageType.Error,

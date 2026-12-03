@@ -59,7 +59,7 @@ internal static class LocalSystemOneEscalator
         }
         catch (InvalidDataException error)
         {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For(typeof(LocalSystemOneEscalator)).LogSwallowed(error, "malformed System One escalation output");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "malformed System One escalation output");
             reply = new Dictionary<string, JsonElement>();
         }
 

@@ -13,7 +13,6 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
@@ -311,7 +310,7 @@ public static class ShellHostingExtensions
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                    OsConsoleLog.For(typeof(ShellHostingExtensions)).LogSwallowed(error, "cleaning up a temporary shell directory");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "cleaning up a temporary shell directory");
                 }
             }
 
@@ -362,7 +361,7 @@ public static class ShellHostingExtensions
                         }
                         catch (Exception ex)
                         {
-                            OsConsoleLog.For(typeof(ShellHostingExtensions)).LogWarning(ex, "Flutter hot reload command failed.");
+                            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogWarning(ex, "Flutter hot reload command failed.");
                             return CommandResults.Failure(ex.Message);
                         }
                     },

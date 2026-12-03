@@ -2,7 +2,6 @@ using DigitalBrain;
 using DigitalBrain.Capabilities.Http;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Microsoft.Playwright;
 using Microsoft.Extensions.Options;
@@ -83,7 +82,7 @@ internal sealed partial class WebReadNeuron(
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For<WebReadNeuron>().LogSwallowed(error, "Playwright fallback failed during web.read; returning HTTP Markdown");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<WebReadNeuron>.Instance.LogSwallowed(error, "Playwright fallback failed during web.read; returning HTTP Markdown");
             return (url, title, markdown);
         }
     }

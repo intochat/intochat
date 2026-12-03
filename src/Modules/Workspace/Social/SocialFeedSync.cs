@@ -1,5 +1,4 @@
 using DigitalBrain;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.Apps;
 using Microsoft.Extensions.Logging;
 
@@ -101,7 +100,7 @@ internal static class SocialFeedSync
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            OsConsoleLog.For(typeof(SocialFeedSync)).LogDebug(error, "Social feed sync failed for brain {BrainId}.", brainId);
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogDebug(error, "Social feed sync failed for brain {BrainId}.", brainId);
             return new BrainFeedSlice(brainId, [], cursor, Failed: true);
         }
     }

@@ -2,7 +2,6 @@ using DigitalBrain.Log;
 using DigitalBrain.Runtime.Orleans.Hosting;
 using DigitalBrain.State;
 using Microsoft.Extensions.DependencyInjection;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -43,7 +42,7 @@ internal sealed class SharedWithMeNeuron(IServiceProvider services) : Neuron<Sha
                 var shares = await Door(friend.Brain.Value).SharedWithCaller();
                 pointers.AddRange(shares.Select(share => new SharedPointer(friend.Brain.Value, friend.Account.Value, share.Id, share.Path, share.IsFolder, share.Role)));
             }
-            catch (UnauthorizedAccessException refused) { OsConsoleLog.For<SharedWithMeNeuron>().LogSwallowed(refused, "a friend's door shares nothing with this brain"); }
+            catch (UnauthorizedAccessException refused) { global::Microsoft.Extensions.Logging.Abstractions.NullLogger<SharedWithMeNeuron>.Instance.LogSwallowed(refused, "a friend's door shares nothing with this brain"); }
             catch (Exception error) when (error is TimeoutException or IOException)
             {
                 pointers.AddRange(State.Pointers.Where(pointer => pointer.OwnerBrain == friend.Brain.Value));

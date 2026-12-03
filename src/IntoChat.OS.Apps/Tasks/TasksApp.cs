@@ -15,8 +15,6 @@ using DigitalBrain.Neurons;
 using DigitalBrain.Rules;
 using DigitalBrain.UI;
 using DigitalBrain.Units;
-using IntoChat.OS.Host.Apps;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Visuals;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Modules.Apps.Approvals;
@@ -114,7 +112,7 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
         catch (Exception ex) when (ex is InvalidOperationException or DigitalBrain.Invocation.BindingException) { return null; }
     }
 
-    private static readonly ILogger ConsoleLogger = OsConsoleLog.For<TasksApp>();
+    private static readonly ILogger ConsoleLogger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<TasksApp>.Instance;
     private readonly ILogger _logger;
     private readonly TimeProvider? _injectedTime;
 
@@ -203,7 +201,6 @@ public sealed partial class TasksApp : AggregateScreen<TasksWorkspaceState>, INa
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {
-        AppActivationScope.Notify(this);
         await base.OnActivate(cancellationToken);
 
         await FollowChild<IKanbanControl, CardMoved>(KanbanKey);

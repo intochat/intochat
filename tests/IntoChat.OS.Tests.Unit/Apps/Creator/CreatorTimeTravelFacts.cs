@@ -227,7 +227,7 @@ public sealed class CreatorTimeTravelFacts
         var id = new NeuronId(new BrainId("local"), "app.creator", "default");
         await os.Deactivate(id);
         CreatorApp? again = null;
-        using (IntoChat.OS.Host.Apps.AppActivationScope.Capture(neuron => again ??= neuron as CreatorApp))
+        using (DigitalBrain.Neurons.NeuronActivationScope.Capture(neuron => again ??= neuron as CreatorApp))
         {
             await os.Activate(id);
         }

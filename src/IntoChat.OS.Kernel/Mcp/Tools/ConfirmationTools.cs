@@ -5,7 +5,6 @@ using DigitalBrain.Access;
 using DigitalBrain.Confirmation;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
-using IntoChat.OS.Host.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -37,7 +36,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ConfirmationTools>().LogSwallowed(error, "MCP confirmation list tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfirmationTools>.Instance.LogSwallowed(error, "MCP confirmation list tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }
@@ -72,7 +71,7 @@ internal sealed class ConfirmationTools(INeuronProxies brain, McpCaller caller)
         }
         catch (Exception error) when (McpToolResults.Mapped(error))
         {
-            OsConsoleLog.For<ConfirmationTools>().LogSwallowed(error, "MCP confirmation decide tool invocation failed.");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ConfirmationTools>.Instance.LogSwallowed(error, "MCP confirmation decide tool invocation failed.");
             return McpToolResults.Failure(error);
         }
     }

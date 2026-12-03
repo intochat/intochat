@@ -63,7 +63,7 @@ public sealed class IntoChatClientFacts
 
     [Fact]
     public void AppLoadContextRefusesTheAssemblyHoldingTheActivationHook()
-        => Assert.False(AppLoadContext.IsAssemblyAllowed(typeof(IntoChat.OS.Host.Apps.AppActivationScope).Assembly.GetName().Name));
+        => Assert.False(AppLoadContext.IsAssemblyAllowed(typeof(IntoChat.OS.Host.Modules.OsModule).Assembly.GetName().Name));
 
     [Fact]
     public void AppLoadContextAllowsContractsAndRefusesForbiddenHostAssemblies()

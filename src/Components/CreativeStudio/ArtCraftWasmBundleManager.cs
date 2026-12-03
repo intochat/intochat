@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using DigitalBrain.Capabilities.Http;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Modules.ArtCraft;
 using Microsoft.Extensions.Logging;
 
@@ -20,7 +19,7 @@ public static class ArtCraftWasmBundleManager
 {
     public const string EgressClientName = "creative-studio.wasm";
 
-    private static readonly ILogger Log = OsConsoleLog.For(typeof(ArtCraftWasmBundleManager));
+    private static readonly ILogger Log = global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     private static readonly SemaphoreSlim InstallGate = new(1, 1);
 
     public static string GetCacheRootDirectory()

@@ -223,7 +223,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For<AspireNeuron>().LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance.LogSwallowed(error, $"requesting Aspire command confirmation for '{approval.Instance.Id}:{approval.Command.Name}'");
             var message = AspireRedaction.Text(error.Message);
             await Save(State, new AspireCommandRefused(approval.Instance.Id, approval.Command.Name, RefusalReasons.Declined, message));
             return new AspireCommandResult(approval.Instance.Id, approval.Command.Name, false, RefusalReasons.Declined, Message: message);
@@ -323,7 +323,7 @@ internal sealed class AspireNeuron : Neuron<AspireTelemetryState>, IAspire, IAsp
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
-            IntoChat.OS.Host.Logging.OsConsoleLog.For<AspireNeuron>().LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AspireNeuron>.Instance.LogSwallowed(error, $"running Aspire command '{commandName}' on '{instanceId}'");
             var message = AspireRedaction.Text(error.Message);
             await Save(nextState, new AspireCommandRefused(instanceId, commandName, RefusalReasons.Failed, message));
             return new AspireCommandResult(instanceId, commandName, false, RefusalReasons.Failed, Message: message, Confirmation: planId);

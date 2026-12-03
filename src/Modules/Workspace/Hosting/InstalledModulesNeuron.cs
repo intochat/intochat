@@ -1,6 +1,5 @@
 using System.Reflection;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -25,7 +24,7 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
             catch (ReflectionTypeLoadException error) { types = [.. error.Types.Where(type => type is not null)!]; }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                OsConsoleLog.For<InstalledModulesNeuron>().LogSwallowed(error, $"Failed enumerating types in assembly '{assembly.FullName}'.");
+                global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledModulesNeuron>.Instance.LogSwallowed(error, $"Failed enumerating types in assembly '{assembly.FullName}'.");
                 continue;
             }
             foreach (var type in types)
@@ -37,7 +36,7 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
                 }
                 catch (FileLoadException error)
                 {
-                    OsConsoleLog.For<InstalledModulesNeuron>().LogSwallowed(error, $"Could not inspect ModuleAttribute on '{type.FullName}'.");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledModulesNeuron>.Instance.LogSwallowed(error, $"Could not inspect ModuleAttribute on '{type.FullName}'.");
                     continue;
                 }
                 if (!typeof(DigitalBrain.Modules.Module).IsAssignableFrom(type)) { continue; }
@@ -45,7 +44,7 @@ internal sealed class InstalledModulesNeuron : DigitalBrain.Neurons.Neuron, IIns
                 try { manifest = DigitalBrain.Modules.ModuleManifest.Of(type); }
                 catch (Exception error) when (error is InvalidOperationException or InvalidDataException)
                 {
-                    OsConsoleLog.For<InstalledModulesNeuron>().LogSwallowed(error, $"Could not read ModuleManifest for '{type.FullName}'.");
+                    global::Microsoft.Extensions.Logging.Abstractions.NullLogger<InstalledModulesNeuron>.Instance.LogSwallowed(error, $"Could not read ModuleManifest for '{type.FullName}'.");
                     continue;
                 }
                 var capabilities = string.Join(", ", manifest.Provides.Select(id => id.ToString()).Order(StringComparer.Ordinal));

@@ -3,7 +3,6 @@ using DigitalBrain.Capabilities.Compute;
 using DigitalBrain.Log;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Modules.AI.Metering;
 
@@ -75,7 +74,7 @@ internal sealed class MeteringChatClient(
         catch (Exception exception)
         {
             // Metering is an observer: a ledger fault must never fail the model call.
-            (logger ?? OsConsoleLog.For<MeteringChatClient>()).LogSwallowed(exception, "model call metering failed");
+            (logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MeteringChatClient>.Instance).LogSwallowed(exception, "model call metering failed");
         }
     }
 

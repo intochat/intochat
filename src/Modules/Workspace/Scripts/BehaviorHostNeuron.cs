@@ -10,7 +10,6 @@ using DigitalBrain.Kernel;
 using DigitalBrain.Log;
 using DigitalBrain.Neurons;
 using DigitalBrain.Scripting;
-using IntoChat.OS.Host.Logging;
 using IntoChat.OS.Host.Surface;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using Microsoft.Extensions.Logging;
@@ -80,7 +79,7 @@ internal sealed class BehaviorHostNeuron(
         RuntimeProtocol.Register(BehaviorHostJsonContext.Default);
     }
 
-    private ILogger Log => OsConsoleLog.For<BehaviorHostNeuron>();
+    private ILogger Log => global::Microsoft.Extensions.Logging.Abstractions.NullLogger<BehaviorHostNeuron>.Instance;
 
     protected override async Task OnActivate(CancellationToken cancellationToken)
     {

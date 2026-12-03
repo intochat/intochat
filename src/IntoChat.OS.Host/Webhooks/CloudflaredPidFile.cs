@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using DigitalBrain.Log;
-using IntoChat.OS.Host.Logging;
 
 namespace IntoChat.OS.Host.Webhooks;
 
@@ -31,7 +30,7 @@ public static class CloudflaredPidFile
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            OsConsoleLog.For(typeof(CloudflaredPidFile)).LogSwallowed(error, "removing the cloudflared pid record");
+            global::Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance.LogSwallowed(error, "removing the cloudflared pid record");
             return false;
         }
     }
