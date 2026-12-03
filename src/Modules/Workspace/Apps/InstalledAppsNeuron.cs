@@ -25,6 +25,10 @@ internal sealed class InstalledAppsNeuron(
     {
         "widgetbook",
         "calculator",
+        "swe-board",
+        "swe-arch",
+        "swe-dev",
+        "swe-qa",
     };
 
     private readonly AppVisibilityPolicy visibility = new(configuration);
