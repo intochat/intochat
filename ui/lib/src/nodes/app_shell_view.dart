@@ -14,8 +14,8 @@ import 'node_context.dart';
 import 'node_renderer.dart';
 import 'window_status_scope.dart';
 
-const double kShellSidebarDefaultWidth = 248;
-const double kShellSidebarMinWidth = 180;
+const double kShellSidebarDefaultWidth = 256;
+const double kShellSidebarMinWidth = 220;
 const double kShellSidebarMaxWidth = 360;
 
 const double kShellInspectorDefaultWidth = 320;
@@ -321,15 +321,18 @@ class _AppShellViewState extends State<AppShellView> {
               : CrossAxisAlignment.start,
           children: [
             if (showSidebar) ...[
-              SizedBox(
+              Container(
                 key: const ValueKey('shell-sidebar-pane'),
                 width: effectiveSidebar,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: scrollPane(
-                    node.sidebar!,
-                    NodeRenderer.render(node.sidebar!, inner),
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  border: Border(
+                    right: BorderSide(color: c.borderHairline, width: 1),
                   ),
+                ),
+                child: scrollPane(
+                  node.sidebar!,
+                  NodeRenderer.render(node.sidebar!, inner),
                 ),
               ),
               UiResizableSash(
@@ -348,11 +351,9 @@ class _AppShellViewState extends State<AppShellView> {
                 onReset: () =>
                     setState(() => _sidebarWidth = kShellSidebarDefaultWidth),
               ),
-              const SizedBox(width: 6),
             ],
             if (boundedWidth) Expanded(child: mainArea) else mainArea,
             if (showInspector) ...[
-              const SizedBox(width: 6),
               UiResizableSash(
                 key: const ValueKey('shell_inspector_sash'),
                 semanticsIdentifier: 'key:shell-sash-inspector',
@@ -371,15 +372,18 @@ class _AppShellViewState extends State<AppShellView> {
                   () => _inspectorWidth = kShellInspectorDefaultWidth,
                 ),
               ),
-              SizedBox(
+              Container(
                 key: const ValueKey('shell-inspector-pane'),
                 width: effectiveInspector,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: scrollPane(
-                    node.inspector!,
-                    NodeRenderer.render(node.inspector!, inner),
+                decoration: BoxDecoration(
+                  color: c.surfaceSunk,
+                  border: Border(
+                    left: BorderSide(color: c.borderHairline, width: 1),
                   ),
+                ),
+                child: scrollPane(
+                  node.inspector!,
+                  NodeRenderer.render(node.inspector!, inner),
                 ),
               ),
             ],
