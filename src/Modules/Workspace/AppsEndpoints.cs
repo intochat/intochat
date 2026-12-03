@@ -189,7 +189,7 @@ internal static class AppsEndpoints
             CancellationToken ct) => Respond(async () =>
         {
             var operation = request?.Operation ?? "ask";
-            var input = request?.Input ?? "{}";
+            var input = string.IsNullOrWhiteSpace(request?.Input) ? "{}" : request.Input;
             var scope = BrainScope.CurrentId();
             var hostedApps = hosted.FirstOrDefault();
             var resolver = resolvers.FirstOrDefault();

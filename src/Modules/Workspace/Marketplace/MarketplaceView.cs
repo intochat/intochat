@@ -13,7 +13,7 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
     {
         MarketplaceListing[] people;
         var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", new BrainId("system"))))
+        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
         {
             people = await Marketplace().List().WaitAsync(ct);
         }
@@ -27,7 +27,7 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
             return shipped;
         }
         var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", new BrainId("system"))))
+        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
         {
             return await Marketplace().Read(publisher, name).WaitAsync(ct);
         }
@@ -37,7 +37,7 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
     {
         ExperienceManifest[] listed;
         var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", new BrainId("system"))))
+        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
         {
             listed = await Marketplace().ListExperiences().WaitAsync(ct);
         }
@@ -64,7 +64,7 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
     {
         ExperienceBundle? found;
         var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", new BrainId("system"))))
+        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
         {
             found = await Marketplace().ReadExperience(experienceId).WaitAsync(ct);
         }
@@ -81,7 +81,7 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
 
     private IMarketplace Marketplace()
         => neurons.GetService<INeuronProxies>() is { } proxies
-            ? proxies.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"))
+            ? proxies.Get<IMarketplace>(new NeuronId(BrainId.System("system"), "apps.marketplace", "main"))
             : SiloNeurons.Get<IMarketplace>(neurons, IMarketplace.Key);
 
     private Task<IReadOnlyList<MarketplaceListing>> Shipped()

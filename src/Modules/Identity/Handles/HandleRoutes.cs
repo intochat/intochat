@@ -212,7 +212,7 @@ public static class HandleRoutes
 
         try
         {
-            var marketplaceId = new NeuronId(new BrainId("system"), "apps.marketplace", "main");
+            var marketplaceId = new NeuronId(BrainId.System("system"), "apps.marketplace", "main");
             var call = new RuntimeInvocation(
                 Behavior: string.Empty,
                 Contract: "apps.marketplace",

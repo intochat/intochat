@@ -9,7 +9,7 @@ namespace IntoChat.OS.Modules.Identity.Codes;
 
 internal sealed class CodeBook : ICodeBook
 {
-    private static readonly BrainId SystemBrain = new("system");
+    private static readonly BrainId SystemBrain = BrainId.System("system");
 
     private readonly IServiceProvider _services;
     private readonly Func<IServiceProvider, ICodeKey> _key;

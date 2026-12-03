@@ -20,6 +20,7 @@
     <ProjectReference Include="../../../IntoChat.OS/IntoChat.OS.csproj" />
     <ProjectReference Include="../../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
     <ProjectReference Include="../../AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
+    <ProjectReference Include="../../Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <ProjectReference Include="../../Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
     <ProjectReference Include="../../Roslyn/Contracts/IntoChat.OS.Modules.Roslyn.Contracts.csproj" />
   </ItemGroup>

@@ -679,7 +679,7 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         {
             try
             {
-                var marketplace = Brain.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"));
+                var marketplace = Brain.Get<IMarketplace>(new NeuronId(BrainId.System("system"), "apps.marketplace", "main"));
                 var profile = await marketplace.ReadPublicProfile(normalized).ConfigureAwait(true);
                 displayName = profile?.DisplayName;
             }

@@ -50,6 +50,7 @@
   <Project Path="src/Modules/AI/IntoChat.OS.Modules.AI.csproj" />
   <Project Path="src/Modules/Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
   <Project Path="src/Modules/Identity/IntoChat.OS.Modules.Identity.csproj" />
+  <Project Path="src/Modules/Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
   <Project Path="src/Modules/Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
   <Project Path="src/Modules/Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
   <Project Path="src/Modules/Plugins/IntoChat.OS.Modules.Plugins.csproj" />

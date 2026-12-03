@@ -83,7 +83,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
             return null;
         }
 
-        var id = new NeuronId(new BrainId("system"), neuronType, key);
+        var id = new NeuronId(BrainId.System("system"), neuronType, key);
         return Brain.Get<T>(id);
     }
 

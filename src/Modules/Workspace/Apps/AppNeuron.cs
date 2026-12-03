@@ -632,7 +632,7 @@ internal sealed partial class AppNeuron(
         // Only this app's own listing comes down with it.
         if (State.Publisher is { } publisher)
         {
-            using (Edge?.Enter(Edge.Module("apps.catalog", new BrainId("system"))))
+            using (Edge?.Enter(Edge.Module("apps.catalog", DigitalBrain.BrainId.System("system"))))
             {
                 if (await Marketplace.Read(publisher, Name()) is { } listed
                     && listed.Source.Scope() == BrainId())

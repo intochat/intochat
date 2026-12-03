@@ -221,7 +221,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
     private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
     private IMarketplace? Marketplace => Context.ClassOf("apps.marketplace") is not null
-        ? Brain.Get<IMarketplace>(new NeuronId(new BrainId("system"), "apps.marketplace", "main"))
+        ? Brain.Get<IMarketplace>(new NeuronId(BrainId.System("system"), "apps.marketplace", "main"))
         : null;
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
     private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();

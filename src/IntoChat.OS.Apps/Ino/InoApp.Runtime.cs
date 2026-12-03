@@ -90,7 +90,7 @@ public sealed partial class InoApp
         get
         {
             if (Context.ClassOf("apps.marketplace") is null) { return null; }
-            var id = new NeuronId(new BrainId("system"), "apps.marketplace", "main");
+            var id = new NeuronId(BrainId.System("system"), "apps.marketplace", "main");
             return Brain.Get<IMarketplace>(id);
         }
     }

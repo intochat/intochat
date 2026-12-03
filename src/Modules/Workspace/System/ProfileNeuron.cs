@@ -57,7 +57,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
 
         try
         {
-            var marketplaceId = new DigitalBrain.NeuronId(new DigitalBrain.BrainId("system"), "apps.marketplace", "main");
+            var marketplaceId = new DigitalBrain.NeuronId(DigitalBrain.BrainId.System("system"), "apps.marketplace", "main");
             var marketplace = Brain.Get<IMarketplace>(marketplaceId);
             await marketplace.UpsertPublicProfile(new PublicProfileMetadata(
                 Handle: normalized,
