@@ -54,6 +54,7 @@ export 'package:lucide_icons_flutter/lucide_icons.dart';
 export 'src/design/app_tile.dart';
 export 'src/design/prompt_dock.dart';
 export 'src/design/split_stage_canvas.dart';
+export 'src/design/voice_huddle_strip.dart';
 export 'src/design/window_sheet_host.dart';
 export 'src/design/artcraft_web_url.dart';
 export 'src/design/smart_app_tile_spec.dart';
