@@ -21,6 +21,12 @@ internal sealed class InstalledAppsNeuron(
     IBrainObserver? observer = null,
     global::Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : DigitalBrain.Neurons.Neuron, IInstalledApps
 {
+    private static readonly HashSet<string> RetiredFirstPartyApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "widgetbook",
+        "calculator",
+    };
+
     private readonly AppVisibilityPolicy visibility = new(configuration);
 
     public async Task<AppTile[]> List()
@@ -115,6 +121,7 @@ internal sealed class InstalledAppsNeuron(
                 {
                     if (string.IsNullOrWhiteSpace(name)
                         || ShippedApps.Services.Contains(name)
+                        || RetiredFirstPartyApps.Contains(name)
                         || snapshot.Manifest.Headless
                         || string.IsNullOrWhiteSpace(snapshot.Manifest.Title)
                         || !seen.Add(name))

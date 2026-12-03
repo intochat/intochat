@@ -90,11 +90,10 @@ public static class OperatingSystemHosting
 #pragma warning disable ASPIRECERTIFICATES001
             silo.WithHttpsDeveloperCertificate();
 #pragma warning restore ASPIRECERTIFICATES001
-            // Links from the dashboard to DevUI, Widgetbook, and Orleans Dashboard on the kernel's loopback endpoint. A URL carries no
+            // Links from the dashboard to DevUI and Orleans Dashboard on the kernel's loopback endpoint. A URL carries no
             // credential: DevUI and the Orleans Dashboard admit a signed-in caller only, so on an Open-posture run the kernel's
             // "Open DevUI" and "Open Orleans Dashboard" commands sign in with a single-use ticket (KernelPageCommands).
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/widgetbook/", DisplayText = "Widgetbook" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
             silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/relate/", DisplayText = "RelateDB Studio" });
             silo.WithSignedInPageCommands(os);

@@ -721,7 +721,63 @@ class _ViewHostState extends State<ViewHost> {
       }
       return motion;
     }
-    return Center(child: Text(error ?? ''));
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final detail = (error != null && error.trim().isNotEmpty)
+        ? error.trim()
+        : 'The requested surface could not be loaded or is no longer installed.';
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.layers_clear_outlined,
+                    size: 20,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'This app view is unavailable',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                detail,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: _reload,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('Reload'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildWebBrowser(WebBrowserPayload payload, NeuronAction? action) {

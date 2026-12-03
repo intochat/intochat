@@ -22,7 +22,6 @@ enum IcBrandGlyph {
   traceTelemetry,
   postReach,
   circlesSocial,
-  calculatorGrid,
   settingsGear,
   solidcraftCube,
 }
@@ -369,15 +368,6 @@ class IcAppIcon extends StatelessWidget {
       icon: LucideIcons.slidersHorizontal,
       brandGlyph: IcBrandGlyph.settingsGear,
     ),
-    'calculator': IcAppIconSpec(
-      appId: 'calculator',
-      title: 'Calculator',
-      category: 'Utilities',
-      gradientTop: AppTilePalette.workspace.top,
-      gradientBottom: AppTilePalette.workspace.bottom,
-      icon: LucideIcons.calculator,
-      brandGlyph: IcBrandGlyph.calculatorGrid,
-    ),
     'data': IcAppIconSpec(
       appId: 'data',
       title: 'Data Studio',
@@ -437,10 +427,10 @@ class IcAppIcon extends StatelessWidget {
     'videocraft': 'filmcraft',
     'studio': 'creator',
     'ui gallery': 'gallery',
+    'widgetbook': 'gallery',
     'friend': 'friends',
     'publish': 'post',
     'setting': 'settings',
-    'calc': 'calculator',
     'data visualizer': 'datavisualizer',
     'data studio': 'data',
   };
@@ -931,25 +921,6 @@ class _IcBrandGlyphPainter extends CustomPainter {
         canvas.drawCircle(Offset(w * 0.38, cy), w * 0.26, stroke);
         canvas.drawCircle(Offset(w * 0.64, cy), w * 0.26, softFill);
         canvas.drawCircle(Offset(w * 0.64, cy), w * 0.26, stroke);
-        return;
-
-      case IcBrandGlyph.calculatorGrid:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(w * 0.16, h * 0.12, w * 0.68, h * 0.76),
-            Radius.circular(w * 0.10),
-          ),
-          stroke,
-        );
-        canvas.drawLine(
-          Offset(w * 0.30, h * 0.32),
-          Offset(w * 0.70, h * 0.32),
-          stroke,
-        );
-        canvas.drawCircle(Offset(w * 0.36, h * 0.56), w * 0.06, fill);
-        canvas.drawCircle(Offset(w * 0.64, h * 0.56), w * 0.06, fill);
-        canvas.drawCircle(Offset(w * 0.36, h * 0.72), w * 0.06, fill);
-        canvas.drawCircle(Offset(w * 0.64, h * 0.72), w * 0.06, badgeAccent);
         return;
 
       case IcBrandGlyph.settingsGear:

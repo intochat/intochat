@@ -1,6 +1,6 @@
 # IntoChat.OS.Modules.UI
 
-The control neurons (`control.*`) a screen mounts as children, a read-only reader of the old `ui.chat` state, and the Widgetbook site at `/widgetbook`.
+The control neurons (`control.*`) a screen mounts as children.
 
 Module id: `ui`.
 
@@ -17,6 +17,6 @@ Secrets (names only; values are sealed per brain, never configuration):
 
 None.
 
-Contracts: assembly `IntoChat.OS.Modules.UI` (`IButtonControl`, `IChatThreadControl`, `ICheckBoxControl`, `IComboBoxControl`, `IDiffControl`, `IExpanderControl`, `IFormControl`, `IKanbanControl`, `ILegacyChatThread`, `IListBoxControl`, `ILiveChartControl`, `IMarkdrawCanvas`, `IQueryTableControl`, `ISliderControl`, `IStepperControl`, `ITabStripControl`, `IToggleSwitchControl`, `ITreeControl`).
+Contracts: assembly `IntoChat.OS.Modules.UI` (`IButtonControl`, `IChatThreadControl`, `ICheckBoxControl`, `IComboBoxControl`, `IDiffControl`, `IExpanderControl`, `IFormControl`, `IKanbanControl`, `IListBoxControl`, `ILiveChartControl`, `IMarkdrawCanvas`, `IQueryTableControl`, `ISliderControl`, `IStepperControl`, `ITabStripControl`, `IToggleSwitchControl`, `ITreeControl`).
 Hosting: runs in process.
 <!-- END GENERATED -->

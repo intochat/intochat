@@ -79,8 +79,6 @@ public static partial class SharedRoomAgentPolicy
         "app.orleans",
         "aspire",
         "app.aspire",
-        "widgetbook",
-        "app.widgetbook",
         "approvals",
         "flows",
         "vault",

@@ -280,6 +280,10 @@ internal static class ScreenViewResolver
         {
             return null;
         }
+        if (string.Equals(app.Name, "widgetbook", StringComparison.OrdinalIgnoreCase))
+        {
+            return "app.gallery";
+        }
         if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(app.Name, out _))
         {
             return "app.creative-studio";
@@ -308,6 +312,14 @@ internal static class ScreenViewResolver
         || UnitAlias(scope, name) is not null;
 
     public static string NormalizeAppId(string brain, string app)
+    {
+        var normalized = NormalizeAppIdCore(brain, app);
+        return string.Equals(normalized, "widgetbook", StringComparison.OrdinalIgnoreCase)
+            ? "gallery"
+            : normalized;
+    }
+
+    private static string NormalizeAppIdCore(string brain, string app)
     {
         if (BrainId.IsValid(brain) && HostAppRef.TryParse(new BrainId(brain), app, out var appRef))
         {

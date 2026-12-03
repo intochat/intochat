@@ -55,7 +55,6 @@ enum CanvasSector {
       'ino' || 'memory' || 'ai' || 'assistant' => CanvasSector.intelligence,
       'creator' || 'gallery' || 'brain' => CanvasSector.studio,
       'files' ||
-      'calculator' ||
       'settings' ||
       'usage' ||
       'connections' ||
