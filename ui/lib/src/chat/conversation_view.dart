@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../design/prompt_dock.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -54,7 +56,11 @@ class ConversationView extends StatefulWidget {
     this.title,
     this.presence,
     this.avatarKind,
+    this.dockedPrompt,
   });
+
+  /// Optional docked confirmation/approval prompt replacing the composer.
+  final DockedPromptComposer? dockedPrompt;
 
   /// Who the thread is with, drawn in its header and on a call; null or blank
   /// draws "Chat".
@@ -721,6 +727,21 @@ class _ConversationViewState extends State<ConversationView> {
   }
 
   Widget _buildBottomDock(BuildContext context, UiColors c, Node? waiting) {
+    if (widget.dockedPrompt != null) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+        decoration: BoxDecoration(
+          color: c.surfacePage,
+          border: Border(top: BorderSide(color: c.borderHairline, width: 0.5)),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxColumnWidth),
+            child: widget.dockedPrompt!,
+          ),
+        ),
+      );
+    }
     final stop = widget.node.stop;
     final composer = widget.node.composer;
     final focused = _composerFocus.hasFocus;

@@ -595,7 +595,6 @@ class IcAppIcon extends StatelessWidget {
       bottomOverride: gradientBottom,
     );
     final r = size * 0.22;
-    final fg = glyphColor ?? spec.glyphColor;
 
     if (spec.pngAsset != null) {
       return Container(
@@ -624,52 +623,62 @@ class IcAppIcon extends StatelessWidget {
       );
     }
 
-    Widget glyphWidget;
+    const ink = Color(0xFF17140F);
+    const cream = Color(0xFFF7F4EE);
+    const blue = Color(0xFF1F5EFF);
+    final isInkTile = appId.hashCode.isEven;
+    final tileBg = isInkTile ? ink : cream;
+    final tileFg = glyphColor ?? (isInkTile ? cream : ink);
+
+    Widget houseGlyph;
     if (spec.svgAsset != null) {
-      glyphWidget = SvgPicture.asset(
+      houseGlyph = SvgPicture.asset(
         spec.svgAsset!,
-        width: size * 0.64,
-        height: size * 0.64,
+        width: size * 0.58,
+        height: size * 0.58,
       );
     } else if (spec.brandGlyph != null) {
-      glyphWidget = CustomPaint(
-        size: Size.square(size * 0.62),
+      houseGlyph = CustomPaint(
+        size: Size.square(size * 0.58),
         painter: _IcBrandGlyphPainter(
           glyph: spec.brandGlyph!,
-          color: fg,
-          accent: spec.gradientTop,
+          color: tileFg,
+          accent: blue,
         ),
       );
-    } else if (spec.useInoStar) {
-      glyphWidget = CustomPaint(
-        size: Size.square(size * 0.56),
-        painter: _InoStarPainter(color: fg),
-      );
     } else {
-      glyphWidget = Icon(spec.icon, size: size * 0.52, color: fg);
+      houseGlyph = Icon(spec.icon, size: size * 0.56, color: tileFg);
     }
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
+        color: tileBg,
         borderRadius: BorderRadius.circular(r),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [spec.gradientTop, spec.gradientBottom],
+        border: Border.all(
+          color: isInkTile ? const Color(0x40FBFAF7) : const Color(0x1F17140F),
+          width: isInkTile ? 0.75 : 0.5,
         ),
-        border: Border.all(color: AppTilePalette.tileBorder, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: AppTilePalette.tileShadow,
-            blurRadius: size * 0.28,
-            offset: Offset(0, size * 0.08),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          houseGlyph,
+          Positioned(
+            right: size * 0.14,
+            bottom: size * 0.14,
+            child: Container(
+              width: size * 0.14,
+              height: size * 0.14,
+              decoration: const BoxDecoration(
+                color: blue,
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
         ],
       ),
-      alignment: Alignment.center,
-      child: glyphWidget,
     );
   }
 }

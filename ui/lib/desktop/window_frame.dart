@@ -165,9 +165,13 @@ class WindowFrame extends StatefulWidget {
     required this.child,
     this.actions,
     this.tabs = const [],
+    this.sheet,
+    this.onDismissSheet,
   });
 
   final DesktopWindowState window;
+  final Widget? sheet;
+  final VoidCallback? onDismissSheet;
   final bool focused;
   final bool forceZoom;
   final Size desk;
@@ -234,7 +238,11 @@ class _WindowFrameState extends State<WindowFrame> {
                   if (!widget.focused) actions.focus();
                   if (_menuOpen) setState(() => _menuOpen = false);
                 },
-                child: RepaintBoundary(child: widget.child),
+                child: WindowSheetHost(
+                  sheet: widget.sheet,
+                  onDismiss: widget.onDismissSheet,
+                  child: RepaintBoundary(child: widget.child),
+                ),
               ),
             ),
           ],
