@@ -50,7 +50,7 @@ internal static class AppUiEndpoints
         {
             var provider = providers.SingleOrDefault();
             return OkJson(
-                new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp),
+                new ConnectResponse(provider is null ? null : await provider.Connect(ct), provider?.ActivationApp, provider?.ShellMode),
                 ShellUiJsonContext.Default.ConnectResponse);
         });
         apps.MapGet("/node", (HttpContext http, string kind, string name, INeuronProxies brain, [FromServices] IEnumerable<IHostedAppTypes> hosted, [FromServices] IEnumerable<IScreenTargetResolver> resolvers, [FromServices] IEnumerable<IHostedNeuronTypes> hostedNeurons, [FromServices] IEnumerable<EdgeAuthority> edges, CancellationToken ct)
@@ -60,6 +60,8 @@ internal static class AppUiEndpoints
         var brainRoutes = BrainRouteGroups.Brain(endpoints).AddEndpointFilter(ModuleRouteGuard.Guard);
         brainRoutes.MapGet("/apps/desktop/projection", (HttpContext http, INeuronProxies brain, CancellationToken ct)
             => ReadDesktopProjection(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
+        brainRoutes.MapPost("/workspace/command", (HttpContext http, WorkspaceCommandRequest input, INeuronProxies brain, CancellationToken ct)
+            => ExecuteWorkspaceCommand(input, brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute", (HttpContext http, INeuronProxies brain, CancellationToken ct)
             => ReadComputeSummary(brain, BrainScope.CurrentId(), ct, HttpCaller.Current(http)));
         brainRoutes.MapGet("/compute/recent", (HttpContext http)
@@ -172,7 +174,7 @@ internal static class AppUiEndpoints
             var appId = AppIdFor(activeTab);
             var isPinned = (ws?.Pins ?? []).Any(p => string.Equals(p.Id, appId, StringComparison.OrdinalIgnoreCase));
             var isFav = (ws?.Favourites ?? []).Any(f => string.Equals(f.App, activeTab.App, StringComparison.OrdinalIgnoreCase));
-            var viewportUri = HostAppRef.Of(brainId, "ino").ChildKey($"window/{window.Id}");
+            var viewportUri = HostAppRef.Of(brainId, appId).Key;
 
             var tabs = new DesktopTabProjection[window.Tabs.Length];
             for (var j = 0; j < window.Tabs.Length; j++)
@@ -202,6 +204,60 @@ internal static class AppUiEndpoints
             BarLayout: barLayout);
 
         return OkJson(projection, ShellUiJsonContext.Default.DesktopShellProjection);
+    }
+
+    internal static async Task<IResult> ExecuteWorkspaceCommand(
+        WorkspaceCommandRequest input,
+        INeuronProxies brain,
+        string scope,
+        CancellationToken ct,
+        DigitalBrain.Access.Caller? caller)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (caller?.For?.Principal is not { Length: > 0 })
+        {
+            throw new UnauthorizedAccessException("Only a signed-in person mutates workspace windows.");
+        }
+        if (!BrainId.IsValid(scope) || caller.Brain != new BrainId(scope))
+        {
+            throw new UnauthorizedAccessException("The workspace belongs to another brain.");
+        }
+
+        var ws = brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(
+            new NeuronId(new BrainId(scope), IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main"));
+        var op = (input.Operation ?? string.Empty).Trim().ToLowerInvariant();
+        var state = op switch
+        {
+            "open" or "desktop.open" => await ws.OpenWindow(input.AppId ?? "ino").WaitAsync(ct),
+            "settings" or "desktop.settings" => await ws.OpenWindow("settings").WaitAsync(ct),
+            "focus" or "desktop.focus" => await ws.FocusWindow(input.WindowId ?? string.Empty).WaitAsync(ct),
+            "close" or "desktop.close" => await ws.CloseWindow(input.Target ?? input.WindowId ?? string.Empty).WaitAsync(ct),
+            "close-app" or "desktop.close-app" => await ws.Close(
+                HostAppRef.Of(new BrainId(scope), (input.AppId ?? string.Empty).Trim()).Key,
+                $"close-app-{Guid.NewGuid():N}",
+                (await ws.Read().WaitAsync(ct)).Revision).WaitAsync(ct),
+            "tab" or "desktop.tab" when input.WindowId is { Length: > 0 } && input.TabIndex is { } idx
+                => await ws.SelectTab(input.WindowId, idx).WaitAsync(ct),
+            "tab" or "desktop.tab" when ParseWindowTabTarget(input.Target, out var parsedWin, out var parsedIdx)
+                => await ws.SelectTab(parsedWin, parsedIdx).WaitAsync(ct),
+            "newtab" or "desktop.newtab" => await ws.NewTab(input.WindowId, input.AppId ?? "ino").WaitAsync(ct),
+            "pin" or "desktop.pin" => await ws.SetPinned(input.AppId ?? string.Empty, input.Pinned ?? true).WaitAsync(ct),
+            "unpin" or "desktop.unpin" => await ws.SetPinned(input.AppId ?? string.Empty, false).WaitAsync(ct),
+            "favourite" or "desktop.favourite" => await ws.ToggleFavourite(input.WindowId ?? string.Empty).WaitAsync(ct),
+            _ => await ws.Read().WaitAsync(ct),
+        };
+        return OkJson(state, ShellUiJsonContext.Default.WorkspaceState);
+    }
+
+    private static bool ParseWindowTabTarget(string? raw, out string windowId, out int tabIndex)
+    {
+        windowId = string.Empty;
+        tabIndex = 0;
+        if (string.IsNullOrWhiteSpace(raw)) { return false; }
+        var slash = raw.LastIndexOf('/');
+        if (slash <= 0 || !int.TryParse(raw[(slash + 1)..], out tabIndex)) { return false; }
+        windowId = raw[..slash];
+        return true;
     }
 
     // POST /act: one command to a neuron address, the only route a person's action takes onto a screen. The request names a

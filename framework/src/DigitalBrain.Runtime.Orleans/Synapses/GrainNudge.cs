@@ -17,7 +17,8 @@ internal sealed class GrainNudge(
     JournalPayloads? payloads = null,
     PublishFaults? faults = null,
     ILogger? logger = null,
-    HeldSynapses? held = null) : INudge
+    HeldSynapses? held = null,
+    UnitResolver? units = null) : INudge
 {
     public void Nudge(NeuronId subscriber, Position upTo)
     {
@@ -28,6 +29,8 @@ internal sealed class GrainNudge(
         SignalTelemetry.LogNudge(logger, subscriber, upTo.Value);
         // A held synapse's subscriber is outside the brain: its readers wake and pull; no neuron is activated for it.
         if (held?.Wake(subscriber) == true) { return; }
+        // Skip nudging retired/unhosted subscriber neuron types persisted in older brain journals when no dynamic UnitResolver is active.
+        if (!types.TryGetRegistration(subscriber.Type, out _) && units is null) { return; }
         var host = HostOf(subscriber);
         using var delivering = AsBrain(subscriber.Brain);
         _ = host.Nudge(upTo.Value);

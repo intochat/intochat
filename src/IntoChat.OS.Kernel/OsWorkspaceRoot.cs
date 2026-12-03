@@ -56,6 +56,20 @@ internal sealed class OsWorkspaceRoot(INeuronProxies brain, IBrainObserver kerne
             logger.LogWarning("The app named ino in {Brain} is not the shipped Ino shell; refusing to open root view.", scope);
             throw new UnauthorizedAccessException($"The app named ino in {scope} is not the shipped Ino shell.");
         }
+        try
+        {
+            var workspace = brain.Get<IntoChat.OS.Modules.Flutter.Workspace.IWorkspace>(
+                new NeuronId(brainId, IntoChat.OS.Modules.Flutter.Workspace.IWorkspace.Type, "main"));
+            var wsState = await workspace.Read();
+            if (wsState.OpenViews.Length == 0)
+            {
+                await workspace.OpenWindow("ino");
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            logger.LogDebug(error, "Initial workspace window seed skipped in {Brain}.", scope);
+        }
         return new(UIVocabulary.ViewType, IntoChat.OS.Host.Primitives.AppRef.Of(brainId, "ino").ViewKey);
     }
 }

@@ -49,7 +49,7 @@ public sealed class ArtCraftModuleHosting : ModuleHosting<ArtCraftModule>
         {
             if (UpstreamRef(descriptor) is not { } reference) { continue; }
             var app = descriptor.Id;
-            var onDemand = !PinnedRefs.ContainsKey(app);
+            var onDemand = options.ExplicitStartAll || !PinnedRefs.ContainsKey(app);
             var mcp = Image(brain, options, docker, app, "mcp", reference, "craft-mcp.Dockerfile")
                 .WithHttpEndpoint(port: descriptor.DefaultMcpPort, targetPort: 8000, name: "mcp", isProxied: false)
                 .WithHttpHealthCheck("/status", endpointName: "mcp")

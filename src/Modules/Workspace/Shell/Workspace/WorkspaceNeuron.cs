@@ -242,21 +242,18 @@ internal sealed partial class WorkspaceNeuron(INeuronProxies? proxies = null)
         var bareName = IntoChat.OS.Host.Primitives.AppRef.TryParse(Id.Brain, normalized, out var parsedRef)
             ? parsedRef.Name
             : appId.Trim().ToLowerInvariant();
-        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(bareName, out var studio))
+        if (IntoChat.OS.Modules.ArtCraft.ArtCraftCatalog.TryGet(bareName, out var studio) && proxies is not null)
         {
             try
             {
                 var studioScreenId = new NeuronId(Id.Brain, "app.creative-studio", "default");
                 var args = JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["studioId"] = studio.Id });
-                var screen = proxies is not null ? proxies.Get<DigitalBrain.Components.IScreen>(studioScreenId) : Brain.Get<DigitalBrain.Components.IScreen>("default");
-                if (proxies is not null)
-                {
-                    await screen.Dispatch(new DigitalBrain.UI.Command(".", "creative-studio.switch-studio", args));
-                }
+                var screen = proxies.Get<DigitalBrain.IScreen>(studioScreenId);
+                await screen.Dispatch(new DigitalBrain.UI.Command(".", "creative-studio.switch-studio", args));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // CreativeStudio component may be optional in minimal test harnesses.
+                System.Diagnostics.Trace.TraceInformation($"CreativeStudio switch-studio skipped for '{studio.Id}': {ex.Message}");
             }
         }
         return await Show(normalized, NewOpId("open"), Snapshot.Revision);

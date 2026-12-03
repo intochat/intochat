@@ -194,7 +194,12 @@ internal sealed class BehaviorHostNeuron(
                 }
             }
 
-            await EnsureGrantsIfIdentityPresentAsync(normalizedId, compilation.Capabilities.ScopedContracts, ct).ConfigureAwait(true);
+            await EnsureGrantsIfIdentityPresentAsync(
+                normalizedId,
+                compilation.Capabilities.ScopedContracts,
+                ownerPrincipalId,
+                ownerAccountId,
+                ct).ConfigureAwait(true);
 
             var initialHead = await ReadJournalHeadAsync(ct).ConfigureAwait(true);
             foreach (var signalAlias in compilation.Capabilities.SubscribedSignals)
@@ -339,6 +344,13 @@ internal sealed class BehaviorHostNeuron(
                 await _held.Hold(new HeldStream(subscriber, [alias], null), fromPos, ct).ConfigureAwait(true);
             }
         }
+
+        await EnsureGrantsIfIdentityPresentAsync(
+            record.ScriptId,
+            compilation.Capabilities.ScopedContracts,
+            record.OwnerPrincipalId,
+            record.OwnerAccountId,
+            ct).ConfigureAwait(true);
 
         var instance = await StartMountAsync(
             record.ScriptId,
@@ -701,7 +713,12 @@ internal sealed class BehaviorHostNeuron(
         return edge.App(appId, person, Id.Brain);
     }
 
-    private async Task EnsureGrantsIfIdentityPresentAsync(string scriptId, string[] scopedContracts, CancellationToken ct)
+    private async Task EnsureGrantsIfIdentityPresentAsync(
+        string scriptId,
+        string[] scopedContracts,
+        string? ownerPrincipalId,
+        string? ownerAccountId,
+        CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var identityClient = ResolveService<IIdentityClient>();
@@ -713,10 +730,26 @@ internal sealed class BehaviorHostNeuron(
         var appId = $"script.{scriptId}";
         var grantee = $"app:{appId}";
         var brainId = Id.Brain.Value;
+        var contractAssemblies = ResolveService<DigitalBrain.Runtime.Http.Surface.IContractAssemblySource>()?.ContractAssemblies();
+        var effectiveContracts = ExpandCompanionContracts(scopedContracts, contractAssemblies);
+
         var caller = Context.Caller;
-        var effectiveContracts = ExpandCompanionContracts(scopedContracts);
-        if (caller?.Actor is Actor.Person)
+        IDisposable? elevatedOwnerScope = null;
+        try
         {
+            if (caller?.Actor is not Actor.Person)
+            {
+                var edge = ResolveService<EdgeAuthority>();
+                if (edge is null)
+                {
+                    return;
+                }
+                var owner = await identityClient.OwnerOfBrain(brainId).ConfigureAwait(true);
+                var account = !string.IsNullOrWhiteSpace(ownerAccountId) ? ownerAccountId! : (owner?.AccountId ?? brainId);
+                var principal = !string.IsNullOrWhiteSpace(ownerPrincipalId) ? ownerPrincipalId! : (owner?.OwnerPrincipalId ?? account);
+                elevatedOwnerScope = edge.Enter(edge.Person(principal, account, Id.Brain));
+            }
+
             foreach (var contract in effectiveContracts)
             {
                 var tuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{contract}/{brainId}/*", Idn.GrantRelations.Run);
@@ -725,6 +758,14 @@ internal sealed class BehaviorHostNeuron(
 
             var cursorTuple = Idn.Grant.Tuple($"brain:{brainId}", grantee, $"{IScriptCursor.SubscriberType}/{brainId}/*", Idn.GrantRelations.Run);
             await identityClient.GrantAsOwner(brainId, cursorTuple).ConfigureAwait(true);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Log.LogDebug(ex, "Skipping grant provisioning for behavior '{ScriptId}' in brain '{Brain}'.", scriptId, brainId);
+        }
+        finally
+        {
+            elevatedOwnerScope?.Dispose();
         }
     }
 
@@ -755,14 +796,27 @@ internal sealed class BehaviorHostNeuron(
     private TService? ResolveService<TService>() where TService : class
         => services?.GetService(typeof(TService)) as TService;
 
-    private static string[] ExpandCompanionContracts(IReadOnlyList<string> scopedContracts)
+    private static string[] ExpandCompanionContracts(
+        IReadOnlyList<string> scopedContracts,
+        IEnumerable<System.Reflection.Assembly>? assemblies = null)
     {
         var expanded = new HashSet<string>(scopedContracts, StringComparer.Ordinal);
-        foreach (var discovered in NeuronContractDiscovery.Discover(filterAliases: [.. scopedContracts]))
+        foreach (var discovered in NeuronContractDiscovery.Discover(assemblies: assemblies, filterAliases: [.. scopedContracts]))
         {
             if (!string.IsNullOrWhiteSpace(discovered.DefaultNeuronType))
             {
                 expanded.Add(discovered.DefaultNeuronType);
+            }
+            if (!string.IsNullOrWhiteSpace(discovered.Alias))
+            {
+                expanded.Add(discovered.Alias);
+            }
+            foreach (var alias in discovered.AllAliases)
+            {
+                if (!string.IsNullOrWhiteSpace(alias))
+                {
+                    expanded.Add(alias);
+                }
             }
         }
 

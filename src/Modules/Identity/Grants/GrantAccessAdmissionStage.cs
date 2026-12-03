@@ -72,19 +72,18 @@ public sealed class GrantAccessAdmissionStage(
 
         if (via.Type is "apps.app" or "behavior.host"
             || via.Type.StartsWith("app.", StringComparison.Ordinal)
+            || via.Type.StartsWith("apps.", StringComparison.Ordinal)
             || via.Type.StartsWith("synapse.", StringComparison.Ordinal))
         {
             return false;
         }
 
-        if (call.Access == OperationAccess.Internal
-            && call.Contract != typeof(DigitalBrain.Capabilities.Connections.IConnection))
+        if (CapabilityGrantPolicy.IsSecretContract(target, call)
+            || call.Contract == typeof(DigitalBrain.Capabilities.Connections.IConnection))
         {
-            return true;
+            return false;
         }
 
-        return (call.ReadOnly && string.Equals(target.Type, "integrations.accounts", StringComparison.Ordinal))
-            || (call.Contract == typeof(DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog)
-                && string.Equals(call.Method, nameof(DigitalBrain.Capabilities.Connections.Catalog.IConnectionCatalog.Read), StringComparison.Ordinal));
+        return true;
     }
 }

@@ -140,7 +140,7 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
 
             var nudge = (ISignalNudge?)log?.Fanout ?? new Fanout(
                 view,
-                new GrainNudge(grains, types, payloads, logger: loggerFactory?.CreateLogger<GrainNudge>()),
+                new GrainNudge(grains, types, payloads, logger: loggerFactory?.CreateLogger<GrainNudge>(), units: ServiceProvider.GetService<UnitResolver>()),
                 signalTypeOf,
                 (pub, sigs) =>
                 {

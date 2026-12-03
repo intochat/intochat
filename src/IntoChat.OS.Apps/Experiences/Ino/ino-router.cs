@@ -36,9 +36,9 @@ await foreach (var ev in Brain.On<UserMessagePosted>(ct: ct))
         if (expId.Length > 0) { await Brain.Publish(new ExperienceRequestRouted(posted.Id, posted.EntryId, expId, expBody), ct); continue; }
     }
 
-    string? rawClassification;
+    string? rawClassification = null;
     try { rawClassification = await Brain.Get<ILLM>().ClassifyJson(trimmed, routeSchema, routePrompt, cancellationToken: ct); }
-    catch (Exception ex) when (ex is not OperationCanceledException) { System.Diagnostics.Trace.TraceInformation($"ino-router LLM unavailable: {ex.Message}"); continue; }
+    catch (Exception ex) when (ex is not OperationCanceledException) { System.Diagnostics.Trace.TraceInformation($"ino-router LLM classify fallback to direct reply: {ex.Message}"); }
 
     string? intent = null, ruleText = null, experienceId = null;
     try

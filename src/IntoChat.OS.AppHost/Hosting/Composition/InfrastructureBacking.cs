@@ -23,6 +23,9 @@ public enum ResourceBacking
 
     /// <summary>Bind to an external/cloud-managed backing resource via configuration/parameters.</summary>
     Cloud,
+
+    /// <summary>Register local container resources in Aspire with <c>.WithExplicitStart()</c> so they start on demand from the dashboard.</summary>
+    ExplicitStart,
 }
 
 /// <summary>
@@ -91,13 +94,13 @@ public sealed class InfrastructureBackingBuilder
         ArgumentNullException.ThrowIfNull(profile);
 
         static bool ShouldProvision(DeploymentProfile profile, string moduleId, ResourceBacking backing)
-            => backing == ResourceBacking.LocalContainer
+            => backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart
                 ? !profile.IsExplicitlyDisabled(moduleId)
                 : backing != ResourceBacking.Off && profile.IsEnabled(moduleId);
 
         static void ProjectLocalEnablement(IntoChatOSBuilder os, DeploymentProfile profile, string moduleId, ResourceBacking backing)
         {
-            if (backing == ResourceBacking.LocalContainer && !profile.IsEnabled(moduleId))
+            if (backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart && !profile.IsEnabled(moduleId))
             {
                 os.SetSetting(LocalRunDefaults.EnabledKey(moduleId), "true");
             }
@@ -147,10 +150,17 @@ public sealed class InfrastructureBackingBuilder
             os = os.WithModule<PlaywrightModule, PlaywrightModuleOptions>(playwright => playwright.AppOrigins = ArtCraftModuleOptions.HostedOrigins);
         }
 
-        if (_policies.TryGetValue("artcraft", out var ac) && ac.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, "artcraft", ac.Backing))
+        if (_policies.TryGetValue("artcraft", out var ac)
+            && ac.Backing is ResourceBacking.LocalContainer or ResourceBacking.ExplicitStart
+            && ShouldProvision(profile, "artcraft", ac.Backing))
         {
             ProjectLocalEnablement(os, profile, "artcraft", ac.Backing);
-            os = os.WithHosting<ArtCraftModuleHosting, ArtCraftModuleOptions>(artcraft => artcraft.WithHostedApps());
+            var explicitStart = ac.Backing == ResourceBacking.ExplicitStart;
+            os = os.WithHosting<ArtCraftModuleHosting, ArtCraftModuleOptions>(artcraft =>
+            {
+                artcraft.WithHostedApps();
+                artcraft.ExplicitStartAll = explicitStart;
+            });
         }
 
         if (_policies.TryGetValue(SandboxModuleHosting.ModuleName, out var sb) && sb.Backing == ResourceBacking.LocalContainer && ShouldProvision(profile, SandboxModuleHosting.ModuleName, sb.Backing))

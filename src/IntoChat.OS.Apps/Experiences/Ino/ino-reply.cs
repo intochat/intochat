@@ -1,6 +1,11 @@
 using DigitalBrain;
+using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
+using IntoChat.OS.Modules.ArtCraft;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using IntoChat.OS.Modules.Flutter.Workspace;
+
+string[] toolContracts = [IWorkspace.Type, "ai.memory", "artcraft.studio"];
 
 await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
 {
@@ -9,6 +14,9 @@ await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
         ? IConversation.KeyOf(requested.Id)
         : requested.ConversationKey;
     var conversation = Brain.Get<IConversation>(conversationKey);
+    _ = Brain.Get<IWorkspace>();
+    _ = Brain.Get<IMemory>();
+    _ = Brain.Get<IArtCraftStudio>();
     var llm = Brain.Get<ILLM>();
 
     var handle = await conversation.BeginReply("ino", requested.EntryId.Value, ct);
@@ -16,12 +24,26 @@ await foreach (var ev in Brain.On<DirectAssistantReplyRequested>(ct: ct))
         ? null
         : new ModelSelection(requested.ModelId);
 
-    await foreach (var delta in llm.StreamAsync(requested.Text, requested.SystemContext, model, ct))
+    try
     {
-        if (!string.IsNullOrEmpty(delta))
+        await foreach (var delta in llm.StreamTurn(
+            requested.Text,
+            requested.SystemContext,
+            toolContracts,
+            conversationKey,
+            model,
+            includeOpenAppOperations: true,
+            ct))
         {
-            await conversation.StreamDelta(handle.ReplyId, delta, ct);
+            if (!string.IsNullOrEmpty(delta))
+            {
+                await conversation.StreamDelta(handle.ReplyId, delta, ct);
+            }
         }
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        await conversation.StreamDelta(handle.ReplyId, $"⚠️ {ex.Message}", ct);
     }
 
     await conversation.CompleteReply(handle.ReplyId, ct: ct);

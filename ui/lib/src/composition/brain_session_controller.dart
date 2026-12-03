@@ -559,14 +559,27 @@ class BrainSessionController extends ChangeNotifier {
   ]) async {
     final epoch = _epoch;
     try {
-      await sendAction(
-        ActAction(
-          neuron: '$_brainId/apps/desktop',
-          target: '.',
-          signal: signal,
-          args: args,
-        ),
-      );
+      final client = _client;
+      if (_onActionOverride == null && client != null) {
+        await client.workspaceCommand(
+          _brainId,
+          operation: signal,
+          appId: (args?['app'] ?? args?['appId']) as String?,
+          windowId: args?['windowId'] as String?,
+          target: args?['target'] as String?,
+          tabIndex: args?['tabIndex'] as int?,
+          pinned: args?['pinned'] as bool?,
+        );
+      } else {
+        await sendAction(
+          ActAction(
+            neuron: '$_brainId/apps/desktop',
+            target: '.',
+            signal: signal,
+            args: args,
+          ),
+        );
+      }
       if (!_disposed && epoch == _epoch) {
         await reloadDesktop();
       }

@@ -1,9 +1,15 @@
 using System.Runtime.CompilerServices;
 using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Invocation;
 using DigitalBrain.Neurons;
+using DigitalBrain.Runtime.Http.Surface;
+using IntoChat.OS.Host.Surface;
+using IntoChat.OS.Modules.AI.Agents;
 using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Models.Signals;
+using IntoChat.OS.Modules.Identity.Contracts.Accounts;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace IntoChat.OS.Modules.AI.Models;
 
@@ -12,13 +18,13 @@ namespace IntoChat.OS.Modules.AI.Models;
 // takes one gate so journaled inference signals stay ordered.
 [Neuron("ai.llm")]
 [DigitalBrain.Neurons.InterleavesWhen(nameof(Interleaves))]
-internal sealed class LlmNeuron(IModelInference inference) : StatelessAiNeuron, ILLM
+internal sealed class LlmNeuron(IModelInference inference, IServiceProvider? services = null) : StatelessAiNeuron, ILLM
 {
     private const string ModelKeyPrefix = "llm/";
     private readonly SemaphoreSlim _publishing = new(1, 1);
 
     public static bool Interleaves(RuntimeInvocation request)
-        => request.Method is nameof(ILLM.Generate) or nameof(ILLM.Describe) or nameof(ILLM.Ask) or nameof(ILLM.ClassifyJson);
+        => request.Method is nameof(ILLM.Generate) or nameof(ILLM.Describe) or nameof(ILLM.Ask) or nameof(ILLM.ClassifyJson) or nameof(ILLM.StreamTurn);
 
     public Task<ModelDescriptor> Describe(ModelSelection? selection = null)
         => inference.Describe(Selection(selection), PinnedModel, CancellationToken.None, BrainKey);
@@ -92,6 +98,171 @@ internal sealed class LlmNeuron(IModelInference inference) : StatelessAiNeuron, 
                 }
             }
         }
+    }
+
+    public async IAsyncEnumerable<string> StreamTurn(
+        string prompt,
+        string? systemPrompt = null,
+        string[]? toolContracts = null,
+        string? conversationKey = null,
+        ModelSelection? model = null,
+        bool includeOpenAppOperations = false,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(prompt);
+        if (services?.GetService<ModelCatalog>() is null || services.GetService<NeuronSurface>() is null)
+        {
+            await foreach (var delta in StreamAsync(prompt, systemPrompt, model, cancellationToken).ConfigureAwait(true))
+            {
+                yield return delta;
+            }
+            yield break;
+        }
+
+        var capturedCaller = Context.Caller;
+        var allowedContracts = await ResolveCallerAllowedContractsAsync(capturedCaller, toolContracts, cancellationToken).ConfigureAwait(true);
+        var normalizedConv = string.IsNullOrWhiteSpace(conversationKey)
+            ? $"{BrainKey}/conversations/main"
+            : (conversationKey.StartsWith(BrainKey + "/", StringComparison.Ordinal) ? conversationKey : $"{BrainKey}/{conversationKey}");
+        var runId = Guid.NewGuid().ToString("N");
+        var instructions = string.IsNullOrWhiteSpace(systemPrompt)
+            ? "You are Ino, the helpful reactive assistant of IntoChat OS."
+            : systemPrompt;
+
+        var plan = new TurnPlan(
+            ScopeId: BrainKey,
+            Conversation: normalizedConv,
+            RunId: runId,
+            Transcript: [],
+            Summary: null,
+            Input: new AiMessage("user", [new AiText(prompt)]),
+            Instructions: instructions,
+            Contracts: allowedContracts,
+            Contexts: [],
+            Model: Selection(model),
+            Options: null,
+            MaxModelCalls: 16,
+            Streaming: true)
+        {
+            AgentName = "ino",
+            IncludeComponentOperations = includeOpenAppOperations && allowedContracts.Length > 0,
+        };
+
+        var edge = services.GetService<EdgeAuthority>();
+        var loop = new AgentTurnLoop(services);
+        var id = Guid.NewGuid().ToString("N");
+        var key = FullKey;
+        await Signal(new InferenceStarted(key, id)).ConfigureAwait(true);
+        var completed = false;
+        try
+        {
+            await using var enumerator = loop.Run(plan, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                bool moved;
+                using (edge is not null && capturedCaller is not null ? edge.Enter(capturedCaller) : null)
+                {
+                    moved = await enumerator.MoveNextAsync().ConfigureAwait(true);
+                }
+                if (!moved)
+                {
+                    break;
+                }
+
+                switch (enumerator.Current)
+                {
+                    case AgentTurnEvent.TextChunk chunk when !string.IsNullOrEmpty(chunk.Content):
+                        yield return chunk.Content;
+                        break;
+                    case AgentTurnEvent.TurnFailed failed when !failed.Cancelled:
+                        throw new InvalidOperationException(failed.Message);
+                }
+            }
+            completed = true;
+        }
+        finally
+        {
+            if (completed) { await Signal(new InferenceCompleted(key, id)).ConfigureAwait(true); }
+            else { await Signal(new InferenceFailed(key, id, "Stream cancelled, failed or abandoned")).ConfigureAwait(true); }
+        }
+    }
+
+    private async Task<string[]> ResolveCallerAllowedContractsAsync(
+        Caller? caller,
+        string[]? requestedContracts,
+        CancellationToken ct)
+    {
+        if (requestedContracts is not { Length: > 0 })
+        {
+            return [];
+        }
+
+        var cleaned = requestedContracts
+            .Where(static c => !string.IsNullOrWhiteSpace(c) && !NeuronContractDiscovery.IsAuthorityContract(c))
+            .Select(static c => c.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (cleaned.Length == 0)
+        {
+            return [];
+        }
+
+        if (caller?.Actor is not Actor.App app)
+        {
+            return ResolveFullContractNames(cleaned);
+        }
+
+        var identity = services?.GetService<IIdentityClient>();
+        if (identity is null)
+        {
+            return ResolveFullContractNames(cleaned);
+        }
+
+        var grants = await identity.ListGrants(BrainKey).WaitAsync(ct).ConfigureAwait(true);
+        var grantee = $"app:{app.Key}";
+        var expectedOwner = $"brain:{BrainKey}";
+        var now = DateTimeOffset.UtcNow;
+        var grantedPrefixes = grants
+            .Where(g => !g.Revoked && (g.Expires is null || g.Expires > now)
+                && string.Equals(g.Grantee, grantee, StringComparison.Ordinal)
+                && string.Equals(g.Owner, expectedOwner, StringComparison.Ordinal))
+            .Select(g =>
+            {
+                var t = g.Target;
+                var idx = t.IndexOf($"/{BrainKey}/", StringComparison.Ordinal);
+                return idx > 0 ? t[..idx] : t;
+            })
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (grantedPrefixes.Contains("*"))
+        {
+            return ResolveFullContractNames(cleaned);
+        }
+
+        var assemblies = services?.GetService<IContractAssemblySource>()?.ContractAssemblies();
+        var discovered = NeuronContractDiscovery.Discover(assemblies: assemblies, filterAliases: cleaned);
+        var permitted = new List<string>();
+        foreach (var contract in discovered)
+        {
+            var isPermitted = grantedPrefixes.Contains(contract.FullName)
+                || grantedPrefixes.Contains(contract.Alias)
+                || (contract.DefaultNeuronType is { Length: > 0 } dnt && grantedPrefixes.Contains(dnt))
+                || contract.AllAliases.Any(grantedPrefixes.Contains);
+            if (isPermitted)
+            {
+                permitted.Add(contract.FullName);
+            }
+        }
+        return [.. permitted.Distinct(StringComparer.Ordinal)];
+    }
+
+    private string[] ResolveFullContractNames(string[] requested)
+    {
+        var assemblies = services?.GetService<IContractAssemblySource>()?.ContractAssemblies();
+        var discovered = NeuronContractDiscovery.Discover(assemblies: assemblies, filterAliases: requested);
+        return discovered.Length > 0
+            ? [.. discovered.Select(static d => d.FullName).Distinct(StringComparer.Ordinal)]
+            : requested;
     }
 
     public async Task<string> ClassifyJson(

@@ -481,15 +481,18 @@ class WorkspaceAppState extends State<WorkspaceApp>
     if (connection['root'] case final Map root) {
       final name = root['name'] as String;
       final kind = root['kind'] as String;
+      final shellMode = connection['shellMode'] as String?;
       if (!mounted) return;
-      final isDesktop = kind == 'view' && name == '$brain/apps/desktop/view';
+      final isDesktop =
+          shellMode == 'desktop' ||
+          (kind == 'view' && name == '$brain/apps/desktop/view');
       _syncSession(brain, isDesktopRoot: isDesktop);
       setState(() {
         _brain = brain;
-        _rootName = name;
+        _rootName = isDesktop ? '$brain/apps/desktop/view' : name;
         _activationApp = connection['activationApp'] as String?;
-        _renderKind = kind;
-        _hasExplicitRoot = true;
+        _renderKind = isDesktop ? 'view' : kind;
+        _hasExplicitRoot = !isDesktop;
       });
       return;
     }

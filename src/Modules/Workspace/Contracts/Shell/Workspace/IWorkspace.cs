@@ -17,12 +17,12 @@ public interface IWorkspace
     Task<WorkspaceState> Back(string operationId, long expectedRevision);
     Task<WorkspaceState> Home(string operationId, long expectedRevision);
     Task<WorkspaceState> Close(string app, string operationId, long expectedRevision);
-    Task<WorkspaceState> OpenWindow(string appId);
-    Task<WorkspaceState> FocusWindow(string windowId);
-    Task<WorkspaceState> CloseWindow(string target);
-    Task<WorkspaceState> SelectTab(string windowId, int tabIndex);
-    Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino");
-    Task<WorkspaceState> SetPinned(string appId, bool pinned);
-    Task<WorkspaceState> ToggleFavourite(string windowId);
+    Task<WorkspaceState> OpenWindow(string appId) => throw new NotSupportedException();
+    Task<WorkspaceState> FocusWindow(string windowId) => throw new NotSupportedException();
+    Task<WorkspaceState> CloseWindow(string target) => throw new NotSupportedException();
+    Task<WorkspaceState> SelectTab(string windowId, int tabIndex) => throw new NotSupportedException();
+    Task<WorkspaceState> NewTab(string? windowId = null, string appId = "ino") => throw new NotSupportedException();
+    Task<WorkspaceState> SetPinned(string appId, bool pinned) => throw new NotSupportedException();
+    Task<WorkspaceState> ToggleFavourite(string windowId) => throw new NotSupportedException();
     [DigitalBrain.Contracts.ReadOnlyCall] Task<WorkspaceState> Read();
 }

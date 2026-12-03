@@ -197,6 +197,34 @@ extension IntoChatOSUiClientWorkspace on IntoChatOSUiClient {
     await appRequest(workspace, 'desktop/projection'),
   );
 
+  /// Executes a typed workspace window/dock command directly on `IWorkspace` (`POST /brains/{workspace}/workspace/command`).
+  Future<Map<String, dynamic>> workspaceCommand(
+    String workspace, {
+    required String operation,
+    String? appId,
+    String? windowId,
+    String? target,
+    int? tabIndex,
+    bool? pinned,
+  }) async {
+    final response = await _request(
+      'POST',
+      '/brains/${Uri.encodeComponent(workspace)}/workspace/command',
+      body: {
+        'operation': operation,
+        'appId': ?appId,
+        'windowId': ?windowId,
+        'target': ?target,
+        'tabIndex': ?tabIndex,
+        'pinned': ?pinned,
+      },
+      timeout: const Duration(seconds: 30),
+    );
+    return response.body.isEmpty
+        ? const <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+  }
+
   /// Reads one UI node of the brain (`GET /brains/{workspace}/apps/node?kind=...&name=...`,
   /// or for `kind == 'child'` its key path `GET /brains/{workspace}/apps/{app}/children/{path}`)
   /// and decodes it into a typed [UiNodePayload].
