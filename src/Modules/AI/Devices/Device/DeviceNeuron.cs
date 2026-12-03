@@ -347,7 +347,16 @@ internal sealed class DeviceNeuron(
         // 2. Direct static provider ownership from KnownModels (avoids failing when a remote SDK catalog is slow/offline).
         if (KnownModels.Find(model.Value) is { } known)
         {
-            var owner = _runtimes.FirstOrDefault(r => r.Provider == known.Provider);
+            var expectedRuntimeId = known.Provider switch
+            {
+                AiProvider.FoundryLocal => "foundry-local",
+                AiProvider.Ollama => "ollama",
+                AiProvider.SherpaOnnx => "sherpa-onnx",
+                _ => null,
+            };
+            var owner = expectedRuntimeId is null
+                ? null
+                : _runtimes.FirstOrDefault(r => string.Equals(r.Id.Value, expectedRuntimeId, StringComparison.OrdinalIgnoreCase));
             if (owner is not null)
             {
                 return new ResolvedModel(owner, known, IsInstalled: false);
