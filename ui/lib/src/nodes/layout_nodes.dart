@@ -277,11 +277,17 @@ Widget renderRow(RowNode node, NodeContext ctx) {
             ? SingleChildScrollView(primary: false, child: child)
             : child;
 
+        final hasExplicitFlex = [
+          for (var i = 0; i < node.children.length; i++) flexWeight(i),
+        ].any((f) => f != null);
+        final hasExpandingField =
+            boundedWidth &&
+            !hasFlexSpacer &&
+            !hasExplicitFlex &&
+            node.children.any((c) => c is FieldNode);
         final hasAnyExpanded =
             boundedWidth &&
-            (hasFlexSpacer ||
-                [for (var i = 0; i < node.children.length; i++) flexWeight(i)]
-                    .any((f) => f != null));
+            (hasFlexSpacer || hasExplicitFlex || hasExpandingField);
 
         // When every child in a bounded Row is a card/surface/stat without
         // explicit extents (e.g. side-by-side equal cards `HStack(CardA, CardB)`),
@@ -348,9 +354,7 @@ Widget renderRow(RowNode node, NodeContext ctx) {
                   childNode is TextNode ||
                   childNode is TabStripViewNode)) {
             rowChildren.add(Flexible(fit: FlexFit.loose, child: w));
-          } else if (boundedWidth &&
-              childNode is FieldNode &&
-              !hasAnyExpanded) {
+          } else if (hasExpandingField && childNode is FieldNode) {
             rowChildren.add(Expanded(child: w));
           } else {
             rowChildren.add(w);

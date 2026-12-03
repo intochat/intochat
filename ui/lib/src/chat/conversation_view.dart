@@ -1306,7 +1306,37 @@ class _AssistantMessageItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (text.isNotEmpty)
-              GptMarkdown(text, style: UiAssistantMessage.textStyleOf(context)),
+              GptMarkdownTheme(
+                gptThemeData: GptMarkdownThemeData(
+                  brightness: Theme.of(context).brightness,
+                  h1: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  h2: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  h3: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  h4: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: c.textStrong,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                  hrLineColor: c.borderHairline,
+                  highlightColor: c.surfaceSunk,
+                ),
+                child: GptMarkdown(
+                  text,
+                  style: UiAssistantMessage.textStyleOf(context),
+                ),
+              ),
             if (isRunning) ...[
               if (text.isNotEmpty) const SizedBox(height: 6),
               WorkingSpinner(size: 14, color: c.working),

@@ -109,7 +109,7 @@ public sealed class AspireModuleHosting : ModuleHosting<IntoChat.Aspire.AspireMo
             .WithConfiguration(yarp =>
             {
                 var all = Probed(yarp.AddCluster(allInstances, [.. endpoints.Cast<object>()]));
-                yarp.AddRoute("/{**catch-all}", all);
+                yarp.AddRoute("/{**catch-all}", all).WithTransformUseOriginalHostHeader();
                 yarp.AddRoute(HealthProbes.ReadyPath, all).WithTransformPathSet(HealthProbes.AlivePath);
                 foreach (var endpoint in endpoints)
                 {
