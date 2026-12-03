@@ -111,6 +111,8 @@ public static class AppAgentContractPolicy
         "IntoChat.OS.Modules.Web.IWebSearch",
         "IntoChat.OS.Modules.Web.IWebRead",
         "IntoChat.OS.Modules.Microsoft.Roslyn.ICodeGraph",
+        typeof(Behaviors.IBehaviorAuthoring).FullName!,
+        typeof(Behaviors.ILiveChartWriter).FullName!,
     ];
 
     /// <summary>The universal agent capability baseline, in the order agents are given it.</summary>

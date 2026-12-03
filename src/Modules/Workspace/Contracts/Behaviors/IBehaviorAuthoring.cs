@@ -15,6 +15,9 @@ public interface IBehaviorAuthoring
 
     [Interleaves]
     Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default);
+
+    [Interleaves, DigitalBrain.Access.PersonOnly]
+    Task<bool> ApprovePlan(string planId, CancellationToken ct = default);
 }
 
 public sealed record BehaviorScriptProposal(

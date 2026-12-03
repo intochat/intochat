@@ -9,6 +9,7 @@ using IntoChat.OS.Modules.AI.Inference;
 using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -46,6 +47,14 @@ internal sealed class AgentTurnEngineNeuron(
     ];
 
     private ILogger Logger => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<AgentTurnEngineNeuron>.Instance;
+
+    [On]
+    public Task On(AgentRequestRouted routed)
+    {
+        ArgumentNullException.ThrowIfNull(routed);
+        var conversationKey = NormalizeConversationKey($"conversations/{routed.ConversationId}", Id.Brain.Value);
+        return ExecuteTurnAsync(new AgentTurnRequest(routed.TargetHandle, conversationKey, routed.Text, routed.EntryId));
+    }
 
     public async Task<AgentTurnOutcome> ExecuteTurnAsync(AgentTurnRequest request, CancellationToken ct = default)
     {

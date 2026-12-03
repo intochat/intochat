@@ -1,79 +1,141 @@
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.RegularExpressions;
+using DigitalBrain;
+using DigitalBrain.Access;
 using DigitalBrain.Neurons;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Behaviors;
+using IntoChat.OS.Modules.Flutter.Conversations;
 
 namespace IntoChat.OS.Modules.Workspace.Behaviors;
 
+[GenerateSerializer, Alias("workspace.behavior-draft")]
+internal sealed record ProposedBehaviorDraft(
+    [property: Id(0)] string PlanId,
+    [property: Id(1)] string ScriptId,
+    [property: Id(2)] string Title,
+    [property: Id(3)] string WhatItDoes,
+    [property: Id(4)] string TriggerSummary,
+    [property: Id(5)] string CSharpSource,
+    [property: Id(6)] string Sha256,
+    [property: Id(7)] string[] SubscribedSignals,
+    [property: Id(8)] string[] ScopedContracts);
+
+[GenerateSerializer, Alias("workspace.behavior-authoring-state")]
+internal sealed record BehaviorAuthoringState(
+    [property: Id(0)] Dictionary<string, ProposedBehaviorDraft> PendingPlans)
+{
+    public BehaviorAuthoringState() : this(new Dictionary<string, ProposedBehaviorDraft>(StringComparer.Ordinal)) { }
+}
+
 /// <summary>
 /// Agent-safe C# self-programming proposal neuron (<c>behavior.authoring</c>).
-/// Validates proposed C# source against sandbox safety rules, computes a deterministic SHA-256 digest,
-/// extracts subscribed signals and scoped contracts, and returns a pending approval plan ID
-/// (never mounting unapproved code automatically).
+/// Compiles proposed C# source with the real Roslyn <see cref="AppPackageCompiler"/>,
+/// persists pending approval plans in durable neuron state, emits a consent card to
+/// <see cref="IConversation"/> when a conversation key is supplied, and mounts into
+/// <see cref="IBehaviorHost"/> only upon owner confirmation.
 /// </summary>
 [Neuron("behavior.authoring")]
-internal sealed partial class BehaviorAuthoringNeuron : DigitalBrain.Neurons.Neuron, IBehaviorAuthoring
+internal sealed class BehaviorAuthoringNeuron(EdgeAuthority? edge = null) : Neuron<BehaviorAuthoringState>, IBehaviorAuthoring
 {
-    private static readonly string[] BannedTokens =
-    [
-        "System.IO.File",
-        "System.Diagnostics.Process",
-        "System.Reflection.Emit",
-        "DllImport",
-    ];
+    private static readonly AppPackageCompiler Compiler = new();
 
-    public Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default)
+    public async Task<BehaviorProposalOutcome> ProposeScript(BehaviorScriptProposal proposal, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(proposal);
-        var diagnostics = new List<string>();
-        if (string.IsNullOrWhiteSpace(proposal.ScriptId))
+        if (string.IsNullOrWhiteSpace(proposal.ScriptId) || string.IsNullOrWhiteSpace(proposal.CSharpSource))
         {
-            diagnostics.Add("ScriptId is required.");
+            var errs = new List<string>();
+            if (string.IsNullOrWhiteSpace(proposal.ScriptId)) { errs.Add("ScriptId is required."); }
+            if (string.IsNullOrWhiteSpace(proposal.CSharpSource)) { errs.Add("CSharpSource is required."); }
+            return new BehaviorProposalOutcome(false, null, null, [], [], [.. errs]);
         }
-        if (string.IsNullOrWhiteSpace(proposal.CSharpSource))
+
+        var scriptId = proposal.ScriptId.Trim();
+        var compilation = Compiler.CompileBehaviorScript(scriptId, proposal.CSharpSource);
+        var capabilities = compilation.Capabilities;
+        if (!compilation.Succeeded || !capabilities.IsValid)
         {
-            diagnostics.Add("CSharpSource is required.");
+            return new BehaviorProposalOutcome(
+                Compiled: false,
+                Sha256: capabilities.Sha256,
+                PendingPlanId: null,
+                SubscribedSignals: [.. capabilities.SubscribedSignals],
+                ScopedContracts: [.. capabilities.ScopedContracts],
+                Diagnostics: [.. compilation.Errors.Concat(capabilities.ValidationErrors).Distinct(StringComparer.Ordinal)]);
         }
-        else
+
+        var planId = $"plan-{capabilities.Sha256[..12]}";
+        var draft = new ProposedBehaviorDraft(
+            PlanId: planId,
+            ScriptId: scriptId,
+            Title: string.IsNullOrWhiteSpace(proposal.Title) ? scriptId : proposal.Title.Trim(),
+            WhatItDoes: proposal.WhatItDoes?.Trim() ?? string.Empty,
+            TriggerSummary: proposal.TriggerSummary?.Trim() ?? string.Empty,
+            CSharpSource: proposal.CSharpSource,
+            Sha256: capabilities.Sha256,
+            SubscribedSignals: [.. capabilities.SubscribedSignals],
+            ScopedContracts: [.. capabilities.ScopedContracts]);
+
+        var nextPlans = new Dictionary<string, ProposedBehaviorDraft>(State.PendingPlans, StringComparer.Ordinal)
         {
-            foreach (var banned in BannedTokens)
+            [planId] = draft,
+        };
+        await Store(State with { PendingPlans = nextPlans });
+
+        if (!string.IsNullOrWhiteSpace(proposal.ConversationKey))
+        {
+            try
             {
-                if (proposal.CSharpSource.Contains(banned, StringComparison.Ordinal))
-                {
-                    diagnostics.Add($"DB0045: Banned sandbox API '{banned}' is not permitted.");
-                }
+                var convKey = proposal.ConversationKey.Contains('/', StringComparison.Ordinal)
+                    ? proposal.ConversationKey.Trim()
+                    : $"{Id.Brain.Value}/{proposal.ConversationKey.Trim()}";
+                await Brain.Get<IConversation>(convKey).PostReply(
+                    "ino",
+                    $"Proposed live behavior `{draft.ScriptId}` ({draft.Title}) — awaiting owner approval (`{planId}`).",
+                    cards: null,
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                System.Diagnostics.Trace.TraceInformation($"behavior.authoring consent card skipped: {ex.Message}");
             }
         }
 
-        if (diagnostics.Count > 0)
-        {
-            return Task.FromResult(new BehaviorProposalOutcome(
-                Compiled: false,
-                Sha256: null,
-                PendingPlanId: null,
-                SubscribedSignals: [],
-                ScopedContracts: [],
-                Diagnostics: [.. diagnostics]));
-        }
-
-        var sha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(proposal.CSharpSource))).ToLowerInvariant();
-        var signals = SignalOnRegex().Matches(proposal.CSharpSource).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal).ToArray();
-        var contracts = BrainGetRegex().Matches(proposal.CSharpSource).Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal).ToArray();
-        var planId = $"plan-{sha256[..12]}";
-
-        return Task.FromResult(new BehaviorProposalOutcome(
+        return new BehaviorProposalOutcome(
             Compiled: true,
-            Sha256: sha256,
+            Sha256: capabilities.Sha256,
             PendingPlanId: planId,
-            SubscribedSignals: signals,
-            ScopedContracts: contracts,
-            Diagnostics: []));
+            SubscribedSignals: draft.SubscribedSignals,
+            ScopedContracts: draft.ScopedContracts,
+            Diagnostics: []);
     }
 
-    [GeneratedRegex(@"Brain\.On<([A-Za-z0-9_.\[\]]+)>", RegexOptions.CultureInvariant)]
-    private static partial Regex SignalOnRegex();
+    public async Task<bool> ApprovePlan(string planId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(planId);
+        if (Context.Caller is { Actor: Actor.Agent })
+        {
+            throw new UnauthorizedAccessException("Only the owner may approve and mount a proposed behavior script.");
+        }
 
-    [GeneratedRegex(@"Brain\.Get<([A-Za-z0-9_.]+)>", RegexOptions.CultureInvariant)]
-    private static partial Regex BrainGetRegex();
+        if (!State.PendingPlans.TryGetValue(planId.Trim(), out var draft))
+        {
+            return false;
+        }
+
+        BehaviorMountResult result;
+        using (edge?.Enter(edge.Kernel(Id.Brain)))
+        {
+            result = await Brain.Get<IBehaviorHost>().Mount(draft.ScriptId, draft.CSharpSource, draft.Sha256, ct: ct);
+        }
+        if (!result.Succeeded)
+        {
+            return false;
+        }
+
+        var nextPlans = new Dictionary<string, ProposedBehaviorDraft>(State.PendingPlans, StringComparer.Ordinal);
+        nextPlans.Remove(planId.Trim());
+        await Store(State with { PendingPlans = nextPlans });
+        return true;
+    }
 }
