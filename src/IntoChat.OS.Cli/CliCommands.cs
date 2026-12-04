@@ -147,7 +147,9 @@ public static class CliCommands
     {
         string? calendarPath = null;
         string? plaudPath = null;
-        var brainId = environment("INTOCHAT_BRAIN") ?? "owner";
+        string? explicitBrainId = null;
+        string? baseUrl = environment("INTOCHAT_BASE");
+        var offline = false;
 
         for (var i = 0; i < args.Length; i++)
         {
@@ -161,7 +163,15 @@ public static class CliCommands
             }
             else if (string.Equals(args[i], "--brain", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
-                brainId = args[++i];
+                explicitBrainId = args[++i];
+            }
+            else if (string.Equals(args[i], "--base", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                baseUrl = args[++i];
+            }
+            else if (string.Equals(args[i], "--offline", StringComparison.OrdinalIgnoreCase))
+            {
+                offline = true;
             }
         }
 
@@ -171,11 +181,68 @@ public static class CliCommands
         }
 
         var homeDir = environment("INTOCHAT_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".intochat");
+        var brainId = ResolveActiveBrainId(explicitBrainId, environment, homeDir);
+
+        if (!offline && !string.IsNullOrWhiteSpace(baseUrl) && Uri.TryCreate(baseUrl, UriKind.Absolute, out var kernelUri))
+        {
+            try
+            {
+                using var http = new HttpClient { BaseAddress = kernelUri, Timeout = TimeSpan.FromMinutes(5) };
+                var payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    brainId,
+                    calendarPath,
+                    plaudPath
+                });
+                using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
+                using var response = await http.PostAsync("/api/memory/import-exports", content);
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadAsStringAsync();
+                    await output.WriteLineAsync(body);
+                    return 0;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                // Kernel not reachable at --base; fall back to offline import under the resolved real brainId.
+            }
+        }
+
         var index = new IntoChat.OS.Modules.AI.Memory.LocalHybridVectorMemoryIndex(Path.Combine(homeDir, "vectors"));
         var importer = new IntoChat.OS.Modules.AI.Memory.PersonalExportsImporter(index);
         var report = await importer.ImportSqliteAsync(brainId, calendarPath, plaudPath);
         await output.WriteLineAsync(System.Text.Json.JsonSerializer.Serialize(report));
         return 0;
+    }
+
+    internal static string ResolveActiveBrainId(string? explicitBrainId, Func<string, string?> environment, string homeDir)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitBrainId))
+        {
+            return explicitBrainId.Trim();
+        }
+
+        var fromEnv = environment("INTOCHAT_BRAIN");
+        if (!string.IsNullOrWhiteSpace(fromEnv))
+        {
+            return fromEnv.Trim();
+        }
+
+        foreach (var sub in new[] { "brains", "vectors" })
+        {
+            var dir = Path.Combine(homeDir, sub);
+            if (!Directory.Exists(dir)) { continue; }
+            var candidate = Directory.GetDirectories(dir)
+                .Select(Path.GetFileName)
+                .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name) && !string.Equals(name, "owner", StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return "owner";
     }
 
     private static async Task<int> Fail(TextWriter error, string message, int code)

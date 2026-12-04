@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using IntoChat.OS.Modules.AI.Agents.Context;
 using IntoChat.OS.Modules.RelateDb;
 using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.OS.Modules.Sqlite;
 using Microsoft.Data.Sqlite;
 
 namespace IntoChat.OS.Modules.AI.Memory;
@@ -83,6 +85,149 @@ public sealed partial class PersonalExportsImporter(IVectorMemoryIndex vectorInd
 
         return await ImportAsync(brainId, calendarEvents, recordings, graph, standingContext, tasks, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Reads Calendar and Plaud archives exclusively through the public <see cref="ISqlite"/> neuron contract
+    /// (<see cref="ISqlite.ReadSchema"/> + <see cref="ISqlite.Query"/>) and populates all four live targets.
+    /// </summary>
+    public async Task<PersonalExportsImportReport> ImportFromSqliteNeuronsAsync(
+        string brainId,
+        ISqlite? calendarSqlite,
+        ISqlite? plaudSqlite,
+        IRelateGraph? graph = null,
+        IAgentContext? standingContext = null,
+        ITasks? tasks = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(brainId);
+        var calendarEvents = calendarSqlite is not null
+            ? await ReadCalendarFromSqliteNeuronAsync(calendarSqlite).ConfigureAwait(false)
+            : [];
+        var recordings = plaudSqlite is not null
+            ? await ReadPlaudFromSqliteNeuronAsync(plaudSqlite).ConfigureAwait(false)
+            : [];
+
+        return await ImportAsync(brainId, calendarEvents, recordings, graph, standingContext, tasks, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<List<CalendarEventExport>> ReadCalendarFromSqliteNeuronAsync(ISqlite sqlite)
+    {
+        var schema = await sqlite.ReadSchema(new ReadSqliteSchema()).ConfigureAwait(false);
+        var events = new List<CalendarEventExport>();
+        if (!schema.Tables.Any(t => string.Equals(t.Name, "events", StringComparison.OrdinalIgnoreCase)))
+        {
+            return events;
+        }
+
+        var attendeesByEvent = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (schema.Tables.Any(t => string.Equals(t.Name, "event_attendees", StringComparison.OrdinalIgnoreCase)))
+        {
+            var attRes = await sqlite.Query(new SqliteQuery(
+                "SELECT event_id, email, display_name FROM event_attendees",
+                SqliteQuery.MaxRowsLimit)).ConfigureAwait(false);
+            foreach (var row in attRes.Rows)
+            {
+                var eventId = UnquoteJsonCell(row[0]);
+                var email = UnquoteJsonCell(row[1]);
+                var name = UnquoteJsonCell(row[2]);
+                if (string.IsNullOrWhiteSpace(eventId)) { continue; }
+                var label = !string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(email)
+                    ? $"{name} <{email}>"
+                    : !string.IsNullOrWhiteSpace(email) ? email : name;
+                if (string.IsNullOrWhiteSpace(label)) { continue; }
+                if (!attendeesByEvent.TryGetValue(eventId, out var list))
+                {
+                    list = [];
+                    attendeesByEvent[eventId] = list;
+                }
+                list.Add(label);
+            }
+        }
+
+        var evRes = await sqlite.Query(new SqliteQuery(
+            "SELECT id, calendar_id, summary, description, start_time, end_time FROM events ORDER BY start_time",
+            SqliteQuery.MaxRowsLimit)).ConfigureAwait(false);
+        foreach (var row in evRes.Rows)
+        {
+            var id = UnquoteJsonCell(row[0]) ?? string.Empty;
+            var calId = UnquoteJsonCell(row[1]) ?? "primary";
+            var summary = UnquoteJsonCell(row[2]) ?? "(Untitled)";
+            var desc = UnquoteJsonCell(row[3]);
+            var startRaw = UnquoteJsonCell(row[4]);
+            var endRaw = UnquoteJsonCell(row[5]);
+            if (!DateTimeOffset.TryParse(startRaw, out var startAt)) { continue; }
+            if (!DateTimeOffset.TryParse(endRaw, out var endAt)) { endAt = startAt.AddHours(1); }
+            var attendees = attendeesByEvent.TryGetValue(id, out var list) ? list.ToArray() : [];
+            events.Add(new CalendarEventExport(id, calId, summary, desc, startAt, endAt, attendees));
+        }
+
+        return events;
+    }
+
+    private static async Task<List<PlaudRecordingExport>> ReadPlaudFromSqliteNeuronAsync(ISqlite sqlite)
+    {
+        var schema = await sqlite.ReadSchema(new ReadSqliteSchema()).ConfigureAwait(false);
+        var recordings = new List<PlaudRecordingExport>();
+        if (!schema.Tables.Any(t => string.Equals(t.Name, "recordings", StringComparison.OrdinalIgnoreCase)))
+        {
+            return recordings;
+        }
+
+        var segmentsByFile = new Dictionary<string, List<PlaudSegmentExport>>(StringComparer.Ordinal);
+        if (schema.Tables.Any(t => string.Equals(t.Name, "transcript_segments", StringComparison.OrdinalIgnoreCase)))
+        {
+            var segRes = await sqlite.Query(new SqliteQuery(
+                "SELECT file_id, segment_type, speaker, text, start_ms, end_ms FROM transcript_segments ORDER BY file_id, start_ms",
+                SqliteQuery.MaxRowsLimit)).ConfigureAwait(false);
+            foreach (var row in segRes.Rows)
+            {
+                var fileId = UnquoteJsonCell(row[0]);
+                if (string.IsNullOrWhiteSpace(fileId)) { continue; }
+                var segType = UnquoteJsonCell(row[1]) ?? "TRANSCRIPT";
+                var speaker = UnquoteJsonCell(row[2]);
+                var text = UnquoteJsonCell(row[3]);
+                var startMs = ParseLongCell(row[4]);
+                var endMs = ParseLongCell(row[5]);
+                if (!segmentsByFile.TryGetValue(fileId, out var list))
+                {
+                    list = [];
+                    segmentsByFile[fileId] = list;
+                }
+                list.Add(new PlaudSegmentExport(segType, speaker, text, startMs, endMs));
+            }
+        }
+
+        var recRes = await sqlite.Query(new SqliteQuery(
+            "SELECT file_id, title, start_at_ms, created_at_ms, summary_markdown, language FROM recordings ORDER BY start_at_ms",
+            SqliteQuery.MaxRowsLimit)).ConfigureAwait(false);
+        foreach (var row in recRes.Rows)
+        {
+            var fileId = UnquoteJsonCell(row[0]);
+            if (string.IsNullOrWhiteSpace(fileId)) { continue; }
+            var title = UnquoteJsonCell(row[1]) ?? "(Recording)";
+            var startAtMs = ParseLongCell(row[2]);
+            var createdAtMs = ParseLongCell(row[3]);
+            var summary = UnquoteJsonCell(row[4]);
+            var lang = UnquoteJsonCell(row[5]);
+            var segments = segmentsByFile.TryGetValue(fileId, out var list) ? list.ToArray() : [];
+            recordings.Add(new PlaudRecordingExport(fileId, title, startAtMs, createdAtMs, summary, lang, segments));
+        }
+
+        return recordings;
+    }
+
+    private static string? UnquoteJsonCell(string cell)
+    {
+        if (string.IsNullOrEmpty(cell) || cell == "null") { return null; }
+        if (cell.StartsWith('"'))
+        {
+            try { return JsonSerializer.Deserialize<string>(cell); } catch { return cell.Trim('"'); }
+        }
+        return cell;
+    }
+
+    private static long ParseLongCell(string cell)
+        => long.TryParse(UnquoteJsonCell(cell), out var value) ? value : 0L;
 
     public Task<PersonalExportsImportReport> ImportAsync(
         string brainId,
