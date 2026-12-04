@@ -101,7 +101,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final totalHeight = tester.getSize(find.byType(MarkdrawCanvasViewWidget)).height;
+      final totalHeight = tester
+          .getSize(find.byType(MarkdrawCanvasViewWidget))
+          .height;
       expect(totalHeight, greaterThanOrEqualTo(420));
     },
   );
