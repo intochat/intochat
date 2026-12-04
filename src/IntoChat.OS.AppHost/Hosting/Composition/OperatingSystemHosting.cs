@@ -26,6 +26,8 @@ public static class OperatingSystemHosting
         "IntoChatOS:AspireDashboardUrl",
         "ASPIRE_DASHBOARD_URL",
         "DOTNET_DASHBOARD_URLS",
+        "ASPIRE_DASHBOARD_MCP_ENDPOINT_URL",
+        "ASPIRE_DASHBOARD_MCP_API_KEY",
     ];
 
     public static IntoChatOSBuilder AddIntoChatOS(
@@ -117,6 +119,16 @@ public static class OperatingSystemHosting
             foreach (var key in ForwardedKernelKeys)
             {
                 if (builder.Configuration[key] is { Length: > 0 } value) { silo.WithEnvironment(key.Replace(":", "__"), value); }
+            }
+            // launchSettings.json sets applicationUrl -> ASPNETCORE_URLS on the AppHost (not DOTNET_DASHBOARD_URLS).
+            // Forward it as IntoChatOS__AspireDashboardUrl when no explicit dashboard URL was configured.
+            if (builder.ExecutionContext.IsRunMode
+                && string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:AspireDashboardUrl"])
+                && string.IsNullOrWhiteSpace(builder.Configuration["ASPIRE_DASHBOARD_URL"])
+                && string.IsNullOrWhiteSpace(builder.Configuration["DOTNET_DASHBOARD_URLS"])
+                && builder.Configuration["ASPNETCORE_URLS"] is { Length: > 0 } dashboardUrls)
+            {
+                silo.WithEnvironment("IntoChatOS__AspireDashboardUrl", dashboardUrls);
             }
             silo.WithAllocatedOrleansPorts();
             return builder.CreateResourceBuilder<IResourceWithEndpoints>(silo.Resource);
