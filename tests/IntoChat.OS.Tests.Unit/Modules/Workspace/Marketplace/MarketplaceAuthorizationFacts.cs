@@ -37,11 +37,8 @@ public sealed class MarketplaceAuthorizationFacts
         return new ExperienceBundle(
             Manifest: manifest,
             Scripts: [new ExperienceBehaviorScript("sample/script", "await Task.CompletedTask;")],
-            ScreenAppKeys: [],
             FeatureFiles: [],
-            RequiredContracts: ["conversation"],
-            OwnerRules: [],
-            Sha256: string.Empty).WithComputedDigest();
+            OwnerRules: []).WithComputedDigest();
     }
 
     private static (ServiceProvider Services, TestOS Os, IMarketplace Marketplace) CreateHarness()

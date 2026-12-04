@@ -278,19 +278,16 @@ public sealed class ExperienceMarketplaceSteps : IAsyncDisposable
             [
                 new ExperienceBehaviorScript("standup/digest", scriptSource),
             ],
-            ScreenAppKeys: [],
             FeatureFiles:
             [
                 new ExperienceFeatureFile(
                     "standup-digest.feature",
                     "Feature: Daily Standup Digest\n  Scenario: Summarize standup\n    When standup digest runs\n    Then a summary reply is posted\n"),
             ],
-            RequiredContracts: requiredContracts,
             OwnerRules:
             [
                 new ExperienceOwnerRule("Standup Digest", "Keep daily standup summaries concise and action-oriented.", 7),
-            ],
-            Sha256: string.Empty);
+            ]);
 
         var computedSha = rawBundle.ComputeSha256();
         var signedBundle = rawBundle with

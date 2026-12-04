@@ -78,11 +78,8 @@ public static class CreatorBehaviorCatalog
         return new ExperienceBundle(
             expManifest,
             expScripts,
-            [],
             expFeatures,
-            contracts,
-            [],
-            string.Empty).WithComputedDigest();
+            []).WithComputedDigest();
     }
 
     private static readonly Lazy<CreatorBehaviorEntry[]> CachedBuiltIns = new(CreateBuiltInBehaviors);

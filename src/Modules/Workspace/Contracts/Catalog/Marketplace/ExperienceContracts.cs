@@ -65,12 +65,17 @@ public sealed record ExperienceSharePayload(
 public sealed record ExperienceBundle(
     [property: Id(0)] ExperienceManifest Manifest,
     [property: Id(1)] ExperienceBehaviorScript[] Scripts,
-    [property: Id(2)] string[] ScreenAppKeys,
-    [property: Id(3)] ExperienceFeatureFile[] FeatureFiles,
-    [property: Id(4)] string[] RequiredContracts,
-    [property: Id(5)] ExperienceOwnerRule[] OwnerRules,
-    [property: Id(6)] string Sha256)
+    [property: Id(2)] ExperienceFeatureFile[] FeatureFiles,
+    [property: Id(3)] ExperienceOwnerRule[] OwnerRules)
 {
+    [JsonIgnore]
+    public string[] ScreenAppKeys => Manifest.ScreenAppKeys;
+
+    [JsonIgnore]
+    public string[] RequiredContracts => Manifest.RequiredContracts;
+
+    [JsonIgnore]
+    public string Sha256 => Manifest.Sha256;
     public static string NormalizeId(string publisher, string slug)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(publisher);
@@ -181,7 +186,7 @@ public sealed record ExperienceBundle(
             OwnerRuleCount = rules.Length,
         };
 
-        return new ExperienceBundle(nextManifest, scripts, screens, features, contracts, rules, digest);
+        return new ExperienceBundle(nextManifest, scripts, features, rules);
     }
 
     public ExperienceSharePayload ToSharePayload() => new(

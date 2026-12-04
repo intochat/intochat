@@ -65,7 +65,7 @@ public sealed record CreativeStudioExperienceDescriptor(
             OwnerRuleCount: rules.Length,
             IsPublic: true);
 
-        return new ExperienceBundle(manifest, scripts, screens, features, requiredContracts, rules, string.Empty)
+        return new ExperienceBundle(manifest, scripts, features, rules)
             .WithComputedDigest();
     }
 }
