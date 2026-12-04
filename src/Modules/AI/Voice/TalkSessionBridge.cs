@@ -18,11 +18,12 @@ internal sealed class TalkSessionBridge(
     string brainId,
     TalkVoice talk,
     TimeProvider clock,
-    ILogger logger)
+    ILogger logger,
+    IReadOnlyList<AITool>? curatedTools = null)
 {
     private static readonly TimeSpan SilenceTimeout = TimeSpan.FromMinutes(2);
 
-    private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger);
+    private readonly TalkToolDispatcher _tools = TalkToolDispatcher.ForSession(transport, session, conversation, brains, brainId, logger, curatedTools);
     private readonly TurnAccumulator _turnState = new();
     private readonly CallRecord _call = new();
 

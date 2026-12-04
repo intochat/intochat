@@ -1,8 +1,15 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using DigitalBrain;
+using DigitalBrain.Brains;
 using DigitalBrain.Log;
+using DigitalBrain.Neurons;
+using DigitalBrain.Runtime;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.AI.Memory;
+using IntoChat.OS.Modules.Apps.Tasks;
+using IntoChat.OS.Modules.Behaviors;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
@@ -15,7 +22,8 @@ internal sealed class TalkToolDispatcher(
     IRealtimeClientSession session,
     Func<string, CancellationToken, Func<TalkTool, CancellationToken, Task>, Task<string>> executeBrainTurn,
     ILogger logger,
-    int maxBrainTurnCalls = TalkToolDispatcher.MaxBrainTurnCallsPerSession)
+    int maxBrainTurnCalls = TalkToolDispatcher.MaxBrainTurnCallsPerSession,
+    IReadOnlyDictionary<string, AIFunction>? curatedTools = null)
 {
     internal const string BrainTurnToolName = "run_brain_turn";
     internal const int MaxBrainTurnCallsPerSession = 24;
@@ -33,12 +41,17 @@ internal sealed class TalkToolDispatcher(
         IConversation conversation,
         IIntoChatOSBrains brains,
         string brainId,
-        ILogger logger)
+        ILogger logger,
+        IReadOnlyList<AITool>? curatedTools = null)
         => new(
             transport.SendEventAsync,
             session,
             (request, ct, onTool) => ExecuteBrainTurnAsync(conversation, brains, brainId, request, ct, onTool),
-            logger);
+            logger,
+            curatedTools: curatedTools?
+                .OfType<AIFunction>()
+                .Where(f => !string.Equals(f.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(f => f.Name, StringComparer.OrdinalIgnoreCase));
 
     internal static AITool CreateBrainTurnTool()
         => AIFunctionFactory.Create(
@@ -48,33 +61,54 @@ internal sealed class TalkToolDispatcher(
 
     /// <summary>
     /// Curated direct S2S voice tools registered alongside <see cref="BrainTurnToolName"/>
-    /// so Realtime voice sessions can directly invoke personal memory, behavior authoring,
-    /// live charts, and tasks without an extra proxy round-trip.
+    /// so Realtime voice sessions directly execute <see cref="IPersonalMemory"/>,
+    /// <see cref="IBehaviorAuthoring"/>, and <see cref="ITasks"/> neurons without echo stubs.
     /// </summary>
-    internal static IReadOnlyList<AITool> CreateCuratedVoiceTools() =>
-    [
-        CreateBrainTurnTool(),
-        AIFunctionFactory.Create(
-            (string query, string? person, int limit) => query,
-            name: "personal_memory_search",
-            description: "Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, summaries, and transcripts)."),
-        AIFunctionFactory.Create(
-            (string nameOrEmail) => nameOrEmail,
-            name: "personal_memory_person_brief",
-            description: "Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."),
-        AIFunctionFactory.Create(
-            (string scriptId, string title, string csharpSource) => scriptId,
-            name: "behavior_authoring_propose",
-            description: "Compile and propose a sandboxed C# reactive behavior script for owner approval."),
-        AIFunctionFactory.Create(
-            (string series, string label, double value) => series,
-            name: "live_chart_append",
-            description: "Append a live data point to a named chart widget at zero LLM tokens."),
-        AIFunctionFactory.Create(
-            (string title, string description) => title,
-            name: "tasks_create",
-            description: "Create a durable task on the owner's task board."),
-    ];
+    internal static IReadOnlyList<AITool> CreateCuratedVoiceTools(INeuronProxies brain, BrainId brainId)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+
+        return
+        [
+            CreateBrainTurnTool(),
+            AIFunctionFactory.Create(
+                async (string query, string? person, int limit, CancellationToken ct) =>
+                {
+                    var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.Key(brainId.Value)));
+                    var hits = await memory.Search(new PersonalMemorySearchRequest(query, Person: person, Limit: limit <= 0 ? 8 : Math.Min(limit, 20)), ct).ConfigureAwait(false);
+                    return JsonSerializer.Serialize(hits);
+                },
+                name: "personal_memory_search",
+                description: "Search the owner's bilingual personal memory (Calendar meetings, Plaud recordings, summaries, and transcripts)."),
+            AIFunctionFactory.Create(
+                async (string nameOrEmail, CancellationToken ct) =>
+                {
+                    var memory = brain.Get<IPersonalMemory>(new NeuronId(brainId, "ai.personal-memory", IPersonalMemory.Key(brainId.Value)));
+                    var brief = await memory.PersonBrief(nameOrEmail, ct).ConfigureAwait(false);
+                    return brief is null ? "No collaborator brief found." : JsonSerializer.Serialize(brief);
+                },
+                name: "personal_memory_person_brief",
+                description: "Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."),
+            AIFunctionFactory.Create(
+                async (string scriptId, string title, string csharpSource, CancellationToken ct) =>
+                {
+                    var authoring = brain.Get<IBehaviorAuthoring>(new NeuronId(brainId, "behavior.authoring", IBehaviorAuthoring.Key(brainId.Value)));
+                    var outcome = await authoring.ProposeScript(new BehaviorScriptProposal(scriptId, title, title, "voice-authored", csharpSource), ct).ConfigureAwait(false);
+                    return JsonSerializer.Serialize(outcome);
+                },
+                name: "behavior_authoring_propose",
+                description: "Compile and propose a sandboxed C# reactive behavior script for owner approval."),
+            AIFunctionFactory.Create(
+                async (string title, string description) =>
+                {
+                    var tasks = brain.Get<ITasks>(ITasks.Key(brainId));
+                    var created = await tasks.Create(title, description ?? string.Empty).ConfigureAwait(false);
+                    return JsonSerializer.Serialize(created);
+                },
+                name: "tasks_create",
+                description: "Create a durable task on the owner's task board."),
+        ];
+    }
 
     internal static async Task<string> ExecuteBrainTurnAsync(
         IConversation conversation,
@@ -215,6 +249,23 @@ internal sealed class TalkToolDispatcher(
     {
         if (!string.Equals(call.Name, BrainTurnToolName, StringComparison.OrdinalIgnoreCase))
         {
+            if (curatedTools is not null && curatedTools.TryGetValue(call.Name, out var curatedFn))
+            {
+                try
+                {
+                    markDelegated();
+                    var fnArgs = call.Arguments is null ? new AIFunctionArguments() : new AIFunctionArguments(call.Arguments);
+                    var result = await curatedFn.InvokeAsync(fnArgs, ct).ConfigureAwait(false);
+                    return result?.ToString() ?? "Done.";
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception error)
+                {
+                    logger.LogSwallowed(error, $"executing curated voice tool '{call.Name}'");
+                    return $"Tool '{call.Name}' failed: {error.Message}";
+                }
+            }
+
             return $"Tool '{call.Name}' is not available in voice mode. Use '{BrainTurnToolName}' to delegate OS actions.";
         }
 

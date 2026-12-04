@@ -112,6 +112,8 @@ internal static class TalkEndpoint
         var instructions = talk.RecordsItself ? null : await BuildCloudInstructionsAsync(conversation, logger, ct).ConfigureAwait(false);
         var voicePersona = await VoiceSettings.ReadVoicePersonaAsync(brain, caller.Brain, ct).ConfigureAwait(false);
 
+        var curatedTools = talk.RecordsItself ? null : TalkToolDispatcher.CreateCuratedVoiceTools(brain, caller.Brain);
+
         var sessionOptions = new RealtimeSessionOptions
         {
             Model = talk.Model?.Value,
@@ -120,7 +122,7 @@ internal static class TalkEndpoint
             OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
             VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
             Instructions = instructions,
-            Tools = talk.RecordsItself ? null : [TalkToolDispatcher.CreateBrainTurnTool()],
+            Tools = curatedTools is null ? null : [.. curatedTools],
             ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,
         };
 
@@ -143,7 +145,7 @@ internal static class TalkEndpoint
         await using (session.ConfigureAwait(false))
         {
             var clock = http.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
-            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger);
+            var bridge = new TalkSessionBridge(transport, session, conversation, brains, caller.Brain.Value, talk, clock, logger, curatedTools);
             await bridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
         }
     }
