@@ -9,7 +9,20 @@ import 'call_api.dart';
 import 'livekit_call_controller.dart';
 import 'media_device_controller.dart';
 
-/// Peer & group video call view backed by LiveKit.
+// IntoChat Warm Ink Studio palette (aligned with DESIGN.md dark tokens).
+const _bgCanvas = Color(0xFF110F0B);
+const _surfaceCard = Color(0xFF1D1914);
+const _surfacePill = Color(0xFF2A251E);
+const _borderHairline = Color(0xFF423B31);
+const _textStrong = Color(0xFFFBFAF7);
+const _textMuted = Color(0xFF9C9182);
+const _accentBlue = Color(0xFF4B7DFF);
+const _liveGreen = Color(0xFF12A150);
+const _dangerRed = Color(0xFFE0402F);
+
+/// Redesigned IntoChat Studio voice & video huddle view backed by LiveKit.
+/// Features floating top bar, speaking-aware participant stage, and inline
+/// split-button Microphone / Speaker / Camera device pickers.
 class VideoCallView extends StatefulWidget {
   const VideoCallView({
     super.key,
@@ -34,8 +47,6 @@ class VideoCallView extends StatefulWidget {
   final String? displayName;
   final VoidCallback? onClose;
   final VoidCallback? onMinimize;
-
-  /// Optional injected controller (useful for widget tests).
   final LiveKitCallController? controller;
 
   @override
@@ -46,6 +57,9 @@ class _VideoCallViewState extends State<VideoCallView> {
   late final LiveKitCallController _controller;
   late final MediaDeviceController _devices;
   late final bool _ownsController;
+  Timer? _clockTimer;
+  Duration _elapsed = Duration.zero;
+  bool _copiedInvite = false;
 
   @override
   void initState() {
@@ -62,6 +76,11 @@ class _VideoCallViewState extends State<VideoCallView> {
     _controller.addListener(_onChanged);
     _devices.addListener(_onChanged);
     unawaited(_devices.refreshDevices());
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_controller.isConnected && mounted) {
+        setState(() => _elapsed += const Duration(seconds: 1));
+      }
+    });
     if (_ownsController) {
       unawaited(
         _controller.connect(
@@ -77,6 +96,12 @@ class _VideoCallViewState extends State<VideoCallView> {
     if (mounted) setState(() {});
   }
 
+  String _formatDuration(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
+  }
+
   Future<void> _copyInviteLink() async {
     final roomId = _controller.roomId;
     if (roomId == null || roomId.isEmpty) return;
@@ -88,63 +113,16 @@ class _VideoCallViewState extends State<VideoCallView> {
       final fullUrl = widget.api.baseUri.resolve(invite.joinPath).toString();
       await Clipboard.setData(ClipboardData(text: fullUrl));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Invite link copied: $fullUrl')),
-      );
+      setState(() => _copiedInvite = true);
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copiedInvite = false);
+      });
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not create invite link: $e')),
       );
     }
-  }
-
-  Future<void> _showDevicePicker() async {
-    await _devices.refreshDevices();
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF1A1C20),
-      builder: (ctx) => ListenableBuilder(
-        listenable: _devices,
-        builder: (ctx, _) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Audio & Video Devices',
-                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 12),
-                _DeviceDropdown(
-                  label: 'Microphone',
-                  devices: _devices.audioInputs,
-                  selected: _devices.selectedAudioInput,
-                  onSelected: _devices.selectAudioInput,
-                ),
-                const SizedBox(height: 10),
-                _DeviceDropdown(
-                  label: 'Speaker',
-                  devices: _devices.audioOutputs,
-                  selected: _devices.selectedAudioOutput,
-                  onSelected: _devices.selectAudioOutput,
-                ),
-                const SizedBox(height: 10),
-                _DeviceDropdown(
-                  label: 'Camera',
-                  devices: _devices.videoInputs,
-                  selected: _devices.selectedVideoInput,
-                  onSelected: _devices.selectVideoInput,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _endCall() async {
@@ -158,6 +136,7 @@ class _VideoCallViewState extends State<VideoCallView> {
 
   @override
   void dispose() {
+    _clockTimer?.cancel();
     _controller.removeListener(_onChanged);
     _devices.removeListener(_onChanged);
     _devices.dispose();
@@ -169,215 +148,486 @@ class _VideoCallViewState extends State<VideoCallView> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final remotes = _controller.remoteParticipants;
     final local = _controller.localParticipant;
+    final statusError = _controller.error ?? _devices.lastError;
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black87,
-        foregroundColor: Colors.white,
-        automaticallyImplyLeading: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Material(
+      color: _bgCanvas,
+      child: SafeArea(
+        child: Column(
           children: [
-            Text(widget.callTitle),
-            if (_controller.roomId != null)
-              Text(
-                '${_controller.allParticipants.length} in call',
-                style: theme.textTheme.labelSmall?.copyWith(color: Colors.white70),
+            _buildTopBar(),
+            if (_controller.isConnecting)
+              const LinearProgressIndicator(
+                minHeight: 2,
+                color: _accentBlue,
+                backgroundColor: _surfaceCard,
               ),
+            if (statusError != null)
+              Container(
+                margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: _dangerRed.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _dangerRed.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(LucideIcons.circleAlert, color: _dangerRed, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        statusError,
+                        style: const TextStyle(color: _textStrong, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                child: _buildStage(local, remotes),
+              ),
+            ),
+            _buildControlDock(),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Select microphone, speaker, and camera',
-            icon: const Icon(LucideIcons.slidersHorizontal),
-            onPressed: _showDevicePicker,
-          ),
-          IconButton(
-            tooltip: 'Copy invite link for a friend',
-            icon: const Icon(LucideIcons.userPlus),
-            onPressed: _controller.roomId != null ? _copyInviteLink : null,
-          ),
-          if (widget.onMinimize != null)
-            IconButton(
-              tooltip: 'Minimize call',
-              icon: const Icon(LucideIcons.minimize2),
-              onPressed: widget.onMinimize,
-            ),
-        ],
       ),
-      body: Column(
+    );
+  }
+
+  Widget _buildTopBar() {
+    final count = _controller.allParticipants.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+      child: Row(
         children: [
-          if (_controller.isConnecting) const LinearProgressIndicator(),
-          if (_controller.isReconnecting)
-            Container(
-              width: double.infinity,
-              color: Colors.amber.shade800,
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
-              child: const Text(
-                'Reconnecting...',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white),
-              ),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: _controller.isConnected ? _liveGreen : Colors.amber,
+              shape: BoxShape.circle,
             ),
-          if (_controller.error != null)
-            Container(
-              width: double.infinity,
-              color: theme.colorScheme.errorContainer,
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-              child: Text(
-                _controller.error!,
-                style: TextStyle(color: theme.colorScheme.onErrorContainer),
-              ),
-            ),
-          Expanded(
-            child: _buildStage(context, local, remotes),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton.filledTonal(
-                    onPressed: _controller.isConnected ? _controller.toggleMic : null,
-                    icon: Icon(
-                      _controller.isMicEnabled ? LucideIcons.mic : LucideIcons.micOff,
-                    ),
-                    tooltip: _controller.isMicEnabled ? 'Mute mic' : 'Unmute mic',
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton.filledTonal(
-                    onPressed: _controller.isConnected ? _controller.toggleCamera : null,
-                    icon: Icon(
-                      _controller.isCameraEnabled
-                          ? LucideIcons.video
-                          : LucideIcons.videoOff,
-                    ),
-                    tooltip: _controller.isCameraEnabled
-                        ? 'Turn camera off'
-                        : 'Turn camera on',
-                  ),
-                  const SizedBox(width: 12),
-                  IconButton.filledTonal(
-                    onPressed: _controller.isConnected && _controller.isCameraEnabled
-                        ? _controller.switchCamera
-                        : null,
-                    icon: const Icon(LucideIcons.switchCamera),
-                    tooltip: 'Switch camera',
-                  ),
-                  const SizedBox(width: 16),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: theme.colorScheme.error,
-                      foregroundColor: theme.colorScheme.onError,
-                    ),
-                    onPressed: _endCall,
-                    icon: const Icon(LucideIcons.phoneOff),
-                    label: const Text('End Call'),
-                  ),
-                ],
+          const SizedBox(width: 10),
+          Text(
+            widget.callTitle,
+            style: const TextStyle(
+              color: _textStrong,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: _surfacePill,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: _borderHairline),
+            ),
+            child: Text(
+              _controller.isConnected
+                  ? '${_formatDuration(_elapsed)} · $count in call'
+                  : 'Connecting…',
+              style: const TextStyle(
+                color: _textMuted,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
           ),
+          const Spacer(),
+          _TopActionPill(
+            icon: _copiedInvite ? LucideIcons.check : LucideIcons.userPlus,
+            label: _copiedInvite ? 'Link Copied' : 'Invite',
+            accent: _copiedInvite ? _liveGreen : null,
+            onTap: _controller.roomId != null ? _copyInviteLink : null,
+          ),
+          if (widget.onMinimize != null) ...[
+            const SizedBox(width: 8),
+            _TopActionPill(
+              icon: LucideIcons.minimize2,
+              label: 'Minimize',
+              onTap: widget.onMinimize,
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildStage(
-    BuildContext context,
-    LocalParticipant? local,
-    List<RemoteParticipant> remotes,
-  ) {
-    if (!_controller.isConnected && _controller.isConnecting) {
-      return const Center(
-        child: Text(
-          'Joining video call...',
-          style: TextStyle(color: Colors.white70),
+  Widget _buildStage(LocalParticipant? local, List<RemoteParticipant> remotes) {
+    if (remotes.isEmpty && local == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: _surfaceCard,
+                shape: BoxShape.circle,
+                border: Border.all(color: _borderHairline),
+              ),
+              child: const Icon(LucideIcons.radio, color: _accentBlue, size: 30),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              _controller.isConnecting ? 'Joining huddle…' : 'Waiting for others to join',
+              style: const TextStyle(color: _textMuted, fontSize: 14),
+            ),
+          ],
         ),
       );
     }
 
-    // 1:1 layout: remote full-bleed + local corner PiP.
-    if (remotes.length == 1) {
+    if (remotes.isEmpty && local != null) {
+      return _ParticipantCard(participant: local, mirror: true);
+    }
+
+    if (remotes.length == 1 && local != null) {
       return Stack(
-        fit: StackFit.expand,
         children: [
-          _ParticipantTile(participant: remotes.first),
-          if (local != null)
-            Positioned(
-              right: 16,
-              bottom: 16,
-              width: 140,
-              height: 196,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white24),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: _ParticipantTile(participant: local, mirror: true),
-                ),
-              ),
-            ),
+          Positioned.fill(child: _ParticipantCard(participant: remotes.first)),
+          Positioned(
+            right: 16,
+            bottom: 16,
+            width: 200,
+            height: 136,
+            child: _ParticipantCard(participant: local, mirror: true, compact: true),
+          ),
         ],
       );
     }
 
-    // Waiting alone or group call (2+ remotes): adaptive grid.
     final participants = _controller.allParticipants;
-    if (participants.isEmpty) {
-      return const Center(
-        child: Text(
-          'Waiting for participants...',
-          style: TextStyle(color: Colors.white70),
-        ),
-      );
-    }
-
-    final crossAxisCount = participants.length <= 1
-        ? 1
-        : participants.length <= 4
-            ? 2
-            : 3;
-
+    final crossAxisCount = participants.length <= 4 ? 2 : 3;
     return GridView.builder(
-      padding: const EdgeInsets.all(12),
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: 4 / 3,
+        childAspectRatio: 16 / 10,
       ),
       itemCount: participants.length,
       itemBuilder: (context, index) {
-        final participant = participants[index];
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: _ParticipantTile(
-            participant: participant,
-            mirror: participant is LocalParticipant,
-          ),
-        );
+        final p = participants[index];
+        return _ParticipantCard(participant: p, mirror: p is LocalParticipant);
       },
+    );
+  }
+
+  Widget _buildControlDock() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: _surfaceCard,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: _borderHairline),
+          ),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _SplitDeviceControl(
+                icon: _controller.isMicEnabled ? LucideIcons.mic : LucideIcons.micOff,
+                label: _controller.isMicEnabled ? 'Mic' : 'Muted',
+                active: _controller.isMicEnabled,
+                onToggle: _controller.isConnected ? _controller.toggleMic : null,
+                devices: _devices.audioInputs,
+                selected: _devices.selectedAudioInput,
+                onRefresh: _devices.refreshDevices,
+                onSelectDevice: _devices.selectAudioInput,
+                menuTitle: 'Microphone',
+              ),
+              _DeviceMenuPill(
+                icon: LucideIcons.volume2,
+                label: 'Speaker',
+                devices: _devices.audioOutputs,
+                selected: _devices.selectedAudioOutput,
+                onRefresh: _devices.refreshDevices,
+                onSelectDevice: _devices.selectAudioOutput,
+                menuTitle: 'Speaker',
+              ),
+              _SplitDeviceControl(
+                icon: _controller.isCameraEnabled ? LucideIcons.video : LucideIcons.videoOff,
+                label: _controller.isCameraEnabled ? 'Camera' : 'Cam Off',
+                active: _controller.isCameraEnabled,
+                onToggle: _controller.isConnected ? _controller.toggleCamera : null,
+                devices: _devices.videoInputs,
+                selected: _devices.selectedVideoInput,
+                onRefresh: _devices.refreshDevices,
+                onSelectDevice: _devices.selectVideoInput,
+                menuTitle: 'Camera',
+              ),
+              const SizedBox(width: 4),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: _dangerRed,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: _endCall,
+                icon: const Icon(LucideIcons.phoneOff, size: 16),
+                label: const Text('Leave', style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-class _ParticipantTile extends StatelessWidget {
-  const _ParticipantTile({
+class _TopActionPill extends StatelessWidget {
+  const _TopActionPill({
+    required this.icon,
+    required this.label,
+    this.accent,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color? accent;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _surfacePill,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: accent ?? _borderHairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: accent ?? _textStrong),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: accent ?? _textStrong,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SplitDeviceControl extends StatelessWidget {
+  const _SplitDeviceControl({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onToggle,
+    required this.devices,
+    required this.selected,
+    required this.onRefresh,
+    required this.onSelectDevice,
+    required this.menuTitle,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback? onToggle;
+  final List<MediaDevice> devices;
+  final MediaDevice? selected;
+  final Future<void> Function() onRefresh;
+  final Future<void> Function(MediaDevice device) onSelectDevice;
+  final String menuTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = active ? _surfacePill : _dangerRed.withValues(alpha: 0.18);
+    final border = active ? _borderHairline : _dangerRed.withValues(alpha: 0.5);
+    final fg = active ? _textStrong : const Color(0xFFF3A99F);
+
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: onToggle,
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(13)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                  Text(label, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w500)),
+                ],
+              ),
+            ),
+          ),
+          Container(width: 1, height: 22, color: border),
+          PopupMenuButton<MediaDevice>(
+            tooltip: 'Switch $menuTitle',
+            color: _surfaceCard,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: _borderHairline),
+            ),
+            onOpened: () => unawaited(onRefresh()),
+            onSelected: (device) => unawaited(onSelectDevice(device)),
+            itemBuilder: (ctx) => _buildDeviceMenuItems(menuTitle, devices, selected),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Icon(LucideIcons.chevronUp, size: 14, color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeviceMenuPill extends StatelessWidget {
+  const _DeviceMenuPill({
+    required this.icon,
+    required this.label,
+    required this.devices,
+    required this.selected,
+    required this.onRefresh,
+    required this.onSelectDevice,
+    required this.menuTitle,
+  });
+
+  final IconData icon;
+  final String label;
+  final List<MediaDevice> devices;
+  final MediaDevice? selected;
+  final Future<void> Function() onRefresh;
+  final Future<void> Function(MediaDevice device) onSelectDevice;
+  final String menuTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<MediaDevice>(
+      tooltip: 'Switch $menuTitle',
+      color: _surfaceCard,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: _borderHairline),
+      ),
+      onOpened: () => unawaited(onRefresh()),
+      onSelected: (device) => unawaited(onSelectDevice(device)),
+      itemBuilder: (ctx) => _buildDeviceMenuItems(menuTitle, devices, selected),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: _surfacePill,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _borderHairline),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 16, color: _textStrong),
+            const SizedBox(width: 6),
+            Text(label, style: const TextStyle(color: _textStrong, fontSize: 13, fontWeight: FontWeight.w500)),
+            const SizedBox(width: 4),
+            const Icon(LucideIcons.chevronUp, size: 14, color: _textMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+List<PopupMenuEntry<MediaDevice>> _buildDeviceMenuItems(
+  String title,
+  List<MediaDevice> devices,
+  MediaDevice? selected,
+) {
+  if (devices.isEmpty) {
+    return [
+      PopupMenuItem<MediaDevice>(
+        enabled: false,
+        child: Text('No $title devices found', style: const TextStyle(color: _textMuted, fontSize: 12)),
+      ),
+    ];
+  }
+  return [
+    PopupMenuItem<MediaDevice>(
+      enabled: false,
+      height: 28,
+      child: Text(
+        title.toUpperCase(),
+        style: const TextStyle(color: _textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+      ),
+    ),
+    ...devices.map((d) {
+      final isSelected = selected?.deviceId == d.deviceId;
+      return PopupMenuItem<MediaDevice>(
+        value: d,
+        child: Row(
+          children: [
+            Icon(
+              isSelected ? LucideIcons.check : LucideIcons.circle,
+              size: 14,
+              color: isSelected ? _accentBlue : Colors.transparent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                d.label.isNotEmpty ? d.label : d.deviceId,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _textStrong,
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }),
+  ];
+}
+
+class _ParticipantCard extends StatelessWidget {
+  const _ParticipantCard({
     required this.participant,
     this.mirror = false,
+    this.compact = false,
   });
 
   final Participant participant;
   final bool mirror;
+  final bool compact;
 
   VideoTrack? _activeVideoTrack() {
     for (final pub in participant.videoTrackPublications) {
@@ -391,19 +641,21 @@ class _ParticipantTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final track = _activeVideoTrack();
-    final label = participant.name.isNotEmpty
-        ? participant.name
-        : participant.identity;
+    final label = participant.name.isNotEmpty ? participant.name : participant.identity;
     final speaking = participant.isSpeaking;
+    final micMuted = !participant.isMicrophoneEnabled();
 
-    return DecoratedBox(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A1C20),
+        color: _surfaceCard,
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: speaking ? Colors.greenAccent : Colors.white12,
+          color: speaking ? _accentBlue : _borderHairline,
           width: speaking ? 2 : 1,
         ),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -411,94 +663,60 @@ class _ParticipantTile extends StatelessWidget {
             VideoTrackRenderer(
               track,
               fit: VideoViewFit.cover,
-              mirrorMode: mirror
-                  ? VideoViewMirrorMode.mirror
-                  : VideoViewMirrorMode.off,
+              mirrorMode: mirror ? VideoViewMirrorMode.mirror : VideoViewMirrorMode.off,
             )
           else
             Center(
-              child: CircleAvatar(
-                radius: 32,
-                backgroundColor: Colors.white12,
+              child: Container(
+                width: compact ? 52 : 84,
+                height: compact ? 52 : 84,
+                decoration: BoxDecoration(
+                  color: _surfacePill,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: speaking ? _accentBlue : _borderHairline,
+                    width: speaking ? 2 : 1,
+                  ),
+                ),
+                alignment: Alignment.center,
                 child: Text(
                   label.isNotEmpty ? label[0].toUpperCase() : '?',
-                  style: const TextStyle(color: Colors.white, fontSize: 24),
+                  style: TextStyle(
+                    color: _textStrong,
+                    fontSize: compact ? 20 : 30,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
           Positioned(
-            left: 8,
-            bottom: 8,
+            left: 12,
+            bottom: 12,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(6),
+                color: _bgCanvas.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: _borderHairline),
               ),
-              child: Text(
-                label,
-                style: const TextStyle(color: Colors.white, fontSize: 12),
-                overflow: TextOverflow.ellipsis,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (micMuted) ...[
+                    const Icon(LucideIcons.micOff, color: _dangerRed, size: 12),
+                    const SizedBox(width: 6),
+                  ],
+                  Text(
+                    label,
+                    style: const TextStyle(color: _textStrong, fontSize: 12, fontWeight: FontWeight.w500),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _DeviceDropdown extends StatelessWidget {
-  const _DeviceDropdown({
-    required this.label,
-    required this.devices,
-    required this.selected,
-    required this.onSelected,
-  });
-
-  final String label;
-  final List<MediaDevice> devices;
-  final MediaDevice? selected;
-  final Future<void> Function(MediaDevice device) onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        const SizedBox(height: 4),
-        DropdownButtonFormField<String>(
-          initialValue: selected?.deviceId,
-          dropdownColor: const Color(0xFF262930),
-          style: const TextStyle(color: Colors.white, fontSize: 13),
-          decoration: const InputDecoration(
-            isDense: true,
-            border: OutlineInputBorder(),
-            enabledBorder: OutlineInputBorder(
-              borderSide: BorderSide(color: Colors.white24),
-            ),
-          ),
-          items: devices
-              .map(
-                (d) => DropdownMenuItem<String>(
-                  value: d.deviceId,
-                  child: Text(
-                    d.label.isNotEmpty ? d.label : d.deviceId,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              )
-              .toList(growable: false),
-          onChanged: (id) {
-            if (id == null) return;
-            final match = devices.where((d) => d.deviceId == id).firstOrNull;
-            if (match != null) {
-              unawaited(onSelected(match));
-            }
-          },
-        ),
-      ],
     );
   }
 }
