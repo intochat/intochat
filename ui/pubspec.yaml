@@ -21,6 +21,7 @@ dependencies:
   web_socket_channel: ^3.0.3
   flutter_soloud: ^5.4.0
   flutter_webrtc: ^0.14.2
+  livekit_client: ^2.4.0
   path_provider: ^2.1.6
   web: ^1.1.1
   url_launcher: ^6.3.2

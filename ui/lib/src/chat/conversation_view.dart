@@ -584,21 +584,14 @@ class _ConversationViewState extends State<ConversationView> {
             children: [
               content,
               Positioned.fill(
-                child: widget.callApi != null
-                    ? DirectWebRtcCallView(
-                        key: ValueKey('voice-call:${call.conversation}'),
-                        api: widget.callApi!,
-                        callTitle: _title,
-                        onClose: _conversation.closeVoiceMode,
-                      )
-                    : VoiceModeView(
-                        key: ValueKey('voice-call:${call.conversation}'),
-                        connect: call.connect,
-                        mic: call.mic,
-                        out: call.out,
-                        callTitle: _title,
-                        onClose: _conversation.closeVoiceMode,
-                      ),
+                child: VoiceModeView(
+                  key: ValueKey('voice-call:${call.conversation}'),
+                  connect: call.connect,
+                  mic: call.mic,
+                  out: call.out,
+                  callTitle: _title,
+                  onClose: _conversation.closeVoiceMode,
+                ),
               ),
             ],
           );
@@ -667,6 +660,23 @@ class _ConversationViewState extends State<ConversationView> {
                   ),
                 );
               }
+            },
+          ),
+        if (widget.callApi != null && widget.ctx.enabled)
+          UiIconBtn(
+            key: const ValueKey('thread-header-video-call'),
+            icon: LucideIcons.video,
+            hint: 'Video call $_title',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (routeContext) => DirectWebRtcCallView(
+                    api: widget.callApi!,
+                    callTitle: _title,
+                    onClose: () => Navigator.of(routeContext).pop(),
+                  ),
+                ),
+              );
             },
           ),
         if (models.isNotEmpty)

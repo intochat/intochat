@@ -1,4 +1,19 @@
+using DigitalBrain;
+
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
+
+/// <summary>
+/// Signal published on the brain bus when a participant speaks during a voice/video call.
+/// Consumed by the <c>ino-call-orchestrator.cs</c> behavior script to decide whether Ino responds.
+/// </summary>
+[Signal("call.transcript.spoken")]
+public sealed record CallTranscriptSpoken(
+    string RoomId,
+    string ConversationKey,
+    string SpeakerName,
+    string Transcript,
+    int HumanCount,
+    bool PushToAsk = false) : Signal;
 
 public readonly record struct CallId(string Value)
 {
@@ -24,37 +39,64 @@ public enum ParticipantKind
     Agent,
 }
 
+public enum CallMedia
+{
+    Audio,
+    Video,
+}
+
+public enum CallState
+{
+    Ringing,
+    Active,
+    Ended,
+}
+
 public sealed record Participant(ParticipantId Id, string DisplayName, ParticipantKind Kind);
 
 /// <summary>
-/// Aggregate root for a voice call room (both 1:1 You + Ino and multi-party You + Friends + Ino).
+/// Aggregate root for a voice/video call room (both 1:1 You + Ino and multi-party You + Friends + Ino).
 /// Pure domain model: zero WebSocket, PCM, LiveKit, or AI provider dependencies.
 /// </summary>
 public sealed class CallRoom
 {
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
 
-    public CallRoom(CallId id, string conversationId)
+    public CallRoom(CallId id, string conversationId, CallMedia media = CallMedia.Audio)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
         Id = id;
         ConversationId = conversationId;
+        Media = media;
+        State = CallState.Ringing;
     }
 
     public CallId Id { get; }
     public string ConversationId { get; }
+    public CallMedia Media { get; private set; }
+    public CallState State { get; private set; }
     public IReadOnlyCollection<Participant> Participants => _participants.Values;
 
     public int HumanCount => _participants.Values.Count(static p => p.Kind == ParticipantKind.Human);
     public bool IsGroupCall => HumanCount >= 2;
 
+    public void EnableVideo() => Media = CallMedia.Video;
+
     public void Join(Participant participant)
     {
         ArgumentNullException.ThrowIfNull(participant);
         _participants[participant.Id] = participant;
+        State = CallState.Active;
     }
 
-    public void Leave(ParticipantId participantId) => _participants.Remove(participantId);
+    public void Leave(ParticipantId participantId)
+    {
+        _participants.Remove(participantId);
+        if (_participants.Count == 0)
+        {
+            State = CallState.Ended;
+        }
+    }
 
     /// <summary>
     /// Domain invariant:

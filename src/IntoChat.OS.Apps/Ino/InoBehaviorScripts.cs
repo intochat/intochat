@@ -13,9 +13,11 @@ public static class InoBehaviorScripts
 
     public const string RouterScriptId = "ino/ino-router";
     public const string InfraScriptId = "ino/ino-infra";
+    public const string CallOrchestratorScriptId = "ino/ino-call-orchestrator";
 
     public const string RouterScript = "ino-router.cs";
     public const string InfraScript = "ino-infra.cs";
+    public const string CallOrchestratorScript = "ino-call-orchestrator.cs";
 
     private static readonly string[] RetiredScriptIds =
     [
@@ -27,12 +29,14 @@ public static class InoBehaviorScripts
     [
         RouterScript,
         InfraScript,
+        CallOrchestratorScript,
     ];
 
     public static IReadOnlyList<(string ScriptId, string FileName)> DefaultScripts { get; } =
     [
         (RouterScriptId, RouterScript),
         (InfraScriptId, InfraScript),
+        (CallOrchestratorScriptId, CallOrchestratorScript),
     ];
 
     public static string ReadSource(string scriptFileName)

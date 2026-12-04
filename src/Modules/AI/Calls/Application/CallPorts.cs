@@ -4,6 +4,13 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 
 public sealed record RoomJoinToken(string ServerUrl, string Token, string RoomName, string ParticipantIdentity);
 
+public sealed record CallRoomStatus(
+    string RoomId,
+    string ConversationId,
+    int HumanCount,
+    bool IsActive,
+    IReadOnlyList<string> ParticipantNames);
+
 public interface ICallRoomRepository
 {
     Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct);
@@ -11,13 +18,24 @@ public interface ICallRoomRepository
     Task SaveAsync(CallRoom room, CancellationToken ct);
 }
 
-public interface IMediaRoomPort
+/// <summary>
+/// Transport-agnostic port for connecting a participant to a call (LiveKit SFU, Cloud, or future P2P).
+/// </summary>
+public interface ICallTransport
 {
-    Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct);
+    Task<RoomJoinToken> ConnectAsync(CallRoom room, Participant participant, CancellationToken ct);
     Task DispatchAgentAsync(CallId roomId, string conversationId, CancellationToken ct);
 }
 
-public sealed class JoinCallHandler(ICallRoomRepository rooms, IMediaRoomPort media)
+public interface IMediaRoomPort : ICallTransport
+{
+    Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct);
+
+    Task<RoomJoinToken> ICallTransport.ConnectAsync(CallRoom room, Participant participant, CancellationToken ct)
+        => IssueJoinTokenAsync(room.Id, participant, ct);
+}
+
+public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport transport)
 {
     public async Task<RoomJoinToken> HandleAsync(
         CallId callId,
@@ -32,10 +50,10 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, IMediaRoomPort me
 
         if (wasEmpty)
         {
-            await media.DispatchAgentAsync(callId, conversationId, ct).ConfigureAwait(false);
+            await transport.DispatchAgentAsync(callId, conversationId, ct).ConfigureAwait(false);
         }
 
-        return await media.IssueJoinTokenAsync(callId, human, ct).ConfigureAwait(false);
+        return await transport.ConnectAsync(room, human, ct).ConfigureAwait(false);
     }
 
     public async Task LeaveAsync(CallId callId, ParticipantId participantId, CancellationToken ct)
@@ -45,5 +63,18 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, IMediaRoomPort me
 
         room.Leave(participantId);
         await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+    }
+
+    public async Task<CallRoomStatus?> GetRoomStatusAsync(CallId callId, CancellationToken ct)
+    {
+        var room = await rooms.FindAsync(callId, ct).ConfigureAwait(false);
+        if (room is null) { return null; }
+
+        return new CallRoomStatus(
+            RoomId: room.Id.Value,
+            ConversationId: room.ConversationId,
+            HumanCount: room.HumanCount,
+            IsActive: room.HumanCount > 0,
+            ParticipantNames: room.Participants.Select(static p => p.DisplayName).ToArray());
     }
 }

@@ -415,7 +415,15 @@ public static partial class InoView
             : [];
         Node[] loose = [.. s.ActiveCards.Where(c => !projectedCardIds.Contains(c.Id)).SelectMany(RenderCardNodes)];
         Node[] setup = ShouldShowModelSetup(s) ? RenderModelSetupNodes(s, device) : [];
-        Node[] approvals = s.Approvals is { Length: > 0 } pending ? [.. pending.Select(RenderApproval)] : [];
+        var activeConvKey = view?.Id.Value;
+        var showAllApprovals = string.Equals(s.ActiveSection, "approvals", StringComparison.OrdinalIgnoreCase);
+        Node[] approvals = s.Approvals is { Length: > 0 } pending
+            ? [.. pending
+                .Where(a => showAllApprovals || (!string.IsNullOrWhiteSpace(activeConvKey) &&
+                    ((a.Subject?.Contains(activeConvKey, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                     (a.TraceId?.Contains(activeConvKey, StringComparison.OrdinalIgnoreCase) ?? false))))
+                .Select(RenderApproval)]
+            : [];
         Node[] tasks =
         [
             .. s.ActiveTasks.Select(RenderTaskJobCard),

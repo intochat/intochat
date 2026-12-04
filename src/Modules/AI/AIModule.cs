@@ -100,7 +100,9 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
         services.TryAddSingleton<ICallRoomRepository, InMemoryCallRoomRepository>();
-        services.TryAddSingleton<IMediaRoomPort, LiveKitMediaRoomAdapter>();
+        services.TryAddSingleton<LiveKitMediaRoomAdapter>();
+        services.TryAddSingleton<ICallTransport>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
+        services.TryAddSingleton<IMediaRoomPort>(static sp => sp.GetRequiredService<LiveKitMediaRoomAdapter>());
         services.TryAddSingleton<IRealtimeWebRtcTokenPort, OpenAiRealtimeWebRtcAdapter>();
         services.TryAddSingleton<JoinCallHandler>();
         services.TryAddSingleton<StartCallHandler>();

@@ -15,7 +15,8 @@ public sealed record StartCallRequest(
     string ConversationId,
     string? Mode = null,
     bool IncludeIno = true,
-    string? RoomId = null);
+    string? RoomId = null,
+    bool VideoEnabled = false);
 
 internal static class CallsEndpoints
 {
@@ -93,8 +94,24 @@ internal static class CallsEndpoints
                 _ => VoiceModePreference.Auto,
             };
 
-            var plan = await handler.HandleAsync(caller, req.ConversationId.Trim(), pref, req.IncludeIno, req.RoomId, ct).ConfigureAwait(false);
+            var plan = await handler.HandleAsync(
+                caller,
+                req.ConversationId.Trim(),
+                pref,
+                req.IncludeIno,
+                req.RoomId,
+                ct,
+                req.VideoEnabled).ConfigureAwait(false);
             return Results.Ok(plan);
+        });
+
+        endpoints.MapGet("/ai/calls/{roomId}", async (HttpContext http, string roomId, JoinCallHandler handler, CancellationToken ct) =>
+        {
+            if (AIModule.StampedCaller(http) is null) { return Results.Unauthorized(); }
+            if (string.IsNullOrWhiteSpace(roomId)) { return Results.BadRequest(new { error = "roomId is required." }); }
+
+            var status = await handler.GetRoomStatusAsync(CallId.From(roomId), ct).ConfigureAwait(false);
+            return status is null ? Results.NotFound() : Results.Ok(status);
         });
 
         endpoints.MapPost("/ai/calls/realtime-session", async (HttpContext http, IRealtimeWebRtcTokenPort tokens, CancellationToken ct) =>

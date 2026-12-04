@@ -3,6 +3,7 @@ using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
 using IntoChat.OS.Modules.AI.Voice;
 using IntoChat.OS.Modules.Flutter.Conversations;
+using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
@@ -15,7 +16,8 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 internal sealed class StartCallHandler(
     IRealtimeWebRtcTokenPort webRtc,
     IVoiceClients voiceClients,
-    TalkTicketStore tickets)
+    TalkTicketStore tickets,
+    IConfiguration configuration)
 {
     public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
     {
@@ -59,13 +61,28 @@ internal sealed class StartCallHandler(
         VoiceModePreference preference,
         bool includeIno,
         string? roomId,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool videoEnabled = false)
     {
-        // Multi-party or Friend-to-Friend peer room
-        if (preference == VoiceModePreference.PeerRoom || !includeIno)
+        // Multi-party, Friend-to-Friend, or Video calls use a LiveKit PeerRoom
+        if (preference == VoiceModePreference.PeerRoom || !includeIno || videoEnabled)
         {
             var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
-            return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno);
+            return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno, videoEnabled);
+        }
+
+        var topology = (configuration["IntoChatOS:Topology"] ?? configuration["IntoChatOS:Profile"] ?? string.Empty).Trim();
+        var preferLocal = string.Equals(topology, "local", StringComparison.OrdinalIgnoreCase);
+
+        // When running in Local profile with Auto preference, try Local Pipeline (/ai/talk) first.
+        if (preference == VoiceModePreference.LocalPipeline || (preference == VoiceModePreference.Auto && preferLocal))
+        {
+            var localPlan = await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false);
+            if (localPlan is not null) { return localPlan; }
+            if (preference == VoiceModePreference.LocalPipeline)
+            {
+                return CallLaunchPlan.Unavailable("No local voice model (Whisper + Chat + Kokoro) is ready.");
+            }
         }
 
         // 1:1 Cloud Direct WebRTC (when Auto or CloudWebRtc)
@@ -87,19 +104,19 @@ internal sealed class StartCallHandler(
         }
 
         // 1:1 Local Pipeline (Whisper + Chat + Kokoro) or Gemini Live over /ai/talk
-        if (ConversationId.TryParse(conversationId, out var parsedConv))
-        {
-            var talk = await voiceClients.Talk(caller.Brain.Value, parsedConv, ct).ConfigureAwait(false);
-            if (talk.Client is not null)
-            {
-                talk.Client.Dispose();
-                var (wsTicket, _) = tickets.Issue(caller, parsedConv);
-                return CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}");
-            }
+        return await TryStartLocalTalkAsync(caller, conversationId, ct).ConfigureAwait(false)
+            ?? CallLaunchPlan.Unavailable("No local or cloud voice model is ready.");
+    }
 
-            return CallLaunchPlan.Unavailable(talk.Unavailable ?? "No local or cloud voice model is ready.");
-        }
+    private async Task<CallLaunchPlan?> TryStartLocalTalkAsync(Caller caller, string conversationId, CancellationToken ct)
+    {
+        if (!ConversationId.TryParse(conversationId, out var parsedConv)) { return null; }
 
-        return CallLaunchPlan.Unavailable("A valid conversationId is required to start a voice call.");
+        var talk = await voiceClients.Talk(caller.Brain.Value, parsedConv, ct).ConfigureAwait(false);
+        if (talk.Client is null) { return null; }
+
+        talk.Client.Dispose();
+        var (wsTicket, _) = tickets.Issue(caller, parsedConv);
+        return CallLaunchPlan.ForWebSocketTalk($"/ai/talk?conversation={Uri.EscapeDataString(conversationId)}&ticket={Uri.EscapeDataString(wsTicket)}");
     }
 }

@@ -26,7 +26,7 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
     IConfiguration configuration,
     IHttpClientFactory httpClientFactory) : IRealtimeWebRtcTokenPort
 {
-    private const string DefaultModel = "gpt-4o-realtime-preview";
+    private const string DefaultModel = "gpt-realtime";
     private const string DefaultVoice = "alloy";
     private const string DefaultBaseUrl = "https://api.openai.com";
 
@@ -46,31 +46,42 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
         var chosenVoice = string.IsNullOrWhiteSpace(voice) ? (configuration["OpenAI:RealtimeVoice"] ?? DefaultVoice) : voice.Trim();
         var baseUrl = (configuration["OpenAI:BaseUrl"] ?? DefaultBaseUrl).TrimEnd('/');
 
+        // OpenAI GA Realtime API: POST /v1/realtime/client_secrets
         var payload = new
         {
-            model,
-            voice = chosenVoice,
-            instructions = string.IsNullOrWhiteSpace(instructions)
-                ? "You are Ino, a helpful voice assistant in IntoChat.OS. Keep spoken answers clear, natural, and concise."
-                : instructions,
-            tools = new object[]
+            session = new
             {
-                new
+                type = "realtime",
+                model,
+                instructions = string.IsNullOrWhiteSpace(instructions)
+                    ? "You are Ino, a helpful voice assistant in IntoChat.OS. Keep spoken answers clear, natural, and concise."
+                    : instructions,
+                audio = new
                 {
-                    type = "function",
-                    name = "run_brain_turn",
-                    description = "Run an IntoChat.OS brain turn to inspect memory, search the web, check files, or open/build apps.",
-                    parameters = new
+                    output = new
                     {
-                        type = "object",
-                        properties = new { request = new { type = "string", description = "The user's request." } },
-                        required = new[] { "request" },
+                        voice = chosenVoice,
+                    },
+                },
+                tools = new object[]
+                {
+                    new
+                    {
+                        type = "function",
+                        name = "run_brain_turn",
+                        description = "Run an IntoChat.OS brain turn to inspect memory, search the web, check files, or open/build apps.",
+                        parameters = new
+                        {
+                            type = "object",
+                            properties = new { request = new { type = "string", description = "The user's request." } },
+                            required = new[] { "request" },
+                        },
                     },
                 },
             },
         };
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1/realtime/sessions")
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1/realtime/client_secrets")
         {
             Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
         };
@@ -86,13 +97,26 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
         }
 
         using var doc = JsonDocument.Parse(body);
-        var secret = doc.RootElement.GetProperty("client_secret").GetProperty("value").GetString()
-            ?? throw new InvalidOperationException("OpenAI response did not include client_secret.value.");
+        string? secret = null;
+        if (doc.RootElement.TryGetProperty("value", out var valueProp))
+        {
+            secret = valueProp.GetString();
+        }
+        else if (doc.RootElement.TryGetProperty("client_secret", out var csProp) &&
+                 csProp.TryGetProperty("value", out var nestedValueProp))
+        {
+            secret = nestedValueProp.GetString();
+        }
+
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            throw new InvalidOperationException("OpenAI response did not include an ephemeral client secret value.");
+        }
 
         return new RealtimeWebRtcSessionTicket(
             ClientSecret: secret,
             Model: model,
             Voice: chosenVoice,
-            RealtimeUrl: $"{baseUrl}/v1/realtime?model={Uri.EscapeDataString(model)}");
+            RealtimeUrl: $"{baseUrl}/v1/realtime/calls");
     }
 }
