@@ -663,7 +663,7 @@ public sealed class Item345ConnectionsCrossSliceFacts
             });
 
         public Task<IntegrationSnapshot> Configure(ConfigureIntegration input) => Read();
-        public Task<IntegrationSnapshot> Seed(ConfigureIntegration input) => Read();
+        public Task<IntegrationSnapshot> Seed(ConfigureIntegration input) { _ = input; return Read(); }
         public Task<IntegrationSnapshot> Clear(string field) => Read();
         public Task<ReleasedIntegration> Release() => throw new InvalidOperationException("Unconfigured.");
     }

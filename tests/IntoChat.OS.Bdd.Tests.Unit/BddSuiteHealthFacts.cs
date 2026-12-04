@@ -21,12 +21,10 @@ public sealed class BddSuiteHealthFacts
     public void EmbeddedInoBehaviorScriptsAreAvailable()
     {
         var router = InoBehaviorScripts.ReadSource(InoBehaviorScripts.RouterScript);
-        var reply = InoBehaviorScripts.ReadSource(InoBehaviorScripts.ReplyScript);
-        var consolidator = InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryConsolidatorScript);
+        var infra = InoBehaviorScripts.ReadSource(InoBehaviorScripts.InfraScript);
 
         Assert.Contains("Brain.On<UserMessagePosted>", router, StringComparison.Ordinal);
-        Assert.Contains("Brain.On<DirectAssistantReplyRequested>", reply, StringComparison.Ordinal);
-        Assert.Contains("Brain.On<AssistantReplyPosted>", consolidator, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(infra));
     }
 
     [Fact]

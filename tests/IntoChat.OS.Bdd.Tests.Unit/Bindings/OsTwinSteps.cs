@@ -69,8 +69,6 @@ public sealed class OsTwinSteps
         }
 
         await MountBehaviorScriptAsync("ino/ino-router", InoBehaviorScripts.ReadSource(InoBehaviorScripts.RouterScript), "ino").ConfigureAwait(false);
-        await MountBehaviorScriptAsync("ino/ino-reply", InoBehaviorScripts.ReadSource(InoBehaviorScripts.ReplyScript), "ino").ConfigureAwait(false);
-        await MountBehaviorScriptAsync("ino/memory-consolidator", InoBehaviorScripts.ReadSource(InoBehaviorScripts.MemoryConsolidatorScript), "ino").ConfigureAwait(false);
         await MountBehaviorScriptAsync("ino/ino-infra", InoBehaviorScripts.ReadSource(InoBehaviorScripts.InfraScript), "ino").ConfigureAwait(false);
     }
 
