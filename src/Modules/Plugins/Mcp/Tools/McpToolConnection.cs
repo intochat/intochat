@@ -44,6 +44,9 @@ internal sealed record McpToolConnectionState : ConnectionState
     [Id(10)] public string[] ApprovedSessions { get; set; } = [];
     [Id(11)] public McpApprovedSingleCall[] ApprovedSingleCalls { get; set; } = [];
     [Id(12)] public McpPendingConfirmationEntry[] PendingConfirmations { get; set; } = [];
+    [Id(13)] public string? Command { get; set; }
+    [Id(14)] public string[]? Arguments { get; set; }
+    [Id(15)] public string? WorkingDirectory { get; set; }
 }
 
 // One MCP tool connection per brain, keyed {brain}/connection/mcp/{name}.
@@ -130,7 +133,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
     public async Task<McpServerState> ConnectServer(McpConnectionConfig config, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(config);
-        var endpoint = McpClientSession.ValidateEndpoint(config.Url);
+        var endpoint = McpClientSession.ValidateEndpoint(config.Url, config.Command);
         var normalized = NormalizeConfig(config, endpoint);
         ValidateHeaderName(normalized.HeaderName);
 
@@ -138,7 +141,10 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         ToolDescriptor[] tools;
         try
         {
-            tools = await _session.ListToolsAsync(endpoint, CreateClientAsync, ct).ConfigureAwait(true);
+            Func<Uri, CancellationToken, Task<McpClient>> connect = !string.IsNullOrWhiteSpace(config.Command)
+                ? (_, token) => _session.CreateStdioClientAsync(normalized.Title, config.Command, config.Arguments, config.WorkingDirectory, token)
+                : CreateClientAsync;
+            tools = await _session.ListToolsAsync(endpoint, connect, ct).ConfigureAwait(true);
         }
         catch (Exception error) when (error is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -150,6 +156,9 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
                 HeaderPrefix = normalized.HeaderPrefix,
                 AllowedTools = normalized.AllowedTools,
                 ConfirmationMode = normalized.ConfirmationMode,
+                Command = config.Command,
+                Arguments = config.Arguments,
+                WorkingDirectory = config.WorkingDirectory,
                 Connected = false,
                 Tools = [],
                 LastError = error.Message,
@@ -169,6 +178,9 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             HeaderPrefix = normalized.HeaderPrefix,
             AllowedTools = normalized.AllowedTools,
             ConfirmationMode = normalized.ConfirmationMode,
+            Command = config.Command,
+            Arguments = config.Arguments,
+            WorkingDirectory = config.WorkingDirectory,
             Connected = true,
             Tools = tools,
             LastError = null,
@@ -249,7 +261,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
             return confirmationGate;
         }
 
-        var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url);
+        var endpoint = McpClientSession.ValidateEndpoint(Snapshot.Url, Snapshot.Command);
         var clock = Stopwatch.StartNew();
         var result = Policies is { } policies
             ? await policies.Guard("mcp.tool.run", 1m, new Dictionary<string, string>
@@ -319,7 +331,7 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
         Uri endpoint;
         try
         {
-            endpoint = McpClientSession.ValidateEndpoint(config.Url);
+            endpoint = McpClientSession.ValidateEndpoint(config.Url, config.Command);
             ValidateHeaderName(config.HeaderName);
         }
         catch (ArgumentException error)
@@ -443,6 +455,11 @@ internal sealed class McpToolConnection : ConnectionNeuron<McpToolConnectionStat
 
     private Task<McpClient> CreateClientAsync(Uri endpoint, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(Snapshot.Command))
+        {
+            return _session.CreateStdioClientAsync(Snapshot.Title, Snapshot.Command, Snapshot.Arguments, Snapshot.WorkingDirectory, ct);
+        }
+
         if (Snapshot.Secrets.Count == 0)
         {
             return _session.CreateClientAsync(endpoint, headers: null, ct);

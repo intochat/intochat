@@ -23,7 +23,10 @@ public sealed record McpConnectionConfig(
     string? HeaderName = null,
     string? HeaderPrefix = null,
     string[]? AllowedTools = null,
-    McpConfirmationMode ConfirmationMode = McpConfirmationMode.None);
+    McpConfirmationMode ConfirmationMode = McpConfirmationMode.None,
+    string? Command = null,
+    string[]? Arguments = null,
+    string? WorkingDirectory = null);
 
 public sealed record McpServerState(
     string Title,

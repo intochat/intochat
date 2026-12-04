@@ -120,6 +120,10 @@ public static class OperatingSystemHosting
             {
                 if (builder.Configuration[key] is { Length: > 0 } value) { silo.WithEnvironment(key.Replace(":", "__"), value); }
             }
+            if (builder.ExecutionContext.IsRunMode)
+            {
+                silo.WithEnvironment("IntoChatOS__AppHostDirectory", builder.AppHostDirectory);
+            }
             // launchSettings.json sets applicationUrl -> ASPNETCORE_URLS on the AppHost (not DOTNET_DASHBOARD_URLS).
             // Forward it as IntoChatOS__AspireDashboardUrl when no explicit dashboard URL was configured.
             if (builder.ExecutionContext.IsRunMode

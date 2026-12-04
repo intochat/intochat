@@ -29,8 +29,18 @@ internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposabl
     private McpClient? _client;
     private Uri? _endpoint;
 
-    public static Uri ValidateEndpoint(string url)
+    public static Uri ValidateEndpoint(string url, string? command = null)
     {
+        if (!string.IsNullOrWhiteSpace(command))
+        {
+            if (Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var stdioUri)
+                && string.Equals(stdioUri.Scheme, "stdio", StringComparison.OrdinalIgnoreCase))
+            {
+                return stdioUri;
+            }
+            return new Uri($"stdio://{command.Trim()}");
+        }
+
         if (string.IsNullOrWhiteSpace(url)
             || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var endpoint)
             || !IsAllowedEndpoint(endpoint))
@@ -108,6 +118,24 @@ internal sealed class McpClientSession(IEgress? egress = null) : IAsyncDisposabl
         var http = (egress ?? Egress.PublicOnly).Client(HttpClientName);
         var client = new HttpClientTransport(transportOptions, http, ownsHttpClient: true);
         return await McpClient.CreateAsync(client, cancellationToken: ct).ConfigureAwait(false);
+    }
+
+    public async Task<McpClient> CreateStdioClientAsync(
+        string name,
+        string command,
+        string[]? arguments,
+        string? workingDirectory,
+        CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = string.IsNullOrWhiteSpace(name) ? command : name,
+            Command = command,
+            Arguments = arguments ?? [],
+            WorkingDirectory = workingDirectory,
+        });
+        return await McpClient.CreateAsync(transport, cancellationToken: ct).ConfigureAwait(false);
     }
 
     public async Task<ToolDescriptor[]> ListToolsAsync(
