@@ -13,6 +13,7 @@ class SplitStageCanvas extends StatelessWidget {
     this.stagePane,
     this.documentTitle,
     this.activeAgentHandle,
+    this.presenceActors = const <String>[],
     this.onPopOut,
     this.onClose,
   });
@@ -21,6 +22,7 @@ class SplitStageCanvas extends StatelessWidget {
   final Widget? stagePane;
   final String? documentTitle;
   final String? activeAgentHandle;
+  final List<String> presenceActors;
   final VoidCallback? onPopOut;
   final VoidCallback? onClose;
 
