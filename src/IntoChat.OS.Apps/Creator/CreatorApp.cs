@@ -26,6 +26,8 @@ using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Orleans;
 using AppRef = IntoChat.OS.Host.Primitives.AppRef;
 
 namespace IntoChat.OS.Apps.Creator;
@@ -66,20 +68,22 @@ public sealed record CreatorRevokeScript(string? Name = null) : DigitalBrain.Sig
 [Neuron("app.creator"), Screen("app.creator", Title = "Creator", Icon = "cpu", Category = "Developer")]
 public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>, INavigatedTo<StudioNavArgs>, INavigatedFrom
 {
-    private static readonly ILogger ConsoleLogger = global::Microsoft.Extensions.Logging.Abstractions.NullLogger<CreatorApp>.Instance;
+    private static readonly ILogger ConsoleLogger = NullLogger<CreatorApp>.Instance;
 
     private readonly ILogger _logger;
     private readonly TimeProvider? _time;
     private readonly IIdentityClient? _identity;
+    private readonly IGrainFactory? _grains;
 
-    public CreatorApp() : this(null, null, null) { }
+    public CreatorApp() : this(null, null, null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IIdentityClient? identity = null)
+    public CreatorApp(ILogger<CreatorApp>? logger = null, TimeProvider? time = null, IIdentityClient? identity = null, IGrainFactory? grains = null)
     {
         _logger = (ILogger?)logger ?? ConsoleLogger;
         _time = time;
         _identity = identity;
+        _grains = grains;
         RunScenarios = NoScenarioRuns;
     }
 
@@ -220,9 +224,7 @@ public sealed partial class CreatorApp : AggregateScreen<CreatorWorkspaceState>,
     private ITraceReader? TraceReader => OptionalService<ITraceReader>(ITraceReader.DefaultKey);
     private IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector? UiIntrospector => OptionalService<IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector>(IntoChat.OS.Modules.AI.Agents.Context.IUiIntrospector.DefaultKey);
     private IntoChat.OS.Modules.Apps.Social.IPosts? Posts => OptionalSingleton<IntoChat.OS.Modules.Apps.Social.IPosts>();
-    private IMarketplace? Marketplace => Context.ClassOf("apps.marketplace") is not null
-        ? Brain.Get<IMarketplace>(new NeuronId(BrainId.System("system"), "apps.marketplace", "main"))
-        : null;
+    private IMarketplace? Marketplace => _grains?.GetGrain<IMarketplace>(IMarketplace.Key);
     private IConfirmationInbox? ConfirmationInbox => OptionalService<IConfirmationInbox>(IConfirmations.ConfirmationsNeuronKey);
     private IBehaviorHost? BehaviorHost => OptionalSingleton<IBehaviorHost>();
 

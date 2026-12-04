@@ -58,110 +58,24 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
         _access = ServiceProvider.GetService<AccessGate>() ?? new AccessGate(OrleansCallerAmbient.Instance);
         _callers = ServiceProvider.GetService<ICallerCarrier>() ?? OrleansCallerAmbient.Instance;
 
+        var factory = new OrleansNeuronActivationFactory(ServiceProvider, types, grains);
         try
         {
-            if (!types.TryGetRegistration(id.Type, out var registration))
-            {
-                var resolver = ServiceProvider.GetService<UnitResolver>();
-                if (resolver is not null && await resolver.Resolve(id.Brain, id.Type, UnitView.Live, cancellationToken).ConfigureAwait(true) is { } handle)
-                {
-                    _unit = (id.Brain, handle);
-                    registration = NeuronTypeRegistry.StateRegistration(id.Type, handle.StateOf(id.Type));
-                }
-                else
-                {
-                    throw new BindingException($"No neuron class is hosted for type '{id.Type}'.");
-                }
-            }
-            var neuronClass = registration.Class;
-            var expected = NeuronTypeRegistry.GrainTypeOf(registration.Policy);
-            if (expected != GrainTypeName) { throw new BindingException($"{neuronClass.FullName} is hosted by {expected}, not {GrainTypeName}."); }
-            _class = neuronClass;
-            var bound = new NeuronServices(ServiceProvider, id, ServiceProvider.GetServices<NeuronBinding>());
-            var neuron = Construct(bound, neuronClass);
-            var logs = ServiceProvider.GetService<BrainLogs>();
-            BrainLog? log = logs is not null ? await logs.For(id.Brain.Value).ConfigureAwait(true) : null;
-            var time = (TimeProvider?)ServiceProvider.GetService(typeof(TimeProvider)) ?? TimeProvider.System;
-            var histories = logs is not null ? ServiceProvider.GetService<BrainSignalHistories>() : null;
-            var history = (BrainSignalHistory?)histories?.For(id.Brain);
-            IBrainJournal journal = logs is not null && history is not null
-                ? new BrainLogJournal(logs, history, _ => this.GetGrainId().ToString())
-                : UnregisteredJournal.Instance;
-            IJournalView view = log ?? (IJournalView)journal;
-            var consumer = new HostConsumer(this);
-            var counters = ServiceProvider.GetService<DeliveryCounters>() ?? new DeliveryCounters();
-            var payloads = ServiceProvider.GetService<JournalPayloads>();
-            var signalTypes = payloads?.Types;
-            Func<string, Type?> signalTypeOf = alias => signalTypes is not null && signalTypes.TryResolve(alias, out var signalType) ? signalType : null;
-            Func<string, Type?> neuronClassOf = neuronType => types.TryGetRegistration(neuronType, out var r) ? r.Class : null;
-            var declarativeReacts = ServiceProvider.GetService<DeclarativeReactsIndex>();
-            var isDeclarative = declarativeReacts?.IsDeclarativeSubscriber(id) == true;
-            var loggerFactory = ServiceProvider.GetService<ILoggerFactory>();
-            var deliveryHub = ServiceProvider.GetService<DeliveryHub>();
-            var activityTap = ServiceProvider.GetService<IBrainActivityTap>();
-            Action<SignalDelivery>? observeDelivery = deliveryHub is not null || activityTap is not null
-                ? observed =>
-                {
-                    deliveryHub?.Publish(id.Brain.Value, observed);
-                    if (activityTap is { IsEnabled: true })
-                    {
-                        activityTap.Record(new BrainActivityEvent(
-                            BrainActivityKind.SignalDelivered,
-                            id.Brain,
-                            NeuronId.TryParse(observed.From, out var sourceId) ? sourceId : null,
-                            id,
-                            observed.Signal,
-                            Method: null,
-                            CurrentCause.Stamp().TraceId,
-                            DurationUs: 0,
-                            IsError: false,
-                            time.GetUtcNow()));
-                    }
-                }
-            : null;
-            var delivery = new Delivery(
+            var activated = await factory.ActivateAsync(
                 id,
-                journal,
-                view,
-                consumer,
-                signalTypeOf,
-                time,
-                counters,
-                observe: observeDelivery,
-                acceptBrainWide: isDeclarative
-                    ? (publisher, alias) => declarativeReacts!.Accepts(id, publisher, alias, neuronClassOf, signalTypeOf)
-                    : null,
-                logger: loggerFactory?.CreateLogger<Delivery>());
-            await delivery.Initialize(cancellationToken).ConfigureAwait(true);
-            if (isDeclarative)
-            {
-                delivery.SeedDeclarative(declarativeReacts!.AliasesOf(id), time.GetUtcNow());
-            }
+                this.GetGrainId(),
+                GrainTypeName,
+                new HostConsumer(this),
+                this,
+                Defer,
+                _callers,
+                cancellationToken).ConfigureAwait(true);
 
-            var nudge = (ISignalNudge?)log?.Fanout ?? new Fanout(
-                view,
-                new GrainNudge(grains, types, payloads, logger: loggerFactory?.CreateLogger<GrainNudge>(), units: ServiceProvider.GetService<UnitResolver>()),
-                signalTypeOf,
-                (pub, sigs) =>
-                {
-                    ServiceProvider.GetService<Signalling.ClusterListeners>()?.Offer(pub, sigs);
-                },
-                declarativeReacts,
-                neuronClassOf,
-                id.Brain,
-                loggerFactory?.CreateLogger<Fanout>());
-            var context = new HostNeuronContext(id, this.GetGrainId(), registration, bound, grains, types,
-                ServiceProvider.GetRequiredService<ILocalSiloDetails>().SiloAddress.ToString(), this, Defer, delivery, journal, nudge);
-            NeuronAttachment.Attach(neuron, context);
-            // An activation resumes stored work: it runs as the scheduler of its brain, whoever's call woke it (owner decision 3,
-            // 17 Nov). The waking call's caller is restored for the call itself.
-            using (_callers.Enter(Caller.OfScheduler(_id.Brain)))
-            {
-                await NeuronAttachment.Activate(neuron, cancellationToken).ConfigureAwait(true);
-            }
-            _neuron = neuron;
-            _delivery = delivery;
-            await delivery.CatchUp().ConfigureAwait(true);
+            _neuron = activated.Neuron;
+            _class = activated.NeuronClass;
+            _delivery = activated.Delivery;
+            _unit = activated.Unit;
+            await activated.Delivery.CatchUp().ConfigureAwait(true);
         }
         catch
         {
@@ -177,16 +91,6 @@ internal abstract partial class NeuronHostGrainBase(NeuronTypeRegistry types, IG
             _unit = null;
             unit.Handle.Dispose();
         }
-    }
-
-    // ActivatorUtilities caches constructors per type in a process-wide map, which would pin the load context of a generated
-    // (collectible) neuron class for good; a collectible class is built from its widest public constructor with services instead.
-    // Generated neuron classes are UnitNeuron<TRecord>, whose single public constructor takes only services, so the choice is unambiguous.
-    private static Neuron Construct(IServiceProvider services, Type neuronClass)
-    {
-        if (!neuronClass.IsCollectible) { return (Neuron)ActivatorUtilities.CreateInstance(services, neuronClass); }
-        var constructor = neuronClass.GetConstructors().OrderByDescending(candidate => candidate.GetParameters().Length).First();
-        return (Neuron)constructor.Invoke([.. constructor.GetParameters().Select(parameter => services.GetRequiredService(parameter.ParameterType))]);
     }
 
     /// <inheritdoc />
