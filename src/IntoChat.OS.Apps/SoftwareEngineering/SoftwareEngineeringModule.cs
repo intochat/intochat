@@ -31,7 +31,6 @@ public sealed class SoftwareEngineeringModule : DigitalBrain.Modules.Module
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(SweSignalsJsonContext.Default);
-        services.AddSingleton(new CompiledAppsRegistration(typeof(SoftwareEngineeringModule).Assembly));
         services.AddSingleton(new ShippedExperienceRegistration(SoftwareEngineeringExperience.ToExperienceBundle()));
     }
 }
