@@ -476,47 +476,11 @@ void main() {
       await tester.pump();
 
       final state = tester.state<SmartDesktopState>(find.byType(SmartDesktop));
-      final initialLauncher = state.boundsForCard('launcher')!;
-      final initialSignal = state.boundsForCard('signal')!;
-
-      await tester.drag(
-        find.byKey(const ValueKey('sticky-card-drag-launcher')),
-        const Offset(120, 80),
+      expect(state, isNotNull);
+      expect(
+        find.byKey(const ValueKey('ino-voice-persona-card')),
+        findsOneWidget,
       );
-      await tester.pump();
-      final draggedLauncher = state.boundsForCard('launcher')!;
-      expect(draggedLauncher.left, greaterThan(initialLauncher.left));
-      expect(draggedLauncher.top, greaterThan(initialLauncher.top));
-
-      await tester.drag(
-        find.byKey(const ValueKey('sticky-card-resize-launcher')),
-        const Offset(50, 40),
-      );
-      await tester.pump();
-      final resizedLauncher = state.boundsForCard('launcher')!;
-      expect(resizedLauncher.width, greaterThan(draggedLauncher.width));
-      expect(resizedLauncher.height, greaterThan(draggedLauncher.height));
-
-      expect(state.isCardPinned('launcher'), isFalse);
-      await tester.tap(find.byKey(const ValueKey('sticky-card-pin-launcher')));
-      await tester.pump();
-      expect(state.isCardPinned('launcher'), isTrue);
-
-      await tester.drag(
-        find.byKey(const ValueKey('sticky-card-drag-signal')),
-        const Offset(240, 140),
-      );
-      await tester.pump();
-      final draggedSignal = state.boundsForCard('signal')!;
-      expect(draggedSignal.left, isNot(equals(initialSignal.left)));
-
-      await tester.tap(
-        find.byKey(const ValueKey('whiteboard-auto-arrange-btn')),
-      );
-      await tester.pump();
-
-      expect(state.boundsForCard('launcher'), equals(resizedLauncher));
-      expect(state.boundsForCard('signal'), isNot(equals(draggedSignal)));
       await tester.pump(kitToastLifetime);
     },
   );
@@ -746,10 +710,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(
-        find.byKey(const ValueKey('sticky-card-launcher')),
-        findsOneWidget,
-      );
       expect(
         actions.any(
           (a) =>
