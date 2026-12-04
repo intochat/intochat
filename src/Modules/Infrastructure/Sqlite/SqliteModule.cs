@@ -27,7 +27,7 @@ public sealed class SqliteModule : DigitalBrain.Modules.Module, IntoChat.OS.Host
     void IntoChat.OS.Host.Modules.IOsModule.ConfigureServices(IServiceCollection services, IConfiguration configuration)
         => ConfigureServices(services, configuration);
 
-    public static ConnectorDefinition Connector => new("sqlite", "SQLite", ["path"], ["sqlite"])
+    public static ConnectorDefinition Connector => new("sqlite", "SQLite", ["path"], [])
     {
         Neurons = [typeof(ISqlite)]
     };
