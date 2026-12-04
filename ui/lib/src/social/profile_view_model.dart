@@ -11,6 +11,12 @@ abstract interface class SocialRepository {
   Future<List<LivingPost>> loadFeed();
   Future<List<UnifiedContact>> loadContacts();
   Future<LivingPost> publishNote(String markdown);
+  Future<LivingPost> publishLivingApp({
+    required String caption,
+    required String appId,
+    required String title,
+    String? forkedFrom,
+  });
   Future<void> sendFriendRequest(String handle, {String note = ''});
   Future<String> mintFriendCode();
 }
@@ -116,6 +122,37 @@ class ProfileViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<void> publishLivingApp({
+    required String caption,
+    required String appId,
+    required String title,
+    String? forkedFrom,
+  }) async {
+    final cleanAppId = appId.trim();
+    if (cleanAppId.isEmpty || _publishing) return;
+    _publishing = true;
+    notifyListeners();
+    try {
+      final created = await _repository.publishLivingApp(
+        caption: caption.trim().isEmpty ? title.trim() : caption.trim(),
+        appId: cleanAppId,
+        title: title.trim().isEmpty ? cleanAppId : title.trim(),
+        forkedFrom: forkedFrom,
+      );
+      _posts = [created, ..._posts];
+    } finally {
+      _publishing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> forkLivingApp(LivingAppPayload app) => publishLivingApp(
+        caption: 'Forked ${app.title}',
+        appId: app.appId,
+        title: '${app.title} (Remix)',
+        forkedFrom: app.appId,
+      );
 
   void toggleLike(String postId) {
     _posts = [

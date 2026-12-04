@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../primitives/motion_primitives.dart';
 import '../theme/ui_colors.dart';
 import '../theme/ui_tokens.dart';
 import 'profile_view_model.dart';
@@ -195,7 +196,15 @@ class _IntoChatUnifiedWindowState extends State<IntoChatUnifiedWindow> {
                   },
                 ),
               ),
-              SizedBox(width: t.p8),
+              const IcGap.sm(),
+              IconButton(
+                tooltip: 'Attach Script',
+                icon: Icon(LucideIcons.zap, size: 16, color: c.muted),
+                onPressed: vm.publishing
+                    ? null
+                    : () => _showAttachScriptDialog(context, vm),
+              ),
+              const IcGap.xs(),
               FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: c.accent,
@@ -230,7 +239,7 @@ class _IntoChatUnifiedWindowState extends State<IntoChatUnifiedWindow> {
               tokens: t,
               onLike: () => vm.toggleLike(post.id),
               onRun: widget.onRunLivingApp,
-              onFork: widget.onForkLivingApp,
+              onFork: widget.onForkLivingApp ?? (app) => vm.forkLivingApp(app),
             ),
             SizedBox(height: t.p12),
           ],
@@ -357,6 +366,42 @@ class _IntoChatUnifiedWindowState extends State<IntoChatUnifiedWindow> {
           ],
       ],
     );
+  }
+
+  Future<void> _showAttachScriptDialog(BuildContext context, ProfileViewModel vm) async {
+    final appIdCtrl = TextEditingController();
+    final titleCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Attach Living Script'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: appIdCtrl, decoration: const InputDecoration(hintText: 'Script / App ID (e.g. app.pomodoro)')),
+            const IcGap.sm(),
+            TextField(controller: titleCtrl, decoration: const InputDecoration(hintText: 'Title')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              await vm.publishLivingApp(
+                caption: _composer.text,
+                appId: appIdCtrl.text,
+                title: titleCtrl.text,
+              );
+              _composer.clear();
+              if (ctx.mounted) Navigator.of(ctx).pop();
+            },
+            child: const Text('Publish'),
+          ),
+        ],
+      ),
+    );
+    appIdCtrl.dispose();
+    titleCtrl.dispose();
   }
 
   Future<void> _showAddFriendDialog(BuildContext context, ProfileViewModel vm) async {
@@ -502,8 +547,7 @@ class _NavRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
+    return IcPressable(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

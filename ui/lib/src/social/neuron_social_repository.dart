@@ -91,6 +91,41 @@ class NeuronSocialRepository implements SocialRepository {
   }
 
   @override
+  Future<LivingPost> publishLivingApp({
+    required String caption,
+    required String appId,
+    required String title,
+    String? forkedFrom,
+  }) async {
+    String postId = 'app-${DateTime.now().millisecondsSinceEpoch}';
+    try {
+      final raw = await callNeuron('social.posts', 'default', 'Publish', [
+        {
+          'text': caption,
+          'title': title,
+          'audienceAccounts': const <String>[],
+          'sharedApp': {'appId': appId, 'title': title, 'files': const <Object>[]},
+          'forkedFrom': ?forkedFrom,
+        },
+      ]);
+      if (raw?['value'] is String) postId = raw!['value'] as String;
+    } catch (_) {
+      // Optimistic local echo if offline.
+    }
+    return LivingPost(
+      id: postId,
+      authorHandle: '@me',
+      payload: LivingAppPayload(
+        caption: caption,
+        appId: appId,
+        title: title,
+        forkedFrom: forkedFrom,
+      ),
+      createdAt: DateTime.now(),
+    );
+  }
+
+  @override
   Future<void> sendFriendRequest(String handle, {String note = ''}) async {
     await callNeuron('friends.links', 'friends', 'SendRequest', [handle, note]);
   }

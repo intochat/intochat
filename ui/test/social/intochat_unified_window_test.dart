@@ -58,6 +58,28 @@ class _FakeSocialRepository implements SocialRepository {
   }
 
   @override
+  Future<LivingPost> publishLivingApp({
+    required String caption,
+    required String appId,
+    required String title,
+    String? forkedFrom,
+  }) async {
+    final post = LivingPost(
+      id: 'app-${_posts.length + 1}',
+      authorHandle: '@vitalii',
+      payload: LivingAppPayload(
+        caption: caption,
+        appId: appId,
+        title: title,
+        forkedFrom: forkedFrom,
+      ),
+      createdAt: DateTime(2026, 12, 4),
+    );
+    _posts.insert(0, post);
+    return post;
+  }
+
+  @override
   Future<void> sendFriendRequest(String handle, {String note = ''}) async {}
 
   @override
@@ -78,9 +100,12 @@ void main() {
       ),
     );
 
-    // Profile & Living App post rendered
+    // Profile & Living App post rendered + 1-click Fork
     expect(find.text('Vitalii'), findsOneWidget);
     expect(find.text('Pomodoro Focus'), findsOneWidget);
+    await tester.tap(find.text('Fork'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pomodoro Focus (Remix)'), findsOneWidget);
 
     // Publish a new X-style note
     await tester.enterText(find.byType(TextField), 'Hello IntoChat OS!');
