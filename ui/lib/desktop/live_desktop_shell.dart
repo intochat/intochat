@@ -88,6 +88,18 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   bool _switcherOpen = false;
   int _switcherIndex = 0;
   Size? _pendingDeskSize;
+  ProfileViewModel? _socialVm;
+
+  ProfileViewModel _ensureSocialVm() {
+    final existing = _socialVm;
+    if (existing != null) return existing;
+    final vm = ProfileViewModel(
+      NeuronSocialRepository(callNeuron: _session.callNeuron),
+    );
+    unawaited(vm.loadAll());
+    _socialVm = vm;
+    return vm;
+  }
 
   BrainSessionController get _session => BrainSessionScope.readOf(context)!;
   DesktopWindowController get _windows => _windowController!;
@@ -381,21 +393,35 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
   Widget _buildWindowViewHost(
     DesktopWindowProjection spec, {
     required String keyPrefix,
-  }) => WindowStatusScope(
-    onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
-    child: ViewHost(
-      key: ValueKey(
-        '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
+  }) {
+    if (spec.appId == 'friends' || spec.appId == 'app.friends') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: IntoChatUnifiedWindow(
+          key: ValueKey('$keyPrefix:unified-social:${spec.id}'),
+          viewModel: _ensureSocialVm(),
+          onRunLivingApp: (app) {
+            if (app.appId.isNotEmpty) _launchOrFocusApp(app.appId);
+          },
+        ),
+      );
+    }
+    return WindowStatusScope(
+      onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+      child: ViewHost(
+        key: ValueKey(
+          '$keyPrefix:${spec.viewportUri}:${_windows.stateFor(spec.id)?.reloadEpoch ?? 0}',
+        ),
+        kind: 'viewport',
+        name: spec.viewportUri,
+        signals: _session.journalFor(spec.viewportUri),
+        overrides: ViewHostOverrides(
+          onActivate: (activation) =>
+              unawaited(_router.activate(activation, sourceAppId: spec.appId)),
+        ),
       ),
-      kind: 'viewport',
-      name: spec.viewportUri,
-      signals: _session.journalFor(spec.viewportUri),
-      overrides: ViewHostOverrides(
-        onActivate: (activation) =>
-            unawaited(_router.activate(activation, sourceAppId: spec.appId)),
-      ),
-    ),
-  );
+    );
+  }
 
   Widget _buildPresenceLayer(BrainSessionController session) => PresenceLayer(
     presence: session.presenceStream,

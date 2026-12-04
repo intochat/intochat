@@ -58,6 +58,10 @@ export 'src/design/voice_huddle_strip.dart';
 export 'src/design/window_sheet_host.dart';
 export 'src/design/artcraft_web_url.dart';
 export 'src/design/smart_app_tile_spec.dart';
+export 'src/social/social_models.dart';
+export 'src/social/profile_view_model.dart';
+export 'src/social/neuron_social_repository.dart';
+export 'src/social/intochat_unified_window.dart';
 export 'src/brain_viz/brain_viz_models.dart';
 export 'src/brain_viz/brain_viz.dart';
 
