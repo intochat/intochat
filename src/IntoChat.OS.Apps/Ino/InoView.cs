@@ -1311,14 +1311,6 @@ public static partial class InoView
             new("OpenRouter", "Cloud API key in Secure store"),
         ];
 
-        var activeDownload = device?.Queue.FirstOrDefault(static q => q.State is InstallState.Downloading or InstallState.Queued or InstallState.Verifying);
-        var subtitle = activeDownload is not null
-            ? $"Preparing local model {activeDownload.Model.Value} ({activeDownload.State.ToString().ToLowerInvariant()}){(activeDownload.Percent > 0 ? $" · {(int)Math.Round(activeDownload.Percent)}%" : "")}. You can also paste a cloud API key below."
-            : !string.IsNullOrWhiteSpace(s.ActiveModelDownloadNote)
-                ? s.ActiveModelDownloadNote
-                : preferredLocal is { Length: > 0 } local
-                    ? $"Local Ollama model {local} was detected on this machine, or paste a provider API key below."
-                    : "Start local Ollama or paste an OpenAI, Anthropic, Google, or OpenRouter API key below.";
         Node? useLocal = preferredLocal is { Length: > 0 } preferred
             ? PrimaryButton($"Use local model ({preferred})", "cpu")
                 .Style(OsMixStyles.HeroCta())
@@ -1327,13 +1319,17 @@ public static partial class InoView
                 .ToNode()
             : null;
 
+        // Per DESIGN.md Principle #7 ("Chat never asks you to fill in a form"),
+        // keep onboarding to a single compact choice card + Settings deep-link.
         return
         [
             new ChoiceCardNode("model-setup-choice", "Choose a model source", options),
-            Card("Connect a model", subtitle)
-                .Style(OsMixStyles.Card(elevated: true))[
+            HStack(Space.Sm)[
                 useLocal,
-                SecretField(ProviderCredentialField, "Paste API key and press Enter to save").Key(ProviderCredentialKey).Sends(new InoSaveProvider())
+                Button("Manage API keys in Settings", "key-round")
+                    .Key("ino:open-api-keys")
+                    .Small()
+                    .WithIntent(IntentKind.OpenWindow, "settings/keys")
             ],
         ];
     }

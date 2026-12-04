@@ -539,20 +539,39 @@ class _ConversationViewState extends State<ConversationView> {
 
     final content = ColoredBox(
       color: c.surfacePage,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeader(context),
-          if (widget.huddleStrip != null) widget.huddleStrip!,
-          Expanded(
-            child: hasTimelineEntries
-                ? _buildTimeline(context, messages, error)
-                : (empty != null
-                      ? renderEmptyState(empty, widget.ctx.deeper())
-                      : const SizedBox.shrink()),
-          ),
-          _buildBottomDock(context, c, waiting),
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final tightHeight =
+              box.hasBoundedHeight && box.maxHeight < 220;
+          if (tightHeight) {
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildHeader(context),
+                  if (widget.huddleStrip != null) widget.huddleStrip!,
+                  _buildBottomDock(context, c, waiting),
+                ],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(context),
+              if (widget.huddleStrip != null) widget.huddleStrip!,
+              Expanded(
+                child: hasTimelineEntries
+                    ? _buildTimeline(context, messages, error)
+                    : (empty != null
+                          ? renderEmptyState(empty, widget.ctx.deeper())
+                          : const SizedBox.shrink()),
+              ),
+              _buildBottomDock(context, c, waiting),
+            ],
+          );
+        },
       ),
     );
 

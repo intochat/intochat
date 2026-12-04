@@ -204,19 +204,14 @@ internal static class SettingsControls
     public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
     {
         var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
+        var inputs = ProviderCredentialCatalog.All
+            .Select(static p => new FormInput(p.SecretName, p.DisplayName, FormFieldKind.Secret, Placeholder: p.Placeholder))
+            .ToArray();
         return children.Form(ApiKeys, new FormProps(
-            [
-                new FormInput("ANTHROPIC_API_KEY", "Anthropic API key", FormFieldKind.Secret, Placeholder: "sk-ant-…"),
-                new FormInput("OPENAI_API_KEY", "OpenAI API key", FormFieldKind.Secret, Placeholder: "sk-…"),
-                new FormInput("GOOGLE_API_KEY", "Google Gemini API key", FormFieldKind.Secret, Placeholder: "AIza…"),
-                new FormInput("OPENROUTER_API_KEY", "OpenRouter API key", FormFieldKind.Secret, Placeholder: "sk-or-…"),
-                new FormInput("XAI_API_KEY", "xAI API key", FormFieldKind.Secret, Placeholder: "xai-…"),
-                new FormInput("BRAVE_API_KEY", "Brave Search API key", FormFieldKind.Secret, Placeholder: "BSA…"),
-                new FormInput("TAVILY_API_KEY", "Tavily API key", FormFieldKind.Secret, Placeholder: "tvly-…"),
-            ],
-            "Seal in vault",
+            inputs,
+            "Save to vault",
             IsEnabled: !managed,
-            AutomationName: "Seal API keys in Secure Vault"));
+            AutomationName: "Save API keys to encrypted vault"));
     }
 
     public static Node GitHubPatForm(SettingsChildren children, ConnectionsSettingsState state)

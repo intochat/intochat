@@ -280,30 +280,21 @@ internal static class SettingsConnectionsAndKeysView
 
     public static Node RenderKeysSection(ModelsBillingSettingsState state, SettingsChildren children)
     {
-        (string Provider, string Detail, string SecretName)[] vaults =
-        [
-            ("Anthropic", "Used for Claude Sonnet & Opus models", "ANTHROPIC_API_KEY"),
-            ("OpenAI", "Used for GPT-5 & reasoning models", "OPENAI_API_KEY"),
-            ("Google Gemini", "Used for Gemini Pro, Flash, TTS & Live models", "GOOGLE_API_KEY"),
-            ("OpenRouter", "Used for DeepSeek, Qwen, GLM, Kimi & MiniMax models", "OPENROUTER_API_KEY"),
-            ("xAI", "Used for Grok models", "XAI_API_KEY"),
-            ("Brave Search", "Web search for agents · ≈ $5 per 1 000 searches", "BRAVE_API_KEY"),
-            ("Tavily", "Web search for agents · 1 000 free per month", "TAVILY_API_KEY"),
-        ];
-
-        var keyRows = vaults.Select(v =>
+        var keyRows = ProviderCredentialCatalog.All.Select(provider =>
         {
-            var isConfigured = SettingsProviderProjection.IsSecretConfigured(state, v.SecretName);
+            var source = ProviderCredentialCatalog.ResolveSource(state, provider);
+            var (statusKind, statusLabel) = source switch
+            {
+                CredentialSource.Vault => (StatusKind.Done, "Saved in vault"),
+                CredentialSource.WorkspaceManaged => (StatusKind.Done, "Workspace managed"),
+                _ => (StatusKind.Idle, "Not set"),
+            };
+
             return (Node)SettingRow(
-                $"keys:{v.SecretName}",
-                v.Provider,
-                $"{v.Detail} · {v.SecretName}",
-                control: StatusPill(isConfigured ? StatusKind.Done : StatusKind.Idle, isConfigured ? "Configured" : "Not set"),
-                below: new SecretCardNode(
-                    v.Provider,
-                    $"{v.Detail} · {(isConfigured ? "Configured" : "Not set")}",
-                    SavedIn: $"Secure Vault · {v.SecretName}",
-                    Status: isConfigured ? "saved" : "pending"));
+                $"keys:{provider.SecretName}",
+                provider.DisplayName,
+                provider.ModelsSummary,
+                control: StatusPill(statusKind, statusLabel));
         }).ToArray();
 
         return SettingsPage(
@@ -311,16 +302,15 @@ internal static class SettingsConnectionsAndKeysView
             "API keys",
             [
                 SettingsSection("vault-keys", "Provider keys", keyRows),
-                SettingsSection("update-keys", "Add or update keys",
+                SettingsSection("update-keys", "Add or replace a key",
                 [
-                    SettingRow("keys:form", "Seal keys into vault",
+                    SettingRow(
+                        "keys:form",
+                        "Encrypted vault",
+                        "Paste only the keys you want to add or rotate. Blank fields are left unchanged.",
                         below: SettingsControls.ApiKeysForm(children, state)),
                 ]),
             ],
-            line: "Keys are sealed in your personal vault via SecretRef and never enter neuron state or journals.",
-            trailing: PrimaryButton("Open secure vault window", Icons.KeyRound)
-                .Key("keys:open-vault")
-                .Small()
-                .WithIntent(IntentKind.OpenWindow, "os://window/secure"));
+            line: "Use your own provider keys in your encrypted vault, or rely on workspace-managed credentials.");
     }
 }
