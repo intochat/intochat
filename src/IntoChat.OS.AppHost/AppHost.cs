@@ -32,11 +32,23 @@ builder.AddIntoChatOS("Modules")
         .Sandbox(ResourceBacking.LocalContainer))
     .AddKernel("../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj");
 
-// WebRTC SFU for 1:1 (You + Ino) and multi-party (You + Friends + Ino) voice calls.
-// 1-click start from the Aspire dashboard; uses LiveKit dev credentials (devkey / secret).
+// Qdrant vector database for IQdrant typed neuron + built-in Qdrant Web Dashboard UI (/dashboard).
+var qdrant = builder.AddContainer("qdrant", "qdrant/qdrant", "latest")
+    .WithHttpEndpoint(port: 6333, targetPort: 6333, name: "http")
+    .WithEndpoint(port: 6334, targetPort: 6334, name: "grpc")
+    .WithVolume("intochat-qdrant-data", "/qdrant/storage")
+    .WithUrlForEndpoint("http", u =>
+    {
+        u.DisplayText = "Qdrant Dashboard UI";
+        u.Url = "/dashboard";
+    });
+
+// WebRTC SFU for 1:1 (You + Ino) and multi-party (You + Friends + Ino) voice & video calls.
+// Starts automatically with Aspire; uses LiveKit dev credentials (devkey / secret) unless LiveKit:ServerUrl is configured.
 builder.AddContainer("livekit", "livekit/livekit-server", "latest")
     .WithArgs("--dev", "--bind", "0.0.0.0")
     .WithHttpEndpoint(port: 7880, targetPort: 7880, name: "ws")
-    .WithExplicitStart();
+    .WithEndpoint(port: 7881, targetPort: 7881, name: "rtc-tcp")
+    .WithEndpoint(port: 7882, targetPort: 7882, protocol: System.Net.Sockets.ProtocolType.Udp, name: "rtc-udp");
 
 builder.Build().Run();

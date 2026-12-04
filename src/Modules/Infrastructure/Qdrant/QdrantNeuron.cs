@@ -1,0 +1,268 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using DigitalBrain;
+using DigitalBrain.Contracts;
+using Microsoft.Extensions.Configuration;
+
+namespace IntoChat.OS.Modules.Infrastructure.Qdrant;
+
+/// <summary>
+/// Typed Qdrant neuron. Uses the Aspire-injected Qdrant HTTP endpoint when configured
+/// (<c>ConnectionStrings:qdrant</c> / <c>QDRANT_URL</c>), and falls back to an in-memory
+/// cosine-similarity store for isolated unit tests and zero-Docker runs.
+/// </summary>
+public sealed class QdrantNeuron : IQdrant
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private readonly string? _endpoint;
+    private readonly string? _apiKey;
+    private readonly HttpClient? _http;
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<Guid, QdrantPoint>> _inMemory = new(StringComparer.Ordinal);
+
+    public QdrantNeuron(IConfiguration? configuration = null, HttpClient? httpClient = null)
+    {
+        _endpoint = ResolveEndpoint(configuration);
+        _apiKey = ResolveApiKey(configuration);
+        if (!string.IsNullOrWhiteSpace(_endpoint))
+        {
+            _http = httpClient ?? new HttpClient { BaseAddress = new Uri(_endpoint, UriKind.Absolute), Timeout = TimeSpan.FromSeconds(30) };
+            if (!string.IsNullOrWhiteSpace(_apiKey) && !_http.DefaultRequestHeaders.Contains("api-key"))
+            {
+                _http.DefaultRequestHeaders.Add("api-key", _apiKey);
+            }
+        }
+    }
+
+    public async Task EnsureCollectionAsync(string collection, int vectorSize, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        if (_http is null)
+        {
+            _inMemory.GetOrAdd(collection, static _ => new ConcurrentDictionary<Guid, QdrantPoint>());
+            return;
+        }
+
+        using var check = await _http.GetAsync($"/collections/{Uri.EscapeDataString(collection)}", ct);
+        if (check.IsSuccessStatusCode) { return; }
+
+        var payload = new { vectors = new { size = vectorSize, distance = "Cosine" } };
+        using var create = await _http.PutAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}", payload, JsonOptions, ct);
+        create.EnsureSuccessStatusCode();
+    }
+
+    public async Task UpsertAsync(string collection, QdrantPoint[] points, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        if (points is null || points.Length == 0) { return; }
+
+        if (_http is null)
+        {
+            var bucket = _inMemory.GetOrAdd(collection, static _ => new ConcurrentDictionary<Guid, QdrantPoint>());
+            foreach (var p in points)
+            {
+                bucket[p.Id] = p;
+            }
+            return;
+        }
+
+        var body = new
+        {
+            points = points.Select(static p => new
+            {
+                id = p.Id.ToString("D"),
+                vector = p.Vector,
+                payload = p.Payload,
+            }).ToArray(),
+        };
+        using var resp = await _http.PutAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points?wait=true", body, JsonOptions, ct);
+        resp.EnsureSuccessStatusCode();
+    }
+
+    public async Task<QdrantHit[]> SearchAsync(
+        string collection,
+        float[] vector,
+        QdrantFilter? filter = null,
+        int limit = 10,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        var capped = Math.Clamp(limit, 1, 100);
+
+        if (_http is null)
+        {
+            if (!_inMemory.TryGetValue(collection, out var bucket)) { return []; }
+            return bucket.Values
+                .Where(p => MatchesFilter(p, filter))
+                .Select(p => new QdrantHit(p.Id, Cosine(vector, p.Vector), p.Payload))
+                .OrderByDescending(static h => h.Score)
+                .Take(capped)
+                .ToArray();
+        }
+
+        var must = new List<object>();
+        if (!string.IsNullOrWhiteSpace(filter?.BrainId))
+        {
+            must.Add(new { key = "brainId", match = new { value = filter.BrainId } });
+        }
+        if (!string.IsNullOrWhiteSpace(filter?.Source))
+        {
+            must.Add(new { key = "source", match = new { value = filter.Source } });
+        }
+
+        var body = new
+        {
+            vector,
+            limit = capped,
+            with_payload = true,
+            filter = must.Count > 0 ? new { must } : null,
+        };
+        using var resp = await _http.PostAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points/search", body, JsonOptions, ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        if (!doc.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var hits = new List<QdrantHit>();
+        foreach (var item in result.EnumerateArray())
+        {
+            var id = Guid.TryParse(item.GetProperty("id").GetString(), out var g) ? g : Guid.Empty;
+            var score = item.TryGetProperty("score", out var s) ? s.GetSingle() : 0f;
+            var payload = ReadPayload(item);
+            if (!MatchesDateWindow(payload, filter)) { continue; }
+            hits.Add(new QdrantHit(id, score, payload));
+        }
+        return [.. hits];
+    }
+
+    public async Task<QdrantPoint[]> ScrollAsync(string collection, int limit = 256, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        var capped = Math.Clamp(limit, 1, 1024);
+
+        if (_http is null)
+        {
+            return _inMemory.TryGetValue(collection, out var bucket)
+                ? bucket.Values.Take(capped).ToArray()
+                : [];
+        }
+
+        var body = new { limit = capped, with_payload = true, with_vector = true };
+        using var resp = await _http.PostAsJsonAsync($"/collections/{Uri.EscapeDataString(collection)}/points/scroll", body, JsonOptions, ct);
+        resp.EnsureSuccessStatusCode();
+        using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        if (!doc.RootElement.TryGetProperty("result", out var result)
+            || !result.TryGetProperty("points", out var pts)
+            || pts.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var list = new List<QdrantPoint>();
+        foreach (var item in pts.EnumerateArray())
+        {
+            var id = Guid.TryParse(item.GetProperty("id").GetString(), out var g) ? g : Guid.Empty;
+            var vec = item.TryGetProperty("vector", out var v) && v.ValueKind == JsonValueKind.Array
+                ? v.EnumerateArray().Select(static x => x.GetSingle()).ToArray()
+                : [];
+            list.Add(new QdrantPoint(id, vec, ReadPayload(item)));
+        }
+        return [.. list];
+    }
+
+    private static bool MatchesFilter(QdrantPoint point, QdrantFilter? filter)
+    {
+        if (filter is null) { return true; }
+        if (!string.IsNullOrWhiteSpace(filter.BrainId)
+            && (!point.Payload.TryGetValue("brainId", out var b) || !string.Equals(b, filter.BrainId, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Source)
+            && (!point.Payload.TryGetValue("source", out var s) || !string.Equals(s, filter.Source, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+        return MatchesDateWindow(point.Payload, filter);
+    }
+
+    private static bool MatchesDateWindow(IReadOnlyDictionary<string, string> payload, QdrantFilter? filter)
+    {
+        if (filter is null || (filter.From is null && filter.To is null)) { return true; }
+        if (!payload.TryGetValue("occurredAt", out var raw) || !DateTimeOffset.TryParse(raw, out var ts))
+        {
+            return false;
+        }
+        if (filter.From is not null && ts < filter.From.Value) { return false; }
+        if (filter.To is not null && ts > filter.To.Value) { return false; }
+        return true;
+    }
+
+    private static Dictionary<string, string> ReadPayload(JsonElement item)
+    {
+        var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (item.TryGetProperty("payload", out var payload) && payload.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in payload.EnumerateObject())
+            {
+                dict[prop.Name] = prop.Value.ValueKind == JsonValueKind.String
+                    ? prop.Value.GetString() ?? string.Empty
+                    : prop.Value.ToString();
+            }
+        }
+        return dict;
+    }
+
+    private static float Cosine(float[] a, float[] b)
+    {
+        if (a.Length == 0 || a.Length != b.Length) { return 0f; }
+        double dot = 0, normA = 0, normB = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            dot += a[i] * b[i];
+            normA += a[i] * a[i];
+            normB += b[i] * b[i];
+        }
+        var denom = Math.Sqrt(normA) * Math.Sqrt(normB);
+        return denom > 0 ? (float)(dot / denom) : 0f;
+    }
+
+    private static string? ResolveEndpoint(IConfiguration? configuration)
+    {
+        var raw = configuration?.GetConnectionString("qdrant")
+            ?? configuration?["Qdrant:Endpoint"]
+            ?? Environment.GetEnvironmentVariable("QDRANT_URL");
+        if (string.IsNullOrWhiteSpace(raw)) { return null; }
+        foreach (var part in raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (part.StartsWith("Endpoint=", StringComparison.OrdinalIgnoreCase))
+            {
+                return part["Endpoint=".Length..].Trim();
+            }
+        }
+        return raw.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? raw.Trim() : null;
+    }
+
+    private static string? ResolveApiKey(IConfiguration? configuration)
+    {
+        var raw = configuration?.GetConnectionString("qdrant");
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            foreach (var part in raw.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (part.StartsWith("Key=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return part["Key=".Length..].Trim();
+                }
+            }
+        }
+        return configuration?["Qdrant:ApiKey"] ?? Environment.GetEnvironmentVariable("QDRANT_API_KEY");
+    }
+}
