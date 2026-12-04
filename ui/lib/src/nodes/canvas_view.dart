@@ -107,10 +107,12 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final title = (widget.ctx.childProps['title'] ?? '').toString().trim();
     return Semantics(
       container: true,
-      label:
-          'Markdraw canvas ${widget.node.key} (${widget.node.elements.length} elements)',
+      label: title.isNotEmpty
+          ? title
+          : 'Markdraw canvas ${widget.node.key} (${widget.node.elements.length} elements)',
       child: LayoutBuilder(
         builder: (context, constraints) {
           final editor = md.MarkdrawEditor(controller: _controller);
