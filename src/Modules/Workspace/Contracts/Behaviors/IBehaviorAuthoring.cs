@@ -18,7 +18,29 @@ public interface IBehaviorAuthoring
 
     [Interleaves, DigitalBrain.Access.PersonOnly]
     Task<bool> ApprovePlan(string planId, CancellationToken ct = default);
+
+    [Interleaves, DigitalBrain.Access.PersonOnly]
+    Task<PackagedSkillOutcome> PackageMountedSkill(PackageSkillRequest request, CancellationToken ct = default);
 }
+
+public sealed record PackageSkillRequest(
+    string[] ScriptIds,
+    string HandleSlug,
+    string Title,
+    string Summary,
+    string Audience = "Friends",
+    string? ShareConversationKey = null);
+
+public sealed record PackagedSkillOutcome(
+    bool Succeeded,
+    string ExperienceId,
+    string Sha256,
+    string ShareUri,
+    string WebShareUrl,
+    string Audience,
+    string[] RequiredContracts,
+    string[] SubscribedSignals,
+    string? Error = null);
 
 public sealed record BehaviorScriptProposal(
     string ScriptId,
