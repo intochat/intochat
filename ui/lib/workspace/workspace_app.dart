@@ -523,8 +523,7 @@ class WorkspaceAppState extends State<WorkspaceApp>
   // The desktop root lays out one window on a narrow screen: tell it which side of 900 px the window is.
   Widget _widthHinted(Widget root) {
     final brain = _brain!;
-    if (!_hasExplicitRoot ||
-        _renderKind != 'view' ||
+    if (_renderKind != 'view' ||
         _rootName != '$brain/apps/desktop/view') {
       return root;
     }

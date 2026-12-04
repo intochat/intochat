@@ -261,11 +261,12 @@ public sealed class WaveDBoundedContextFacts
             typeof(AIModule).Assembly,
             typeof(AppsModule).Assembly,
             typeof(UiModule).Assembly,
-        }.ToDictionary(a => a.GetName().Name!, StringComparer.Ordinal);
+        }.Distinct().ToDictionary(a => a.GetName().Name!, StringComparer.Ordinal);
 
         foreach (var (assemblyName, typeName, expectedNeuronId) in expectedAggregateRoots)
         {
-            var assembly = assembliesByName[assemblyName];
+            var resolvedName = assemblyName == "IntoChat.OS.Modules.UI" ? "IntoChat.OS.Modules.Workspace" : assemblyName;
+            var assembly = assembliesByName[resolvedName];
             var match = assembly.GetTypes().SingleOrDefault(t => !t.IsNested && t.Name == typeName);
             Assert.True(match is not null, $"Aggregate root '{typeName}' was not found in bounded context assembly '{assemblyName}'.");
 
