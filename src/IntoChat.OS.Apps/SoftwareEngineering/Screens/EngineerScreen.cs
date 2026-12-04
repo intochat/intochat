@@ -8,6 +8,8 @@ and QA & Telemetry in one `AppShell`.
 using DigitalBrain;
 using DigitalBrain.Neurons;
 using DigitalBrain.UI;
+using IntoChat.OS.Modules.Apps;
+using IntoChat.OS.Modules.UI.Controls;
 using IntoChat.OS.UI;
 using static IntoChat.OS.UI.Kit;
 
@@ -41,12 +43,19 @@ public sealed record ApproveEngineerRelease([property: Id(0)] string StoryId) : 
 
 /// <summary>
 /// Unified 3-pane Software Engineering workbench (<c>app.engineer</c>) combining
-/// Flow, Architecture, Code, and QA &amp; Telemetry in one <see cref="AppShell"/>.
+/// Flow (<c>IKanbanControl</c>), Architecture (<c>IMarkdrawCanvas</c> + 5-Pillar spec),
+/// Code (<c>IDiffControl</c> + Console), and QA &amp; Telemetry (<c>ILiveChartControl</c> + <c>IQueryTableControl</c>)
+/// alongside specialist chat (<c>IChatThreadControl</c>) in one <see cref="AppShell"/>.
 /// </summary>
 [Neuron("app.engineer")]
 [Screen("app.engineer", Title = "Engineer", Icon = "code-2", Category = "Engineering", Launch = AppLaunch.Maximized)]
 public sealed class EngineerScreen : AggregateScreen<EngineerState>
 {
+    public static AppBundle Bundle => AppBundle.FromScreen<EngineerScreen>(
+        "app.engineer",
+        "Engineer",
+        "Unified 3-pane Software Engineering workbench (Flow, Architecture, Code, QA & Telemetry).");
+
     [On]
     public Task OnSetMode(SetEngineerMode command)
         => Show(State with { Mode = command.Mode, StatusBanner = $"Switched to {command.Mode} mode." });
@@ -71,22 +80,24 @@ public sealed class EngineerScreen : AggregateScreen<EngineerState>
             Text("STORIES & SCOPE"),
             StoryRow("INT-3312", "Unified EngineerScreen + Markdraw", state.SelectedStoryId),
             StoryRow("INT-3313", "Unified Roster + SplitStageCanvas", state.SelectedStoryId),
-            StoryRow("INT-3314", "Voice Huddle + Calm Homescreen", state.SelectedStoryId));
+            StoryRow("INT-3314", "Voice Huddle + Calm Homescreen", state.SelectedStoryId),
+            Child<IChatThreadControl, ChatThreadProps>("specialist-chat", new ChatThreadProps(Placeholder: $"Ask @engineer about {state.SelectedStoryId}...")));
 
         var mainStage = state.Mode switch
         {
             EngineerMode.Flow => VStack(
-                Text("Flow — Kanban & Worker Lanes (w1 / w2 / w3)"),
-                Text($"Active Story: {state.SelectedStoryId} · {state.StatusBanner}")),
+                Text($"Flow — Kanban & Worker Lanes ({state.SelectedStoryId})"),
+                Child<IKanbanControl, KanbanProps>("kanban-board", new KanbanProps("Sprint Flow", [], []))),
             EngineerMode.Architecture => VStack(
-                Text("Architecture — Live Markdraw & 5-Pillar Spec"),
-                Text($"Diagram & architectural invariants for {state.SelectedStoryId}.")),
+                Text($"Architecture — Live Markdraw & 5-Pillar Spec ({state.SelectedStoryId})"),
+                Child<IMarkdrawCanvas, CanvasProps>("arch-canvas", new CanvasProps())),
             EngineerMode.Code => VStack(
-                Text("Code — Semantic Diff & Build/Test Console"),
-                Text($"Targeted verification & diff inspection for {state.SelectedStoryId}.")),
+                Text($"Code — Semantic Diff & Build/Test Console ({state.SelectedStoryId})"),
+                Child<IDiffControl, CodeDiffProps>("code-diff", new CodeDiffProps())),
             _ => VStack(
-                Text("QA & Telemetry — Live Metrics & Reqnroll Results"),
-                Text($"Verification pass rate and live telemetry for {state.SelectedStoryId}.")),
+                Text($"QA & Telemetry — Live Metrics & Verification ({state.SelectedStoryId})"),
+                Child<ILiveChartControl, LiveChartProps>("qa-metrics", new LiveChartProps("Scenario Pass & OTel Span Latency", "bar")),
+                Child<IQueryTableControl, QueryTableProps>("qa-results", new QueryTableProps("Verification Results", []))),
         };
 
         var inspector = VStack(
