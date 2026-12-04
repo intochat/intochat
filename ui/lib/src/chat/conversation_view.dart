@@ -648,17 +648,17 @@ class _ConversationViewState extends State<ConversationView> {
             icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
             hint: inCall ? 'End call' : 'Call $_title',
             onTap: () {
-              if (widget.callApi != null) {
+              if (talk != null) {
+                _conversation.toggleVoiceMode(talk);
+              } else if (widget.callApi != null) {
                 showLiveKitCallOverlay(
                   context: context,
                   api: widget.callApi!,
-                  conversationId: _talkConversation ?? _title,
+                  conversationId: _title,
                   callTitle: _title,
                   includeIno: true,
                   initialVideoEnabled: false,
                 );
-              } else if (talk != null) {
-                _conversation.toggleVoiceMode(talk);
               }
             },
           ),
