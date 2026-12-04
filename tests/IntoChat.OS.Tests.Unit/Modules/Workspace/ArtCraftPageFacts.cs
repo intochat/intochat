@@ -14,7 +14,8 @@ public sealed class ArtCraftPageFacts
             var page = ArtCraftWebEndpoints.RenderInteractiveStudioHtml(descriptor, "/work/poster.png", "alice");
 
             Assert.DoesNotContain("/artifacts/", page, StringComparison.Ordinal);
-            Assert.DoesNotContain("EventSource", page, StringComparison.Ordinal);
+            Assert.Contains("EventSource", page, StringComparison.Ordinal);
+            Assert.Contains("studio-document-updated", page, StringComparison.Ordinal);
             Assert.Contains("const brain = \"alice\";", page, StringComparison.Ordinal);
             Assert.Contains("'/workspace/item?path='", page, StringComparison.Ordinal);
             // A save takes a ticket and uploads to the url it gives; a file that is there is replaced only on the person's answer.

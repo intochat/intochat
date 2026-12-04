@@ -97,6 +97,84 @@ internal static partial class ArtCraftWebEndpoints
             ServeStudioAssetAsync(appId, assetPath, context, env, ct))
             .AllowAnonymous()
             .WithOrder(-100);
+
+        endpoints.MapGet("/brains/{brain}/studios/{studioId}/events", static async (string brain, string studioId, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.ContentType = "text/event-stream; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-cache";
+            context.Response.Headers.Connection = "keep-alive";
+            await context.Response.WriteAsync(": connected\n\n", ct).ConfigureAwait(false);
+            await context.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+
+            var reader = StudioDocumentEventHub.Subscribe(brain, studioId, out var unsubscribe);
+            try
+            {
+                await foreach (var payload in reader.ReadAllAsync(ct).ConfigureAwait(false))
+                {
+                    await context.Response.WriteAsync($"event: studio-document-updated\ndata: {payload}\n\n", ct).ConfigureAwait(false);
+                    await context.Response.Body.FlushAsync(ct).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Client disconnected.
+            }
+            finally
+            {
+                unsubscribe();
+            }
+        }).AllowAnonymous().WithOrder(-100);
+    }
+
+    public static void PublishStudioDocumentUpdated(string brain, string studioId, string documentPath, string? revision = null)
+    {
+        var json = JsonSerializer.Serialize(new
+        {
+            brain,
+            studioId,
+            documentPath,
+            revision = revision ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+            updatedAt = DateTimeOffset.UtcNow
+        });
+        StudioDocumentEventHub.Publish(brain, studioId, json);
+    }
+
+    private static class StudioDocumentEventHub
+    {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Threading.Channels.Channel<string>>> Channels = new(StringComparer.OrdinalIgnoreCase);
+
+        private static string Key(string brain, string studioId) => $"{brain.Trim()}:{ArtCraftCatalog.NormalizeAppId(studioId)}";
+
+        public static System.Threading.Channels.ChannelReader<string> Subscribe(string brain, string studioId, out Action unsubscribe)
+        {
+            var key = Key(brain, studioId);
+            var id = Guid.NewGuid();
+            var channel = System.Threading.Channels.Channel.CreateBounded<string>(new System.Threading.Channels.BoundedChannelOptions(32)
+            {
+                FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false
+            });
+            var group = Channels.GetOrAdd(key, static _ => new());
+            group[id] = channel;
+            unsubscribe = () =>
+            {
+                if (Channels.TryGetValue(key, out var g) && g.TryRemove(id, out var removed))
+                {
+                    removed.Writer.TryComplete();
+                }
+            };
+            return channel.Reader;
+        }
+
+        public static void Publish(string brain, string studioId, string jsonPayload)
+        {
+            if (!Channels.TryGetValue(Key(brain, studioId), out var group)) { return; }
+            foreach (var ch in group.Values)
+            {
+                ch.Writer.TryWrite(jsonPayload);
+            }
+        }
     }
 
     public static string GetCacheRootDirectory()
@@ -377,6 +455,26 @@ internal static partial class ArtCraftWebEndpoints
           bridge.runCommand(data.command, data.params);
         }
       });
+      if (brain && typeof EventSource === 'function') {
+        try {
+          const sseUrl = '/brains/' + encodeURIComponent(brain) + '/studios/' + encodeURIComponent(appId) + '/events';
+          const source = new EventSource(sseUrl);
+          source.addEventListener('studio-document-updated', async (ev) => {
+            try {
+              const payload = JSON.parse(ev.data || '{}');
+              const nextDoc = payload.documentPath || activeDocument;
+              if (typeof nextDoc === 'string' && nextDoc.trim().length > 0) {
+                activeDocument = nextDoc.trim();
+              }
+              const bytes = await bridge.loadArtifactBytes(activeDocument);
+              window.dispatchEvent(new CustomEvent('artcraft:document-reloaded', {
+                detail: { appId, activeDocument, revision: payload.revision, byteLength: bytes ? bytes.byteLength : 0 }
+              }));
+            } catch (_) { /* ignore transient reload parse errors */ }
+          });
+          bridge.eventSource = source;
+        } catch (_) { /* ignore EventSource init errors */ }
+      }
     })();
   </script>
 """;
