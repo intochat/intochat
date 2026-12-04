@@ -12,6 +12,7 @@ using DigitalBrain.Neurons;
 
 /// <summary>Durable local directory for accounts, principals, brains, memberships, and grants.</summary>
 [NeuronAlias(IDirectory.Type), DefaultNeuronType(IDirectory.Type), Shareable]
+[DigitalBrain.Brains.GuestDenied]
 public interface IDirectory
 {
     /// <summary>The frozen neuron type name.</summary>

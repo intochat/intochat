@@ -11,6 +11,7 @@ namespace DigitalBrain.Identity.Local.Vault;
 
 /// <summary>One principal's secret vault in the system brain.</summary>
 [Internal, NeuronAlias(IVault.Type), DefaultNeuronType(IVault.Type)]
+[DigitalBrain.Brains.RequiresCapability(DigitalBrain.Brains.BrainCapability.DurableSecrets)]
 public interface IVault
 {
     /// <summary>The frozen neuron type name.</summary>

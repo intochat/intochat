@@ -33,28 +33,10 @@ internal sealed class AccessGate(
             throw new UnauthorizedAccessException($"{call.Contract.Name}.{call.Method.Name} on {target}: the call carries no caller.");
         }
 
-        if (call.PersonOnly)
+        if (call.PersonOnly && !caller.CanInvokePersonOnly(target.Brain))
         {
-            var effectiveBrain = target.Brain.IsSystem ? caller.Brain : target.Brain;
-            var ownerPresentInTarget = caller.IsOwnerPresent
-                && !caller.RemoteVerified
-                && caller.Brain == effectiveBrain
-                && caller.Conversation is null
-                && !AppPrincipal.IsApp(caller.For?.Principal);
-            var surfacePerson = !caller.RemoteVerified
-                && caller.Brain == effectiveBrain
-                && caller.Actor is Actor.Person { Principal: { Length: > 0 } principal }
-                && !AppPrincipal.IsApp(principal)
-                && caller.Agency is Agency.OwnerSurface
-                && caller.Conversation is null;
-            if (caller.Actor is not Actor.Kernel
-                && !ownerPresentInTarget
-                && !caller.IsPersonInPerson(effectiveBrain)
-                && !surfacePerson)
-            {
-                throw new UnauthorizedAccessException(
-                    $"person-only: {call.Contract.Name}.{call.Method.Name} on {target.Type} requires a present Person or Kernel caller (caller is {caller.Actor.GetType().Name}).");
-            }
+            throw new UnauthorizedAccessException(
+                $"person-only: {call.Contract.Name}.{call.Method.Name} on {target.Type} requires a present Person or Kernel caller (caller is {caller.Actor.GetType().Name}).");
         }
 
         // Fast path: same-brain or kernel calls skip wall and offer checks synchronously.
