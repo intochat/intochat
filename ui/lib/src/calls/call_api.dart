@@ -250,6 +250,15 @@ final class CallApi {
     required String conversationId,
     int ttlMinutes = 120,
   }) async {
+    if (_uiClient != null) {
+      final json = await _uiClient.createInvite(
+        roomId: roomId,
+        conversationId: conversationId,
+        ttlMinutes: ttlMinutes,
+      );
+      return CallInviteTicket.fromJson(json);
+    }
+
     final uri = baseUri.resolve('/ai/calls/${Uri.encodeComponent(roomId)}/invite');
     final resp = await _client.post(
       uri,

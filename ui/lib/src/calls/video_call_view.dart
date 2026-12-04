@@ -53,6 +53,8 @@ class VideoCallView extends StatefulWidget {
   State<VideoCallView> createState() => _VideoCallViewState();
 }
 
+enum _DeviceMenuKind { none, mic, speaker, camera }
+
 class _VideoCallViewState extends State<VideoCallView> {
   late final LiveKitCallController _controller;
   late final MediaDeviceController _devices;
@@ -60,6 +62,8 @@ class _VideoCallViewState extends State<VideoCallView> {
   Timer? _clockTimer;
   Duration _elapsed = Duration.zero;
   bool _copiedInvite = false;
+  String? _inviteError;
+  _DeviceMenuKind _openMenu = _DeviceMenuKind.none;
 
   @override
   void initState() {
@@ -113,15 +117,24 @@ class _VideoCallViewState extends State<VideoCallView> {
       final fullUrl = widget.api.baseUri.resolve(invite.joinPath).toString();
       await Clipboard.setData(ClipboardData(text: fullUrl));
       if (!mounted) return;
-      setState(() => _copiedInvite = true);
+      setState(() {
+        _copiedInvite = true;
+        _inviteError = null;
+      });
       Future<void>.delayed(const Duration(seconds: 2), () {
         if (mounted) setState(() => _copiedInvite = false);
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not create invite link: $e')),
-      );
+      setState(() => _inviteError = 'Invite failed: $e');
+    }
+  }
+
+  void _toggleDeviceMenu(_DeviceMenuKind kind) {
+    final next = _openMenu == kind ? _DeviceMenuKind.none : kind;
+    setState(() => _openMenu = next);
+    if (next != _DeviceMenuKind.none) {
+      unawaited(_devices.refreshDevices());
     }
   }
 
@@ -150,50 +163,180 @@ class _VideoCallViewState extends State<VideoCallView> {
   Widget build(BuildContext context) {
     final remotes = _controller.remoteParticipants;
     final local = _controller.localParticipant;
-    final statusError = _controller.error ?? _devices.lastError;
+    final statusError = _inviteError ?? _controller.error ?? _devices.lastError;
 
     return Material(
       color: _bgCanvas,
       child: SafeArea(
-        child: Column(
+        child: Stack(
           children: [
-            _buildTopBar(),
-            if (_controller.isConnecting)
-              const LinearProgressIndicator(
-                minHeight: 2,
-                color: _accentBlue,
-                backgroundColor: _surfaceCard,
-              ),
-            if (statusError != null)
-              Container(
-                margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(
-                  color: _dangerRed.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _dangerRed.withValues(alpha: 0.4)),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(LucideIcons.circleAlert, color: _dangerRed, size: 16),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        statusError,
-                        style: const TextStyle(color: _textStrong, fontSize: 12),
-                      ),
+            Column(
+              children: [
+                _buildTopBar(),
+                if (_controller.isConnecting)
+                  const LinearProgressIndicator(
+                    minHeight: 2,
+                    color: _accentBlue,
+                    backgroundColor: _surfaceCard,
+                  ),
+                if (statusError != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: _dangerRed.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _dangerRed.withValues(alpha: 0.4)),
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        const Icon(LucideIcons.circleAlert, color: _dangerRed, size: 16),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            statusError,
+                            style: const TextStyle(color: _textStrong, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                    child: _buildStage(local, remotes),
+                  ),
+                ),
+                _buildControlDock(),
+              ],
+            ),
+            if (_openMenu != _DeviceMenuKind.none) ...[
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => setState(() => _openMenu = _DeviceMenuKind.none),
                 ),
               ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-                child: _buildStage(local, remotes),
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: 84,
+                child: Center(child: _buildInlineDevicePanel()),
               ),
-            ),
-            _buildControlDock(),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInlineDevicePanel() {
+    final (title, devices, selected, onSelect) = switch (_openMenu) {
+      _DeviceMenuKind.mic => (
+          'Microphone',
+          _devices.audioInputs,
+          _devices.selectedAudioInput,
+          _devices.selectAudioInput,
+        ),
+      _DeviceMenuKind.speaker => (
+          'Speaker',
+          _devices.audioOutputs,
+          _devices.selectedAudioOutput,
+          _devices.selectAudioOutput,
+        ),
+      _DeviceMenuKind.camera => (
+          'Camera',
+          _devices.videoInputs,
+          _devices.selectedVideoInput,
+          _devices.selectVideoInput,
+        ),
+      _DeviceMenuKind.none => (
+          '',
+          const <MediaDevice>[],
+          null,
+          _devices.selectAudioInput,
+        ),
+    };
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360, maxHeight: 280),
+      child: Material(
+        color: _surfaceCard,
+        elevation: 12,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _borderHairline),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                child: Text(
+                  title.toUpperCase(),
+                  style: const TextStyle(
+                    color: _textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+              if (devices.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+                  child: Text(
+                    'No $title devices found',
+                    style: const TextStyle(color: _textMuted, fontSize: 13),
+                  ),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: devices.length,
+                    itemBuilder: (ctx, index) {
+                      final d = devices[index];
+                      final isSelected = selected?.deviceId == d.deviceId;
+                      return InkWell(
+                        onTap: () {
+                          unawaited(onSelect(d));
+                          setState(() => _openMenu = _DeviceMenuKind.none);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isSelected ? LucideIcons.check : LucideIcons.circle,
+                                size: 14,
+                                color: isSelected ? _accentBlue : Colors.transparent,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  d.label.isNotEmpty ? d.label : d.deviceId,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: _textStrong,
+                                    fontSize: 13,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -344,32 +487,26 @@ class _VideoCallViewState extends State<VideoCallView> {
                 icon: _controller.isMicEnabled ? LucideIcons.mic : LucideIcons.micOff,
                 label: _controller.isMicEnabled ? 'Mic' : 'Muted',
                 active: _controller.isMicEnabled,
+                menuOpen: _openMenu == _DeviceMenuKind.mic,
                 onToggle: _controller.isConnected ? _controller.toggleMic : null,
-                devices: _devices.audioInputs,
-                selected: _devices.selectedAudioInput,
-                onRefresh: _devices.refreshDevices,
-                onSelectDevice: _devices.selectAudioInput,
-                menuTitle: 'Microphone',
+                onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.mic),
+                menuTooltip: 'Switch Microphone',
               ),
               _DeviceMenuPill(
                 icon: LucideIcons.volume2,
                 label: 'Speaker',
-                devices: _devices.audioOutputs,
-                selected: _devices.selectedAudioOutput,
-                onRefresh: _devices.refreshDevices,
-                onSelectDevice: _devices.selectAudioOutput,
-                menuTitle: 'Speaker',
+                menuOpen: _openMenu == _DeviceMenuKind.speaker,
+                onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.speaker),
+                menuTooltip: 'Switch Speaker',
               ),
               _SplitDeviceControl(
                 icon: _controller.isCameraEnabled ? LucideIcons.video : LucideIcons.videoOff,
                 label: _controller.isCameraEnabled ? 'Camera' : 'Cam Off',
                 active: _controller.isCameraEnabled,
+                menuOpen: _openMenu == _DeviceMenuKind.camera,
                 onToggle: _controller.isConnected ? _controller.toggleCamera : null,
-                devices: _devices.videoInputs,
-                selected: _devices.selectedVideoInput,
-                onRefresh: _devices.refreshDevices,
-                onSelectDevice: _devices.selectVideoInput,
-                menuTitle: 'Camera',
+                onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.camera),
+                menuTooltip: 'Switch Camera',
               ),
               const SizedBox(width: 4),
               FilledButton.icon(
@@ -441,28 +578,26 @@ class _SplitDeviceControl extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.active,
+    required this.menuOpen,
     required this.onToggle,
-    required this.devices,
-    required this.selected,
-    required this.onRefresh,
-    required this.onSelectDevice,
-    required this.menuTitle,
+    required this.onOpenMenu,
+    required this.menuTooltip,
   });
 
   final IconData icon;
   final String label;
   final bool active;
+  final bool menuOpen;
   final VoidCallback? onToggle;
-  final List<MediaDevice> devices;
-  final MediaDevice? selected;
-  final Future<void> Function() onRefresh;
-  final Future<void> Function(MediaDevice device) onSelectDevice;
-  final String menuTitle;
+  final VoidCallback onOpenMenu;
+  final String menuTooltip;
 
   @override
   Widget build(BuildContext context) {
     final bg = active ? _surfacePill : _dangerRed.withValues(alpha: 0.18);
-    final border = active ? _borderHairline : _dangerRed.withValues(alpha: 0.5);
+    final border = menuOpen
+        ? _accentBlue
+        : (active ? _borderHairline : _dangerRed.withValues(alpha: 0.5));
     final fg = active ? _textStrong : const Color(0xFFF3A99F);
 
     return Container(
@@ -490,20 +625,19 @@ class _SplitDeviceControl extends StatelessWidget {
             ),
           ),
           Container(width: 1, height: 22, color: border),
-          PopupMenuButton<MediaDevice>(
-            tooltip: 'Switch $menuTitle',
-            color: _surfaceCard,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: _borderHairline),
-            ),
-            onOpened: () => unawaited(onRefresh()),
-            onSelected: (device) => unawaited(onSelectDevice(device)),
-            itemBuilder: (ctx) => _buildDeviceMenuItems(menuTitle, devices, selected),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-              child: Icon(LucideIcons.chevronUp, size: 14, color: fg),
+          Tooltip(
+            message: menuTooltip,
+            child: InkWell(
+              onTap: onOpenMenu,
+              borderRadius: const BorderRadius.horizontal(right: Radius.circular(13)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                child: Icon(
+                  menuOpen ? LucideIcons.chevronDown : LucideIcons.chevronUp,
+                  size: 14,
+                  color: menuOpen ? _accentBlue : fg,
+                ),
+              ),
             ),
           ),
         ],
@@ -516,106 +650,49 @@ class _DeviceMenuPill extends StatelessWidget {
   const _DeviceMenuPill({
     required this.icon,
     required this.label,
-    required this.devices,
-    required this.selected,
-    required this.onRefresh,
-    required this.onSelectDevice,
-    required this.menuTitle,
+    required this.menuOpen,
+    required this.onOpenMenu,
+    required this.menuTooltip,
   });
 
   final IconData icon;
   final String label;
-  final List<MediaDevice> devices;
-  final MediaDevice? selected;
-  final Future<void> Function() onRefresh;
-  final Future<void> Function(MediaDevice device) onSelectDevice;
-  final String menuTitle;
+  final bool menuOpen;
+  final VoidCallback onOpenMenu;
+  final String menuTooltip;
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<MediaDevice>(
-      tooltip: 'Switch $menuTitle',
-      color: _surfaceCard,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: _borderHairline),
-      ),
-      onOpened: () => unawaited(onRefresh()),
-      onSelected: (device) => unawaited(onSelectDevice(device)),
-      itemBuilder: (ctx) => _buildDeviceMenuItems(menuTitle, devices, selected),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: _surfacePill,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _borderHairline),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: _textStrong),
-            const SizedBox(width: 6),
-            Text(label, style: const TextStyle(color: _textStrong, fontSize: 13, fontWeight: FontWeight.w500)),
-            const SizedBox(width: 4),
-            const Icon(LucideIcons.chevronUp, size: 14, color: _textMuted),
-          ],
+    return Tooltip(
+      message: menuTooltip,
+      child: InkWell(
+        onTap: onOpenMenu,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: _surfacePill,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: menuOpen ? _accentBlue : _borderHairline),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: _textStrong),
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(color: _textStrong, fontSize: 13, fontWeight: FontWeight.w500)),
+              const SizedBox(width: 4),
+              Icon(
+                menuOpen ? LucideIcons.chevronDown : LucideIcons.chevronUp,
+                size: 14,
+                color: menuOpen ? _accentBlue : _textMuted,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-}
-
-List<PopupMenuEntry<MediaDevice>> _buildDeviceMenuItems(
-  String title,
-  List<MediaDevice> devices,
-  MediaDevice? selected,
-) {
-  if (devices.isEmpty) {
-    return [
-      PopupMenuItem<MediaDevice>(
-        enabled: false,
-        child: Text('No $title devices found', style: const TextStyle(color: _textMuted, fontSize: 12)),
-      ),
-    ];
-  }
-  return [
-    PopupMenuItem<MediaDevice>(
-      enabled: false,
-      height: 28,
-      child: Text(
-        title.toUpperCase(),
-        style: const TextStyle(color: _textMuted, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6),
-      ),
-    ),
-    ...devices.map((d) {
-      final isSelected = selected?.deviceId == d.deviceId;
-      return PopupMenuItem<MediaDevice>(
-        value: d,
-        child: Row(
-          children: [
-            Icon(
-              isSelected ? LucideIcons.check : LucideIcons.circle,
-              size: 14,
-              color: isSelected ? _accentBlue : Colors.transparent,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                d.label.isNotEmpty ? d.label : d.deviceId,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _textStrong,
-                  fontSize: 13,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }),
-  ];
 }
 
 class _ParticipantCard extends StatelessWidget {
