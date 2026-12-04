@@ -109,9 +109,9 @@ internal static class SandboxEdgeEndpoints
                     loggers.CreateLogger("IntoChat.OS.Sandbox.Signals").LogDebug(
                         error,
                         "Sandbox signal '{Signal}' on '{BrainId}/{AppKey}' bypassed BrainJournalWriter as ad-hoc payload.",
-                        DigitalBrain.Log.SafeIdentifier.Parse(request.SignalName),
-                        DigitalBrain.Log.SafeIdentifier.Parse(identity.BrainId),
-                        DigitalBrain.Log.SafeIdentifier.Parse(identity.AppKey));
+                        request.SignalName,
+                        identity.BrainId,
+                        identity.AppKey);
                 }
             }
 

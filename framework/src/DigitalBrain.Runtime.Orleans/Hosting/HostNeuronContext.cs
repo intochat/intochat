@@ -188,7 +188,10 @@ internal sealed class HostNeuronContext : INeuronContext, INeuronSeat, IHostNeur
             }
             catch (Exception error) when (error is not OutOfMemoryException)
             {
-                TraceLogger.Resolve(_services, typeof(HostNeuronContext).FullName!).LogSwallowed(error, "Detached neuron work failed.");
+                var logger = (_services?.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory)) as Microsoft.Extensions.Logging.ILoggerFactory)
+                    ?.CreateLogger(typeof(HostNeuronContext).FullName!)
+                    ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+                logger.LogSwallowed(error, "Detached neuron work failed.");
             }
         });
     }

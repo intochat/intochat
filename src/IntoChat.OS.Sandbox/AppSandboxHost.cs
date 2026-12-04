@@ -98,9 +98,9 @@ public sealed class AppSandboxHost
 
         _logger.LogInformation(
             "Deployed sandbox behavior {BrainId}/{AppKey} version {Version} ({SignalCount} signals).",
-            DigitalBrain.Log.SafeIdentifier.Parse(request.BrainId),
-            DigitalBrain.Log.SafeIdentifier.Parse(request.AppKey),
-            DigitalBrain.Log.SafeIdentifier.Parse(request.Version),
+            request.BrainId,
+            request.AppKey,
+            request.Version,
             loaded.Signals.Length);
 
         return new DeployAppResponse(
@@ -168,9 +168,9 @@ public sealed class AppSandboxHost
                         _logger.LogError(
                             ex,
                             "Error dispatching signal '{Name}' to {BrainId}/{AppKey}.",
-                            DigitalBrain.Log.SafeIdentifier.Parse(request.Name),
-                            DigitalBrain.Log.SafeIdentifier.Parse(request.BrainId),
-                            DigitalBrain.Log.SafeIdentifier.Parse(request.AppKey));
+                            request.Name,
+                            request.BrainId,
+                            request.AppKey);
                         return new DispatchAppResponse(true, null, null, null, ex.Message);
                     }
 
@@ -218,8 +218,8 @@ public sealed class AppSandboxHost
         await UnloadInstanceAsync(loaded, cancellationToken).ConfigureAwait(false);
         _logger.LogInformation(
             "Unloaded sandbox behavior {BrainId}/{AppKey}.",
-            DigitalBrain.Log.SafeIdentifier.Parse(brainId),
-            DigitalBrain.Log.SafeIdentifier.Parse(appKey));
+            brainId,
+            appKey);
         return new UnloadAppResponse(Unloaded: true, brainId, appKey);
     }
 

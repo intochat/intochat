@@ -146,11 +146,12 @@ public abstract class Neuron
     /// <summary>Runs when the named timer or reminder fires. Ticks are turns.</summary>
     protected virtual Task OnReminder(string name, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    /// <summary>Returns a host logger for <paramref name="category"/>, falling back to trace logging when no host factory is wired.</summary>
+    /// <summary>Returns a host logger for <paramref name="category"/>, falling back to <see cref="Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance"/> when no host factory is wired.</summary>
     protected ILogger GetLogger(string? category = null)
     {
         var name = string.IsNullOrWhiteSpace(category) ? GetType().FullName ?? GetType().Name : category;
-        return TraceLogger.Resolve(_seat?.Services, name);
+        return (_seat?.Services?.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger(name)
+            ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     }
 
     internal Task Remind(string name, CancellationToken cancellationToken) => OnReminder(name, cancellationToken);
