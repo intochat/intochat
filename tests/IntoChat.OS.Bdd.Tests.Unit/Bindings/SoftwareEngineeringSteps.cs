@@ -1315,110 +1315,110 @@ internal sealed class FakeLocalDevBoxExecutor(
                 return Task.FromResult(new DevBoxAgentResponse(Ok: true, ActiveBranch: _activeBranch, HeadSha: "sha-0000"));
 
             case "fork-worktree":
-            {
-                var branch = request.Branch ?? "feat/worktree";
-                var wtId = branch.Replace('/', '-');
-                devBox.ForkedBranches.Add(branch);
-                var files = devBox.WorktreeFiles.GetOrAdd(wtId, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-                files.TryAdd("README.md", "# WeatherNews\n\nInitial repository readme.\n");
-                files.TryAdd("WeatherNews.AppHost/WeatherNews.AppHost.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
-                var lease = new WorktreeLease(wtId, branch, request.BaseRef ?? "main", "sha-base", $".worktrees/{wtId}", DateTimeOffset.UtcNow);
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true, CreatedWorktree: lease));
-            }
+                {
+                    var branch = request.Branch ?? "feat/worktree";
+                    var wtId = branch.Replace('/', '-');
+                    devBox.ForkedBranches.Add(branch);
+                    var files = devBox.WorktreeFiles.GetOrAdd(wtId, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                    files.TryAdd("README.md", "# WeatherNews\n\nInitial repository readme.\n");
+                    files.TryAdd("WeatherNews.AppHost/WeatherNews.AppHost.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+                    var lease = new WorktreeLease(wtId, branch, request.BaseRef ?? "main", "sha-base", $".worktrees/{wtId}", DateTimeOffset.UtcNow);
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, CreatedWorktree: lease));
+                }
 
             case "git-diff":
-            {
-                if (!devBox.DirtyFiles.TryGetValue(wtKey, out var files) || files.IsEmpty)
                 {
-                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diff: string.Empty));
-                }
+                    if (!devBox.DirtyFiles.TryGetValue(wtKey, out var files) || files.IsEmpty)
+                    {
+                        return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diff: string.Empty));
+                    }
 
-                var sb = new StringBuilder();
-                foreach (var (path, content) in files)
-                {
-                    sb.AppendLine($"diff --git a/{path} b/{path}");
-                    sb.AppendLine($"--- a/{path}");
-                    sb.AppendLine($"+++ b/{path}");
-                    sb.AppendLine("@@ -0,0 +1,1 @@");
-                    var firstLine = content.Split('\n').FirstOrDefault()?.TrimEnd('\r') ?? "";
-                    sb.AppendLine($"+{firstLine}");
-                }
+                    var sb = new StringBuilder();
+                    foreach (var (path, content) in files)
+                    {
+                        sb.AppendLine($"diff --git a/{path} b/{path}");
+                        sb.AppendLine($"--- a/{path}");
+                        sb.AppendLine($"+++ b/{path}");
+                        sb.AppendLine("@@ -0,0 +1,1 @@");
+                        var firstLine = content.Split('\n').FirstOrDefault()?.TrimEnd('\r') ?? "";
+                        sb.AppendLine($"+{firstLine}");
+                    }
 
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diff: sb.ToString()));
-            }
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diff: sb.ToString()));
+                }
 
             case "git-commit":
-            {
-                var sha = devBox.NextSha();
-                devBox.Commits.Enqueue((wtKey, request.CommitMessage ?? "commit", sha));
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true, CommitSha: sha, HeadSha: sha));
-            }
+                {
+                    var sha = devBox.NextSha();
+                    devBox.Commits.Enqueue((wtKey, request.CommitMessage ?? "commit", sha));
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, CommitSha: sha, HeadSha: sha));
+                }
 
             case "git-push":
                 devBox.ExecCommands.Enqueue($"git push {request.Branch} {request.ExpectedCommitSha}");
                 return Task.FromResult(new DevBoxAgentResponse(Ok: true));
 
             case "list-files":
-            {
-                var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ =>
                 {
-                    var d = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    d["README.md"] = "# WeatherNews\n";
-                    return d;
-                });
+                    var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ =>
+                    {
+                        var d = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        d["README.md"] = "# WeatherNews\n";
+                        return d;
+                    });
 
-                if (request.RelativeDir is null or "." or "")
-                {
-                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Files: [.. files.Keys]));
+                    if (request.RelativeDir is null or "." or "")
+                    {
+                        return Task.FromResult(new DevBoxAgentResponse(Ok: true, Files: [.. files.Keys]));
+                    }
+
+                    var prefix = request.RelativeDir.Trim('/').Replace('\\', '/') + "/";
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Files: [.. files.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))]));
                 }
-
-                var prefix = request.RelativeDir.Trim('/').Replace('\\', '/') + "/";
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Files: [.. files.Keys.Where(k => k.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))]));
-            }
 
             case "read-file":
-            {
-                var norm = (request.RelativePath ?? "").Replace('\\', '/').Trim('/');
-                var content = devBox.WorktreeFiles.TryGetValue(wtKey, out var files) && files.TryGetValue(norm, out var found)
-                    ? found
-                    : string.Empty;
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true, Content: content));
-            }
+                {
+                    var norm = (request.RelativePath ?? "").Replace('\\', '/').Trim('/');
+                    var content = devBox.WorktreeFiles.TryGetValue(wtKey, out var files) && files.TryGetValue(norm, out var found)
+                        ? found
+                        : string.Empty;
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, Content: content));
+                }
 
             case "write-file":
-            {
-                var norm = (request.RelativePath ?? "").Replace('\\', '/').Trim('/');
-                var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-                files[norm] = request.Content ?? string.Empty;
-                var dirty = devBox.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-                dirty[norm] = request.Content ?? string.Empty;
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true));
-            }
+                {
+                    var norm = (request.RelativePath ?? "").Replace('\\', '/').Trim('/');
+                    var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                    files[norm] = request.Content ?? string.Empty;
+                    var dirty = devBox.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                    dirty[norm] = request.Content ?? string.Empty;
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true));
+                }
 
             case "exec":
-            {
-                var exe = request.Executable ?? "";
-                var args = request.Args ?? [];
-                devBox.ExecCommands.Enqueue($"{exe} {string.Join(' ', args)}");
-                if (string.Equals(exe, "dotnet", StringComparison.OrdinalIgnoreCase)
-                    && args.Length > 0
-                    && (string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(args[0], "build", StringComparison.OrdinalIgnoreCase)))
                 {
-                    return Task.FromResult(new DevBoxAgentResponse(
-                        Ok: true,
-                        CommandResult: new DevBoxCommandResult(devBox.DotnetTestExitCode, devBox.DotnetTestStdout, devBox.DotnetTestStderr, 25)));
-                }
+                    var exe = request.Executable ?? "";
+                    var args = request.Args ?? [];
+                    devBox.ExecCommands.Enqueue($"{exe} {string.Join(' ', args)}");
+                    if (string.Equals(exe, "dotnet", StringComparison.OrdinalIgnoreCase)
+                        && args.Length > 0
+                        && (string.Equals(args[0], "test", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(args[0], "build", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return Task.FromResult(new DevBoxAgentResponse(
+                            Ok: true,
+                            CommandResult: new DevBoxCommandResult(devBox.DotnetTestExitCode, devBox.DotnetTestStdout, devBox.DotnetTestStderr, 25)));
+                    }
 
-                if (string.Equals(exe, "git", StringComparison.OrdinalIgnoreCase)
-                    && args.Length >= 2
-                    && string.Equals(args[0], "checkout", StringComparison.OrdinalIgnoreCase))
-                {
-                    _activeBranch = args[^1];
-                }
+                    if (string.Equals(exe, "git", StringComparison.OrdinalIgnoreCase)
+                        && args.Length >= 2
+                        && string.Equals(args[0], "checkout", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _activeBranch = args[^1];
+                    }
 
-                return Task.FromResult(new DevBoxAgentResponse(Ok: true, CommandResult: new DevBoxCommandResult(0, "ok", string.Empty, 5)));
-            }
+                    return Task.FromResult(new DevBoxAgentResponse(Ok: true, CommandResult: new DevBoxCommandResult(0, "ok", string.Empty, 5)));
+                }
 
             case "roslyn.state":
                 Interlocked.Increment(ref roslyn.StateCalls);
@@ -1444,29 +1444,29 @@ internal sealed class FakeLocalDevBoxExecutor(
                 return Task.FromResult(new DevBoxAgentResponse(Ok: true, Diagnostics: []));
 
             case "roslyn.apply-edits":
-            {
-                Interlocked.Increment(ref roslyn.ApplyEditsCalls);
-                var touched = new List<string>();
-                if (request.Edits is not null)
                 {
-                    var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-                    var dirty = devBox.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-                    foreach (var edit in request.Edits)
+                    Interlocked.Increment(ref roslyn.ApplyEditsCalls);
+                    var touched = new List<string>();
+                    if (request.Edits is not null)
                     {
-                        var norm = edit.RelativePath.Replace('\\', '/').Trim('/');
-                        if (norm.Length > 0 && edit.Source is not null)
+                        var files = devBox.WorktreeFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                        var dirty = devBox.DirtyFiles.GetOrAdd(wtKey, static _ => new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+                        foreach (var edit in request.Edits)
                         {
-                            files[norm] = edit.Source;
-                            dirty[norm] = edit.Source;
-                            touched.Add(norm);
+                            var norm = edit.RelativePath.Replace('\\', '/').Trim('/');
+                            if (norm.Length > 0 && edit.Source is not null)
+                            {
+                                files[norm] = edit.Source;
+                                dirty[norm] = edit.Source;
+                                touched.Add(norm);
+                            }
                         }
                     }
-                }
 
-                return Task.FromResult(new DevBoxAgentResponse(
-                    Ok: true,
-                    EditResult: new DevBoxRoslynEditResult(true, [.. touched], [], string.Empty, "Applied")));
-            }
+                    return Task.FromResult(new DevBoxAgentResponse(
+                        Ok: true,
+                        EditResult: new DevBoxRoslynEditResult(true, [.. touched], [], string.Empty, "Applied")));
+                }
 
             case "aspire.start":
                 return Task.FromResult(new DevBoxAgentResponse(

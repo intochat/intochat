@@ -75,12 +75,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byType(CanvasViewWidget)).height, 560);
+      expect(tester.getSize(find.byType(MarkdrawCanvasViewWidget)).height, 560);
     },
   );
 
   testWidgets(
-    'CanvasViewWidget falls back to 420px viewport height when parent height is unbounded',
+    'MarkdrawCanvasViewWidget falls back to 420px viewport height when parent height is unbounded',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -101,7 +101,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final totalHeight = tester.getSize(find.byType(CanvasViewWidget)).height;
+      final totalHeight = tester.getSize(find.byType(MarkdrawCanvasViewWidget)).height;
       expect(totalHeight, greaterThanOrEqualTo(420));
     },
   );

@@ -508,18 +508,6 @@
         }
       }
     },
-    "/brains/{brainId}/apps/packages": {
-      "get": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/brains/{brainId}/apps/packages/compile": {
       "post": {
         "tags": [
@@ -535,52 +523,6 @@
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/skills": {
-      "get": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/units/import-zip": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/units/{alias}/export-zip": {
-      "get": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "alias",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -646,36 +588,6 @@
           },
           {
             "name": "path",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/brains/{brainId}/apps/{name}/command/{command}": {
-      "post": {
-        "tags": [
-          "IntoChat.OS.Kernel"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "command",
             "in": "path",
             "required": true,
             "schema": {
@@ -2434,6 +2346,28 @@
         }
       }
     },
+    "/brains/{brainId}/workspace/command": {
+      "post": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/brains/{brainId}/workspace/item": {
       "get": {
         "tags": [
@@ -2451,6 +2385,36 @@
           {
             "name": "path",
             "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/brains/{brain}/studios/{studioId}/events": {
+      "get": {
+        "tags": [
+          "IntoChat.OS.Kernel"
+        ],
+        "parameters": [
+          {
+            "name": "brain",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studioId",
+            "in": "path",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -4551,6 +4515,50 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "WorkspaceCommandRequest": {
+        "required": [
+          "operation"
+        ],
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "appId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "windowId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "target": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tabIndex": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pinned": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }
