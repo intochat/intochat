@@ -52,9 +52,9 @@ public sealed record ApproveEngineerRelease([property: Id(0)] string StoryId) : 
 public sealed class EngineerScreen : AggregateScreen<EngineerState>
 {
     public static AppBundle Bundle => AppBundle.FromScreen<EngineerScreen>(
-        "app.engineer",
-        "Engineer",
-        "Unified 3-pane Software Engineering workbench (Flow, Architecture, Code, QA & Telemetry).");
+        "engineer-workbench",
+        "1.0.0",
+        description: "Unified 3-pane Software Engineering workbench (Flow, Architecture, Code, QA & Telemetry).");
 
     [On]
     public Task OnSetMode(SetEngineerMode command)
