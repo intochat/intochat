@@ -32,6 +32,7 @@ public sealed class ResourceNameFacts
             "ai", "aspire", "mcp", "orleans", "sandbox", "web",
             "sandbox-worker",
             "os", "os-gateway", "os-rebuilder",
+            "openai-api-key",
             "Modules-intochat-os-master-key",
         ];
 

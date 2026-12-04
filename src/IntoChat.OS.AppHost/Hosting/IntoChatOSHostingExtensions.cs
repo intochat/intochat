@@ -30,6 +30,10 @@ public static class IntoChatOSHostingExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        if (builder.Resources.OfType<ParameterResource>().FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)) is { } existing)
+        {
+            return builder.CreateResourceBuilder(existing);
+        }
         return builder.AddParameter(name, () =>
         {
             var configured = builder.Configuration[$"Parameters:{name}"];

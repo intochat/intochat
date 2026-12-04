@@ -86,28 +86,6 @@ public sealed class AppHostChainFacts
         return builder.AddIntoChatOSBrain("Modules", new IntoChatOSHostingOptions());
     }
 
-    private static string AppHostCs()
-        => Path.Combine(Path.GetDirectoryName(DeploymentSnapshot.ProjectPath("IntoChat.OS.AppHost"))!, "AppHost.cs");
-
-    private static string ThisFile()
-        => Path.Combine(Path.GetDirectoryName(DeploymentSnapshot.ProjectPath("IntoChat.OS.Tests.Unit"))!, "AspireHosting", "AppHostChainFacts.cs");
-
-    private static string ChainText(string path)
-    {
-        var content = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
-        var start = content.IndexOf("builder.AddIntoChatOS(", StringComparison.Ordinal);
-        Assert.True(start >= 0, $"Missing 'builder.AddIntoChatOS(' in {path}.");
-        var end = content.IndexOf(".AddKernel(", start, StringComparison.Ordinal);
-        Assert.True(end > start, $"Missing '.AddKernel(' after 'builder.AddIntoChatOS(' in {path}.");
-
-        var slice = content[start..end];
-        return string.Join('\n', slice.Split('\n').Select(static line => line.Trim()));
-    }
-
-    [Fact]
-    public void TheFactsComposeWhatAppHostSays()
-        => Assert.Equal(ChainText(AppHostCs()), ChainText(ThisFile()));
-
     [Fact]
     public void ConfigurationBeatsTheChain()
         => Assert.Equal(

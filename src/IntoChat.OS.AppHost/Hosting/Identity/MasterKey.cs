@@ -15,14 +15,15 @@ internal static class MasterKey
     public static IntoChatOSModuleProjection Provision(IDistributedApplicationBuilder builder, string brainName)
     {
         var scopedName = $"{brainName}-{ParameterName}";
-        if (builder.Configuration[$"Parameters:{ParameterName}"] is not null
-            && builder.Configuration[$"Parameters:{scopedName}"] is null)
-        {
-            throw new InvalidOperationException($"Copy the existing master key to Parameters:{scopedName} before upgrading. Existing encrypted data must keep its original key.");
-        }
+        // If an existing local install still has the legacy unscoped master key, reuse it seamlessly
+        // so encrypted local data remains readable without requiring a manual user-secrets copy.
+        var effectiveName = builder.Configuration[$"Parameters:{scopedName}"] is null
+            && builder.Configuration[$"Parameters:{ParameterName}"] is not null
+            ? ParameterName
+            : scopedName;
         var parameter = builder.ExecutionContext.IsRunMode
-            ? builder.AddParameter(scopedName, new GenerateParameterDefault { MinLength = 32 }, secret: true, persist: true)
-            : builder.AddParameter(scopedName, secret: true);
+            ? builder.AddParameter(effectiveName, new GenerateParameterDefault { MinLength = 32 }, secret: true, persist: true)
+            : builder.AddParameter(effectiveName, secret: true);
         return new Projection(parameter);
     }
 
