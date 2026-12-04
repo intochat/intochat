@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart' show RTCVideoViewObjectFit;
+import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'call_api.dart';
 import 'livekit_call_controller.dart';
+import 'media_device_controller.dart';
 
 /// Peer & group video call view backed by LiveKit.
 class VideoCallView extends StatefulWidget {
@@ -20,6 +21,7 @@ class VideoCallView extends StatefulWidget {
     this.initialVideoEnabled = true,
     this.displayName,
     this.onClose,
+    this.onMinimize,
     this.controller,
   });
 
@@ -31,6 +33,7 @@ class VideoCallView extends StatefulWidget {
   final bool initialVideoEnabled;
   final String? displayName;
   final VoidCallback? onClose;
+  final VoidCallback? onMinimize;
 
   /// Optional injected controller (useful for widget tests).
   final LiveKitCallController? controller;
@@ -41,6 +44,7 @@ class VideoCallView extends StatefulWidget {
 
 class _VideoCallViewState extends State<VideoCallView> {
   late final LiveKitCallController _controller;
+  late final MediaDeviceController _devices;
   late final bool _ownsController;
 
   @override
@@ -54,7 +58,10 @@ class _VideoCallViewState extends State<VideoCallView> {
           initialVideoEnabled: widget.initialVideoEnabled,
           displayName: widget.displayName,
         );
+    _devices = MediaDeviceController(room: _controller.room);
     _controller.addListener(_onChanged);
+    _devices.addListener(_onChanged);
+    unawaited(_devices.refreshDevices());
     if (_ownsController) {
       unawaited(
         _controller.connect(
@@ -66,7 +73,78 @@ class _VideoCallViewState extends State<VideoCallView> {
   }
 
   void _onChanged() {
+    _devices.attachRoom(_controller.room);
     if (mounted) setState(() {});
+  }
+
+  Future<void> _copyInviteLink() async {
+    final roomId = _controller.roomId;
+    if (roomId == null || roomId.isEmpty) return;
+    try {
+      final invite = await widget.api.createInvite(
+        roomId: roomId,
+        conversationId: widget.conversationId,
+      );
+      final fullUrl = widget.api.baseUri.resolve(invite.joinPath).toString();
+      await Clipboard.setData(ClipboardData(text: fullUrl));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Invite link copied: $fullUrl')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not create invite link: $e')),
+      );
+    }
+  }
+
+  Future<void> _showDevicePicker() async {
+    await _devices.refreshDevices();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF1A1C20),
+      builder: (ctx) => ListenableBuilder(
+        listenable: _devices,
+        builder: (ctx, _) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Audio & Video Devices',
+                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 12),
+                _DeviceDropdown(
+                  label: 'Microphone',
+                  devices: _devices.audioInputs,
+                  selected: _devices.selectedAudioInput,
+                  onSelected: _devices.selectAudioInput,
+                ),
+                const SizedBox(height: 10),
+                _DeviceDropdown(
+                  label: 'Speaker',
+                  devices: _devices.audioOutputs,
+                  selected: _devices.selectedAudioOutput,
+                  onSelected: _devices.selectAudioOutput,
+                ),
+                const SizedBox(height: 10),
+                _DeviceDropdown(
+                  label: 'Camera',
+                  devices: _devices.videoInputs,
+                  selected: _devices.selectedVideoInput,
+                  onSelected: _devices.selectVideoInput,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _endCall() async {
@@ -81,6 +159,8 @@ class _VideoCallViewState extends State<VideoCallView> {
   @override
   void dispose() {
     _controller.removeListener(_onChanged);
+    _devices.removeListener(_onChanged);
+    _devices.dispose();
     if (_ownsController) {
       _controller.dispose();
     }
@@ -110,6 +190,24 @@ class _VideoCallViewState extends State<VideoCallView> {
               ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Select microphone, speaker, and camera',
+            icon: const Icon(LucideIcons.slidersHorizontal),
+            onPressed: _showDevicePicker,
+          ),
+          IconButton(
+            tooltip: 'Copy invite link for a friend',
+            icon: const Icon(LucideIcons.userPlus),
+            onPressed: _controller.roomId != null ? _copyInviteLink : null,
+          ),
+          if (widget.onMinimize != null)
+            IconButton(
+              tooltip: 'Minimize call',
+              icon: const Icon(LucideIcons.minimize2),
+              onPressed: widget.onMinimize,
+            ),
+        ],
       ),
       body: Column(
         children: [
@@ -312,7 +410,7 @@ class _ParticipantTile extends StatelessWidget {
           if (track != null)
             VideoTrackRenderer(
               track,
-              fit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+              fit: VideoViewFit.cover,
               mirrorMode: mirror
                   ? VideoViewMirrorMode.mirror
                   : VideoViewMirrorMode.off,
@@ -346,6 +444,61 @@ class _ParticipantTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DeviceDropdown extends StatelessWidget {
+  const _DeviceDropdown({
+    required this.label,
+    required this.devices,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final List<MediaDevice> devices;
+  final MediaDevice? selected;
+  final Future<void> Function(MediaDevice device) onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        const SizedBox(height: 4),
+        DropdownButtonFormField<String>(
+          initialValue: selected?.deviceId,
+          dropdownColor: const Color(0xFF262930),
+          style: const TextStyle(color: Colors.white, fontSize: 13),
+          decoration: const InputDecoration(
+            isDense: true,
+            border: OutlineInputBorder(),
+            enabledBorder: OutlineInputBorder(
+              borderSide: BorderSide(color: Colors.white24),
+            ),
+          ),
+          items: devices
+              .map(
+                (d) => DropdownMenuItem<String>(
+                  value: d.deviceId,
+                  child: Text(
+                    d.label.isNotEmpty ? d.label : d.deviceId,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              )
+              .toList(growable: false),
+          onChanged: (id) {
+            if (id == null) return;
+            final match = devices.where((d) => d.deviceId == id).firstOrNull;
+            if (match != null) {
+              unawaited(onSelected(match));
+            }
+          },
+        ),
+      ],
     );
   }
 }

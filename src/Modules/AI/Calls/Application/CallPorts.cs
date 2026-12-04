@@ -4,6 +4,12 @@ namespace IntoChat.OS.Modules.AI.Calls.Application;
 
 public sealed record RoomJoinToken(string ServerUrl, string Token, string RoomName, string ParticipantIdentity);
 
+public sealed record CallInviteTicket(
+    string RoomId,
+    string InviteCode,
+    string JoinPath,
+    DateTimeOffset ExpiresAtUtc);
+
 public sealed record CallRoomStatus(
     string RoomId,
     string ConversationId,
@@ -15,6 +21,7 @@ public interface ICallRoomRepository
 {
     Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct);
     Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct);
+    Task<CallRoom?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct);
     Task SaveAsync(CallRoom room, CancellationToken ct);
 }
 
@@ -76,5 +83,46 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
             HumanCount: room.HumanCount,
             IsActive: room.HumanCount > 0,
             ParticipantNames: room.Participants.Select(static p => p.DisplayName).ToArray());
+    }
+
+    public async Task<CallInviteTicket> CreateInviteAsync(
+        CallId callId,
+        string conversationId,
+        TimeSpan ttl,
+        CancellationToken ct)
+    {
+        var room = await rooms.GetOrCreateAsync(callId, conversationId, ct).ConfigureAwait(false);
+        var code = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        var expiresAt = DateTimeOffset.UtcNow.Add(ttl <= TimeSpan.Zero ? TimeSpan.FromHours(2) : ttl);
+        var invite = room.IssueInvite(code, expiresAt);
+        await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+
+        return new CallInviteTicket(
+            RoomId: room.Id.Value,
+            InviteCode: invite.Code,
+            JoinPath: $"/join/{invite.Code}",
+            ExpiresAtUtc: invite.ExpiresAtUtc);
+    }
+
+    public async Task<RoomJoinToken?> JoinByInviteAsync(
+        string inviteCode,
+        string displayName,
+        CancellationToken ct)
+    {
+        var room = await rooms.FindByInviteCodeAsync(inviteCode, DateTimeOffset.UtcNow, ct).ConfigureAwait(false);
+        if (room is null) { return null; }
+
+        var guestId = ParticipantId.From($"guest-{Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4)).ToLowerInvariant()}");
+        var guest = new Participant(guestId, string.IsNullOrWhiteSpace(displayName) ? "Guest" : displayName.Trim(), ParticipantKind.Human);
+        var wasEmpty = room.HumanCount == 0;
+        room.Join(guest);
+        await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+
+        if (wasEmpty)
+        {
+            await transport.DispatchAgentAsync(room.Id, room.ConversationId, ct).ConfigureAwait(false);
+        }
+
+        return await transport.ConnectAsync(room, guest, ct).ConfigureAwait(false);
     }
 }

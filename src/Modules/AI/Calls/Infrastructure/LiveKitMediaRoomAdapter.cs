@@ -37,6 +37,18 @@ internal sealed class InMemoryCallRoomRepository : ICallRoomRepository
         return Task.FromResult(room);
     }
 
+    public Task<CallRoom?> FindByInviteCodeAsync(string inviteCode, DateTimeOffset nowUtc, CancellationToken ct)
+    {
+        foreach (var room in _rooms.Values)
+        {
+            if (room.IsInviteValid(inviteCode, nowUtc))
+            {
+                return Task.FromResult<CallRoom?>(room);
+            }
+        }
+        return Task.FromResult<CallRoom?>(null);
+    }
+
     public Task SaveAsync(CallRoom room, CancellationToken ct)
     {
         _rooms[room.Id.Value] = room;

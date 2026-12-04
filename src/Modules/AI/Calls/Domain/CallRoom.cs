@@ -54,6 +54,8 @@ public enum CallState
 
 public sealed record Participant(ParticipantId Id, string DisplayName, ParticipantKind Kind);
 
+public sealed record CallInvite(string Code, DateTimeOffset ExpiresAtUtc);
+
 /// <summary>
 /// Aggregate root for a voice/video call room (both 1:1 You + Ino and multi-party You + Friends + Ino).
 /// Pure domain model: zero WebSocket, PCM, LiveKit, or AI provider dependencies.
@@ -61,6 +63,7 @@ public sealed record Participant(ParticipantId Id, string DisplayName, Participa
 public sealed class CallRoom
 {
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
+    private readonly Dictionary<string, CallInvite> _invites = new(StringComparer.Ordinal);
 
     public CallRoom(CallId id, string conversationId, CallMedia media = CallMedia.Audio)
     {
@@ -81,6 +84,26 @@ public sealed class CallRoom
     public bool IsGroupCall => HumanCount >= 2;
 
     public void EnableVideo() => Media = CallMedia.Video;
+
+    public CallInvite IssueInvite(string code, DateTimeOffset expiresAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        var invite = new CallInvite(code.Trim(), expiresAtUtc);
+        _invites[invite.Code] = invite;
+        return invite;
+    }
+
+    public bool IsInviteValid(string code, DateTimeOffset nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(code)) { return false; }
+        if (!_invites.TryGetValue(code.Trim(), out var invite)) { return false; }
+        if (invite.ExpiresAtUtc <= nowUtc)
+        {
+            _invites.Remove(invite.Code);
+            return false;
+        }
+        return true;
+    }
 
     public void Join(Participant participant)
     {

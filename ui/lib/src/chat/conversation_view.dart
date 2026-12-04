@@ -27,7 +27,7 @@ import '../nodes/node_renderer.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
 import '../calls/call_api.dart';
-import '../calls/direct_webrtc_call_view.dart';
+import '../calls/call_overlay_shell.dart';
 import '../widgets/voice/ui_voice_input.dart';
 import '../widgets/voice/voice_mode_view.dart';
 import 'conversation_controller.dart';
@@ -648,17 +648,17 @@ class _ConversationViewState extends State<ConversationView> {
             icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
             hint: inCall ? 'End call' : 'Call $_title',
             onTap: () {
-              if (talk != null) {
-                _conversation.toggleVoiceMode(talk);
-              } else if (widget.callApi != null) {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => DirectWebRtcCallView(
-                      api: widget.callApi!,
-                      callTitle: _title,
-                    ),
-                  ),
+              if (widget.callApi != null) {
+                showLiveKitCallOverlay(
+                  context: context,
+                  api: widget.callApi!,
+                  conversationId: _talkConversation ?? _title,
+                  callTitle: _title,
+                  includeIno: true,
+                  initialVideoEnabled: false,
                 );
+              } else if (talk != null) {
+                _conversation.toggleVoiceMode(talk);
               }
             },
           ),
@@ -668,14 +668,13 @@ class _ConversationViewState extends State<ConversationView> {
             icon: LucideIcons.video,
             hint: 'Video call $_title',
             onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (routeContext) => DirectWebRtcCallView(
-                    api: widget.callApi!,
-                    callTitle: _title,
-                    onClose: () => Navigator.of(routeContext).pop(),
-                  ),
-                ),
+              showLiveKitCallOverlay(
+                context: context,
+                api: widget.callApi!,
+                conversationId: _talkConversation ?? _title,
+                callTitle: _title,
+                includeIno: true,
+                initialVideoEnabled: true,
               );
             },
           ),

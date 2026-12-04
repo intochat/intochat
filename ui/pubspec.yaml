@@ -20,8 +20,8 @@ dependencies:
   record: ^7.1.1
   web_socket_channel: ^3.0.3
   flutter_soloud: ^5.4.0
-  flutter_webrtc: ^0.14.2
-  livekit_client: ^2.4.0
+  flutter_webrtc: ^1.6.3
+  livekit_client: ^2.14.0
   path_provider: ^2.1.6
   web: ^1.1.1
   url_launcher: ^6.3.2
@@ -78,4 +78,5 @@ flutter:
           weight: 800
 
 dependency_overrides:
+  device_info_plus: ^12.3.0
   re_editor: 0.9.0

@@ -44,6 +44,30 @@ final class CallLaunchPlan {
   }
 }
 
+/// Shareable guest invite returned by `POST /ai/calls/{roomId}/invite`.
+final class CallInviteTicket {
+  const CallInviteTicket({
+    required this.roomId,
+    required this.inviteCode,
+    required this.joinPath,
+    required this.expiresAtUtc,
+  });
+
+  final String roomId;
+  final String inviteCode;
+  final String joinPath;
+  final DateTime expiresAtUtc;
+
+  factory CallInviteTicket.fromJson(Map<String, dynamic> json) {
+    return CallInviteTicket(
+      roomId: json['roomId'] as String,
+      inviteCode: json['inviteCode'] as String,
+      joinPath: json['joinPath'] as String,
+      expiresAtUtc: DateTime.parse(json['expiresAtUtc'] as String),
+    );
+  }
+}
+
 /// LiveKit room join credentials returned by `POST /ai/calls/join`.
 final class RoomJoinTicket {
   const RoomJoinTicket({
@@ -219,5 +243,31 @@ final class CallApi {
         'POST /ai/calls/leave failed: ${resp.statusCode} ${resp.body}',
       );
     }
+  }
+
+  Future<CallInviteTicket> createInvite({
+    required String roomId,
+    required String conversationId,
+    int ttlMinutes = 120,
+  }) async {
+    final uri = baseUri.resolve('/ai/calls/${Uri.encodeComponent(roomId)}/invite');
+    final resp = await _client.post(
+      uri,
+      headers: {'Content-Type': 'application/json', ..._headers},
+      body: jsonEncode({
+        'conversationId': conversationId,
+        'ttlMinutes': ttlMinutes,
+      }),
+    );
+
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError(
+        'POST /ai/calls/$roomId/invite failed: ${resp.statusCode} ${resp.body}',
+      );
+    }
+
+    return CallInviteTicket.fromJson(
+      jsonDecode(resp.body) as Map<String, dynamic>,
+    );
   }
 }

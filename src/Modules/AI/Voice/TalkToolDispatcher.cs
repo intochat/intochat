@@ -90,6 +90,17 @@ internal sealed class TalkToolDispatcher(
                 name: "personal_memory_person_brief",
                 description: "Fetch a collaborator brief (organization, shared meetings, and open commitments) from RelateDB and personal memory."),
             AIFunctionFactory.Create(
+                async (string? calendarPath, string? plaudPath) =>
+                {
+                    var resolvedCalendar = ResolveSqliteExportPath(calendarPath, "calendar.sqlite");
+                    var resolvedPlaud = ResolveSqliteExportPath(plaudPath, "plaud.sqlite");
+                    var ingestor = brain.Get<IMemoryIngestor>(new NeuronId(brainId, "ai.memory-ingestor", "default"));
+                    var report = await ingestor.ImportSqliteExports(resolvedCalendar, resolvedPlaud).ConfigureAwait(false);
+                    return JsonSerializer.Serialize(report);
+                },
+                name: "personal_memory_import_exports",
+                description: "Import Calendar and/or Plaud SQLite exports (folder or .sqlite file path, e.g. E:\\intochat\\exports\\calendar and E:\\intochat\\exports\\plaud) into RelateDB, vector memory, standing context, and tasks."),
+            AIFunctionFactory.Create(
                 async (string scriptId, string title, string csharpSource, CancellationToken ct) =>
                 {
                     var authoring = brain.Get<IBehaviorAuthoring>(new NeuronId(brainId, "behavior.authoring", IBehaviorAuthoring.Key(brainId.Value)));
@@ -108,6 +119,14 @@ internal sealed class TalkToolDispatcher(
                 name: "tasks_create",
                 description: "Create a durable task on the owner's task board."),
         ];
+    }
+
+    private static string? ResolveSqliteExportPath(string? pathOrDir, string defaultFileName)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrDir)) { return null; }
+        var trimmed = pathOrDir.Trim();
+        if (trimmed.StartsWith("sqlite:", StringComparison.OrdinalIgnoreCase)) { return trimmed; }
+        return Directory.Exists(trimmed) ? Path.Combine(trimmed, defaultFileName) : trimmed;
     }
 
     internal static async Task<string> ExecuteBrainTurnAsync(
