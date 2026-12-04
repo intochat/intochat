@@ -1,5 +1,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using DigitalBrain.Capabilities.Connections.Connectors;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Host.Configuration;
@@ -113,7 +114,8 @@ public static partial class AIHostingExtensions
 
             if (_openAiApiKey is not null)
             {
-                builder.WithEnvironment("OpenAI__ApiKey", _openAiApiKey);
+                builder.WithEnvironment("OpenAI__ApiKey", _openAiApiKey)
+                    .WithEnvironment(ModuleConfiguration.EnvironmentName(IntegrationSchema.Key("openai", "ApiKey")), _openAiApiKey);
             }
 
             foreach (var ((where, role), modelId) in _roles)

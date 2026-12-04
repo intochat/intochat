@@ -2,7 +2,15 @@ using IntoChat.OS.Modules.AI.Calls.Domain;
 
 namespace IntoChat.OS.Modules.AI.Calls.Application;
 
-public sealed record RoomJoinToken(string ServerUrl, string Token, string RoomName, string ParticipantIdentity);
+public sealed record AgentDispatchResult(bool Dispatched, string? Error = null);
+
+public sealed record RoomJoinToken(
+    string ServerUrl,
+    string Token,
+    string RoomName,
+    string ParticipantIdentity,
+    bool AgentDispatched = false,
+    string? AgentDispatchError = null);
 
 public sealed record CallInviteTicket(
     string RoomId,
@@ -15,7 +23,10 @@ public sealed record CallRoomStatus(
     string ConversationId,
     int HumanCount,
     bool IsActive,
-    IReadOnlyList<string> ParticipantNames);
+    IReadOnlyList<string> ParticipantNames,
+    bool IncludeIno = true,
+    bool AgentDispatched = false,
+    string? AgentDispatchError = null);
 
 public interface ICallRoomRepository
 {
@@ -31,7 +42,7 @@ public interface ICallRoomRepository
 public interface ICallTransport
 {
     Task<RoomJoinToken> ConnectAsync(CallRoom room, Participant participant, CancellationToken ct);
-    Task DispatchAgentAsync(CallId roomId, string conversationId, CancellationToken ct);
+    Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct);
 }
 
 public interface IMediaRoomPort : ICallTransport
@@ -48,19 +59,34 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
         CallId callId,
         string conversationId,
         Participant human,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool? includeIno = null,
+        string? brainId = null)
     {
         var room = await rooms.GetOrCreateAsync(callId, conversationId, ct).ConfigureAwait(false);
-        var wasEmpty = room.HumanCount == 0;
-        room.Join(human);
-        await rooms.SaveAsync(room, ct).ConfigureAwait(false);
-
-        if (wasEmpty)
+        if (includeIno.HasValue)
         {
-            await transport.DispatchAgentAsync(callId, conversationId, ct).ConfigureAwait(false);
+            room.SetIncludeIno(includeIno.Value);
         }
 
-        return await transport.ConnectAsync(room, human, ct).ConfigureAwait(false);
+        var wasEmpty = room.HumanCount == 0;
+        room.Join(human);
+
+        if (room.IncludeIno && (wasEmpty || !room.AgentDispatched))
+        {
+            var resolvedBrain = string.IsNullOrWhiteSpace(brainId) ? human.Id.Value : brainId.Trim();
+            var dispatch = await transport.DispatchAgentAsync(callId, resolvedBrain, conversationId, ct).ConfigureAwait(false);
+            room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
+        }
+
+        await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+
+        var token = await transport.ConnectAsync(room, human, ct).ConfigureAwait(false);
+        return token with
+        {
+            AgentDispatched = room.AgentDispatched,
+            AgentDispatchError = room.AgentDispatchError,
+        };
     }
 
     public async Task LeaveAsync(CallId callId, ParticipantId participantId, CancellationToken ct)
@@ -82,7 +108,10 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
             ConversationId: room.ConversationId,
             HumanCount: room.HumanCount,
             IsActive: room.HumanCount > 0,
-            ParticipantNames: room.Participants.Select(static p => p.DisplayName).ToArray());
+            ParticipantNames: room.Participants.Select(static p => p.DisplayName).ToArray(),
+            IncludeIno: room.IncludeIno,
+            AgentDispatched: room.AgentDispatched,
+            AgentDispatchError: room.AgentDispatchError);
     }
 
     public async Task<CallInviteTicket> CreateInviteAsync(
@@ -92,7 +121,8 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
         CancellationToken ct)
     {
         var room = await rooms.GetOrCreateAsync(callId, conversationId, ct).ConfigureAwait(false);
-        var code = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        var randomHex = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        var code = $"{room.Id.Value}.{randomHex}";
         var expiresAt = DateTimeOffset.UtcNow.Add(ttl <= TimeSpan.Zero ? TimeSpan.FromHours(2) : ttl);
         var invite = room.IssueInvite(code, expiresAt);
         await rooms.SaveAsync(room, ct).ConfigureAwait(false);
@@ -116,13 +146,20 @@ public sealed class JoinCallHandler(ICallRoomRepository rooms, ICallTransport tr
         var guest = new Participant(guestId, string.IsNullOrWhiteSpace(displayName) ? "Guest" : displayName.Trim(), ParticipantKind.Human);
         var wasEmpty = room.HumanCount == 0;
         room.Join(guest);
-        await rooms.SaveAsync(room, ct).ConfigureAwait(false);
 
-        if (wasEmpty)
+        if (room.IncludeIno && (wasEmpty || !room.AgentDispatched))
         {
-            await transport.DispatchAgentAsync(room.Id, room.ConversationId, ct).ConfigureAwait(false);
+            var dispatch = await transport.DispatchAgentAsync(room.Id, guestId.Value, room.ConversationId, ct).ConfigureAwait(false);
+            room.MarkAgentDispatched(dispatch.Dispatched, dispatch.Error);
         }
 
-        return await transport.ConnectAsync(room, guest, ct).ConfigureAwait(false);
+        await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+
+        var token = await transport.ConnectAsync(room, guest, ct).ConfigureAwait(false);
+        return token with
+        {
+            AgentDispatched = room.AgentDispatched,
+            AgentDispatchError = room.AgentDispatchError,
+        };
     }
 }

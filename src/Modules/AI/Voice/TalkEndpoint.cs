@@ -8,6 +8,7 @@ using DigitalBrain.Neurons;
 using IntoChat.OS.Host.Brains;
 using IntoChat.OS.Host.Http;
 using IntoChat.OS.Host.Primitives;
+using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
@@ -114,17 +115,7 @@ internal static class TalkEndpoint
 
         var curatedTools = talk.RecordsItself ? null : TalkToolDispatcher.CreateCuratedVoiceTools(brain, caller.Brain);
 
-        var sessionOptions = new RealtimeSessionOptions
-        {
-            Model = talk.Model?.Value,
-            Voice = voicePersona,
-            InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
-            OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
-            VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
-            Instructions = instructions,
-            Tools = curatedTools is null ? null : [.. curatedTools],
-            ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,
-        };
+        var sessionOptions = BuildSessionOptions(talk, voicePersona, instructions, curatedTools);
 
         using var transport = new TalkWebSocketTransport(await http.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false));
         using var sessionLimitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -149,6 +140,26 @@ internal static class TalkEndpoint
             await bridge.RunAsync(sessionLimitCts.Token).ConfigureAwait(false);
         }
     }
+
+    internal static RealtimeSessionOptions BuildSessionOptions(
+        TalkVoice talk,
+        string? voicePersona,
+        string? instructions,
+        IReadOnlyList<AITool>? curatedTools)
+        => new()
+        {
+            Model = talk.Model?.Value,
+            Voice = voicePersona,
+            InputAudioFormat = new RealtimeAudioFormat("audio/pcm", talk.InputRate),
+            OutputAudioFormat = new RealtimeAudioFormat("audio/pcm", ClientOutputRate),
+            VoiceActivityDetection = new VoiceActivityDetectionOptions { Enabled = true, AllowInterruption = true },
+            TranscriptionOptions = talk.RecordsItself
+                ? null
+                : new TranscriptionOptions { ModelId = KnownModels.Gpt4oTranscribe.Id.Value },
+            Instructions = instructions,
+            Tools = curatedTools is null ? null : [.. curatedTools],
+            ToolMode = talk.RecordsItself ? null : ChatToolMode.Auto,
+        };
 
     internal static AITool CreateBrainTurnTool() => TalkToolDispatcher.CreateBrainTurnTool();
 

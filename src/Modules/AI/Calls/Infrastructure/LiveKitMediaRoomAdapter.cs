@@ -16,8 +16,10 @@ public sealed class LiveKitOptions
 
     // Defaults match `livekit/livekit-server --dev` in Aspire AppHost.
     public string ServerUrl { get; set; } = "ws://localhost:7880";
+    public string? InternalUrl { get; set; }
     public string ApiKey { get; set; } = "devkey";
     public string ApiSecret { get; set; } = "secret";
+    public string WorkerKey { get; set; } = "dev-call-worker-key";
     public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
 }
 
@@ -95,16 +97,22 @@ internal sealed class LiveKitMediaRoomAdapter(
             ParticipantIdentity: participant.Id.Value));
     }
 
-    public async Task DispatchAgentAsync(CallId roomId, string conversationId, CancellationToken ct)
+    public async Task<AgentDispatchResult> DispatchAgentAsync(CallId roomId, string brainId, string conversationId, CancellationToken ct)
     {
         var options = ReadOptions();
-        var httpBase = options.ServerUrl
+        var dispatchBase = string.IsNullOrWhiteSpace(options.InternalUrl) ? options.ServerUrl : options.InternalUrl;
+        var httpBase = dispatchBase
             .Replace("wss://", "https://", StringComparison.OrdinalIgnoreCase)
             .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase)
             .TrimEnd('/');
 
         var now = clock.GetUtcNow();
-        var adminJwt = CreateLiveKitAdminJwt(options.ApiKey, options.ApiSecret, now.ToUnixTimeSeconds(), now.AddMinutes(5).ToUnixTimeSeconds());
+        var adminJwt = CreateLiveKitAdminJwt(
+            options.ApiKey,
+            options.ApiSecret,
+            roomName: roomId.Value,
+            nbf: now.AddSeconds(-5).ToUnixTimeSeconds(),
+            exp: now.AddMinutes(5).ToUnixTimeSeconds());
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{httpBase}/twirp/livekit.AgentDispatchService/CreateDispatch")
         {
@@ -113,7 +121,13 @@ internal sealed class LiveKitMediaRoomAdapter(
                 {
                     agent_name = "ino-voice",
                     room = roomId.Value,
-                    metadata = JsonSerializer.Serialize(new { conversationId }),
+                    metadata = JsonSerializer.Serialize(new
+                    {
+                        brainId,
+                        conversationId,
+                        roomId = roomId.Value,
+                        includeIno = true,
+                    }),
                 }),
                 Encoding.UTF8,
                 "application/json"),
@@ -126,17 +140,22 @@ internal sealed class LiveKitMediaRoomAdapter(
             using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
+                var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                var error = $"LiveKit agent dispatch returned {(int)response.StatusCode}: {body}".Trim();
                 logger.LogWarning("LiveKit agent dispatch returned {StatusCode} for room {RoomId}.", (int)response.StatusCode, roomId.Value);
+                return new AgentDispatchResult(Dispatched: false, Error: error);
             }
+
+            return new AgentDispatchResult(Dispatched: true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Non-fatal in dev if LiveKit container or agent worker isn't started yet.
-            logger.LogWarning(ex, "LiveKit agent dispatch skipped for room {RoomId}.", roomId.Value);
+            logger.LogWarning(ex, "LiveKit agent dispatch failed for room {RoomId}.", roomId.Value);
+            return new AgentDispatchResult(Dispatched: false, Error: ex.Message);
         }
     }
 
-    internal static string CreateLiveKitAdminJwt(string apiKey, string apiSecret, long nbf, long exp)
+    internal static string CreateLiveKitAdminJwt(string apiKey, string apiSecret, string roomName, long nbf, long exp)
     {
         var headerJson = """{"alg":"HS256","typ":"JWT"}""";
         var payloadJson = JsonSerializer.Serialize(new
@@ -144,7 +163,7 @@ internal sealed class LiveKitMediaRoomAdapter(
             iss = apiKey,
             nbf,
             exp,
-            video = new { roomAdmin = true, roomCreate = true },
+            video = new { roomAdmin = true, roomCreate = true, room = roomName },
         });
         var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson))}";
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(apiSecret));

@@ -1,38 +1,53 @@
 using DigitalBrain;
 using IntoChat.OS.Modules.AI.Agents;
-using IntoChat.OS.Modules.AI.Calls.Domain;
-using IntoChat.OS.Modules.AI.Conversations;
+using IntoChat.OS.Modules.AI.Calls;
+using IntoChat.OS.Modules.Flutter.Conversations;
 
 // Behavior script for 1:1 and group cloud calls (Me + Friends + Ino).
-// 1. Logs every spoken utterance into the backing IConversation so voice turns appear in chat.
+// 1. Logs every spoken utterance into the backing IConversation via RecordCallUtterance
+//    (writing EntryIds.Heard("call-...") so it never double-triggers ino-router or watchdog).
 // 2. Decides when Ino speaks on top of neurons:
-//    - 1:1 call (HumanCount <= 1): Ino responds to every utterance.
-//    - Group call (HumanCount >= 2): Ino stays silent on friend banter unless addressed
-//      by wake-word ("hey ino", "ino,", "ino ", "@ino") or PushToAsk.
+//    - If HandledByRealtime is true, returns early (already spoken by OpenAI Realtime).
+//    - Queries durable ICallRoom.ShouldInoRespond (1:1 always responds; group requires wake-word or PushToAsk).
+//    - Runs ExecuteTurnAsync and publishes CallReplySpoken.
 await foreach (var ev in Brain.On<CallTranscriptSpoken>(ct: ct))
 {
     var spoken = ev.Signal;
     var text = spoken.Transcript?.Trim() ?? string.Empty;
     if (string.IsNullOrWhiteSpace(text)) { continue; }
 
-    var speakerLine = $"[Voice · {spoken.SpeakerName}]: {text}";
-    await Brain.Get<IConversation>(spoken.ConversationKey).PostUserMessage(
-        speakerLine,
-        clientMessageId: $"call-{spoken.RoomId}-{ev.Sequence}",
-        ct: ct);
+    var turnId = string.IsNullOrWhiteSpace(spoken.TurnId)
+        ? $"{spoken.RoomId}-{ev.Sequence}"
+        : spoken.TurnId.Trim();
 
-    var room = new CallRoom(CallId.From(spoken.RoomId), spoken.ConversationKey);
-    for (var i = 0; i < spoken.HumanCount; i++)
+    var conversation = Brain.Get<IConversation>(spoken.ConversationKey);
+    await conversation.RecordCallUtterance(spoken.SpeakerName, text, turnId, ct);
+
+    if (spoken.HandledByRealtime)
     {
-        room.Join(new Participant(ParticipantId.From($"human-{i}"), $"Human {i}", ParticipantKind.Human));
+        continue;
     }
 
-    if (!room.ShouldInoRespond(text, spoken.PushToAsk))
+    var shouldRespond = await Brain.Get<ICallRoom>(ICallRoom.IdOf(spoken.RoomId)).ShouldInoRespond(
+        text,
+        spoken.PushToAsk,
+        fallbackHumanCount: spoken.HumanCount,
+        ct: ct);
+    if (!shouldRespond)
     {
         continue;
     }
 
     var prompt = $"[Call {spoken.RoomId} | {spoken.SpeakerName}]: {text}";
-    await Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
-        new AgentTurnRequest("ino", spoken.ConversationKey, prompt, $"call/{spoken.RoomId}/{ev.Sequence}"), ct);
+    var outcome = await Brain.Get<IAgentTurnEngine>().ExecuteTurnAsync(
+        new AgentTurnRequest("ino", spoken.ConversationKey, prompt, $"call/{spoken.RoomId}/{turnId}"),
+        ct);
+
+    if (outcome.Succeeded)
+    {
+        var view = await conversation.Read();
+        var replyText = view.Entries.OfType<Said>()
+            .LastOrDefault(static e => !e.Deleted && e.By is Participant.Assistant)?.Text ?? string.Empty;
+        await Brain.Publish(new CallReplySpoken(spoken.RoomId, spoken.ConversationKey, replyText, turnId), ct);
+    }
 }

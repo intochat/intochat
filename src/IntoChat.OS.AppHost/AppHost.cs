@@ -10,7 +10,9 @@ var os = builder.AddIntoChatOS("os", AIProfile.Cloud)
     .WithVectorDb()
     .WithLiveKit();
 
-builder.AddDotnetProject("kernel", "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
+var kernel = builder.AddDotnetProject("kernel", "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
     .WithReference(os);
+
+builder.WithLiveKitWorker(kernel);
 
 builder.Build().Run();

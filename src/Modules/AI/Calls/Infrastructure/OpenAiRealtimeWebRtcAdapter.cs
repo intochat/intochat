@@ -33,6 +33,7 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
     public async Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct)
     {
         var apiKey = await credentials.BrainKey(brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
+            ?? await TryMaterializeOpenAiKeyAsync(ct).ConfigureAwait(false)
             ?? configuration["OpenAI:ApiKey"]
             ?? configuration["OPENAI_API_KEY"]
             ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
@@ -118,5 +119,20 @@ internal sealed class OpenAiRealtimeWebRtcAdapter(
             Model: model,
             Voice: chosenVoice,
             RealtimeUrl: $"{baseUrl}/v1/realtime/calls");
+    }
+
+    private async Task<string?> TryMaterializeOpenAiKeyAsync(CancellationToken ct)
+    {
+        try
+        {
+            var material = await credentials.MaterializeAsync(AiIntegrations.IdOf(AiProvider.OpenAI), ct).ConfigureAwait(false);
+            return material.Values.TryGetValue(AiIntegrations.ApiKeyField, out var key) && !string.IsNullOrWhiteSpace(key)
+                ? key
+                : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 }

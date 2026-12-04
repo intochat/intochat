@@ -17,7 +17,8 @@ internal sealed class StartCallHandler(
     IRealtimeWebRtcTokenPort webRtc,
     IVoiceClients voiceClients,
     TalkTicketStore tickets,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    ICallRoomRepository? rooms = null)
 {
     public async Task<VoiceReadiness> GetReadinessAsync(string brainId, CancellationToken ct)
     {
@@ -68,6 +69,13 @@ internal sealed class StartCallHandler(
         if (preference == VoiceModePreference.PeerRoom || !includeIno || videoEnabled)
         {
             var resolvedRoom = string.IsNullOrWhiteSpace(roomId) ? $"call-{conversationId}" : roomId.Trim();
+            if (rooms is not null)
+            {
+                var room = await rooms.GetOrCreateAsync(CallId.From(resolvedRoom), conversationId, ct).ConfigureAwait(false);
+                room.SetIncludeIno(includeIno);
+                if (videoEnabled) { room.EnableVideo(); }
+                await rooms.SaveAsync(room, ct).ConfigureAwait(false);
+            }
             return CallLaunchPlan.ForPeerRoom(resolvedRoom, includeIno, videoEnabled);
         }
 

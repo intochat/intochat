@@ -5,15 +5,18 @@ using DigitalBrain.Access;
 using DigitalBrain.Components;
 using DigitalBrain.Testing;
 using IntoChat.OS.Apps.Ino;
+using IntoChat.OS.Modules.AI.Calls;
 using IntoChat.OS.Modules.AI.Calls.Application;
 using IntoChat.OS.Modules.AI.Calls.Domain;
 using IntoChat.OS.Modules.AI.Calls.Infrastructure;
+using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Modules.Apps.Scripts;
 using IntoChat.OS.Modules.Flutter.Conversations;
 using IntoChat.OS.Modules.Identity.Contracts;
 using IntoChat.OS.Tests.Integration.Journeys;
 using IntoChat.OS.Tests.Support.Fakes;
 using IntoChat.OS.Tests.Support.Fakes.AI;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -92,6 +95,7 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         Assert.Equal("wss://intochat-prod.livekit.cloud", aliceTicket.ServerUrl);
         Assert.Equal(callId.Value, aliceTicket.RoomName);
         Assert.Equal(callId.Value, bobTicket.RoomName);
+        Assert.True(aliceTicket.AgentDispatched);
         Assert.Equal(3, aliceTicket.Token.Split('.').Length);
         Assert.Equal(3, bobTicket.Token.Split('.').Length);
 
@@ -100,14 +104,20 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
         Assert.True(activeStatus!.IsActive);
         Assert.Equal(2, activeStatus.HumanCount);
 
-        // 3. Friend-to-friend banter in the cloud call -> mounted Ino scripts must keep Ino silent.
-        await alice.Get<IConversation>(conversationId).Say("Hey Bob, can you see my camera? Thinking Lisbon on Friday.");
-        await bob.Get<IConversation>(conversationId).Say("Yeah video is crystal clear, Friday works great for me.");
+        // 3. Publish real CallTranscriptSpoken signals via ICallRoom on Alice's brain:
+        //    - 2-human banter = 0 turns
+        //    - wake-word / PushToAsk = 1 turn
+        //    - 1:1 = 1 turn
+        var signalEmitter = alice.Get<ICallRoom>(new NeuronId(alice.Brain, ICallRoom.Type, callId.Value));
+        await signalEmitter.PublishTranscriptAsync(
+            new CallTranscriptSpoken(callId.Value, conversationId.Key, "Alice", "Hey Bob, can you see my camera? Thinking Lisbon on Friday.", HumanCount: 2, PushToAsk: false, TurnId: "t-banter"),
+            Ct);
         await os.Idle();
         Assert.Equal(0, recording.CallCount);
 
-        // 4. Bob addresses Ino -> mounted Ino script triggers an Ino turn visible to both friends.
-        await bob.Get<IConversation>(conversationId).Say("@Ino summarize our weekend trip plan.");
+        await signalEmitter.PublishTranscriptAsync(
+            new CallTranscriptSpoken(callId.Value, conversationId.Key, "Bob", "Hey Ino, summarize our weekend trip plan.", HumanCount: 2, PushToAsk: false, TurnId: "t-wake"),
+            Ct);
 
         await WaitUntilAsync(
             async () => recording.CallCount >= 1
@@ -117,12 +127,31 @@ public sealed class CloudCallWithFriendsAndInoScriptFacts
             Ct);
 
         Assert.Equal(1, recording.CallCount);
-        var bobView = await bob.Get<IConversation>(conversationId).Read();
-        Assert.Contains(
-            bobView.Entries.OfType<Said>(),
-            m => m.Text.Contains("Lisbon", StringComparison.OrdinalIgnoreCase));
 
-        // 5. Both participants leave -> room transitions to inactive.
+        await signalEmitter.PublishTranscriptAsync(
+            new CallTranscriptSpoken("room-1on1", conversationId.Key, "Alice", "What time is our flight?", HumanCount: 1, PushToAsk: false, TurnId: "t-1on1"),
+            Ct);
+
+        await WaitUntilAsync(
+            () => Task.FromResult(recording.CallCount >= 2),
+            os.Idle,
+            Ct);
+
+        Assert.Equal(2, recording.CallCount);
+
+        // 4. Verify /ai/calls/worker/* X-Call-Worker-Key constant-time auth (401 on missing/wrong, 200 on valid).
+        var workerAuthConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["LiveKit:WorkerKey"] = "integration-worker-key" })
+            .Build();
+        Assert.False(CallsEndpoints.IsValidWorkerKey(new DefaultHttpContext(), workerAuthConfig));
+        var wrongKeyCtx = new DefaultHttpContext();
+        wrongKeyCtx.Request.Headers["X-Call-Worker-Key"] = "wrong-key";
+        Assert.False(CallsEndpoints.IsValidWorkerKey(wrongKeyCtx, workerAuthConfig));
+        var validKeyCtx = new DefaultHttpContext();
+        validKeyCtx.Request.Headers["X-Call-Worker-Key"] = "integration-worker-key";
+        Assert.True(CallsEndpoints.IsValidWorkerKey(validKeyCtx, workerAuthConfig));
+
+        // 6. Both participants leave -> room transitions to inactive.
         await joinHandler.LeaveAsync(callId, ParticipantId.From(alice.Account), Ct);
         await joinHandler.LeaveAsync(callId, ParticipantId.From(bob.Account), Ct);
         var endedStatus = await joinHandler.GetRoomStatusAsync(callId, Ct);

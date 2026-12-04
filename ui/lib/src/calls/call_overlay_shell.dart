@@ -167,8 +167,11 @@ void showLiveKitCallOverlay({
     );
 
   late final OverlayEntry entry;
+  var closing = false;
 
   Future<void> closeCall() async {
+    if (closing) return;
+    closing = true;
     await callController.disconnect();
     presentation.hide();
     if (entry.mounted) {

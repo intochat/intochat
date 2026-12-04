@@ -219,6 +219,35 @@ internal sealed class ConversationNeuron(
         await Publish(voiced.ReplySignal);
     }
 
+    public async Task RecordCallUtterance(string speakerName, string text, string callTurnId, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(callTurnId);
+        RequireSameBrain();
+
+        var entryId = EntryIds.Heard($"call-{callTurnId.Trim()}");
+        if (State.Log.Any(item => item.Entry.Id == entryId)) { return; }
+
+        var label = string.IsNullOrWhiteSpace(speakerName) ? "Participant" : speakerName.Trim();
+        var masked = await Sup.Mask($"[Voice · {label}]: {text.Trim()}");
+        var human = new Participant.Human(CallerAccount());
+        var said = new Said(entryId, human, Clock.GetUtcNow(), masked);
+
+        await _writeGate.WaitAsync(ct);
+        try
+        {
+            if (State.Log.Any(item => item.Entry.Id == entryId)) { return; }
+            var next = State with
+            {
+                PostureLocked = true,
+                Participants = ConversationSupport.WithParticipants(State.Participants, human),
+                Log = ConversationLog.Append(State.Log, State.Revision + 1, said),
+            };
+            await CommitAsync(next, announce: true, activityText: masked);
+        }
+        finally { _writeGate.Release(); }
+    }
+
     public async Task Stop()
     {
         RequireSameBrain();

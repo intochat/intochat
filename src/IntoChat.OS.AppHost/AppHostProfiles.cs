@@ -46,7 +46,45 @@ internal static class AppHostProfiles
     {
         var livekit = os.ApplicationBuilder.AddLiveKit();
         os.RequireHealthyBeforeStart(livekit.Resource);
+        os.AddProjection(new LiveKitHostingProjection(livekit));
         return os;
+    }
+
+    public static IResourceBuilder<ContainerResource> WithLiveKitWorker(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<IResourceWithEndpoints> kernel)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(kernel);
+
+        var livekitResource = builder.Resources
+            .OfType<ContainerResource>()
+            .FirstOrDefault(r => string.Equals(r.Name, "livekit", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("LiveKit must be registered via WithLiveKit() before calling WithLiveKitWorker().");
+        var livekit = builder.CreateResourceBuilder(livekitResource);
+        var openAiApiKey = builder.AddOptionalParameter("openai-api-key", secret: true);
+        var workerContext = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", "Modules", "AI", "Calls", "Worker"));
+
+        return builder.AddDockerfile("ino-voice", workerContext)
+            .WithEnvironment("LIVEKIT_URL", ReferenceExpression.Create($"ws://{livekit.GetEndpoint("ws").Property(EndpointProperty.HostAndPort)}"))
+            .WithEnvironment("LIVEKIT_API_KEY", "devkey")
+            .WithEnvironment("LIVEKIT_API_SECRET", "secret")
+            .WithEnvironment("INTOCHAT_KERNEL_URL", kernel.GetEndpoint("http"))
+            .WithEnvironment("INTOCHAT_CALL_WORKER_KEY", "dev-call-worker-key")
+            .WithEnvironment("OPENAI_API_KEY", openAiApiKey)
+            .WaitFor(livekit)
+            .WaitFor(kernel);
+    }
+
+    private sealed class LiveKitHostingProjection(IResourceBuilder<ContainerResource> livekit) : IntoChatOSModuleProjection
+    {
+        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+            => builder
+                .WithEnvironment("LiveKit__ServerUrl", "ws://localhost:7880")
+                .WithEnvironment("LiveKit__InternalUrl", livekit.GetEndpoint("ws"))
+                .WithEnvironment("LiveKit__ApiKey", "devkey")
+                .WithEnvironment("LiveKit__ApiSecret", "secret")
+                .WithEnvironment("LiveKit__WorkerKey", "dev-call-worker-key");
     }
 
     public static IResourceBuilder<ContainerResource> AddQdrant(this IDistributedApplicationBuilder builder) =>

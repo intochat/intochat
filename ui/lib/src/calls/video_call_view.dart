@@ -18,6 +18,7 @@ const _textStrong = Color(0xFFFBFAF7);
 const _textMuted = Color(0xFF9C9182);
 const _accentBlue = Color(0xFF4B7DFF);
 const _liveGreen = Color(0xFF12A150);
+const _warningAmber = Color(0xFFF5A524);
 const _dangerRed = Color(0xFFE0402F);
 
 /// Redesigned IntoChat Studio voice & video huddle view backed by LiveKit.
@@ -164,6 +165,11 @@ class _VideoCallViewState extends State<VideoCallView> {
     final remotes = _controller.remoteParticipants;
     final local = _controller.localParticipant;
     final statusError = _inviteError ?? _controller.error ?? _devices.lastError;
+    final warningText = _controller.agentDispatchError ?? _controller.inoError;
+    final showInoBadge =
+        _controller.isInoConnected || _controller.inoState != null;
+    final captions = _controller.captions;
+    final activeTools = _controller.activeTools;
 
     return Material(
       color: _bgCanvas,
@@ -178,6 +184,24 @@ class _VideoCallViewState extends State<VideoCallView> {
                     minHeight: 2,
                     color: _accentBlue,
                     backgroundColor: _surfaceCard,
+                  ),
+                if (showInoBadge ||
+                    !_controller.canPlaybackAudio ||
+                    warningText != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (showInoBadge) _buildInoStateBadge(),
+                        if (!_controller.canPlaybackAudio)
+                          _buildAudioUnlockButton(),
+                        if (warningText != null) _buildWarningPill(warningText),
+                      ],
+                    ),
                   ),
                 if (statusError != null)
                   Container(
@@ -203,10 +227,12 @@ class _VideoCallViewState extends State<VideoCallView> {
                   ),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                     child: _buildStage(local, remotes),
                   ),
                 ),
+                if (activeTools.isNotEmpty) _buildToolChipsBar(activeTools),
+                if (captions.isNotEmpty) _buildCaptionBar(captions),
                 _buildControlDock(),
               ],
             ),
@@ -345,7 +371,7 @@ class _VideoCallViewState extends State<VideoCallView> {
   Widget _buildTopBar() {
     final count = _controller.allParticipants.length;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
       child: Row(
         children: [
           Container(
@@ -356,44 +382,52 @@ class _VideoCallViewState extends State<VideoCallView> {
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 10),
-          Text(
-            widget.callTitle,
-            style: const TextStyle(
-              color: _textStrong,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.2,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: _surfacePill,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: _borderHairline),
-            ),
+          const SizedBox(width: 8),
+          Flexible(
             child: Text(
-              _controller.isConnected
-                  ? '${_formatDuration(_elapsed)} · $count in call'
-                  : 'Connecting…',
+              widget.callTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: _textMuted,
-                fontSize: 12,
-                fontFeatures: [FontFeature.tabularFigures()],
+                color: _textStrong,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
               ),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: _surfacePill,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: _borderHairline),
+              ),
+              child: Text(
+                _controller.isConnected
+                    ? '${_formatDuration(_elapsed)} · $count in call'
+                    : 'Connecting…',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: _textMuted,
+                  fontSize: 12,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           _TopActionPill(
             icon: _copiedInvite ? LucideIcons.check : LucideIcons.userPlus,
-            label: _copiedInvite ? 'Link Copied' : 'Invite',
+            label: _copiedInvite ? 'Copied' : 'Invite',
             accent: _copiedInvite ? _liveGreen : null,
             onTap: _controller.roomId != null ? _copyInviteLink : null,
           ),
           if (widget.onMinimize != null) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             _TopActionPill(
               icon: LucideIcons.minimize2,
               label: 'Minimize',
@@ -401,6 +435,186 @@ class _VideoCallViewState extends State<VideoCallView> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildInoStateBadge() {
+    final rawState = _controller.inoState ?? 'listening';
+    final (label, color, icon) = switch (rawState) {
+      'thinking' => ('Ino · Thinking', _warningAmber, LucideIcons.sparkles),
+      'speaking' => ('Ino · Speaking', _accentBlue, LucideIcons.audioLines),
+      _ => ('Ino · Listening', _liveGreen, LucideIcons.ear),
+    };
+    return Container(
+      key: const ValueKey('ino-state-badge'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: _textStrong,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAudioUnlockButton() {
+    return OutlinedButton.icon(
+      key: const ValueKey('audio-unlock-cta'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _textStrong,
+        backgroundColor: _accentBlue.withValues(alpha: 0.18),
+        side: BorderSide(color: _accentBlue.withValues(alpha: 0.6)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      ),
+      onPressed: () => unawaited(_controller.enableAudioPlayback()),
+      icon: const Icon(LucideIcons.volume2, size: 14, color: _accentBlue),
+      label: const Text(
+        'Enable Audio',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
+  Widget _buildWarningPill(String message) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Container(
+        key: const ValueKey('ino-warning-pill'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: _warningAmber.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: _warningAmber.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(LucideIcons.triangleAlert, size: 13, color: _warningAmber),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                message,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _textStrong, fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolChipsBar(List<CallToolActivity> tools) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Wrap(
+        key: const ValueKey('ino-tool-chips'),
+        spacing: 8,
+        runSpacing: 6,
+        alignment: WrapAlignment.center,
+        children: [
+          for (final tool in tools) _buildToolChip(tool),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolChip(CallToolActivity tool) {
+    final (color, icon) = switch (tool.status) {
+      'done' => (_liveGreen, LucideIcons.check),
+      'failed' => (_dangerRed, LucideIcons.circleAlert),
+      _ => (_accentBlue, LucideIcons.loaderCircle),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: _surfaceCard,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Text(
+              tool.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: _textStrong,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCaptionBar(List<CallCaptionEntry> captions) {
+    final latest = captions.last;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Container(
+          key: const ValueKey('live-caption-bar'),
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: _surfaceCard.withValues(alpha: 0.94),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _borderHairline),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${latest.speaker}: ',
+                style: const TextStyle(
+                  color: _accentBlue,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  latest.text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: latest.isFinal ? _textStrong : _textMuted,
+                    fontSize: 12,
+                    fontStyle: latest.isFinal ? FontStyle.normal : FontStyle.italic,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -468,8 +682,10 @@ class _VideoCallViewState extends State<VideoCallView> {
   }
 
   Widget _buildControlDock() {
+    final showAskIno =
+        widget.includeIno || _controller.includeIno || _controller.isInoConnected;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -481,6 +697,7 @@ class _VideoCallViewState extends State<VideoCallView> {
           child: Wrap(
             spacing: 10,
             runSpacing: 8,
+            alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _SplitDeviceControl(
@@ -508,7 +725,45 @@ class _VideoCallViewState extends State<VideoCallView> {
                 onOpenMenu: () => _toggleDeviceMenu(_DeviceMenuKind.camera),
                 menuTooltip: 'Switch Camera',
               ),
-              const SizedBox(width: 4),
+              if (showAskIno)
+                OutlinedButton.icon(
+                  key: const ValueKey('ask-ino-button'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _textStrong,
+                    backgroundColor: _controller.pushToAskActive
+                        ? _accentBlue.withValues(alpha: 0.25)
+                        : _surfacePill,
+                    side: BorderSide(
+                      color: _controller.pushToAskActive
+                          ? _accentBlue
+                          : _borderHairline,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: () => unawaited(
+                    _controller.sendPushToAsk(
+                      active: !_controller.pushToAskActive,
+                    ),
+                  ),
+                  icon: const Icon(
+                    LucideIcons.sparkles,
+                    size: 15,
+                    color: _accentBlue,
+                  ),
+                  label: Text(
+                    _controller.pushToAskActive ? 'Asking Ino' : 'Ask Ino',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: _dangerRed,
@@ -783,10 +1038,12 @@ class _ParticipantCard extends StatelessWidget {
                     const Icon(LucideIcons.micOff, color: _dangerRed, size: 12),
                     const SizedBox(width: 6),
                   ],
-                  Text(
-                    label,
-                    style: const TextStyle(color: _textStrong, fontSize: 12, fontWeight: FontWeight.w500),
-                    overflow: TextOverflow.ellipsis,
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: const TextStyle(color: _textStrong, fontSize: 12, fontWeight: FontWeight.w500),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),

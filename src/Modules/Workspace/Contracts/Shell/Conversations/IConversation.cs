@@ -138,4 +138,8 @@ public interface IConversation
     [Interleaves] Task Post(string text, string id, Visibility visibility = Visibility.Everyone, string? runId = null);
 
     [Interleaves] Task Voiced(string heard, string reply, ModelId model, string id);
+
+    [Interleaves]
+    Task RecordCallUtterance(string speakerName, string text, string callTurnId, CancellationToken ct = default)
+        => Task.CompletedTask;
 }

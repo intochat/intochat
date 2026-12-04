@@ -113,6 +113,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
     required String roomId,
     required String conversationId,
     String? displayName,
+    bool? includeIno,
   }) async {
     final response = await _request(
       'POST',
@@ -122,6 +123,7 @@ extension IntoChatOSUiClientVoice on IntoChatOSUiClient {
         'conversationId': conversationId,
         if (displayName != null && displayName.isNotEmpty)
           'displayName': displayName,
+        'includeIno': ?includeIno,
       },
       timeout: const Duration(seconds: 20),
     );

@@ -160,6 +160,8 @@ class _ConversationViewState extends State<ConversationView> {
   late final ConversationController _conversation;
   final List<AttachmentNode> _stagedAttachments = <AttachmentNode>[];
   bool _uploadingAttachment = false;
+  bool _startingCall = false;
+  String? _callPlanError;
 
   @override
   void initState() {
@@ -628,6 +630,108 @@ class _ConversationViewState extends State<ConversationView> {
         : null;
   }
 
+  String? get _canonicalConversationId {
+    final talk = widget.talkConversation?.trim();
+    if (talk != null && talk.isNotEmpty) return talk;
+    return _stripConversationsPrefix(widget.conversationKey);
+  }
+
+  static String? _stripConversationsPrefix(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    const prefix = 'conversations/';
+    final stripped = trimmed.startsWith(prefix)
+        ? trimmed.substring(prefix.length).trim()
+        : trimmed;
+    return stripped.isEmpty ? null : stripped;
+  }
+
+  bool get _includeInoInCall =>
+      parseAvatarKind(widget.avatarKind) == WireAvatarKind.agent;
+
+  void _showCallError(String message) {
+    if (!mounted) return;
+    setState(() => _callPlanError = message);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _startCall({required bool videoEnabled}) async {
+    if (_startingCall) return;
+    final inCall = _conversation.voiceSession != null;
+    if (!videoEnabled && inCall) {
+      _conversation.closeVoiceMode();
+      return;
+    }
+
+    final api = widget.callApi;
+    final canonicalId = _canonicalConversationId;
+    if (api == null) {
+      final talk = _talkConversation;
+      if (!videoEnabled && talk != null) {
+        _conversation.toggleVoiceMode(talk);
+      }
+      return;
+    }
+
+    if (canonicalId == null) {
+      _showCallError('Unable to start call: conversation ID is missing.');
+      return;
+    }
+
+    setState(() {
+      _startingCall = true;
+      _callPlanError = null;
+    });
+
+    try {
+      final plan = await api.startCall(
+        conversationId: canonicalId,
+        mode: 'auto',
+        includeIno: _includeInoInCall,
+        videoEnabled: videoEnabled,
+      );
+      if (!mounted) return;
+
+      switch (plan.kind) {
+        case 'websocket_talk':
+          _conversation.toggleVoiceMode(canonicalId);
+        case 'peer_room':
+          showLiveKitCallOverlay(
+            context: context,
+            api: api,
+            conversationId: canonicalId,
+            callTitle: _title,
+            roomId: plan.roomId,
+            includeIno: plan.includeIno,
+            initialVideoEnabled: plan.videoEnabled,
+          );
+        case 'unavailable':
+          _showCallError(
+            plan.unavailableReason?.trim().isNotEmpty == true
+                ? plan.unavailableReason!.trim()
+                : 'Calling is currently unavailable.',
+          );
+        default:
+          _showCallError(
+            plan.unavailableReason?.trim().isNotEmpty == true
+                ? plan.unavailableReason!.trim()
+                : 'Unsupported call launch plan: ${plan.kind}',
+          );
+      }
+    } catch (error) {
+      _showCallError('Unable to start call: $error');
+    } finally {
+      if (mounted) {
+        setState(() => _startingCall = false);
+      }
+    }
+  }
+
   // The thread header: avatar, name and presence; a call button only where the
   // thread can be called (Ino), and the model picker behind "…".
   Widget _buildHeader(BuildContext context) {
@@ -636,68 +740,87 @@ class _ConversationViewState extends State<ConversationView> {
     final talk = _talkConversation;
     final inCall = _conversation.voiceSession != null;
     final avatar = parseAvatarKind(widget.avatarKind);
-    return UiThreadHeader(
-      title: _title,
-      leading: threadLeading(avatar, _title),
-      status: widget.presence,
-      statusIcon: presenceIcon(widget.presence),
-      actions: [
-        if ((talk != null || widget.callApi != null) && widget.ctx.enabled)
-          UiIconBtn(
-            key: const ValueKey('thread-header-call'),
-            icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
-            hint: inCall ? 'End call' : 'Call $_title',
-            onTap: () {
-              if (talk != null) {
-                _conversation.toggleVoiceMode(talk);
-              } else if (widget.callApi != null) {
-                showLiveKitCallOverlay(
-                  context: context,
-                  api: widget.callApi!,
-                  conversationId: _title,
-                  callTitle: _title,
-                  includeIno: true,
-                  initialVideoEnabled: false,
-                );
-              }
-            },
-          ),
-        if (widget.callApi != null && widget.ctx.enabled)
-          UiIconBtn(
-            key: const ValueKey('thread-header-video-call'),
-            icon: LucideIcons.video,
-            hint: 'Video call $_title',
-            onTap: () {
-              showLiveKitCallOverlay(
-                context: context,
-                api: widget.callApi!,
-                conversationId: _talkConversation ?? _title,
-                callTitle: _title,
-                includeIno: true,
-                initialVideoEnabled: true,
-              );
-            },
-          ),
-        if (models.isNotEmpty)
-          ModelPickerButton(
-            key: const ValueKey('thread-header-menu'),
-            models: models,
-            activeModelId: widget.activeModelId,
-            activeModelLabel: composer.activeModelLabel,
-            activeProviderIcon: composer.activeProviderIcon,
-            enabled: widget.ctx.interactive,
-            trigger: (context, open) => UiIconBtn(
-              icon: LucideIcons.ellipsis,
-              hint: 'More',
-              active: open,
-              onTap: null,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        UiThreadHeader(
+          title: _title,
+          leading: threadLeading(avatar, _title),
+          status: widget.presence,
+          statusIcon: presenceIcon(widget.presence),
+          actions: [
+            if ((talk != null || widget.callApi != null) && widget.ctx.enabled)
+              UiIconBtn(
+                key: const ValueKey('thread-header-call'),
+                icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
+                hint: inCall ? 'End call' : 'Call $_title',
+                onTap: _startingCall
+                    ? null
+                    : () => unawaited(_startCall(videoEnabled: false)),
+              ),
+            if (widget.callApi != null && widget.ctx.enabled)
+              UiIconBtn(
+                key: const ValueKey('thread-header-video-call'),
+                icon: LucideIcons.video,
+                hint: 'Video call $_title',
+                onTap: _startingCall
+                    ? null
+                    : () => unawaited(_startCall(videoEnabled: true)),
+              ),
+            if (models.isNotEmpty)
+              ModelPickerButton(
+                key: const ValueKey('thread-header-menu'),
+                models: models,
+                activeModelId: widget.activeModelId,
+                activeModelLabel: composer.activeModelLabel,
+                activeProviderIcon: composer.activeProviderIcon,
+                enabled: widget.ctx.interactive,
+                trigger: (context, open) => UiIconBtn(
+                  icon: LucideIcons.ellipsis,
+                  hint: 'More',
+                  active: open,
+                  onTap: null,
+                ),
+                onSelect: widget.selectModel == null
+                    ? null
+                    : (id) => unawaited(_selectModel(widget.selectModel!, id)),
+                onPin: widget.pinModel == null
+                    ? null
+                    : (id) => unawaited(_selectModel(widget.pinModel!, id)),
+              ),
+          ],
+        ),
+        if (_callPlanError != null)
+          Container(
+            key: const ValueKey('call-plan-error-banner'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            color: UiColors.of(context).errorBg,
+            child: Row(
+              children: [
+                Icon(
+                  LucideIcons.circleAlert,
+                  size: 16,
+                  color: UiColors.of(context).error,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _callPlanError!,
+                    style: TextStyle(
+                      color: UiColors.of(context).strong,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Dismiss call error',
+                  icon: const Icon(LucideIcons.x, size: 14),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _callPlanError = null),
+                ),
+              ],
             ),
-            onSelect: widget.selectModel == null
-                ? null
-                : (id) => unawaited(_selectModel(widget.selectModel!, id)),
-            onPin: widget.pinModel == null
-                ? null
-                : (id) => unawaited(_selectModel(widget.pinModel!, id)),
           ),
       ],
     );

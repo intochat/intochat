@@ -1,19 +1,4 @@
-using DigitalBrain;
-
 namespace IntoChat.OS.Modules.AI.Calls.Domain;
-
-/// <summary>
-/// Signal published on the brain bus when a participant speaks during a voice/video call.
-/// Consumed by the <c>ino-call-orchestrator.cs</c> behavior script to decide whether Ino responds.
-/// </summary>
-[Signal("call.transcript.spoken")]
-public sealed record CallTranscriptSpoken(
-    string RoomId,
-    string ConversationKey,
-    string SpeakerName,
-    string Transcript,
-    int HumanCount,
-    bool PushToAsk = false) : Signal;
 
 public readonly record struct CallId(string Value)
 {
@@ -65,25 +50,37 @@ public sealed class CallRoom
     private readonly Dictionary<ParticipantId, Participant> _participants = [];
     private readonly Dictionary<string, CallInvite> _invites = new(StringComparer.Ordinal);
 
-    public CallRoom(CallId id, string conversationId, CallMedia media = CallMedia.Audio)
+    public CallRoom(CallId id, string conversationId, CallMedia media = CallMedia.Audio, bool includeIno = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(conversationId);
         Id = id;
         ConversationId = conversationId;
         Media = media;
+        IncludeIno = includeIno;
         State = CallState.Ringing;
     }
 
     public CallId Id { get; }
     public string ConversationId { get; }
     public CallMedia Media { get; private set; }
+    public bool IncludeIno { get; private set; }
+    public bool AgentDispatched { get; private set; }
+    public string? AgentDispatchError { get; private set; }
     public CallState State { get; private set; }
     public IReadOnlyCollection<Participant> Participants => _participants.Values;
+    public IReadOnlyCollection<CallInvite> Invites => _invites.Values;
 
     public int HumanCount => _participants.Values.Count(static p => p.Kind == ParticipantKind.Human);
     public bool IsGroupCall => HumanCount >= 2;
 
     public void EnableVideo() => Media = CallMedia.Video;
+    public void SetIncludeIno(bool includeIno) => IncludeIno = includeIno;
+
+    public void MarkAgentDispatched(bool dispatched, string? error = null)
+    {
+        AgentDispatched = dispatched;
+        AgentDispatchError = error;
+    }
 
     public CallInvite IssueInvite(string code, DateTimeOffset expiresAtUtc)
     {

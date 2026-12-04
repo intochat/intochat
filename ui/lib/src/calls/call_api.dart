@@ -75,12 +75,16 @@ final class RoomJoinTicket {
     required this.token,
     required this.roomName,
     required this.participantIdentity,
+    this.agentDispatched = false,
+    this.agentDispatchError,
   });
 
   final String serverUrl;
   final String token;
   final String roomName;
   final String participantIdentity;
+  final bool agentDispatched;
+  final String? agentDispatchError;
 
   factory RoomJoinTicket.fromJson(Map<String, dynamic> json) {
     return RoomJoinTicket(
@@ -88,6 +92,8 @@ final class RoomJoinTicket {
       token: json['token'] as String,
       roomName: json['roomName'] as String,
       participantIdentity: json['participantIdentity'] as String,
+      agentDispatched: json['agentDispatched'] as bool? ?? false,
+      agentDispatchError: json['agentDispatchError'] as String?,
     );
   }
 }
@@ -98,10 +104,9 @@ final class CallApi {
     required this.baseUri,
     http.Client? client,
     Map<String, String>? headers,
-    IntoChatOSUiClient? uiClient,
+    this._uiClient,
   })  : _client = client ?? http.Client(),
-        _headers = headers ?? const {},
-        _uiClient = uiClient;
+        _headers = headers ?? const {};
 
   /// Preferred constructor: reuses [IntoChatOSUiClient]'s authenticated `_request` pipeline.
   factory CallApi.fromUiClient(IntoChatOSUiClient uiClient) =>
@@ -192,12 +197,14 @@ final class CallApi {
     required String roomId,
     required String conversationId,
     String? displayName,
+    bool? includeIno,
   }) async {
     if (_uiClient != null) {
       final json = await _uiClient.joinCall(
         roomId: roomId,
         conversationId: conversationId,
         displayName: displayName,
+        includeIno: includeIno,
       );
       return RoomJoinTicket.fromJson(json);
     }
@@ -211,6 +218,7 @@ final class CallApi {
         'conversationId': conversationId,
         if (displayName != null && displayName.isNotEmpty)
           'displayName': displayName,
+        'includeIno': ?includeIno,
       }),
     );
 

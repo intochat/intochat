@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/src/calls/call_overlay_shell.dart';
+import 'package:intochat_os_flutter_shell/src/calls/call_overlay_shell.dart';
 
 void main() {
   test('CallOverlayController transitions between hidden, expanded, and minimizedPip', () {
