@@ -383,9 +383,9 @@ final class _HighlightRingPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final color = switch (tone.name) {
-      'warn' || 'warning' || 'attention' => const Color(0xFFD97706),
-      'danger' || 'error' => const Color(0xFFDC2626),
-      _ => const Color(0xFF2563EB),
+      'warn' || 'warning' || 'attention' => Colors.amber.shade700,
+      'danger' || 'error' => Colors.red.shade600,
+      _ => Colors.blue.shade600,
     };
     final rrect = RRect.fromRectAndRadius(
       rect.inflate(4),

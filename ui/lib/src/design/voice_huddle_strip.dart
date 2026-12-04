@@ -157,22 +157,28 @@ class InoVoicePersonaCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isListening ? 'Listening to you…' : 'Talk to Ino',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: c.textStrong,
-                    fontWeight: FontWeight.w600,
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isListening ? 'Listening to you…' : 'Talk to Ino',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: c.textStrong,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
-                Text(
-                  'Press Space or click to speak',
-                  style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
-                ),
-              ],
+                  Text(
+                    'Press Space or click to speak',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -613,12 +613,12 @@ class _StatusTray extends StatelessWidget {
               height: 8,
               decoration: BoxDecoration(
                 color: switch (state.name) {
-                  'idle' => const Color(0xFF94A3B8),
-                  'working' || 'thinking' => const Color(0xFF2563EB),
-                  'acting' || 'speaking' => const Color(0xFF0D9488),
-                  'needsYou' || 'attention' => const Color(0xFFD97706),
-                  'error' => const Color(0xFFDC2626),
-                  _ => const Color(0xFF64748B),
+                  'idle' => Colors.blueGrey.shade400,
+                  'working' || 'thinking' => Colors.blue.shade600,
+                  'acting' || 'speaking' => Colors.teal.shade600,
+                  'needsYou' || 'attention' => Colors.amber.shade700,
+                  'error' => Colors.red.shade600,
+                  _ => Colors.blueGrey.shade500,
                 },
                 shape: BoxShape.circle,
               ),

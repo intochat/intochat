@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -623,9 +624,10 @@ class IcAppIcon extends StatelessWidget {
       );
     }
 
-    const ink = Color(0xFF17140F);
-    const cream = Color(0xFFF7F4EE);
-    const blue = Color(0xFF1F5EFF);
+    final scheme = Theme.of(context).colorScheme;
+    final ink = scheme.onSurface;
+    final cream = scheme.surface;
+    final blue = scheme.primary;
     final isInkTile = appId.hashCode.isEven;
     final tileBg = isInkTile ? ink : cream;
     final tileFg = glyphColor ?? (isInkTile ? cream : ink);
@@ -657,7 +659,7 @@ class IcAppIcon extends StatelessWidget {
         color: tileBg,
         borderRadius: BorderRadius.circular(r),
         border: Border.all(
-          color: isInkTile ? const Color(0x40FBFAF7) : const Color(0x1F17140F),
+          color: scheme.outlineVariant,
           width: isInkTile ? 0.75 : 0.5,
         ),
       ),
@@ -671,10 +673,7 @@ class IcAppIcon extends StatelessWidget {
             child: Container(
               width: size * 0.14,
               height: size * 0.14,
-              decoration: const BoxDecoration(
-                color: blue,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: blue, shape: BoxShape.circle),
             ),
           ),
         ],

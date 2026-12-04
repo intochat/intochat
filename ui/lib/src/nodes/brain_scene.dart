@@ -49,17 +49,20 @@ class ReplayStep {
   for (final edge in node.synapses) {
     final label = edge.signalLabel;
     if (label == null || !label.startsWith(brainReplayPrefix)) continue;
-    final parts = label.substring(brainReplayPrefix.length).split(':');
-    if (parts.length < 4) continue;
-    final index = int.tryParse(parts[0]);
-    final seq = int.tryParse(parts[1]);
+    final raw = label.substring(brainReplayPrefix.length);
+    final c1 = raw.indexOf(':');
+    final c2 = c1 >= 0 ? raw.indexOf(':', c1 + 1) : -1;
+    final c3 = c2 >= 0 ? raw.indexOf(':', c2 + 1) : -1;
+    if (c3 < 0) continue;
+    final index = int.tryParse(raw.substring(0, c1));
+    final seq = int.tryParse(raw.substring(c1 + 1, c2));
     if (index == null || seq == null) continue;
     steps.add(
       ReplayStep(
         index: index,
         seq: seq,
-        alias: parts[2],
-        traceId: parts.sublist(3).join(':'),
+        alias: raw.substring(c2 + 1, c3),
+        traceId: raw.substring(c3 + 1),
         fromId: edge.fromId,
         toId: edge.toId,
       ),
@@ -275,9 +278,19 @@ class _DagNodeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final isInitial = node.kind == 'initial';
-    final isTerminal = node.kind == 'terminal';
-    final isError = node.status == 'error';
+    const initialKinds = <String>{'initial'};
+    const terminalKinds = <String>{'terminal'};
+    const errorStatuses = <String>{'error'};
+    const statusIcons = <String, IconData>{
+      'error': Icons.error_outline,
+      'done': Icons.check_circle_outline,
+      'working': Icons.bolt_outlined,
+      'active': Icons.bolt_outlined,
+    };
+
+    final isInitial = initialKinds.contains(node.kind);
+    final isTerminal = terminalKinds.contains(node.kind);
+    final isError = errorStatuses.contains(node.status);
 
     final borderColor = selected
         ? colors.primary
@@ -286,17 +299,13 @@ class _DagNodeCard extends StatelessWidget {
         : colors.outlineVariant;
     final radius = isInitial || isTerminal ? 20.0 : 10.0;
 
-    final statusIcon = switch (node.status) {
-      'error' => Icons.error_outline,
-      'done' => Icons.check_circle_outline,
-      'working' || 'active' => Icons.bolt_outlined,
-      _ =>
-        isInitial
+    final statusIcon =
+        statusIcons[node.status] ??
+        (isInitial
             ? Icons.play_circle_outline
             : isTerminal
             ? Icons.stop_circle_outlined
-            : Icons.circle_outlined,
-    };
+            : Icons.circle_outlined);
 
     final iconColor = isError
         ? colors.error
