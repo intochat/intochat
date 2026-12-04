@@ -400,6 +400,26 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
         child: IntoChatUnifiedWindow(
           key: ValueKey('$keyPrefix:unified-social:${spec.id}'),
           viewModel: _ensureSocialVm(),
+          chatBuilder: (context, handle) => ViewHost(
+            key: ValueKey('$keyPrefix:unified-chat:$handle'),
+            kind: 'app',
+            name: 'ino',
+            overrides: ViewHostOverrides(
+              onActivate: (activation) => unawaited(
+                _router.activate(activation, sourceAppId: 'ino'),
+              ),
+            ),
+          ),
+          workspaceBuilder: (context, workspaceId) => ViewHost(
+            key: ValueKey('$keyPrefix:unified-workspace:$workspaceId'),
+            kind: 'app',
+            name: workspaceId,
+            overrides: ViewHostOverrides(
+              onActivate: (activation) => unawaited(
+                _router.activate(activation, sourceAppId: workspaceId),
+              ),
+            ),
+          ),
           onRunLivingApp: (app) {
             if (app.appId.isNotEmpty) _launchOrFocusApp(app.appId);
           },

@@ -90,7 +90,8 @@ public static class CreatorView
                 $"Mounted · {(mounted.MountedSha256 ?? mounted.Sha256)[..Math.Min(8, (mounted.MountedSha256 ?? mounted.Sha256).Length)]}")
             : StatusPill(StatusKind.Idle, activeBehavior?.Origin ?? "builtin");
 
-        var behaviorActionRow = HStack(Space.Xs)[
+        var behaviorActionItems = new List<Node>
+        {
             PrimaryButton("Run Scenarios", Icons.Play)
                 .Key("behavior-run-scenarios")
                 .Small()
@@ -99,14 +100,18 @@ public static class CreatorView
                 .Key("behavior-hot-mount")
                 .Small()
                 .Sends(new CreatorHotMountBehavior(behaviorId, activeBehavior?.ExperienceId)),
-            Button("Package & Share Experience", "share-2")
+            Button("Package & Share", "share-2")
                 .Key("behavior-share-experience")
                 .Small()
                 .Sends(new CreatorOpenShareExperienceSheet(activeBehavior?.ExperienceId)),
             mountedBadge,
-            FlexSpacer(),
-            MutedText(state.Status)
-        ];
+        };
+        if (!string.IsNullOrWhiteSpace(state.Status))
+        {
+            behaviorActionItems.Add(FlexSpacer());
+            behaviorActionItems.Add(MutedText(state.Status));
+        }
+        var behaviorActionRow = HStack(Space.Xs, [.. behaviorActionItems]);
 
         var activeGraphMode = state.ShowStateGraph || state.CanvasMode == "state" ? "state" : "brain";
         var modeSwitcher = children?.TabStrip(GraphModeKey, new TabStripProps(

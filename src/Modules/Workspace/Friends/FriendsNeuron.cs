@@ -91,26 +91,18 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
         await MoveGroupsToRooms();
         await EnsurePublicKeys();
         var now = Context.Time.GetUtcNow();
-        var code = Code.New();
-        var expires = now + validity;
-        var hash = await Book.Bind(code, CodePurpose.Friend, Id.Brain, "", expires);
-
-        string? cloudCodeHash = null;
-        if (TryGetRelayClient() is { } relay && services.GetService<IBrainKeySigner>() is { } signer)
-        {
-            cloudCodeHash = FriendCodeBundleSigner.ComputeCodeHash(code.Value);
-            var bundle = await FriendCodeBundleSigner.SignAsync(
-                cloudCodeHash,
-                Id.Brain,
-                signer,
-                expires,
-                ResolveRelayHint()).ConfigureAwait(true);
-            await relay.PublishFriendCodeAsync(bundle).ConfigureAwait(true);
-        }
+        var minted = await FriendInviteService.MintAsync(
+            Book,
+            Id.Brain,
+            now,
+            validity,
+            TryGetRelayClient(),
+            services.GetService<IBrainKeySigner>(),
+            ResolveRelayHint()).ConfigureAwait(true);
 
         var live = State.Pending.Where(existing => existing.ExpiresAt > now).TakeLast(KeptCodes - 1);
-        await Store(With(pending: [.. live, new PendingFriendCode(hash, expires, cloudCodeHash)]));
-        return code;
+        await Store(With(pending: [.. live, minted.Pending]));
+        return minted.Code;
     }
 
     public async Task Revoke(Code code)
@@ -675,11 +667,11 @@ internal sealed class FriendsNeuron(IServiceProvider services) : Neuron<FriendsR
 
         var targetBrain = new BrainId(resolvedBrainId);
         string? displayName = null;
-        if (Context.ClassOf("apps.marketplace") is not null)
+        if (services.GetService<Orleans.IGrainFactory>() is { } grains)
         {
             try
             {
-                var marketplace = Brain.Get<IMarketplace>(new NeuronId(BrainId.System("system"), "apps.marketplace", "main"));
+                var marketplace = grains.GetGrain<IMarketplace>(IMarketplace.Key);
                 var profile = await marketplace.ReadPublicProfile(normalized).ConfigureAwait(true);
                 displayName = profile?.DisplayName;
             }
