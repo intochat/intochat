@@ -14,7 +14,7 @@ internal static class AppHostProfiles
         .WithAI(ai => ai
             .Device(d => d.Roles(r => r
                 .Chat(KnownModels.Gemma412B)
-                .Embed(KnownModels.TextEmbedding3Small)
+                .Embed(KnownModels.EmbeddingGemma)
                 .Hear(KnownModels.WhisperLargeV3Turbo)
                 .Speak(KnownModels.Kokoro82M)))
             .Web(w => w.MicrosoftLearn().Brave().SearXng()))
@@ -50,7 +50,7 @@ internal static class AppHostProfiles
         .WithAI(ai => ai
             .Device(d => d.Roles(r => r
                 .Chat(KnownModels.Gemma412B)
-                .Embed(KnownModels.TextEmbedding3Small)
+                .Embed(KnownModels.EmbeddingGemma)
                 .Hear(KnownModels.WhisperLargeV3Turbo)
                 .Speak(KnownModels.Kokoro82M)))
             .Cloud(c => c.AzureFoundry().Roles(r => r
