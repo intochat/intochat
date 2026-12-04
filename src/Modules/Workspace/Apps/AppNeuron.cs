@@ -195,8 +195,8 @@ internal sealed partial class AppNeuron(
         await Publish(changed);
     }
 
-    // The platform-wide Marketplace is still a grain outside every brain.
-    private IMarketplace Marketplace => marketplace ?? (services is not null ? SiloNeurons.Get<IMarketplace>(services, IMarketplace.Key) : throw new InvalidOperationException("No services"));
+    // The platform-wide Marketplace is a native Orleans grain outside every brain.
+    private IMarketplace Marketplace => marketplace ?? services?.GetService<Orleans.IGrainFactory>()?.GetGrain<IMarketplace>(IMarketplace.Key) ?? throw new InvalidOperationException("No IGrainFactory");
     private const int MaxHistory = 3;
     private const int MaxActivity = 50;
     private const int MaxPayloadLength = 64 * 1024;

@@ -41,13 +41,15 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
     }
 
     private readonly ILogger<MarketplaceApp>? _logger;
+    private readonly global::Orleans.IGrainFactory? _grains;
 
-    public MarketplaceApp() : this(null) { }
+    public MarketplaceApp() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public MarketplaceApp(ILogger<MarketplaceApp>? logger = null)
+    public MarketplaceApp(ILogger<MarketplaceApp>? logger = null, global::Orleans.IGrainFactory? grains = null)
     {
         _logger = logger;
+        _grains = grains;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<MarketplaceApp>(
@@ -66,7 +68,7 @@ public sealed class MarketplaceApp : AggregateScreen<MarketplaceAppState>, INavi
 
     private ILogger Log => _logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceApp>.Instance;
 
-    private IMarketplace? MarketplaceDirectory => OptionalSystemNeuron<IMarketplace>("apps.marketplace", "main");
+    private IMarketplace? MarketplaceDirectory => _grains?.GetGrain<IMarketplace>(IMarketplace.Key);
     private IAppStore? AppStore => OptionalBrainNeuron<IAppStore>(IAppStore.Relative);
     private IExperienceStore? ExperienceStore => OptionalBrainNeuron<IExperienceStore>(IExperienceStore.DefaultKey);
 

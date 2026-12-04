@@ -1,26 +1,26 @@
-using DigitalBrain.Access;
+using Orleans;
+using Orleans.Concurrency;
 
 namespace IntoChat.OS.Modules.Apps;
 
 // The platform-wide list of published apps and experiences. Everyone signed in reads it; only the app neuron
 // that owns a listing writes it. The apps themselves stay in their publishers' brains.
-// A plain neuron (06-08): a cluster-scoped singleton in the system brain (R4-19, clean break).
-[Shareable, DigitalBrain.Contracts.NeuronAlias("apps.marketplace"), DigitalBrain.Contracts.DefaultNeuronType("apps.marketplace")]
-[Internal]
-public interface IMarketplace
+// A cluster-wide native Orleans grain (single key: "main").
+[Alias("apps.marketplace")]
+public interface IMarketplace : IGrainWithStringKey
 {
-    const string Key = "system/main";
+    const string Key = "main";
 
-    [Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<MarketplaceListing[]> List();
-    [Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<MarketplaceListing?> Read(string publisher, string name);
+    [ReadOnly, AlwaysInterleave] Task<MarketplaceListing[]> List();
+    [ReadOnly, AlwaysInterleave] Task<MarketplaceListing?> Read(string publisher, string name);
     Task Upsert(MarketplaceListing listing);
     Task Remove(string publisher, string name);
 
-    [Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<ExperienceManifest[]> ListExperiences();
-    [Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<ExperienceBundle?> ReadExperience(string experienceId);
-    [Shared] Task UpsertExperience(ExperienceBundle bundle);
-    [Shared] Task RemoveExperience(string experienceId);
+    [ReadOnly, AlwaysInterleave] Task<ExperienceManifest[]> ListExperiences();
+    [ReadOnly, AlwaysInterleave] Task<ExperienceBundle?> ReadExperience(string experienceId);
+    Task UpsertExperience(ExperienceBundle bundle);
+    Task RemoveExperience(string experienceId);
 
-    [Public, DigitalBrain.Contracts.ReadOnlyCall, DigitalBrain.Contracts.Interleaves] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
-    [Shared] Task UpsertPublicProfile(PublicProfileMetadata profile);
+    [ReadOnly, AlwaysInterleave] Task<PublicProfileMetadata?> ReadPublicProfile(string handle);
+    Task UpsertPublicProfile(PublicProfileMetadata profile);
 }

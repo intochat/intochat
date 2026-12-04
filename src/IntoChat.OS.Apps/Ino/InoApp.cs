@@ -42,19 +42,21 @@ public sealed partial class InoApp : AggregateScreen<InoAppState>, INavigatedTo<
     private TimeProvider? Clock { get; }
     private MachineId? ThisMachine { get; }
     private IIdentityClient? IdentityClient { get; }
+    private global::Orleans.IGrainFactory? Grains { get; }
 
     /// <summary>What the person reads when Ino could not write its conversation thread.</summary>
     public const string ThreadFailure = "The conversation could not be updated. Ino will try again with the next change.";
 
-    public InoApp() : this(null, null, null, null) { }
+    public InoApp() : this(null, null, null, null, null) { }
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
-    public InoApp(ILogger<InoApp>? logger = null, TimeProvider? time = null, MachineId? thisMachine = null, IIdentityClient? identityClient = null)
+    public InoApp(ILogger<InoApp>? logger = null, TimeProvider? time = null, MachineId? thisMachine = null, IIdentityClient? identityClient = null, global::Orleans.IGrainFactory? grains = null)
     {
         Logger = logger;
         Clock = time;
         ThisMachine = thisMachine;
         IdentityClient = identityClient;
+        Grains = grains;
     }
 
     public VoiceAbilities Voice => State.RuntimeVoice;

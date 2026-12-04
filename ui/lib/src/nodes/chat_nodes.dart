@@ -3,6 +3,7 @@ import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../chat/conversation_controller.dart';
 import '../calls/call_api.dart';
+import '../composition/brain_session_controller.dart';
 import '../chat/conversation_view.dart';
 import '../design/prompt_dock.dart';
 import '../design/voice_huddle_strip.dart';
@@ -105,10 +106,11 @@ class _ChatThreadSurfaceState extends State<_ChatThreadSurface> {
     final huddleStrip = _buildHuddleStrip(ctx);
     final stage = _resolveStageProps(ctx);
 
+    final client = BrainSessionScope.readOf(context)?.client;
     return ConversationView(
       dockedPrompt: dockedPrompt,
       huddleStrip: huddleStrip,
-      callApi: ctx.enabled ? CallApi(baseUri: Uri.base) : null,
+      callApi: ctx.enabled && client != null ? CallApi.fromUiClient(client) : null,
       stagePane: stage?.pane,
       stageTitle: stage?.title,
       stageAgentHandle: stage?.agentHandle,

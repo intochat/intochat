@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace IntoChat.OS.Modules.Apps;
 
 [DigitalBrain.Neurons.Neuron("os.profile")]
-public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
+public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null, Orleans.IGrainFactory? grains = null) : DigitalBrain.Neurons.Neuron<ProfileState>, IProfile
 {
     private ILogger Log => (ILogger?)logger ?? global::Microsoft.Extensions.Logging.Abstractions.NullLogger<ProfileNeuron>.Instance;
     public Task<ProfileState> Read() => Task.FromResult(State);
@@ -44,7 +44,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
         {
             return;
         }
-        if (Context.ClassOf("apps.marketplace") is null)
+        if (grains is null)
         {
             return;
         }
@@ -57,8 +57,7 @@ public sealed class ProfileNeuron(ILogger<ProfileNeuron>? logger = null) : Digit
 
         try
         {
-            var marketplaceId = new DigitalBrain.NeuronId(DigitalBrain.BrainId.System("system"), "apps.marketplace", "main");
-            var marketplace = Brain.Get<IMarketplace>(marketplaceId);
+            var marketplace = grains.GetGrain<IMarketplace>(IMarketplace.Key);
             await marketplace.UpsertPublicProfile(new PublicProfileMetadata(
                 Handle: normalized,
                 BrainId: Id.Brain.Value,

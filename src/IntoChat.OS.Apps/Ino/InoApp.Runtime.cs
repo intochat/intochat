@@ -85,15 +85,7 @@ public sealed partial class InoApp
     private ITasks Tasks => Brain.Get<ITasks>(ITasks.DefaultKey);
     private IBehaviorHost? BehaviorHost => Context.ClassOf("behavior.host") is not null ? Brain.Get<IBehaviorHost>(IBehaviorHost.DefaultKey) : null;
     private IExperienceStore? ExperienceStore => Context.ClassOf("apps.experiences") is not null ? Brain.Get<IExperienceStore>(IExperienceStore.DefaultKey) : null;
-    private IMarketplace? MarketplaceDirectory
-    {
-        get
-        {
-            if (Context.ClassOf("apps.marketplace") is null) { return null; }
-            var id = new NeuronId(BrainId.System("system"), "apps.marketplace", "main");
-            return Brain.Get<IMarketplace>(id);
-        }
-    }
+    private IMarketplace? MarketplaceDirectory => Grains?.GetGrain<IMarketplace>(IMarketplace.Key);
     private IApp AppOf(string appId) => Brain.Get<IApp>(AppNeuronIdOf(appId));
 
     private NeuronId AppNeuronIdOf(string appId)

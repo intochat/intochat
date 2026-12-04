@@ -1,22 +1,15 @@
-using DigitalBrain;
-using DigitalBrain.Access;
-using DigitalBrain.Runtime.Orleans.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Orleans;
 
 namespace IntoChat.OS.Modules.Apps;
 
 // The Marketplace as a person browses it: the shipped catalog, then what people published.
-// The IMarketplace neuron holds only the people's listings and Experiences.
-public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog catalog)
+// The IMarketplace grain holds only the people's listings and Experiences.
+public sealed class MarketplaceView(IServiceProvider services, FeatureCatalog catalog)
 {
     public async Task<IReadOnlyList<MarketplaceListing>> List(CancellationToken ct)
     {
-        MarketplaceListing[] people;
-        var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
-        {
-            people = await Marketplace().List().WaitAsync(ct);
-        }
+        var people = await Marketplace().List().WaitAsync(ct);
         return [.. await Shipped(), .. people];
     }
 
@@ -26,24 +19,15 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
         {
             return shipped;
         }
-        var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
-        {
-            return await Marketplace().Read(publisher, name).WaitAsync(ct);
-        }
+        return await Marketplace().Read(publisher, name).WaitAsync(ct);
     }
 
     public async Task<IReadOnlyList<ExperienceManifest>> ListExperiences(CancellationToken ct)
     {
-        ExperienceManifest[] listed;
-        var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
-        {
-            listed = await Marketplace().ListExperiences().WaitAsync(ct);
-        }
+        var listed = await Marketplace().ListExperiences().WaitAsync(ct);
 
         var byId = new Dictionary<string, ExperienceManifest>(StringComparer.OrdinalIgnoreCase);
-        foreach (var reg in neurons.GetServices<ShippedExperienceRegistration>())
+        foreach (var reg in services.GetServices<ShippedExperienceRegistration>())
         {
             if (reg?.Bundle?.Manifest is { ExperienceId.Length: > 0 } m)
             {
@@ -62,27 +46,19 @@ public sealed class MarketplaceView(IServiceProvider neurons, FeatureCatalog cat
 
     public async Task<ExperienceBundle?> ReadExperience(string experienceId, CancellationToken ct)
     {
-        ExperienceBundle? found;
-        var edge = neurons.GetService<EdgeAuthority>();
-        using (edge?.Enter(edge.Module("apps.marketplace", BrainId.System("system"))))
-        {
-            found = await Marketplace().ReadExperience(experienceId).WaitAsync(ct);
-        }
-
+        var found = await Marketplace().ReadExperience(experienceId).WaitAsync(ct);
         if (found is not null)
         {
             return found;
         }
 
-        return neurons.GetServices<ShippedExperienceRegistration>()
+        return services.GetServices<ShippedExperienceRegistration>()
             .Select(static r => r.Bundle)
             .FirstOrDefault(b => string.Equals(b.Manifest.ExperienceId, experienceId, StringComparison.OrdinalIgnoreCase));
     }
 
     private IMarketplace Marketplace()
-        => neurons.GetService<INeuronProxies>() is { } proxies
-            ? proxies.Get<IMarketplace>(new NeuronId(BrainId.System("system"), "apps.marketplace", "main"))
-            : SiloNeurons.Get<IMarketplace>(neurons, IMarketplace.Key);
+        => services.GetRequiredService<IGrainFactory>().GetGrain<IMarketplace>(IMarketplace.Key);
 
     private Task<IReadOnlyList<MarketplaceListing>> Shipped()
         => catalog.Listings();

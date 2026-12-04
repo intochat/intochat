@@ -1,7 +1,8 @@
 using DigitalBrain.Access;
-using DigitalBrain.Invocation;
-using DigitalBrain.Log;
+using DigitalBrain.Runtime.Orleans.Hosting;
 using IntoChat.OS.Host.Configuration;
+using Orleans;
+using Orleans.Runtime;
 
 namespace IntoChat.OS.Modules.Apps;
 
@@ -13,22 +14,26 @@ internal sealed record MarketplaceState
     [Id(2)] public PublicProfileMetadata[]? PublicProfiles { get; init; }
 }
 
-[DigitalBrain.Signal("apps.marketplace-changed")]
-internal sealed record MarketplaceChanged(int ListingCount) : DigitalBrain.Signal;
-
 /// <summary>
 /// Durable cluster-wide Marketplace directory storing community-published listings, portable <see cref="AppPackage"/> definitions,
 /// SHA-256-locked <see cref="ExperienceBundle"/> entries, and explicitly published <see cref="PublicProfileMetadata"/>.
 /// </summary>
-[DigitalBrain.Neurons.Neuron("apps.marketplace")]
-internal sealed class MarketplaceNeuron(
+[GrainType("apps.marketplace")]
+internal sealed class MarketplaceGrain(
+    [PersistentState("marketplace", IntoChatOSNames.PlatformGrainStorage)] IPersistentState<MarketplaceState> store,
     FeatureCatalog? catalog = null,
-    IEnumerable<ShippedExperienceRegistration>? shippedExperiences = null)
-    : DigitalBrain.Neurons.Neuron<MarketplaceState>, IMarketplace
+    IEnumerable<ShippedExperienceRegistration>? shippedExperiences = null,
+    ICallerAmbient? callerAmbient = null,
+    TimeProvider? time = null)
+    : Grain, IMarketplace
 {
-    static MarketplaceNeuron()
+    private MarketplaceState State => store.State;
+    private Caller? CurrentCaller => callerAmbient?.Current;
+
+    private async Task SaveState(MarketplaceState next)
     {
-        RuntimeProtocol.Register(MarketplaceContractsJson.Default);
+        store.State = next;
+        await store.WriteStateAsync();
     }
 
     public Task<MarketplaceListing[]> List()
@@ -53,7 +58,7 @@ internal sealed class MarketplaceNeuron(
         MarketplaceListing[] nextListings = [.. remaining.OrderBy(item => item.Publisher, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)];
 
-        await Save(State with { Listings = nextListings }, new MarketplaceChanged(nextListings.Length));
+        await SaveState(State with { Listings = nextListings });
     }
 
     public async Task Remove(string publisher, string name)
@@ -72,7 +77,7 @@ internal sealed class MarketplaceNeuron(
             return;
         }
 
-        await Save(State with { Listings = nextListings }, new MarketplaceChanged(nextListings.Length));
+        await SaveState(State with { Listings = nextListings });
     }
 
     private IReadOnlyList<ExperienceBundle> AllExperiences()
@@ -127,7 +132,7 @@ internal sealed class MarketplaceNeuron(
         await EnsureExperienceWriteAuthorizedAsync(bundle.Manifest.Publisher, bundle.Manifest.ExperienceId, "publish");
 
         var computed = bundle.WithComputedDigest();
-        var publishedAt = computed.Manifest.PublishedAt ?? Context.Time.GetUtcNow();
+        var publishedAt = computed.Manifest.PublishedAt ?? (time ?? TimeProvider.System).GetUtcNow();
         var normalizedBundle = computed with { Manifest = computed.Manifest with { PublishedAt = publishedAt } };
 
         var remaining = (State.Experiences ?? [])
@@ -136,7 +141,7 @@ internal sealed class MarketplaceNeuron(
         remaining.Add(normalizedBundle);
         ExperienceBundle[] nextExperiences = [.. remaining.OrderBy(item => item.Manifest.ExperienceId, StringComparer.OrdinalIgnoreCase)];
 
-        await Save(State with { Experiences = nextExperiences }, new MarketplaceChanged((State.Listings ?? []).Length + nextExperiences.Length));
+        await SaveState(State with { Experiences = nextExperiences });
     }
 
     public async Task RemoveExperience(string experienceId)
@@ -173,12 +178,12 @@ internal sealed class MarketplaceNeuron(
         var nextExperiences = existing
             .Where(item => !string.Equals(item.Manifest.ExperienceId, normalized, StringComparison.OrdinalIgnoreCase))
             .ToArray();
-        await Save(State with { Experiences = nextExperiences }, new MarketplaceChanged((State.Listings ?? []).Length + nextExperiences.Length));
+        await SaveState(State with { Experiences = nextExperiences });
     }
 
     private Caller EnsureAuthenticatedCaller(string action)
     {
-        var caller = Context.Caller
+        var caller = CurrentCaller
             ?? throw new UnauthorizedAccessException($"Caller authentication is required to {action} Experiences.");
         if (caller.Actor is Actor.Kernel or Actor.Module)
         {
@@ -304,7 +309,7 @@ internal sealed class MarketplaceNeuron(
             throw new UnauthorizedAccessException($"Handle '@{normalizedHandle}' is reserved and cannot be claimed as a public profile.");
         }
 
-        var caller = Context.Caller
+        var caller = CurrentCaller
             ?? throw new UnauthorizedAccessException("Caller authentication is required to publish public profile metadata.");
 
         if (caller.Actor is not Actor.Kernel and not Actor.Module)
@@ -342,7 +347,7 @@ internal sealed class MarketplaceNeuron(
         remaining.Add(clean);
         PublicProfileMetadata[] nextProfiles = [.. remaining.OrderBy(static p => p.Handle, StringComparer.OrdinalIgnoreCase)];
 
-        await Store(State with { PublicProfiles = nextProfiles });
+        await SaveState(State with { PublicProfiles = nextProfiles });
     }
 
     internal static string? OwnerKey(MarketplaceListing listing)

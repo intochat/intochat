@@ -43,11 +43,12 @@ public sealed record AppToolbarEntry(
 // it reads (each a grant scope, e.g. "person.birthDate"), the module ids its slots bind (only modules that provide no
 // capability yet), the secret names it reads, and the capabilities ("storage@1") some connection in the brain must
 // provide. Declaring a need grants nothing; the install consent does.
+[Orleans.GenerateSerializer, Orleans.Alias("apps.requirements")]
 public sealed record AppRequirements(
-    string[]? SemanticTypes = null,
-    string[]? Connectors = null,
-    string[]? Secrets = null,
-    string[]? Capabilities = null)
+    [property: Orleans.Id(0)] string[]? SemanticTypes = null,
+    [property: Orleans.Id(1)] string[]? Connectors = null,
+    [property: Orleans.Id(2)] string[]? Secrets = null,
+    [property: Orleans.Id(3)] string[]? Capabilities = null)
 {
     // By value, so an origin read back from storage equals the one that was written; null and empty lists are the same need.
     public bool Equals(AppRequirements? other)

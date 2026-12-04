@@ -3,8 +3,10 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  connectivity_plus
   flutter_webrtc
   irondash_engine_context
+  livekit_client
   record_windows
   super_native_extensions
   url_launcher_windows

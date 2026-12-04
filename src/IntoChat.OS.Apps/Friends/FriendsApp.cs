@@ -42,13 +42,15 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
     }
 
     private readonly ILogger<FriendsApp>? _logger;
+    private readonly global::Orleans.IGrainFactory? _grains;
 
-    public FriendsApp() : this(null) { }
+    public FriendsApp() : this(null, null) { }
 
     [ActivatorUtilitiesConstructor]
-    public FriendsApp(ILogger<FriendsApp>? logger = null)
+    public FriendsApp(ILogger<FriendsApp>? logger = null, global::Orleans.IGrainFactory? grains = null)
     {
         _logger = logger;
+        _grains = grains;
     }
 
     public static AppBundle Bundle => AppBundle.FromScreen<FriendsApp>(
@@ -69,7 +71,7 @@ public sealed class FriendsApp : AggregateScreen<FriendsAppState>, INavigatedTo<
 
     private IFriends? FriendsDirectory => OptionalBrainNeuron<IFriends>(FriendsDefaults.KeyPart);
     private IThreadDirectory? ThreadsDirectory => OptionalBrainNeuron<IThreadDirectory>(IThreadDirectory.DefaultKey);
-    private IMarketplace? MarketplaceDirectory => OptionalSystemNeuron<IMarketplace>("apps.marketplace", "main");
+    private IMarketplace? MarketplaceDirectory => _grains?.GetGrain<IMarketplace>(IMarketplace.Key);
 
     private T? OptionalBrainNeuron<T>(string key) where T : class
     {
