@@ -38,8 +38,7 @@
     <ProjectReference Include="../../IntoChat.OS.UI/IntoChat.OS.UI.csproj" />
     <ProjectReference Include="../../IntoChat.OS.Host/IntoChat.OS.Host.csproj" />
     <ProjectReference Include="../Identity/Contracts/IntoChat.OS.Modules.Identity.Contracts.csproj" />
-    <ProjectReference Include="../Infrastructure/IntoChat.OS.Modules.Infrastructure.csproj" />
-    <ProjectReference Include="../Plugins/IntoChat.OS.Modules.Plugins.csproj" />
+    <ProjectReference Include="../Infrastructure/Contracts/IntoChat.OS.Modules.Infrastructure.Contracts.csproj" />
     <ProjectReference Include="../AI/Contracts/IntoChat.OS.Modules.AI.Contracts.csproj" />
     <ProjectReference Include="../Plugins/Contracts/IntoChat.OS.Modules.Plugins.Contracts.csproj" />
   </ItemGroup>
