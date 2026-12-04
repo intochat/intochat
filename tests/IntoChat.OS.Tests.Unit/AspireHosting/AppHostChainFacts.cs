@@ -30,6 +30,7 @@ public sealed class AppHostChainFacts
         });
 
         var silos = builder.AddIntoChatOS("Modules")
+            .WithOptionalSecret("openai-api-key", "OpenAI__ApiKey")
             .WithAI(ai => ai
                 //.Device(deployment => deployment
                 //   .Ollama()

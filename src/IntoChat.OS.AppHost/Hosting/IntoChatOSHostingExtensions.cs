@@ -37,6 +37,23 @@ public static class IntoChatOSHostingExtensions
         }, secret);
     }
 
+    public static IntoChatOSBuilder WithOptionalSecret(this IntoChatOSBuilder brain, string parameterName, string environmentVariable)
+    {
+        ArgumentNullException.ThrowIfNull(brain);
+        ArgumentException.ThrowIfNullOrWhiteSpace(parameterName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(environmentVariable);
+
+        var parameter = brain.ApplicationBuilder.AddOptionalParameter(parameterName, secret: true);
+        brain.AddProjection(new OptionalSecretProjection(environmentVariable, parameter));
+        return brain;
+    }
+
+    private sealed class OptionalSecretProjection(string variable, IResourceBuilder<ParameterResource> parameter) : IntoChatOSModuleProjection
+    {
+        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
+            => builder.WithEnvironment(variable, parameter);
+    }
+
     public static IResourceBuilder<AzureBlobStorageContainerResource> AddBlobContainer(this IntoChatOSBuilder brain, string name)
     {
         ArgumentNullException.ThrowIfNull(brain);
@@ -65,7 +82,7 @@ public static class IntoChatOSHostingExtensions
                 State = KnownResourceStates.Running,
                 Properties = [new(CustomResourceKnownProperties.Source, "IntoChat components")],
             })
-            .WithCommand("reset-state", "Reset Local State", async _ =>
+            .WithGovernedCommand("reset-state", "Reset Local State", CommandAudience.PersonOnly, async _ =>
             {
                 var code = await LocalReset.RunFromAppHostAsync(builder, ["--yes"]);
                 return code == 0 ? CommandResults.Success() : CommandResults.Failure("Local reset failed.");

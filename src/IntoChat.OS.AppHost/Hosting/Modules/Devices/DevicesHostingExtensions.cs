@@ -46,9 +46,10 @@ public static class DevicesHostingExtensions
             return builder;
         }
 
-        return builder.WithCommand(
+        return builder.WithGovernedCommand(
             InstallModelCommandName,
             "Install model",
+            CommandAudience.GuardedConfirmation,
             context => ExecuteInstallCommandAsync(builder, brain, context),
             new CommandOptions
             {

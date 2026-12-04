@@ -2,7 +2,6 @@
 using Aspire.Hosting;
 using Aspire.Hosting.Pipelines;
 using IntoChat.OS.Host.Execution;
-using IntoChat.OS.LocalSetup;
 using Microsoft.Extensions.Configuration;
 
 namespace IntoChat.OS.Aspire.Hosting;
@@ -22,40 +21,38 @@ public static class ReleasePipelineExtensions
 
         builder.Pipeline.AddStep(PackageDryRunStepName, async context =>
         {
-            await using var task = await context.ReportingStep.CreateTaskAsync("Validating release packaging inputs (Native AOT Desktop + Kernel + UnitHost + Flutter)", context.CancellationToken);
+            await using var task = await context.ReportingStep.CreateTaskAsync("Validating release packaging inputs via eng/package.cs", context.CancellationToken);
             var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
-            var rid = builder.Configuration["Release:Rid"];
-            var exitCode = await ReleasePackager.RunAsync(new ReleasePackageOptions
+            List<string> arguments = ["--dry-run"];
+            if (builder.Configuration["Release:Rid"] is { Length: > 0 } rid)
             {
-                RepoRoot = repoRoot,
-                Rid = rid,
-                DryRun = true,
-            }, Console.Out, Console.Error, context.CancellationToken);
-            if (exitCode != 0)
-            {
-                throw new InvalidOperationException($"Release packaging dry-run failed with exit code {exitCode}.");
+                arguments.Add("--platform");
+                arguments.Add(rid);
             }
+            await RunUnifiedPackagerAsync(repoRoot, arguments, context.CancellationToken);
             await task.SucceedAsync("All release packaging inputs verified.", context.CancellationToken);
         });
 
         builder.Pipeline.AddStep(PackageReleaseStepName, async context =>
         {
-            await using var task = await context.ReportingStep.CreateTaskAsync("Packaging IntoChat OS release bundle (Native AOT)", context.CancellationToken);
+            await using var task = await context.ReportingStep.CreateTaskAsync("Packaging IntoChat OS release bundle via eng/package.cs", context.CancellationToken);
             var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
-            var rid = builder.Configuration["Release:Rid"];
-            var outputDir = builder.Configuration["Release:OutputDir"];
-            var skipFlutter = builder.Configuration.GetValue<bool>("Release:SkipFlutter");
-            var exitCode = await ReleasePackager.RunAsync(new ReleasePackageOptions
+            List<string> arguments = [];
+            if (builder.Configuration["Release:Rid"] is { Length: > 0 } rid)
             {
-                RepoRoot = repoRoot,
-                Rid = rid,
-                OutputDir = outputDir,
-                SkipFlutter = skipFlutter,
-            }, Console.Out, Console.Error, context.CancellationToken);
-            if (exitCode != 0)
-            {
-                throw new InvalidOperationException($"Release packaging failed with exit code {exitCode}.");
+                arguments.Add("--platform");
+                arguments.Add(rid);
             }
+            if (builder.Configuration["Release:OutputDir"] is { Length: > 0 } outputDir)
+            {
+                arguments.Add("--output");
+                arguments.Add(outputDir);
+            }
+            if (builder.Configuration.GetValue<bool>("Release:SkipFlutter"))
+            {
+                arguments.Add("--skip-flutter");
+            }
+            await RunUnifiedPackagerAsync(repoRoot, arguments, context.CancellationToken);
             await task.SucceedAsync("Packaged release bundle and updated SHA256SUMS, latest.json, and package manifests.", context.CancellationToken);
         });
 
@@ -63,8 +60,7 @@ public static class ReleasePipelineExtensions
         {
             await using var task = await context.ReportingStep.CreateTaskAsync("Packaging IntoChat OS Windows bundle and MSIX installer via eng/package.cs", context.CancellationToken);
             var repoRoot = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "..", ".."));
-            var packageScript = Path.Combine(repoRoot, "eng", "package.cs");
-            List<string> arguments = ["run", packageScript, "--platform", "win-x64"];
+            List<string> arguments = ["--platform", "win-x64"];
             if (builder.Configuration["Release:OutputDir"] is { Length: > 0 } outputDir)
             {
                 arguments.Add("--output");
@@ -78,23 +74,29 @@ public static class ReleasePipelineExtensions
             {
                 arguments.Add("--dev-cert");
             }
-
-            // eng/package.cs signs through Azure Artifact Signing, so the cloud credentials pass the child environment policy.
-            var result = await HostProcess.RunAsync(new HostProcessRequest("dotnet", arguments)
-            {
-                WorkingDirectory = repoRoot,
-                InheritConsole = true,
-                CreateNoWindow = false,
-                Forward = ChildEnvironmentPolicy.CloudCliVariables,
-            }, context.CancellationToken);
-            if (result.ExitCode != 0)
-            {
-                throw new InvalidOperationException($"Windows MSIX packaging via eng/package.cs failed with exit code {result.ExitCode}.");
-            }
-
+            await RunUnifiedPackagerAsync(repoRoot, arguments, context.CancellationToken);
             await task.SucceedAsync("Packaged Windows MSIX installer and portable bundle.", context.CancellationToken);
         });
 
         return builder;
+    }
+
+    private static async Task RunUnifiedPackagerAsync(string repoRoot, IReadOnlyList<string> packagerArgs, CancellationToken cancellationToken)
+    {
+        var packageScript = Path.Combine(repoRoot, "eng", "package.cs");
+        List<string> arguments = ["run", packageScript, .. packagerArgs];
+
+        // eng/package.cs signs through Azure Artifact Signing, so the cloud credentials pass the child environment policy.
+        var result = await HostProcess.RunAsync(new HostProcessRequest("dotnet", arguments)
+        {
+            WorkingDirectory = repoRoot,
+            InheritConsole = true,
+            CreateNoWindow = false,
+            Forward = ChildEnvironmentPolicy.CloudCliVariables,
+        }, cancellationToken);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"Packaging via eng/package.cs failed with exit code {result.ExitCode}.");
+        }
     }
 }

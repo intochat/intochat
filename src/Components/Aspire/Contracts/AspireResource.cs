@@ -7,7 +7,8 @@ public sealed record AspireCommand(
     string DisplayName,
     string? Description,
     bool Enabled,
-    string? ConfirmationMessage);
+    string? ConfirmationMessage,
+    bool PersonOnly = false);
 
 public sealed record AspireInstanceView(
     string Id,

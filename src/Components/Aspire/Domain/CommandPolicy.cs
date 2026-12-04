@@ -84,10 +84,11 @@ internal static class CommandPolicy
             return new RefuseCommand(instance.Id, command.Name, RefusalReasons.Self);
         }
 
-        // 5. Person-only deny-list for non-person callers
+        // 5. Person-only deny-list for non-person callers (from resource governance annotation or configured deny-list)
         if (!isDirectPerson
-            && personOnlyCommands is { Length: > 0 }
-            && personOnlyCommands.Any(denied => string.Equals(denied, command.Name, StringComparison.Ordinal)))
+            && (command.PersonOnly
+                || (personOnlyCommands is { Length: > 0 }
+                    && personOnlyCommands.Any(denied => string.Equals(denied, command.Name, StringComparison.Ordinal)))))
         {
             return new RefuseCommand(instance.Id, command.Name, RefusalReasons.PersonOnly);
         }

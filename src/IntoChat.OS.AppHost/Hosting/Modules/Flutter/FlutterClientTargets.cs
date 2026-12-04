@@ -148,9 +148,10 @@ internal static class FlutterClientTargets
                         context.Args.Add(presenceDefines);
                     }
                 })
-                .WithCommand(
+                .WithGovernedCommand(
                     "adb-wireless-connect",
                     "Connect Wireless ADB",
+                    CommandAudience.GuardedConfirmation,
                     async context =>
                     {
                         var provisioner = context.Services.GetRequiredService<AndroidDeviceProvisioner>();
@@ -345,9 +346,10 @@ internal static class FlutterClientTargets
                     context.Args.Add(presenceDefines);
                 }
             })
-            .WithCommand(
+            .WithGovernedCommand(
                 "ios-wireless-discover",
                 "Discover Wireless iOS",
+                CommandAudience.GuardedConfirmation,
                 async context =>
                 {
                     var provisioner = context.Services.GetRequiredService<IosDeviceProvisioner>();

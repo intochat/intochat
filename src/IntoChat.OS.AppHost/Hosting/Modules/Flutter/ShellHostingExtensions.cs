@@ -301,9 +301,12 @@ public static class ShellHostingExtensions
 
         private static void RegisterTempDirectoryCleanup(IDistributedApplicationBuilder builder, string directory)
         {
-            builder.Services.TryAddSingleton<ShellTempDirectoryRegistry>();
-            builder.Services.TryAddEnumerable(ServiceDescriptor.Singleton<IDistributedApplicationEventingSubscriber>(
-                static sp => sp.GetRequiredService<ShellTempDirectoryRegistry>()));
+            if (!builder.Services.Any(static d => d.ServiceType == typeof(ShellTempDirectoryRegistry)))
+            {
+                builder.Services.AddSingleton<ShellTempDirectoryRegistry>();
+                builder.Services.AddSingleton<IDistributedApplicationEventingSubscriber>(
+                    static sp => sp.GetRequiredService<ShellTempDirectoryRegistry>());
+            }
             builder.Eventing.Subscribe<BeforeStartEvent>((evt, _) =>
             {
                 evt.Services.GetRequiredService<ShellTempDirectoryRegistry>().Track(directory);
@@ -332,9 +335,10 @@ public static class ShellHostingExtensions
                     $"--host-vmservice-port={ShellNames.FlutterVmServicePort}",
                     "--disable-service-auth-codes")
                 .WithUrl("http://127.0.0.1:" + ddsPort + "/devtools", "DevTools")
-                .WithCommand(
+                .WithGovernedCommand(
                     "hot-reload",
                     "Hot Reload",
+                    CommandAudience.GuardedConfirmation,
                     async context =>
                     {
                         try

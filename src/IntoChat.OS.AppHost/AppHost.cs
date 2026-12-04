@@ -7,6 +7,7 @@ builder.AddIntoChatOSPipelines();
 // The deployment. IntoChatOS:Topology picks the side: local → Device, cloud → Cloud, local+cloud → both.
 // IntoChatOS:Modules:<id>:Enabled=false switches a module off; IntoChatOS:Modules:<id>:Options:* overrides what is stated here.
 builder.AddIntoChatOS("Modules")
+    .WithOptionalSecret("openai-api-key", "OpenAI__ApiKey")
     .WithAI(ai => ai
         .Device(deployment => deployment
             .Roles(role => role
