@@ -28,7 +28,6 @@ public sealed class WaveDBoundedContextFacts
         "IntoChat.OS.Modules.Infrastructure",
         "IntoChat.OS.Modules.Plugins",
         "IntoChat.OS.Modules.Roslyn",
-        "IntoChat.OS.Modules.UI",
         "IntoChat.OS.Modules.Workspace",
     ];
 

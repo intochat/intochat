@@ -22,7 +22,7 @@ public sealed class UiVerticalSliceFacts
     [Fact]
     public void TheUiContractsAssemblyHoldsOnlyControlContracts()
     {
-        Assert.Equal("IntoChat.OS.Modules.UI", ContractsAssembly.GetName().Name);
+        Assert.Equal("IntoChat.OS.Modules.Workspace.Contracts", ContractsAssembly.GetName().Name);
         var controlContracts = ContractsAssembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(ICheckBoxControl).Namespace)
             .ToArray();

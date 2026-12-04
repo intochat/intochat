@@ -106,7 +106,8 @@ internal static partial class ArtCraftWebEndpoints
             await context.Response.WriteAsync(": connected\n\n", ct).ConfigureAwait(false);
             await context.Response.Body.FlushAsync(ct).ConfigureAwait(false);
 
-            var reader = StudioDocumentEventHub.Subscribe(brain, studioId, out var unsubscribe);
+            var hub = context.RequestServices.GetService(typeof(StudioDocumentEventHub)) as StudioDocumentEventHub ?? DefaultEventHub;
+            var reader = hub.Subscribe(brain, studioId, out var unsubscribe);
             try
             {
                 await foreach (var payload in reader.ReadAllAsync(ct).ConfigureAwait(false))
@@ -136,16 +137,18 @@ internal static partial class ArtCraftWebEndpoints
             revision = revision ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
             updatedAt = DateTimeOffset.UtcNow
         });
-        StudioDocumentEventHub.Publish(brain, studioId, json);
+        DefaultEventHub.Publish(brain, studioId, json);
     }
 
-    private static class StudioDocumentEventHub
+    private static readonly StudioDocumentEventHub DefaultEventHub = new();
+
+    internal sealed class StudioDocumentEventHub
     {
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Threading.Channels.Channel<string>>> Channels = new(StringComparer.OrdinalIgnoreCase);
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<Guid, System.Threading.Channels.Channel<string>>> _channels = new(StringComparer.OrdinalIgnoreCase);
 
         private static string Key(string brain, string studioId) => $"{brain.Trim()}:{ArtCraftCatalog.NormalizeAppId(studioId)}";
 
-        public static System.Threading.Channels.ChannelReader<string> Subscribe(string brain, string studioId, out Action unsubscribe)
+        public System.Threading.Channels.ChannelReader<string> Subscribe(string brain, string studioId, out Action unsubscribe)
         {
             var key = Key(brain, studioId);
             var id = Guid.NewGuid();
@@ -155,11 +158,11 @@ internal static partial class ArtCraftWebEndpoints
                 SingleReader = true,
                 SingleWriter = false
             });
-            var group = Channels.GetOrAdd(key, static _ => new());
+            var group = _channels.GetOrAdd(key, static _ => new());
             group[id] = channel;
             unsubscribe = () =>
             {
-                if (Channels.TryGetValue(key, out var g) && g.TryRemove(id, out var removed))
+                if (_channels.TryGetValue(key, out var g) && g.TryRemove(id, out var removed))
                 {
                     removed.Writer.TryComplete();
                 }
@@ -167,9 +170,9 @@ internal static partial class ArtCraftWebEndpoints
             return channel.Reader;
         }
 
-        public static void Publish(string brain, string studioId, string jsonPayload)
+        public void Publish(string brain, string studioId, string jsonPayload)
         {
-            if (!Channels.TryGetValue(Key(brain, studioId), out var group)) { return; }
+            if (!_channels.TryGetValue(Key(brain, studioId), out var group)) { return; }
             foreach (var ch in group.Values)
             {
                 ch.Writer.TryWrite(jsonPayload);
