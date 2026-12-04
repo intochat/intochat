@@ -201,6 +201,25 @@ internal static class SettingsControls
             IsEnabled: !state.IsManaged(McpAddForm),
             AutomationName: "Add MCP server"));
 
+    public static string ProviderKeyFormKey(string providerId) => $"api-key-{providerId}";
+
+    public static bool IsProviderKeyFormKey(string? key)
+        => !string.IsNullOrWhiteSpace(key) && key.StartsWith("api-key-", StringComparison.Ordinal);
+
+    public static Node ProviderKeyInlineForm(
+        SettingsChildren children,
+        ModelsBillingSettingsState state,
+        ProviderCredentialDescriptor provider,
+        bool hasVaultKey)
+    {
+        var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);
+        return children.Form(ProviderKeyFormKey(provider.Id), new FormProps(
+            [new FormInput(provider.SecretName, "", FormFieldKind.Secret, Placeholder: provider.Placeholder)],
+            hasVaultKey ? "Replace" : "Save",
+            IsEnabled: !managed,
+            AutomationName: $"{(hasVaultKey ? "Replace" : "Save")} {provider.DisplayName} API key"));
+    }
+
     public static Node ApiKeysForm(SettingsChildren children, ModelsBillingSettingsState state)
     {
         var managed = SettingsRules.IsManaged(state.Variables, ApiKeys);

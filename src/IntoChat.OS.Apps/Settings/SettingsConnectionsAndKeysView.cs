@@ -294,7 +294,12 @@ internal static class SettingsConnectionsAndKeysView
                 $"keys:{provider.SecretName}",
                 provider.DisplayName,
                 provider.ModelsSummary,
-                control: StatusPill(statusKind, statusLabel));
+                control: StatusPill(statusKind, statusLabel),
+                below: SettingsControls.ProviderKeyInlineForm(
+                    children,
+                    state,
+                    provider,
+                    hasVaultKey: source == CredentialSource.Vault));
         }).ToArray();
 
         return SettingsPage(
@@ -302,14 +307,6 @@ internal static class SettingsConnectionsAndKeysView
             "API keys",
             [
                 SettingsSection("vault-keys", "Provider keys", keyRows),
-                SettingsSection("update-keys", "Add or replace a key",
-                [
-                    SettingRow(
-                        "keys:form",
-                        "Encrypted vault",
-                        "Paste only the keys you want to add or rotate. Blank fields are left unchanged.",
-                        below: SettingsControls.ApiKeysForm(children, state)),
-                ]),
             ],
             line: "Use your own provider keys in your encrypted vault, or rely on workspace-managed credentials.");
     }

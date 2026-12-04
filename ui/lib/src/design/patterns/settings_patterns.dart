@@ -1,6 +1,6 @@
-// Ported from the design prototype (E:\intochat\design, apps/os settings_widgets.dart). Copied, not depended on.
+// Backed by the shared intochat_design_ui design language (E:\intochat\design\packages\ui).
 import 'package:flutter/widgets.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:intochat_design_ui/intochat_design_ui.dart' show LucideIcons;
 
 import '../../theme/ui_colors.dart';
 import '../../theme/ui_theme.dart';

@@ -144,6 +144,10 @@ public sealed class ModelsBillingSettings : AggregateScreen<ModelsBillingSetting
         await FollowChild<IFormControl, Submitted>(SettingsControls.InstallModel);
         await FollowChild<IFormControl, Submitted>(SettingsControls.SearxngUrl);
         await FollowChild<IFormControl, Submitted>(SettingsControls.ApiKeys);
+        foreach (var provider in ProviderCredentialCatalog.All)
+        {
+            await FollowChild<IFormControl, Submitted>(SettingsControls.ProviderKeyFormKey(provider.Id));
+        }
         if (ThisMachine is { Value.Length: > 0 } machine)
         {
             try { await Follow<IDevice, InstallChanged>($"devices/{machine.Value}"); }
@@ -293,6 +297,7 @@ public sealed class ModelsBillingSettings : AggregateScreen<ModelsBillingSetting
             SettingsControls.InstallModel => InstallModelAsync(Val("model")),
             SettingsControls.SearxngUrl => SetSearxngUrlAsync(Val("url") ?? ""),
             SettingsControls.ApiKeys => SealApiKeysAsync(submitted.SecretRefs),
+            var key when SettingsControls.IsProviderKeyFormKey(key) => SealApiKeysAsync(submitted.SecretRefs),
             _ => Task.CompletedTask,
         };
     }
