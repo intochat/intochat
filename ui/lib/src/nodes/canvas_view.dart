@@ -111,7 +111,15 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
       container: true,
       label:
           'Markdraw canvas ${widget.node.key} (${widget.node.elements.length} elements)',
-      child: md.MarkdrawEditor(controller: _controller),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final editor = md.MarkdrawEditor(controller: _controller);
+          if (constraints.hasBoundedHeight) {
+            return editor;
+          }
+          return SizedBox(height: 420, child: editor);
+        },
+      ),
     );
   }
 }

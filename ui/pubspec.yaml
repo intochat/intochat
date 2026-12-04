@@ -72,3 +72,6 @@ flutter:
           weight: 700
         - asset: assets/fonts/InterDisplay-ExtraBold.ttf
           weight: 800
+
+dependency_overrides:
+  re_editor: 0.9.0
