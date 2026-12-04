@@ -89,7 +89,9 @@ class _FileChipState extends State<FileChip> {
                   : c.surfaceCard,
               borderRadius: BorderRadius.circular(tokens.sm),
               border: Border.all(
-                color: _hover && widget.onTap != null ? c.accent : c.borderInput,
+                color: _hover && widget.onTap != null
+                    ? c.accent
+                    : c.borderInput,
               ),
             ),
             child: Row(
@@ -224,8 +226,7 @@ class FileCardData {
     this.verb = 'Saved',
     this.note,
     this.versions = const [],
-    this.errorText =
-        'Couldn\'t save it. Google Drive didn\'t answer. Nothing was lost; I still have the file.',
+    this.errorText = 'Couldn\'t save it. Google Drive didn\'t answer. Nothing was lost; I still have the file.',
   });
 
   final FileRef file;
@@ -609,10 +610,7 @@ class _SaveToPickerState extends State<SaveToPicker> {
         children: [
           SizedBox(
             width: 64,
-            child: Text(
-              label,
-              style: UiType.textStyle(13, color: c.textMuted),
-            ),
+            child: Text(label, style: UiType.textStyle(13, color: c.textMuted)),
           ),
           Expanded(
             child: Stop(
@@ -750,7 +748,11 @@ class _SaveToPickerState extends State<SaveToPicker> {
                   ),
                 ),
                 if (pending)
-                  Icon(LucideIcons.chevronsUpDown, size: 14, color: c.textMuted),
+                  Icon(
+                    LucideIcons.chevronsUpDown,
+                    size: 14,
+                    color: c.textMuted,
+                  ),
               ],
             ),
           ),

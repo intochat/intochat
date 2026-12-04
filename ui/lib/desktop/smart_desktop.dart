@@ -218,7 +218,6 @@ class SmartDesktopState extends State<SmartDesktop> {
     _cardBounds.putIfAbsent('apps', () => Rect.fromLTWH(rightX, 348, 340, 252));
   }
 
-
   /// Neatly arranges all unpinned sticky-note cards into a clean grid while
   /// strictly locking the position (`Rect`) of any pinned card (`isPinned == true`).
   void autoArrangeWhiteboard(Size canvas) {
@@ -355,9 +354,7 @@ class SmartDesktopState extends State<SmartDesktop> {
                 left: 24,
                 bottom: 88,
                 width: 340,
-                child: InoVoicePersonaCard(
-                  onStartVoice: () => _launch('ino'),
-                ),
+                child: InoVoicePersonaCard(onStartVoice: () => _launch('ino')),
               ),
 
             // 2. Whiteboard Desk Toolbar (Brain Mode + All Apps + Widgets + Auto-Arrange + Pin Status)
@@ -494,5 +491,4 @@ class SmartDesktopState extends State<SmartDesktop> {
       },
     );
   }
-
 }

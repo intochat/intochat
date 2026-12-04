@@ -397,7 +397,8 @@ class WholeBrainRenderEngine {
     if (glowCount > 0 && lod != BrainSemanticZoomTier.macro) {
       _pointPaint
         ..color = palette.colors.accent.withValues(alpha: 0.14)
-        ..strokeWidth = (lod == BrainSemanticZoomTier.micro ? 14.0 : 10.0) *
+        ..strokeWidth =
+            (lod == BrainSemanticZoomTier.micro ? 14.0 : 10.0) *
             zoom.clamp(0.8, 1.8);
       canvas.drawRawPoints(
         ui.PointMode.points,
@@ -424,8 +425,8 @@ class WholeBrainRenderEngine {
       final inTrace = traceNodeIds.contains(node.id);
       final dim = hasTraceFilter && !inTrace && !isSelected && !isHovered;
 
-      final depthAlpha = (1.0 - depth * 0.22).clamp(0.32, 1.0) *
-          (dim ? 0.35 : 1.0);
+      final depthAlpha =
+          (1.0 - depth * 0.22).clamp(0.32, 1.0) * (dim ? 0.35 : 1.0);
       final baseRadius = switch (node.tier) {
         0 => (compact ? 13.0 : 18.0) * scale,
         1 => (compact ? 7.5 : 9.5) * scale,
@@ -446,7 +447,8 @@ class WholeBrainRenderEngine {
         isHovered: isHovered || inTrace,
       );
 
-      final shouldLabel = !compact &&
+      final shouldLabel =
+          !compact &&
           drawnLabels < _maxLabelsPerFrame &&
           (isSelected ||
               isHovered ||
@@ -483,8 +485,12 @@ class WholeBrainRenderEngine {
     Offset pan,
   ) {
     final c = palette.colors;
-    final center = Offset(size.width * 0.5 + pan.dx, size.height * 0.5 + pan.dy);
-    final radius = math.min(size.width, size.height) * 0.36 * zoom.clamp(0.5, 2.2);
+    final center = Offset(
+      size.width * 0.5 + pan.dx,
+      size.height * 0.5 + pan.dy,
+    );
+    final radius =
+        math.min(size.width, size.height) * 0.36 * zoom.clamp(0.5, 2.2);
 
     _fillPaint.shader = ui.Gradient.radial(
       center,
@@ -634,10 +640,7 @@ class WholeBrainRenderEngine {
         activeCount++;
       } else {
         if ((dimCount + 1) * 4 > _dimEdgeLines.length) {
-          _dimEdgeLines = _growFloat32(
-            _dimEdgeLines,
-            _dimEdgeLines.length * 2,
-          );
+          _dimEdgeLines = _growFloat32(_dimEdgeLines, _dimEdgeLines.length * 2);
         }
         final b = dimCount * 4;
         _dimEdgeLines[b] = x0;
@@ -650,7 +653,9 @@ class WholeBrainRenderEngine {
 
     if (dimCount > 0) {
       _linePaint
-        ..color = traceNodeIds.isNotEmpty ? palette.edgeDimmed : palette.edgeWire
+        ..color = traceNodeIds.isNotEmpty
+            ? palette.edgeDimmed
+            : palette.edgeWire
         ..strokeWidth = 1.0;
       canvas.drawRawPoints(
         ui.PointMode.lines,
@@ -1057,7 +1062,10 @@ class WholeBrainRenderEngine {
 
     tp.paint(
       canvas,
-      Offset(pillRect.center.dx - tp.width * 0.5, pillRect.center.dy - tp.height * 0.5),
+      Offset(
+        pillRect.center.dx - tp.width * 0.5,
+        pillRect.center.dy - tp.height * 0.5,
+      ),
     );
     return true;
   }
@@ -1080,7 +1088,10 @@ class WholeBrainRenderEngine {
       }
       if (bestSlot >= 0) {
         return BrainHitResult(
-          elementId: pool.flightIds[bestSlot] ?? pool.traceIds[bestSlot] ?? 'pulse:$bestSlot',
+          elementId:
+              pool.flightIds[bestSlot] ??
+              pool.traceIds[bestSlot] ??
+              'pulse:$bestSlot',
           elementKind: 'pulse',
           traceId: pool.traceIds[bestSlot] ?? '',
         );
@@ -1143,7 +1154,10 @@ class WholeBrainRenderEngine {
     final dy = b.dy - a.dy;
     final lenSq = dx * dx + dy * dy;
     if (lenSq <= 1e-6) return (p - a).distance;
-    final t = (((p.dx - a.dx) * dx + (p.dy - a.dy) * dy) / lenSq).clamp(0.0, 1.0);
+    final t = (((p.dx - a.dx) * dx + (p.dy - a.dy) * dy) / lenSq).clamp(
+      0.0,
+      1.0,
+    );
     final proj = Offset(a.dx + t * dx, a.dy + t * dy);
     return (p - proj).distance;
   }

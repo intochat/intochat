@@ -58,9 +58,7 @@ final class BrainVizPalette {
       labelFill: c.surfaceElevated.withValues(alpha: isDark ? 0.86 : 0.92),
       labelBorder: c.borderHairline.withValues(alpha: 0.72),
       labelText: c.textStrong,
-      haloHighlight: isDark
-          ? BrainScenePalette.highlight
-          : c.surfaceInk,
+      haloHighlight: isDark ? BrainScenePalette.highlight : c.surfaceInk,
     );
   }
 

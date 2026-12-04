@@ -116,19 +116,16 @@ class WholeBrainSceneState extends State<WholeBrainScene>
   double _zoomAtScaleStart = 1.0;
   bool _rotationPausedByUser = false;
 
-  WholeBrainSceneController get _camera =>
-      widget.controller ?? _ownController;
+  WholeBrainSceneController get _camera => widget.controller ?? _ownController;
 
   bool get _isTestBinding =>
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
-  bool get _effectiveShowTimeline =>
-      widget.showTimeline ?? !widget.compact;
+  bool get _effectiveShowTimeline => widget.showTimeline ?? !widget.compact;
 
   bool get _effectiveShowHud => widget.showHud ?? !widget.compact;
 
-  bool get _effectiveShowInspector =>
-      widget.showInspector ?? !widget.compact;
+  bool get _effectiveShowInspector => widget.showInspector ?? !widget.compact;
 
   @override
   void initState() {
@@ -266,8 +263,8 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       _layoutEngine
           .setTopology(nodes: _nodes, edges: _edges, revision: _revision)
           .then((_) {
-        _pulsePool.remapNodeIndices(prevIds, _layoutEngine.idToIndex);
-      }),
+            _pulsePool.remapNodeIndices(prevIds, _layoutEngine.idToIndex);
+          }),
     );
 
     if (snapshot.recentFlights.isNotEmpty) {
@@ -306,8 +303,8 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       _layoutEngine
           .setTopology(nodes: _nodes, edges: _edges, revision: _revision)
           .then((_) {
-        _pulsePool.remapNodeIndices(prevIds, _layoutEngine.idToIndex);
-      }),
+            _pulsePool.remapNodeIndices(prevIds, _layoutEngine.idToIndex);
+          }),
     );
   }
 
@@ -349,7 +346,10 @@ class WholeBrainSceneState extends State<WholeBrainScene>
   void _onTick(Duration elapsed) {
     final dtSec = _lastTickElapsed == Duration.zero
         ? 0.016
-        : ((elapsed - _lastTickElapsed).inMicroseconds / 1e6).clamp(0.001, 0.05);
+        : ((elapsed - _lastTickElapsed).inMicroseconds / 1e6).clamp(
+            0.001,
+            0.05,
+          );
     _lastTickElapsed = elapsed;
 
     if (widget.autoRotate && !_rotationPausedByUser && _isPlaying) {
@@ -532,8 +532,8 @@ class WholeBrainSceneState extends State<WholeBrainScene>
       traceId: traceId,
       redactedStateJson:
           '{\n  "id": "${hit.elementId}",\n  "kind": "${hit.elementKind}",\n  "status": "${node?.status ?? 'active'}"\n}',
-      signalPayloadJson: matching.isNotEmpty &&
-              matching.last.payloadPreview.isNotEmpty
+      signalPayloadJson:
+          matching.isNotEmpty && matching.last.payloadPreview.isNotEmpty
           ? matching.last.payloadPreview
           : '{}',
       causalHops: [
@@ -567,17 +567,13 @@ class WholeBrainSceneState extends State<WholeBrainScene>
         : BrainSemanticZoomTier.fromZoom(_camera.zoom);
 
     final canvasLayer = MouseRegion(
-      onHover: widget.interactive
-          ? (e) => _handleHover(e.localPosition)
-          : null,
+      onHover: widget.interactive ? (e) => _handleHover(e.localPosition) : null,
       onExit: (_) {
         if (_hoveredId != null) setState(() => _hoveredId = null);
       },
       cursor: _hoveredId != null
           ? SystemMouseCursors.click
-          : (widget.interactive
-                ? SystemMouseCursors.grab
-                : MouseCursor.defer),
+          : (widget.interactive ? SystemMouseCursors.grab : MouseCursor.defer),
       child: Listener(
         onPointerSignal: widget.interactive
             ? (event) {
@@ -605,8 +601,7 @@ class WholeBrainSceneState extends State<WholeBrainScene>
                   if ((details.scale - 1.0).abs() > 0.01) {
                     _camera.setZoom(_zoomAtScaleStart * details.scale);
                   }
-                  final shiftDown =
-                      HardwareKeyboard.instance.isShiftPressed;
+                  final shiftDown = HardwareKeyboard.instance.isShiftPressed;
                   if (shiftDown) {
                     _camera.panBy(delta);
                   } else {
@@ -728,7 +723,9 @@ class WholeBrainSceneState extends State<WholeBrainScene>
             borderRadius: BorderRadius.circular(tokens.pill),
             onTap: _jumpToLive,
             child: TagPill(
-              label: _isLive ? 'LIVE' : '${_scrubOffsetSec.toStringAsFixed(0)}s',
+              label: _isLive
+                  ? 'LIVE'
+                  : '${_scrubOffsetSec.toStringAsFixed(0)}s',
               tone: _isLive ? TagTone.done : TagTone.working,
               icon: _isLive ? LucideIcons.radio : LucideIcons.history,
             ),

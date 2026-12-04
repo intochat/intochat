@@ -241,11 +241,10 @@ class BrainSceneViewState extends State<BrainSceneView> {
                           onTap: () {
                             final cmd = n.select?.command ?? widget.node.select;
                             if (cmd != null) {
-                              widget.ctx.act(
-                                cmd.target,
-                                cmd.signal,
-                                {'id': n.id, 'uri': n.uri},
-                              );
+                              widget.ctx.act(cmd.target, cmd.signal, {
+                                'id': n.id,
+                                'uri': n.uri,
+                              });
                             }
                           },
                         ),
@@ -291,11 +290,12 @@ class _DagNodeCard extends StatelessWidget {
       'error' => Icons.error_outline,
       'done' => Icons.check_circle_outline,
       'working' || 'active' => Icons.bolt_outlined,
-      _ => isInitial
-          ? Icons.play_circle_outline
-          : isTerminal
-          ? Icons.stop_circle_outlined
-          : Icons.circle_outlined,
+      _ =>
+        isInitial
+            ? Icons.play_circle_outline
+            : isTerminal
+            ? Icons.stop_circle_outlined
+            : Icons.circle_outlined,
     };
 
     final iconColor = isError

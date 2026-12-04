@@ -509,6 +509,7 @@ class _StatusTray extends StatelessWidget {
     }
     return '0';
   }
+
   final VoidCallback? onCycleStylePreset;
   final VoidCallback? onToggleThemeStudio;
   final VoidCallback? onOpenNotifications;

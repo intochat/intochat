@@ -33,7 +33,8 @@ class WholeBrainSceneController extends ChangeNotifier {
   double get pitch => _pitch;
   double get zoom => _zoom;
   Offset get pan => _pan;
-  BrainSemanticZoomTier get semanticTier => BrainSemanticZoomTier.fromZoom(_zoom);
+  BrainSemanticZoomTier get semanticTier =>
+      BrainSemanticZoomTier.fromZoom(_zoom);
 
   /// Updates camera orbit in `O(1)` and requests a repaint without clearing
   /// any in-flight pulses.

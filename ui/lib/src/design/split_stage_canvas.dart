@@ -38,10 +38,7 @@ class SplitStageCanvas extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(flex: 40, child: chatPane),
-        Container(
-          width: 1,
-          color: c.borderHairline,
-        ),
+        Container(width: 1, color: c.borderHairline),
         Expanded(
           flex: 60,
           child: ColoredBox(

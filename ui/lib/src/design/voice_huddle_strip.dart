@@ -34,9 +34,7 @@ class VoiceHuddleStrip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: c.surfaceSunk,
-        border: Border(
-          bottom: BorderSide(color: c.borderHairline, width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: c.borderHairline, width: 1)),
       ),
       child: Row(
         children: [

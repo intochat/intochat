@@ -46,7 +46,11 @@ void main() {
     (tester) async {
       await _pumpDiff(
         tester,
-        props: const {'title': 'PR Review', 'splitMode': true, 'isEnabled': true},
+        props: const {
+          'title': 'PR Review',
+          'splitMode': true,
+          'isEnabled': true,
+        },
         node: const CodeDiffViewNode(
           key: 'diff',
           reviewRound: 1,
@@ -102,12 +106,17 @@ void main() {
         ),
       );
 
-      final removedTop = tester.getTopLeft(find.text('return t.Length > 0;')).dy;
-      final firstAddedTop = tester
-          .getTopLeft(find.text('if (string.IsNullOrWhiteSpace(t)) return false;'))
+      final removedTop = tester
+          .getTopLeft(find.text('return t.Length > 0;'))
           .dy;
-      final secondAddedTop =
-          tester.getTopLeft(find.text('return t.Length >= 32;')).dy;
+      final firstAddedTop = tester
+          .getTopLeft(
+            find.text('if (string.IsNullOrWhiteSpace(t)) return false;'),
+          )
+          .dy;
+      final secondAddedTop = tester
+          .getTopLeft(find.text('return t.Length >= 32;'))
+          .dy;
 
       expect((removedTop - firstAddedTop).abs(), lessThan(2.0));
       expect(secondAddedTop, greaterThan(firstAddedTop));
@@ -124,7 +133,11 @@ void main() {
     (tester) async {
       final sent = await _pumpDiff(
         tester,
-        props: const {'title': 'PR Review', 'splitMode': true, 'isEnabled': true},
+        props: const {
+          'title': 'PR Review',
+          'splitMode': true,
+          'isEnabled': true,
+        },
         node: const CodeDiffViewNode(
           key: 'diff',
           reviewRound: 1,

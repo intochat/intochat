@@ -188,17 +188,18 @@ enum BrainVizNodeKind {
   relateNode,
   unknown;
 
-  static BrainVizNodeKind parse(String raw) => switch (raw.trim().toLowerCase()) {
-    'lobe' || 'experience_lobe' => BrainVizNodeKind.lobe,
-    'twin' || 'aggregate' || 'aggregate_twin' => BrainVizNodeKind.twin,
-    'screen' || 'app' => BrainVizNodeKind.screen,
-    'script' || 'behavior' || 'behavior_script' => BrainVizNodeKind.script,
-    'memory_rule' || 'owner_rule' || 'rule' => BrainVizNodeKind.memoryRule,
-    'memory_fact' || 'fact' || 'memory' => BrainVizNodeKind.memoryFact,
-    'memory_episode' || 'episode' => BrainVizNodeKind.memoryEpisode,
-    'relate_node' || 'relatedb' || 'relate' => BrainVizNodeKind.relateNode,
-    _ => BrainVizNodeKind.unknown,
-  };
+  static BrainVizNodeKind parse(String raw) =>
+      switch (raw.trim().toLowerCase()) {
+        'lobe' || 'experience_lobe' => BrainVizNodeKind.lobe,
+        'twin' || 'aggregate' || 'aggregate_twin' => BrainVizNodeKind.twin,
+        'screen' || 'app' => BrainVizNodeKind.screen,
+        'script' || 'behavior' || 'behavior_script' => BrainVizNodeKind.script,
+        'memory_rule' || 'owner_rule' || 'rule' => BrainVizNodeKind.memoryRule,
+        'memory_fact' || 'fact' || 'memory' => BrainVizNodeKind.memoryFact,
+        'memory_episode' || 'episode' => BrainVizNodeKind.memoryEpisode,
+        'relate_node' || 'relatedb' || 'relate' => BrainVizNodeKind.relateNode,
+        _ => BrainVizNodeKind.unknown,
+      };
 }
 
 /// Structural synapse edge kind.
@@ -210,15 +211,17 @@ enum BrainVizEdgeKind {
   relation,
   confirmation;
 
-  static BrainVizEdgeKind parse(String raw) => switch (raw.trim().toLowerCase()) {
-    'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
-    'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
-    'memory_write' || 'write' => BrainVizEdgeKind.memoryWrite,
-    'relation' || 'relate' || 'edge' => BrainVizEdgeKind.relation,
-    'confirmation' || 'gate' || 'confirmation_gate' =>
-      BrainVizEdgeKind.confirmation,
-    _ => BrainVizEdgeKind.signal,
-  };
+  static BrainVizEdgeKind parse(String raw) =>
+      switch (raw.trim().toLowerCase()) {
+        'invoke' || 'call' || 'neuron_invoke' => BrainVizEdgeKind.invoke,
+        'memory_read' || 'read' => BrainVizEdgeKind.memoryRead,
+        'memory_write' || 'write' => BrainVizEdgeKind.memoryWrite,
+        'relation' || 'relate' || 'edge' => BrainVizEdgeKind.relation,
+        'confirmation' ||
+        'gate' ||
+        'confirmation_gate' => BrainVizEdgeKind.confirmation,
+        _ => BrainVizEdgeKind.signal,
+      };
 }
 
 /// Activity kind for live and replayed 3D Bezier comet pulses.
@@ -234,14 +237,16 @@ enum BrainActivityKind {
   static BrainActivityKind parse(String raw, {bool isError = false}) {
     if (isError) return BrainActivityKind.fault;
     return switch (raw.trim().toLowerCase()) {
-      'signaldelivered' || 'signal_delivered' =>
-        BrainActivityKind.signalDelivered,
-      'neuroninvoke' || 'neuron_invoke' || 'invoke' =>
-        BrainActivityKind.neuronInvoke,
+      'signaldelivered' ||
+      'signal_delivered' => BrainActivityKind.signalDelivered,
+      'neuroninvoke' ||
+      'neuron_invoke' ||
+      'invoke' => BrainActivityKind.neuronInvoke,
       'memoryread' || 'memory_read' => BrainActivityKind.memoryRead,
       'memorywrite' || 'memory_write' => BrainActivityKind.memoryWrite,
-      'confirmationgate' || 'confirmation_gate' || 'gate' =>
-        BrainActivityKind.confirmationGate,
+      'confirmationgate' ||
+      'confirmation_gate' ||
+      'gate' => BrainActivityKind.confirmationGate,
       'fault' || 'error' => BrainActivityKind.fault,
       _ => BrainActivityKind.signalPublished,
     };
@@ -673,8 +678,7 @@ class InMemoryBrainTelemetryDataSource implements BrainTelemetryDataSource {
     _controller.add(
       BrainVizFrame(
         flights: flights,
-        serverTimeMs:
-            serverTimeMs ?? DateTime.now().millisecondsSinceEpoch,
+        serverTimeMs: serverTimeMs ?? DateTime.now().millisecondsSinceEpoch,
       ),
     );
   }
@@ -699,7 +703,9 @@ class InMemoryBrainTelemetryDataSource implements BrainTelemetryDataSource {
           : snap.nodes.where((n) => n.tier < 2).toList(growable: false);
       final visibleIds = {for (final n in filteredNodes) n.id};
       final filteredEdges = snap.edges
-          .where((e) => visibleIds.contains(e.fromId) && visibleIds.contains(e.toId))
+          .where(
+            (e) => visibleIds.contains(e.fromId) && visibleIds.contains(e.toId),
+          )
           .toList(growable: false);
       final cutoff =
           DateTime.now().millisecondsSinceEpoch - replaySeconds * 1000;
@@ -767,7 +773,8 @@ class InMemoryBrainTelemetryDataSource implements BrainTelemetryDataSource {
           : (matchingFlights.isNotEmpty ? matchingFlights.first.traceId : ''),
       redactedStateJson:
           '{\n  "id": "$elementId",\n  "kind": "$elementKind",\n  "status": "${node?.status ?? 'active'}"\n}',
-      signalPayloadJson: matchingFlights.isNotEmpty &&
+      signalPayloadJson:
+          matchingFlights.isNotEmpty &&
               matchingFlights.last.payloadPreview.isNotEmpty
           ? matchingFlights.last.payloadPreview
           : '{}',

@@ -223,7 +223,8 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
     toId: proto.targetId,
     kind: BrainVizEdgeKind.parse(proto.kind),
     signalAlias: proto.label,
-    tier: proto.sourceId.startsWith('mem:') ||
+    tier:
+        proto.sourceId.startsWith('mem:') ||
             proto.targetId.startsWith('mem:') ||
             proto.sourceId.startsWith('relate:') ||
             proto.targetId.startsWith('relate:')
@@ -274,14 +275,16 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
       elementId: reply.elementId.isNotEmpty ? reply.elementId : '',
       elementKind: reply.kind.isNotEmpty ? reply.kind : requestedKind,
       title: reply.title.isNotEmpty ? reply.title : reply.elementId,
-      neuronUri: reply.elementId.startsWith('lobe:') ||
+      neuronUri:
+          reply.elementId.startsWith('lobe:') ||
               reply.elementId.startsWith('mem:')
           ? reply.elementId
           : 'neuron://${reply.elementId}',
       traceId: requestedTraceId,
       redactedStateJson: reply.stateJson.isNotEmpty ? reply.stateJson : '{}',
-      signalPayloadJson:
-          reply.payloadJson.isNotEmpty ? reply.payloadJson : '{}',
+      signalPayloadJson: reply.payloadJson.isNotEmpty
+          ? reply.payloadJson
+          : '{}',
       csharpSource: reply.csharpSource,
       featureSource: reply.featureSource,
       causalHops: hops,
@@ -331,10 +334,7 @@ class GrpcBrainTelemetryDataSource implements BrainTelemetryDataSource {
     );
     if (snapshot != null && !controller.isClosed) {
       controller.add(
-        BrainVizFrame(
-          snapshot: snapshot,
-          serverTimeMs: snapshot.timestampMs,
-        ),
+        BrainVizFrame(snapshot: snapshot, serverTimeMs: snapshot.timestampMs),
       );
     }
 

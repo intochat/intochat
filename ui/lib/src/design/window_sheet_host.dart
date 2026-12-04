@@ -39,9 +39,7 @@ class WindowSheetHost extends StatelessWidget {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onDismiss,
-                child: ColoredBox(
-                  color: Colors.black.withValues(alpha: 0.36),
-                ),
+                child: ColoredBox(color: Colors.black.withValues(alpha: 0.36)),
               ),
             ),
             Center(

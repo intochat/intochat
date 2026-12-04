@@ -263,7 +263,10 @@ VoiceHuddleStrip? _buildHuddleStrip(NodeContext ctx) {
   if (raw is! Map) return null;
   final rawParticipants = raw['participants'];
   final participants = rawParticipants is List
-      ? rawParticipants.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+      ? rawParticipants
+            .map((e) => e.toString())
+            .where((e) => e.isNotEmpty)
+            .toList()
       : const <String>[];
   if (participants.isEmpty) return null;
   final target = (raw['target'] ?? 'huddle').toString();
@@ -271,9 +274,13 @@ VoiceHuddleStrip? _buildHuddleStrip(NodeContext ctx) {
   return VoiceHuddleStrip(
     participants: participants,
     isMuted: raw['isMuted'] == true,
-    onToggleMute: () => ctx.act(target, 'huddle.toggleMute', <String, dynamic>{'roomId': roomId}),
-    onPushToAskIno: () => ctx.act(target, 'huddle.askIno', <String, dynamic>{'roomId': roomId}),
-    onLeave: () => ctx.act(target, 'huddle.leave', <String, dynamic>{'roomId': roomId}),
+    onToggleMute: () => ctx.act(target, 'huddle.toggleMute', <String, dynamic>{
+      'roomId': roomId,
+    }),
+    onPushToAskIno: () =>
+        ctx.act(target, 'huddle.askIno', <String, dynamic>{'roomId': roomId}),
+    onLeave: () =>
+        ctx.act(target, 'huddle.leave', <String, dynamic>{'roomId': roomId}),
   );
 }
 
@@ -309,7 +316,10 @@ _ResolvedStageProps? _resolveStageProps(NodeContext ctx) {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (title != null && title.isNotEmpty)
-          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
         if (url != null && url.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(url, style: const TextStyle(fontSize: 12)),

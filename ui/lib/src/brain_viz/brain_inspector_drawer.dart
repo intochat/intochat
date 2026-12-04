@@ -75,7 +75,12 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
             ),
           Expanded(
             child: switch (_tab) {
-              _InspectorTab.waterfall => _buildWaterfall(c, tokens, palette, info),
+              _InspectorTab.waterfall => _buildWaterfall(
+                c,
+                tokens,
+                palette,
+                info,
+              ),
               _InspectorTab.stateJson => _buildCodeBox(
                 c,
                 tokens,
@@ -102,8 +107,7 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
     BrainElementInspection info,
   ) {
     final hasTrace = info.traceId.isNotEmpty;
-    final traceActive =
-        hasTrace && widget.highlightedTraceId == info.traceId;
+    final traceActive = hasTrace && widget.highlightedTraceId == info.traceId;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,10 +122,7 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
             const SizedBox(width: 8),
             if (info.lobeId.isNotEmpty)
               Flexible(
-                child: TagPill(
-                  label: info.lobeId,
-                  tone: TagTone.neutral,
-                ),
+                child: TagPill(label: info.lobeId, tone: TagTone.neutral),
               ),
             const Spacer(),
             IconButton(
@@ -138,7 +139,11 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
           info.title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: UiType.textStyle(15, weight: FontWeight.w700, color: c.textStrong),
+          style: UiType.textStyle(
+            15,
+            weight: FontWeight.w700,
+            color: c.textStrong,
+          ),
         ),
         if (info.neuronUri.isNotEmpty) ...[
           const SizedBox(height: 2),
@@ -199,7 +204,10 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
               borderRadius: BorderRadius.circular(tokens.sm),
               onTap: () => setState(() => _tab = tab),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: _tab == tab ? c.accentTint : c.surfaceSunk,
                   borderRadius: BorderRadius.circular(tokens.sm),
@@ -351,7 +359,8 @@ class _BrainInspectorDrawerState extends State<BrainInspectorDrawer> {
                     ],
                   ),
                 ),
-                if (hop.errorMessage != null && hop.errorMessage!.isNotEmpty) ...[
+                if (hop.errorMessage != null &&
+                    hop.errorMessage!.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
                     hop.errorMessage!,

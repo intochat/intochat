@@ -606,7 +606,9 @@ List<_ResolvedDiffLine> _resolveHunkLines(DiffHunkEntry hunk) {
         final newNo = line.newLine ?? newCursor;
         oldCursor = oldNo + 1;
         newCursor = newNo + 1;
-        resolved.add(_ResolvedDiffLine(entry: line, oldNo: oldNo, newNo: newNo));
+        resolved.add(
+          _ResolvedDiffLine(entry: line, oldNo: oldNo, newNo: newNo),
+        );
       case DiffLineKind.removed:
         final oldNo = line.oldLine ?? oldCursor;
         oldCursor = oldNo + 1;

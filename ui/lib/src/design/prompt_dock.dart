@@ -187,12 +187,12 @@ class _DockedPromptComposerState extends State<DockedPromptComposer> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: i == _focusedIndex ? c.surfaceSunk : Colors.transparent,
+                      color: i == _focusedIndex
+                          ? c.surfaceSunk
+                          : Colors.transparent,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: i == _focusedIndex
-                            ? c.accent
-                            : c.borderHairline,
+                        color: i == _focusedIndex ? c.accent : c.borderHairline,
                         width: 1,
                       ),
                     ),

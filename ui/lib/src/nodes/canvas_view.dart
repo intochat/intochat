@@ -7,17 +7,26 @@ import 'node_context.dart';
 /// Renders a [CanvasViewNode] using the real [md.MarkdrawEditor] (package:markdraw ^0.2.0)
 /// with bidirectional hydration and dispatch back to `IMarkdrawCanvas`.
 Widget renderCanvasView(CanvasViewNode node, NodeContext ctx) =>
-    MarkdrawCanvasViewWidget(key: ValueKey('canvas:${node.key}'), node: node, ctx: ctx);
+    MarkdrawCanvasViewWidget(
+      key: ValueKey('canvas:${node.key}'),
+      node: node,
+      ctx: ctx,
+    );
 
 /// Live Markdraw editor surface backed by `package:markdraw` ^0.2.0.
 class MarkdrawCanvasViewWidget extends StatefulWidget {
-  const MarkdrawCanvasViewWidget({super.key, required this.node, required this.ctx});
+  const MarkdrawCanvasViewWidget({
+    super.key,
+    required this.node,
+    required this.ctx,
+  });
 
   final CanvasViewNode node;
   final NodeContext ctx;
 
   @override
-  State<MarkdrawCanvasViewWidget> createState() => _MarkdrawCanvasViewWidgetState();
+  State<MarkdrawCanvasViewWidget> createState() =>
+      _MarkdrawCanvasViewWidgetState();
 }
 
 class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
@@ -62,14 +71,10 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
     }
     try {
       final serialized = _controller.serializeScene();
-      widget.ctx.act(
-        widget.node.key,
-        'canvas.sync',
-        <String, dynamic>{
-          'revision': widget.node.revision,
-          'markdraw': serialized,
-        },
-      );
+      widget.ctx.act(widget.node.key, 'canvas.sync', <String, dynamic>{
+        'revision': widget.node.revision,
+        'markdraw': serialized,
+      });
     } catch (_) {
       // Ignore transient serialization errors during in-progress strokes.
     }
@@ -85,7 +90,9 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
       );
     }
     for (final edge in node.edges) {
-      final label = edge.label == null ? '' : ' "${edge.label!.replaceAll('"', '\\"')}"';
+      final label = edge.label == null
+          ? ''
+          : ' "${edge.label!.replaceAll('"', '\\"')}"';
       buffer.writeln('arrow from ${edge.fromNodeId} to ${edge.toNodeId}$label');
     }
     return buffer.toString().trim();
@@ -102,7 +109,8 @@ class _MarkdrawCanvasViewWidgetState extends State<MarkdrawCanvasViewWidget> {
   Widget build(BuildContext context) {
     return Semantics(
       container: true,
-      label: 'Markdraw canvas ${widget.node.key} (${widget.node.elements.length} elements)',
+      label:
+          'Markdraw canvas ${widget.node.key} (${widget.node.elements.length} elements)',
       child: md.MarkdrawEditor(controller: _controller),
     );
   }

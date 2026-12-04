@@ -104,7 +104,9 @@ class BrainLayoutEngine {
       final node = nodes[i];
       if (tiers[i] == 0) continue;
 
-      final ownerIdx = lobeIndices[node.lobeId] ?? (lobeOrder.isNotEmpty ? lobeOrder.first : -1);
+      final ownerIdx =
+          lobeIndices[node.lobeId] ??
+          (lobeOrder.isNotEmpty ? lobeOrder.first : -1);
       lobeOwner[i] = ownerIdx;
 
       final prevIdx = prevMap[node.id];
@@ -123,7 +125,12 @@ class BrainLayoutEngine {
         final oz = ownerIdx >= 0 ? initPos[ownerIdx * 3 + 2] : 0.0;
         final seed = node.id.hashCode.abs();
         final radius = tiers[i] >= 2 ? 0.16 : 0.25;
-        final (dx, dy, dz) = _goldenClusterOffset(i, math.max(1, n), seed, radius);
+        final (dx, dy, dz) = _goldenClusterOffset(
+          i,
+          math.max(1, n),
+          seed,
+          radius,
+        );
         initPos[i * 3] = ox + dx;
         initPos[i * 3 + 1] = oy + dy;
         initPos[i * 3 + 2] = oz + dz;
@@ -191,11 +198,7 @@ class BrainLayoutEngine {
       if (_stepInFlight) return;
       _stepInFlight = true;
       _isolateSendPort!.send(
-        _IsolateStepMsg(
-          revision: _revision,
-          dt: dt,
-          orbitPhase: orbitPhase,
-        ),
+        _IsolateStepMsg(revision: _revision, dt: dt, orbitPhase: orbitPhase),
       );
       return;
     }
@@ -299,11 +302,7 @@ class BrainLayoutEngine {
     const rx = 1.05;
     const ry = 0.72;
     const rz = 0.92;
-    return (
-      rx * ring * math.cos(theta),
-      ry * y,
-      rz * ring * math.sin(theta),
-    );
+    return (rx * ring * math.cos(theta), ry * y, rz * ring * math.sin(theta));
   }
 
   static (double, double, double) _goldenClusterOffset(
@@ -358,10 +357,7 @@ final class _IsolateStepMsg {
 }
 
 final class _IsolateResultMsg {
-  const _IsolateResultMsg({
-    required this.revision,
-    required this.positions,
-  });
+  const _IsolateResultMsg({required this.revision, required this.positions});
 
   final int revision;
   final TransferableTypedData positions;
@@ -393,7 +389,11 @@ void _layoutIsolateEntry(SendPort mainSendPort) {
       if (message.revision != activeRevision) {
         return;
       }
-      solver.step(dt: message.dt, orbitPhase: message.orbitPhase, iterations: 1);
+      solver.step(
+        dt: message.dt,
+        orbitPhase: message.orbitPhase,
+        iterations: 1,
+      );
       final out = Float32List.fromList(solver.positions);
       mainSendPort.send(
         _IsolateResultMsg(
@@ -564,7 +564,9 @@ class _BarnesHutSolver {
   void _insertBody(int bodyIdx, double x, double y, double z) {
     var node = 0;
     var depth = 0;
-    final bodyMass = _tiers[bodyIdx] == 0 ? 2.4 : (_tiers[bodyIdx] == 1 ? 1.0 : 0.45);
+    final bodyMass = _tiers[bodyIdx] == 0
+        ? 2.4
+        : (_tiers[bodyIdx] == 1 ? 1.0 : 0.45);
 
     while (true) {
       // Update running center of mass.
@@ -596,7 +598,9 @@ class _BarnesHutSolver {
         final ez = positions[exBase + 2];
         final exOct = _octant(node, ex, ey, ez);
         final exChild = _getOrCreateChild(node, exOct);
-        final exMass = _tiers[existing] == 0 ? 2.4 : (_tiers[existing] == 1 ? 1.0 : 0.45);
+        final exMass = _tiers[existing] == 0
+            ? 2.4
+            : (_tiers[existing] == 1 ? 1.0 : 0.45);
         _octMass[exChild] = exMass;
         _octComX[exChild] = ex;
         _octComY[exChild] = ey;
@@ -771,8 +775,10 @@ class _BarnesHutSolver {
         if (_tiers[i] == 0) continue;
         final base = i * 3;
         var vx = (_velocities[base] + _forces[base] * clampedDt) * damping;
-        var vy = (_velocities[base + 1] + _forces[base + 1] * clampedDt) * damping;
-        var vz = (_velocities[base + 2] + _forces[base + 2] * clampedDt) * damping;
+        var vy =
+            (_velocities[base + 1] + _forces[base + 1] * clampedDt) * damping;
+        var vz =
+            (_velocities[base + 2] + _forces[base + 2] * clampedDt) * damping;
 
         final speed = math.sqrt(vx * vx + vy * vy + vz * vz);
         if (speed * clampedDt > maxDelta && speed > 1e-6) {

@@ -16,7 +16,11 @@ void main() {
           body: DockedPromptComposer(
             title: 'Approve tool call?',
             options: const [
-              DockedPromptOption(id: 'approve', label: 'Approve', isPrimary: true),
+              DockedPromptOption(
+                id: 'approve',
+                label: 'Approve',
+                isPrimary: true,
+              ),
               DockedPromptOption(id: 'deny', label: 'Deny'),
             ],
             onSelect: (opt) => selected = opt,

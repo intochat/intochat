@@ -387,7 +387,10 @@ final class _HighlightRingPainter extends CustomPainter {
       'danger' || 'error' => const Color(0xFFDC2626),
       _ => const Color(0xFF2563EB),
     };
-    final rrect = RRect.fromRectAndRadius(rect.inflate(4), const Radius.circular(10));
+    final rrect = RRect.fromRectAndRadius(
+      rect.inflate(4),
+      const Radius.circular(10),
+    );
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke

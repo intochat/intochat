@@ -21,9 +21,7 @@ void main() {
                 onPushToAskIno: () => askedIno = true,
                 onLeave: () {},
               ),
-              InoVoicePersonaCard(
-                onStartVoice: () => startedVoice = true,
-              ),
+              InoVoicePersonaCard(onStartVoice: () => startedVoice = true),
             ],
           ),
         ),

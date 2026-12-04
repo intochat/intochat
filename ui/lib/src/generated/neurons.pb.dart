@@ -1219,8 +1219,8 @@ class SignalFlightProto extends $pb.GeneratedMessage {
   @$core.override
   SignalFlightProto createEmptyInstance() => SignalFlightProto._();
   @$core.pragma('dart2js:noInline')
-  static SignalFlightProto getDefault() => _defaultInstance ??=
-      $pb.GeneratedMessage.$_defaultFor<SignalFlightProto>(
+  static SignalFlightProto getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SignalFlightProto>(
           SignalFlightProto.$_createMessage);
   static SignalFlightProto? _defaultInstance;
 
@@ -1767,8 +1767,7 @@ class InspectBrainElementReply extends $pb.GeneratedMessage {
   @$core.Deprecated(
       'Use InspectBrainElementReply() / InspectBrainElementReply.new instead')
   static InspectBrainElementReply create() => InspectBrainElementReply._();
-  static $pb.GeneratedMessage $_createMessage() =>
-      InspectBrainElementReply._();
+  static $pb.GeneratedMessage $_createMessage() => InspectBrainElementReply._();
   @$core.override
   InspectBrainElementReply createEmptyInstance() =>
       InspectBrainElementReply._();

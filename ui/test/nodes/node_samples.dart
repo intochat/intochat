@@ -525,8 +525,17 @@ const nodeSamples = <String, Map<String, dynamic>>{
           {
             'header': '@@ -1,1 +1,2 @@',
             'lines': [
-              {'kind': 'context', 'oldLine': 1, 'newLine': 1, 'text': 'var app = builder.Build();'},
-              {'kind': 'added', 'newLine': 2, 'text': 'app.MapHealthChecks("/health");'},
+              {
+                'kind': 'context',
+                'oldLine': 1,
+                'newLine': 1,
+                'text': 'var app = builder.Build();',
+              },
+              {
+                'kind': 'added',
+                'newLine': 2,
+                'text': 'app.MapHealthChecks("/health");',
+              },
             ],
           },
         ],
