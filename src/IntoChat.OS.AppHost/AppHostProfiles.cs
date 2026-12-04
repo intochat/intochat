@@ -5,18 +5,28 @@ using IntoChat.OS.Modules.AI.Models;
 namespace IntoChat.OS.AppHost;
 
 /// <summary>
-/// Predefined deployment profiles for IntoChat.OS Aspire AppHost.
-/// Keeps <c>AppHost.cs</c> minimal and lets you switch between Local, Cloud, and Hybrid in one line.
+/// Predefined deployment profiles and Aspire resource helpers for IntoChat.OS AppHost.
+/// Provider credentials (e.g. OpenAI API key) and runtimes (e.g. Ollama) are auto-provisioned from the active <see cref="AIProfile"/>.
 /// </summary>
 internal static class AppHostProfiles
 {
-    public static IntoChatOSBuilder UseLocalProfile(this IntoChatOSBuilder os) => os
+    public static IntoChatOSBuilder AddIntoChatOS(
+        this IDistributedApplicationBuilder builder,
+        string name,
+        AIProfile profile,
+        IntoChatOSHostingOptions? hosting = null) =>
+        OperatingSystemHosting.AddIntoChatOS(builder, name, hosting)
+            .UseProfile(profile);
+
+    public static IntoChatOSBuilder UseLocalProfile(this IntoChatOSBuilder os) => os.UseProfile(AIProfile.Local);
+
+    public static IntoChatOSBuilder UseCloudProfile(this IntoChatOSBuilder os) => os.UseProfile(AIProfile.Cloud);
+
+    public static IntoChatOSBuilder UseHybridProfile(this IntoChatOSBuilder os) => os.UseProfile(AIProfile.Hybrid);
+
+    public static IntoChatOSBuilder UseProfile(this IntoChatOSBuilder os, AIProfile profile) => os
         .WithAI(ai => ai
-            .Device(d => d.Roles(r => r
-                .Chat(KnownModels.Gemma412B)
-                .Embed(KnownModels.EmbeddingGemma)
-                .Hear(KnownModels.WhisperLargeV3Turbo)
-                .Speak(KnownModels.Kokoro82M)))
+            .Profile(profile)
             .Web(w => w.MicrosoftLearn().Brave().SearXng()))
         .WithInfrastructure(infra => infra
             .Postgres(ResourceBacking.Off)
@@ -25,50 +35,19 @@ internal static class AppHostProfiles
             .ArtCraft(ResourceBacking.ExplicitStart)
             .Sandbox(ResourceBacking.LocalContainer));
 
-    public static IntoChatOSBuilder UseCloudProfile(this IntoChatOSBuilder os) => os
-        .WithOptionalSecret("openai-api-key", "OpenAI__ApiKey")
-        .WithAI(ai => ai
-            .Cloud(c => c.AzureFoundry().Roles(r => r
-                .Chat(KnownModels.DeepSeekV41Flash)
-                .Fast(KnownModels.Gpt54Nano)
-                .Think(KnownModels.Gpt56Sol)
-                .Hear(KnownModels.Gpt4oTranscribe)
-                .Speak(KnownModels.Gpt4oMiniTts)
-                .Talk(KnownModels.GptRealtime)
-                .Embed(KnownModels.TextEmbedding3Small)
-                .Image(KnownModels.GptImage1)))
-            .Web(w => w.MicrosoftLearn().Brave().SearXng()))
-        .WithInfrastructure(infra => infra
-            .Postgres(ResourceBacking.Off)
-            .ClickHouse(ResourceBacking.Off)
-            .Playwright(ResourceBacking.Off)
-            .ArtCraft(ResourceBacking.ExplicitStart)
-            .Sandbox(ResourceBacking.LocalContainer));
+    public static IntoChatOSBuilder WithVectorDb(this IntoChatOSBuilder os)
+    {
+        var qdrant = os.ApplicationBuilder.AddQdrant();
+        os.RequireHealthyBeforeStart(qdrant.Resource);
+        return os;
+    }
 
-    public static IntoChatOSBuilder UseHybridProfile(this IntoChatOSBuilder os) => os
-        .WithOptionalSecret("openai-api-key", "OpenAI__ApiKey")
-        .WithAI(ai => ai
-            .Device(d => d.Roles(r => r
-                .Chat(KnownModels.Gemma412B)
-                .Embed(KnownModels.EmbeddingGemma)
-                .Hear(KnownModels.WhisperLargeV3Turbo)
-                .Speak(KnownModels.Kokoro82M)))
-            .Cloud(c => c.AzureFoundry().Roles(r => r
-                .Chat(KnownModels.DeepSeekV41Flash)
-                .Fast(KnownModels.Gpt54Nano)
-                .Think(KnownModels.Gpt56Sol)
-                .Hear(KnownModels.Gpt4oTranscribe)
-                .Speak(KnownModels.Gpt4oMiniTts)
-                .Talk(KnownModels.GptRealtime)
-                .Embed(KnownModels.TextEmbedding3Small)
-                .Image(KnownModels.GptImage1)))
-            .Web(w => w.MicrosoftLearn().Brave().SearXng()))
-        .WithInfrastructure(infra => infra
-            .Postgres(ResourceBacking.Off)
-            .ClickHouse(ResourceBacking.Off)
-            .Playwright(ResourceBacking.Off)
-            .ArtCraft(ResourceBacking.ExplicitStart)
-            .Sandbox(ResourceBacking.LocalContainer));
+    public static IntoChatOSBuilder WithLiveKit(this IntoChatOSBuilder os)
+    {
+        var livekit = os.ApplicationBuilder.AddLiveKit();
+        os.RequireHealthyBeforeStart(livekit.Resource);
+        return os;
+    }
 
     public static IResourceBuilder<ContainerResource> AddQdrant(this IDistributedApplicationBuilder builder) =>
         builder.AddContainer("qdrant", "qdrant/qdrant", "latest")
