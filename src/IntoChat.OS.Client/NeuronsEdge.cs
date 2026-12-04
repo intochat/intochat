@@ -10,7 +10,7 @@ using Grpc.Net.Client.Web;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 using IntoChat.OS.Modules.Identity.Contracts.Grants;
 
-namespace IntoChat.OS.Cli;
+namespace IntoChat.OS.Client;
 
 // The kernel's gRPC neuron channel (Neurons.Call in the kernel's neurons.proto) over gRPC-Web, acting as the app "cli" for the
 // person the proof names. The CLI needs one method of two small messages, so it marshals them itself rather than carrying the

@@ -2,7 +2,7 @@ using System.Text.Json;
 using DigitalBrain;
 using DigitalBrain.Invocation;
 
-namespace IntoChat.OS.Cli;
+namespace IntoChat.OS.Client;
 
 // The framework proxy's sink over the kernel's gRPC edge: one Call per invocation, the positional arguments as a JSON array.
 // It names the contract by its full type name, the name the kernel's capability gate classifies. Post waits for the unary

@@ -7,7 +7,7 @@ using Grpc.Core;
 using IntoChat.OS.Host.Primitives;
 using IntoChat.OS.Modules.Apps.Scripts;
 
-namespace IntoChat.OS.Cli;
+namespace IntoChat.OS.Client;
 
 /// <summary>One signal a script receives: its id is the brain position, the same on every delivery of it.</summary>
 public sealed record ScriptEvent<T>(long Id, string Publisher, T Signal) where T : Signal;
@@ -30,7 +30,7 @@ public sealed class Brain : DigitalBrain.IBrain, IDisposable
         _script = IScriptCursor.Name(script);
         static string? Env(string name) => Environment.GetEnvironmentVariable(name);
         _brain = brain ?? Env("INTOCHAT_BRAIN") ?? "owner";
-        _edge = new NeuronsEdge(address ??= new Uri(Env("INTOCHAT_BASE") ?? CliOptions.DefaultBase), _brain, proof ?? CliProof.From(Env, address), app: "script." + script);
+        _edge = new NeuronsEdge(address ??= new Uri(Env("INTOCHAT_BASE") ?? CliProof.DefaultBase), _brain, proof ?? CliProof.From(Env, address), app: "script." + script);
     }
 
     /// <inheritdoc />

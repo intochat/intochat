@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Modules.Identity.Contracts.Accounts;
 
 namespace IntoChat.OS.Tests.Unit.Cli;
@@ -27,7 +27,7 @@ public sealed class BrainPresenceTargetFacts
             // A discovered token aimed at another machine would be refused by NeuronsEdge; the remote Brain discovers none.
             using var remote = new Brain("facts", new Uri("https://os.example"), "owner");
             Assert.Throws<ArgumentException>(() => new Brain("facts", new Uri("https://os.example"), "owner",
-                CliProof.From(name => name == variable ? home : null, new Uri(CliOptions.DefaultBase))));
+                CliProof.From(name => name == variable ? home : null, new Uri(CliProof.DefaultBase))));
             using var local = new Brain("facts", new Uri("http://127.0.0.1:9"), "owner");
         }
         finally

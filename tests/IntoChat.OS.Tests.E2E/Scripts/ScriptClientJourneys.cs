@@ -11,7 +11,7 @@ using IntoChat.OS.Kernel.AspireServer;
 using DigitalBrain.Capabilities.Identity;
 using DigitalBrain.Runtime.Orleans.Testing;
 using Grpc.Core;
-using IntoChat.OS.Cli;
+using IntoChat.OS.Client;
 using IntoChat.OS.Host.Configuration;
 using IntoChat.OS.Kernel;
 using IntoChat.OS.Kernel.Composition.Machine;
