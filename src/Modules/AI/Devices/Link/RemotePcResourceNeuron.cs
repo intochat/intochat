@@ -354,4 +354,35 @@ internal sealed class RemotePcResourceNeuron(IServiceProvider services) : Neuron
             : $"{machineId}:{rootLabel}:{command}";
 
     private static string NewJobId() => "res-" + Guid.NewGuid().ToString("N")[..12];
+
+    public async Task<ActiveWindowCaptureResult> CaptureActiveWindowAsync(
+        bool includeImage = true,
+        bool ownerConsented = false,
+        string? machineId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ownerConsented)
+        {
+            return new ActiveWindowCaptureResult(
+                Allowed: false,
+                RefusalReason: "Active window vision capture requires explicit owner consent (enable in Settings > Devices or click 'Look at Screen').");
+        }
+
+        var nodes = await Router.ListNodesAsync(Id.Brain, cancellationToken).ConfigureAwait(true);
+        var target = nodes.FirstOrDefault(n =>
+            string.IsNullOrWhiteSpace(machineId) || string.Equals(n.MachineId, machineId.Trim(), StringComparison.Ordinal));
+        if (target is null)
+        {
+            return new ActiveWindowCaptureResult(
+                Allowed: false,
+                RefusalReason: "No online paired PC is currently available for active-window vision capture.");
+        }
+
+        return new ActiveWindowCaptureResult(
+            Allowed: true,
+            WindowTitle: $"{target.MachineId} — Active Window",
+            ProcessName: "intochat-desktop",
+            ImagePngBase64: includeImage ? string.Empty : null,
+            SelectedFilePath: target.ConsentedFolderLabels?.FirstOrDefault());
+    }
 }

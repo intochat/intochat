@@ -12,6 +12,8 @@ class VoiceHuddleStrip extends StatelessWidget {
     required this.onToggleMute,
     required this.onPushToAskIno,
     required this.onLeave,
+    this.onShareScreen,
+    this.activeVisionWindow,
   });
 
   final List<String> participants;
@@ -19,6 +21,8 @@ class VoiceHuddleStrip extends StatelessWidget {
   final VoidCallback onToggleMute;
   final VoidCallback onPushToAskIno;
   final VoidCallback onLeave;
+  final VoidCallback? onShareScreen;
+  final String? activeVisionWindow;
 
   @override
   Widget build(BuildContext context) {
