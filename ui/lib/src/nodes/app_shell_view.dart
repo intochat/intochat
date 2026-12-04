@@ -402,10 +402,19 @@ class _AppShellViewState extends State<AppShellView> {
                 child: panesRow,
               );
 
-        if (node.toolbar == null &&
-            sidebarToggle == null &&
-            inspectorToggle == null) {
-          return paddedPanes;
+        if (node.toolbar == null) {
+          if (sidebarToggle == null && inspectorToggle == null) {
+            return paddedPanes;
+          }
+          return Stack(
+            children: [
+              paddedPanes,
+              if (sidebarToggle != null)
+                Positioned(top: 6, left: 6, child: sidebarToggle),
+              if (inspectorToggle != null)
+                Positioned(top: 6, right: 6, child: inspectorToggle),
+            ],
+          );
         }
 
         final headerBar = Container(

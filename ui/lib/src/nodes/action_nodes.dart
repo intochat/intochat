@@ -63,7 +63,7 @@ Widget renderButton(ButtonNode node, NodeContext ctx) => !node.visible
             node.tone,
           );
 
-          final child = UiMixButton(
+          return UiMixButton(
             key: ValueKey('button:${node.key}'),
             label: node.label,
             icon: node.icon,
@@ -72,13 +72,10 @@ Widget renderButton(ButtonNode node, NodeContext ctx) => !node.visible
             style: structuredStyle,
             preset: preset,
             enabled: interactive,
+            semanticsLabel: node.automationName.isEmpty
+                ? node.key
+                : node.automationName,
             onPressed: onPressed,
-          );
-
-          return Semantics(
-            label: node.automationName.isEmpty ? node.key : node.automationName,
-            button: true,
-            child: child,
           );
         },
       );

@@ -94,23 +94,6 @@ public sealed class OsAppsMixStyleFacts
         AssertStructuredMixStyles("DataStudio", dataNode, expectedMinStyles: 4);
     }
 
-    [Fact]
-    public async Task FilesAppEmitsStructuredMixStyles()
-    {
-        var storage = new InMemoryStorage("Workspace Disk", kind: "local");
-        var projectsDir = storage.AddFolder(storage.Root, "projects");
-        var specFile = storage.AddFile(projectsDir, "spec.md", "# Spec\n"u8.ToArray());
-
-        var broker = new SingleStorageBroker("disk", "Workspace Disk", storage);
-        var filesApp = new FilesApp(broker, new BrainId("owner"), new FilesState());
-        await filesApp.Browse(new FilesLocation("disk", projectsDir), Ct);
-        await filesApp.Select(new FilesSelected(new FilesItem("disk", await storage.Stat(specFile, Ct))), Ct);
-
-        var filesScreen = FilesScreen.Compose(filesApp.Snapshot, 1440, previewOpen: true, viewMode: "list");
-        var filesWire = AssertStructuredMixStyles("Files", filesScreen.Main, expectedMinStyles: 4);
-        Assert.DoesNotContain("\"mono\":true", filesWire, StringComparison.OrdinalIgnoreCase);
-    }
-
     private static string AssertStructuredMixStyles(string appName, Node root, int expectedMinStyles)
     {
         var json = Serialize(root);
@@ -236,17 +219,5 @@ public sealed class OsAppsMixStyleFacts
                 [],
                 Inspection.None).Root,
             expectedMinStyles: 8);
-    }
-
-    private sealed class SingleStorageBroker(string key, string label, IStorage storage) : ICapabilityBroker
-    {
-        public Task<TCapability> Resolve<TCapability>(BrainId brain, CancellationToken ct) where TCapability : class
-            => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<CapabilityConnection<TCapability>>> ResolveAll<TCapability>(BrainId brain, CancellationToken ct) where TCapability : class
-            => Task.FromResult<IReadOnlyList<CapabilityConnection<TCapability>>>(
-            [
-                new CapabilityConnection<TCapability>(key, label, (TCapability)(object)storage),
-            ]);
     }
 }

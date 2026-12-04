@@ -190,7 +190,6 @@ public sealed partial class UnitsAllTheWayFacts
     [
         "ShippedApps.cs", "SettingsApp.cs", "CreatorApp.cs",
         "ArtCraftEngineRunner.cs",
-        "FilesWorkspaceScreen.cs",
     ];
 
     [Fact]

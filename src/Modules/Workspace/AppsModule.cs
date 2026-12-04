@@ -46,6 +46,7 @@ public sealed class AppsModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         DigitalBrain.Invocation.RuntimeProtocol.Register(CatalogContractsJson.Default);
+        DigitalBrain.Invocation.RuntimeProtocol.Register(FilesBrowserJsonContext.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(MarketplaceContractsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(FriendsJson.Default);
         DigitalBrain.Invocation.RuntimeProtocol.Register(Scripts.BehaviorHostJsonContext.Default);

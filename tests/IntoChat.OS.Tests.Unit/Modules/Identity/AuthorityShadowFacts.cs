@@ -82,7 +82,7 @@ public sealed class AuthorityShadowFacts
     private static Dictionary<string, Caller> Callers(EdgeAuthority edge)
     {
         var owner = Stood(edge.Person(Ada.Principal, Ada.Account, Brain), Membership(Ada, MemberRole.Owner));
-        var throughFiles = TestCallers.Hop(owner, At("app.files"), typeof(FilesWorkspaceScreen));
+        var throughFiles = TestCallers.Hop(owner, At("app.files"), typeof(FilesBrowserNeuron));
         return new()
         {
             ["owner direct"] = owner,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_ui.dart';
 
+import '../workspace/files/files_workspace_window.dart';
 import '../workspace/shell_activation_router.dart';
 import 'desktop_adaptive_shell.dart';
 import 'desktop_overlays.dart';
@@ -394,6 +395,19 @@ class _LiveDesktopShellState extends State<LiveDesktopShell> {
     DesktopWindowProjection spec, {
     required String keyPrefix,
   }) {
+    if (spec.appId == 'files' || spec.appId == 'app.files') {
+      return WindowStatusScope(
+        onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),
+        child: FilesWorkspaceWindow(
+          key: ValueKey('$keyPrefix:files:${spec.id}'),
+          session: _session,
+          onAskIno: (item) {
+            _launchOrFocusApp('ino');
+          },
+          onOpenSettings: () => _launchOrFocusApp('settings'),
+        ),
+      );
+    }
     if (spec.appId == 'friends' || spec.appId == 'app.friends') {
       return WindowStatusScope(
         onStatus: (status) => _windows.stateFor(spec.id)?.setAppStatus(status),

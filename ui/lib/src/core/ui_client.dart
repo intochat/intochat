@@ -123,6 +123,9 @@ final class IntoChatOSUiClient {
   NeuronLink? _link;
   final _watches = <String, NeuronWatchMux>{};
 
+  /// Authenticated HTTP client carrying session cookies, credentials, and presence proof.
+  http.Client get httpClient => _http;
+
   set link(NeuronLink value) => _link = value;
 
   bool get grpcLive {

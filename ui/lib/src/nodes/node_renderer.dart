@@ -43,6 +43,7 @@ abstract final class NodeRenderer {
     ChatThreadViewNode() => true,
     SplitPaneNode() => true,
     AppShellNode() => true,
+    QueryTableViewNode() => true,
     BrainSceneNode() => true,
     CanvasViewNode() => true,
     WebBrowserNode() => true,

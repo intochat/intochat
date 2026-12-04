@@ -192,54 +192,45 @@ public sealed class RestoredAppsE2EFacts(ProductHostFixture fixture)
         using (fixture.Edge.Enter(fixture.Edge.App(appKey, new Actor.Person("user-owner", "user-owner"), new BrainId(brain))))
         {
             var broker = fixture.Services.GetRequiredService<ICapabilityBroker>();
-            var files = new FilesApp(
-                broker is CapabilityBroker runtimeBroker ? runtimeBroker.ForApp(appKey) : broker,
-                brainId,
-                new FilesState());
+            var scopedBroker = broker is CapabilityBroker runtimeBroker ? runtimeBroker.ForApp(appKey) : broker;
+            var queries = new FilesQueryService(scopedBroker);
 
-            await files.Open(new FilesOpened(), Ct);
-            Assert.NotEmpty(files.Snapshot.Storages);
-            var storageEntry = Assert.Single(files.Snapshot.Storages, s => s.Connection == "local-disk");
+            var storages = await queries.ListStoragesAsync(brainId, Ct);
+            Assert.NotEmpty(storages);
+            var storageEntry = Assert.Single(storages, s => s.Connection == "local-disk");
             Assert.Null(storageEntry.Error);
-            Assert.NotEmpty(files.Snapshot.Items);
+
+            var rootsPage = await queries.BrowseAsync(brainId, "local-disk", ct: Ct);
+            Assert.Null(rootsPage.Error);
+            Assert.NotEmpty(rootsPage.Items);
 
             // Browse into the root folder and write a test file through the brokered storage.
-            var rootItem = files.Snapshot.Items[0];
-            await files.Browse(new FilesLocation(rootItem.Connection, rootItem.Item.Id), Ct);
-            Assert.Equal("local-disk", files.Snapshot.Connection);
-            Assert.Equal(rootItem.Item.Id, files.Snapshot.Folder);
+            var rootItem = rootsPage.Items[0];
+            var folderPage = await queries.BrowseAsync(brainId, rootItem.Connection, rootItem.ItemId, ct: Ct);
+            Assert.Equal("local-disk", folderPage.Connection);
+            Assert.Equal(rootItem.ItemId, folderPage.FolderId);
 
-            var writePlan = files.Plan(
-                "write",
+            var writePlan = WritePlan.WriteFile(
+                new ItemId(rootItem.ItemId),
                 "architecture-notes.md",
-                "# IntoChat OS\nAll E2E workflows run on the real DigitalBrain silo.");
+                "# IntoChat OS\nAll E2E workflows run on the real DigitalBrain silo."u8.ToArray());
             var resolved = Assert.Single(await broker.ResolveAll<IStorage>(brainId, Ct));
             var writeOpId = await resolved.Capability.Write(writePlan, Ct);
             Assert.False(string.IsNullOrWhiteSpace(writeOpId.Value));
 
-            // Re-browse, search, select, preview, and hand off to Ino with a canonical neuron:// URI.
-            await files.Browse(new FilesLocation(rootItem.Connection, rootItem.Item.Id), Ct);
-            Assert.Contains(files.Snapshot.Items, item => item.Item.Name == "architecture-notes.md");
+            // Re-browse, search, and preview with a canonical neuron:// URI.
+            var updatedPage = await queries.BrowseAsync(brainId, rootItem.Connection, rootItem.ItemId, ct: Ct);
+            var writtenEntry = Assert.Single(updatedPage.Items, item => item.Name == "architecture-notes.md");
+            Assert.Equal($"neuron://{brain}/local-disk.files/architecture-notes.md", writtenEntry.NeuronUri);
 
-            await files.Search(new FilesSearch("architecture-notes", Everywhere: true), Ct);
-            var foundItem = Assert.Single(files.Snapshot.Items, item => item.Item.Name == "architecture-notes.md");
+            var search = await queries.SearchAsync(brainId, "architecture-notes", everywhere: true, ct: Ct);
+            var group = Assert.Single(search.Groups, g => g.Connection == "local-disk");
+            Assert.Contains(group.Items, item => item.Name == "architecture-notes.md");
 
-            await files.OpenResult(foundItem, Ct);
-            Assert.NotNull(files.Snapshot.Selected);
-            Assert.Equal("architecture-notes.md", files.Snapshot.Selected.Item.Name);
-            Assert.Contains("# IntoChat OS", files.Snapshot.Preview, StringComparison.Ordinal);
-            Assert.Equal($"neuron://{brain}/local-disk.files/architecture-notes.md", files.Snapshot.SelectedNeuronUri);
-
-            var handoffPrompt = files.AskIno();
-            Assert.Contains($"neuron://{brain}/local-disk.files/architecture-notes.md", handoffPrompt, StringComparison.Ordinal);
-
-            // Verify safe write planning (mkdir, rename, delete) and brokered connection binding on the silo.
-            var mkdirPlan = files.Plan("mkdir", name: "docs");
-            Assert.Equal(WriteKind.CreateFolder, mkdirPlan.Kind);
-            var renamePlan = files.Plan("rename", name: "architecture-notes-v2.md");
-            Assert.Equal(WriteKind.Rename, renamePlan.Kind);
-            var deletePlan = files.Plan("delete");
-            Assert.Equal(WriteKind.Delete, deletePlan.Kind);
+            var preview = await queries.PreviewAsync(brainId, writtenEntry.Connection, writtenEntry.ItemId, Ct);
+            Assert.Equal("architecture-notes.md", preview.Name);
+            Assert.Equal("markdown", preview.Kind);
+            Assert.Contains("# IntoChat OS", preview.TextContent, StringComparison.Ordinal);
 
             Assert.Contains(
                 fixture.BoundStorageCalls,

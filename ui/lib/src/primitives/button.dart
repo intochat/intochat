@@ -35,6 +35,7 @@ final class UiMixButton extends StatelessWidget {
     this.focusNode,
     this.tooltip,
     this.semanticsId,
+    this.semanticsLabel,
   });
 
   /// Preset convenience constructor for `primary`, `secondary`, `ghost`,
@@ -52,6 +53,7 @@ final class UiMixButton extends StatelessWidget {
     this.focusNode,
     this.tooltip,
     this.semanticsId,
+    this.semanticsLabel,
   }) : preset = style,
        style = null;
 
@@ -83,6 +85,9 @@ final class UiMixButton extends StatelessWidget {
 
   /// Optional semantics identifier (e.g. `key:mix:save`).
   final String? semanticsId;
+
+  /// Optional accessible label forwarded to [NakedButton].
+  final String? semanticsLabel;
 
   bool get _interactive => enabled && onPressed != null;
 
@@ -120,7 +125,6 @@ final class UiMixButton extends StatelessWidget {
     UiTokens tokens,
     UiStyleData style,
   ) {
-    final tip = tooltip?.trim();
     final button = Stop(
       onActivate: _interactive ? onPressed : null,
       isDefault: style.tone == 'accent' || style.tone == 'primary',
@@ -128,7 +132,7 @@ final class UiMixButton extends StatelessWidget {
         focusNode: focusNode,
         enabled: _interactive,
         onPressed: onPressed,
-        tooltip: (tip != null && tip.isNotEmpty) ? tip : null,
+        semanticLabel: semanticsLabel,
         builder: (context, buttonState, _) {
           final hovered = buttonState.isHovered && _interactive;
           final pressed = buttonState.isPressed && _interactive;
@@ -226,7 +230,6 @@ final class UiMixButton extends StatelessWidget {
         ? tokens.buttonSmallHeight
         : tokens.buttonHeight;
     final hPad = compact ? 10.0 : 14.0;
-    final tip = tooltip?.trim();
 
     final result = Stop(
       onActivate: _interactive ? onPressed : null,
@@ -237,7 +240,7 @@ final class UiMixButton extends StatelessWidget {
           focusNode: focusNode,
           enabled: _interactive,
           onPressed: onPressed,
-          tooltip: (tip != null && tip.isNotEmpty) ? tip : null,
+          semanticLabel: semanticsLabel,
           builder: (context, buttonState, _) {
             final hover = buttonState.isHovered && _interactive;
             final pressed = buttonState.isPressed && _interactive;
