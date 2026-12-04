@@ -20,6 +20,9 @@ using IntoChat.OS.Modules.AI.Memory;
 using IntoChat.OS.Modules.AI.Models;
 using IntoChat.OS.Modules.AI.Pricing;
 using IntoChat.OS.Modules.AI.Voice;
+using IntoChat.OS.Modules.AI.Calls.Application;
+using IntoChat.OS.Modules.AI.Calls.Infrastructure;
+using IntoChat.OS.Modules.AI.Calls.Presentation;
 using IntoChat.OS.Runtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -96,6 +99,11 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         services.TryAddSingleton<SharedAttachmentRelay>();
         services.TryAddSingleton<TalkTicketStore>();
         services.TryAddSingleton<IVoiceClients, VoiceClients>();
+        services.TryAddSingleton<ICallRoomRepository, InMemoryCallRoomRepository>();
+        services.TryAddSingleton<IMediaRoomPort, LiveKitMediaRoomAdapter>();
+        services.TryAddSingleton<IRealtimeWebRtcTokenPort, OpenAiRealtimeWebRtcAdapter>();
+        services.TryAddSingleton<JoinCallHandler>();
+        services.TryAddSingleton<StartCallHandler>();
         services.TryAddSingleton<IMemoryEmbedder, HybridMemoryEmbedder>();
         services.TryAddSingleton<Conversations.IConversationMigrationService, Conversations.ConversationMigrationService>();
     }
@@ -107,6 +115,7 @@ public sealed class AIModule : DigitalBrain.Modules.Module, IHttpModule
         ArgumentNullException.ThrowIfNull(endpoints);
         endpoints.MapGet("/ai/models", async (HttpContext http, INeuronProxies brain) => Results.Ok(await brain.Get<IModelCatalog>(
             CatalogKey(StampedCaller(http))).List()));
+        endpoints.MapCallsEndpoints();
         endpoints.MapPost("/ai/transcriptions", async http =>
         {
             var result = await TranscribeAsync(

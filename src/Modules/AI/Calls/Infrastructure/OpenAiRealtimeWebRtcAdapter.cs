@@ -1,0 +1,98 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using IntoChat.OS.Modules.AI.Models;
+using Microsoft.Extensions.Configuration;
+
+namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+
+public sealed record RealtimeWebRtcSessionTicket(
+    string ClientSecret,
+    string Model,
+    string Voice,
+    string RealtimeUrl);
+
+public interface IRealtimeWebRtcTokenPort
+{
+    Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct);
+}
+
+/// <summary>
+/// Mints a short-lived OpenAI Realtime WebRTC ephemeral token (`POST /v1/realtime/sessions`).
+/// Flutter connects directly to OpenAI over WebRTC with hardware AEC — zero audio proxying through C#.
+/// </summary>
+internal sealed class OpenAiRealtimeWebRtcAdapter(
+    IAiCredentials credentials,
+    IConfiguration configuration,
+    IHttpClientFactory httpClientFactory) : IRealtimeWebRtcTokenPort
+{
+    private const string DefaultModel = "gpt-4o-realtime-preview";
+    private const string DefaultVoice = "alloy";
+    private const string DefaultBaseUrl = "https://api.openai.com";
+
+    public async Task<RealtimeWebRtcSessionTicket> MintSessionAsync(string brainId, string? voice, string? instructions, CancellationToken ct)
+    {
+        var apiKey = await credentials.BrainKey(brainId, AiProvider.OpenAI, ct).ConfigureAwait(false)
+            ?? configuration["OpenAI:ApiKey"]
+            ?? configuration["OPENAI_API_KEY"]
+            ?? Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException("OpenAI API key is not configured (set OpenAI:ApiKey or OPENAI_API_KEY).");
+        }
+
+        var model = configuration["OpenAI:RealtimeModel"] ?? DefaultModel;
+        var chosenVoice = string.IsNullOrWhiteSpace(voice) ? (configuration["OpenAI:RealtimeVoice"] ?? DefaultVoice) : voice.Trim();
+        var baseUrl = (configuration["OpenAI:BaseUrl"] ?? DefaultBaseUrl).TrimEnd('/');
+
+        var payload = new
+        {
+            model,
+            voice = chosenVoice,
+            instructions = string.IsNullOrWhiteSpace(instructions)
+                ? "You are Ino, a helpful voice assistant in IntoChat.OS. Keep spoken answers clear, natural, and concise."
+                : instructions,
+            tools = new object[]
+            {
+                new
+                {
+                    type = "function",
+                    name = "run_brain_turn",
+                    description = "Run an IntoChat.OS brain turn to inspect memory, search the web, check files, or open/build apps.",
+                    parameters = new
+                    {
+                        type = "object",
+                        properties = new { request = new { type = "string", description = "The user's request." } },
+                        required = new[] { "request" },
+                    },
+                },
+            },
+        };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/v1/realtime/sessions")
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+
+        using var client = httpClientFactory.CreateClient();
+        using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+        var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"OpenAI realtime session mint failed ({(int)resp.StatusCode}): {body}");
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        var secret = doc.RootElement.GetProperty("client_secret").GetProperty("value").GetString()
+            ?? throw new InvalidOperationException("OpenAI response did not include client_secret.value.");
+
+        return new RealtimeWebRtcSessionTicket(
+            ClientSecret: secret,
+            Model: model,
+            Voice: chosenVoice,
+            RealtimeUrl: $"{baseUrl}/v1/realtime?model={Uri.EscapeDataString(model)}");
+    }
+}

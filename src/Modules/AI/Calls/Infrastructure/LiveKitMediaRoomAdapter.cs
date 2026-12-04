@@ -1,0 +1,180 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using IntoChat.OS.Modules.AI.Calls.Application;
+using IntoChat.OS.Modules.AI.Calls.Domain;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+
+namespace IntoChat.OS.Modules.AI.Calls.Infrastructure;
+
+public sealed class LiveKitOptions
+{
+    public const string SectionName = "LiveKit";
+
+    // Defaults match `livekit/livekit-server --dev` in Aspire AppHost.
+    public string ServerUrl { get; set; } = "ws://localhost:7880";
+    public string ApiKey { get; set; } = "devkey";
+    public string ApiSecret { get; set; } = "secret";
+    public TimeSpan TokenTtl { get; set; } = TimeSpan.FromHours(1);
+}
+
+internal sealed class InMemoryCallRoomRepository : ICallRoomRepository
+{
+    private readonly ConcurrentDictionary<string, CallRoom> _rooms = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<CallRoom> GetOrCreateAsync(CallId callId, string conversationId, CancellationToken ct)
+    {
+        var room = _rooms.GetOrAdd(callId.Value, _ => new CallRoom(callId, conversationId));
+        return Task.FromResult(room);
+    }
+
+    public Task<CallRoom?> FindAsync(CallId callId, CancellationToken ct)
+    {
+        _rooms.TryGetValue(callId.Value, out var room);
+        return Task.FromResult(room);
+    }
+
+    public Task SaveAsync(CallRoom room, CancellationToken ct)
+    {
+        _rooms[room.Id.Value] = room;
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// LiveKit adapter for <see cref="IMediaRoomPort"/>.
+/// Issues standards-compliant LiveKit HS256 JWT room tokens without extra NuGet dependencies.
+/// </summary>
+internal sealed class LiveKitMediaRoomAdapter(
+    IConfiguration configuration,
+    IHttpClientFactory httpClientFactory,
+    TimeProvider clock,
+    ILogger<LiveKitMediaRoomAdapter> logger) : IMediaRoomPort
+{
+    private LiveKitOptions ReadOptions()
+    {
+        var options = new LiveKitOptions();
+        configuration.GetSection(LiveKitOptions.SectionName).Bind(options);
+        return options;
+    }
+
+    public Task<RoomJoinToken> IssueJoinTokenAsync(CallId roomId, Participant participant, CancellationToken ct)
+    {
+        var options = ReadOptions();
+        var now = clock.GetUtcNow();
+        var exp = now.Add(options.TokenTtl);
+
+        var jwt = CreateLiveKitJwt(
+            options.ApiKey,
+            options.ApiSecret,
+            roomName: roomId.Value,
+            identity: participant.Id.Value,
+            displayName: participant.DisplayName,
+            nbf: now.ToUnixTimeSeconds(),
+            exp: exp.ToUnixTimeSeconds());
+
+        return Task.FromResult(new RoomJoinToken(
+            ServerUrl: options.ServerUrl,
+            Token: jwt,
+            RoomName: roomId.Value,
+            ParticipantIdentity: participant.Id.Value));
+    }
+
+    public async Task DispatchAgentAsync(CallId roomId, string conversationId, CancellationToken ct)
+    {
+        var options = ReadOptions();
+        var httpBase = options.ServerUrl
+            .Replace("wss://", "https://", StringComparison.OrdinalIgnoreCase)
+            .Replace("ws://", "http://", StringComparison.OrdinalIgnoreCase)
+            .TrimEnd('/');
+
+        var now = clock.GetUtcNow();
+        var adminJwt = CreateLiveKitAdminJwt(options.ApiKey, options.ApiSecret, now.ToUnixTimeSeconds(), now.AddMinutes(5).ToUnixTimeSeconds());
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{httpBase}/twirp/livekit.AgentDispatchService/CreateDispatch")
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new
+                {
+                    agent_name = "ino-voice",
+                    room = roomId.Value,
+                    metadata = JsonSerializer.Serialize(new { conversationId }),
+                }),
+                Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminJwt);
+
+        try
+        {
+            using var client = httpClientFactory.CreateClient();
+            using var response = await client.SendAsync(request, ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("LiveKit agent dispatch returned {StatusCode} for room {RoomId}.", (int)response.StatusCode, roomId.Value);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Non-fatal in dev if LiveKit container or agent worker isn't started yet.
+            logger.LogWarning(ex, "LiveKit agent dispatch skipped for room {RoomId}.", roomId.Value);
+        }
+    }
+
+    internal static string CreateLiveKitAdminJwt(string apiKey, string apiSecret, long nbf, long exp)
+    {
+        var headerJson = """{"alg":"HS256","typ":"JWT"}""";
+        var payloadJson = JsonSerializer.Serialize(new
+        {
+            iss = apiKey,
+            nbf,
+            exp,
+            video = new { roomAdmin = true, roomCreate = true },
+        });
+        var signingInput = $"{Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson))}.{Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson))}";
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(apiSecret));
+        return $"{signingInput}.{Base64UrlEncode(hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput)))}";
+    }
+
+    internal static string CreateLiveKitJwt(
+        string apiKey,
+        string apiSecret,
+        string roomName,
+        string identity,
+        string displayName,
+        long nbf,
+        long exp)
+    {
+        var headerJson = """{"alg":"HS256","typ":"JWT"}""";
+        var payloadJson = JsonSerializer.Serialize(new
+        {
+            iss = apiKey,
+            sub = identity,
+            name = displayName,
+            nbf,
+            exp,
+            video = new
+            {
+                roomJoin = true,
+                room = roomName,
+                canPublish = true,
+                canSubscribe = true,
+                canPublishData = true,
+            },
+        });
+
+        var headerB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(headerJson));
+        var payloadB64 = Base64UrlEncode(Encoding.UTF8.GetBytes(payloadJson));
+        var signingInput = $"{headerB64}.{payloadB64}";
+
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(apiSecret));
+        var signature = hmac.ComputeHash(Encoding.UTF8.GetBytes(signingInput));
+        return $"{signingInput}.{Base64UrlEncode(signature)}";
+    }
+
+    private static string Base64UrlEncode(byte[] bytes)
+        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}

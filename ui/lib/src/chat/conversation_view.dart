@@ -26,6 +26,8 @@ import '../nodes/node_context.dart';
 import '../nodes/node_renderer.dart';
 import '../theme/brand_visuals.dart';
 import '../theme/wire_node_values.dart';
+import '../calls/call_api.dart';
+import '../calls/direct_webrtc_call_view.dart';
 import '../widgets/voice/ui_voice_input.dart';
 import '../widgets/voice/voice_mode_view.dart';
 import 'conversation_controller.dart';
@@ -65,7 +67,12 @@ class ConversationView extends StatefulWidget {
     this.onStagePopOut,
     this.onStageClose,
     this.huddleStrip,
+    this.callApi,
   });
+
+  /// Optional Direct WebRTC CallApi (`POST /ai/calls/realtime-session`).
+  /// When provided, voice mode uses Direct WebRTC (`DirectWebRtcCallView`) instead of legacy raw-PCM WebSocket.
+  final CallApi? callApi;
 
   /// Optional multi-party Voice Huddle Strip shown at the top of the conversation.
   final VoiceHuddleStrip? huddleStrip;
@@ -558,14 +565,21 @@ class _ConversationViewState extends State<ConversationView> {
             children: [
               content,
               Positioned.fill(
-                child: VoiceModeView(
-                  key: ValueKey('voice-call:${call.conversation}'),
-                  connect: call.connect,
-                  mic: call.mic,
-                  out: call.out,
-                  callTitle: _title,
-                  onClose: _conversation.closeVoiceMode,
-                ),
+                child: widget.callApi != null
+                    ? DirectWebRtcCallView(
+                        key: ValueKey('voice-call:${call.conversation}'),
+                        api: widget.callApi!,
+                        callTitle: _title,
+                        onClose: _conversation.closeVoiceMode,
+                      )
+                    : VoiceModeView(
+                        key: ValueKey('voice-call:${call.conversation}'),
+                        connect: call.connect,
+                        mic: call.mic,
+                        out: call.out,
+                        callTitle: _title,
+                        onClose: _conversation.closeVoiceMode,
+                      ),
               ),
             ],
           );
@@ -616,12 +630,25 @@ class _ConversationViewState extends State<ConversationView> {
       status: widget.presence,
       statusIcon: presenceIcon(widget.presence),
       actions: [
-        if (talk != null && widget.ctx.enabled)
+        if ((talk != null || widget.callApi != null) && widget.ctx.enabled)
           UiIconBtn(
             key: const ValueKey('thread-header-call'),
             icon: inCall ? LucideIcons.phoneOff : LucideIcons.phone,
             hint: inCall ? 'End call' : 'Call $_title',
-            onTap: () => _conversation.toggleVoiceMode(talk),
+            onTap: () {
+              if (talk != null) {
+                _conversation.toggleVoiceMode(talk);
+              } else if (widget.callApi != null) {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DirectWebRtcCallView(
+                      api: widget.callApi!,
+                      callTitle: _title,
+                    ),
+                  ),
+                );
+              }
+            },
           ),
         if (models.isNotEmpty)
           ModelPickerButton(

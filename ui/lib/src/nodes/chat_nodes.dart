@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intochat_os_flutter_shell/intochat_os_flutter.dart';
 
 import '../chat/conversation_controller.dart';
+import '../calls/call_api.dart';
 import '../chat/conversation_view.dart';
 import '../design/prompt_dock.dart';
 import '../design/voice_huddle_strip.dart';
@@ -107,6 +108,7 @@ class _ChatThreadSurfaceState extends State<_ChatThreadSurface> {
     return ConversationView(
       dockedPrompt: dockedPrompt,
       huddleStrip: huddleStrip,
+      callApi: ctx.enabled ? CallApi(baseUri: Uri.base) : null,
       stagePane: stage?.pane,
       stageTitle: stage?.title,
       stageAgentHandle: stage?.agentHandle,

@@ -31,4 +31,11 @@ builder.AddIntoChatOS("Modules")
         .Sandbox(ResourceBacking.LocalContainer))
     .AddKernel("../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj");
 
+// WebRTC SFU for 1:1 (You + Ino) and multi-party (You + Friends + Ino) voice calls.
+// 1-click start from the Aspire dashboard; uses LiveKit dev credentials (devkey / secret).
+builder.AddContainer("livekit", "livekit/livekit-server", "latest")
+    .WithArgs("--dev", "--bind", "0.0.0.0")
+    .WithHttpEndpoint(port: 7880, targetPort: 7880, name: "ws")
+    .WithExplicitStart();
+
 builder.Build().Run();
