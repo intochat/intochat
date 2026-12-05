@@ -756,6 +756,10 @@ public sealed class FakeGitHub : IGitHubRepositorySource, IGitHubUserAccess, IGi
                 now,
                 $"https://github.com/{repoSlug}/pull/{prNumber}#pullrequestreview-{id}");
             _submittedReviews.Add(review);
+            if (FindRepositoryLocked(repository) is { } repo && repo.PullRequests.TryGetValue(prNumber, out var pr))
+            {
+                repo.PullRequests[prNumber] = pr with { Reviews = [.. pr.Reviews, review] };
+            }
             if (LoseReviewResponses > 0)
             {
                 LoseReviewResponses--;

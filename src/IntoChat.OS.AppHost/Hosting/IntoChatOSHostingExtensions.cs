@@ -34,11 +34,8 @@ public static class IntoChatOSHostingExtensions
         {
             return builder.CreateResourceBuilder(existing);
         }
-        return builder.AddParameter(name, () =>
-        {
-            var configured = builder.Configuration[$"Parameters:{name}"];
-            return string.IsNullOrEmpty(configured) ? "" : configured;
-        }, secret);
+        var parameter = builder.AddParameter(name, secret: secret);
+        return builder.ExecutionContext.IsRunMode ? parameter.AsOptional() : parameter;
     }
 
     public static IntoChatOSBuilder WithOptionalSecret(this IntoChatOSBuilder brain, string parameterName, string environmentVariable)
@@ -50,6 +47,16 @@ public static class IntoChatOSHostingExtensions
         var parameter = brain.ApplicationBuilder.AddOptionalParameter(parameterName, secret: true);
         brain.AddProjection(new OptionalSecretProjection(environmentVariable, parameter));
         return brain;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithOptionalSecret(
+        this IResourceBuilder<IntoChatOSResource> os,
+        string parameterName,
+        string environmentVariable)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithOptionalSecret(parameterName, environmentVariable);
+        return os;
     }
 
     private sealed class OptionalSecretProjection(string variable, IResourceBuilder<ParameterResource> parameter) : IntoChatOSModuleProjection
@@ -103,9 +110,20 @@ public static class IntoChatOSHostingExtensions
             .WithServiceId(resolvedServiceId)
             .WithDevelopmentClustering();
         var brain = new IntoChatOSBuilder(builder, name, resource, orleans) { ShowsShortNames = showsShortNames, ServiceId = resolvedServiceId, ClusterId = clusterId, GrainStateContainer = grainStateContainer, Environment = environment };
+        resource.Resource.Composition = brain;
         brain.AddProjection(MasterKey.Provision(builder, name));
         if (AuthPosture.Provision(builder) is { } posture) { brain.AddProjection(posture); }
         return brain;
+    }
+
+    public static IResourceBuilder<TResource> WithReference<TResource>(
+        this IResourceBuilder<TResource> builder,
+        IResourceBuilder<IntoChatOSResource> os)
+        where TResource : IResourceWithEnvironment, IResourceWithEndpoints
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(os);
+        return builder.WithReference(os.Resource.Composition);
     }
 
     public static IResourceBuilder<TResource> WithReference<TResource>(this IResourceBuilder<TResource> builder, IntoChatOSBuilder brain)
@@ -183,6 +201,42 @@ public static class IntoChatOSHostingExtensions
         if (brain.Profile is null || (brain.Profile.UsesDevice && brain.Modules.Contains("devices", StringComparer.OrdinalIgnoreCase)))
         {
             builder.WithInstallModelCommand(brain);
+        }
+
+        return builder;
+    }
+
+    /// <summary>
+    /// Removes all resources of type <typeparamref name="TResource"/> from the application builder
+    /// and scrubs any dangling <see cref="WaitAnnotation"/> or <see cref="ResourceRelationshipAnnotation"/>
+    /// references to those removed resources from remaining resources.
+    /// </summary>
+    public static IDistributedApplicationBuilder RemoveResources<TResource>(this IDistributedApplicationBuilder builder)
+        where TResource : IResource
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        var toRemove = builder.Resources.OfType<TResource>().Cast<IResource>().ToHashSet();
+        if (toRemove.Count == 0)
+        {
+            return builder;
+        }
+
+        foreach (var resource in toRemove)
+        {
+            builder.Resources.Remove(resource);
+        }
+
+        foreach (var remaining in builder.Resources)
+        {
+            var staleAnnotations = remaining.Annotations
+                .Where(a =>
+                    (a is WaitAnnotation wait && toRemove.Contains(wait.Resource))
+                    || (a is ResourceRelationshipAnnotation rel && toRemove.Contains(rel.Resource)))
+                .ToArray();
+            foreach (var stale in staleAnnotations)
+            {
+                remaining.Annotations.Remove(stale);
+            }
         }
 
         return builder;

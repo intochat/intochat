@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -109,18 +109,37 @@ public sealed class SandboxContainerE2EFacts
         object arguments,
         CancellationToken ct)
     {
-        using var response = await client.PostAsJsonAsync(
-            path,
-            new
-            {
-                jsonrpc = "2.0",
-                id,
-                method = "tools/call",
-                @params = new { name = toolName, arguments },
-            },
-            ct);
+        var body = JsonSerializer.Serialize(new
+        {
+            jsonrpc = "2.0",
+            id,
+            method = "tools/call",
+            @params = new { name = toolName, arguments },
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+
+        using var response = await client.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+        var raw = await response.Content.ReadAsStringAsync(ct);
+        var json = raw;
+        if (response.Content.Headers.ContentType?.MediaType?.Contains("event-stream", StringComparison.OrdinalIgnoreCase) == true
+            || raw.StartsWith("event:", StringComparison.Ordinal)
+            || raw.StartsWith("data:", StringComparison.Ordinal))
+        {
+            json = raw.Split('\n')
+                .Select(static line => line.Trim())
+                .Where(static line => line.StartsWith("data:", StringComparison.Ordinal))
+                .Select(static line => line["data:".Length..].Trim())
+                .FirstOrDefault(static line => !string.IsNullOrWhiteSpace(line))
+                ?? raw;
+        }
+
+        using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.TryGetProperty("error", out var err))
         {
             throw new InvalidOperationException($"MCP error on '{toolName}': {err.GetRawText()}");

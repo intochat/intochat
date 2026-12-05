@@ -195,7 +195,8 @@ public sealed class AspireUdsBridgeFacts
             DisableDashboard = true,
         });
         var os = builder.AddIntoChatOS("Modules");
-        os.AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        var kernel = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        builder.AddIntoChatGateway(os, kernel);
 
         Assert.DoesNotContain(builder.Services, s => s.ServiceType == typeof(AspireBridgeEndpoint));
         Assert.DoesNotContain(builder.Services, s => s.ImplementationType == typeof(AspireBridgeServer));

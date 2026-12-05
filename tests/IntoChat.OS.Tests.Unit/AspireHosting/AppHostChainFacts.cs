@@ -29,7 +29,7 @@ public sealed class AppHostChainFacts
             DisableDashboard = true,
         });
 
-        var silos = builder.AddIntoChatOS("Modules")
+        var os = builder.AddIntoChatOS("Modules")
             .WithOptionalSecret("openai-api-key", "OpenAI__ApiKey")
             .WithAI(ai => ai
                 //.Device(deployment => deployment
@@ -59,10 +59,12 @@ public sealed class AppHostChainFacts
                 .ClickHouse(ResourceBacking.Off)
                 .Playwright(ResourceBacking.Off)
                 .ArtCraft(ResourceBacking.Off)
-                .Sandbox(ResourceBacking.LocalContainer))
-            .AddKernel(KernelPath);
+                .Sandbox(ResourceBacking.LocalContainer));
 
-        return silos[0].Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
+        var kernel = builder.AddIntoChatKernel(os, KernelPath);
+        builder.AddIntoChatGateway(os, kernel);
+
+        return kernel.Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
     }
 
     private static IResource Kernel(IntoChatOSBuilder os)
@@ -127,7 +129,12 @@ public sealed class AppHostChainFacts
 
     [Fact]
     public void AddKernelWithoutTheDeploymentSaysWhy()
-        => Assert.Contains("AddIntoChatOS(name)", Assert.Throws<InvalidOperationException>(() => Brain().AddKernel("x.csproj")).Message);
+    {
+        var brain = Brain();
+        Assert.Contains(
+            "AddIntoChatOS(name)",
+            Assert.Throws<InvalidOperationException>(() => brain.ApplicationBuilder.AddIntoChatKernel(brain.Resource, "x.csproj")).Message);
+    }
 
     [Fact]
     public void TheOldWayIsGone()

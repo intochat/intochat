@@ -69,7 +69,7 @@ public sealed class OneUninstallPathFacts(OneUninstallPathFacts.Kernel kernel) :
     [InlineData("settings")]
     [InlineData("ino")]
     [InlineData("creator")]
-    [InlineData("desktop")]
+    [InlineData("marketplace")]
     public async Task ARootApp_IsNotRemovedOrReplaced_ByAnyRoute(string root)
     {
         using var deleted = await Send(HttpMethod.Delete, "apps/" + root);

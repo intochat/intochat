@@ -1,4 +1,6 @@
+using Aspire.Hosting.ApplicationModel;
 using DigitalBrain.Modules.Configuration;
+using DigitalBrain.Modules.Options;
 using IntoChat.OS.Modules.AI;
 using IntoChat.OS.Modules.AI.Aspire.Hosting;
 using IntoChat.OS.Modules.ArtCraft;
@@ -16,6 +18,105 @@ namespace IntoChat.OS.Aspire.Hosting;
 
 public static class DeploymentChain
 {
+    public static IResourceBuilder<IntoChatOSResource> WithAI(
+        this IResourceBuilder<IntoChatOSResource> os,
+        Action<AIDeployment> configure)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithAI(configure);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithInfrastructure(
+        this IResourceBuilder<IntoChatOSResource> os,
+        Action<InfrastructureBackingBuilder> configure)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithInfrastructure(configure);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithModule(
+        this IResourceBuilder<IntoChatOSResource> os,
+        DigitalBrain.Modules.Module module,
+        IIntoChatOSModuleHosting? hosting = null,
+        IReadOnlyDictionary<string, string?>? settings = null)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithModule(module, hosting, settings);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithModule<TModule>(this IResourceBuilder<IntoChatOSResource> os)
+        where TModule : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithModule<TModule>();
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithModule<TModule, TOptions>(
+        this IResourceBuilder<IntoChatOSResource> os,
+        Action<TOptions> configure)
+        where TModule : class, new()
+        where TOptions : class, IModuleOptions, new()
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithModule<TModule, TOptions>(configure);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithModule<TModule, TOptions>(
+        this IResourceBuilder<IntoChatOSResource> os,
+        TOptions options)
+        where TModule : class, new()
+        where TOptions : class, IModuleOptions, new()
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithModule<TModule, TOptions>(options);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithHosting(
+        this IResourceBuilder<IntoChatOSResource> os,
+        IIntoChatOSModuleHosting hosting,
+        IReadOnlyDictionary<string, string?>? settings = null)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithHosting(hosting, settings);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithHosting<THosting>(this IResourceBuilder<IntoChatOSResource> os)
+        where THosting : IIntoChatOSModuleHosting, new()
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithHosting<THosting>();
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithHosting<THosting, TOptions>(
+        this IResourceBuilder<IntoChatOSResource> os,
+        Action<TOptions>? configure = null)
+        where THosting : IIntoChatOSModuleHosting, new()
+        where TOptions : class, IModuleOptions, new()
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithHosting<THosting, TOptions>(configure);
+        return os;
+    }
+
+    public static IResourceBuilder<IntoChatOSResource> WithHosting<THosting, TOptions>(
+        this IResourceBuilder<IntoChatOSResource> os,
+        TOptions options)
+        where THosting : IIntoChatOSModuleHosting, new()
+        where TOptions : class, IModuleOptions, new()
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithHosting<THosting, TOptions>(options);
+        return os;
+    }
+
     public static IntoChatOSBuilder WithAI(this IntoChatOSBuilder os, Action<AIDeployment> configure)
     {
         ArgumentNullException.ThrowIfNull(configure);

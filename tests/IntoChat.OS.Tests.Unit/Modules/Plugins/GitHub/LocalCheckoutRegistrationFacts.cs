@@ -147,8 +147,8 @@ public sealed class LocalCheckoutRegistrationFacts : IDisposable
         });
 
         var kernelPath = DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel");
-        var silos = builder.AddIntoChatOS("Modules").AddKernel(kernelPath);
-        var kernel = silos[0].Resource;
+        var os = builder.AddIntoChatOS("Modules");
+        var kernel = builder.AddIntoChatKernel(os, kernelPath).Resource;
 
         var env = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         var context = new EnvironmentCallbackContext(builder.ExecutionContext, kernel, env, TestContext.Current.CancellationToken);

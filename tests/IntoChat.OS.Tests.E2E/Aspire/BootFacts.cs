@@ -1,10 +1,12 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
 using Aspire.Hosting.Yarp;
+using IntoChat.OS.Client;
 using IntoChat.OS.Modules.Apps;
 using IntoChat.OS.Tests.Support;
 using Microsoft.Extensions.DependencyInjection;
@@ -179,12 +181,11 @@ public sealed class BootFacts(OsAppHostFixture host)
 
             await AssertSecretEntryAsync(kernel1.Client, kernel1.Scope, "provider:openai", "9876", "sk-live-survive-9876", ct);
 
-            await using (var screens1 = await KernelScreens.ConnectAsync(kernel1, ct))
+            using (var chat1 = ConnectChat(kernel1))
             {
-                await OpenInoAsync(kernel1.Client, kernel1.Scope, screens1, ct);
-                await SendInoPromptAsync(screens1, "Remember our launch code ORBIT-7.", ct);
-                await WaitForInoScreenTextAsync(screens1, "Remember our launch code ORBIT-7.", ct);
-                await WaitForInoScreenTextAsync(screens1, "First kernel turn survived.", ct);
+                await SendChatPromptAsync(chat1, kernel1.Scope, "Remember our launch code ORBIT-7.", ct);
+                await WaitForChatThreadTextAsync(chat1, kernel1.Scope, "Remember our launch code ORBIT-7.", ct);
+                await WaitForChatThreadTextAsync(chat1, kernel1.Scope, "First kernel turn survived.", ct);
             }
 
             var brainKeys = Directory.EnumerateFiles(home.StateDirectory, "brain.key", SearchOption.AllDirectories).ToArray();
@@ -215,13 +216,14 @@ public sealed class BootFacts(OsAppHostFixture host)
 
         await AssertSecretEntryAsync(kernel2.Client, kernel2.Scope, "provider:openai", "9876", "sk-live-survive-9876", ct);
 
-        await using var screens2 = await KernelScreens.ConnectAsync(kernel2, ct);
-        await OpenInoAsync(kernel2.Client, kernel2.Scope, screens2, ct);
-        await WaitForInoScreenTextAsync(screens2, "Remember our launch code ORBIT-7.", ct);
-        await WaitForInoScreenTextAsync(screens2, "First kernel turn survived.", ct);
+        using (var chat2 = ConnectChat(kernel2))
+        {
+            await WaitForChatThreadTextAsync(chat2, kernel2.Scope, "Remember our launch code ORBIT-7.", ct);
+            await WaitForChatThreadTextAsync(chat2, kernel2.Scope, "First kernel turn survived.", ct);
 
-        await SendInoPromptAsync(screens2, "What launch code did I give you before the crash?", ct);
-        await WaitForInoScreenTextAsync(screens2, "Second turn after kernel kill!", ct);
+            await SendChatPromptAsync(chat2, kernel2.Scope, "What launch code did I give you before the crash?", ct);
+            await WaitForChatThreadTextAsync(chat2, kernel2.Scope, "Second turn after kernel kill!", ct);
+        }
 
         Assert.True(ollama.ChatRequests.Count >= 2, $"Expected at least 2 Ollama chat turns, observed {ollama.ChatRequests.Count}.");
         var followUpRequest = ollama.ChatRequests.Last(static r => r.HasMessageContaining("user", "before the crash"));
@@ -253,36 +255,35 @@ public sealed class BootFacts(OsAppHostFixture host)
         Assert.Equal(expectedTail, entry.GetProperty("tail").GetString());
     }
 
-    private static async Task OpenInoAsync(HttpClient client, string scope, KernelScreens screens, CancellationToken ct)
+    private static NeuronsEdge ConnectChat(KernelProcessHarness kernel)
+        => new(kernel.BaseAddress, kernel.Scope, new CliProof(CliProofKind.Presence, kernel.PresenceToken), app: null);
+
+    private static async Task SendChatPromptAsync(NeuronsEdge edge, string scope, string prompt, CancellationToken ct)
+    {
+        var args = JsonSerializer.SerializeToUtf8Bytes(new object?[] { "main", prompt });
+        _ = await edge.Call(
+            ChatWorkspaceDefaults.TypeName,
+            $"{scope}/{ChatWorkspaceDefaults.DefaultKey}",
+            nameof(IChatWorkspace.SendMessage),
+            args,
+            ct);
+    }
+
+    private static async Task WaitForChatThreadTextAsync(NeuronsEdge edge, string scope, string expectedText, CancellationToken ct)
     {
         var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        var args = JsonSerializer.SerializeToUtf8Bytes(new object?[] { "main", 0L });
+        string lastSnapshot = string.Empty;
         while (DateTimeOffset.UtcNow < deadline)
         {
-            using var appCheck = await client.GetAsync($"/brains/{scope}/apps/ino", ct);
-            if (appCheck.StatusCode == HttpStatusCode.OK)
-            {
-                break;
-            }
-
-            await Task.Delay(100, ct);
-        }
-
-        if (HasComposer(await screens.TryReadAsync("ino", ct)))
-        {
-            return;
-        }
-
-        using var openResponse = await client.PostAsJsonAsync(
-            $"/brains/{scope}/apps/ino/request",
-            new { operation = "open", input = "{}" },
-            ct);
-        Assert.True(
-            openResponse.StatusCode == HttpStatusCode.Accepted || openResponse.IsSuccessStatusCode,
-            $"Open Ino returned {(int)openResponse.StatusCode}: {await openResponse.Content.ReadAsStringAsync(ct)}");
-
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            if (HasComposer(await screens.TryReadAsync("ino", ct)))
+            var raw = await edge.Call(
+                ChatWorkspaceDefaults.TypeName,
+                $"{scope}/{ChatWorkspaceDefaults.DefaultKey}",
+                nameof(IChatWorkspace.GetThread),
+                args,
+                ct);
+            lastSnapshot = Encoding.UTF8.GetString(raw);
+            if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal))
             {
                 return;
             }
@@ -290,53 +291,7 @@ public sealed class BootFacts(OsAppHostFixture host)
             await Task.Delay(100, ct);
         }
 
-        throw new TimeoutException("Ino screen did not expose composer control within 30s.");
-    }
-
-    private static string ComposerSlotKey => "conversation/composer";
-
-    private static bool HasComposer(string? snapshot)
-    {
-        if (snapshot is null)
-        {
-            return false;
-        }
-
-        using var doc = JsonDocument.Parse(snapshot);
-        return doc.RootElement.TryGetProperty("controls", out var controls)
-            && controls.EnumerateArray().Any(c => string.Equals(c.GetProperty("key").GetString(), ComposerSlotKey, StringComparison.Ordinal));
-    }
-
-    private static async Task SendInoPromptAsync(KernelScreens screens, string prompt, CancellationToken ct)
-    {
-        using var snapshot = JsonDocument.Parse(await screens.ReadAsync("ino", ct));
-        long? generation = snapshot.RootElement.TryGetProperty("generation", out var genProp) && genProp.TryGetInt64(out var g)
-            ? g
-            : null;
-
-        var (accepted, message) = await screens.ActAsync("ino", ComposerSlotKey, prompt, generation, ct);
-        Assert.True(accepted, $"screen_act on the Ino composer was refused: {message}");
-    }
-
-    private static async Task WaitForInoScreenTextAsync(KernelScreens screens, string expectedText, CancellationToken ct)
-    {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        string lastSnapshot = string.Empty;
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            if (await screens.TryReadAsync("ino", ct) is { } snapshot)
-            {
-                lastSnapshot = snapshot;
-                if (lastSnapshot.Contains(expectedText, StringComparison.Ordinal))
-                {
-                    return;
-                }
-            }
-
-            await Task.Delay(100, ct);
-        }
-
-        throw new TimeoutException($"Expected text '{expectedText}' did not appear on Ino screen within 30s. Last snapshot:\n{lastSnapshot}");
+        throw new TimeoutException($"Expected text '{expectedText}' did not appear in chat thread 'main' within 30s. Last snapshot:\n{lastSnapshot}");
     }
 
     private static bool IsProcessExited(int processId)

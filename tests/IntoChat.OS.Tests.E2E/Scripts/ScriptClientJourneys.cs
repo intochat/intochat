@@ -232,9 +232,9 @@ public sealed class ScriptClientJourneys
     // examples/scripts/review-pull-requests.cs against FakeGitHub through the real signed webhook ingress and the repository connection.
     private const string Secret = "script-github-webhook-secret-0123456789";
     private const string Review = "review-pull-requests.cs";
-    // What the person approves: the script's position, the repository connection, the agent call, and the policies neuron the
+    // What the person approves: the script's position, the pull request twin, the repository connection, the agent call, and the policies neuron the
     // github.review.submit guard asks (Allow and Release; changing rules stays person-only).
-    private static readonly string[] ReviewGrants = ["script.cursor/{0}/pr-review", "github/{0}/connection/github/main", "ai.ask/{0}/*", "policies/{0}/default"];
+    private static readonly string[] ReviewGrants = ["script.cursor/{0}/pr-review", "github.pr/{0}/*", "github/{0}/connection/github/main", "ai.ask/{0}/*", "policies/{0}/default"];
     private static readonly Dictionary<string, string> TestModelChoice = new() { ["REVIEW_MODEL"] = "" };   // "" = the brain's default
 
     private static string Sha(char c) => new(c, 40);

@@ -77,6 +77,15 @@ public static class ShellHostingExtensions
         return brain;
     }
 
+    public static IResourceBuilder<IntoChatOSResource> WithShellFront(
+        this IResourceBuilder<IntoChatOSResource> os,
+        IResourceBuilder<IResourceWithEndpoints> front)
+    {
+        ArgumentNullException.ThrowIfNull(os);
+        os.Resource.Composition.WithShellFront(front);
+        return os;
+    }
+
     internal static string? TryGetPresenceToken(IntoChatOSBuilder? brain)
         => brain is not null && brain.TryGetState<ShellHostingState>(out var state) && state.HasShellHost
             ? state.PresenceToken

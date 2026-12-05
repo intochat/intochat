@@ -191,8 +191,9 @@ public sealed class ResourceNameFacts
             .WithAI(ai => ai.Web(w => w.SearXng()))
             .WithModule<IntoChat.OS.Modules.Microsoft.GitHub.GitHubModule>()
             .WithInfrastructure(infra => infra.Sandbox(ResourceBacking.LocalContainer));
-        os.AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
-        return os;
+        var kernel = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        builder.AddIntoChatGateway(os, kernel);
+        return os.Resource.Composition;
     }
 
     // An AppHost may host a second brain (the cloud's control plane beside the OS). The first brain keeps the short run-mode
@@ -254,11 +255,12 @@ public sealed class ResourceNameFacts
         var os = builder.AddIntoChatOS("Modules")
             .WithAI(ai => ai.Web(w => w.SearXng()))
             .WithInfrastructure(infra => infra.Sandbox(ResourceBacking.LocalContainer));
-        os.AddKernelContainer();
+        builder.AddIntoChatKernelContainer(os);
         var hosting = IntoChatOSHostingOptions.Named(builder.Configuration, "os");
         var cloud = builder.AddIntoChatOS("Cloud", hosting with { ServiceId = hosting.ServiceId + "-cloud" });
-        cloud.AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
-        return (os, cloud);
+        var cloudKernel = builder.AddIntoChatKernel(cloud, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        builder.AddIntoChatGateway(cloud, cloudKernel);
+        return (os.Resource.Composition, cloud.Resource.Composition);
     }
 
     // The aspire module's KernelNames accepts exactly these strings (AspireFacts.TheKernelRuleNamesTheSameStringsAsTheAppHost).

@@ -30,7 +30,7 @@ public sealed class NeuronsEdge : IDisposable
         Marshallers.Create<FollowCall>(request => request.Encode(), _ => throw new NotSupportedException()),
         Marshallers.Create(_ => throw new NotSupportedException(), Envelope.Decode));
 
-    public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null, string app = CallerApps.Cli)
+    public NeuronsEdge(Uri address, string brain, CliProof? proof, HttpMessageHandler? handler = null, string? app = CallerApps.Cli)
     {
         ArgumentNullException.ThrowIfNull(address);
         ArgumentException.ThrowIfNullOrWhiteSpace(brain);
@@ -43,7 +43,8 @@ public sealed class NeuronsEdge : IDisposable
             DisposeHttpClient = true,
         });
         _invoker = _channel.CreateCallInvoker();
-        _headers = new Metadata { { ActingApp.HeaderName, app } };
+        _headers = new Metadata();
+        if (!string.IsNullOrEmpty(app)) { _headers.Add(ActingApp.HeaderName, app); }
         foreach (var (name, value) in proof?.Headers() ?? []) { _headers.Add(name, value); }
     }
 

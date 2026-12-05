@@ -8,6 +8,8 @@ namespace IntoChat.OS.Modules.Microsoft.GitHub;
 [Neuron("github.pr", State = "github-pr")]
 internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPullRequest, IGitHubPullRequestSync
 {
+    private bool _reviewsMayBeStale;
+
     public new async Task<GitHubPrState> State(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
@@ -96,6 +98,7 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
         var (slug, number) = ParseKey();
         var current = await EnsureHydratedAsync(ct).ConfigureAwait(true);
         var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
+        _reviewsMayBeStale = true;
         var review = await connection.ExecuteSubmitReview(number, current.HeadSha, verdict, body, comments, ct).ConfigureAwait(true);
 
         var eventId = GitHubTwinEvents.PrReviewed(review.Id);
@@ -116,6 +119,7 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
             next.Title,
             next.Url,
             eventId)).ConfigureAwait(true);
+        _reviewsMayBeStale = false;
 
         return review;
     }
@@ -388,7 +392,7 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
 
     private async Task<GitHubPrState> EnsureHydratedAsync(CancellationToken ct)
     {
-        if (base.State.Number > 0)
+        if (base.State.Number > 0 && !_reviewsMayBeStale)
         {
             return base.State;
         }
@@ -396,14 +400,20 @@ internal sealed class GitHubPullRequestNeuron : Neuron<GitHubPrState>, IGitHubPu
         var (slug, number) = ParseKey();
         var (connection, _) = await GitHubTwinSupport.ResolveConnectionAsync(Brain, slug, ct).ConfigureAwait(true);
         var fetched = await connection.ExecuteGetPullRequest(number, ct).ConfigureAwait(true);
+        var reviews = base.State.Reviews;
+        foreach (var review in fetched.Reviews)
+        {
+            reviews = GitHubTwinEvents.MergeReview(reviews, review);
+        }
         var next = fetched with
         {
             Comments = base.State.Comments.Length > 0 ? base.State.Comments : fetched.Comments,
-            Reviews = base.State.Reviews.Length > 0 ? base.State.Reviews : fetched.Reviews,
+            Reviews = reviews,
             ObservedAt = Context.Time.GetUtcNow(),
             SeenEventIds = base.State.SeenEventIds,
         };
         await Store(next).ConfigureAwait(true);
+        _reviewsMayBeStale = false;
         return next;
     }
 

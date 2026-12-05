@@ -48,10 +48,11 @@ public sealed class LegacyVolumeFacts
             ],
             DisableDashboard = true,
         });
-        var silos = builder.AddIntoChatOS("Modules")
-            .WithAI(ai => ai.Device(d => d.Ollama()))
-            .AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
-        return silos[0].Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
+        var os = builder.AddIntoChatOS("Modules")
+            .WithAI(ai => ai.Device(d => d.Ollama()));
+        var kernel = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        builder.AddIntoChatGateway(os, kernel);
+        return kernel.Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
     }
 
     private static IntoChatOSBuilder ComposeCloudWithDatabases()
@@ -65,12 +66,13 @@ public sealed class LegacyVolumeFacts
             ],
             DisableDashboard = true,
         });
-        var silos = builder.AddIntoChatOS("Modules")
+        var os = builder.AddIntoChatOS("Modules")
             .WithInfrastructure(infra => infra
                 .Postgres(ResourceBacking.LocalContainer)
-                .ClickHouse(ResourceBacking.LocalContainer))
-            .AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
-        return silos[0].Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
+                .ClickHouse(ResourceBacking.LocalContainer));
+        var kernel = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        builder.AddIntoChatGateway(os, kernel);
+        return kernel.Resource.Annotations.OfType<BrainSiloAnnotation>().Single().Brain;
     }
 
     // The suffix each integration's WithDataVolume() gives its default name; the pins above copy these.

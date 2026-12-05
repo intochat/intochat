@@ -5,12 +5,15 @@ using IntoChat.OS.Modules.AI.Models;
 var builder = DistributedApplication.CreateBuilder(args);
 builder.AddIntoChatOSPipelines();
 
-// Pick a predefined AIProfile: AIProfile.Local | AIProfile.Cloud | AIProfile.Hybrid (composable via + and .With(...))
-var os = builder.AddIntoChatOS("os", AIProfile.Cloud)
-    .WithVectorDb()
-    .WithLiveKit();
+var qdrant = builder.AddQdrant("qdrant");
+var livekit = builder.AddLiveKit("livekit");
 
-var kernel = builder.AddDotnetProject("kernel", "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
-    .WithReference(os);
+var os = builder.AddIntoChatOS("os", AIProfile.Cloud);
+
+var kernel = builder.AddIntoChatKernel(os, "../IntoChat.OS.Kernel/IntoChat.OS.Kernel.csproj")
+    .WithReference(qdrant).WaitFor(qdrant)
+    .WithReference(livekit).WaitFor(livekit);
+
+builder.AddIntoChatGateway(os, kernel);
 
 builder.Build().Run();

@@ -51,7 +51,8 @@ public sealed class ResourceIconFacts
             DisableDashboard = true,
         });
         var os = builder.AddIntoChatOS("Modules").WithModule<IntoChat.OS.Modules.Microsoft.GitHub.GitHubModule>();
-        os.AddKernel(DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        var kernel = builder.AddIntoChatKernel(os, DeploymentSnapshot.ProjectPath("IntoChat.OS.Kernel"));
+        builder.AddIntoChatGateway(os, kernel);
         var resources = builder.Resources;
 
         Assert.Equal("Home", IconOf(Assert.Single(resources.OfType<IntoChatOSResource>())));

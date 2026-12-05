@@ -1,6 +1,8 @@
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
+using Aspire.Hosting.Azure;
 using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.Yarp;
 using DigitalBrain.Modules.Configuration;
 using IntoChat.Aspire;
 using IntoChat.Aspire.Hosting;
@@ -14,7 +16,13 @@ using IntoChat.OS.Modules.Microsoft.Orleans;
 
 namespace IntoChat.OS.Aspire.Hosting;
 
-// The developer deployment's resources: the kernel (one runtime per instance), the MCP host, their fronts and the shell.
+/// <summary>Optional overrides when wiring an IntoChat OS kernel resource via <see cref="OperatingSystemHosting.WithIntoChatKernel{TResource}"/>.</summary>
+public sealed class IntoChatKernelOptions
+{
+    public string? HomeOverride { get; set; }
+}
+
+// The developer deployment's resources: the kernel (one runtime per instance), the gateway front, and the shell.
 public static class OperatingSystemHosting
 {
     // Settings the kernel reads that only the AppHost's configuration may carry; forwarded when set.
@@ -30,7 +38,7 @@ public static class OperatingSystemHosting
         "ASPIRE_DASHBOARD_MCP_API_KEY",
     ];
 
-    public static IntoChatOSBuilder AddIntoChatOS(
+    public static IResourceBuilder<IntoChatOSResource> AddIntoChatOS(
         this IDistributedApplicationBuilder builder,
         string name,
         IntoChatOSHostingOptions? hosting = null)
@@ -46,97 +54,227 @@ public static class OperatingSystemHosting
             .WithHosting<AspireModuleHosting>()
             .WithHttpIdentity();
         // One desktop shell per AppHost: its debug ports are fixed, so only the first brain hosts it.
-        return profile.ShellEnabled && os.ShowsShortNames
-            ? os.WithHosting<FlutterModuleHosting, FlutterModuleOptions>(flutter => flutter.RunDesktopApp())
-            : os;
+        if (profile.ShellEnabled && os.ShowsShortNames)
+        {
+            os = os.WithHosting<FlutterModuleHosting, FlutterModuleOptions>(flutter => flutter.RunDesktopApp());
+        }
+
+        return os.Resource;
     }
 
-    // When set to a prebuilt IntoChat.OS.Kernel executable (or .dll), AddKernel launches it directly via AddExecutable
+    // When set to a prebuilt IntoChat.OS.Kernel executable (or .dll), AddIntoChatKernel launches it directly via AddExecutable
     // instead of invoking `dotnet build` / `dotnet run` through AddDotnetProject.
     public const string KernelBinaryConfigurationKey = "IntoChatOS:KernelBinary";
     public const string KernelBinaryEnvironmentVariable = "INTOCHATOS__KERNEL_BINARY";
 
-    public static IResourceBuilder<IResourceWithEndpoints>[] AddKernel(this IntoChatOSBuilder os, string projectPath)
+    public static IResourceBuilder<TResource> WithIntoChatKernel<TResource>(
+        this IResourceBuilder<TResource> kernel,
+        IResourceBuilder<IntoChatOSResource> os,
+        IntoChatKernelOptions? options = null)
+        where TResource : IResourceWithEnvironment, IResourceWithEndpoints, IResourceWithWaitSupport
     {
+        ArgumentNullException.ThrowIfNull(kernel);
         ArgumentNullException.ThrowIfNull(os);
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
-        var profile = os.Profile
-            ?? throw new InvalidOperationException("AddKernel needs the deployment from builder.AddIntoChatOS(name).");
 
-        var builder = os.ApplicationBuilder;
+        var brain = os.Resource.Composition;
+        var profile = brain.Profile
+            ?? throw new InvalidOperationException("WithIntoChatKernel needs the deployment from builder.AddIntoChatOS(name).");
+
+        var builder = brain.ApplicationBuilder;
         // The Aspire bridge masks every presence token this AppHost can reach (shell, config, token file, environment) in
         // everything it sends a kernel, whatever shape it is printed in.
-        AspireBridgeSecrets.Of(builder.Services).AddSource(() => DevicesHostingExtensions.PresenceTokens(os));
-        // Cookie keys persist in the Azurite blob container on cloud; a local run keeps them in the default key ring.
-        var cookieProtection = profile.Cloud ? os.AddBlobContainer(os.Identity!.ProtectionContainerName) : null;
-        var kernelBinary = builder.ExecutionContext.IsRunMode ? ResolvePrebuiltKernelBinary(builder) : null;
-        var silos = ResourceNames.OsInstances(builder, AspireModuleHosting.Instances).Select(name =>
-            kernelBinary is not null
-                ? Primary(AddKernelExecutable(builder, name, kernelBinary, projectPath).WithIconName(ResourceNames.OsIcon))
-                : Primary(AspireModuleHosting.OnDynamicPorts(builder.AddDotnetProject(name, projectPath)).WithIconName(ResourceNames.OsIcon))).ToArray();
-        if (profile.FrontEnabled)
-        {
-            var front = AspireModuleHosting.AddFront(builder, ResourceNames.OsFrontFor(builder), ResourceNames.OsRoleFor(builder), profile.UiPort, silos.Select(silo => silo.GetEndpoint("https")));
-            front.WithIconName(ResourceNames.OsGatewayIcon);
-            os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(front.Resource));
-        }
-        return silos;
+        AspireBridgeSecrets.Of(builder.Services).AddSource(() => DevicesHostingExtensions.PresenceTokens(brain));
 
-        // Allocate Orleans ports after the brain reference so isolated AppHosts can run side by side.
-        IResourceBuilder<IResourceWithEndpoints> Primary<T>(IResourceBuilder<T> silo) where T : IResourceWithEnvironment, IResourceWithEndpoints, IResourceWithWaitSupport, IResourceWithArgs
+        // Cookie keys persist in the Azurite blob container on cloud; a local run keeps them in the default key ring.
+        var cookieProtection = profile.Cloud ? EnsureCookieProtectionContainer(builder, brain) : null;
+
+        var isContainer = kernel.Resource is ContainerResource;
+        if (!isContainer)
         {
             // TLS negotiates HTTP/2 for the native shell through YARP, while HTTP remains for health and sandbox callbacks.
             // Projects and AddKernelExecutable compose ASPNETCORE_URLS from endpoints; an explicit port variable would bind
             // all interfaces and trip OpenPostureLoopback on local runs.
-            silo.WithHttpsEndpoint(name: "https", env: silo.Resource is ProjectResource or DotnetProjectResource or ExecutableResource ? null : "ASPNETCORE_HTTPS_PORTS", isProxied: true);
+            kernel.WithHttpsEndpoint(
+                name: "https",
+                env: kernel.Resource is ProjectResource or DotnetProjectResource or ExecutableResource ? null : "ASPNETCORE_HTTPS_PORTS",
+                isProxied: true);
+            if (kernel.Resource is ExecutableResource executable)
+            {
 #pragma warning disable ASPIRECERTIFICATES001
-            silo.WithHttpsDeveloperCertificate();
+                builder.CreateResourceBuilder(executable).WithHttpsDeveloperCertificate();
 #pragma warning restore ASPIRECERTIFICATES001
+            }
             // Links from the dashboard to DevUI and Orleans Dashboard on the kernel's loopback endpoint. A URL carries no
             // credential: DevUI and the Orleans Dashboard admit a signed-in caller only, so on an Open-posture run the kernel's
             // "Open DevUI" and "Open Orleans Dashboard" commands sign in with a single-use ticket (KernelPageCommands).
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
-            silo.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/relate/", DisplayText = "RelateDB Studio" });
-            silo.WithSignedInPageCommands(os);
+            kernel.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/devui/", DisplayText = "DevUI" });
+            kernel.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/orleans/", DisplayText = "Orleans Dashboard" });
+            kernel.WithUrlForEndpoint("http", static _ => new ResourceUrlAnnotation { Url = "/relate/", DisplayText = "RelateDB Studio" });
+            kernel.WithSignedInPageCommands(brain);
             // A local kernel may inspect this checkout as the "os" repository; a cloud one never learns where it is.
             if (!profile.Cloud)
             {
-                ProjectLocalCheckout(silo, builder);
+                ProjectLocalCheckout(kernel, builder);
             }
-            // One encrypted local brain store for this deployment.
-            silo.WithReference(os)
-                .WithOsEnvironment(IntoChatOSNames.TopologyKey, profile.Topology)
-                .WithOsEnvironment(IntoChatOSNames.HomeKey, KernelHome(os, profile))
-                .WithOsEnvironment(ModuleConfiguration.ConnectionsPublicOriginKey, $"http://localhost:{profile.UiPort}")
-                .WithModuleOverrides(builder, profile)
-                .WithHttpHealthCheck("/health", endpointName: "http");
-            if (profile.UsesDevice && os.Modules.Contains("devices", StringComparer.OrdinalIgnoreCase))
+        }
+
+        var home = options?.HomeOverride ?? (isContainer ? "/data/home" : KernelHome(brain, profile));
+        // One encrypted local brain store for this deployment.
+        kernel.WithReference(brain)
+            .WithOsEnvironment(IntoChatOSNames.TopologyKey, profile.Topology)
+            .WithOsEnvironment(IntoChatOSNames.HomeKey, home)
+            .WithOsEnvironment(ModuleConfiguration.ConnectionsPublicOriginKey, $"http://localhost:{profile.UiPort}")
+            .WithModuleOverrides(builder, profile);
+
+        if (!kernel.Resource.Annotations.OfType<HealthCheckAnnotation>().Any())
+        {
+            kernel.WithHttpHealthCheck("/health", endpointName: "http");
+        }
+
+        if (cookieProtection is not null)
+        {
+            kernel.WaitFor(cookieProtection);
+        }
+
+        foreach (var key in ForwardedKernelKeys)
+        {
+            if (builder.Configuration[key] is { Length: > 0 } value)
             {
-                silo.WithInstallModelCommand(os);
+                kernel.WithEnvironment(key.Replace(":", "__"), value);
             }
-            if (cookieProtection is not null) { silo.WaitFor(cookieProtection); }
-            foreach (var key in ForwardedKernelKeys)
-            {
-                if (builder.Configuration[key] is { Length: > 0 } value) { silo.WithEnvironment(key.Replace(":", "__"), value); }
-            }
-            if (builder.ExecutionContext.IsRunMode)
-            {
-                silo.WithEnvironment("IntoChatOS__AppHostDirectory", builder.AppHostDirectory);
-            }
+        }
+
+        if (!isContainer && builder.ExecutionContext.IsRunMode)
+        {
+            kernel.WithEnvironment("IntoChatOS__AppHostDirectory", builder.AppHostDirectory);
             // launchSettings.json sets applicationUrl -> ASPNETCORE_URLS on the AppHost (not DOTNET_DASHBOARD_URLS).
             // Forward it as IntoChatOS__AspireDashboardUrl when no explicit dashboard URL was configured.
-            if (builder.ExecutionContext.IsRunMode
-                && string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:AspireDashboardUrl"])
+            if (string.IsNullOrWhiteSpace(builder.Configuration["IntoChatOS:AspireDashboardUrl"])
                 && string.IsNullOrWhiteSpace(builder.Configuration["ASPIRE_DASHBOARD_URL"])
                 && string.IsNullOrWhiteSpace(builder.Configuration["DOTNET_DASHBOARD_URLS"])
                 && builder.Configuration["ASPNETCORE_URLS"] is { Length: > 0 } dashboardUrls)
             {
-                silo.WithEnvironment("IntoChatOS__AspireDashboardUrl", dashboardUrls);
+                kernel.WithEnvironment("IntoChatOS__AspireDashboardUrl", dashboardUrls);
             }
-            silo.WithAllocatedOrleansPorts();
-            return builder.CreateResourceBuilder<IResourceWithEndpoints>(silo.Resource);
         }
+
+        // Allocate Orleans ports after the brain reference so isolated AppHosts can run side by side.
+        kernel.WithAllocatedOrleansPorts();
+        return kernel;
+    }
+
+    public static IResourceBuilder<ExecutableResource> AddIntoChatKernel(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<IntoChatOSResource> os,
+        string projectPath,
+        string? name = null,
+        IntoChatKernelOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(os);
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
+
+        _ = os.Resource.Composition.Profile
+            ?? throw new InvalidOperationException("AddIntoChatKernel needs the deployment from builder.AddIntoChatOS(name).");
+
+        var effectiveName = name ?? ResourceNames.OsInstances(builder, AspireModuleHosting.Instances)[0];
+        var kernelBinary = builder.ExecutionContext.IsRunMode ? ResolvePrebuiltKernelBinary(builder) : null;
+        var kernel = kernelBinary is not null
+            ? AddKernelExecutable(builder, effectiveName, kernelBinary, projectPath)
+            : builder.CreateResourceBuilder<ExecutableResource>(
+                AspireModuleHosting.OnDynamicPorts(builder.AddDotnetProject(effectiveName, projectPath)).Resource);
+
+        return kernel
+            .WithIconName(ResourceNames.OsIcon)
+            .WithIntoChatKernel(os, options);
+    }
+
+    public static IReadOnlyList<IResourceBuilder<ExecutableResource>> AddIntoChatKernelCluster(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<IntoChatOSResource> os,
+        string projectPath,
+        IReadOnlyList<string>? instances = null,
+        IntoChatKernelOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(os);
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
+
+        _ = os.Resource.Composition.Profile
+            ?? throw new InvalidOperationException("AddIntoChatKernelCluster needs the deployment from builder.AddIntoChatOS(name).");
+
+        var names = ResourceNames.OsInstances(builder, instances ?? AspireModuleHosting.Instances);
+        return [.. names.Select(instanceName => builder.AddIntoChatKernel(os, projectPath, instanceName, options))];
+    }
+
+    /// <summary>
+    /// Adds the unmodified IntoChat OS container (<c>ghcr.io/intochat/os</c>) to the cluster so external hosts
+    /// or Dockerized apps can run alongside the containerized OS kernel without needing the <c>intochat</c> source tree.
+    /// </summary>
+    public static IResourceBuilder<ContainerResource> AddIntoChatKernelContainer(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<IntoChatOSResource> os,
+        string image = "ghcr.io/intochat/os",
+        string tag = "latest",
+        string name = "OperatingSystem-container",
+        IntoChatKernelOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(os);
+        ArgumentException.ThrowIfNullOrWhiteSpace(image);
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        _ = os.Resource.Composition.Profile
+            ?? throw new InvalidOperationException("AddIntoChatKernelContainer needs the deployment from builder.AddIntoChatOS(name).");
+
+        return builder.AddIntoChatOSContainer(name, image, tag)
+            .WithIconName(ResourceNames.OsIcon)
+            .WithIntoChatKernel(os, options);
+    }
+
+    public static IResourceBuilder<YarpResource>? AddIntoChatGateway(
+        this IDistributedApplicationBuilder builder,
+        IResourceBuilder<IntoChatOSResource> os,
+        params IResourceBuilder<IResourceWithEndpoints>[] kernels)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(os);
+        ArgumentNullException.ThrowIfNull(kernels);
+
+        var brain = os.Resource.Composition;
+        var profile = brain.Profile
+            ?? throw new InvalidOperationException("AddIntoChatGateway needs the deployment from builder.AddIntoChatOS(name).");
+
+        if (!profile.FrontEnabled || kernels.Length == 0)
+        {
+            return null;
+        }
+
+        var front = AspireModuleHosting.AddFront(
+            builder,
+            ResourceNames.OsFrontFor(builder),
+            ResourceNames.OsRoleFor(builder),
+            profile.UiPort,
+            kernels.Select(kernel => kernel.GetEndpoint("https")));
+        front.WithIconName(ResourceNames.OsGatewayIcon);
+        os.WithShellFront(builder.CreateResourceBuilder<IResourceWithEndpoints>(front.Resource));
+        return front;
+    }
+
+    private static IResourceBuilder<AzureBlobStorageContainerResource> EnsureCookieProtectionContainer(
+        IDistributedApplicationBuilder builder,
+        IntoChatOSBuilder brain)
+    {
+        var containerName = brain.Identity!.ProtectionContainerName;
+        var resourceName = brain.ResourceName(containerName);
+        if (builder.Resources.OfType<AzureBlobStorageContainerResource>()
+            .FirstOrDefault(r => string.Equals(r.Name, resourceName, StringComparison.OrdinalIgnoreCase)) is { } existing)
+        {
+            return builder.CreateResourceBuilder(existing);
+        }
+
+        return brain.AddBlobContainer(containerName);
     }
 
     // A brain's store is sealed with that brain's master key, so two brains must never share a home: the first brain keeps the
@@ -202,37 +340,6 @@ public static class OperatingSystemHosting
             : throw new FileNotFoundException(
                 $"Configured prebuilt kernel binary '{configured}' was not found (checked '{fullPath}').",
                 fullPath);
-    }
-
-    /// <summary>
-    /// Adds the unmodified IntoChat OS container (<c>ghcr.io/intochat/os</c>) to the cluster so external hosts
-    /// or Dockerized apps can run alongside the containerized OS kernel without needing the <c>intochat</c> source tree.
-    /// </summary>
-    public static IResourceBuilder<ContainerResource> AddKernelContainer(
-        this IntoChatOSBuilder os,
-        string image = "ghcr.io/intochat/os",
-        string tag = "latest",
-        string name = "OperatingSystem-container")
-    {
-        ArgumentNullException.ThrowIfNull(os);
-        var profile = os.Profile
-            ?? throw new InvalidOperationException("AddKernelContainer needs the deployment from builder.AddIntoChatOS(name).");
-
-        var builder = os.ApplicationBuilder;
-        var cookieProtection = profile.Cloud ? os.AddBlobContainer(os.Identity!.ProtectionContainerName) : null;
-        var container = builder.AddIntoChatOSContainer(name, image, tag)
-            .WithReference(os)
-            .WithOsEnvironment(IntoChatOSNames.TopologyKey, profile.Topology)
-            .WithOsEnvironment(IntoChatOSNames.HomeKey, "/data/home")
-            .WithOsEnvironment(ModuleConfiguration.ConnectionsPublicOriginKey, $"http://localhost:{profile.UiPort}")
-            .WithModuleOverrides(builder, profile)
-            .WithAllocatedOrleansPorts();
-        if (cookieProtection is not null) { container.WaitFor(cookieProtection); }
-        foreach (var key in ForwardedKernelKeys)
-        {
-            if (builder.Configuration[key] is { Length: > 0 } value) { container.WithEnvironment(key.Replace(":", "__"), value); }
-        }
-        return container;
     }
 
     private static IResourceBuilder<T> WithOsEnvironment<T>(this IResourceBuilder<T> resource, string key, string value) where T : IResourceWithEnvironment

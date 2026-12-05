@@ -1,16 +1,17 @@
-using System.Net.Sockets;
+using Aspire.Hosting;
+using Aspire.Hosting.ApplicationModel;
 using IntoChat.OS.Aspire.Hosting;
 using IntoChat.OS.Modules.AI.Models;
 
 namespace IntoChat.OS.AppHost;
 
 /// <summary>
-/// Predefined deployment profiles and Aspire resource helpers for IntoChat.OS AppHost.
+/// Predefined deployment profiles for IntoChat.OS AppHost.
 /// Provider credentials (e.g. OpenAI API key) and runtimes (e.g. Ollama) are auto-provisioned from the active <see cref="AIProfile"/>.
 /// </summary>
 internal static class AppHostProfiles
 {
-    public static IntoChatOSBuilder AddIntoChatOS(
+    public static IResourceBuilder<IntoChatOSResource> AddIntoChatOS(
         this IDistributedApplicationBuilder builder,
         string name,
         AIProfile profile,
@@ -18,13 +19,13 @@ internal static class AppHostProfiles
         OperatingSystemHosting.AddIntoChatOS(builder, name, hosting)
             .UseProfile(profile);
 
-    public static IntoChatOSBuilder UseLocalProfile(this IntoChatOSBuilder os) => os.UseProfile(AIProfile.Local);
+    public static IResourceBuilder<IntoChatOSResource> UseLocalProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Local);
 
-    public static IntoChatOSBuilder UseCloudProfile(this IntoChatOSBuilder os) => os.UseProfile(AIProfile.Cloud);
+    public static IResourceBuilder<IntoChatOSResource> UseCloudProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Cloud);
 
-    public static IntoChatOSBuilder UseHybridProfile(this IntoChatOSBuilder os) => os.UseProfile(AIProfile.Hybrid);
+    public static IResourceBuilder<IntoChatOSResource> UseHybridProfile(this IResourceBuilder<IntoChatOSResource> os) => os.UseProfile(AIProfile.Hybrid);
 
-    public static IntoChatOSBuilder UseProfile(this IntoChatOSBuilder os, AIProfile profile) => os
+    public static IResourceBuilder<IntoChatOSResource> UseProfile(this IResourceBuilder<IntoChatOSResource> os, AIProfile profile) => os
         .WithAI(ai => ai
             .Profile(profile)
             .Web(w => w.MicrosoftLearn().Brave().SearXng()))
@@ -34,65 +35,4 @@ internal static class AppHostProfiles
             .Playwright(ResourceBacking.Off)
             .ArtCraft(ResourceBacking.ExplicitStart)
             .Sandbox(ResourceBacking.LocalContainer));
-
-    public static IntoChatOSBuilder WithVectorDb(this IntoChatOSBuilder os)
-    {
-        var qdrant = os.ApplicationBuilder.AddQdrant();
-        os.RequireHealthyBeforeStart(qdrant.Resource);
-        os.AddProjection(new QdrantHostingProjection(qdrant));
-        return os;
-    }
-
-    public static IntoChatOSBuilder WithLiveKit(this IntoChatOSBuilder os)
-    {
-        var livekit = os.ApplicationBuilder.AddLiveKit();
-        os.RequireHealthyBeforeStart(livekit.Resource);
-        os.AddProjection(new LiveKitHostingProjection(livekit));
-        return os;
-    }
-
-    private sealed class QdrantHostingProjection(IResourceBuilder<ContainerResource> qdrant) : IntoChatOSModuleProjection
-    {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
-            => builder.WithEnvironment("Qdrant__Endpoint", qdrant.GetEndpoint("http"));
-    }
-
-    private sealed class LiveKitHostingProjection(IResourceBuilder<ContainerResource> livekit) : IntoChatOSModuleProjection
-    {
-        public override void Apply<TResource>(IResourceBuilder<TResource> builder)
-            => builder
-                .WithEnvironment("LiveKit__ServerUrl", "ws://localhost:7880")
-                .WithEnvironment("LiveKit__InternalUrl", livekit.GetEndpoint("ws"))
-                .WithEnvironment("LiveKit__ApiKey", "devkey")
-                .WithEnvironment("LiveKit__ApiSecret", "secret")
-                .WithEnvironment("RUST_LOG", "error,libwebrtc=off");
-    }
-
-    public static IResourceBuilder<ContainerResource> AddQdrant(this IDistributedApplicationBuilder builder) =>
-        builder.AddContainer("qdrant", "qdrant/qdrant", "latest")
-            .WithHttpEndpoint(port: 6333, targetPort: 6333, name: "http")
-            .WithEndpoint(port: 6334, targetPort: 6334, name: "grpc")
-            .WithVolume("intochat-qdrant-data", "/qdrant/storage")
-            .WithUrlForEndpoint("http", u =>
-            {
-                u.DisplayText = "Qdrant Dashboard UI";
-                u.Url = "/dashboard";
-            });
-
-    public static IResourceBuilder<ContainerResource> AddLiveKit(this IDistributedApplicationBuilder builder) =>
-        builder.AddContainer("livekit", "livekit/livekit-server", "latest")
-            .WithArgs("--dev", "--bind", "0.0.0.0")
-            .WithEnvironment("LIVEKIT_CONFIG", """
-                port: 7880
-                rtc:
-                  tcp_port: 7881
-                  udp_port: 7882
-                  use_external_ip: false
-                  enable_loopback_candidate: true
-                keys:
-                  devkey: secret
-                """)
-            .WithHttpEndpoint(port: 7880, targetPort: 7880, name: "ws")
-            .WithEndpoint(port: 7881, targetPort: 7881, isProxied: false, name: "rtc-tcp")
-            .WithEndpoint(port: 7882, targetPort: 7882, protocol: ProtocolType.Udp, isProxied: false, name: "rtc-udp");
 }

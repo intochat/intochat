@@ -30,7 +30,7 @@ public sealed class DeploymentChainFacts
             Args = [.. args],
             DisableDashboard = true,
         });
-        return builder.AddIntoChatOS("Modules");
+        return builder.AddIntoChatOS("Modules").Resource.Composition;
     }
 
     [Theory]

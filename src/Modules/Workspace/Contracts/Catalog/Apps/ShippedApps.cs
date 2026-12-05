@@ -21,8 +21,8 @@ public static class ShippedApps
     // The OS's own services.
     public static readonly IReadOnlySet<string> Services = new HashSet<string>(StringComparer.Ordinal);
 
-    // What the OS runs on, which Remove refuses: its services, Settings, Marketplace, Desktop, Ino and Creator.
-    public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator, Desktop, Marketplace], StringComparer.Ordinal);
+    // What the OS runs on, which Remove refuses: its services, Settings, Marketplace, Ino and Creator.
+    public static readonly IReadOnlySet<string> Roots = new HashSet<string>([.. Services, Settings, Ino, Creator, Marketplace], StringComparer.Ordinal);
 
     // The units a circle brain is born with: emptied as built-in legacy units are removed.
     public static readonly IReadOnlyList<string> CircleUnits = [];
